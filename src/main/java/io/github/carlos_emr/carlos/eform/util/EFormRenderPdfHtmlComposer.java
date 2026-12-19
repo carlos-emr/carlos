@@ -984,10 +984,25 @@ public final class EFormRenderPdfHtmlComposer {
         return PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + digitalSignatureId;
     }
 
-    /** Builds the positioned signature {@code <img>}, HTML-attribute-encoding the (already validated) URL. */
+    /**
+     * Builds the positioned signature {@code <img>}, HTML-attribute-encoding the (already validated) URL.
+     *
+     * <p>The geometry is the digits of the form's {@code signatureControl.initialize(...)} call, which
+     * the signature pad on screen applies as pixels (jQuery adds {@code px} to a bare number). The
+     * lengths here carry {@code px} too: a form rendered in standards mode drops a unitless length,
+     * so the signature printed unscaled at the top left of every PDF made from a signed form (fax,
+     * email, attachment, archive) (#6927, {@code BUG-D10-07}).</p>
+     *
+     * @param signatureUrl the validated signature address
+     * @param left the left offset in pixels, digits only
+     * @param top the top offset in pixels, digits only
+     * @param width the width in pixels, digits only
+     * @param height the height in pixels, digits only
+     * @return the signature display markup
+     */
     static String buildSignatureImageMarkup(String signatureUrl, String left, String top, String width, String height) {
         return String.format(
-                "<div id=\"signatureDisplay\"><img src=\"%s\" style=\"position:absolute;left:%s;top:%s;width:%s;height:%s;\" /> </div>",
+                "<div id=\"signatureDisplay\"><img src=\"%s\" style=\"position:absolute;left:%spx;top:%spx;width:%spx;height:%spx;\" /> </div>",
                 SafeEncode.forHtmlAttribute(signatureUrl), left, top, width, height);
     }
 

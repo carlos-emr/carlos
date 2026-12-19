@@ -127,6 +127,21 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    @DisplayName("should place the signature in pixels, which standards mode does not drop (#6927)")
+    void shouldGiveSignatureGeometryPixelUnits_whenBuildingImageHtml() {
+        String markup = EFormRenderPdfHtmlComposer.buildSignatureImageMarkup(
+                "/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+                "300",
+                "850",
+                "200",
+                "80");
+
+        assertThat(markup)
+                .contains("style=\"position:absolute;left:300px;top:850px;width:200px;height:80px;\"")
+                .doesNotContainPattern("(?:left|top|width|height):\\d+;");
+    }
+
+    @Test
     @DisplayName("should return null for null input")
     void shouldReturnNull_forNullUrl() {
         assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(null, "/carlos")).isNull();
@@ -754,7 +769,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
 
         assertThat(html)
                 .contains("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42")
-                .contains("position:absolute;left:20;top:10;width:120;height:40;")
+                .contains("position:absolute;left:20px;top:10px;width:120px;height:40px;")
                 .doesNotContain("<div id=\"signatureDisplay\"></div>");
     }
 
