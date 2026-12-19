@@ -972,7 +972,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should show or hide every shipped configuration set as the per-call lookup did, at each age boundary")
     void shouldMatchPerCallLookup_forEveryShippedConfigurationSet() throws Exception {
-        PreventionDisplayConfig config = newDisplayConfig();
+        // Load the shipped sets independently of a previous test's static catalogue beans.
+        PreventionDisplayConfig config = influenzaCatalogue(List.of(), mock(CVCMappingDao.class));
         List<Map<String, Object>> sets = new ArrayList<>(config.getConfigurationSets());
         List<BoundaryPatient> patients = boundaryPatients();
 

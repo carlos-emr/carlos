@@ -61,8 +61,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Renders the vaccine-choice popup, the {@code success} result of
@@ -101,6 +101,9 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static Map<Integer, Demographic> patients;
+    private static Object savedConfig;
+    private static Object savedExtensions;
+    private static Object savedPartialDates;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -202,11 +205,22 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .bean(PreventionExtDao.class, mock(PreventionExtDao.class))
                 .bean(PartialDateDao.class, dates)
                 .start();
+
+        // Another test in this fork may already have initialized the static lookups.
+        savedConfig = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
+        savedExtensions = ReflectionTestUtils.getField(PreventionData.class, "preventionExtDao");
+        savedPartialDates = ReflectionTestUtils.getField(PreventionData.class, "partialDateDao");
+        ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", preferredConfig(mappings));
+        ReflectionTestUtils.setField(PreventionData.class, "preventionExtDao", SpringUtils.getBean(PreventionExtDao.class));
+        ReflectionTestUtils.setField(PreventionData.class, "partialDateDao", dates);
     }
 
     @AfterAll
     static void stopServer() throws Exception {
         if (server != null) {
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", savedConfig);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionExtDao", savedExtensions);
+            ReflectionTestUtils.setField(PreventionData.class, "partialDateDao", savedPartialDates);
             server.close();
         }
     }
@@ -340,7 +354,6 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
 
     @Test
     void shouldFindTheChartDoseAsFluAndClearTheBundledReminder_whenInfPrefersAGenericLabel() throws Exception {
-        Object oldConfig = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
         Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
         var oldRules = PreventionDSImpl.kieBase;
         PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
@@ -355,8 +368,6 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 saved.stream().filter(row -> row.getPreventionType().equals(call.getArgument(0))).toList());
         when(dao.findActiveByDemoId(CHART_PATIENT)).thenReturn(saved);
         try {
-            var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class));
-            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
             PreventionDSImpl.kieBase = DroolsHelper.loadFromUrl(getClass().getResource("/oscar/prevention/prevention.drl"));
 
@@ -381,18 +392,18 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(saved).extracting(Prevention::getPreventionType).containsExactly("Inf");
             assertThat(PreventionData.getPrevention(new LoggedInInfo(), "Flu", CHART_PATIENT))
                     .extracting(Prevention::getSnomedId).containsExactly("123");
-            assertThat(openChart().text()).doesNotContain("Needs Flu Shot", "Decision Support Had Errors Running");
+            Document refreshed = openChart();
+            assertThat(refreshed.select("input[name=printHP][value=Inf]")).isNotEmpty();
+            assertThat(refreshed.text()).doesNotContain("Needs Flu Shot", "Decision Support Had Errors Running");
         } finally {
             reset(dao);
             PreventionDSImpl.kieBase = oldRules;
-            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
         }
     }
 
     @Test
     void shouldKeepTheRecordedTypeAndCode_whenOnlyNewMatchingDosesUseThePreferredType() throws Exception {
-        Object oldConfig = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
         Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
         PreventionDao dao = mock(PreventionDao.class);
         Prevention historical = new Prevention();
@@ -405,8 +416,6 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         historical.setPreventionDate(new Date());
         when(dao.find((Object) Integer.valueOf(19))).thenReturn(historical);
         try {
-            var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class));
-            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
             Document direct = openForm("prevention", "Generic influenza", "123");
             assertThat(direct.select("input[name=prevention]").val()).isEqualTo("Inf");
@@ -419,7 +428,6 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(edit.select("input[name=prevention]").val()).isEqualTo("Generic influenza");
             assertThat(edit.select("input[name=snomedId]").val()).isEqualTo("123");
         } finally {
-            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
         }
     }
