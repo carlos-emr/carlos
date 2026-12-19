@@ -60,6 +60,17 @@ import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
  * the release, scope, editor and retry identity. All native writes join that same transaction.
  */
 public final class RourkeAdapter implements NativeFormAdapter {
+    @Override public java.util.Set<String> capabilities() {
+        return java.util.Set.of(
+                "age-display", "appointment-context", "autosave", "character-count",
+                "choice-group", "clear-group", "conditional-requirement", "date-normalization",
+                "date-picker", "date-shortcut", "demographic-prefill", "edition-layout",
+                "explicit-defaults", "gestational-age", "growth-graph", "historical-provenance",
+                "measurement-read", "measurement-write", "multi-page", "reference-document",
+                "signature-text", "sparse-flags", "supplemental-notes", "tab-navigation",
+                "template-print", "unit-conversion", "visit-grid");
+    }
+
     @Override public java.util.Set<String> childTables() {
         return java.util.Set.of("form_boolean_value", "native_form_note");
     }

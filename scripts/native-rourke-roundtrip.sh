@@ -18,7 +18,7 @@
 # https://github.com/carlos-emr/carlos
 # Usage: scripts/native-rourke-roundtrip.sh MOUNT_ROOT [rourke-2017 ...]
 # Without explicit IDs this verifies all five installed packages. Requires JDK 25
-# and the Jackson libraries from a packaged CARLOS WAR. Does not access a database.
+# and the compiled classes and Jackson libraries from a packaged CARLOS WAR. No database is used.
 set -euo pipefail
 if (( $# == 0 )); then
     printf 'Usage: %s MOUNT_ROOT [rourke-2017 ...]\n' "$0" >&2
@@ -36,7 +36,14 @@ if [[ -z "$lib" ]]; then
     fi
     lib=${matches[0]}
 fi
-classpath=
+# Exercise the exact loader from the selected build. Compiling the application from
+# source with only Jackson would pull in controller and persistence dependencies.
+compiled=${CARLOS_CLASSES:-"$lib/../classes"}
+if [[ ! -f "$compiled/io/github/carlos_emr/carlos/form/structured/service/NativeQuestionnaire.class" ]]; then
+    printf 'Set CARLOS_CLASSES to the matching exploded WAR WEB-INF/classes directory.\n' >&2
+    exit 2
+fi
+classpath=$compiled
 for library in jackson-annotations jackson-core jackson-databind; do
     matches=("$lib/$library"-*.jar)
     if (( ${#matches[@]} != 1 )); then
@@ -48,5 +55,5 @@ done
 classes=$(mktemp -d)
 trap 'rm -rf -- "$classes"' EXIT
 "${jdk}javac" --release 25 -Xlint:all -Werror -cp "$classpath" \
-    -sourcepath "$root/src/main/java" -d "$classes" "$root/scripts/ci/NativeRourkeRoundTrip.java"
+    -proc:none -d "$classes" "$root/scripts/ci/NativeRourkeRoundTrip.java"
 "${jdk}java" -cp "$classes:$classpath" io.github.carlos_emr.carlos.form.structured.service.NativeRourkeRoundTrip "$@"

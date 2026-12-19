@@ -42,6 +42,8 @@ public interface NativeFormAdapter {
     }
 
     String family();
+    /** Platform operations this adapter can provide to declarative packages. */
+    Set<String> capabilities();
     boolean supports(String view, String formClass, String table);
     void verify(Definition definition) throws IOException;
     Opening open(LoggedInInfo actor, Definition definition, int patient, int source, String view) throws IOException;

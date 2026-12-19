@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.structured.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.RehabStudyForm;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
@@ -33,11 +34,26 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
 /** One adapter covers all host-registered rehabilitation study questionnaires. */
 public final class RehabAdapter implements NativeFormAdapter {
+    private static final Set<String> WORKFLOW_KEYS = Set.of("format", "form", "edition", "sourceRevision",
+            "studyId", "demographicPrefill", "pages", "completionActions", "forwardNavigationPrompts",
+            "ranges", "calculations", "corrections", "pendingHostCapabilities", "current",
+            "sourceSpecificHistory", "selection");
+
+    @Override public Set<String> capabilities() {
+        return Set.of(
+                "action-completion", "browser-print", "choice-group", "completion-prompt",
+                "demographic-prefill", "edition-layout", "exclusive-choice", "historical-provenance",
+                "multi-page", "multi-select", "numeric-precision", "page-completion",
+                "repeat-groups", "sequential-pages", "shared-grid", "static-fields",
+                "study-enrolment", "variant-storage", "weighted-sum");
+    }
+
     @Override public String legacyRoute(FrmRecord record) {
         return record instanceof RehabStudyForm form ? form.getType().view() : null;
     }
@@ -59,7 +75,63 @@ public final class RehabAdapter implements NativeFormAdapter {
 
     @Override public void verify(Definition d) throws IOException {
         verifyColumns(type(d), d.bindings());
+        verifyWorkflow(d);
         NativeFormScore.verify(d);
+    }
+
+    /** Inventory hints cannot implicitly enable an unimplemented calculation or a new writer. */
+    private static void verifyWorkflow(Definition d) throws IOException {
+        var workflow = d.asset("assets/workflow.json");
+        if (workflow == null) return; // Old definitions can predate the workflow asset.
+        NativeFormRequirements.validateWorkflow(workflow);
+        if (!workflow.propertyStream().allMatch(entry -> WORKFLOW_KEYS.contains(entry.getKey()))) {
+            throw new IOException("Unknown rehabilitation workflow property");
+        }
+        for (String name : Set.of("calculations", "ranges")) {
+            var declarations = workflow.get(name);
+            if (declarations != null && (!declarations.isArray() || !declarations.isEmpty())) {
+                throw new IOException("Unsupported rehabilitation workflow " + name);
+            }
+        }
+        if ((workflow.has("form") || workflow.has("edition"))
+                && (!d.bindings().id().equals(workflow.path("form").textValue())
+                || !d.bindings().edition().equals(workflow.path("edition").textValue()))) {
+            throw new IOException("Rehabilitation workflow names another edition");
+        }
+        for (var label : workflow.path("pages")) {
+            if (!label.isTextual() || label.textValue().isBlank()) {
+                throw new IOException("Invalid rehabilitation workflow page");
+            }
+        }
+        var history = workflow.get("sourceSpecificHistory");
+        if (history != null || workflow.has("current") || workflow.has("selection")) {
+            verifyHistory(d, workflow, history);
+        }
+        // The first approved walk release used this marker before verified-origin selection
+        // was available. Its exact feature is implemented, including on the historical route.
+        var pending = workflow.path("pendingHostCapabilities");
+        boolean resolvedLegacyHistory = !d.assets().containsKey(NativeFormRequirements.ASSET)
+                && history != null && pending.isArray() && pending.size() == 1
+                && "source-specific-history".equals(pending.get(0).textValue());
+        if (!resolvedLegacyHistory) NativeFormRequirements.resolved(workflow);
+    }
+
+    private static void verifyHistory(Definition d, JsonNode workflow, JsonNode history) throws IOException {
+        if (history == null || !history.isObject() || history.isEmpty()
+                || !"form.json".equals(workflow.path("current").textValue())
+                || !"verified-origin-only".equals(workflow.path("selection").textValue())) {
+            throw new IOException("Invalid rehabilitation history selection");
+        }
+        var files = new HashSet<String>();
+        for (var entry : history.properties()) {
+            String name = entry.getValue().textValue();
+            if (entry.getKey().isBlank() || name == null || !name.matches("assets/history-[A-Za-z0-9_-]+[.]json")
+                    || !files.add(name) || !d.assets().containsKey(name)) {
+                throw new IOException("Invalid rehabilitation historical layout");
+            }
+            var variant = new FormBindingParser().project(d.asset(name));
+            verifyColumns(type(d), variant);
+        }
     }
 
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view) {

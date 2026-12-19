@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -164,6 +165,7 @@ public final class InstalledFormService {
         String manifestDigest = HexFormat.of().formatHex(sha256().digest(raw));
         var manifest = FormBindingParser.parse(raw);
         var assets = new HashMap<String,String>();
+        var resources = new HashMap<String, byte[]>();
         require(manifest.isObject() && manifest.size() == MANIFEST_KEYS.size()
                 && manifest.propertyStream().allMatch(e -> MANIFEST_KEYS.contains(e.getKey())),
                 "Unexpected manifest schema");
@@ -202,11 +204,13 @@ public final class InstalledFormService {
                 assets.put(name, "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(bytes));
             }
             if (name.equals("assets/notes.pdf")) {
-                require(bytes.length >= 5 && new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)
+                require(bytes.length >= 5 && new String(bytes, 0, 5, StandardCharsets.US_ASCII)
                         .equals("%PDF-"), "Invalid reference document");
                 assets.put(name, java.util.Base64.getEncoder().encodeToString(bytes));
             }
-            if (name.endsWith(".json")) {
+            if (name.startsWith("assets/questionnaire") && name.endsWith(".json")) {
+                resources.put(name, bytes);
+            } else if (name.endsWith(".json")) {
                 var data = FormBindingParser.parse(bytes);
                 if (name.equals("form.json")) definition = data;
                 else assets.put(name, data.toString());
@@ -216,7 +220,12 @@ public final class InstalledFormService {
                 && edition.equals(definition.path("edition").textValue())
                 && language.equals(definition.path("locale").textValue())
                 && license.equals(definition.path("license").textValue()), "Manifest and form metadata differ");
+        definition = NativeQuestionnaire.project(id, release, definition, assets, resources);
         var bindings = loader.project(definition);
+        if (assets.containsKey(NativeFormRequirements.ASSET)) {
+            NativeFormRequirements.read(FormBindingParser.parse(
+                    assets.get(NativeFormRequirements.ASSET).getBytes(StandardCharsets.UTF_8)), bindings);
+        }
         require(images.containsAll(bindings.imageKeys()), "Missing or invalid form image");
         return new Verified(new InstalledForm(id, edition, release, language, region, bindings,
                 license, verified), definition, manifestDigest, Map.copyOf(assets));

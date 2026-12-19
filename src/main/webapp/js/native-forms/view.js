@@ -56,9 +56,19 @@ class FormView {
     this.staticText=new Map();
     this.panels=[];
   }
-  // Host-provided presentation metrics are bounded integers. Packages cannot inject CSS.
+  // The host owns all CSS, units and font stacks. Packages supply only bounded numbers and named options.
   presentation(sheet) {
+    const families={
+      arial:'Arial,sans-serif',
+      helvetica:'Helvetica,Arial,Verdana,Tahoma,sans-serif',
+      verdana:'Verdana,helvetica,sans-serif'
+    };
     const metrics={
+      sheetWidth:[240,2400,'--native-sheet-width','px'],
+      minWidth:[240,2400,'--native-min-width','px'],
+      fontSizePt:[8,24,'--native-font-size','pt'],
+      actionWidth:[48,320,'--native-action-width','px'],
+      actionGap:[0,3200,'--native-action-gap','px',100],
       subjectHeight:[10,120,'--subject-height','px'],
       answerHeight:[3000,10000,'--answer-height','vh',100],
       nestedHeight:[16,640,'--nested-height','px'],
@@ -73,7 +83,22 @@ class FormView {
     const layout=this.model.context?.layout??{};
     if(typeof layout!=='object' || Array.isArray(layout))throw new Error('Invalid layout');
     for(const [, ,css] of Object.values(metrics))if(css)sheet.style.removeProperty(css);
+    sheet.style.removeProperty('--native-font');
     for(const [name,value] of Object.entries(layout)) {
+      if(name==='fontFamily') {
+        if(typeof value!=='string' || !Object.hasOwn(families,value))throw new Error('Invalid font family');
+        sheet.style.setProperty('--native-font',families[value]);
+        continue;
+      }
+      if(name==='actionPosition') {
+        if(!['top','bottom','both'].includes(value) || (layout.stepTable===1 && value!=='bottom'))
+          throw new Error('Invalid action position');
+        continue;
+      }
+      if(name==='actionWidth' && value==='auto') {
+        sheet.style.setProperty('--native-action-width','auto');
+        continue;
+      }
       if(!Object.hasOwn(metrics,name))throw new Error('Unknown layout parameter');
       const [min,max,css,unit,scale=1]=metrics[name];
       if(!Number.isSafeInteger(value) || value<min || value>max)throw new Error('Invalid layout size');
@@ -102,7 +127,10 @@ class FormView {
       node.id='item-'+key;
       this.inputs.set(key,node);
     }
-    node.setAttribute('aria-label',key.replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2'));
+    const names=this.model.context?.accessibleNames;
+    const name=names && Object.hasOwn(names,key) ? names[key] : undefined;
+    if(name!==undefined && (typeof name!=='string' || !name.trim()))throw new Error('Invalid accessible name');
+    node.setAttribute('aria-label',name??key.replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2'));
     for(const k of ['maxlength','size','rows','cols']) {
       const dimension=mirror?.[k]??f[k];
       if(dimension!==undefined)node.setAttribute(k,dimension);
@@ -402,12 +430,18 @@ class FormView {
       this.inputs.get(this.scoring.output).after(this.scoreWarning);
     }
     if(doc.actions) {
-      if(paged || doc.profile==='visit-grid') {
+      const position=this.model.context?.layout?.actionPosition??
+        (paged?'top':doc.profile==='visit-grid'?'both':'bottom');
+      if(position!=='bottom') {
         const header=this.footer(doc.actions);
         if(paged)header.append(tabs);
         panels.prepend(header);
       }
-      if(!paged)panels.append(this.footer(doc.actions));
+      if(position!=='top') {
+        const footer=this.footer(doc.actions);
+        if(paged && position==='bottom')footer.append(tabs);
+        panels.append(footer);
+      }
     }
     document.body.classList.toggle('printable',doc.actions?.includes('browserPrint')===true);
     this.select((pageNumber??1)-1);

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/v1/rules.schema.json",
+  "title": "CARLOS native form completion rules, format 1",
+  "description": "A boolean expression in the supported JSON Logic subset. CARLOS resolves each field and validates operand types in every branch. It also limits the expression to 128 nodes, depth 12 and 256 UTF-16 units per string literal.",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "language", "completionWhen"],
+  "properties": {
+    "format": {"const": 1},
+    "language": {"const": "json-logic"},
+    "completionWhen": {"$ref": "#/$defs/boolean"}
+  },
+  "$defs": {
+    "field": {
+      "type": "string",
+      "pattern": "^fields[.][A-Za-z0-9][A-Za-z0-9_-]{0,127}(?![\\s\\S])",
+      "not": {
+        "enum": ["fields.constructor", "fields.hasOwnProperty", "fields.isPrototypeOf", "fields.propertyIsEnumerable", "fields.toString", "fields.valueOf", "fields.toLocaleString"]
+      }
+    },
+    "text": {
+      "anyOf": [
+        {"type": "string", "maxLength": 256},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["var"],
+          "properties": {
+            "var": {"anyOf": [{"const": "action"}, {"$ref": "#/$defs/field"}]}
+          }
+        }
+      ]
+    },
+    "boolean": {
+      "anyOf": [
+        {"type": "boolean"},
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "var": {"$ref": "#/$defs/field"},
+            "===": {"$ref": "#/$defs/comparison"},
+            "!==": {"$ref": "#/$defs/comparison"},
+            "!": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/boolean"}},
+            "and": {"$ref": "#/$defs/logical"},
+            "or": {"$ref": "#/$defs/logical"},
+            "if": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/boolean"}}
+          }
+        }
+      ]
+    },
+    "comparison": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "anyOf": [
+        {"items": {"$ref": "#/$defs/text"}},
+        {"items": {"$ref": "#/$defs/boolean"}}
+      ]
+    },
+    "logical": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 32,
+      "items": {"$ref": "#/$defs/boolean"}
+    }
+  }
+}

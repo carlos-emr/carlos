@@ -30,6 +30,47 @@ const {launchBrowser} = require('./lib/playwright-harness');
 const {mount} = require('./lib/native-form-browser-checks.cjs');
 const Definition = require('../src/main/webapp/js/native-forms/definition.js');
 
+// Mirror NativeScreenSpecification.project on the display supplied to this test.
+// A package can refer only to text nodes, never fields, arbitrary JSON or record data.
+const displayText = /^\/pages\/(?:0|[1-9][0-9]{0,4})(?:\/items\/(?:0|[1-9][0-9]{0,4})){1,48}$/;
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function projectScreen(screen, display) {
+    if (screen === undefined) return {};
+    assert(object(screen) && Object.keys(screen).length === 3 && screen.format === 1 &&
+        object(screen.accessibleNames) && object(screen.textCounters) &&
+        object(display?.fields) && Array.isArray(display.pages), 'Malformed native screen specification');
+    const count = Object.keys(display.fields).length;
+    assert(count <= 10000 && Object.keys(screen.accessibleNames).length <= count &&
+        Object.keys(screen.textCounters).length <= count, 'Too many screen bindings');
+    const names = Object.entries(screen.accessibleNames).map(([key, parts]) => {
+        assert(Object.hasOwn(display.fields, key) && object(display.fields[key]), 'Unknown accessible name field ' + key);
+        assert(Array.isArray(parts) && parts.length > 0 && parts.length <= 16 &&
+            new Set(parts).size === parts.length, 'Invalid accessible name parts for ' + key);
+        const name = parts.map(path => {
+            assert(typeof path === 'string' && displayText.test(path), 'Invalid accessible name path for ' + key);
+            const value = path.split('/').slice(1).reduce((node, part) => node?.[part], display);
+            assert(typeof value === 'string' && value.length <= 2048, 'Missing display text for ' + key);
+            const text = value.replace(/\p{White_Space}+/gu, ' ').replace(/^[ \u001c-\u001f]+|[ \u001c-\u001f]+$/gu, '');
+            assert(text && !/\p{Cc}/u.test(text), 'Invalid accessible name text for ' + key);
+            return text;
+        }).join(' ');
+        assert(name.length <= 2048, 'Accessible name too long for ' + key);
+        return [key, name];
+    });
+    const counters = Object.entries(screen.textCounters).map(([key, limits]) => {
+        assert(Object.hasOwn(display.fields, key) && display.fields[key]?.type === 'textarea' &&
+            object(limits) && Object.keys(limits).length === 2, 'Invalid text counter binding for ' + key);
+        const {characters, lines} = limits;
+        assert(Number.isSafeInteger(characters) && characters >= 1 && characters <= 65535 &&
+            Number.isSafeInteger(lines) && lines >= 1 && lines <= 1024, 'Invalid text counter limits for ' + key);
+        return [key, {characters, lines}];
+    });
+    const context = {};
+    if (names.length) context.accessibleNames = Object.fromEntries(names);
+    if (counters.length) context.textCounters = Object.fromEntries(counters);
+    return context;
+}
+
 function load(dir) {
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json')));
     const assets = new Map();
@@ -38,7 +79,14 @@ function load(dir) {
         assert(lstatSync(join(dir, name)).isFile());
         const bytes = readFileSync(join(dir, name));
         assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, name);
-        if (name.endsWith('.json')) assets.set(name, JSON.parse(bytes));
+        if (name === 'assets/screen.json') {
+            // Jackson requires integer tokens. Check the token too on runtimes exposing JSON.parse source.
+            assets.set(name, JSON.parse(bytes, (_key, value, token) => {
+                if (typeof value === 'number' && token?.source)
+                    assert(/^[0-9]+$/.test(token.source), 'Expected integer screen parameter');
+                return value;
+            }));
+        } else if (name.endsWith('.json')) assets.set(name, JSON.parse(bytes));
         else if (name.endsWith('.png')) assets.set(name, 'data:image/png;base64,' + bytes.toString('base64'));
         else assets.set(name, true);
     }
@@ -68,6 +116,7 @@ function load(dir) {
         sparse: Boolean(paged || workflow?.newRecord), demographicNo: 42, appointmentNo: 7,
         birthDate: '2020-02-29', today: '2026-03-01', measurementsUrl: '/measurement',
         layout: assets.get('assets/presentation.json')?.layout ?? {},
+        ...projectScreen(assets.get('assets/screen.json'), definition),
         completionActions: workflow?.completionActions,
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
     };
@@ -109,7 +158,8 @@ async function inspect(page, index, data) {
         node.items?.forEach(visit);
     }
     definition.pages[index].items.forEach(visit);
-    const result = await page.evaluate(({index, expected, context}) => {
+    const mirrors = nodes.filter(node => node.kind === 'mirror').map(node => node.key);
+    const result = await page.evaluate(({index, expected, context, mirrors}) => {
         const root = document.getElementById('native-page-' + (index + 1));
         const errors = [];
         // The proportional table layout uses a boxless display:contents panel.
@@ -121,6 +171,29 @@ async function inspect(page, index, data) {
             throw new Error('Page not visible');
         const fields = new Map(expected);
         const ids = new Set();
+        const names = context.accessibleNames ?? {};
+        const counters = context.textCounters ?? {};
+        const summary = document.querySelectorAll('.native-counter-summary');
+        if (summary.length !== (context.textCounters ? 1 : 0) ||
+                (summary.length && (!summary[0].hidden || summary[0].getAttribute('role') !== 'status')))
+            errors.push('Incorrect initial text counter summary');
+        function checkAids(node, key) {
+            if (!node) return errors.push('Missing control for ' + key);
+            const name = node.getAttribute('aria-label');
+            if (!name || (Object.hasOwn(names, key) && name !== names[key])) errors.push('Accessible name ' + node.id);
+            const counter = document.getElementById('counter-' + node.id);
+            if (!Object.hasOwn(counters, key)) {
+                if (counter) errors.push('Unexpected counter ' + node.id);
+                return;
+            }
+            const {characters, lines} = counters[key];
+            const description = (node.getAttribute('aria-describedby') ?? '').split(/\s+/);
+            if (!counter || !root.contains(counter) || !counter.hidden || !counter.classList.contains('d-print-none') ||
+                    !description.includes(counter.id) || !window.listens(node, 'focus') || !window.listens(node, 'blur') ||
+                    counter.textContent !== 'Chars left: ' + characters + ' · Lines: 1/' + lines)
+                errors.push('Incorrect text counter ' + node.id);
+        }
+        for (const key of mirrors) checkAids(document.getElementById('mirror-' + (index + 1) + '-' + key), key);
         for (const node of root.querySelectorAll('[id]')) {
             if (ids.has(node.id)) errors.push('Duplicate ' + node.id);
             ids.add(node.id);
@@ -149,7 +222,7 @@ async function inspect(page, index, data) {
             if ((context.sparse ? node.dataset.binding : node.name) !== key) errors.push('Wrong binding ' + key);
             const kind = node.tagName === 'INPUT' ? node.type : node.localName;
             if (kind !== field.type && !(field.readOnly && kind === 'hidden' && rendered !== node)) errors.push('Type ' + key);
-            if (!node.getAttribute('aria-label')) errors.push('Missing accessible label ' + key);
+            checkAids(node, key);
             if (field.readOnly && !node.readOnly) errors.push('Editable protected field ' + key);
             if (!field.readOnly && !window.listens(node, field.type === 'radio' ? 'click' : 'input')) errors.push('No edit handler ' + key);
             if (field.enter && !window.listens(node, 'keydown')) errors.push('No keyboard handler ' + key);
@@ -169,6 +242,7 @@ async function inspect(page, index, data) {
             choices: all('.native-multi').map(n => n.textContent),
             shortcuts: Array.from(shortcuts).filter(k => fields.has(k)).length,
             controls: all('[id^="item-"]').length,
+            counters: all('.native-counter').length,
             mirrors: all('[id^="mirror-"]').length, assets: all('img.form-asset').length,
             resets: all('.group-reset').length, scores: all('.calculate').map(n => n.dataset.target),
             dates: all('.date-tool').map(n => n.dataset.target), notes: all('[data-reference="notes"]').length,
@@ -177,10 +251,25 @@ async function inspect(page, index, data) {
             actions: Array.from(document.querySelectorAll('.native-actions:first-of-type [data-action]'), n => n.dataset.action),
             reports: Array.from(document.querySelectorAll('.native-actions:first-of-type .reports button'), n => n.textContent)
         };
-    }, {index, expected, context});
+    }, {index, expected, context, mirrors});
     assert.deepEqual(result.errors, []);
     assert.doesNotMatch(result.text, artifact, 'Orphan markup or script fragment on page ' + (index + 1));
     assert.equal(result.controls, expected.length);
+    const named = expected.filter(([key]) => Object.hasOwn(context.accessibleNames ?? {}, key));
+    const counted = expected.filter(([key]) => Object.hasOwn(context.textCounters ?? {}, key));
+    assert.equal(result.counters, counted.length + mirrors.filter(key => Object.hasOwn(context.textCounters ?? {}, key)).length);
+    for (const [key, field] of counted) {
+        const input = page.locator('[id="item-' + key + '"]');
+        if (field.readOnly || await input.isDisabled()) continue;
+        const counter = page.locator('[id="counter-item-' + key + '"]');
+        const {characters, lines} = context.textCounters[key];
+        await input.fill('A');
+        assert(await counter.isVisible(), 'Hidden active counter ' + key);
+        assert.equal(await counter.textContent(), 'Chars left: ' + (characters - 1) + ' · Lines: 1/' + lines);
+        await input.fill('');
+        await input.blur();
+        assert(await counter.isHidden(), 'Lingering counter ' + key);
+    }
     for (const [property, kind] of [['mirrors', 'mirror'], ['assets', 'image'], ['resets', 'reset']])
         assert.equal(result[property], nodes.filter(n => n.kind === kind).length, property);
     assert.deepEqual(result.bulk.sort(), (context.bulkChoices ?? []).map(choice => choice.label).sort());
@@ -195,7 +284,8 @@ async function inspect(page, index, data) {
     assert.deepEqual(result.imports.sort(), Object.entries(context.imports ?? {}).flatMap(([k, values]) => values.map(() => k)).sort());
     assert.deepEqual(result.actions, definition.actions);
     assert.deepEqual(result.reports, (context.graphs ?? []).map(graph => graph.label));
-    return {page: index + 1, controls: result.controls, dates: result.dates.length, imports: result.imports.length,
+    return {page: index + 1, controls: result.controls, accessibleNames: named.length, textCounters: counted.length,
+        dates: result.dates.length, imports: result.imports.length,
         shortcuts: result.shortcuts, calculations: context.calculations?.length ?? 0, scores: result.scores.length,
         dependencies: context.dependencies?.length ?? 0, bulk: result.bulk.length, choices: result.choices.length,
         measurements: result.measurements.length, notes: result.notes, actions: result.actions.length};
@@ -228,6 +318,8 @@ async function run(dirs) {
                 }
             }
             assert.equal(checks.reduce((n, info) => n + info.controls, 0), Object.keys(definition.fields).length);
+            for (const aid of ['accessibleNames', 'textCounters'])
+                assert.equal(checks.reduce((n, info) => n + info[aid], 0), Object.keys(screens[0].context[aid] ?? {}).length);
             console.log(JSON.stringify({id: definition.id, checks}));
         }
     } finally {

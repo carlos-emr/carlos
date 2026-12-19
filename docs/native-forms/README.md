@@ -2,6 +2,8 @@
 
 **Qualification in progress.** Twelve forms use the configurable host in the test catalogue. The remaining 49 need host integration. Keep the original implementations available until each replacement has completed independent clinical and migration review. This work excludes eForms.
 
+See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [live visual comparison](visual-review.md). The data repositories contain 61 primary Questionnaires and two historical variants. The test catalogue admits 12 workflows. None is cleared for retirement.
+
 Start with the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
 
 Read the [qualification report](qualification.md) for the candidate results and limits. The [earlier verification report](verification.md) records the initial three-form baseline.
@@ -11,8 +13,8 @@ Read the [qualification report](qualification.md) for the candidate results and 
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms 88ab4cb](https://github.com/carlos-emr/carlos-forms/tree/88ab4cb656a12804c9be1a68cb069ac96f429525) | 56 non-Rourke package directories |
-| [carlos-forms-rourke 2094bc9](https://github.com/carlos-emr/carlos-forms-rourke/tree/2094bc9e42b152e804bced3e6278ed192f0457b6) | Five separately licensed Rourke packages |
+| [carlos-forms 6ec8062](https://github.com/carlos-emr/carlos-forms/tree/6ec8062a4126a315576095e9843d246b0a726fb2) | 56 non-Rourke package directories |
+| [carlos-forms-rourke 578c98d](https://github.com/carlos-emr/carlos-forms-rourke/tree/578c98dd110613eedf19889565e9bbffc3d5c118) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 
 The two provincial registries have 150 entries before grouping. There are 55 destinations with a native target and one unresolved BC ECARES registration. The 55 laboratory presets share existing destinations. Add the six direct workflows Internet Access, Satisfaction Scale, Invoice, Counseling, Self Assessment and Rh Immune Globulin. Include suppressed entries when checking a clinic's saved records. Resolve site-defined shortcuts and unmatched registrations during preflight. Keep a historical reader for any local removed form still in use.

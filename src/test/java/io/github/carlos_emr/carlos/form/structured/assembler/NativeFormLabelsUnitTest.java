@@ -100,6 +100,39 @@ class NativeFormLabelsUnitTest {
     }
 
     @Test
+    void acceptsBoundedScreenMetricsAndKeepsTheOriginalUnits() throws IOException {
+        var presentation = presentation();
+        var layout = (ObjectNode) presentation.get("layout");
+        layout.put("sheetWidth", 740).put("minWidth", 240).put("fontSizePt", 12).put("fontFamily", "verdana")
+                .put("actionWidth", "auto").put("actionPosition", "bottom").put("actionGap", 446);
+        NativeFormLabels.validate(display(), presentation);
+        assertThat(NativeFormLabels.layout(presentation)).containsAllEntriesOf(Map.of(
+                "sheetWidth", 740, "minWidth", 240, "fontSizePt", 12, "fontFamily", "verdana",
+                "actionWidth", "auto", "actionPosition", "bottom", "actionGap", 446));
+        layout.put("actionWidth", 100).put("actionPosition", "both").put("fontFamily", "arial");
+        assertThat(NativeFormLabels.layout(presentation)).containsEntry("actionWidth", 100)
+                .containsEntry("actionPosition", "both").containsEntry("fontFamily", "arial");
+        layout.put("actionPosition", "top").put("fontFamily", "helvetica");
+        assertThat(NativeFormLabels.layout(presentation)).containsEntry("actionPosition", "top")
+                .containsEntry("fontFamily", "helvetica");
+    }
+
+    @Test
+    void rejectsUnboundedScreenMetricsAndConflictingActionPositions() throws IOException {
+        for (String invalid : List.of(
+                "\"sheetWidth\":239", "\"sheetWidth\":2401", "\"minWidth\":0", "\"minWidth\":\"740px\"",
+                "\"fontSizePt\":7", "\"fontSizePt\":25", "\"fontSizePt\":10.5", "\"fontFamily\":1",
+                "\"fontFamily\":\"Arial,sans-serif\"", "\"fontFamily\":\"inherit\"", "\"actionPosition\":\"none\"",
+                "\"actionWidth\":47", "\"actionWidth\":321", "\"actionWidth\":\"48\"", "\"actionGap\":-1",
+                "\"actionGap\":3201", "\"stepTable\":1,\"sequential\":1,\"actionPosition\":\"both\"")) {
+            var presentation = presentation();
+            presentation.set("layout", JSON.readTree("{" + invalid + "}"));
+            assertThatThrownBy(() -> NativeFormLabels.layout(presentation))
+                    .as(invalid).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void rejectsMalformedTokensUnsupportedKeysAndUnboundedLayout() throws IOException {
         for (String invalid : List.of(
                 "{\"labels\":{\"/title\":[\"global.btnExit\"]}}",

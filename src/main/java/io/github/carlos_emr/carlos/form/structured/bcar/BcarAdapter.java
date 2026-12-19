@@ -33,6 +33,17 @@ public final class BcarAdapter implements NativeFormAdapter {
     private static final String PREFIX = "formBCAR2020pg";
     private static final String ATTACHMENTS = "formBCAR2020Attachments";
 
+    @Override public java.util.Set<String> capabilities() {
+        return java.util.Set.of(
+                "age-at-date", "attachments", "bmi", "bulk-choice",
+                "chart-import", "copy-fields", "date-arithmetic", "date-normalization",
+                "date-picker", "demographic-prefill", "dependent-fields", "exclusive-choice",
+                "gestational-age", "measurement-read", "measurement-write", "multi-page",
+                "multi-select", "numeric-precision", "parent-children", "print-selection",
+                "repeating-rows", "shared-grid", "static-fields", "tab-navigation",
+                "template-print", "unit-conversion", "unsaved-navigation", "visit-grid");
+    }
+
     @Override public java.util.Set<String> childTables() {
         return java.util.Set.of("formBCAR2020Data", "formBCAR2020Text");
     }

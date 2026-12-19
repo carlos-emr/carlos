@@ -132,20 +132,36 @@ public final class NativeFormLabels {
         throw new IllegalArgumentException("Invalid native form navigation label");
     }
 
-    /** Only bounded integer hints can reach the host stylesheet. */
-    static Map<String, Integer> layout(JsonNode presentation) {
+    /** Only bounded metrics and enumerated tokens can reach the host stylesheet. */
+    static Map<String, Object> layout(JsonNode presentation) {
         if (presentation == null) return Map.of();
         JsonNode layout = presentation.required("layout");
         if (!layout.isObject()) throw new IllegalArgumentException("Expected native form layout object");
-        var result = new HashMap<String, Integer>();
+        var result = new HashMap<String, Object>();
         layout.properties().forEach(entry -> {
             String name = entry.getKey();
             JsonNode value = entry.getValue();
+            if (value.isTextual()) {
+                String token = value.textValue();
+                boolean supported = switch (name) {
+                    case "actionPosition" -> Set.of("top", "bottom", "both").contains(token);
+                    case "actionWidth" -> "auto".equals(token);
+                    case "fontFamily" -> Set.of("arial", "helvetica", "verdana").contains(token);
+                    default -> false;
+                };
+                if (!supported) throw new IllegalArgumentException("Invalid native form layout token");
+                result.put(name, token);
+                return;
+            }
             if (!value.isIntegralNumber() || !value.canConvertToInt()) {
                 throw new IllegalArgumentException("Expected integer native form layout hint");
             }
             int n = value.intValue();
             boolean supported = switch (name) {
+                case "sheetWidth", "minWidth" -> n >= 240 && n <= 2400; // px
+                case "fontSizePt" -> n >= 8 && n <= 24;
+                case "actionWidth" -> n >= 48 && n <= 320; // px
+                case "actionGap" -> n >= 0 && n <= 3200; // hundredths of px
                 case "sheetHeight" -> n >= 100 && n <= 1200; // px
                 case "subjectHeight" -> n >= 10 && n <= 120;   // px
                 case "answerHeight" -> n >= 3000 && n <= 10000; // hundredths of vh
@@ -159,6 +175,9 @@ public final class NativeFormLabels {
         });
         if (result.containsKey("stepTable") && !result.containsKey("sequential")) {
             throw new IllegalArgumentException("Step table requires sequential navigation");
+        }
+        if (result.containsKey("stepTable") && !"bottom".equals(result.getOrDefault("actionPosition", "bottom"))) {
+            throw new IllegalArgumentException("Step table requires a single footer");
         }
         return Map.copyOf(result);
     }

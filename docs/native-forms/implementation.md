@@ -4,6 +4,10 @@
 
 The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for twelve forms and seventeen route names. The other 49 forms need a writer, a reader or both. No removal has passed the full clinical acceptance process.
 
+## Revision 5
+
+The [FHIR Questionnaire contract](standards.md) defines the input identities, types, constraints and required CARLOS screen extension. The [specification index](specifications.md) lists each package’s required features, examples and gaps. The [visual review](visual-review.md) distinguishes stock CARLOS, OSCAR 19 and the FHIR candidate. Require matching screens for every page, state and supported viewport before retirement unless a specific correction has been reviewed.
+
 ## Six design changes
 
 | Requirement | Implementation | What to verify |
@@ -73,11 +77,13 @@ Use the same boundary for other features. A specification names a supported capa
 ## Installation, historical access and rollback
 
 1. Back up the database, the XML archive if configured, the configuration and all historical package trees. Use the same CARLOS build and matching schema contracts throughout. Apply the normal database migration, including `V1.0.59.85__native_form_ledger.sql`. This adds receipt and note storage without rewriting existing clinical rows. The active checks require transactional storage for the parent, patient, ledger and writable child tables. Resolve a nontransactional source with a rehearsed migration before enabling writes.
-2. Select the reviewed data revisions. Copy each authorized release directory to its own child of an absolute, read-only directory. Supply `carlos.forms.root` and `carlos.forms.catalog` as JVM properties or the corresponding `structured_forms_root` and `structured_forms_catalog` CARLOS settings. Keep the catalogue independently administered, outside that directory. The bundled policy preserves the initial three optional installations. A site using structured forms should list every installed dependency as required in its external policy so a restart cannot mistake a missing package for an optional installation.
+2. Confirm the native ledger migration has run on the target database. Check both `native_form_ledger` and `native_form_note` before enabling traffic. The package-only preflight cannot examine database state. Select the reviewed data revisions. Copy each authorized release directory to its own child of an absolute, read-only directory. Supply `carlos.forms.root` and `carlos.forms.catalog` as JVM properties or the corresponding `structured_forms_root` and `structured_forms_catalog` CARLOS settings. Keep the catalogue independently administered, outside that directory. The bundled policy preserves the initial three optional installations. A site using structured forms should list every installed dependency as required in its external policy so a restart cannot mistake a missing package for an optional installation.
 3. Authorize only the releases the site uses. Run the packaging checks below. For each prior digest still referenced by history, retain the exact directory at `<root>.archive/<manifest-sha256>/<package-id>` and include that digest in the approved list. Check every distinct release pinned by the ledger against live or archived bytes. Preflight of the current stage alone cannot prove archived dependencies.
 4. During OSCAR copy, verify the source application, province and schema, patient, table, exact row ID, ownership, fields, flags, notes and all related keys. Use the host import service's `bindImported` operation only with evidence verified in the same transaction. Resolve collisions before publishing. A separate provenance record is sufficient. Never rewrite the old clinical row to tag it. Set `unmarked` only for a verified homogeneous population. The qualification example assumes all *remaining* unmarked Walk rows came from CARLOS after OSCAR rows have been explicitly linked. Remove that default on a mixed or unknown installation. Ambiguous meaning must generate an explicit failure.
 5. Drain incompatible windows, publish the directories and policy together, run chart smoke tests and verify monitoring and archive writes. Save operations remain within CARLOS's normal authentication and CSRF filters. Optional XML copies run after database commit. Verify archive failures and reconcile missing copies separately. A file write is outside the SQL transaction.
 6. Where a package predates its replacement, roll back the host, catalogue and data together only after demonstrating that the previous reader can still show every newly written field. Keep the ledger, child records, notes and historical release bytes. Restore a compatible reader before allowing any fallback that would hide supplemental answers. Never discard a clinician's newly entered data as part of a code rollback.
+
+Use format 2 for new site catalogues. Require an `active` digest per route from that route’s `manifests`. Verify archive restore separately. An older manifest in the list is eligible only for its recorded historical release. The original format 1 policy remains readable.
 
 The current carlos-ctl database migration and schema-validation commands handle the additional tables. A full automated import still needs evidence-driven provenance binding, exact historical inventory, site-specific conflict recovery and a clinic-scale rehearsal. The module does not override the existing importer when it refuses an unsafe source. The [v2 proposal](v2/README.md) remains a separate design for future records. Existing stores stay authoritative.
 
@@ -101,6 +107,8 @@ lib=$(echo target/carlos-*/WEB-INF/lib)
 java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java --catalog "$stage" "$policy"
 node --test scripts/native-form-integrity.test.cjs scripts/native-form-rules.test.cjs
 node scripts/native-form-screen-checks.cjs "$stage"/*
+python3 scripts/native-form-questionnaire.py --forms "$FORMS" --rourke "$ROURKE"
+python3 scripts/native-form-specifications.py --forms "$FORMS" --rourke "$ROURKE" --check
 python3 scripts/native-form-dependencies.py --forms "$FORMS" --rourke "$ROURKE" --check
 ```
 

@@ -58,6 +58,7 @@ public final class NativeFormPageAssembler {
         labels.localize(display, presentation);
         var context = new HashMap<String,Object>(source.context());
         context.putAll(links);
+        context.putAll(NativeScreenSpecification.project(d.asset("assets/screen.json"), display));
         context.put("studyID", source.studyId());
         context.put("labels", labels.buttons(presentation));
         context.put("layout", NativeFormLabels.layout(presentation));

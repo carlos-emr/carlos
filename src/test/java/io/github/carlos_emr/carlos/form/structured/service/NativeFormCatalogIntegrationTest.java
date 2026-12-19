@@ -31,6 +31,10 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -43,6 +47,97 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NativeFormCatalogIntegrationTest {
     private static final String ROOT = System.getProperty("carlos.forms.test.root");
     private static final Path CATALOG = Path.of("docs/native-forms/qualification-catalog.json").toAbsolutePath();
+
+    private static ObjectNode walkPolicy(ObjectMapper mapper) throws IOException {
+        var policy = mapper.createObjectNode().put("format", 2);
+        var entries = policy.putArray("releases");
+        for (var candidate : mapper.readTree(CATALOG.toFile()).required("releases")) {
+            if ("2minwalk".equals(candidate.required("id").textValue())) entries.add(candidate);
+        }
+        assertThat(entries.size()).isOne();
+        return policy;
+    }
+
+    @Test
+    void requiresApprovedActiveDigestAndPreservesLegacyPolicy(@TempDir Path dir) throws IOException {
+        var mapper = new ObjectMapper();
+        var policy = walkPolicy(mapper);
+        var entry = (ObjectNode) policy.required("releases").required(0);
+        var file = dir.resolve("catalog.json");
+        var base = Files.createDirectory(dir.resolve("active"));
+        String approved = entry.required("manifests").required(0).textValue();
+        entry.remove("active");
+        mapper.writeValue(file.toFile(), policy);
+        assertThatThrownBy(() -> NativeFormCatalog.read(base, file.toString())).isInstanceOf(IOException.class);
+        for (var invalid : List.of("unknown", "0".repeat(64))) {
+            entry.put("active", invalid);
+            mapper.writeValue(file.toFile(), policy);
+            assertThatThrownBy(() -> NativeFormCatalog.read(base, file.toString())).isInstanceOf(IOException.class);
+        }
+        entry.put("active", approved);
+        mapper.writeValue(file.toFile(), policy);
+        assertThat(NativeFormCatalog.read(base, file.toString()).get("form2minwalk").active()).isEqualTo(approved);
+
+        // A format downgrade cannot silently discard a version pin.
+        policy.put("format", 1);
+        mapper.writeValue(file.toFile(), policy);
+        assertThatThrownBy(() -> NativeFormCatalog.read(base, file.toString())).isInstanceOf(IOException.class);
+        entry.remove("active");
+        mapper.writeValue(file.toFile(), policy);
+        assertThat(NativeFormCatalog.read(base, file.toString()).get("form2minwalk").active()).isNull();
+        assertThat(new NativeFormRegistry().lookup("form2minwalk", ROOT, file.toString(), null)).isPresent();
+    }
+
+    @Test
+    void archivedDigestCanReadHistoryButCannotStartNewRecords(@TempDir Path dir)
+            throws IOException, NoSuchAlgorithmException {
+        var mapper = new ObjectMapper();
+        var policy = walkPolicy(mapper);
+        var entry = (ObjectNode) policy.required("releases").required(0);
+        var file = dir.resolve("catalog.json");
+        var base = Files.createDirectory(dir.resolve("active"));
+        var source = Path.of(ROOT, "2minwalk");
+        var live = base.resolve("2minwalk");
+        copyPackage(source, live);
+        var manifest = live.resolve("manifest.json");
+        var digest = MessageDigest.getInstance("SHA-256");
+        var bytes = Files.readAllBytes(manifest);
+        var current = HexFormat.of().formatHex(digest.digest(bytes));
+
+        // Change only whitespace to obtain a distinct digest without invalidating Questionnaire versions.
+        var older = java.util.Arrays.copyOf(bytes, bytes.length + 1);
+        older[bytes.length] = '\n';
+        var archived = HexFormat.of().formatHex(digest.digest(older));
+        entry.putArray("manifests").add(archived).add(current);
+        entry.put("active", current);
+        mapper.writeValue(file.toFile(), policy);
+
+        var registry = new NativeFormRegistry();
+        var active = registry.lookup("form2minwalk", base.toString(), file.toString(), null).orElseThrow();
+        assertThat(active.digest()).isEqualTo(current);
+        assertThat(NativeFormRegistry.preflight(base, file)).isOne();
+        var historical = new Release("2minwalk", active.bindings().edition(), archived);
+        var directory = Files.createDirectories(dir.resolve("active.archive").resolve(archived)).resolve("2minwalk");
+        copyPackage(source, directory);
+        // An otherwise approved current release cannot substitute for the referenced archive.
+        assertThatThrownBy(() -> registry.lookup("form2minwalk", base.toString(), file.toString(), historical))
+                .isInstanceOf(IOException.class).hasMessageContaining("expected digest");
+        Files.write(directory.resolve("manifest.json"), older);
+        var prior = registry.lookup("form2minwalk", base.toString(), file.toString(), historical).orElseThrow();
+        assertThat(prior.release()).isEqualTo(historical);
+
+        Files.write(manifest, older);
+        assertThatThrownBy(() -> registry.lookup("form2minwalk", base.toString(), file.toString(), null))
+                .isInstanceOf(IOException.class).hasMessageContaining("expected digest");
+        assertThatThrownBy(() -> NativeFormRegistry.preflight(base, file))
+                .isInstanceOf(IOException.class).hasMessageContaining("expected digest");
+    }
+
+    private static void copyPackage(Path source, Path target) throws IOException {
+        try (var entries = Files.walk(source)) {
+            for (var path : entries.toList()) Files.copy(path, target.resolve(source.relativize(path)));
+        }
+    }
 
     @Test
     void enforcesIndependentPolicyAndFourthFormWithoutCompiledEnrollment(@TempDir Path dir) throws IOException {

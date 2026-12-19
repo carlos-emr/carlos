@@ -2,11 +2,13 @@
 
 **Twelve candidate implementations, 49 pending and zero retirements.** All records used in these checks were synthetic. No clinical database was changed. Preserve existing handlers while individual workflows complete verification. Review the [six design changes and release procedure](implementation.md), [individual capabilities](capabilities.md) and [current migration matrix](matrix.md) together.
 
+This report records the pre-FHIR builds. See [revision 5](visual-review.md) for the current build, data and live visual checks.
+
 ## Inputs and boundaries
 
 - The reference applications are stock [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and OSCAR Galaxy 19 build 5036. See the [original setup and source limitations](verification.md) for the packaged schema, provincial fixtures and unavailable routes. Original GET coverage was 61/61 in CARLOS and 60/61 in OSCAR. OSCAR lacks the Rourke 2020 route. A successful GET does not establish save or print behavior.
 - Reviewed content comes from [carlos-forms 88ab4cb](https://github.com/carlos-emr/carlos-forms/tree/88ab4cb656a12804c9be1a68cb069ac96f429525) and [carlos-forms-rourke 2094bc9](https://github.com/carlos-emr/carlos-forms-rourke/tree/2094bc9e42b152e804bced3e6278ed192f0457b6). All 61 package links in the matrix resolve to distinct directories. The Rourke 2017 package's initial qualification file is a historical checklist. Use the results below for the later application runs. The forms retain their respective licences.
-- The [test catalogue](qualification-catalog.json) limits the synthetic installation to ten rehabilitation forms, Rourke 2017 and BC-AR 2020. The six BC pages account for six of the 17 routes. Do not copy the fixture's provenance defaults to a clinic. The deployment policy must match the clinic's verified records and archived versions.
+- The [test catalogue](https://github.com/carlos-emr/carlos/blob/36936c016a907516a3030731125dd302bb19329c/docs/native-forms/qualification-catalog.json) limits the synthetic installation to ten rehabilitation forms, Rourke 2017 and BC-AR 2020. The six BC pages account for six of the 17 routes. Do not copy the fixture's provenance defaults to a clinic. The deployment policy must match the clinic's verified records and archived versions.
 
 ## Builds
 

@@ -142,12 +142,75 @@ async function patchChecks(browser) {
     console.log('PASS sparse patches, untouched nulls and suggestions, explicit groups, dates, age, mirrors and stale history');
 }
 
+async function textCounterChecks(browser) {
+    const data = synthetic();
+    const limits = {characters: 5, lines: 2};
+    data.context.textCounters = {note: limits};
+    data.record.note = 'Original\r\ntext\r\nretained';
+    data.issues = {note: 'historical'};
+    const {page, submit, close, dialogs} = await mount(browser, data);
+    const input = page.locator('#item-note');
+    const counter = page.locator('#counter-item-note');
+    const summary = page.locator('.native-counter-summary');
+    assert.equal(await input.getAttribute('aria-describedby'), 'warning-note counter-item-note');
+    assert.equal(await input.inputValue(), 'Original\ntext\nretained');
+    assert.equal(await input.evaluate(node => node.maxLength), 56);
+    assert(await counter.isVisible());
+    assert.match(await counter.textContent(), /Print limit exceeded.*Lines: 3\/2/);
+    assert.match(await summary.textContent(), /may not print in full.*\(1\)/);
+    assert.doesNotMatch(await summary.textContent(), /Original/);
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {});
+
+    await input.fill('ab\ncd');
+    assert(await summary.isHidden());
+    assert.equal(await counter.textContent(), 'Chars left: 0 · Lines: 2/2');
+    await input.blur();
+    assert(await counter.isHidden());
+    await input.focus();
+    assert(await counter.isVisible());
+    await input.press('End');
+    await input.press('x');
+    assert.equal(await input.inputValue(), 'ab\ncdx');
+    assert.match(await counter.textContent(), /Print limit exceeded.*Chars: 6\/5/);
+    await page.locator('#pages button').nth(1).click();
+    const mirror = page.locator('#mirror-2-note');
+    const mirrored = page.locator('#counter-mirror-2-note');
+    assert(await mirrored.isVisible());
+    assert.equal(await mirrored.textContent(), await counter.textContent());
+    await mirror.fill('a\nb');
+    await mirror.press('End');
+    await mirror.press('Enter');
+    await mirror.blur();
+    assert(await mirrored.isVisible());
+    assert.match(await mirrored.textContent(), /Print limit exceeded.*Chars: 4\/5.*Lines: 3\/2/);
+    assert.equal(await input.inputValue(), 'a\nb\n');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {note: 'a\nb\n'});
+    assert.deepEqual(dialogs, Array(2).fill('Are you sure you want to save this form?'));
+    await mirror.fill('');
+    assert(await summary.isHidden());
+    assert.equal(await mirrored.textContent(), 'Chars left: 5 · Lines: 1/2');
+    await close();
+
+    const history = await mount(browser, {...data, readOnly: true});
+    assert(await history.page.locator('#counter-item-note').isVisible());
+    assert.equal(await history.page.locator('#item-note').inputValue(), 'Original\ntext\nretained');
+    await history.close();
+    for (const textCounters of [null, [], {}, {missing: limits}, {name: limits}, {note: null},
+        {note: {characters: 0, lines: 1}}, {note: {characters: 65536, lines: 1}},
+        {note: {characters: 1, lines: 1025}}, {note: {characters: 1, lines: 1.5}},
+        {note: {characters: 1}}, {note: {...limits, truncate: true}}]) {
+        await (await mount(browser, {...data, context: {...context, textCounters}}, {invalid: true})).close();
+    }
+    console.log('PASS advisory print counters, unchanged history, mirrored typing, full saves and invalid limits');
+}
+
 async function workflowChecks(browser) {
     const data = synthetic();
     Object.assign(data.context, {pageNumber: 1, pageUrls: ['/one', '/two', '/three'], printPages: true,
         printUrl: '/print', printDialog: {submitMethod: 'render', pageKeys: ['first', 'second', 'third']},
         copyFields: {same: {source: 'target'}}, exclusiveGroups: [['yes', 'no']],
-        dependentFields: {yes: ['note']}, imports: {note: [{note: 'Existing', label: 'Append'}]}});
+        dependentFields: {yes: ['note']}, imports: {note: [{note: 'Existing', label: 'Append'}]},
+        textCounters: {note: {characters: 7, lines: 1}}});
     for (const [key, type] of Object.entries({same: 'checkbox', source: 'text', target: 'text', yes: 'checkbox', no: 'checkbox'})) {
         data.definition.fields[key] = {page: 1, type};
         data.definition.pages[0].items.push({kind: 'field', key});
@@ -161,6 +224,7 @@ async function workflowChecks(browser) {
     await page.locator('#item-yes').check();
     await page.locator('[data-import]').click();
     assert.equal(await page.locator('#item-note').inputValue(), 'Existing');
+    assert.match(await page.locator('#counter-item-note').textContent(), /Print limit exceeded.*Chars: 8\/7/);
     const post = await submit('#pages button:nth-child(2)');
     assert.deepEqual(JSON.parse(post.nativePatch), {source: 'AAA', target: 'AAA', yes: true, no: false, note: 'Existing'});
     assert.equal(post.nextPage, '2');
@@ -507,6 +571,7 @@ async function nativeBrowserChecks(browser) {
     await calendarChecks(browser);
     await printCoverageChecks(browser);
     await patchChecks(browser);
+    await textCounterChecks(browser);
     await workflowChecks(browser);
     await rehabChecks(browser);
     await autosaveChecks(browser);

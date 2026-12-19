@@ -88,7 +88,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `bc-ar` | 3 | 9/89/453/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 844, exit only, 6 pending | Change a late visit and a risk flag after entering the first page. |
 | `bc-ar-2007` | 3 | 9/107/603/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 930, exit only, 6 pending | Reopen multiline culture text, vary one screening answer and check score boundaries. |
 | `bc-ar-2012` | 3 | 8/114/602/9 | global, jQuery, compat | dates, setup, locale | dirty | eval, index, popup, dialog, calculate, print | 959, exit only, 6 pending | Change only ultrasound four and a screening result. |
-| `bc-ar-2020` | 6 | 7/2/123/12 | global, jQuery, compat, Bootstrap | multi, UI, dates, setup, locale, modal | antenatal, dirty | request, dialog, calculate, print | 1144, 6 pending | Check first and last pages, long text, duplicate coordinates, other-patient attachments, stale saves and failed child inserts. |
+| `bc-ar-2020` | 6 | 7/2/123/12 | global, jQuery, compat, Bootstrap | multi, UI, dates, setup, locale, modal | antenatal, dirty | request, dialog, calculate, print | 1144, layout | Check first and last pages, long text, duplicate coordinates, other-patient attachments, stale saves and failed child inserts. |
 | `bc-labourbirth` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 205, exit only, 6 pending | Cross midnight and a month boundary for rupture, birth and discharge. |
 | `bc-birth-sum-2008` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 213, exit only, 6 pending | Exercise multiple analgesia choices, delivery method, missing times, out-of-order dates and a twin reference. |
 | `bc-newborn` | 3 | 9/72/28/0 | global | dates, setup, locale | – | index, popup, dialog, print | 456, exit only, 6 pending | Reopen an abnormal exam with comments and later results. |
@@ -98,7 +98,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `rourke-2000` | 7 | 6/72/133/0 | global | – | – | popup, dialog, print | 400, no action list | Open both historical URL families for the same row. |
 | `rourke-2006` | 5 | 8/68/1043/4 | global | counter, dates, setup, locale | hover | index, popup, dialog, print, timer | 618, report, no action list | Test invalid and leap dates, reset one group, switch pages and reopen a signed visit. |
 | `rourke-2009` | 5 | 5/29/1712/0 | global | counter, dates, setup, locale | hover | index, popup, dialog, calculate, print, timer | 1217, report, no action list | Restore populated extra columns and compare the OSCAR and CARLOS page III separately. |
-| `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, report, 2 pending | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
+| `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, layout, report | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
 | `rourke-2020` | 5 | 7/32/1175/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1551, report, no action list | Change one field after bulk selection and verify unrelated visits, saved units and date resets. |
 | `bc-inr` | 1 | 2/24/11/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 157, exit only, 6 pending | Try missing, duplicate and another patient's results. |
 | `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59, exit only, 6 pending | Exercise each action under authorized and denied billing roles. |
@@ -123,17 +123,16 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `action-specific-completion` | 8 |
 | `average-precision` | 1 |
 | `calculation` | 6 |
-| `conditional-rendering` | 38 |
+| `conditional-rendering` | 37 |
 | `immutable-demographic-copy` | 1 |
-| `locale-parity` | 39 |
+| `locale-parity` | 37 |
 | `missing-score-marker-capacity` | 2 |
-| `native-actions` | 38 |
+| `native-actions` | 37 |
 | `native-navigation` | 7 |
-| `print` | 38 |
+| `print` | 37 |
 | `range-validation` | 5 |
-| `validated-clinical-print` | 1 |
-| `validation` | 38 |
-| `value-bindings` | 38 |
+| `validation` | 37 |
+| `value-bindings` | 37 |
 | `visual-aid-popups` | 2 |
 
 ## Reproduce

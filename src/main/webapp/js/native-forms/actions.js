@@ -26,7 +26,9 @@ class NativeActions {
         this.changes = changes;
         this.view = changes.view;
         this.fields = this.view.model.fields;
-        const {calculations = [], dependencies = [], bulkChoices = [], multiSelect} = this.view.model.context;
+        const {calculations = [], dependencies = [], bulkChoices = [], multiSelect, textCounters} = this.view.model.context;
+        this.counters = new Map();
+        if (textCounters !== undefined) this.bindCounters(textCounters);
         this.dependencies = new Map();
         for (const rule of dependencies) {
             const {target, all, none} = rule;
@@ -35,10 +37,11 @@ class NativeActions {
                 throw new Error('Invalid dependent field');
             this.dependencies.set(target, rule);
         }
-        if (this.dependencies.size) {
+        if (this.dependencies.size || this.counters.size) {
             const onChange = changes.onChange;
             changes.onChange = key => {
                 onChange(key);
+                this.counters.get(key)?.();
                 this.update(key);
             };
             this.update();
@@ -46,6 +49,55 @@ class NativeActions {
         for (const rule of calculations) this.calculation(rule);
         for (const choice of bulkChoices) this.bulk(choice);
         if (multiSelect) this.multi(multiSelect);
+    }
+    // Printed boxes have less room than the stored answer. Count the textarea's
+    // UTF-16 units and explicit lines as before, without editing or limiting input.
+    bindCounters(spec) {
+        if (!spec || typeof spec !== 'object' || Array.isArray(spec) || !Object.keys(spec).length)
+            throw new Error('Invalid text counters');
+        const summary = element('div', 'native-counter-summary alert alert-warning py-1 mb-1 d-print-none');
+        summary.setAttribute('role', 'status');
+        summary.hidden = true;
+        document.getElementById('sheet').before(summary);
+        const overflow = new Set();
+        for (const [key, limits] of Object.entries(spec)) {
+            const {characters, lines} = limits ?? {};
+            if (this.fields.get(key)?.type !== 'textarea' || !Number.isSafeInteger(characters) ||
+                    characters < 1 || characters > 65535 || !Number.isSafeInteger(lines) ||
+                    lines < 1 || lines > 1024 || Object.keys(limits).length !== 2)
+                throw new Error('Invalid text counter');
+            const counters = this.view.controls(key).map(input => {
+                const counter = element('small', 'native-counter d-print-none');
+                counter.id = 'counter-' + input.id;
+                const previous = input.getAttribute('aria-describedby');
+                input.setAttribute('aria-describedby', previous ? previous + ' ' + counter.id : counter.id);
+                input.after(counter);
+                input.addEventListener('focus', () => { counter.hidden = false; });
+                input.addEventListener('blur', () => { counter.hidden = !overflow.has(key); });
+                return {input, counter};
+            });
+            const refresh = () => {
+                const value = this.view.read(key);
+                const count = value.split('\n').length;
+                const exceeded = value.length > characters || count > lines;
+                if (overflow.has(key) !== exceeded) {
+                    if (exceeded) overflow.add(key);
+                    else overflow.delete(key);
+                    summary.hidden = !overflow.size;
+                    summary.textContent = overflow.size
+                        ? 'Some answers may not print in full. Check the marked fields (' + overflow.size + ').' : '';
+                }
+                const text = exceeded ? 'Print limit exceeded. Chars: ' + value.length + '/' + characters
+                    : 'Chars left: ' + (characters - value.length);
+                for (const {input, counter} of counters) {
+                    counter.textContent = text + ' · Lines: ' + count + '/' + lines;
+                    counter.classList.toggle('text-danger', exceeded);
+                    counter.hidden = !exceeded && document.activeElement !== input;
+                }
+            };
+            this.counters.set(key, refresh);
+            refresh();
+        }
     }
     checkbox(key) {
         return this.fields.get(key)?.type === 'checkbox' && this.changes.active(key);

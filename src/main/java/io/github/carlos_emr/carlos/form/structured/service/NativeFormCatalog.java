@@ -24,9 +24,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
-import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -37,7 +37,8 @@ final class NativeFormCatalog {
     private static final int LIMIT = 512 * 1024;
     private static final Set<String> KEYS = Set.of("id", "views", "formClass", "table", "family",
             "manifests", "required", "unmarked");
-    record Route(String id, String formClass, String table, String family, Set<String> manifests,
+    /** Format 1 uses an allowlist. Format 2 additionally pins one digest for the active directory. */
+    record Route(String id, String formClass, String table, String family, Set<String> manifests, String active,
                  boolean required, String unmarked, List<String> views) {}
 
     private NativeFormCatalog() {}
@@ -56,18 +57,26 @@ final class NativeFormCatalog {
         }
         check(bytes.length <= LIMIT);
         var policy = FormBindingParser.parse(bytes);
-        var routes = new HashMap<String,Route>();
+        var routes = new HashMap<String, Route>();
         var releases = policy.path("releases");
-        check(policy.size() == 2 && policy.path("format").isInt() && policy.path("format").intValue() == 1
+        int format = policy.path("format").intValue();
+        check(policy.size() == 2 && policy.path("format").isInt() && (format == 1 || format == 2)
                 && releases.isArray() && !releases.isEmpty() && releases.size() <= 512);
         var ids = new HashSet<String>();
         for (var entry : releases) {
-            check(entry.isObject() && entry.propertyStream().allMatch(e -> KEYS.contains(e.getKey()))
+            check(entry.isObject() && entry.propertyStream().allMatch(e -> KEYS.contains(e.getKey())
+                    || (format == 2 && "active".equals(e.getKey())))
                     && entry.path("required").isBoolean());
             var id = name(entry.path("id"));
             check(ids.add(id));
+            var manifests = tokens(entry.path("manifests"), HASH);
+            String active = null;
+            if (format == 2) {
+                active = entry.path("active").textValue();
+                check(active != null && manifests.contains(active));
+            }
             var route = new Route(id, name(entry.path("formClass")), name(entry.path("table")),
-                    name(entry.path("family")), tokens(entry.path("manifests"), HASH),
+                    name(entry.path("family")), manifests, active,
                     entry.path("required").booleanValue(),
                     entry.has("unmarked") ? name(entry.path("unmarked")) : null,
                     List.copyOf(tokens(entry.path("views"), NAME)));

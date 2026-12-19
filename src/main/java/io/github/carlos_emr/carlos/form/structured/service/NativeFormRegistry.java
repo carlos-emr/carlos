@@ -222,11 +222,17 @@ public final class NativeFormRegistry {
             if (!route.manifests().contains(verified.manifestDigest())) {
                 throw new IOException("Unreviewed native form release");
             }
+            // An approved historical digest never authorizes a downgrade of a pinned active release.
+            String expected = historical == null ? route.active() : historical.digest();
+            if (expected != null && !expected.equals(verified.manifestDigest())) {
+                throw new IOException("Native form release does not match the expected digest");
+            }
             var form = verified.form();
             var current = new Definition(route.family(), view, route.formClass(), route.table(), form.bindings(),
                     verified.manifestDigest(), verified.definition().required("title").textValue(),
                     verified.definition().toString(), verified.assets(), route.unmarked(), route.views());
             verify(current);
+            NativeFormRequirements.verify(current, historical == null && route.active() != null);
             installed.add(view);
             return Optional.of(historical == null ? current : select(current, historical));
         } catch (IllegalArgumentException ex) {
