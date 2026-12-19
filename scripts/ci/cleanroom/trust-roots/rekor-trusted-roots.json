@@ -37,5 +37,31 @@
     }
   },
   "enrolledKeysDir": "enrolled-keys",
-  "enrolledRunKeys": {}
+  "enrolledRunKeys": {
+    "track1-roleb-r21-pubkey.pem": {
+      "sha256": "6d99d962953ae4885aceca5ab1bec97772854ca8a308cd7e107529ff7067c547",
+      "status": "active",
+      "enrolledAt": "2026-12-19T02:49:45Z",
+      "allowedPackageDirs": [
+        "track1-pr1",
+        "track1-pr2",
+        "track1-pr3",
+        "track1-pr4"
+      ],
+      "allowedStems": [
+        "batch-1-r21",
+        "batch-2-r21",
+        "batch-4a-r21",
+        "batch-4b-r21",
+        "batch-5-r21",
+        "batch-3a-r21",
+        "batch-3b-r21",
+        "batch-6a-r21",
+        "batch-6b-r21",
+        "batch-7-r21",
+        "batch-8b1-r21",
+        "batch-8b2-r21"
+      ]
+    }
+  }
 }
