@@ -30,9 +30,12 @@
 
 package io.github.carlos_emr.carlos.form;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
@@ -47,7 +50,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
-import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -168,61 +170,41 @@ public class FrmRourke2009Record extends FrmRecord {
         return retval;
     }
 
-    ///////////////////////////////////
+    private static final DateTimeFormatter GRAPH_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
+
+    /** Use the recorded birth date for both axes. Only consult the current chart if it is absent. */
+    static Properties growthProperties(Map<String, String> saved, LocalDate birth) {
+        var values = new Properties();
+        saved.forEach((key, value) -> {
+            if (key.contains("_date")) {
+                if (value.isBlank()) return;
+                value = LocalDate.parse(value).format(GRAPH_DATE);
+            }
+            values.setProperty(key, value);
+        });
+        values.setProperty("c_birthDate", birth.format(GRAPH_DATE));
+        values.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
+        values.setProperty("__startDate", birth.plusYears(2).format(GRAPH_DATE));
+        return values;
+    }
+
     @Override
     public Properties getGraph(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
-        String formClass = "Growth0_36";
-        Properties props = new Properties();
-
         if (existingID == 0) {
-            return props;
+            return new Properties();
         } else {
             try {
-                String[] functions = {"getC_pName", "getC_birthDate", "getC_birthWeight", "getC_headCirc", "getCLength",
-                        "getP1Date1w", "getP1Date2w", "getP1Date1m", "getP2Date2m", "getP2Date4m", "getP2Date6m", "getP3Date9m", "getP3Date12m", "getP3Date15m", "getP4Date18m", "getP4Date24m",
-                        "getP1Hc1w", "getP1Hc2w", "getP1Hc1m", "getP2Hc2m", "getP2Hc4m", "getP2Hc6m", "getP3Hc9m", "getP3Hc12m", "getP3Hc15m", "getP4Hc18m", "getP4Hc24m",
-                        "getP1Wt1w", "getP1Wt2w", "getP1Wt1m", "getP2Wt2m", "getP2Wt4m", "getP2Wt6m", "getP3Wt9m", "getP3Wt12m", "getP3Wt15m", "getP4Wt18m", "getP4Wt24m",
-                        "getP1Ht1w", "getP1Ht2w", "getP1Ht1m", "getP2Ht2m", "getP2Ht4m", "getP2Ht6m", "getP3Ht9m", "getP3Ht12m", "getP3Ht15m", "getP4Ht18m", "getP4Ht24m"};
-                String[] names = {"c_pName", "c_birthDate", "c_birthWeight", "c_headCirc", "c_length",
-                        "p1_date1w", "p1_date2w", "p1_date1m", "p2_date2m", "p2_date4m", "p2_date6m", "p3_date9m", "p3_date12m", "p3_date15m", "p4_date18m", "p4_date24m",
-                        "p1_hc1w", "p1_hc2w", "p1_hc1m", "p2_hc2m", "p2_hc4m", "p2_hc6m", "p3_hc9m", "p3_hc12m", "p3_hc15m", "p4_hc18m", "p4_hc24m",
-                        "p1_wt1w", "p1_wt2w", "p1_wt1m", "p2_wt2m", "p2_wt4m", "p2_wt6m", "p3_wt9m", "p3_wt12m", "p3_wt15m", "p4_wt18m", "p4_wt24m",
-                        "p1_ht1w", "p1_ht2w", "p1_ht1m", "p2_ht2m", "p2_ht4m", "p2_ht6m", "p3_ht9m", "p3_ht12m", "p3_ht15m", "p4_ht18m", "p4_ht24m"};
-
-                Rourke2009DAO rourkeDao = (Rourke2009DAO) SpringUtils.getBean(Rourke2009DAO.class);
-                FormRourke2009 frmRourke = rourkeDao.find(existingID);
-
-                if (frmRourke != null) {
-                    Class cRourke = FormRourke2009.class;
-                    Object returnVal;
-                    String value;
-                    for (int idx = 0; idx < names.length; ++idx) {
-                        Method method = cRourke.getMethod(functions[idx]);
-                        returnVal = method.invoke(frmRourke);
-
-                        if (returnVal != null) {
-                            if (returnVal instanceof Date) {
-                                value = UtilDateUtilities.DateToString((Date) returnVal, "dd/MM/yyyy");
-                            } else {
-                                value = (String) returnVal;
-                            }
-                            props.setProperty(names[idx], value);
-                        }
-                    }
-                    Calendar cal = Calendar.getInstance();
-                    Date now = cal.getTime();
-                    Date dob = frmRourke.getC_birthDate();
-                    String age;
-                    if (dob != null) {
-                        age = String.valueOf((now.getTime() - dob.getTime()) / 1000L / 60L / 60L / 24L);
-                    } else {
-                        age = "";
-                    }
-
-                    props.setProperty("c_Age", age);
-
-                }//end if
-
+                if (!LENGTH_GRAPH.equals(graphType) && !HEAD_CIRCUMFERENCE_GRAPH.equals(graphType)) {
+                    throw new IllegalArgumentException("Unknown growth graph");
+                }
+                var saved = SpringUtils.getBean(Rourke2009DAO.class).findGrowthMeasurements(demographicNo, existingID);
+                String recorded = saved.get("c_birthDate");
+                LocalDate birth = recorded == null || recorded.isBlank()
+                        ? FrmRourke2017Record.plotBirthDate("", () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
+                                demographicNo)
+                        : LocalDate.parse(recorded);
+                Properties props = growthProperties(saved, birth);
+                String formClass = "Growth0_36";
 
                 //now we add measurements from formGrowth0_36 form
 
@@ -264,26 +246,17 @@ public class FrmRourke2009Record extends FrmRecord {
                 //first set up cutoff for first page = 2 years of age
                 //then set up cutoff for second page = 19 years of age
                 //then we can compare measurement dates and slot them accordingly
-                Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
-
 
                 MeasurementDao measurementDao = (MeasurementDao) SpringUtils.getBean(MeasurementDao.class);
 
 
                 Date mDateHt, mDateWt;
-                Date dob = demographic.getBirthDay().getTime();
+                Date dob = java.sql.Date.valueOf(birth);
                 String date;
                 int idx = 0;
                 String graphicPage;
                 float age;
 
-                //set startdate for second page as defined in config file
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(dob);
-                cal.add(Calendar.YEAR, 2);
-                Date startDate = cal.getTime();
-                date = UtilDateUtilities.DateToString(startDate, "dd/MM/yyyy");
-                props.setProperty("__startDate", date);
                 List<Measurement> measurementsHt = measurementDao.findByType(demographicNo, "Ht");
                 List<Measurement> measurementsWt = measurementDao.findByType(demographicNo, "Wt");
 
@@ -366,18 +339,12 @@ public class FrmRourke2009Record extends FrmRecord {
                 props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));
                 props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
 
-            } catch (NoSuchMethodException e) {
-                MiscUtils.getLogger().error("No Such Method Called", e);
-            } catch (IllegalAccessException e) {
-                MiscUtils.getLogger().error("Illegal Access of FormRourke Method", e);
-            } catch (InvocationTargetException e) {
-                MiscUtils.getLogger().error("Cannot Call Method on Target", e);
+                return props;
+            } catch (java.time.DateTimeException invalidDate) {
+                throw new IllegalStateException("A valid date is required to plot growth");
             }
-
         }
-        return props;
     }
-
 
     public String findActionValue(String submit) throws SQLException {
         return ((new FrmRecordHelp()).findActionValue(submit));

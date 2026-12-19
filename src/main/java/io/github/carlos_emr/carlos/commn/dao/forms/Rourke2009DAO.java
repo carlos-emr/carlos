@@ -30,7 +30,13 @@
 
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+
+import org.hibernate.Session;
 
 import jakarta.persistence.Query;
 
@@ -47,6 +53,49 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
 
     public Rourke2009DAO() {
         super(FormRourke2009.class);
+    }
+
+    /**
+     * Read only the columns plotted by the growth templates. A historical visit can have
+     * nullable flags that cannot be loaded into the legacy entity's primitive fields.
+     */
+    public Map<String, String> findGrowthMeasurements(int demographicNo, int recordId) {
+        return entityManager.unwrap(Session.class).doReturningWork(
+                connection -> readGrowthMeasurements(connection, demographicNo, recordId));
+    }
+
+    static Map<String, String> readGrowthMeasurements(Connection connection, int demographicNo, int recordId)
+            throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT c_pName, c_birthDate, c_birthWeight, c_headCirc, c_length,
+                       p1_date1w, p1_wt1w, p1_ht1w, p1_hc1w,
+                       p1_date2w, p1_wt2w, p1_ht2w, p1_hc2w,
+                       p1_date1m, p1_wt1m, p1_ht1m, p1_hc1m,
+                       p2_date2m, p2_wt2m, p2_ht2m, p2_hc2m,
+                       p2_date4m, p2_wt4m, p2_ht4m, p2_hc4m,
+                       p2_date6m, p2_wt6m, p2_ht6m, p2_hc6m,
+                       p3_date9m, p3_wt9m, p3_ht9m, p3_hc9m,
+                       p3_date12m, p3_wt12m, p3_ht12m, p3_hc12m,
+                       p3_date15m, p3_wt15m, p3_ht15m, p3_hc15m,
+                       p4_date18m, p4_wt18m, p4_ht18m, p4_hc18m,
+                       p4_date24m, p4_wt24m, p4_ht24m, p4_hc24m,
+                       p4_date48m, p4_wt48m, p4_ht48m
+                  FROM formRourke2009 WHERE demographic_no = ? AND ID = ?
+                """)) {
+            query.setInt(1, demographicNo);
+            query.setInt(2, recordId);
+            try (var row = query.executeQuery()) {
+                if (!row.next()) throw new SecurityException("Growth record unavailable");
+                var result = new HashMap<String, String>();
+                var metadata = row.getMetaData();
+                for (int column = 1; column <= metadata.getColumnCount(); column++) {
+                    String value = row.getString(column);
+                    if (value != null) result.put(metadata.getColumnName(column), value);
+                }
+                if (row.next()) throw new IllegalStateException("Ambiguous growth record");
+                return Map.copyOf(result);
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")
