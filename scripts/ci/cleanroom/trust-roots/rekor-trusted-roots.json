@@ -66,7 +66,7 @@
     },
     "track1-roleb-r22-pubkey.pem": {
       "sha256": "0d66ba20d39ba011530ffc7e053aa1f95ee7d7d43cd152a74403518d52bfe92d",
-      "status": "active",
+      "status": "retired",
       "enrolledAt": "2026-12-19T18:36:12Z",
       "allowedPackageDirs": [
         "track1-pr1",
@@ -83,7 +83,8 @@
         "batch-7-r22",
         "batch-8b1-r22",
         "batch-8b2-r22"
-      ]
+      ],
+      "retiredAt": "2026-12-19T20:20:48Z"
     }
   }
 }
