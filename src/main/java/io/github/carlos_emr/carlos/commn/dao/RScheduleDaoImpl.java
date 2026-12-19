@@ -93,30 +93,6 @@ public class RScheduleDaoImpl extends AbstractDaoImpl<RSchedule> implements RSch
     }
 
     @Override
-    public RSchedule search_rschedule_current(String providerNo, String available, Date sdate) {
-        Query query = entityManager.createQuery("select s from RSchedule s where s.providerNo=?1 and s.available=?2 and s.sDate <= ?3 and s.status='A' order by s.sDate desc");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, available);
-        query.setParameter(3, sdate);
-        query.setMaxResults(1);
-
-        RSchedule result = this.getSingleResultOrNull(query);
-        return result;
-    }
-
-    @Override
-    public List<RSchedule> search_rschedule_future(String providerNo, String available, Date sdate) {
-        Query query = entityManager.createQuery("select s from RSchedule s where s.providerNo=?1 and s.available=?2 and s.sDate > ?3 and s.status='A' order by s.sDate");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, available);
-        query.setParameter(3, sdate);
-
-        @SuppressWarnings("unchecked")
-        List<RSchedule> results = query.getResultList();
-        return results;
-    }
-
-    @Override
     public RSchedule search_rschedule_current1(String providerNo, Date sdate) {
         Query query = entityManager.createQuery("select s from RSchedule s where s.providerNo=?1 and s.sDate <= ?2 and s.status='A' order by s.sDate desc");
         query.setParameter(1, providerNo);

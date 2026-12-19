@@ -685,16 +685,6 @@ public class BillingOnRaService {
         return ret;
     }
 
-    private String getPointNum(String strNum) {
-        String ret = null;
-        if (strNum.length() > 2) {
-            ret = strNum.substring(0, strNum.length() - 2) + "." + strNum.substring(strNum.length() - 2);
-        } else {
-            ret = "0.00".substring(0, 4 - strNum.length()) + strNum;
-        }
-        return ret;
-    }
-
     public List<Properties> getProviderListFromRAReport(String id) {
         List<Properties> ret = new ArrayList<Properties>();
         for (Object[] o : raHeaderDao.findHeadersAndProvidersById(ConversionUtils.fromIntString(id))) {

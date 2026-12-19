@@ -119,16 +119,6 @@ public class EFormValueDaoImpl extends AbstractDaoImpl<EFormValue> implements EF
         return (results);
     }
 
-    public List<EFormValue> findByApptNo(int apptNo) {
-        Query query = entityManager.createQuery("select x from " + modelClass.getSimpleName() + " x where x.varName='appt_no' and x.varValue=?1");
-        query.setParameter(1, String.valueOf(apptNo));
-
-        @SuppressWarnings("unchecked")
-        List<EFormValue> results = query.getResultList();
-
-        return (results);
-    }
-
     public List<EFormValue> findByFormDataId(int fdid) {
         Query query = entityManager.createQuery("select x from " + modelClass.getSimpleName() + " x where x.formDataId=?1");
         query.setParameter(1, fdid);

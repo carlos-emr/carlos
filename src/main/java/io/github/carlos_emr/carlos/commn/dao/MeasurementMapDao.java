@@ -49,9 +49,6 @@ public interface MeasurementMapDao extends AbstractDao<MeasurementMap> {
 
     public List<MeasurementMap> findByLoincCodeAndLabType(String loincCode, String labType);
 
-    public MeasurementMap findByLonicCodeLabTypeAndMeasurementName(String loincCode, String labType,
-                                                                   String measurementName);
-
     public List<String> findDistinctLabTypes();
 
     public List<String> findDistinctLoincCodes();

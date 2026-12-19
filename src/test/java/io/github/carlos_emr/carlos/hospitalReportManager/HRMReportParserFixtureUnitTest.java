@@ -135,7 +135,7 @@ class HRMReportParserFixtureUnitTest {
             assertThat(withObservation.getAccompanyingSubclassList()).hasSize(1);
             assertThat(HRMReportParser.getAppropriateDateStringFromReport(withObservation))
                     .isEqualTo(withObservation.getFirstAccompanyingSubClassDateTime());
-            assertThat(HRMReportParser.getAppropriateDateFromReport(withObservation)).isNotNull();
+            assertThat(withObservation.getFirstAccompanyingSubClassDateTime()).isNotEmpty();
 
             HRMReport withoutObservation = HRMReportParser.parseReport(null, "without-obr.xml", new ArrayList<>());
             assertThat(withoutObservation.getFirstReportClass()).isEqualTo("Diagnostic Imaging Report");
@@ -143,8 +143,7 @@ class HRMReportParserFixtureUnitTest {
             assertThat(HRMReportParser.getAppropriateDateStringFromReport(withoutObservation))
                     .isNotEmpty()
                     .contains("2024");
-            assertThat(HRMReportParser.getAppropriateDateFromReport(withoutObservation))
-                    .isEqualTo(withoutObservation.getFirstReportEventTime().getTime());
+            assertThat(withoutObservation.getFirstReportEventTime()).isNotNull();
         }
     }
 
@@ -168,7 +167,7 @@ class HRMReportParserFixtureUnitTest {
                 assertThat(report.getFirstReportClass()).isNotBlank();
                 assertThat(report.getLegalName()).contains("FAKE-");
                 assertThat(report.getFirstReportTextContent()).contains("SYNTHETIC-DEMO-HRM-");
-                assertThat(HRMReportParser.getAppropriateDateFromReport(report)).isNotNull();
+                assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isNotEmpty();
                 reports++;
             }
         }

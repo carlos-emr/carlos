@@ -38,7 +38,6 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
  * and open the template in the editor.
  */
 
-
 import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -51,7 +50,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
-import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
 import ca.uhn.hl7v2.model.v23.segment.OBX;
@@ -542,46 +540,6 @@ public class CDLHandler implements MessageHandler {
         return "";
     }
 
-
-    private String getFullDocName(XCN docSeg) {
-        String docName = "";
-
-        if (docSeg.getPrefixEgDR().getValue() != null)
-            docName = docSeg.getPrefixEgDR().getValue();
-
-        if (docSeg.getGivenName().getValue() != null) {
-            if (docName.equals(""))
-                docName = docSeg.getGivenName().getValue();
-            else
-                docName = docName + " " + docSeg.getGivenName().getValue();
-        }
-        if (docSeg.getMiddleInitialOrName().getValue() != null) {
-            if (docName.equals(""))
-                docName = docSeg.getMiddleInitialOrName().getValue();
-            else
-                docName = docName + " " + docSeg.getMiddleInitialOrName().getValue();
-        }
-        if (docSeg.getFamilyName().getValue() != null) {
-            if (docName.equals(""))
-                docName = docSeg.getFamilyName().getValue();
-            else
-                docName = docName + " " + docSeg.getFamilyName().getValue();
-        }
-        if (docSeg.getSuffixEgJRorIII().getValue() != null) {
-            if (docName.equals(""))
-                docName = docSeg.getSuffixEgJRorIII().getValue();
-            else
-                docName = docName + " " + docSeg.getSuffixEgJRorIII().getValue();
-        }
-        if (docSeg.getDegreeEgMD().getValue() != null) {
-            if (docName.equals(""))
-                docName = docSeg.getDegreeEgMD().getValue();
-            else
-                docName = docName + " " + docSeg.getDegreeEgMD().getValue();
-        }
-
-        return (docName);
-    }
 
 
     protected String formatDateTime(String plain) {

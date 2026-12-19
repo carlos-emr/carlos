@@ -43,8 +43,6 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
     public static final Integer UNMATCHED = 0;
     public static final String HL7 = "HL7";
 
-    public PatientLabRouting findDemographicByLabId(Integer labId);
-
     List<PatientLabRouting> findDocRoutesByDocumentNos(Collection<Integer> documentNos);
 
     /** All stored chart links for a bounded batch of inbox lab identifiers, preserving their types. */
@@ -82,15 +80,7 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
 
     public List<Object[]> findHl7InfoForRoutingsAndTests(Integer demoNo, String labType, String testName);
 
-    public List<Object[]> findRoutingsAndConsultDocsByRequestId(Integer reqId, String docType);
-
     public List<Object[]> findResultsByDemographicAndLabType(Integer demographicNo, String labType);
-
-    public List<Object[]> findRoutingAndPhysicianInfoByTypeAndDemoNo(String labType, Integer demographicNo);
-
-    public List<Object[]> findRoutingsAndMdsMshByDemoNo(Integer demographicNo);
-
-    public List<PatientLabRouting> findLabNosByDemographic(Integer demographicNo, String[] labTypes);
 
     public List<Integer> findDemographicIdsSince(Date date);
 

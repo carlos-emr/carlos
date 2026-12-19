@@ -42,13 +42,9 @@ public interface SecUserRoleDao {
 
     public List<SecUserRole> getSecUserRolesByRoleName(String roleName);
 
-    public List<SecUserRole> findByRoleNameAndProviderNo(String roleName, String providerNo);
-
     public boolean hasAdminRole(String providerNo);
 
     public SecUserRole find(Long id);
-
-    public void save(SecUserRole sur);
 
     public List<String> getRecordsAddedAndUpdatedSinceTime(Date date);
 

@@ -1,0 +1,26 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a81cac3a99b12f583d6bc5e32219913011964503",
+  "comparisonSha256": "2785277331dea904c79c9ba7548ea1e725ffcdbd292a06f03d219c1defb84077",
+  "schemaVersion": 1,
+  "baselineCommit": "68d4338643474213dfebcedb58949ca11d429483",
+  "baselineSourceTree": "a81cac3a99b12f583d6bc5e32219913011964503",
+  "baselineReportSha256": "2ed1a6a2e452657432c74ef9f5206f7f3806d9b8dd91612a78e1efc81b9a7e25",
+  "baselineLane": "Ubuntu 26.04, JDK 25, Maven Surefire AddEForm2Action*Test suite, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.63636363636364,
+      "sourceBlob": "52d7a70d776eec87e601ab7b13fa294c448984e5"
+    }
+  },
+  "baselineTestCounts": {
+    "tests": 132,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "2d88ab17c8f066064483b2fb8c7310b21aa1078b68affa139b02e52afb937843",
+  "baselineTestReportsHashFormat": "SHA-256 of the Surefire TEST-*.xml name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

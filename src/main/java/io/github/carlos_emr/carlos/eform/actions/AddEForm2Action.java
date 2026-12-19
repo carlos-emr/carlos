@@ -243,6 +243,9 @@ public class AddEForm2Action extends ActionSupport {
      * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
      */
     static boolean isLocalSignatureReference(String value, String contextPath) {
+        if (value == null) {
+            return false;
+        }
         if (io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
                 .normalizePdfSignatureUrl(value, contextPath) != null) {
             return true;
@@ -893,36 +896,6 @@ public class AddEForm2Action extends ActionSupport {
         // Publish the template, patient, message and selections together; separate session writes
         // can mix two patients when saves overlap. The settings own their attachment ID arrays.
         return EmailComposeStaging.stage(request.getSession(), fid, settings);
-    }
-
-    /**
-     * Stores email attachment data in request attributes.
-     * Used for non-redirect scenarios where request scope is sufficient.
-     *
-     * @param request HTTP request
-     * @param settings EmailAttachmentSettings containing all attachment configuration
-     */
-    private void addEmailAttachments(HttpServletRequest request, EmailAttachmentSettings settings) {
-        request.setAttribute("deleteEFormAfterEmail", settings.deleteEFormAfterEmail());
-        request.setAttribute("isEmailEncrypted", settings.isEmailEncrypted());
-        request.setAttribute("isEmailAttachmentEncrypted", settings.isEmailAttachmentEncrypted());
-        request.setAttribute("isEmailAutoSend", settings.isEmailAutoSend());
-        request.setAttribute("openEFormAfterEmail", settings.openAfterEmail());
-        request.setAttribute("attachEFormItSelf", settings.attachEFormItSelf());
-        request.setAttribute("fdid", settings.fdid());
-        request.setAttribute("demographicId", settings.demographicNo());
-        request.setAttribute("attachedEForms", settings.attachedEForms());
-        request.setAttribute("attachedDocuments", settings.attachedDocuments());
-        request.setAttribute("attachedLabs", settings.attachedLabs());
-        request.setAttribute("attachedHRMDocuments", settings.attachedHRMDocuments());
-        request.setAttribute("attachedForms", settings.attachedForms());
-        request.setAttribute("emailPDFPassword", settings.emailPDFPassword());
-        request.setAttribute("emailPDFPasswordClue", settings.emailPDFPasswordClue());
-        request.setAttribute("senderEmail", settings.senderEmail());
-        request.setAttribute("subjectEmail", settings.subjectEmail());
-        request.setAttribute("bodyEmail", settings.bodyEmail());
-        request.setAttribute("encryptedMessageEmail", settings.encryptedMessageEmail());
-        request.setAttribute("emailPatientChartOption", settings.emailPatientChartOption());
     }
 
     private void attachToEForm(LoggedInInfo loggedInInfo, String[] attachedEForms, String[] attachedDocuments, String[] attachedLabs, String[] attachedHRMDocuments, String[] attachedForms, String fdid, String demographic_no, String providerNo) {

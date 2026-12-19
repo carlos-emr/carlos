@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/command/Commands.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e1ed645b20b0c295c8b0f4800b31de94cc6f20bc"
+  },
+  "evidenceSha256": "37b70fa13c90a1b38c1ebd16b0cdaac0dfb28cb5d40497b13d9da4c3fa705025"
+}

@@ -272,26 +272,6 @@ public class IssueDAOIntegrationTest extends CarlosTestBase {
         }
     }
 
-    /** Tests for searchNoRolesConcerned. */
-    @Nested
-    @DisplayName("searchNoRolesConcerned (uses ?0 and ?1 with same value)")
-    class SearchNoRolesConcerned {
-
-        @Test
-        @Tag("search")
-        @DisplayName("should search by code and description without role filter")
-        @SuppressWarnings("unchecked")
-        void shouldSearchByCodeAndDescription() {
-            // When
-            List results = issueDAO.searchNoRolesConcerned("Hyper");
-
-            // Then
-            assertThat(results).isNotEmpty();
-            Issue first = (Issue) results.get(0);
-            assertThat(first.getCode()).isEqualTo("HYPER001");
-        }
-    }
-
     /** Tests for role-based filtering and pagination. */
     @Nested
     @DisplayName("Role-based and paginated queries")

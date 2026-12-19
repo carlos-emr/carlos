@@ -457,7 +457,7 @@
                             </select></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Report Type:</td>
+                            <td class="FormLabel"><label for="w_reporttype">Report Type:</label></td>
                             <td><input type="text" name="w_reporttype" id="w_reporttype" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_reporttype()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
@@ -716,17 +716,3 @@
     </form>
     </body>
 </html>
-<%!
-    String checked(String val, String str, boolean dfault) {
-        String retval = "";
-        if (str == null || str.equals("null")) {
-            str = "";
-        }
-        if (str.equals("") && dfault) {
-            retval = "CHECKED";
-        } else if (str != null && str.equalsIgnoreCase(val)) {
-            retval = "CHECKED";
-        }
-        return retval;
-    }
-%>

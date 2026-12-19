@@ -32,7 +32,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -83,8 +82,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class TicklerManagerImpl implements TicklerManager {
-
-    private static final String TICKLER_EMAIL_TEMPLATE_FILE = "/tickler_email_notification_template.txt";
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
     private static final String PRIVILEGE_UPDATE = "u";
@@ -651,13 +648,6 @@ public class TicklerManagerImpl implements TicklerManager {
         return locked;
     }
 
-    @Deprecated
-    @Override
-    public void sendNotification(LoggedInInfo loggedInInfo, Tickler t) throws IOException {
-        throw new UnsupportedOperationException("This method is no longer supported.");
-
-    }
-
     @Override
     @Transactional
     public void completeTickler(LoggedInInfo loggedInInfo, Integer tickler_id, String provider) {
@@ -722,22 +712,8 @@ public class TicklerManagerImpl implements TicklerManager {
     }
 
     @Override
-    public void saveCustomFilter(CustomFilter filter) {
-        if (filter.getId() == null || filter.getId().intValue() == 0) {
-            customFilterDao.persist(filter);
-        } else {
-            customFilterDao.merge(filter);
-        }
-    }
-
-    @Override
     public void deleteCustomFilter(String name) {
         customFilterDao.deleteCustomFilter(name);
-    }
-
-    @Override
-    public void deleteCustomFilterById(Integer id) {
-        customFilterDao.remove(id);
     }
 
     @Override

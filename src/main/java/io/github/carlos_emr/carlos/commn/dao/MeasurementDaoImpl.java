@@ -284,15 +284,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Measurement> findByAppointmentNo2(Integer appointmentNo) {
-        String sqlCommand = "select x from Measurement x where x.appointmentNo = ?1 ORDER BY x.type, x.dateObserved ASC";
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, appointmentNo);
-        List<Measurement> results = query.getResultList();
-        return results;
-    }
-
-    @Override
     public List<Measurement> findByAppointmentNoAndType(Integer appointmentNo, String type) {
         String sqlCommand = "select x from Measurement x where x.appointmentNo = ?1 and x.type = ?2";
 
@@ -912,18 +903,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object> findLabNumbersOrderByObserved(Integer demoNo, String identCode) {
-        String sql = "SELECT DISTINCT e2.val FROM Measurement m, MeasurementsExt e1, MeasurementsExt e2 "
-                + "WHERE m.id = e1.measurementId " + "AND e1.keyVal = 'identifier' " + "AND m.id = e2.measurementId "
-                + "AND e2.keyVal = 'lab_no' " + "AND e1.val= ?1"
-                + "AND m.demographicId = ?2 ORDER BY m.dateObserved";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, identCode);
-        query.setParameter(2, demoNo);
-        return query.getResultList();
-    }
-
-    @Override
     public Measurement findLastEntered(Integer demo, String type) {
         Query query = createQuery("ms", "ms.demographicId = ?1 AND ms.type = ?2 ORDER BY ms.createDate DESC");
         query.setParameter(1, demo);
@@ -1102,13 +1081,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         query.setParameter(3, type);
         query.setParameter(4, new BigDecimal(upper.trim()));
         query.setParameter(5, new BigDecimal(lower.trim()));
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findTypesAndMeasuringInstructionByDemographicId(Integer demoNo) {
-        Query query = createQuery("SELECT DISTINCT m.type, m.measuringInstruction", "m", "m.demographicId = ?1");
-        query.setParameter(1, demoNo);
         return query.getResultList();
     }
 
@@ -1298,17 +1270,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                 .setParameter("patient", demographicId)
                 .setParameter("since", sinceInclusive)
                 .getResultList();
-    }
-
-    @NativeSql("measurements")
-    @Override
-    public List<Integer> findNewMeasurementsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct m.demographicNo from measurements m,demographic d,demographicExt e where m.demographicNo = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and m.type in ('HT','WT') and m.dateEntered > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
-
-        return query.getResultList();
     }
 
     @SuppressWarnings("unchecked")

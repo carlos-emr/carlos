@@ -35,7 +35,6 @@ import java.util.List;
 
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
@@ -127,22 +126,6 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         return (results);
     }
 
-    /*
-     * for integrator
-     */
-    @Override
-    public List<Integer> findDemographicIdsAfterDatetime(Date dateTime) {
-        String sqlCommand = "select x.demographicId from " + modelClass.getSimpleName() + " x where x.lastUpdateDate > ?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<Integer> results = query.getResultList();
-
-        return (results);
-    }
-
     @Override
     public List<Prevention> findByProviderDemographicLastUpdateDate(String providerNo, Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn) {
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.demographicId=?1 and x.providerNo=?2 and x.lastUpdateDate>?3 order by x.lastUpdateDate";
@@ -155,20 +138,6 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
 
         @SuppressWarnings("unchecked")
         List<Prevention> results = query.getResultList();
-        return (results);
-    }
-
-    @Override
-    public List<Prevention> findNotDeletedByDemographicIdAfterDatetime(Integer demographicId, Date dateTime) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where demographicId=?1 and lastUpdateDate> ?2";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, dateTime);
-
-        @SuppressWarnings("unchecked")
-        List<Prevention> results = query.getResultList();
-
         return (results);
     }
 
@@ -276,17 +245,6 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         uncertain.setParameter(1, value);
         uncertain.setMaxResults(1);
         return !uncertain.getResultList().isEmpty();
-    }
-
-    @NativeSql("preventions")
-    @Override
-    public List<Integer> findNewPreventionsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct dr.demographic_no from preventions dr,demographic d,demographicExt e " +
-        "where dr.demographic_no = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and dr.lastUpdateDate > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
-        return query.getResultList();
     }
 
     /**

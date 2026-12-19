@@ -54,8 +54,6 @@ import java.util.Properties;
  */
 @Service
 public class BillingONManager {
-
-    private static final String BILLING_INVOICE_EMAIL_TEMPLATE_FILE = "/billing_invoice_email_notification_template.txt";
     private static final String BILLING_INVOICE_EMAIL_PROPERTIES_FILE = "/billing_invoice_email.properties";
 
     @Autowired

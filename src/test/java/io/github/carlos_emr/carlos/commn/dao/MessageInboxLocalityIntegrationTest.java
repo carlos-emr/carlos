@@ -77,7 +77,7 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"search", "count", "status", "unread", "attached-count"})
+    @ValueSource(strings = {"search", "count", "status", "unread"})
     void shouldExcludeRemoteRecipients_whenReadingInboxOrUnreadIndicators(String query) {
         MessageList legacy = recipient(PROVIDER, 0, 0, MessageList.STATUS_NEW);
         MessageList first = recipient(PROVIDER, FIRST_LOCAL, 0, MessageList.STATUS_NEW);
@@ -103,7 +103,6 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
                     .extracting(MessageList::getId).containsExactlyInAnyOrderElementsOf(expected);
             case "unread" -> assertThat(recipients.findUnreadByProvider(PROVIDER))
                     .extracting(MessageList::getId).containsExactlyInAnyOrderElementsOf(expected);
-            case "attached-count" -> assertThat(recipients.findUnreadByProviderAndAttachedCount(PROVIDER)).isEqualTo(4);
             default -> throw new IllegalArgumentException("Unexpected query");
         }
     }

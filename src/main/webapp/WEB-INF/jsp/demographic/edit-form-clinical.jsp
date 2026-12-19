@@ -213,9 +213,6 @@
     public String isProgramSelected(List<Admission> admissions, Integer programId) {
         return DemographicEditHelper.isProgramSelected(admissions, programId);
     }
-    public int timeStrToMins(String timeStr) {
-        return DemographicEditHelper.timeStrToMins(timeStr);
-    }
 %>
 <%
     // Computed intermediate values (set by action)

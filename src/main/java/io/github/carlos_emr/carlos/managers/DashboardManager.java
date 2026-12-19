@@ -47,18 +47,6 @@ public interface DashboardManager {
 
     // static final boolean MULTI_THREAD_ON = Boolean.TRUE;
 
-    enum ObjectName {
-        IndicatorTemplate, Dashboard
-    }
-
-    /**
-     * Toggles the active status of a given class name.
-     * Options are:
-     * - IndicatorTemplate
-     * - Dashboard
-     */
-    void toggleStatus(LoggedInInfo loggedInInfo, int objectId, ObjectName objectClassName, Boolean state);
-
     /**
      * Retrieves all the information for each Indicator Template query
      * that is stored in the indicatorTemplate db table.
@@ -66,12 +54,6 @@ public interface DashboardManager {
     List<IndicatorTemplate> getIndicatorLibrary(LoggedInInfo loggedInInfo, boolean sharedOnly);
 
     List<IndicatorTemplate> getIndicatorLibrary(LoggedInInfo loggedInInfo);
-
-    /**
-     * Toggles the Indicator active boolean switch. True for active, false for not
-     * active.
-     */
-    void toggleIndicatorActive(LoggedInInfo loggedInInfo, int indicatorId, Boolean state);
 
     /**
      * Returns ALL available Dashboards.

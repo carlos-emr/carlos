@@ -40,7 +40,6 @@ import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
-
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -52,11 +51,9 @@ import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentSubClassDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -261,162 +258,7 @@ public class HRMReportParser {
         return null;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static void routeReportToDemographic(HRMReport report, HRMDocument mergedDocument) {
 
-        if (report == null) {
-            logger.info("routeReportToDemographic cannot continue, report parameter is null");
-            return;
-        }
-
-
-        logger.info("Routing Report To Demographic, for file");
-
-        // Search the demographics on the system for a likely match and route it to them automatically
-        DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-
-        List<Demographic> matchingDemographicListByHin = demographicDao.searchDemographicByHIN(report.getHCN());
-
-        if (matchingDemographicListByHin.size() > 0) {
-            if (CarlosProperties.getInstance().isPropertyActive("omd_hrm_demo_matching_criteria")) {
-                for (Demographic d : matchingDemographicListByHin) {
-                    if (report.getGender().equalsIgnoreCase(d.getSex())
-                            && report.getDateOfBirthAsString().equalsIgnoreCase(d.getBirthDayAsString())
-                            && report.getLegalLastName().equalsIgnoreCase(d.getLastName())) {
-                        HRMReportParser.routeReportToDemographic(mergedDocument.getId(), d.getDemographicNo());
-                        break;
-                    }
-                }
-            } else {
-                // if there is a matching record assign to variable
-                Demographic demographic = matchingDemographicListByHin.get(0); // searchDemographicByHIN typically returns only one result where there is a match
-                // if not empty and DOB matches as well, route report to Demographic
-                if (report.getDateOfBirthAsString().equalsIgnoreCase(demographic.getBirthDayAsString())) {
-                    HRMReportParser.routeReportToDemographic(mergedDocument.getId(), demographic.getDemographicNo());
-                }
-            }
-        }
-    }
-
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static boolean hasSameStatus(HRMReport report, HRMReport loadedReport) {
-        if (report.getResultStatus() != null) {
-            return report.getResultStatus().equalsIgnoreCase(loadedReport.getResultStatus());
-        }
-
-        return true;
-    }
-
-    /*
-     * this only gets called for new or changed reports being added to DB. We already know this isn't
-     * an exact duplicate report.
-     *
-     * 1) If this report was sent to another patient before, then we set the parentId of this report to that one
-     *
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static void doSimilarReportCheck(LoggedInInfo loggedInInfo, HRMReport report, HRMDocument mergedDocument) {
-
-        if (report == null) {
-            logger.info("doSimilarReportCheck cannot continue, report parameter is null");
-            return;
-        }
-        logger.info("Identifying if this is a report that we received before, but was sent to the wrong demographic, for file");
-
-        HRMDocumentDao hrmDocumentDao = (HRMDocumentDao) SpringUtils.getBean(HRMDocumentDao.class);
-
-        // Check #1: Identify if this is a report that we received before, but was sent to the wrong demographic.
-        // we set the parent on those other reports to this one. this way we can display the other versions when viewing.
-        List<Integer> parentReportList = hrmDocumentDao.findAllWithSameNoDemographicInfoHash(mergedDocument.getReportLessDemographicInfoHash());
-        if (parentReportList != null && parentReportList.size() > 0) {
-            for (Integer id : parentReportList) {
-                if (id != null && id.intValue() != mergedDocument.getId().intValue()) {
-                    mergedDocument.setParentReport(id);
-                    hrmDocumentDao.merge(mergedDocument);
-                    return;
-                }
-            }
-        }
-
-        // Load all the reports for this demographic into memory -- check by name only
-        List<HRMReport> thisDemoHrmReportList = HRMReportParser.loadAllReportsRoutedToDemographic(loggedInInfo, report.getLegalName());
-
-        for (HRMReport loadedReport : thisDemoHrmReportList) {
-            boolean hasSameReportContent = report.getFirstReportTextContent().equalsIgnoreCase(loadedReport.getFirstReportTextContent());
-            boolean hasSameStatus = hasSameStatus(report, loadedReport);
-            boolean hasSameClass = report.getFirstReportClass().equalsIgnoreCase(loadedReport.getFirstReportClass());
-            boolean hasSameDate = false;
-
-            hasSameDate = HRMReportParser.getAppropriateDateFromReport(report).equals(HRMReportParser.getAppropriateDateFromReport(loadedReport));
-
-            Integer threshold = 0;
-
-            if (hasSameReportContent)
-                threshold += 100;
-            else
-                threshold += 10;
-
-            if (hasSameStatus)
-                threshold += 5;
-            else
-                threshold += 10;
-
-            if (hasSameClass)
-                threshold += 10;
-            else
-                threshold += 10;
-
-            if (hasSameDate)
-                threshold += 20;
-            else
-                threshold += 5;
-
-            if (threshold >= 45) {
-                // This is probably a changed report addressed to the same demographic, so set the parent id (as long as this isn't the same report) and we're done!
-                if (loadedReport.getHrmParentDocumentId() != null && loadedReport.getHrmDocumentId().intValue() != mergedDocument.getId().intValue()) {
-                    mergedDocument.setParentReport(loadedReport.getHrmParentDocumentId());
-                    hrmDocumentDao.merge(mergedDocument);
-                    return;
-                } else if (loadedReport.getHrmParentDocumentId() == null) {
-                    mergedDocument.setParentReport(loadedReport.getHrmDocumentId());
-                    hrmDocumentDao.merge(mergedDocument);
-                    return;
-                }
-            }
-        }
-    }
-
-
-    private static List<HRMReport> loadAllReportsRoutedToDemographic(LoggedInInfo loggedInInfo, String legalName) {
-        DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-        HRMDocumentToDemographicDao hrmDocumentToDemographicDao = (HRMDocumentToDemographicDao) SpringUtils.getBean(HRMDocumentToDemographicDao.class);
-        HRMDocumentDao hrmDocumentDao = (HRMDocumentDao) SpringUtils.getBean(HRMDocumentDao.class);
-
-        List<Demographic> matchingDemographicListByName = demographicDao.searchDemographic(legalName);
-
-        List<HRMReport> allRoutedReports = new LinkedList<HRMReport>();
-
-        for (Demographic d : matchingDemographicListByName) {
-            List<HRMDocumentToDemographic> matchingHrmDocumentList = hrmDocumentToDemographicDao.findByDemographicNo(d.getDemographicNo().toString());
-            for (HRMDocumentToDemographic matchingHrmDocument : matchingHrmDocumentList) {
-                HRMDocument hrmDocument = hrmDocumentDao.find(matchingHrmDocument.getHrmDocumentId());
-
-                HRMReport hrmReport = HRMReportParser.parseReport(loggedInInfo, hrmDocument.getReportFile());
-                if (hrmReport != null) {
-                    hrmReport.setHrmDocumentId(hrmDocument.getId());
-                    hrmReport.setHrmParentDocumentId(hrmDocument.getParentReport());
-                    allRoutedReports.add(hrmReport);
-                }
-            }
-        }
-
-        return allRoutedReports;
-
-    }
 
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -476,21 +318,6 @@ public class HRMReportParser {
         sdf.setTimeZone(calendar.getTimeZone());
 
         return sdf.format(calendar.getTime());
-    }
-
-    /**
-     * Same selection as {@link #getAppropriateDateStringFromReport} as a {@link Date}.
-     *
-     * @return the report date, or {@code null} when the report carries no usable date
-     */
-    public static Date getAppropriateDateFromReport(HRMReport report) {
-        if (hasDatedObservation(report)) {
-            return ((Date) (report.getAccompanyingSubclassList().get(0).get(3)));
-        }
-
-        // Medical Records Report, or an imaging report without a dated observation.
-        Calendar calendar = report.getFirstReportEventTime();
-        return calendar == null ? null : calendar.getTime();
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -637,18 +464,6 @@ public class HRMReportParser {
         providerRouting.setProviderNo(providerNo);
 
         hrmDocumentToProviderDao.merge(providerRouting);
-
-    }
-
-    public static void routeReportToDemographic(Integer reportId, Integer demographicNo) {
-        HRMDocumentToDemographicDao hrmDocumentToDemographicDao = (HRMDocumentToDemographicDao) SpringUtils.getBean(HRMDocumentToDemographicDao.class);
-
-        HRMDocumentToDemographic demographicRouting = new HRMDocumentToDemographic();
-        demographicRouting.setDemographicNo(demographicNo);
-        demographicRouting.setHrmDocumentId(reportId);
-        demographicRouting.setTimeAssigned(new Date());
-
-        hrmDocumentToDemographicDao.merge(demographicRouting);
 
     }
 }

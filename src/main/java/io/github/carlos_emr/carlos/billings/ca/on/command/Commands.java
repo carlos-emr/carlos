@@ -85,29 +85,6 @@ final class Commands {
         return value == null ? "" : value.stripTrailingZeros().toPlainString();
     }
 
-    /** Parse a required ISO date used by the newer typed command inputs. */
-    static LocalDate isoDate(String value, String fieldName) {
-        if (value == null || value.trim().isEmpty()) {
-            throw new BillingValidationException(
-                    "Billing command: " + fieldName + " is null or blank");
-        }
-        try {
-            return LocalDate.parse(value.trim());
-        } catch (DateTimeParseException e) {
-            throw new BillingValidationException(
-                    "Billing command: malformed " + fieldName + " ["
-                            + LogSafe.sanitize(value) + "]", e);
-        }
-    }
-
-    /** Parse an optional ISO date, returning {@code null} for the legacy blank-field convention. */
-    static LocalDate optionalIsoDate(String value, String fieldName) {
-        if (value == null || value.trim().isEmpty()) {
-            return null;
-        }
-        return isoDate(value, fieldName);
-    }
-
     /**
      * Parse correction-screen dates, which still arrive as either ISO text or
      * the legacy basic OHIP form without separators.

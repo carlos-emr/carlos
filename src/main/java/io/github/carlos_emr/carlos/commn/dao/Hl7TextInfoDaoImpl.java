@@ -142,16 +142,6 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return (getSingleResultOrNull(query));
     }
 
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Hl7TextInfo> findByHealthCardNo(String hin) {
-        String sql = "select hl7 from Hl7TextInfo hl7 where hl7.healthNumber = ?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hin);
-        List<Hl7TextInfo> list = query.getResultList();
-        return list;
-    }
-
     @Override
     public List<Hl7TextInfo> searchByAccessionNumber(String acc) {
 
@@ -205,22 +195,6 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 .setParameter("facility", facility).getResultList();
         return ontario ? history.stream().filter(h -> facility.equals(h.getSendingFacility())
                 && health.equals(LabRoutingLookupDao.hl7HealthNumber(h.getHealthNumber()))).toList() : history;
-    }
-
-    // Calgary labs are associated by Accession number usually. Glucose labs are not, but can be
-    // found by filler number
-    @Override
-    public Hl7TextInfo findLatestVersionByAccessionNumberOrFillerNumber(
-            String acc, String fillerNumber) {
-
-            String sqlCommand = "select x from Hl7TextInfo x where x.accessionNumber = ?1 " +
-                "OR x.fillerOrderNum = ?2 order by lab_no DESC";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, acc);
-        query.setParameter(2, fillerNumber);
-
-        return (getSingleResultOrNull(query));
     }
 
     @Override
@@ -303,14 +277,6 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         List<Hl7TextInfo> labs = query.getResultList();
 
         return labs;
-    }
-
-    @Override
-    public void updateResultStatusByLabId(String resultStatus, int labNumber) {
-        Query query = entityManager.createQuery("update " + modelClass.getName() + " x set x.resultStatus = ?1 where x.labNumber = ?2");
-        query.setParameter(1, resultStatus);
-        query.setParameter(2, labNumber);
-        query.executeUpdate();
     }
 
     @Override

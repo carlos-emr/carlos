@@ -82,7 +82,6 @@ public class DxresearchReport2Action extends ActionSupport {
     /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
     public static final String EXPORT_TOKEN_ATTRIBUTE = "dxExportToken";
     private final static String SUCCESS = "success";
-    private final static String EDIT_DESC = "editdesc";
     /** The {@code method} value that writes a code description; POST only. */
     static final String EDIT_DESC_METHOD = "editDesc";
     private DxresearchDAO dxresearchdao = SpringUtils.getBean(DxresearchDAO.class);

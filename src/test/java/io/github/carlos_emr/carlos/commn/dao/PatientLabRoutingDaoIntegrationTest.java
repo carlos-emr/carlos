@@ -73,15 +73,17 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
         var first = createRouting(DEMO_1, 81001, "HL7");
         var second = createRouting(DEMO_1, 81002, "DOC");
         createRouting(DEMO_2, DEMO_1, "HL7");
-        assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[]{"HL7", "DOC"}))
-                .extracting(PatientLabRouting::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(patientLabRoutingDao.findByDemographicAndLabType(DEMO_1, "HL7"))
+                .extracting(PatientLabRouting::getId).containsExactly(first.getId());
+        assertThat(patientLabRoutingDao.findByDemographicAndLabType(DEMO_1, "DOC"))
+                .extracting(PatientLabRouting::getId).containsExactly(second.getId());
         assertThat(patientLabRoutingDao.findRoutesByLabNos(List.of(81001, 81002)))
                 .extracting(PatientLabRouting::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
         assertThat(patientLabRoutingDao.findRoutesByLabNos(List.of())).isEmpty();
         assertThat(patientLabRoutingDao.findDocRoutesByDocumentNos(List.of(81001, 81002)))
                 .extracting(PatientLabRouting::getId).containsExactly(second.getId());
-        assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[0])).isEmpty();
-        assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[]{"' OR 1=1 --"})).isEmpty();
+        assertThat(patientLabRoutingDao.findByDemographicAndLabType(DEMO_1, "")).isEmpty();
+        assertThat(patientLabRoutingDao.findByDemographicAndLabType(DEMO_1, "' OR 1=1 --")).isEmpty();
     }
 
     @Nested

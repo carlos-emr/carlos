@@ -190,15 +190,6 @@
     public String getDisabled(String fieldName) {
         return DemographicEditHelper.getDisabled(fieldName);
     }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-    public int timeStrToMins(String timeStr) {
-        return DemographicEditHelper.timeStrToMins(timeStr);
-    }
 %>
 <%
     pageContext.setAttribute("homePhoneDisabled", !getDisabled("phone").isEmpty());

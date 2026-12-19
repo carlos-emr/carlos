@@ -69,8 +69,6 @@ public interface IssueDAO extends io.github.carlos_emr.carlos.commn.dao.CdsExpor
 
     public Integer searchCount(String search, List<Secrole> roles);
 
-    public List searchNoRolesConcerned(String search);
-
     public List<String> getLocalCodesByCommunityType(String type);
 
 }

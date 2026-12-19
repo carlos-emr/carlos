@@ -68,7 +68,6 @@ public class Connection {
     private static final
     String LoginQuery = "Page=Login&Mode=Silent&UserID=@username&Password=@password",
             RequestNewQuery = "Page=HL7&Query=NewRequests",
-            RequestNewPendingQuery = "Page=HL7&Query=NewRequests&Pending=Yes",
             PositiveAckQuery = "Page=HL7&ACK=Positive",
             NegativeAckQuery = "Page=HL7&ACK=Negative",
             LogoutQuery = "Logout=Yes";

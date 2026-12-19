@@ -233,7 +233,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=7");
         refusingAction().execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
-        org.mockito.Mockito.verify(mockEformDataManager, org.mockito.Mockito.never()).saveEformData(any(), any());
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
     }
 
     @Test
@@ -264,6 +264,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
             "//example.invalid/imageRenderingServlet?digitalSignatureId=7",

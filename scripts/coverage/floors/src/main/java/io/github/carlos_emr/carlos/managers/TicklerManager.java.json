@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManager.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 57.142857142857146,
+    "instructions": 58.333333333333336,
+    "branches": 100.0,
+    "sourceBlob": "944c5df2291a66165b283ac824e299916944b165"
+  },
+  "evidenceSha256": "37b70fa13c90a1b38c1ebd16b0cdaac0dfb28cb5d40497b13d9da4c3fa705025"
+}

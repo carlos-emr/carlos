@@ -51,12 +51,4 @@ public class BillCenterDaoImpl extends AbstractDaoImpl<BillCenter> implements Bi
         List<BillCenter> results = query.getResultList();
         return results;
     }
-
-    public List<BillCenter> findByBillCenterDesc(String descr) {
-        Query query = entityManager.createQuery("SELECT b FROM BillCenter b WHERE b.billCenterDesc like ?1");
-        query.setParameter(1, descr);
-        @SuppressWarnings("unchecked")
-        List<BillCenter> results = query.getResultList();
-        return results;
-    }
 }

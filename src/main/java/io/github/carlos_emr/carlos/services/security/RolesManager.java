@@ -47,10 +47,6 @@ public interface RolesManager {
 
     void save(Secrole secrole);
 
-    void saveFunction(Secobjprivilege secobjprivilege);
-
-    void saveFunctions(Secrole secrole, List newLst, String roleName);
-
     List<Secobjprivilege> getFunctions(String roleName);
 
     String getFunctionDesc(String function_code);

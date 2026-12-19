@@ -34,5 +34,4 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.model.HnrDataValidation;
 
 public interface HnrDataValidationDao extends AbstractDao<HnrDataValidation> {
-    HnrDataValidation findMostCurrentByFacilityIdClientIdType(Integer facilityId, Integer clientId, HnrDataValidation.Type type);
 }

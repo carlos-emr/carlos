@@ -40,8 +40,6 @@ public interface EFormValueDao extends AbstractDao<EFormValue> {
             List<String> requestedColumns);
     List<EFormValue> findByDemographicId(Integer demographicId);
 
-    List<EFormValue> findByApptNo(int apptNo);
-
     List<EFormValue> findByFormDataId(int fdid);
 
     EFormValue findByFormDataIdAndKey(int fdid, String varName);

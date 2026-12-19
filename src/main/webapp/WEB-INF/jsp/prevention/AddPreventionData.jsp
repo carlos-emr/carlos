@@ -1643,14 +1643,6 @@
         return ret;
     }
 
-    String refused(boolean b) {
-        String ret = "";
-        if (!b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
     String str(String first, String second) {
         String ret = "";
         if (first != null) {

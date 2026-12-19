@@ -47,8 +47,6 @@ public interface DefaultRoleAccessDAO {
 
     public void saveDefaultRoleAccess(DefaultRoleAccess dra);
 
-    public DefaultRoleAccess find(Long roleId, Long accessTypeId);
-
     public List<Object[]> findAllRolesAndAccessTypes();
 }
  

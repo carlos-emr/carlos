@@ -67,6 +67,4 @@ public interface ProviderManager {
     List<Provider> getProvidersByType(String type);
 
     List<SecUserRole> getSecUserRoles(String providerNo);
-
-    void saveUserRole(SecUserRole sur);
 }

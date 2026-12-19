@@ -68,6 +68,4 @@ public interface CaseManagementNoteLinkDAO
     void detachDocumentFromChart(long documentId, String patient);
 
     public void save(CaseManagementNoteLink cLink);
-
-    public void update(CaseManagementNoteLink cLink);
 }

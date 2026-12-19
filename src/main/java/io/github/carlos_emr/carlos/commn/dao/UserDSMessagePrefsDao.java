@@ -39,8 +39,6 @@ import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
 public interface UserDSMessagePrefsDao extends AbstractDao<UserDSMessagePrefs> {
     void saveProp(UserDSMessagePrefs prop);
 
-    void updateProp(UserDSMessagePrefs prop);
-
     UserDSMessagePrefs getMessagePrefsOnType(String prov, String name);
 
     Hashtable<String, Long> getHashofMessages(String providerNo, String name);
@@ -48,6 +46,4 @@ public interface UserDSMessagePrefsDao extends AbstractDao<UserDSMessagePrefs> {
     List<UserDSMessagePrefs> findMessages(String providerNo, String resourceType, String resourceId, boolean archived);
 
     UserDSMessagePrefs getDsMessage(String providerNo, String resourceType, String resourceId, boolean archived);
-
-    List<UserDSMessagePrefs> findAllByResourceId(String resourceId);
 }

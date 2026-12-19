@@ -795,19 +795,6 @@ public class BillingSaveBilling2Action extends ActionSupport {
     }
 
 
-    String moneyFormat(String str) {
-        if (str == null || str.trim().isEmpty()) {
-            return "0.00";
-        }
-        try {
-            return new java.math.BigDecimal(str.trim()).movePointLeft(2).toString();
-        } catch (NumberFormatException moneyException) {
-            throw new IllegalArgumentException(
-                    "BC billing amount is malformed [" + LogSafe.sanitizeForDisplay(str) + "]",
-                    moneyException);
-        }
-    }
-
     /**
      * Parses the optional BC appointment number.
      *
