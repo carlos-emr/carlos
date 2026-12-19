@@ -413,6 +413,22 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseThePaymentAndWriteNothing_whenTheBillStopsBeingPrivateWhileWaitingForItsLocks() throws Exception {
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        RecordingAction action = postAction("77", "55", "25.50", "3");
+        action.payments.outcome = Outcome.NOT_PRIVATE;
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(action.payments.saves).isOne();
+        assertThat(action.isPaymentReceived()).isFalse();
+        assertThat(action.getActionErrors()).containsExactly("Payments are received here for private bills only.");
+        assertThat(transactions.rollbacks).isOne();
+        assertThat(transactions.commits).isZero();
+        assertThat(request.getAttribute("formSubmissionToken")).isEqualTo(token);
+    }
+
+    @Test
     void shouldRefuseThePayment_whenTheLineLeavesTheInvoiceWhileWaitingForItsLocks() throws Exception {
         RecordingAction action = postAction("77", "55", "25.50", "3");
         action.payments.outcome = Outcome.NOT_FOUND;

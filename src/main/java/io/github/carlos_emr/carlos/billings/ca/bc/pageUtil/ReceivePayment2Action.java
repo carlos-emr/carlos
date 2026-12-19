@@ -77,6 +77,7 @@ public class ReceivePayment2Action
 
     private static final String LINE_NOT_FOUND = "That billing line was not found.";
     private static final String BILL_DELETED = "That bill was deleted, so no payment can be received for it.";
+    private static final String NOT_PRIVATE = "Payments are received here for private bills only.";
 
     private final BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
     private final BcPrivatePaymentService payments;
@@ -167,6 +168,10 @@ public class ReceivePayment2Action
             // Unbilled after the checks above, while waiting for the bill's locks.
             return showProblem(token, BILL_DELETED);
         }
+        if (outcome == BcPrivatePaymentService.Outcome.NOT_PRIVATE) {
+            // Made an MSP claim by an Adjust Bill save after the checks above.
+            return showProblem(token, NOT_PRIVATE);
+        }
         if (outcome != BcPrivatePaymentService.Outcome.RECORDED) {
             return showProblem(token, LINE_NOT_FOUND);
         }
@@ -198,8 +203,8 @@ public class ReceivePayment2Action
      * Checks what the form shape cannot: that the amount is a real payment that fits the history
      * column, that the method is one the form offers, that the submitted invoice owns the
      * billing line and is a private bill (the history this writes is only read back for those),
-     * and that the bill was not deleted. {@link BcPrivatePaymentService} checks the deletion again
-     * under the bill's locks.
+     * and that the bill was not deleted. {@link BcPrivatePaymentService} checks the bill type and
+     * the deletion again under the bill's locks.
      *
      * @return the message to show, or null when the payment may be recorded
      */
@@ -222,7 +227,7 @@ public class ReceivePayment2Action
             return "That billing line does not belong to the invoice.";
         }
         if (!MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype())) {
-            return "Payments are received here for private bills only.";
+            return NOT_PRIVATE;
         }
         if (BcClaimStatus.isDeleted(line.getBillingstatus()) || BcClaimStatus.isDeleted(bill.getStatus())) {
             // A window opened before the bill was unbilled would otherwise mark the deleted line paid.

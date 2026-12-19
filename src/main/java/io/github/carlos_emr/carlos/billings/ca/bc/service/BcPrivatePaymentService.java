@@ -23,8 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
  * ({@link BcClaimUnbillService}), the Adjust Bill save and the Teleplan writer lock them. A bill
  * found deleted under those locks gets no payment: a Receive Payment window left open while its
  * bill was unbilled, or a payment that raced the unbill, would otherwise mark the deleted line
- * paid and bring it back into the clinic's books. Before, the payment history and the settled
- * status were two commits, and the settle wrote back a copy of the line read before it.</p>
+ * paid and bring it back into the clinic's books. Nor does a bill that is no longer private: an
+ * Adjust Bill save can make it an MSP claim after the window was opened, and a payment that
+ * settled it would mark the claim settled, so Teleplan would never send it. Before, the payment
+ * history and the settled status were two commits, and the settle wrote back a copy of the line
+ * read before it.</p>
  *
  * <p>The locked line is managed by this transaction, and its new status is written when it
  * commits. {@link BillingmasterDAO#update} must not be used here: it opens a transaction of its
@@ -42,6 +45,8 @@ public class BcPrivatePaymentService {
         RECORDED,
         /** Nothing was written: the line or its invoice is deleted. */
         BILL_DELETED,
+        /** Nothing was written: the invoice is not a private bill. */
+        NOT_PRIVATE,
         /** Nothing was written: the invoice has no such line. */
         NOT_FOUND
     }
@@ -78,6 +83,9 @@ public class BcPrivatePaymentService {
         Billingmaster line = billingmasterDao.lockForRemittance(lineNo);
         if (invoice == null || line == null || line.getBillingNo() != invoiceNo) {
             return Outcome.NOT_FOUND;
+        }
+        if (!MSPReconcile.BILLTYPE_PRI.equals(invoice.getBillingtype())) {
+            return Outcome.NOT_PRIVATE;
         }
         if (BcClaimStatus.isDeleted(invoice.getStatus()) || BcClaimStatus.isDeleted(line.getBillingstatus())) {
             return Outcome.BILL_DELETED;

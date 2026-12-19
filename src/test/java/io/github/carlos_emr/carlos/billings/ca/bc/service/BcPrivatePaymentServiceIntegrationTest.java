@@ -26,16 +26,26 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * BC Receive Payment against a real database, with real commits: the payment history row and the
- * paid private status commit together, a part payment leaves the line owing, a deleted bill gets
- * nothing, and the bill's locks are held until the commit, so an unbill waits for the payment or
- * the payment waits for the unbill and then sees the deleted status.
+ * paid private status commit together, a part payment leaves the line owing, a deleted bill or one
+ * that is no longer private gets nothing, and the bill's locks are held until the commit, so an
+ * unbill waits for the payment, or the payment waits for the unbill and then sees the deleted
+ * status.
  *
  * @since 2026-12-19
  */
@@ -121,6 +131,41 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldWriteNothing_whenTheBillIsNoLongerPrivate() {
+        // An Adjust Bill save made it an MSP claim after the Receive Payment window was opened.
+        int invoice = invoice("O", "MSP");
+        int line = line(invoice, "O");
+
+        assertThat(service.receive(invoice, line, 25.50, CASH)).isEqualTo(Outcome.NOT_PRIVATE);
+
+        assertThat(committedLineStatus(line)).isEqualTo("O");
+        assertThat(committedPayments(line)).isEmpty();
+    }
+
+    @Test
+    void shouldRecordNothing_whenAnUnbillCommitsWhileThePaymentWaitsForTheBill() throws Exception {
+        int invoice = invoice("O");
+        int line = line(invoice, "O");
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (Connection unbill = dataSource.getConnection()) {
+            unbill.setAutoCommit(false);
+            // The unbill holds the invoice and its line, as BcClaimUnbillService does, and deletes both.
+            execute(unbill, "update billing set status='D' where billing_no=?", invoice);
+            execute(unbill, "update billingmaster set billingstatus='D' where billingmaster_no=?", line);
+
+            Future<Outcome> payment = worker.submit(() -> service.receive(invoice, line, 25.50, CASH));
+            awaitBlockedBy(unbill, payment);
+            unbill.commit();
+
+            assertThat(payment.get(10, TimeUnit.SECONDS)).isEqualTo(Outcome.BILL_DELETED);
+        } finally {
+            worker.shutdownNow();
+        }
+        assertThat(committedLineStatus(line)).isEqualTo("D");
+        assertThat(committedPayments(line)).isEmpty();
+    }
+
+    @Test
     void shouldWriteNothing_whenTheLineIsOnAnotherInvoice() {
         int invoice = invoice("O");
         int other = invoice("O");
@@ -166,11 +211,15 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
     }
 
     private int invoice(String status) {
+        return invoice(status, "Pri");
+    }
+
+    private int invoice(String status, String type) {
         return new TransactionTemplate(transactionManager).execute(tx -> {
             Billing bill = new Billing();
             bill.setStatus(status);
             bill.setProviderNo(PROVIDER);
-            bill.setBillingtype("Pri");
+            bill.setBillingtype(type);
             bill.setAppointmentNo(0);
             entityManager.persist(bill);
             invoices.add(bill.getId());
@@ -199,6 +248,34 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
     private List<String> committedPayments(int line) {
         return observer.queryForList("select amount_received from billing_history where billingmaster_no=?",
                 String.class, line);
+    }
+
+    private static void execute(Connection connection, String sql, int id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, id);
+            assertThat(statement.executeUpdate()).isOne();
+        }
+    }
+
+    /**
+     * Waits until another session waits for a lock {@code holder} holds, so the test proves that the
+     * payment waited for the unbill rather than merely ran after it.
+     */
+    private static void awaitBlockedBy(Connection holder, Future<?> waiter) throws SQLException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        try (PreparedStatement probe = holder.prepareStatement(
+                "select count(*) from information_schema.sessions where blocker_id = session_id()")) {
+            while (!waiter.isDone() && System.nanoTime() < deadline) {
+                try (ResultSet rows = probe.executeQuery()) {
+                    if (rows.next() && rows.getLong(1) > 0) {
+                        return;
+                    }
+                }
+                // H2 gives up a lock wait after a second, so look often.
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+        }
+        throw new AssertionError("The payment did not wait for the unbill's locks");
     }
 
     private boolean otherConnectionCanLock(String table, String key, int id) {
