@@ -750,7 +750,7 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
     excised_partial: list[str] = []
     pending_stmt = 'throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");'
 
-    # 1. Hl7TextInfoDaoImpl.java (Batch 2: L226-241, L298-314, L430-682)
+    # 1. Hl7TextInfoDaoImpl.java (Batch 2: getMatchingLabs, getMatchingLabsByAccessionNo, getAllLabsByLabNumberResultStatus, updateResultStatusByLabId, createUpdateLabelByLabNumber, findLabAndDocsViaMagic)
     rel = "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java"
     p = out_dir / rel
     if p.is_file():
@@ -763,15 +763,27 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
         )
         t = _replace_once(
             t,
+            r"(@Override\s+public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo\(String accession\)\s*\{)[\s\S]*?(?=\n    @Override\s+public List<GdmlDelivery> findGdmlHistory)",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:getMatchingLabsByAccessionNo",
+        )
+        t = _replace_once(
+            t,
             r"(@Override\s+public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus\(\)\s*\{)[\s\S]*?(?=\n    @Override\s+public void updateResultStatusByLabId)",
             rf"\1\n        {pending_stmt}\n    }}\n",
             f"{rel}:getAllLabsByLabNumberResultStatus",
         )
         t = _replace_once(
             t,
-            r"(@Override\s+public void updateResultStatusByLabId\(String resultStatus, int labNumber\)\s*\{)[\s\S]*?(?=\n    @Override\s+)",
+            r"(@Override\s+public void updateResultStatusByLabId\(String resultStatus, int labNumber\)\s*\{)[\s\S]*?(?=\n    @Override\s+public void createUpdateLabelByLabNumber)",
             rf"\1\n        {pending_stmt}\n    }}\n",
             f"{rel}:updateResultStatusByLabId",
+        )
+        t = _replace_once(
+            t,
+            r"(@Override\s+public void createUpdateLabelByLabNumber\(String label, int lab_no\)\s*\{)[\s\S]*?(?=\n    @SuppressWarnings)",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:createUpdateLabelByLabNumber",
         )
         t = _replace_once(
             t,
@@ -782,20 +794,21 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
         p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
         excised_partial.append(rel)
 
-    # 2. DmsInboxManage2Action.java (Batch 6b: L290-340, L394-500)
+    # 2. DmsInboxManage2Action.java (Batch 6b: full bodies of prepareForIndexPage & prepareForContentPage after auth guard)
     rel = "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java"
     p = out_dir / rel
     if p.is_file():
         t = p.read_text(encoding="utf-8")
         t = _replace_once(
             t,
-            r"        boolean providerSearch = !\"-1\"\.equals\(searchProviderNo\);[\s\S]*?(?=\n    \}\n\n    /\*\*\s*\n     \* Loads inbox report rows)",
-            f"        {pending_stmt}",
+            r"(    public String prepareForIndexPage\(\) \{\s*HttpSession session = request\.getSession\(\);\s*if \(redirectUnauthenticated\(session\)\) \{\s*return NONE;\s*\}\s*)[\s\S]*?(?=\n    \}\n\n    /\*\*\s*\n     \* Loads inbox report rows)",
+            rf"\1        {pending_stmt}",
             f"{rel}:prepareForIndex",
         )
         t = _replace_once(
             t,
-            r"        boolean mixLabsAndDocs = \"normal\"\.equals\(view\) \|\| \"all\"\.equals\(view\);[\s\S]*?(?=\n        Collections\.sort\(labdocs\);)",
+            r"(    public String prepareForContentPage\(\) \{\s*HttpSession session = request\.getSession\(\);\s*if \(redirectUnauthenticated\(session\)\) \{\s*return NONE;\s*\}\s*LoggedInInfo loggedInInfo = LoggedInInfo\.getLoggedInInfoFromSession\(request\);\s*)[\s\S]*?(?=\n        Collections\.sort\(labdocs\);)",
+            r"\1"
             "        ArrayList<LabResultData> labdocs = new ArrayList<>();\n"
             "        boolean documentPageOccupied = false;\n"
             "        Date oldestLab = null;\n"
@@ -803,6 +816,15 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
             "        Date startDate = null;\n"
             "        Date endDate = null;\n"
             "        Boolean isAbnormal = null;\n"
+            "        String providerNo = null;\n"
+            "        String searchProviderNo = null;\n"
+            "        String ackStatus = null;\n"
+            "        String demographicNo = null;\n"
+            "        String scannedDocStatus = null;\n"
+            "        Integer page = 0;\n"
+            "        Integer pageSize = 20;\n"
+            "        String view = \"all\";\n"
+            "        boolean mixLabsAndDocs = true;\n"
             f"        if (true) {{ {pending_stmt} }}",
             f"{rel}:prepareForPage",
         )
@@ -877,17 +899,16 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
         p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
         excised_partial.append(rel)
 
-    # 6. CaseManagementEntry2Action.java (Batch 8b1: L1370-1384, L4734-4748, L5425-5482)
+    # 6. CaseManagementEntry2Action.java (Batch 8b1: full issueNoteSaveJson body, defaultProgramBlock2, getAllProviderAccessibleRolesForDemo)
     rel = "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java"
     p = out_dir / rel
     if p.is_file():
         t = p.read_text(encoding="utf-8")
         t = _replace_once(
             t,
-            r"            List<ProviderDefaultProgram> programs = defaultProgramDao\.getProgramByProviderNo\(providerNo\);\s*HashMap<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo\(providerNo, demographicNo\);[\s\S]*?(?=\n            if \(!programSet && !rolesForDemo\.isEmpty\(\)\))",
-            "            HashMap<Program, List<Secrole>> rolesForDemo = new HashMap<>();\n"
-            f"            if (true) {{ {pending_stmt} }}\n",
-            f"{rel}:defaultProgramBlock1",
+            r"(    public String issueNoteSaveJson\(\) throws Exception \{)[\s\S]*?(?=\n    /\*\s*\n     \* value \(note\))",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:issueNoteSaveJson",
         )
         t = _replace_once(
             t,
@@ -928,27 +949,21 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
         p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
         excised_partial.append(rel)
 
-    # 8. billingPreferences.jsp (Batch 8b2: L182-195 & L219-260)
+    # 8. billingPreferences.jsp (Batch 8b2: full payee/clinic preview table interior L182-260)
     rel = "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp"
     p = out_dir / rel
     if p.is_file():
         t = p.read_text(encoding="utf-8")
         t = _replace_once(
             t,
-            r"                                Provider payeeProvider = providerDao\.getProvider[\s\S]*?                                \}\n",
-            "                                String payeeInfo = \"\"; /* Clean-Room v2 pending */\n",
-            f"{rel}:payeeInfoScriptlet",
-        )
-        t = _replace_once(
-            t,
-            r"                            <tr class=\"secHead\">\s*<td height=\"14\">Please Make Cheque Payable To:</td>\s*</tr>[\s\S]*?                            <% \} %>",
-            "                            <%-- Clean-Room v2 pending batch implementation --%>",
-            f"{rel}:payeeTableRows",
+            r"(<table class=\"table-sm\" style=\"border:thin solid grey;\">\s*)[\s\S]*?(?=\n                        </table>)",
+            r"\1                            <%-- Clean-Room v2 pending batch implementation --%>",
+            f"{rel}:payeePreviewTable",
         )
         p.write_text(t, encoding="utf-8")
         excised_partial.append(rel)
 
-    # 9. billReceipt.jsp (Batch 8b2: L149-152 & L581-618)
+    # 9. billReceipt.jsp (Batch 8b2: CSS L149-152 & full payee/clinic rows L581-618 up to </table>)
     rel = "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp"
     p = out_dir / rel
     if p.is_file():
@@ -961,7 +976,7 @@ def apply_partial_excisions(out_dir: Path) -> list[str]:
         )
         t = _replace_once(
             t,
-            r"                                                            <c:if test=\"\$\{ not empty billingViewBean\.defaultPayeeInfo \}\">[\s\S]*?                                                            <% \} %>",
+            r"                                                            <c:if test=\"\$\{ not empty billingViewBean\.defaultPayeeInfo \}\">[\s\S]*?(?=\n                                                        </table>)",
             "                                                            <%-- Clean-Room v2 pending batch implementation --%>",
             f"{rel}:payeeClinicBlock",
         )

@@ -678,11 +678,13 @@ def verify_package_dir(
             pre_headers, pre_entries = parse_subject_headers_and_entries(
                 pre_subj.read_text(encoding="utf-8"), str(pre_subj)
             )
-            if expected_cb_sha and "cleanBaseSha" in pre_headers and pre_headers["cleanBaseSha"] != expected_cb_sha:
+            seal_cb_sha = seal.get("cleanBaseSha") or expected_cb_sha
+            seal_cb_manifest_sha = seal.get("cleanBaseManifestSha256") or expected_cb_manifest_sha
+            if seal_cb_sha and "cleanBaseSha" in pre_headers and pre_headers["cleanBaseSha"] != seal_cb_sha:
                 errors.append(f"{stem}: preflight cleanBaseSha header mismatch")
-            if expected_cb_manifest_sha:
+            if seal_cb_manifest_sha:
                 pre_cb_sha = pre_entries.get("clean-base-manifest.json") or pre_headers.get("cleanBaseManifestSha256")
-                if pre_cb_sha is not None and pre_cb_sha != expected_cb_manifest_sha:
+                if pre_cb_sha is not None and pre_cb_sha != seal_cb_manifest_sha:
                     errors.append(f"{stem}: preflight cleanBaseManifestSha256 mismatch")
 
             for rel_path, expected_sha in pre_entries.items():

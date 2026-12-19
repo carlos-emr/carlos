@@ -40,8 +40,9 @@
   "enrolledRunKeys": {
     "track1-roleb-r21-pubkey.pem": {
       "sha256": "6d99d962953ae4885aceca5ab1bec97772854ca8a308cd7e107529ff7067c547",
-      "status": "active",
+      "status": "retired",
       "enrolledAt": "2026-12-19T02:49:45Z",
+      "retiredAt": "2026-12-19T06:40:51Z",
       "allowedPackageDirs": [
         "track1-pr1",
         "track1-pr2",
