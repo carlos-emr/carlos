@@ -51,6 +51,8 @@ const LABEL = {
   disable: bundleMessage('admin.appt.status.mgr.label.disable', 'Disable'),
   enable: bundleMessage('admin.appt.status.mgr.label.enableAction', 'Enable'),
 };
+// The date popup's label from the moment its Save is pressed: its save answer closes it at once.
+const CLOSING_DATE_POPUP = 'schedule-date-popup-closing';
 
 /** Open a left-nav admin section through its .xlink into the shell's iframe. */
 async function openAdminSection(admin, relSuffix, readySelector) {
@@ -315,9 +317,14 @@ async function workflow(s) {
     await popup.locator('input[name="available"][value="0"]').check();
     const reloaded = admin.waitForEvent('framenavigated', {predicate: candidate => candidate === f, timeout: 20000});
     reloaded.catch(() => {});
+    // DateSave's answer closes the popup at once, which can abandon its logout broadcast script load. The popup
+    // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
+    h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
+    const since = recorder.requestFailures.length;
     await popup.locator(`input[type="button"][value="${LABEL.dateSave}"]`).click();
     await popup.waitForEvent('close', {timeout: 20000}).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
+    h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);
     await reloaded;
     h.assert(JSON.stringify(dateRows()) === JSON.stringify([['1', templateName, 'D'], ['0', templateName, 'A']]),
       'DateSave did not supersede the day with an unavailable entry');
