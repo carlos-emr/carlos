@@ -161,6 +161,18 @@ Sign in once through the local window. The harness checks the synthetic database
 * Eleven PDF requests succeed. Preview contains unsaved notes and leaves stored values unchanged. Saved full reports include four template pages and seven labelled continuations for this vector. Check the two graph types, notes, dates, history and plotted values independently. Confirm that Guide III has all the printed labels and no text extraction warnings on historical and new visits.
 * An unknown record is refused. In the isolated test schema, a separate fault test can change the one profile from `READY` to `PREPARING` while no editor is active. Verify the same authorized GET returns HTTP 503, restore only that test profile, and confirm HTTP 200 and an unchanged revision count. End the trial on any discrepancy.
 
+## Detached verification and open differences
+
+These synthetic checks used Java 25, MariaDB 11.8.10 and headless Chromium 154.0.8037.57. The host WAR before applying the detached overlay had SHA-256 `3f2d72f2ec0f303028aaa4f27e8401b43f7d7fe93a35172322979b71f1bf699b`. They do not authorize activation or change the clinical routes, licensed package or release catalog.
+
+For the single-chart trial, run `ALTER TABLE formRourke2009 AUTO_INCREMENT=799990` on the empty disposable Ontario table immediately before `fixture.sql`. Both the archive and header retained 799990. Two edits and a new record allocated 799990, 799991 and 799992. A stale edit returned 409. The next header ID was 799993.
+
+Two separate trials imported revisions 1 and 2 from fresh OSCAR 19.5036 Ontario and BC browser saves. After two edits and a new record, all 2,454 Ontario and 1,626 BC source cells were unchanged. The five blank captures matched stock CARLOS in each trial. Populated screens differed, including the read-only BC disclosure.
+
+* With an existing `formGrowth0_36` record on the Ontario chart, reopen Guide I. Stock CARLOS shows “Growth Chart Available”. The pilot omits that shortcut and retains both graph links.
+* Enter `Reviewed after import` in `c_birthRemarks`. Inspect the request, stored value and reopened text. Stock Ontario CARLOS inserted a carriage return and line feed before `import` with `wrap="physical"` and 17 columns. Both pilot profiles preserved the single line.
+* Across the three trials, Poppler 25.03.0 extracted all 33 PDFs (196 pages) without warnings. All 264 nonblank Guide III template lines appeared in every full report and preview. MuPDF 1.26.11 reported `invalid marked content and clip nesting` when extracting and rendering each of the 12 graph PDFs and each unchanged `GrowthChartRourke2009*.pdf` template. The eight added graph points in the two import trials were within 0.08 PDF points of expected positions. The graph warnings remain open.
+
 ## Limits and disposal
 
 The first live synthetic rehearsal used the prior integrated test WAR. A [second rehearsal](../../docs/native-forms/release-2026.08.md) used the detached kit and repeated the screen, save, conflict, storage and report checks. The results apply to the builds identified in the report. Re-run the acceptance procedure with each host revision. Do not infer PDF identity from the screen comparison. The historical report lacks direct placements for 414 keys. Continuations, old help targets, a fontanelle label and the corrected Guide III printout still need clinical and rights review.
