@@ -283,6 +283,8 @@ class QueryByExampleSqlValidatorUnitTest {
             "WITH patients AS (SELECT demographic_no FROM demographic), seen AS (SELECT p.demographic_no FROM patients p"
                     + " JOIN appointment a ON a.demographic_no = p.demographic_no) SELECT COUNT(*) FROM seen",
             "WITH `patients` AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM patients",
+            // Double quotes name an identifier under ANSI_QUOTES; in any other mode the database refuses it.
+            "WITH \"patients\" AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM \"patients\"",
             "WITH p AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM p",
             "WITH patients AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM demographic"
                     + " WHERE demographic_no IN (SELECT demographic_no FROM patients)",
