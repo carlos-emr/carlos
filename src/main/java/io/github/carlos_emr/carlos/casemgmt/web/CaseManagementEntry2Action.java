@@ -51,7 +51,9 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.SessionAware;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
@@ -1254,7 +1256,194 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String issueNoteSaveJson() throws Exception {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        if (!requireNoteWriteAccess()) {
+            return NONE;
+        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        String demographicNo = getDemographicNo(request);
+
+        if (!hasNoteLock(demographicNo)) {
+            logger.debug("JSON note save skipped because note lock is not held for demographic {}",
+                    LogSafe.sanitize(demographicNo));
+            return null;
+        }
+
+        String strNote = StringUtils.trimToNull(request.getParameter("value"));
+        String appointmentNo = request.getParameter("appointment_no");
+        String noteId = request.getParameter("noteId");
+        String issueAlphaCode = request.getParameter("issue_code");
+        String issueCode = request.getParameter("issue_id");
+        String archived = request.getParameter("archived");
+        String sign = request.getParameter("sign");
+        String appendSignText = request.getParameter("appendSignText");
+        String signAndExit = request.getParameter("signAndExit");
+
+        boolean isArchived = "true".equalsIgnoreCase(archived);
+        boolean isSign = "true".equalsIgnoreCase(sign);
+
+        if (!isArchived && StringUtils.isEmpty(strNote)) {
+            return null;
+        }
+
+        CaseManagementNote note;
+        if (!"0".equals(noteId)) {
+            CaseManagementNote existing = caseManagementMgr.getNote(noteId);
+            if (existing == null || !Objects.equals(demographicNo, existing.getDemographic_no())) {
+                throw new SecurityException("JSON note save references a note outside this patient chart");
+            }
+            String authorizedProgram = (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM);
+            if (!canReadAutosaveNote(loggedInInfo, demographicNo, authorizedProgram, existing)) {
+                throw new SecurityException("Clinical note access denied");
+            }
+            if (!isArchived && !isSign && strNote != null && existing.getNote() != null
+                    && existing.getNote().toLowerCase(Locale.ROOT).equals(strNote.toLowerCase(Locale.ROOT))) {
+                return null;
+            }
+            CaseManagementNote draft = existing.copyForRevision();
+            draft.setId(existing.getId());
+            int nextRevision = 1;
+            if (StringUtils.isNotBlank(draft.getRevision())) {
+                try {
+                    nextRevision = Integer.parseInt(draft.getRevision().trim()) + 1;
+                } catch (NumberFormatException ignored) {
+                    nextRevision = 1;
+                }
+            }
+            draft.setRevision(String.valueOf(nextRevision));
+            if (isArchived) {
+                draft.setArchived(true);
+            }
+            note = draft;
+        } else {
+            Date now = new Date();
+            note = new CaseManagementNote();
+            note.setDemographic_no(demographicNo);
+            note.setCreate_date(now);
+            note.setObservation_date(now);
+            note.setRevision("1");
+
+            CaseManagementIssue caseIssue = StringUtils.isNotEmpty(issueAlphaCode)
+                    ? caseManagementMgr.getIssueByIssueCode(demographicNo, issueAlphaCode)
+                    : caseManagementMgr.getIssueById(demographicNo, issueCode);
+            if (caseIssue == null) {
+                Issue masterIssue = StringUtils.isNotEmpty(issueAlphaCode)
+                        ? caseManagementMgr.getIssueByCode(issueAlphaCode)
+                        : caseManagementMgr.getIssue(issueCode);
+                if (masterIssue != null) {
+                    caseIssue = prepareCaseIssue(demographicNo, masterIssue, 10016);
+                }
+            }
+            if (caseIssue != null) {
+                Set<CaseManagementIssue> issues = new HashSet<>();
+                issues.add(caseIssue);
+                note.setIssues(issues);
+            }
+        }
+
+        if (StringUtils.isNotBlank(appointmentNo)) {
+            try {
+                note.setAppointmentNo(Integer.parseInt(appointmentNo.trim()));
+            } catch (NumberFormatException ignored) {
+                // Ignore non-numeric appointment number parameter.
+            }
+        }
+
+        if (strNote != null) {
+            note.setNote(strNote);
+        }
+        note.setProviderNo(providerNo);
+        note.setProvider(loggedInInfo.getLoggedInProvider());
+
+        if (isSign) {
+            note.setSigning_provider_no(providerNo);
+            note.setSigned(true);
+            if ("true".equalsIgnoreCase(appendSignText)) {
+                ResourceBundle resources = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
+                String msgSigned = resources.getString("encounter.class.EctSaveEncounterAction.msgSigned");
+                String msgSigBy = resources.getString("encounter.class.EctSaveEncounterAction.msgSigBy");
+                String formattedDate = CachedDateFormats.format(new Date(), DD_MMM_YYYY_HMM_PATTERN, Locale.ENGLISH);
+                String providerName = SpringUtils.getBean(ProviderDao.class).getProviderName(providerNo);
+                String signature = "[" + msgSigned + " " + formattedDate + " " + msgSigBy + " " + providerName + "]";
+                String currentText = note.getNote() == null ? "" : note.getNote();
+                note.setNote(currentText + "\n" + signature);
+            }
+        } else if (!note.isSigned() && !isArchived) {
+            note.setSigned(false);
+            note.setSigning_provider_no("");
+        }
+
+        if (CarlosProperties.getInstance().isProgramsEnabled()) {
+            boolean programResolved = false;
+            String currentProgramNo = note.getProgram_no();
+            if (StringUtils.isNotBlank(currentProgramNo) && !"null".equals(currentProgramNo)) {
+                try {
+                    long programId = Long.parseLong(currentProgramNo.trim());
+                    if (programId > 0) {
+                        ProgramProvider pp = SpringUtils.getBean(ProgramProviderDAO.class)
+                                .getProgramProvider(providerNo, programId);
+                        if (pp != null) {
+                            note.setReporter_caisi_role(String.valueOf(pp.getRoleId()));
+                            programResolved = true;
+                        }
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Fall through to default/first accessible program resolver.
+                }
+            }
+            if (!programResolved) {
+                CaseManagementNoteProgramResolver.resolve()
+                        .assignDefaultOrFirstAccessibleProgram(note, providerNo, demographicNo);
+            }
+        }
+        note.setReporter_program_team("0");
+
+        CaseManagementCPP cpp = caseManagementMgr.getCPP(demographicNo);
+        if (cpp == null) {
+            cpp = new CaseManagementCPP();
+            cpp.setDemographic_no(demographicNo);
+        }
+
+        try {
+            note = caseManagementMgr.saveNoteRevision(cpp, note, providerNo, null, null, null).note();
+        } catch (RuntimeException e) {
+            if (StaleNoteRevisionException.isConflict(e)) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return null;
+            }
+            throw e;
+        }
+
+        if (isSign && "true".equalsIgnoreCase(signAndExit)) {
+            try {
+                if (StringUtils.isNotBlank(appointmentNo)) {
+                    int apptId = Integer.parseInt(appointmentNo.trim());
+                    OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
+                    Appointment appointment = appointmentDao.find(apptId);
+                    if (appointment != null
+                            && Objects.equals(String.valueOf(appointment.getDemographicNo()), demographicNo)) {
+                        SpringUtils.getBean(AppointmentArchiveDao.class).archiveAppointment(appointment);
+                        ApptStatusData statusData = new ApptStatusData();
+                        statusData.setApptStatus(appointment.getStatus());
+                        appointment.setStatus(statusData.signStatus());
+                        appointmentDao.merge(appointment);
+                    }
+                }
+            } catch (Exception e) {
+                logger.warn("Failed to sign appointment after JSON note save ({})", e.getClass().getSimpleName());
+            }
+        }
+
+        ObjectNode json = objectMapper.createObjectNode();
+        if (note.getId() != null) {
+            json.put("id", note.getId().longValue());
+        } else {
+            json.putNull("id");
+        }
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(json.toString());
+        return null;
     }
 
     /*

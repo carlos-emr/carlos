@@ -465,13 +465,30 @@ public class AlphaHandler extends DefaultGenericHandler {
 
     /**
      * Counts observations with status {@code "F"} or {@code "C"} (case-insensitive) plus
-     * order-status offset ({@code +100} for {@code "F"}, {@code +150} for {@code "C"}).
+     * the order-status offset ({@code +100} when {@link #getOrderStatus()} equals {@code "F"}).
      *
      * @return int weighted final result count
      */
     @Override
     public int getOBXFinalResultCount() {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        int finalCount = 0;
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            int obxCount = getOBXCount(i);
+            for (int j = 0; j < obxCount; j++) {
+                String status = getOBXResultStatus(i, j);
+                if (status != null) {
+                    String normalized = status.toUpperCase(Locale.ROOT);
+                    if ("F".equals(normalized) || "C".equals(normalized)) {
+                        finalCount++;
+                    }
+                }
+            }
+        }
+        if ("F".equals(getOrderStatus())) {
+            finalCount += 100;
+        }
+        return finalCount;
     }
 
     /**
