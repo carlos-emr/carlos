@@ -1473,3 +1473,17 @@ old floor, and those values are the new floor. `MessagingManagerImpl` keeps
 100% on all three metrics, and the interface `MessagingManager` has no
 executable line. No floor was lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/d10cf7710094816c089bded1c8b2c8868d79f138e6ad0677c6ef39d8fede7984.json)
+
+`54135eab0` fixes a fault older than this PR: with no Messenger location
+marked current, `MsgMessageData` and `MessagingManagerImpl` failed every
+message send with an `IndexOutOfBoundsException` instead of sending from
+location 0, as `MessengerGroupManager` already did. `bc0737934` adds a
+database test, which found that fault: a REST eForm revision whose message
+loses a recipient to deactivation just before the send rolls back with no
+message sent. `05efcf322` covers the case where the location lookup answers
+null. A focused run at `05efcf322` of the 24 test classes that name
+`MessagingManager`, `MessagingManagerImpl` or `MsgMessageData` passed 644
+tests, with no failures, errors or skips. It leaves no line or branch this PR
+changed unexecuted. Both sources keep 100% on all three metrics, now bound to
+the changed sources. No floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/218921b4f8ac4e1250510950f34e704d5ce0f0ea6126dcfeefe130ac2b3ee3f0.json)
