@@ -438,16 +438,14 @@ class QueryByExampleSqlValidatorUnitTest {
     })
     @DisplayName("checks the table a TABLE statement or a LATERAL subquery reads")
     void shouldRefuseTheQuery_whenATableStatementOrLateralSubqueryReadsARestrictedTable(String sql) {
-        for (boolean template : new boolean[] {true, false}) {
-            assertThatThrownBy(() -> {
-                if (template) {
-                    QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos"));
-                } else {
-                    QueryByExampleSqlValidator.validate(sql, properties("carlos"));
-                }
-            }).isInstanceOf(QueryByExampleValidationException.class)
-                    .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
-        }
+        String restricted = "Queries may not read restricted tables holding credentials, keys, sessions or integration settings";
+        // Report by Template and Query by Example each refuse it; one call per assertion, so each names its entry point.
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage(restricted);
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage(restricted);
     }
 
     @Test
