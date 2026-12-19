@@ -345,4 +345,24 @@ class CdsExportDataSummaryPlannerUnitTest {
                 .isEqualTo(CdsExportDataSummaryPlanner.plan(backward, TORONTO));
         assertThat(CdsExportDataSummaryPlanner.plan(Map.of(), TORONTO)).isEmpty();
     }
+
+    @Test
+    void shouldAttachOnlyNotesOfTheExactPatientFormAndRevision_andKeepOrphans() {
+        var root = row("formRourke2017", key(12), "ID", "12", "demographic_no", "27");
+        var exact = row("native_form_note", key(1), "form_class", "Rourke2017",
+                "form_id", "12", "demographic_no", "27", "note_key", "p3_immunization");
+        var other = row("native_form_note", key(2), "form_class", "Rourke2020",
+                "form_id", "12", "demographic_no", "27", "note_key", "p3_immunization");
+        var orphan = row("native_form_note", key(3), "form_class", "Rourke2017",
+                "form_id", "13", "demographic_no", "27", "note_key", "p4_immunization");
+        var mismatch = row("native_form_note", key(4), "form_class", "Rourke2017",
+                "form_id", "12", "demographic_no", "28", "note_key", "p4_immunization");
+        var groups = CdsExportDataSummaryPlanner.plan(Map.of(
+                "formRourke2017", List.of(root), "native_form_note", List.of(exact, other, orphan, mismatch)), TORONTO);
+        var attached = groups.stream().filter(group -> !group.detached()).toList();
+        assertThat(attached).hasSize(1);
+        assertThat(attached.getFirst().rows()).containsExactly(root, exact);
+        assertThat(groups.stream().filter(CdsExportDataSummaryPlanner.Group::detached)
+                .flatMap(group -> group.rows().stream())).containsExactlyInAnyOrder(other, orphan, mismatch);
+    }
 }

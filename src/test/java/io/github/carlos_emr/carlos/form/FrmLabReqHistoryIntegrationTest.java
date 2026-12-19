@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form;
+
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import javax.sql.DataSource;
+import java.sql.Timestamp;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+@Tag("integration")
+@Tag("form")
+class FrmLabReqHistoryIntegrationTest {
+    private static final String NOTE = "\n  Review Δ\r\n\t";
+    private static final String OTHER = "  Additional test \n";
+    private static final String ADDRESS = " \nClinic\r\nUnit 3  ";
+
+    @ParameterizedTest
+    @CsvSource({"M,on,", "F,,on", "male,on,", "Female,,on", "X,,", "unknown,,", "'',,", ",,"})
+    void new2010RequisitionOnlyChecksARecognizedMarker(String sex, String male, String female) throws Exception {
+        try (var spring = mockStatic(SpringUtils.class)) {
+            var demographics = mock(DemographicManager.class);
+            var clinics = mock(ClinicDAO.class);
+            var patient = new Demographic(17, "Ada", "Example");
+            patient.setYearOfBirth("2000");
+            patient.setMonthOfBirth("02");
+            patient.setDateOfBirth("29");
+            patient.setRosterStatus("");
+            patient.setSex(sex);
+            when(demographics.getDemographic(null, 17)).thenReturn(patient);
+            when(clinics.getClinic()).thenReturn(new Clinic());
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+            spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(clinics);
+            var record = new FrmLabReq10Record().getFormRecord(null, 17, 0);
+            assertThat(record.getProperty("male")).isEqualTo(male);
+            assertThat(record.getProperty("female")).isEqualTo(female);
+            assertThat(record.getProperty("sex")).isEqualTo(sex == null ? "" : sex);
+        }
+    }
+
+    @Test
+    void reopensAndPrintsOnlyTheRequestedPatientsNarrativeIncludingOriginalSpacing() throws Exception {
+        var source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:lab-history-" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false");
+        try (var spring = mockStatic(SpringUtils.class);
+             var db = source.getConnection(); var sql = db.createStatement()) {
+            var demographics = mock(DemographicManager.class);
+            var extensions = mock(DemographicExtDao.class);
+            var clinics = mock(ClinicDAO.class);
+            spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(extensions);
+            spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(clinics);
+
+            sql.execute("CREATE TABLE formLabReq(ID INT PRIMARY KEY, demographic_no INT, aci TEXT, otherTest TEXT)");
+            sql.execute("""
+                    CREATE TABLE formLabReq07(ID INT PRIMARY KEY, demographic_no INT, aci TEXT,
+                        patientChartNo VARCHAR(30), formEdited TIMESTAMP)
+                    """);
+            sql.execute("""
+                    CREATE TABLE formLabReq10(ID INT PRIMARY KEY, demographic_no INT, aci TEXT,
+                        patientChartNo VARCHAR(30), copyAddress VARCHAR(100))
+                    """);
+            try (var insert = db.prepareStatement("INSERT INTO formLabReq VALUES(2, 17, ?, ?)")) {
+                insert.setString(1, NOTE);
+                insert.setString(2, OTHER);
+                insert.executeUpdate();
+            }
+            sql.execute("""
+                    INSERT INTO formLabReq07 VALUES
+                        (1, 17, 'older', 'A', '2020-03-10 10:00:00'),
+                        (3, 23, 'other patient', 'B', '2020-03-10 12:00:00')
+                    """);
+            try (var insert = db.prepareStatement("""
+                    INSERT INTO formLabReq07 VALUES(2, 17, ?, 'A', '2020-03-10 11:00:00')
+                    """)) {
+                insert.setString(1, NOTE);
+                insert.executeUpdate();
+            }
+            try (var insert = db.prepareStatement("INSERT INTO formLabReq10 VALUES(2, 17, ?, 'A', ?)")) {
+                insert.setString(1, NOTE);
+                insert.setString(2, ADDRESS);
+                insert.executeUpdate();
+            }
+
+            var original = new FrmLabReqRecord();
+            assertThat(original.getFormRecord(null, 17, 2)).containsEntry("aci", NOTE).containsEntry("otherTest", OTHER);
+            assertThat(original.getPrintRecord(17, 2)).containsEntry("aci", NOTE).containsEntry("otherTest", OTHER);
+            assertThat(original.getPrintRecord(23, 2)).isEmpty();
+
+            var first = new FrmLabReq07Record();
+            assertThat(first.getFormRecord(null, 17, 2)).containsEntry("aci", NOTE);
+            assertThat(first.getPrintRecord(17, 2)).containsEntry("aci", NOTE);
+            assertThat(FrmLabReq07Record.getPrintRecords(17)).extracting(p -> p.getProperty("aci"))
+                    .containsExactlyInAnyOrder("older", NOTE);
+            var cutoff = Timestamp.valueOf("2020-03-10 10:00:00");
+            assertThat(FrmLabReq07Record.getPrintRecordsSince(17, cutoff))
+                    .extracting(p -> p.getProperty("aci")).containsExactly(NOTE);
+
+            var second = new FrmLabReq10Record();
+            assertThat(second.getFormRecord(null, 17, 2)).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS);
+            assertThat(second.getPrintRecord(17, 2)).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS);
+            assertThat(FrmLabReq10Record.getPrintRecords(17)).singleElement()
+                    .satisfies(row -> assertThat(row).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS));
+        }
+    }
+}

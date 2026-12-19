@@ -6,6 +6,10 @@
     <bean id="bcarForms" class="io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao"/>
     <bean id="bcarData" class="io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao"/>
     <bean id="bcarText" class="io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao"/>
+    <!-- The legacy fixture has no mounted packages or receipts. Keep BC-AR persistence real. -->
+    <bean id="nativeFormLedger" class="io.github.carlos_emr.carlos.test.mocks.MockBeanFactory">
+        <property name="mockType" value="io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger"/>
+    </bean>
     <bean id="bcarSave" class="io.github.carlos_emr.carlos.form.BCAR2020FormSaveService">
         <constructor-arg ref="bcarForms"/>
         <constructor-arg ref="bcarData"/>

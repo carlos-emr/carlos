@@ -53,6 +53,8 @@ class QueryByExampleSqlValidatorUnitTest {
             "mobile_device",
             "mobile_proof",
             "mobile_revocation",
+            "native_form_ledger",
+            "native_form_note",
             "rx_submission_receipt",
             "cds_export_attempt",
             "cds_export_event",

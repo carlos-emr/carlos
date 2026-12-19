@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeMentalHealth.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      81
+    ],
+    "executableLines": 36,
+    "sourceBlob": "0f8e5d27ed78e922ec93e659f0a6a2a10d2e84a4"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

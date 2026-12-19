@@ -110,7 +110,7 @@ public class FrmLabReq07Record extends FrmRecord {
 
         } else {
             String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            props = new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getFormRecord(sql, demographicNo, existingID);
             String chartNo = props.getProperty("patientChartNo");
             String chartNoLbl = LocaleUtils.getMessage(Locale.getDefault(), "encounter.form.labreq.patientChartNo") + ":";
             int beginIdx = chartNo.lastIndexOf(chartNoLbl);
@@ -208,18 +208,18 @@ public class FrmLabReq07Record extends FrmRecord {
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ? AND ID = ?";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo, existingID));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getPrintRecord(sql, demographicNo, existingID));
     }
 
     public static List<Properties> getPrintRecords(int demographicNo) throws SQLException {
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ?";
-        return ((new FrmRecordHelp()).getPrintRecords(sql, demographicNo));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getPrintRecords(sql, demographicNo));
     }
 
     public static List<Properties> getPrintRecordsSince(int demographicNo, Date lastUpdateDate) throws SQLException {
         SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ? and formEdited > ?";
-        return ((new FrmRecordHelp()).getPrintRecords(sql, demographicNo, formatter.format(lastUpdateDate)));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getPrintRecords(sql, demographicNo, formatter.format(lastUpdateDate)));
     }
 
     public static List<Integer> getDemogaphicIdsSince(Date lastUpdateDate) throws SQLException {

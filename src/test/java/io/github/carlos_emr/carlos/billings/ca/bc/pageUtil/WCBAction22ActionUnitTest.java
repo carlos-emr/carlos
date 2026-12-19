@@ -75,6 +75,7 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
         // until #4864 Part 1 resolves it through SpringUtils; either way this DAO answers.

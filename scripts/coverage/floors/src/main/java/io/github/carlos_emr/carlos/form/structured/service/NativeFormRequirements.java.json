@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRequirements.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.44444444444444,
+    "instructions": 94.87603305785125,
+    "branches": 80.55555555555556,
+    "missedLines": [
+      94,
+      96,
+      100,
+      101,
+      103,
+      105
+    ],
+    "missedBranchLines": [
+      59,
+      93,
+      94,
+      99,
+      100,
+      101,
+      106,
+      115,
+      120,
+      133,
+      138,
+      145
+    ],
+    "executableLines": 75,
+    "sourceBlob": "493839f51866fa7e9ce3bd4b6f357a46a056c2d2"
+  },
+  "evidenceSha256": "f05e940d18dfdd850edb218266d964929104c6176f49272272d84ccb8bcbff3e"
+}

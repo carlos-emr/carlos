@@ -142,6 +142,8 @@ class CdsPathInventoryTest(unittest.TestCase):
         patterns = SELECT.related_paths()
         paths = [
             'src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java',
+            'src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRegistry.java',
+            'src/main/resources/native-forms/catalog.json',
             'src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',
             'src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java',

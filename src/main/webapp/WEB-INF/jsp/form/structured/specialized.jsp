@@ -1,0 +1,92 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    SPDX-License-Identifier: AGPL-3.0-only
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<c:set var="frame" value="${requestScope.nativePage}"/>
+<!doctype html>
+<html lang="${carlos:forHtmlAttribute(frame.language())}">
+<head>
+    <meta charset="utf-8">
+    <title><c:out value="${frame.title()}"/></title>
+    <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css" integrity="sha384-RkASv+6KfBMW9eknReJIJ6b3UnjKOKC5bOUaNgIY778NFbQ8MtWq9Lr/khUgqtTt">
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
+    <c:if test="${frame.language().split('-')[0] eq 'es'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/es.js" integrity="sha384-j/aEP2b+3OKmGqank2qCSosSrlrF9jpIpdgApXq2ryJYBpLSbEi63/PDdL+rKmcQ"></script>
+    </c:if>
+    <c:if test="${frame.language().split('-')[0] eq 'fr'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/fr.js" integrity="sha384-G+W4MJlWkqyxrTEDGqlYx0mcjIOCc60/SvgTHEM8GSs85gMIzcJ2FERdERxhEJ88"></script>
+    </c:if>
+    <c:if test="${frame.language().split('-')[0] eq 'pl'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pl.js" integrity="sha384-W0DNcxEk6/n5JfjgytuutdTkGD5dFcAQOqDuhxNIi3obt6P07XYspdjhAFJAA5f9"></script>
+    </c:if>
+    <c:if test="${frame.language().split('-')[0] eq 'pt'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pt.js" integrity="sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"></script>
+    </c:if>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-Ey/2d5subYJmCat+DiDQRheptqrs8lJCLYrAl59tbFIx/p14UnMgDXI7xuMWswPC">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-A/Iw5+CoxKkMV0BGPVjINZjEi3IAv4/3VUWn0FWtgOzwlAdpPHfj/acW4mDj8940">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/navigation.css" integrity="sha384-pHhmv5P41cz3NWhrtO/bRGBAdlZ/I8PbEikWDs+S0pRNZUbhc1pk+koDJdvZHncJ">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/rehab.css" integrity="sha384-h1RqupwDRH5QGmBy9izz2Fdjg0HNUoY4xuUF3X8V5PgA6HB6OqYRCHPnISYUdJRM">
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-z/U1sYq5jxkxN4UspLSfoalcQ4kQ3BIfKxYNscG1NJMZWbOd3o1U27hqRPg3s9PG"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-5DYqJlTMYBBF+qarrsyQDaGc2CL2FQYqj/QEXcCrUdJv89ffzXsKYw5up1HVzNDb"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-V7z5jT2WnoW2jbQUrog1M2H4NtfWLj94OCXjdlVSIoG0OOOBSyHkDGTaIT6DMjMW"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-xtYJNNaGC+QDaWYXm6CRRTzJ766vpwJxB6ckQukMQVQVJEJSBMSWX9ltHLy/hJ9M"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-KjolAAAWccW3HqQ9MoIu8EyaHcFMapbhLitPkNuJR34oCTTsZKKXKzIUK3Ivu2gk"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-S1bo3jAGK6m3Sa6c3uWA4XkClfG2tCi0uiQYzklegIIgLNEgE8EQOWwpug8LpOml"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-rXYb54Ix3MRRRLxKZq5gPjykVJLpfa3uN8A40Blx7W7JuH6FDxwriiRYgscQABP2"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-7wprO2OFsQ93thEwQomF09WgjZ1oru9lhpkrBgbGfHPtq/iQhsyjqzzeHlV0iGtA"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-IjtK7aLUB7yUuujrqPz8xqt3634MYf9b0/biJUSqlflkVDfBvT+d/HYAJiwH9WUh"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-PbNH5nPUwklDzTj77sCObdDKGRZ+lit7fiVp4SphL7AZ+J34bPdw8XUgoDfWj61I"></script>
+    <c:if test="${frame.formClass() eq 'BPMH'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/medication-review.js" integrity="sha384-+cYF9cFxvEe1oSERTVxslZ90prHONMnKmFppfxq6Cem+sEV7GsDeOTJL1llOQT1G"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/medication-review.css" integrity="sha384-2Hwe/85G1GoioRSlkJ/xTaMeKLnhXCyosbX8zJPbbB3zp5LSZ5Mzx9gokyDGTli2">
+    </c:if>
+    <c:if test="${frame.formClass() eq 'RhImmuneGlobulin'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-B04zgnvaZU/m+ztmJtZTsfKMtSihCeJCqwSrU7Lq3GXtqv5Jqw7VTj6gM1uxgnX0"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/pregnancy.css" integrity="sha384-xLiWDZ4Yrd92iuhWraFGHjFetWL2rSpAUWP6ETVZGaZgcOIsgcoKWkl96U6VxR61">
+    </c:if>
+    <c:if test="${frame.formClass() eq 'WCB'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/wcb.js" integrity="sha384-epcO4IOckpEp0ktuamIJxCcOYvbukOKupqWlzFwdsin/qOThcwFxTwZ0VfV2FWEv"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/wcb.css" integrity="sha384-ucTOJ+PWGv8RRLSyF/QevQ1Z/N2uEyDjB6D5FFUQiar9HxAq/Jx0YMxB+Hi6eRFE">
+    </c:if>
+    <c:if test="${frame.formClass() eq 'VTForm'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-NyuzlBwBpMQj/XEYJ3gYEhNUm3GNDkZk4s+jtnYELgicuKjJ5lHSbBHAkHM3QEOg"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-DGEBHbhELYcKo8frdLfVKEuZeQEkGOmymlQvDJ6LrfvaS12gjnkuHAq6uOORGRbW">
+    </c:if>
+</head>
+<body>
+<main aria-labelledby="form-title">
+    <h1 class="visually-hidden" id="form-title"><c:out value="${frame.title()}"/></h1>
+    <nav id="pages" class="nav" aria-label="Form pages" hidden></nav>
+    <div id="brand" hidden></div>
+    <aside id="warnings" class="alert alert-warning" aria-label="Stored answers" hidden></aside>
+    <div id="status" class="alert alert-info py-1 px-2 mb-1" role="alert">Loading the form. If this message remains, reopen the form or contact support.</div>
+    <noscript>This form requires JavaScript. No changes have been saved.</noscript>
+    <form id="native-form" aria-labelledby="form-title" method="post" action="${carlos:forHtmlAttribute(ctx)}/${carlos:forHtmlAttribute(frame.link())}" autocomplete="off" inert>
+        <input type="hidden" name="structuredEditor" value="${carlos:forHtmlAttribute(frame.editor())}">
+        <div id="sheet"></div>
+    </form>
+</main>
+<div id="structured-data" hidden data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"></div>
+</body>
+</html>

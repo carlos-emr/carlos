@@ -244,8 +244,9 @@ Section8SIGNATURE : left, 380,  720, 0, BaseFont.HELVETICA, 8
  c_givenName    : left, 499, 67, 0, BaseFont.HELVETICA, 8
  __address    : left, 358, 81, 0, BaseFont.HELVETICA, 6 , ADDRESS
  c_address    : left, 358, 91, 0, BaseFont.HELVETICA, 6
- c_province    : left, 358, 101, 0, BaseFont.HELVETICA, 6
- c_postal    : left, 378, 101, 0, BaseFont.HELVETICA, 6
+ c_city        : left, 358, 101, 0, BaseFont.HELVETICA, 6
+ c_province    : left, 358, 111, 0, BaseFont.HELVETICA, 6
+ c_postal    : left, 418, 111, 0, BaseFont.HELVETICA, 6
  __phoneNumber    : left, 499, 101, 0, BaseFont.HELVETICA, 6 , PHONE NUMBER
  c_phone    : left, 499, 111, 0, BaseFont.HELVETICA, 6
  __physicianName    : left, 358, 122, 0, BaseFont.HELVETICA, 6 , PHYSICIAN / MIDWIFE NAME

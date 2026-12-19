@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeFormLabels.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.40287769784173,
+    "instructions": 96.48241206030151,
+    "branches": 81.60919540229885,
+    "missedLines": [
+      92,
+      133,
+      138,
+      183,
+      212
+    ],
+    "missedBranchLines": [
+      67,
+      91,
+      99,
+      106,
+      107,
+      123,
+      125,
+      129,
+      131,
+      132,
+      171,
+      172,
+      173,
+      174,
+      175,
+      182,
+      193,
+      194,
+      195,
+      209,
+      218,
+      242
+    ],
+    "executableLines": 139,
+    "sourceBlob": "590145f4879ec7840b5ec8b9e5778aba330664a8"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

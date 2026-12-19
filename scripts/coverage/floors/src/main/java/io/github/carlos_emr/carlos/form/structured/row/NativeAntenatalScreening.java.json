@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalScreening.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.58064516129032,
+    "instructions": 97.54204398447607,
+    "branches": 95.27027027027027,
+    "missedLines": [
+      96,
+      97,
+      166
+    ],
+    "missedBranchLines": [
+      105,
+      165,
+      178,
+      201,
+      202,
+      206,
+      209
+    ],
+    "executableLines": 124,
+    "sourceBlob": "7ca80a6e885cdfa6ecfe1814de05d1197633ac7a"
+  },
+  "evidenceSha256": "ec2b786208f042fadf92a5178882200efdbccce1a567df3e63973c484130d38f"
+}

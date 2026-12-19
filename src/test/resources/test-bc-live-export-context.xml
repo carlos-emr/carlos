@@ -3,6 +3,9 @@
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
     <import resource="test-context-full.xml"/>
+    <!-- The restricted test scan discovers repositories only. WCB must check the real release
+         ledger before permitting an uninstalled editor to save a legacy report. -->
+    <bean class="io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher" autowire="constructor"/>
 </beans>

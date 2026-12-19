@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.6989247311828,
+    "instructions": 92.97297297297297,
+    "branches": 73.33333333333333,
+    "missedLines": [
+      62,
+      107,
+      169,
+      192
+    ],
+    "missedBranchLines": [
+      60,
+      74,
+      75,
+      93,
+      94,
+      100,
+      106,
+      111,
+      116,
+      124,
+      125,
+      130,
+      131,
+      138,
+      139,
+      181,
+      185,
+      190,
+      191
+    ],
+    "executableLines": 93,
+    "sourceBlob": "4c57e312bc1789d80c23b0ee784607c792a33ae3"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

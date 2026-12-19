@@ -1,0 +1,20 @@
+[
+  {"expression":{"===":[{"var":"action"},"saveExit"]},"action":"saveExit","fields":{},"result":true},
+  {"expression":{"===":[{"var":"action"},"saveExit"]},"action":"save","fields":{},"result":false},
+  {"expression":{"!==":[{"var":"action"},"save"]},"action":"nextPage","fields":{},"result":true},
+  {"expression":{"and":[{"var":"fields.answer"},{"!==":[{"var":"fields.detail"},""]}]},"action":"save","fields":{"answer":true,"detail":"0"},"result":true},
+  {"expression":{"or":[{"var":"fields.answer"},{"!":[{"===":[{"var":"fields.detail"},""]}]}]},"action":"save","fields":{"answer":false,"detail":""},"result":false},
+  {"expression":{"if":[{"var":"fields.answer"},{"===":[{"var":"fields.detail"},"A"]},false]},"action":"saveExit","fields":{"answer":true,"detail":"A"},"result":true},
+  {"expression":{"===":[{"var":"fields.detail"},"é<&\""]},"action":"save","fields":{"detail":"é<&\""},"result":true},
+  {"expression":{"var":"fields.blank"},"action":"save","fields":{"blank":""},"invalid":true},
+  {"expression":{"===":[{"var":"fields.answer"},"true"]},"action":"save","fields":{"answer":true},"invalid":true},
+  {"expression":{"===":[true,1]},"action":"save","fields":{},"invalid":true},
+  {"expression":{"and":[false,{"var":"fields.unknown"}]},"action":"save","fields":{},"invalid":true},
+  {"expression":{"var":"fields.a.b"},"action":"save","fields":{"a.b":true},"invalid":true},
+  {"expression":{"var":"fields.constructor"},"action":"save","fields":{},"invalid":true},
+  {"expression":{"or":[false]},"action":"save","fields":{},"invalid":true},
+  {"expression":{"!":[true,false]},"action":"save","fields":{},"invalid":true},
+  {"expression":{"if":[true,true,""]},"action":"save","fields":{},"invalid":true},
+  {"expression":{"eval":["question"]},"action":"save","fields":{},"invalid":true},
+  {"expression":{"===":[true,true],"or":[false,true]},"action":"save","fields":{},"invalid":true}
+]

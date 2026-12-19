@@ -43,6 +43,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,6 +66,7 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
+    private SecurityInfoManager security;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final FrmRecord record = mock(FrmRecord.class);
@@ -74,7 +76,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() throws Exception {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
@@ -131,8 +133,21 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should deny a graph before reading the chart without form read permission")
+    void shouldDenyTheGraph_whenReadAccessMissing() throws Exception {
+        request.setMethod("GET");
+        request.setParameter("submit", "graph");
+        assertThatThrownBy(() -> new Frm2Action().execute()).isInstanceOf(SecurityException.class);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
+        verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
+    }
+
+    @Test
     @DisplayName("should still draw the growth graph by GET, as the graph links open it")
     void shouldDrawTheGraph_whenOpenedByGet() throws Exception {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(false);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(false);
         request.setMethod("GET");
         request.setParameter("submit", "graph");
         when(record.findActionValue("graph")).thenReturn("graph");
@@ -142,6 +157,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(new Frm2Action().execute()).isEqualTo("graph");
 
         assertThat(response.getStatus()).isEqualTo(200);
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(record).getGraph(any(LoggedInInfo.class), eq(1373), eq(0));
     }
 

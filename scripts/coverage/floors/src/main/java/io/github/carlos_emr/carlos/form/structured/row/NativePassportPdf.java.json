@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportPdf.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.85714285714286,
+    "instructions": 93.82352941176471,
+    "branches": 68.42105263157895,
+    "missedLines": [
+      122,
+      124,
+      125,
+      133,
+      134,
+      135,
+      146
+    ],
+    "missedBranchLines": [
+      61,
+      70,
+      75,
+      79,
+      93,
+      94,
+      98,
+      110,
+      121,
+      130,
+      131,
+      142,
+      143,
+      161,
+      167,
+      168,
+      174,
+      178
+    ],
+    "executableLines": 98,
+    "sourceBlob": "849d917ee9585c507f000a411a7aef821a8e7907"
+  },
+  "evidenceSha256": "0305517292e8383dd0961469252085d84d9d3d5691f59badd379ec4bb00f6d60"
+}

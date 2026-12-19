@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -82,9 +85,12 @@ public class FormForwardNamed2Action extends ActionSupport {
             }
             // The successful POST redirects here. Refresh its own chart before redisplaying
             // the saved record, without another POST or a full chart reload that loses drafts.
+            String appointment = request.getParameter("appointmentNo");
+            String context = appointment != null && appointment.matches("[1-9][0-9]{0,8}")
+                    ? "&appointmentNo=" + appointment : "";
             request.setAttribute("savedFormUrl", request.getContextPath() + "/form/forwardname?form_link="
                     + URLEncoder.encode(formLink, StandardCharsets.UTF_8)
-                    + "&demographic_no=" + demographicNo + "&formId=" + formId);
+                    + "&demographic_no=" + demographicNo + "&formId=" + formId + context);
             request.getRequestDispatcher("/WEB-INF/jsp/form/formSaved.jsp").forward(request, response);
             return NONE;
         }
@@ -93,6 +99,28 @@ public class FormForwardNamed2Action extends ActionSupport {
         if (internalView.endsWith(".jsp")) {
             String view = internalView.substring(internalView.lastIndexOf('/') + 1, internalView.lastIndexOf('.'));
             versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
+            boolean nativeView;
+            try {
+                var result = RhForm.open(request, response, loggedInInfo, view, demographicNo);
+                if (result == RhForm.Response.JSON) return NONE;
+                if (result == RhForm.Response.VIEW) {
+                    request.getRequestDispatcher(SpecializedForms.VIEW).forward(request, response);
+                    return NONE;
+                }
+                nativeView = NativeFormController.open(request, response, loggedInInfo, view, demographicNo);
+            } catch (SecurityException denied) {
+                throw denied;
+            } catch (IOException | RuntimeException failure) {
+                NativeFormController.reject(request, response, failure);
+                return NONE;
+            }
+            if (nativeView) {
+                // Keep the chart-refresh interstitial and the FORWARD CSRFGuard filters. The
+                // original request already has the patient parameter, so do not duplicate it.
+                if (response.isCommitted()) return NONE;
+                request.getRequestDispatcher(NativeFormController.VIEW).forward(request, response);
+                return NONE;
+            }
         }
         request.getRequestDispatcher(internalView + "?demographic_no=" + demographicNo)
                 .forward(request, response);

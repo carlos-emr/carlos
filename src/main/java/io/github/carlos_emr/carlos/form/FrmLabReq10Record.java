@@ -89,11 +89,8 @@ public class FrmLabReq10Record extends FrmRecord {
                 props.setProperty("patientPC", StringUtils.trimToEmpty(demographic.getPostal()));
                 props.setProperty("province", StringUtils.trimToEmpty(demographic.getProvince()));
                 String sex = StringUtils.trimToEmpty(demographic.getSex());
-                if (sex.startsWith("F")) {
-                    props.setProperty("female", "on");
-                } else {
-                    props.setProperty("male", "on");
-                }
+                String marker = LegacyLabOrder.sexMarker(sex);
+                if (marker != null) props.setProperty(marker, "on");
                 props.setProperty("sex", sex);
                 props.setProperty("demoProvider", StringUtils.trimToEmpty(demographic.getProviderNo()));
                 props.setProperty("patientChartNo", StringUtils.trimToEmpty(demographic.getChartNo()));
@@ -112,7 +109,7 @@ public class FrmLabReq10Record extends FrmRecord {
 
         } else {
             String sql = "SELECT * FROM formLabReq10 WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            props = new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getFormRecord(sql, demographicNo, existingID);
             String chartNo = props.getProperty("patientChartNo");
             String chartNoLbl = LocaleUtils.getMessage(Locale.getDefault(), "encounter.form.labreq.patientChartNo") + ":";
             int beginIdx = chartNo.lastIndexOf(chartNoLbl);
@@ -206,12 +203,12 @@ public class FrmLabReq10Record extends FrmRecord {
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
         String sql = "SELECT * FROM formLabReq10 WHERE demographic_no = ? AND ID = ?";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo, existingID));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getPrintRecord(sql, demographicNo, existingID));
     }
 
     public static List<Properties> getPrintRecords(int demographicNo) throws SQLException {
         String sql = "SELECT * FROM formLabReq10 WHERE demographic_no = ?";
-        return ((new FrmRecordHelp()).getPrintRecords(sql, demographicNo));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "copyAddress")).getPrintRecords(sql, demographicNo));
     }
 
     public String findActionValue(String submit) throws SQLException {

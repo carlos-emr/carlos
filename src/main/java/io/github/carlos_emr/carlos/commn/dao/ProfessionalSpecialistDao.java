@@ -74,6 +74,9 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
 
     List<ProfessionalSpecialist> findByReferralNo(String referralNo);
 
+    /** Return at most two active records, enough to distinguish a unique exact match from ambiguity. */
+    List<ProfessionalSpecialist> findActiveReferralCandidates(List<String> numbers);
+
     ProfessionalSpecialist getByReferralNo(String referralNo);
 
     List<ProfessionalSpecialist> search(String keyword);

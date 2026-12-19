@@ -90,6 +90,8 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        var ledger = io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class;
+        registerMock(ledger, org.mockito.Mockito.mock(ledger));
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);

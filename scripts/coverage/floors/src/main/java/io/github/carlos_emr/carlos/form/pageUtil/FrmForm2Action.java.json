@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmForm2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 77.5,
+    "instructions": 80.37383177570094,
+    "branches": 76.08695652173913,
+    "missedLines": [
+      242,
+      243,
+      244,
+      245,
+      246,
+      247,
+      250,
+      251,
+      422,
+      433,
+      439,
+      441,
+      442,
+      443,
+      444,
+      445,
+      455,
+      456
+    ],
+    "missedBranchLines": [
+      238,
+      249,
+      421,
+      432,
+      434,
+      438,
+      533
+    ],
+    "executableLines": 80,
+    "sourceBlob": "11bd135319a9a8b83302893814e9653261f8dcca"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

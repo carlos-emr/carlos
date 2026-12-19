@@ -45,6 +45,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.validator.GenericValidator;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.structured.specialized.ObservationForms;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
@@ -224,6 +228,28 @@ public class FrmForm2Action extends ActionSupport {
 
         String submit = request.getParameter("submit");
 
+        if ("VTForm".equals(trustedFormName)) {
+            try {
+                int patient = Integer.parseInt(demographicNo);
+                int source = Integer.parseInt(formId);
+                String scope = request.getParameterValues("structuredEditor") == null ? ""
+                        : ObservationForms.scope(request, patient, source);
+                var binding = SpecializedForms.select(request, loggedInInfo, ObservationForms.VIEW, patient, source,
+                        submit == null ? "invalid" : submit, scope);
+                if (binding.isPresent()) {
+                    return submitWorksheet(loggedInInfo, binding.get(), measurementTypes, today, "exit".equals(submit));
+                }
+            } catch (RehabSubmission.Stale | NativeFormLedger.Conflict stale) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "The form changed. Reopen it from the chart.");
+                return NONE;
+            } catch (IllegalArgumentException invalid) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid observation submission.");
+                return NONE;
+            }
+        } else if (request.getParameterValues("structuredEditor") != null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid observation destination.");
+            return NONE;
+        }
         EctMeasurementTypesBean mt;
         EctValidationsBean validation;
         EctValidation ectValidation = new EctValidation();
@@ -382,6 +408,63 @@ public class FrmForm2Action extends ActionSupport {
             return NONE;
         }
 
+        return finish(trustedFormName, demographicNo, submit, savedFormId, saveAndExit);
+    }
+
+    private String submitWorksheet(LoggedInInfo actor, SpecializedForms.Binding binding,
+                                   List<EctMeasurementTypesBean> types, String today, boolean saveAndExit)
+            throws ServletException, IOException {
+        ObservationForms.verifyMeasurements(types);
+        var edit = ObservationForms.submit(request, binding, today);
+        Properties row = edit.row();
+        edit.errors().forEach(this::addActionError);
+        if (!ObservationForms.date(row.getProperty("visitCod")) && (binding.source() == 0 || saveAndExit)) {
+            addValidationError("errors.invalidDate", getText("form.vt.visitDate"));
+        }
+        List<PendingMeasurement> writes = new ArrayList<>();
+        for (var measurement : types) {
+            String type = measurement.getType();
+            if (isRetainedVtType("VTForm", type) || !edit.active(type) || !(saveAndExit || edit.changed(type))) continue;
+            String value = edit.measurement(type);
+            if (StringUtils.isBlank(value)) continue;
+            String date = StringUtils.defaultIfBlank(row.getProperty(type + "Date"), today);
+            var rules = (EctValidationsBean) measurement.getValidationRules().firstElement();
+            if (!ObservationForms.date(date)) {
+                addValidationError("errors.invalidDate", measurement.getTypeDesc());
+            } else if (validate(value, date, measurement, rules, request) && saveAndExit) {
+                writes.add(new PendingMeasurement(measurement, value, date, row.getProperty(type + "Comments", "")));
+            }
+        }
+        if (hasActionErrors()) {
+            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
+            try {
+                return new FrmSetupForm2Action().redisplayWorksheet(edit);
+            } catch (ServletException | IOException | RuntimeException failure) {
+                throw failure;
+            } catch (Exception failure) {
+                throw new ServletException("Unable to display the declined form", failure);
+            }
+        }
+        String patient = Integer.toString(binding.patient());
+        String provider = actor.getLoggedInProviderNo();
+        row.setProperty("demographic_no", patient);
+        row.setProperty("provider_no", provider);
+        final int saved;
+        try {
+            saved = saveFormAndMeasurements("VTForm", row, patient, provider, writes, edit);
+        } catch (NativeFormLedger.Conflict | RehabSubmission.Stale | SecurityException failure) {
+            throw failure;
+        } catch (SQLException | RuntimeException failure) {
+            logger.error("Observation save rolled back ({})", failure.getClass().getSimpleName());
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Unable to save form record. No measurements were saved.");
+            return NONE;
+        }
+        return finish("VTForm", patient, saveAndExit ? "exit" : "save", saved, saveAndExit);
+    }
+
+    private String finish(String trustedFormName, String demographicNo, String submit, int savedFormId,
+                          boolean saveAndExit) throws ServletException, IOException {
         logger.debug("current mem 9 " + currentMem());
 
         // return SUCCESS;
@@ -430,28 +513,51 @@ public class FrmForm2Action extends ActionSupport {
      */
     int saveFormAndMeasurements(String trustedFormName, Properties props, String demographicNo, String providerNo,
                                 List<PendingMeasurement> measurements) throws SQLException {
+        return saveFormAndMeasurements(trustedFormName, props, demographicNo, providerNo, measurements, null);
+    }
+
+    private int saveFormAndMeasurements(String trustedFormName, Properties props, String demographicNo,
+                                        String providerNo, List<PendingMeasurement> measurements,
+                                        ObservationForms.Edit edit) throws SQLException {
         TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         // The callback's result is nullable in TransactionTemplate's signature; carrying the id out
         // of a void callback keeps the int contract without a null check that can never fire.
         int[] savedFormId = new int[1];
         try {
             transaction.executeWithoutResult(status -> {
-                try {
-                    FrmRecordHelp frh = new FrmRecordHelp();
-                    frh.setDateFormat(_dateFormat);
-                    savedFormId[0] = frh.saveFormRecord(props, setupFormSaveSql(trustedFormName), demographicNo);
-                } catch (SQLException e) {
-                    throw new FormRecordSaveFailure(e);
-                }
-                for (PendingMeasurement measurement : measurements) {
-                    write2MeasurementTable(demographicNo, providerNo, measurement.type(), measurement.value(),
-                            measurement.observationDate(), measurement.comments());
-                }
+                java.util.function.IntSupplier append = () -> {
+                    if (edit != null) {
+                        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        PatientRecordAccess.require(securityInfoManager, actor, demographicNo, "_demographic", "w");
+                        PatientRecordAccess.require(securityInfoManager, actor, demographicNo, "_form", "w");
+                        if (!providerNo.equals(actor.getLoggedInProviderNo())) throw new RehabSubmission.Stale();
+                        edit.recheckSource();
+                    }
+                    return appendMeasurements(trustedFormName, props, demographicNo, providerNo, measurements);
+                };
+                savedFormId[0] = edit == null ? append.getAsInt() : edit.binding().save(edit.receipt(), append);
             });
             return savedFormId[0];
         } catch (FormRecordSaveFailure failure) {
             throw failure.getCause();
         }
+    }
+
+    private int appendMeasurements(String trustedFormName, Properties props, String demographicNo,
+                                   String providerNo, List<PendingMeasurement> measurements) {
+        final int saved;
+        try {
+            FrmRecordHelp frh = new FrmRecordHelp();
+            frh.setDateFormat(_dateFormat);
+            saved = frh.saveFormRecord(props, setupFormSaveSql(trustedFormName), demographicNo);
+        } catch (SQLException e) {
+            throw new FormRecordSaveFailure(e);
+        }
+        for (PendingMeasurement measurement : measurements) {
+            write2MeasurementTable(demographicNo, providerNo, measurement.type(), measurement.value(),
+                    measurement.observationDate(), measurement.comments());
+        }
+        return saved;
     }
 
     /**

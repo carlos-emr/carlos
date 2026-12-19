@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabSubmission.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.45283018867924,
+    "instructions": 94.23076923076923,
+    "branches": 88.23529411764706,
+    "missedLines": [
+      40,
+      99,
+      104,
+      105,
+      119
+    ],
+    "missedBranchLines": [
+      97,
+      113,
+      118,
+      134,
+      143,
+      149
+    ],
+    "executableLines": 57,
+    "sourceBlob": "00ff625c188239f7d1538982e62900e1e36a8831"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}

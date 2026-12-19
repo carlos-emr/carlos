@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/* The medication sheet uses Bootstrap text metrics and four equal clinical columns. */
+body#formBPMH {
+    padding: 0 20px;
+    margin: 0;
+    font: var(--bs-body-font-size)/var(--bs-body-line-height) var(--bs-body-font-family);
+    color: var(--bs-body-color);
+}
+#formBPMH #sheet { margin: 0; overflow: visible; }
+#formBPMH .red { color: red; font-weight: bold; }
+#formBPMH .allergy-required { color: red; }
+#formBPMH .preserve-lines { white-space: pre-wrap; }
+#formBPMH .smallText { font-size: 13px; font-weight: normal; }
+#formBPMH :is(header, section, footer) { width: 100%; float: left; margin-bottom: 10px; }
+#formBPMH header { border-bottom: 2px solid black; padding-bottom: 10px; }
+#formBPMH header h1 { float: left; font-size: 2.1em; margin: 0; }
+#formBPMH #bpmhId { width: 33%; float: left; clear: right; margin-left: 25px; }
+#formBPMH #bpmhId span { float: left; clear: left; }
+#formBPMH table { line-height: normal; border-collapse: collapse; width: 100%; margin: 0; padding: 0; border: thin solid black; }
+#formBPMH :is(td, th) { text-align: left; vertical-align: top; padding: 3px 5px; }
+#formBPMH :is(#patientId, #drugtable) td, #formBPMH th, #formBPMH .columnTitle { border: thin solid black; }
+#formBPMH .columnTitle { font-weight: 500; width: 10%; }
+#formBPMH #allergies { margin-top: 5px; }
+#formBPMH #allergies .columnTitle { width: 20%; }
+#formBPMH th, #formBPMH :is(#declaration, #controls) table { background: #ccc; }
+#formBPMH #providerId th { border-bottom: none; }
+#formBPMH #providerId td { border-block: thin solid black; }
+#formBPMH #providerId .edit-contact { text-align: center; background: #ccc; border-top-color: #ccc; }
+#formBPMH #drugtableSubheading td { width: 25%; font-weight: bold; }
+#formBPMH #declaration input { float: left; clear: both; display: block; margin-right: 3px; }
+#formBPMH #note table { border: none; }
+#formBPMH textarea { width: 100%; }
+#formBPMH footer { border-top: 2px solid black; }
+#formBPMH :is(#patientId, #providerId, #allergies) .columnTitle:not(.edit-contact) { text-align: right; }
+#formBPMH #drugtableSubheading br { display: none; }
+#formBPMH .columnTitle .smallText { display: block; }
+#formBPMH textarea { vertical-align: top; }

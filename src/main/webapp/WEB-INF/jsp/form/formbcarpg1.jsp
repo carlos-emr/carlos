@@ -758,7 +758,7 @@
                             </td>
                             <td width="33%"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup'); return false;">PRIMARY
+                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">PRIMARY
                                 CARE GIVER</a><br>
                                 <input type="text" name="pg1_priCare" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_priCare", "")) %>"
@@ -877,7 +877,7 @@
                                        @oscar.formDB/></td>
                             <td><span class="small9"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid'); return false;">PHYSICIAN
+                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">PHYSICIAN
 					/ MIDWIFE NAME</a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phyMid", "")) %>"

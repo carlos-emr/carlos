@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeEditors.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.42857142857143,
+    "instructions": 86.71171171171171,
+    "branches": 66.07142857142857,
+    "missedLines": [
+      52,
+      88,
+      142,
+      143,
+      155,
+      156
+    ],
+    "missedBranchLines": [
+      51,
+      60,
+      81,
+      96,
+      122,
+      133,
+      141,
+      142,
+      145,
+      154,
+      155,
+      158,
+      161
+    ],
+    "executableLines": 70,
+    "sourceBlob": "293c552d0ff7d5487bf9f7cffacc5d609c5bb874"
+  },
+  "evidenceSha256": "f05e940d18dfdd850edb218266d964929104c6176f49272272d84ccb8bcbff3e"
+}

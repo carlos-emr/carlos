@@ -99,7 +99,7 @@ public class FrmLabReqRecord extends FrmRecord {
 
         } else {
             String sql = "SELECT * FROM formLabReq WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            props = new FrmRecordHelp(java.util.Set.of("aci", "otherTest")).getFormRecord(sql, demographicNo, existingID);
         }
 
         return props;
@@ -207,7 +207,7 @@ public class FrmLabReqRecord extends FrmRecord {
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
         String sql = "SELECT * FROM formLabReq WHERE demographic_no = ? AND ID = ?";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo, existingID));
+        return (new FrmRecordHelp(java.util.Set.of("aci", "otherTest")).getPrintRecord(sql, demographicNo, existingID));
     }
 
     public String findActionValue(String submit) throws SQLException {

@@ -178,6 +178,14 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
     }
 
     @Override
+    public List<ProfessionalSpecialist> findActiveReferralCandidates(List<String> numbers) {
+        if (numbers.isEmpty()) return List.of();
+        return entityManager.createQuery("select x from ProfessionalSpecialist x "
+                        + "where x.deleted = false and x.referralNo in :numbers", ProfessionalSpecialist.class)
+                .setParameter("numbers", numbers).setMaxResults(2).getResultList();
+    }
+
+    @Override
     public ProfessionalSpecialist getByReferralNo(String referralNo) {
         List<ProfessionalSpecialist> cList = findByReferralNo(referralNo);
 

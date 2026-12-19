@@ -1,0 +1,65 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+const {test} = require('node:test');
+const {createHash} = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+test('the form host pins every external script and the form stylesheet to the shipped bytes', () => {
+    const base = path.resolve(__dirname, '../src/main/webapp');
+    const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
+    const assets = [...host.matchAll(/<(?:script\b[^>]*?src|link\b[^>]*?href)="[^"]*?\}\/([^"]+)"([^>]*)>/g)];
+    assert.deepEqual(assets.map(match => match[1]), [
+        'library/flatpickr/flatpickr.min.css',
+        'library/flatpickr/flatpickr.min.js',
+        'library/flatpickr/l10n/es.js',
+        'library/flatpickr/l10n/fr.js',
+        'library/flatpickr/l10n/pl.js',
+        'library/flatpickr/l10n/pt.js',
+        'css/native-forms/screen.css', 'css/native-forms/geometry.css', 'css/native-forms/navigation.css', 'css/native-forms/rehab.css',
+        'js/native-forms/definition.js', 'js/native-forms/geometry.js', 'js/native-forms/navigation.js',
+        'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js', 'js/native-forms/rehab.js',
+        'js/native-forms/calendar.js', 'js/native-forms/tools.js', 'js/native-forms/actions.js', 'js/native-forms/native.js'
+    ]);
+    for (const [, file, attributes] of assets) {
+        const sha = createHash('sha384').update(fs.readFileSync(path.join(base, file))).digest('base64');
+        assert.ok(attributes.includes('integrity="sha384-' + sha + '"'), file);
+    }
+    assert.equal((host.match(/<script\b/g) ?? []).length, 16);
+    assert.ok(host.includes('data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"'));
+    assert.doesNotMatch(host, /\son[a-z]+\s*=|javascript:/i);
+});
+
+test('modular forms use shared CARLOS assets and only reusable, non-executable definition data', () => {
+    const base = path.resolve(__dirname, '../src/main/webapp');
+    const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
+    assert.match(host, /<!doctype html>/i);
+    assert.equal(host.match(/\/includes\/global-head\.jspf/g)?.length, 1);
+    assert.doesNotMatch(host, /jquery|bootstrap\.min|calendar-setup|formScripts|timed-autosave/i);
+    const dir = path.join(base, 'js/native-forms');
+    for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {
+        const source = fs.readFileSync(path.join(dir, file), 'utf8');
+        assert.doesNotMatch(source,
+            /\beval\s*\(|\bFunction\s*\(|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write\s*\(|javascript:|createElement\(['"]script['"]\)/i, file);
+        assert.doesNotMatch(source, /\b(?:formBCAR2020pg\d|rourke2017|formfalls|form2minwalk)\b/i, file);
+    }
+});

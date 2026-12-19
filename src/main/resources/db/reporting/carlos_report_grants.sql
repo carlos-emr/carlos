@@ -438,6 +438,8 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('msgDemoMap', 'reportable', NULL, NULL),
 ('mygroup', 'reportable', NULL, NULL),
 ('MyGroupAccessRestriction', 'reportable', NULL, NULL),
+('native_form_ledger', 'restricted', NULL, 'Native form editor identities, release pins and submission receipts'),
+('native_form_note', 'restricted', NULL, 'Patient-linked supplemental clinical notes require chart authorization'),
 ('OceanSetting', 'restricted', NULL, 'Ocean integration settings document; may carry integration credentials'),
 ('o19_imported_signature_owner', 'restricted', NULL, 'Frozen patient ownership evidence for imported unassigned signatures'),
 ('oscar_msg_type', 'reportable', NULL, NULL),

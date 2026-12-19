@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/FormBCAR2020Dao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.0,
+    "instructions": 88.9908256880734,
+    "branches": 64.28571428571429,
+    "missedLines": [
+      52
+    ],
+    "missedBranchLines": [
+      51,
+      92,
+      96
+    ],
+    "executableLines": 20,
+    "sourceBlob": "57e8e15b47b809f94082b8fbf16c23e4d08e6b1d"
+  },
+  "evidenceSha256": "0305517292e8383dd0961469252085d84d9d3d5691f59badd379ec4bb00f6d60"
+}

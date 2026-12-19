@@ -131,6 +131,8 @@ public final class QueryByExampleSqlValidator {
             "mobile_device",
             "mobile_proof",
             "mobile_revocation",
+            "native_form_ledger",
+            "native_form_note",
             "oceansetting",
             "o19_imported_signature_owner",
             "oscarcommlocations",

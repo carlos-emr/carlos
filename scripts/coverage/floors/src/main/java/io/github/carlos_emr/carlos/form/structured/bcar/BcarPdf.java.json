@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarPdf.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 91.66666666666667,
+    "branches": 76.92307692307692,
+    "missedLines": [],
+    "missedBranchLines": [
+      72,
+      73,
+      83,
+      92,
+      100
+    ],
+    "executableLines": 29,
+    "sourceBlob": "322391d2ff026172728f7db8e225098beab3ff87"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

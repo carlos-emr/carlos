@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.form.pageUtil;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
@@ -103,6 +104,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 202)).thenReturn(true);
+        createAndRegisterMock(NativeFormLedger.class);
         forms = createAndRegisterMock(EncounterFormDao.class);
         EncounterForm registered = new EncounterForm();
         registered.setFormValue("../form/SetupForm.do?formName=VTForm&demographic_no=");

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/CivilAgeCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88888888888889,
+    "instructions": 89.23076923076923,
+    "branches": 62.5,
+    "missedLines": [
+      48
+    ],
+    "missedBranchLines": [
+      46,
+      47
+    ],
+    "executableLines": 9,
+    "sourceBlob": "89803c057a5ecee5172cc336162b90e2e73333b9"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

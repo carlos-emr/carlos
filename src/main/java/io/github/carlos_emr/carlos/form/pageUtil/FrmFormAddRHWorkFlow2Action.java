@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,11 +65,20 @@ public class FrmFormAddRHWorkFlow2Action extends ActionSupport {
         if (demographicNo == null) return NONE;
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         try {
+            boolean installed = NativeFormRegistry.resolve(RhForm.VIEW, Integer.parseInt(demographicNo), 0).isPresent();
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
             transaction.executeWithoutResult(status -> saveInTransaction(demographicNo, info.getLoggedInProviderNo()));
             request.setAttribute("demographic_no", demographicNo);
+            if (installed) {
+                response.sendRedirect(request.getContextPath() + "/form/" + RhForm.VIEW
+                        + "?demographic_no=" + Integer.parseInt(demographicNo));
+                return NONE;
+            }
             return SUCCESS;
+        } catch (java.io.IOException failure) {
+            NativeFormController.reject(request, response, failure);
+            return NONE;
         } catch (IllegalArgumentException invalid) {
             RhFormRequestGuard.rejectInvalidWorkflow(response);
             return NONE;

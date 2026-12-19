@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -82,7 +83,7 @@
 
 
     <script type="text/javascript" language="Javascript">
-        var choiceFormat = new Array(6, 10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 62, 64, 68, 70, 74, 76, 81, 82, 86, 88, 92, 94, 98, 100, 104, 106, 111, 113, 117, 119, 123, 125, 129, 131, 135, 137, 141, 143, 147, 149, 153, 155, 159, 161, 165, 167, 171, 173, 177, 179, 183, 185, 189, 191, 195, 197, 201, 204, 208);
+        var choiceFormat = new Array(6, 10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 62, 64, 68, 70, 74, 76, 80, 82, 86, 88, 92, 94, 98, 100, 104, 106, 111, 113, 117, 119, 123, 125, 129, 131, 135, 137, 141, 143, 147, 149, 153, 155, 159, 161, 165, 167, 171, 173, 177, 179, 183, 185, 189, 191, 195, 197, 201, 203, 208);
         var allNumericField = null;
         var allMatch = null;
         var action = "/<%=project_home%>/form/formname";
@@ -139,7 +140,7 @@
         }
 
         function goToPage4() {
-            var checkboxes = new Array(58, 62, 64, 68, 70, 74, 76, 81, 82, 86, 88, 92, 94, 98);
+            var checkboxes = new Array(58, 62, 64, 68, 70, 74, 76, 80, 82, 86, 88, 92, 94, 98);
             if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(58, 99, 7, 0) == true) {
                 document.getElementById('page1').style.display = 'none';
                 document.getElementById('page2').style.display = 'none';
@@ -592,7 +593,7 @@
                                                     <td valign="center">Bathing and dressing yourself</td>
                                                     <td align="center" bgcolor="white"><input type="checkbox"
                                                                                               class="bigCheckbox"
-                                                                                              name="Q3jesLot"
+                                                                                              name="Q3jYesLot"
                                                             <%= props.getProperty("Q3jYesLot", "") %> /></td>
                                                     <td align="center" bgcolor="white"><input type="checkbox"
                                                                                               class="bigCheckbox"

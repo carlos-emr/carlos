@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq10Record.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "bb55498ed0b0466ee05a8b6c3d4f436386a161b5"
+  },
+  "evidenceSha256": "843ada8de6810953eeba9bba52b44d1af9ac77530da73ac08a0bd21b88ce8016"
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalGraph.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.07843137254902,
+    "instructions": 94.52054794520548,
+    "branches": 71.875,
+    "missedLines": [
+      51,
+      59
+    ],
+    "missedBranchLines": [
+      37,
+      41,
+      47,
+      53,
+      54,
+      55,
+      56,
+      86,
+      88,
+      92,
+      93
+    ],
+    "executableLines": 51,
+    "sourceBlob": "87d04047fa3dfb8fc70bffa609d59b3be7ef4a2b"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornWorkflow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.21428571428571,
+    "instructions": 98.69791666666667,
+    "branches": 88.46153846153847,
+    "missedLines": [
+      91
+    ],
+    "missedBranchLines": [
+      87,
+      88,
+      89,
+      90,
+      118
+    ],
+    "executableLines": 56,
+    "sourceBlob": "435815fa8168f6b0f2146d0a1ac701d07f51f54e"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/VisitValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.85714285714286,
+    "instructions": 82.3529411764706,
+    "branches": 70.45454545454545,
+    "missedLines": [
+      41,
+      42,
+      43,
+      65,
+      74,
+      82
+    ],
+    "missedBranchLines": [
+      40,
+      41,
+      42,
+      64,
+      70,
+      73,
+      81,
+      88
+    ],
+    "executableLines": 35,
+    "sourceBlob": "8804248f70e19d93e4630fc3c9f48c7b988afa25"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

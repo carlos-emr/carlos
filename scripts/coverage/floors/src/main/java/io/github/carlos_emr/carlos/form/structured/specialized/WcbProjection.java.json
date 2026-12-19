@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbProjection.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.14020028612303,
+    "branches": 77.5,
+    "missedLines": [],
+    "missedBranchLines": [
+      55,
+      57,
+      70,
+      85,
+      87,
+      102,
+      124,
+      154
+    ],
+    "executableLines": 103,
+    "sourceBlob": "62b529c098611fbc4173af8d1b8545573fb4f89f"
+  },
+  "evidenceSha256": "843ada8de6810953eeba9bba52b44d1af9ac77530da73ac08a0bd21b88ce8016"
+}

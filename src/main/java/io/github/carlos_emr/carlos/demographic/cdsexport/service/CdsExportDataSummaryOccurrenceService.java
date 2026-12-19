@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTextRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto;
@@ -384,9 +385,11 @@ public class CdsExportDataSummaryOccurrenceService {
             List<Hidden> withheld,
             Map<String, CdsExportEformRenderings.Rendering> renderings,
             Map<String, String> demographic,
-            CdsExportDataSummaryRowsReader.Result stored)
+            CdsExportDataSummaryRowsReader.Result stored,
+            Map<String, ReportRevision> reportRevisions)
             implements AutoCloseable {
         Plan {
+            reportRevisions = Map.copyOf(reportRevisions);
             groups = List.copyOf(groups);
             withheld = List.copyOf(withheld);
             renderings = java.util.Collections.unmodifiableMap(new TreeMap<>(renderings));
@@ -399,7 +402,17 @@ public class CdsExportDataSummaryOccurrenceService {
                 List<Hidden> withheld,
                 Map<String, CdsExportEformRenderings.Rendering> renderings,
                 Map<String, String> demographic) {
-            this(groups, patient, withheld, renderings, demographic, null);
+            this(groups, patient, withheld, renderings, demographic, null, Map.of());
+        }
+
+        Plan(
+                List<CdsExportDataSummaryPlanner.Group> groups,
+                CdsExportDataSummaryHtmlComposer.Patient patient,
+                List<Hidden> withheld,
+                Map<String, CdsExportEformRenderings.Rendering> renderings,
+                Map<String, String> demographic,
+                CdsExportDataSummaryRowsReader.Result stored) {
+            this(groups, patient, withheld, renderings, demographic, stored, Map.of());
         }
 
         /** The record (or part) with its whole rows. */
@@ -574,6 +587,10 @@ public class CdsExportDataSummaryOccurrenceService {
                                 captures, lease, patient, tables, source, bounds, control);
                 requireRenderingScope(exported, tables, renderings);
             }
+            var reportRevisions = new java.util.HashMap<String, ReportRevision>();
+            source.capture().tables().forEach((name, scope) -> {
+                if (scope.reportRevision() != null) reportRevisions.put(name, scope.reportRevision());
+            });
             var plan =
                     new Plan(
                             exported,
@@ -587,7 +604,8 @@ public class CdsExportDataSummaryOccurrenceService {
                             withheld,
                             renderings,
                             read.demographic(),
-                            read);
+                            read,
+                            reportRevisions);
             complete = true;
             return plan;
         } catch (IOException | RuntimeException | Error failure) {

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalog.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.03504043126685,
+    "branches": 68.91891891891892,
+    "missedLines": [],
+    "missedBranchLines": [
+      50,
+      55,
+      58,
+      63,
+      64,
+      67,
+      68,
+      69,
+      84,
+      91,
+      93,
+      94,
+      99
+    ],
+    "executableLines": 49,
+    "sourceBlob": "1962a5eae9f38eb100bbb4ba9be61e2886ecc87c"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

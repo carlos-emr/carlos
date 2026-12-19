@@ -26,7 +26,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Value;
@@ -36,6 +38,12 @@ import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import jakarta.persistence.Column;
 import jakarta.persistence.Transient;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
+import org.junit.jupiter.api.BeforeEach;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +55,7 @@ import java.util.TreeSet;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -58,7 +67,70 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("unit")
 @Tag("cds-export")
 @Tag("report")
-class CdsExportRourkeChartComposerUnitTest {
+class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
+    @BeforeEach
+    void configureUninstalledReports() {
+        createAndRegisterMock(NativeFormLedger.class);
+    }
+
+    private static final FormBindings BINDINGS = new FormBindings("rourke-2017", "2017", List.of(
+            new FormBindings.Field("p1_breastFeeding1wOk", FormBindings.Kind.CHECKBOX, 1, false, null, List.of())),
+            List.of());
+
+    @Test
+    void reportRevisionRoundTripsWithoutPrivateLedgerMetadataAndPreservesOldManifestShape() throws Exception {
+        var json = new ObjectMapper();
+        var columns = Set.of("ID", "demographic_no");
+        String sha = "a".repeat(64);
+        var pin = new ReportRevision(27, "formRourke2017", 12, "rourke-2017", "2017", sha);
+        var table = new CdsExportCapturedTableDto(columns, 1, sha, List.of(), List.of(), pin);
+        String encoded = json.writeValueAsString(table);
+        assertThat(encoded).contains("reportRevision").doesNotContain("editor", "provider", "security", "command");
+        assertThat(json.readValue(encoded, CdsExportCapturedTableDto.class)).isEqualTo(table);
+        var legacy = new CdsExportCapturedTableDto(columns, 1, sha);
+        String original = json.writeValueAsString(legacy);
+        assertThat(original).doesNotContain("reportRevision");
+        assertThat(json.readValue(original, CdsExportCapturedTableDto.class)).isEqualTo(legacy);
+    }
+
+    @Test
+    void importedFlagsCannotReplaceScalarsOrInjectUndeclaredParameters() throws Exception {
+        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27",
+                "c_pName", "CAPTURED", "c_birthDate", "2024-03-01", "start_of_gestation", "2024-03-02"));
+        var rows = new ArrayList<>(group.rows());
+        rows.add(checkbox(group.table(), "c_pName", "1"));
+        rows.add(checkbox(group.table(), "undeclared", "1"));
+        var props = CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"), BINDINGS);
+        assertThat(props).containsEntry("c_pName", "CAPTURED").containsEntry("c_gestationalAge", "")
+                .containsEntry("p1_breastFeeding1wOk", "checked='checked'").doesNotContainKey("undeclared");
+        assertThat(rows.getLast().text("field_name")).isEqualTo("undeclared");
+    }
+
+    @Test
+    void missingOrWrongRevisionNeverSubstitutesTheActiveReport() throws Exception {
+        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
+        var current = new NativeFormRegistry.Definition("native-row-and-flags", "formrourke2017complete",
+                "Rourke2017", group.table(), BINDINGS, "a".repeat(64), "Example", "{}", Map.of(), null, List.of());
+        var pin = new ReportRevision(27, group.table(), 12, "rourke-2017", "2017", "a".repeat(64));
+        CdsExportRourkeChartComposer.ReportLookup active = (view, release) -> current;
+        var unpinned = new ReportRevision(27, group.table(), 12, null, null, null);
+        assertThat(CdsExportRourkeChartComposer.release(group, unpinned, (view, release) -> {
+            throw new AssertionError("A captured legacy row must not consult an installed package");
+        })).isEmpty();
+        assertThat(CdsExportRourkeChartComposer.release(group, pin, active)).contains(current);
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, pin, (view, release) -> {
+            throw new java.io.IOException("Missing archive");
+        })).isInstanceOf(java.io.IOException.class);
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, null, active))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
+        var unknown = new ReportRevision(27, group.table(), 12, pin.form(), pin.edition(), "b".repeat(64));
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, unknown, active))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
+        var other = new ReportRevision(28, group.table(), 12, pin.form(), pin.edition(), pin.digest());
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, other, active))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
+    }
+
     private static Set<String> columns(String table) {
         var result = new TreeSet<String>();
         for (var column : CdsExportSourceCatalogue.current().physical(table).orElseThrow().columns())
@@ -106,7 +178,8 @@ class CdsExportRourkeChartComposerUnitTest {
     private static CdsExportDataSummaryOccurrenceService.Plan plan(Group group, String lastName) {
         var demographic = demographic(lastName);
         return new CdsExportDataSummaryOccurrenceService.Plan(
-                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), demographic);
+                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                demographic, null, Map.of(group.table(), new ReportRevision(27, group.table(), 12, null, null, null)));
     }
 
     private static CdsExportRourkeChartComposer composer() {
@@ -136,13 +209,15 @@ class CdsExportRourkeChartComposerUnitTest {
     void shouldFillTheFormProperties_fromTheCaptureAndTheChart(String table) throws Exception {
         var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101",
                 "formCreated", "2024-02-01", "formEdited", "2024-02-01 10:00:00", "c_pName", "OLD, NAME",
-                "c_birthWeight", "3.4", "p1_date1w", "2024-01-22"));
+                "c_birthWeight", "3.4", "p1_date1w", "2024-01-22", "c_birthDate", "2024-01-11",
+                "c_fsa", "H0H"));
 
         var props = CdsExportRourkeChartComposer.properties(group, demographic("FIXTURE"));
 
-        assertThat(props.getProperty("c_pName")).isEqualTo("FIXTURE, BABY");
-        assertThat(props.getProperty("c_birthDate")).isEqualTo("15/01/2024");
-        assertThat(props.getProperty("c_fsa")).isEqualTo("M5V");
+        boolean stored = table.equals("formRourke2017");
+        assertThat(props.getProperty("c_pName")).isEqualTo(stored ? "OLD, NAME" : "FIXTURE, BABY");
+        assertThat(props.getProperty("c_birthDate")).isEqualTo(stored ? "11/01/2024" : "15/01/2024");
+        assertThat(props.getProperty("c_fsa")).isEqualTo(stored ? "H0H" : "M5V");
         assertThat(props.getProperty("c_birthWeight")).isEqualTo("3.4");
         assertThat(props.getProperty("p1_date1w")).isEqualTo("22/01/2024");
         assertThat(props.getProperty("p1_breastFeeding1wOk")).isEqualTo("checked='checked'");
@@ -152,7 +227,7 @@ class CdsExportRourkeChartComposerUnitTest {
     @ValueSource(strings = {"formRourke2017", "formRourke2020"})
     void shouldPrintTheCurrentRevision_throughTheFormsJasperPages(String table) throws Exception {
         var group = group(table, 2, 2, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101",
-                "formCreated", "2024-02-01", "c_birthWeight", "3.4"));
+                "formCreated", "2024-02-01", "c_birthWeight", "3.4", "c_pName", "STORED, NAME"));
 
         var printed = composer().print(group, plan(group, "FIXTURE"));
 
@@ -163,7 +238,7 @@ class CdsExportRourkeChartComposerUnitTest {
         try (var pdf = Loader.loadPDF(printed.pdf())) {
             assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(4);
             String text = new PDFTextStripper().getText(pdf);
-            assertThat(text).contains("FIXTURE, BABY", "3.4");
+            assertThat(text).contains(table.equals("formRourke2017") ? "STORED, NAME" : "FIXTURE, BABY", "3.4");
             // A value the revision does not hold (here every visit date) prints blank, never the
             // word "null": the 2017 pages' text fields lacked blankWhenNull (census finding).
             assertThat(text).doesNotContainPattern("\\bnull\\b");
@@ -177,7 +252,8 @@ class CdsExportRourkeChartComposerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"formRourke2017", "formRourke2020"})
     void shouldRefuseThePrintedChart_whenTheNameCannotFitItsField(String table) {
-        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27", "formCreated", "2024-02-01"));
+        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27",
+                "formCreated", "2024-02-01", "c_pName", "LONG".repeat(60)));
 
         assertThatThrownBy(() -> composer().print(group, plan(group, "LONG".repeat(60))))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
@@ -203,6 +279,29 @@ class CdsExportRourkeChartComposerUnitTest {
                 1, 1, null, false);
 
         assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group, demographic("FIXTURE")))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
+                .hasMessage("FORM_MAPPING_MISMATCH");
+    }
+
+    @Test
+    void shouldPrintBothCapturedNotesAndStoredDemographics_onlyForTheirOriginalRevision() throws Exception {
+        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27",
+                "c_pName", "STORED, NAME", "c_birthDate", "2024-01-15", "start_of_gestation", "2023-04-10"));
+        var rows = new ArrayList<>(group.rows());
+        for (String key : List.of("p3_immunization", "p4_immunization")) {
+            rows.add(CdsExportDataSummaryPlannerUnitTest.row("native_form_note", key,
+                    "form_class", "Rourke2017", "demographic_no", "27", "form_id", "12",
+                    "note_key", key, "note_text", "Synthetic " + key));
+        }
+        var props = CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"), BINDINGS);
+        assertThat(props.getProperty("c_pName")).isEqualTo("STORED, NAME");
+        assertThat(props.getProperty("c_gestationalAge")).isEqualTo("40 weeks");
+        assertThat(props.getProperty("p3_immunization")).isEqualTo("Synthetic p3_immunization");
+        assertThat(props.getProperty("p4_immunization")).isEqualTo("Synthetic p4_immunization");
+        rows.add(CdsExportDataSummaryPlannerUnitTest.row("native_form_note", "other",
+                "form_class", "Rourke2017", "demographic_no", "28", "form_id", "12",
+                "note_key", "p4_immunization", "note_text", "Other chart"));
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"), BINDINGS))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
                 .hasMessage("FORM_MAPPING_MISMATCH");
     }

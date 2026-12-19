@@ -143,7 +143,8 @@
         "java-cds-native",
         "java-cds-transfer-import",
         "java-cds-transfer-export",
-        "java-cds-transfer-shared"
+        "java-cds-transfer-shared",
+        "java-native-rourke"
       ]
     },
     {
@@ -194,7 +195,8 @@
         "packaged-full",
         "java-native-generated",
         "java-native-flyway",
-        "java-native-bc-flyway"
+        "java-native-bc-flyway",
+        "java-native-forms"
       ]
     },
     {
@@ -808,7 +810,18 @@
         "scripts/eform-visual-widgets-playwright-checks.js",
         "scripts/eform-visual-widgets.test.js",
         "docs/testing/eform-visual-widgets-inventory.md",
-        "scripts/eform-large-html-roundtrip-playwright-checks.js"
+        "scripts/eform-large-html-roundtrip-playwright-checks.js",
+        "docs/native-forms/qualification-catalog.json",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapterTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPackageIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/PregnancyRecordIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabEditionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/SpecializedFormBindingIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/WcbInstalledReportIntegrationTest.java"
       ],
       "implementation": "Extend real save/reopen/print workflows for every changed form and eForm resource. Keep saved primary state distinct from failed email/PDF/fax/EDoc work and assert visible, retry-safe recovery.",
       "cases": "Unticked/checked/blank/long/multiline/quoted/Unicode data; autosave pending/error and multiple clicks; form version and refresh; editor toolbar/Bootstrap/jQuery aliases/AP values/calendar/signature; Mac ZIPs, bounded bulk export, path and collision attacks; actual expanded ZIP bytes/count and properties/retained-HTML budgets, exact-limit acceptance, rejection before publication and owned staging cleanup; primary save succeeds then secondary preparation fails; expired email draft. Native visual editor non-text controls: independent xBox/radio defaults, real grouping and local image/wet signature, exact saved/cleared markup and value rows, native history/reopen, actual PDF selected controls and image/ink pixels, same-template Update and revised new-instance layout. Explicit empty-field loss #5826 remains fatal.",
@@ -832,7 +845,9 @@
         "fixture-search-sort-messenger-inbox",
         "manual-forms-default-heading",
         "manual-demographic-converted-limits",
-        "manual-eform-large-html-roundtrip"
+        "manual-eform-large-html-roundtrip",
+        "java-native-forms",
+        "java-native-rourke"
       ]
     },
     {
@@ -1775,7 +1790,18 @@
         "DefaultNoteServiceTimelineUnitTest": 14,
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
-        "LabMeasurementFilingConcurrencyIntegrationTest": 5
+        "LabMeasurementFilingConcurrencyIntegrationTest": 5,
+        "CdsExportDataSummaryMariaDbIntegrationTest": 4,
+        "BcarAdapterTest": 14,
+        "RourkeStorageIntegrationTest": 4,
+        "NativeRowPackageIntegrationTest": 1,
+        "PregnancyRecordIntegrationTest": 5,
+        "NativeFormCatalogIntegrationTest": 7,
+        "NativeInstalledPackageIntegrationTest": 2,
+        "NativeRehabEditionIntegrationTest": 6,
+        "NativeRehabWorkflowIntegrationTest": 10,
+        "SpecializedFormBindingIntegrationTest": 1,
+        "WcbInstalledReportIntegrationTest": 2
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -4986,6 +5012,10 @@
               "name": "shouldPrintAHealthCareTeamConsultant_fromTheContactTablesAsTheChartReadsThem",
               "container": "",
               "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision",
+              "container": ""
             }
           ]
         },
@@ -5770,6 +5800,472 @@
               "container": ""
             }
           ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.bcar.BcarAdapterTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "everyPageAndBothChildTablesPreserveImportedValuesAndMetadata",
+              "container": ""
+            },
+            {
+              "name": "importedContradictionsAndUnmappedChildrenSurviveUnrelatedEdits",
+              "container": ""
+            },
+            {
+              "name": "importedPagesShareTheDueDateButKeepVisitSignaturesAndEducationSeparate",
+              "container": ""
+            },
+            {
+              "name": "onlyActivePageCanBeEditedAndUnrepresentableChangesFailBeforeAppend",
+              "container": ""
+            },
+            {
+              "name": "routeOrderCannotSwapIndependentChecklists",
+              "container": ""
+            },
+            {
+              "name": "validateInteractionTargetsAndLeaveUntouchedInconsistentHistoryIntact",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.rourke.RourkeStorageIntegrationTest": {
+          "check": "java-native-rourke",
+          "cases": [
+            {
+              "name": "importedRevisionAppendReadBackAndLateFailure",
+              "container": ""
+            },
+            {
+              "name": "allMarksUseTheSameLetterPageTransformAsTheBackground",
+              "container": ""
+            },
+            {
+              "name": "labelsDiscloseClinicalAnswersWithoutDisclosingValuesOrTransientSuggestions",
+              "container": ""
+            },
+            {
+              "name": "formulaFeedingAtTwoMonthsHasItsOwnCorrectlyPositionedMark",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.row.NativeRowPackageIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[7]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[8]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[9]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[10]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[11]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[12]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[13]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[14]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[15]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[16]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[17]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[18]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[19]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[20]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[21]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[22]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[23]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[24]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[25]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[26]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[27]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[28]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[29]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[30]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[31]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[32]",
+                  "container": ""
+                },
+                {
+                  "name": "deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)[33]",
+                  "container": ""
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.row.PregnancyRecordIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "completedWeeksChangeAtClinicDateBoundariesIncludingDaylightSaving",
+              "container": ""
+            },
+            {
+              "name": "injectionCannotFollowAClosureOrMoveToAnotherWorkflowBetweenValidationAndCommit",
+              "container": ""
+            },
+            {
+              "name": "newEntryAndLaterEditsShareRollbackAndUseTheLatestWorkflowBaseline",
+              "container": ""
+            },
+            {
+              "name": "invalidChoicesDatesAndCrossPatientRowsCannotBeCommitted",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.service.NativeFormCatalogIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "archivedDigestCanReadHistoryButCannotStartNewRecords(Path)",
+              "container": ""
+            },
+            {
+              "name": "verifiedOriginSelectsWordingAndPreservesBoundColumns",
+              "container": ""
+            },
+            {
+              "name": "pageDestinationsUseOnlyOrderedHostRoutes",
+              "container": ""
+            },
+            {
+              "name": "disallowsAmbiguousHistoricalOriginAndBadPageOrder(Path)",
+              "container": ""
+            },
+            {
+              "name": "enforcesIndependentPolicyAndFourthFormWithoutCompiledEnrollment(Path)",
+              "container": ""
+            },
+            {
+              "name": "requiresApprovedActiveDigestAndPreservesLegacyPolicy(Path)",
+              "container": ""
+            },
+            {
+              "name": "removedOptionalPackageOnlyAllowsKnownUnpinnedHistory(Path)",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.service.NativeInstalledPackageIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "removedPackageAndSelfRehashedDefinitionAreRefused(Path)",
+              "container": ""
+            },
+            {
+              "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)[3]",
+                  "container": ""
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.service.NativeRehabEditionIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "everyPositiveItemReversesAndTamperedTotalsAreRejectedWithoutChangingHistory",
+              "container": ""
+            },
+            {
+              "name": "nullBirthDateIsPreservedAndInvalidCalendarDaysNeverRollOver",
+              "container": ""
+            },
+            {
+              "name": "historicalDemographicCopiesAreImmutableAndOnlySaveExitRequiresCompletion",
+              "container": ""
+            },
+            {
+              "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[7]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[8]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[9]",
+                  "container": ""
+                },
+                {
+                  "name": "everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)[10]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "continuedOscarAssessmentPreservesOriginalAnswersAndUsesTheSameCompletionContract",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.service.NativeRehabWorkflowIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "matchesWorkflowIdentityAgainstTheContainingPackageAndChecksHistoricalStorage",
+              "container": ""
+            },
+            {
+              "name": "independentlyChecksRoundedMeansAndUntouchedHistoricalScores",
+              "container": ""
+            },
+            {
+              "name": "uncheckingEducationAppliesTheFallbackEvenForAnUntouchedHistoricalString",
+              "container": ""
+            },
+            {
+              "name": "onlyExplicitRehabilitationActionsCanTriggerCompletion",
+              "container": ""
+            },
+            {
+              "name": "missingMeansUseAnEmptyLegacyValueAndNeverAnOversizedMarker",
+              "container": ""
+            },
+            {
+              "name": "rejectsFractionalIntegerColumnsAndIncorrectScoresOnEitherSideOfAChoice",
+              "container": ""
+            },
+            {
+              "name": "advisoryOverridesMustIdentifyTheExactChangedFields",
+              "container": ""
+            },
+            {
+              "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[3]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[4]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[5]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[6]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[7]",
+                  "container": ""
+                },
+                {
+                  "name": "verifiesWorkflowAndKeepsUntouchedBlankFields(String)[8]",
+                  "container": ""
+                }
+              ]
+            },
+            {
+              "name": "preservesAmbiguousHistoricalAnswersButNeverUsesThemForANewTotal",
+              "container": ""
+            },
+            {
+              "name": "rejectsUnreachableGuideStepsAndMissingTemporaryScoreSlots",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.service.SpecializedFormBindingIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "importedHistoryAndEditableDraftHaveDistinctControllerTickets",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.service.WcbInstalledReportIntegrationTest": {
+          "check": "java-native-forms",
+          "cases": [
+            {
+              "name": "importedReportReopensBoundToTheOriginalPatientAndCannotBeReposted(Path)",
+              "container": ""
+            }
+          ]
         }
       },
       "runtimeConstraints": {
@@ -6090,6 +6586,100 @@
         "java": "25"
       },
       "requireClassIdentity": true
+    },
+    {
+      "id": "java-native-forms",
+      "kind": "junit",
+      "profiles": [
+        "all"
+      ],
+      "repetitions": 1,
+      "command": [
+        "mvn",
+        "-B",
+        "-ntp",
+        "test",
+        "jacoco:report",
+        "-Dtest=BcarAdapterTest,NativeRowPackageIntegrationTest,PregnancyRecordIntegrationTest,NativeFormCatalogIntegrationTest,NativeInstalledPackageIntegrationTest,NativeRehabEditionIntegrationTest,NativeRehabWorkflowIntegrationTest,SpecializedFormBindingIntegrationTest,WcbInstalledReportIntegrationTest",
+        "-Dcarlos.forms.test.root={formsRoot}",
+        "-Dtest.forkCount=1",
+        "-Dtest.reportsDirectory={run}/reports",
+        "-Djacoco.destFile={run}/jacoco.exec",
+        "-Djacoco.dataFile={run}/jacoco.exec",
+        "-Dtest.coverageDirectory={run}/coverage"
+      ],
+      "minimumCases": 100,
+      "requiredFamilies": {
+        "BcarAdapterTest": 14,
+        "NativeRowPackageIntegrationTest": 33,
+        "PregnancyRecordIntegrationTest": 6,
+        "NativeFormCatalogIntegrationTest": 7,
+        "NativeInstalledPackageIntegrationTest": 4,
+        "NativeRehabEditionIntegrationTest": 16,
+        "NativeRehabWorkflowIntegrationTest": 17,
+        "SpecializedFormBindingIntegrationTest": 1,
+        "WcbInstalledReportIntegrationTest": 2
+      },
+      "requiresEnvironment": [
+        "CARLOS_FORMS_TEST_ROOT"
+      ],
+      "environmentInputs": {
+        "formsRoot": "CARLOS_FORMS_TEST_ROOT"
+      },
+      "timeoutSeconds": 1200,
+      "requireCoverage": true,
+      "runtimeConstraints": {
+        "java": "25"
+      },
+      "requireClassIdentity": true
+    },
+    {
+      "id": "java-native-rourke",
+      "kind": "junit",
+      "profiles": [
+        "all"
+      ],
+      "repetitions": 1,
+      "command": [
+        "mvn",
+        "-B",
+        "-ntp",
+        "test",
+        "jacoco:report",
+        "-Dtest=RourkeStorageIntegrationTest",
+        "-Dcarlos.forms.root={rourkeRoot}",
+        "-Dcarlos.forms.catalog={root}/docs/native-forms/qualification-catalog.json",
+        "-Dtest.forkCount=1",
+        "-Dtest.reportsDirectory={run}/reports",
+        "-Djacoco.destFile={run}/jacoco.exec",
+        "-Djacoco.dataFile={run}/jacoco.exec",
+        "-Dtest.coverageDirectory={run}/coverage"
+      ],
+      "minimumCases": 4,
+      "requiredFamilies": {
+        "RourkeStorageIntegrationTest": 4
+      },
+      "requiresEnvironment": [
+        "CARLOS_RBR_TEST_ROOT",
+        "CARLOS_RBR_QA_DATABASE",
+        "CARLOS_RBR_QA_PASSWORD"
+      ],
+      "environmentInputs": {
+        "rourkeRoot": "CARLOS_RBR_TEST_ROOT",
+        "database": "CARLOS_RBR_QA_DATABASE",
+        "password": "CARLOS_RBR_QA_PASSWORD"
+      },
+      "timeoutSeconds": 1200,
+      "requireCoverage": true,
+      "runtimeConstraints": {
+        "java": "25"
+      },
+      "requireClassIdentity": true,
+      "environment": {
+        "RBR_QA_HOST": "127.0.0.1",
+        "RBR_QA_DATABASE": "{database}",
+        "RBR_QA_PASSWORD": "{password}"
+      }
     },
     {
       "id": "jsp-compile",
@@ -9161,9 +9751,10 @@
         "CdsExportGroupCaptureUnitTest": 2,
         "CdsExportRetainedMergedChartRecordsUnitTest": 2,
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
-        "CdsExportChartAdoptionUnitTest": 10
+        "CdsExportChartAdoptionUnitTest": 10,
+        "CdsExportDataSummaryMariaDbIntegrationTest": 4
       },
-      "minimumCases": 2361,
+      "minimumCases": 2362,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {

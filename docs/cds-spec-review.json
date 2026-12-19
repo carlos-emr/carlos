@@ -4347,7 +4347,8 @@
     "#7239 M17 keeps patient and roster options in separate lists in both demographic responses. Clinical projections, source fields and their mappings are unchanged.",
     "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged.",
     "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged.",
-    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged."
+    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged.",
+    "Native form review for #7414. FrmSetupForm2Action passes the same chart medications to the Vascular Tracker editor and retry view. Its dose text, pharmacy instructions and partial-date handling are unchanged. BpmhForm2Handler decodes historical OSCAR calendar objects in saved snapshots. This does not change the active prescription, supply or repeat mapping."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4477,8 +4478,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "e8e4e6388a5f49cc013a22d78f7c42b15c0f95438565eea22769c57e86babaf4",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "839f44b1d5a7ff853d1c9aa434810b8c873ab635f49a350b7acc593d1bd1bc7b",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "4e6b1ce3e46d4b89b614fa0b36c350c22c07cd4d650d964bc355ed72d12763d4",
-    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "387827d927a2daa2d34531984fe4e785e8b7c85bf106144f799148c3e6ec49c7",
-    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "ec4aa900130416002a6839363aa853bf5ed4cecaf80582acfc2b19131918a788",
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "c4a359207f571603d84503ad3eebd0aac5fd4354e0f5d499477232d67a85c5c1",
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "8ed821ae91554a06ef62fcd29c9f13eee747ad2907108cc0ea1d418041d7f63a",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "60e2b84a3799109c10dba2c14dd4b1fed4a3ce859b3a0184eba19e39b8288a46",
     "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "7ffce897e3e352c0fc19dc4ef445f6dd4274cddde5862e0cb5cefac56d884110",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",

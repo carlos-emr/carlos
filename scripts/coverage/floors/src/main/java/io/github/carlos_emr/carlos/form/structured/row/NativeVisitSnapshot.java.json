@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitSnapshot.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.76923076923077,
+    "instructions": 90.9090909090909,
+    "branches": 73.33333333333333,
+    "missedLines": [
+      63,
+      68,
+      85,
+      87,
+      161,
+      204,
+      205,
+      210,
+      225,
+      226,
+      227,
+      229
+    ],
+    "missedBranchLines": [
+      59,
+      60,
+      61,
+      62,
+      83,
+      110,
+      129,
+      154,
+      155,
+      160,
+      180,
+      195,
+      198,
+      202,
+      208,
+      209,
+      215,
+      217,
+      218,
+      224,
+      225,
+      226
+    ],
+    "executableLines": 130,
+    "sourceBlob": "7893bb1ed49e512565b48aa82582e9381ab32c82"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}

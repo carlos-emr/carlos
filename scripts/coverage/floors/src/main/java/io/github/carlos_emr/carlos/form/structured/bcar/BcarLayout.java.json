@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarLayout.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.40506329113924,
+    "instructions": 90.66666666666667,
+    "branches": 66.27906976744185,
+    "missedLines": [
+      57,
+      68,
+      78,
+      84,
+      99,
+      115
+    ],
+    "missedBranchLines": [
+      55,
+      56,
+      67,
+      75,
+      76,
+      77,
+      83,
+      88,
+      93,
+      94,
+      95,
+      96,
+      98,
+      105,
+      108,
+      113,
+      114,
+      148
+    ],
+    "executableLines": 79,
+    "sourceBlob": "05523ce32b4ca88c9c24e9d07846eb24eaa62a7d"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

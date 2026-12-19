@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "80f1810e6645f566df4f8ccc727dd3f40f8e1d81",
+  "comparisonSha256": "1e69059d3c7caee6a2a8231b5891fa8d63c32ae29a37cfa2783b36fab5b3d2d9",
+  "baselineCommit": "16410da088f82b4bdcdcbc4c5a1b329b34128d88",
+  "baselineSourceTree": "80f1810e6645f566df4f8ccc727dd3f40f8e1d81",
+  "baselineReportSha256": "b303641625df99d13bcad269e117e8ea7a684744b8a6c7d290cae05274c38ba6",
+  "baselineLane": "Focused follow-up for modified native form workflows and associated adapters (unit and H2 integration). Temurin 25.0.3+9, JaCoCo 0.8.16, one Surefire fork with default JVM tiered compilation, 25 selected classes from 25 Surefire selectors. 0 explicitly skipped cases. Source freshness evidence only. Release qualification still requires the full same-class native-lane union.",
+  "baselineTestCounts": {
+    "tests": 268,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "16410da088f82b4bdcdcbc4c5a1b329b34128d88",
+  "baselineExecutionDataSha256": "0c59211924db92a87ac3151e006eacc1b47a81009e6d82b663c64d69533da925",
+  "baselineTestSourceTree": "c138dc17df7c903ff35b21ecc1c21c5e685ddfd8",
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineTestReportsSha256": "2823950ae382609554d03bb3fd5b0215ff553055e2978275f3e5e1e3d9ad6f84",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.form.structured.row.NativeAnnualWorkflowIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeAntenatalStorageIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeAntenatalWorkflowUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeGraphAssetUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeGrowthStorageIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeGrowthWorkflowUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeInrLabsIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeMentalHealthLegacyUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeMentalHealthUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeNewbornUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeObservationWorkflowUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeOrderWorkflowUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativePassportWorkflowUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeReferenceLinksUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowAdapterUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowArchiveIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowPackageIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowPdfUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowReferralUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeVisitPdfUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeVisitRowIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.service.NativeFormCatalogIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.service.NativeInstalledPackageIntegrationTest"
+  ],
+  "baselineSkippedTestCountsByClass": {},
+  "baselineFormCommits": {
+    "carlos-forms": "d42959ebe8cdf809842b95364a7967777157be53",
+    "carlos-forms-rourke": "bd8438e865f7b558d73fee9023902ff31d3b9cb0"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalPdf.java": {
+      "lines": 94.1747572815534,
+      "instructions": 93.99441340782123,
+      "branches": 85.56701030927834,
+      "missedLines": [
+        84,
+        100,
+        123,
+        124,
+        192,
+        193
+      ],
+      "missedBranchLines": [
+        57,
+        71,
+        77,
+        80,
+        86,
+        121,
+        140,
+        165,
+        171,
+        172
+      ],
+      "executableLines": 103,
+      "sourceBlob": "1bf866fd4bb1881e581bc441832159786dba55f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalScreening.java": {
+      "lines": 97.58064516129032,
+      "instructions": 97.54204398447607,
+      "branches": 95.27027027027027,
+      "missedLines": [
+        96,
+        97,
+        166
+      ],
+      "missedBranchLines": [
+        105,
+        165,
+        178,
+        201,
+        202,
+        206,
+        209
+      ],
+      "executableLines": 124,
+      "sourceBlob": "7ca80a6e885cdfa6ecfe1814de05d1197633ac7a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowSnapshot.java": {
+      "lines": 97.07317073170732,
+      "instructions": 96.05522682445759,
+      "branches": 90.93655589123867,
+      "missedLines": [
+        200,
+        201,
+        202,
+        203,
+        229,
+        309
+      ],
+      "missedBranchLines": [
+        78,
+        79,
+        81,
+        82,
+        110,
+        119,
+        148,
+        155,
+        199,
+        202,
+        228,
+        233,
+        241,
+        251,
+        252,
+        253,
+        308
+      ],
+      "executableLines": 205,
+      "sourceBlob": "75d4fb1eafc451686a1d911b03078618c660eefe"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

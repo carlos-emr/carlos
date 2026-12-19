@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalWorkflow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.6938775510204,
+    "instructions": 80.0561797752809,
+    "branches": 71.875,
+    "missedLines": [
+      76,
+      93,
+      98,
+      99,
+      139,
+      140,
+      141,
+      142,
+      177,
+      180,
+      186,
+      187,
+      188,
+      189,
+      190
+    ],
+    "missedBranchLines": [
+      75,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      127,
+      140,
+      141,
+      175,
+      176,
+      177,
+      179,
+      185,
+      187,
+      188
+    ],
+    "executableLines": 98,
+    "sourceBlob": "5ccdcf2fc1fd900ecf4f43b76df375d4e98ef3d9"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

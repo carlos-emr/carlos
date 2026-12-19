@@ -1,0 +1,927 @@
+{
+  "format": 2,
+  "releases": [
+    {
+      "id": "2minwalk",
+      "views": [
+        "form2minwalk"
+      ],
+      "formClass": "2MinWalk",
+      "table": "form2MinWalk",
+      "family": "rehab",
+      "manifests": [
+        "fa98631296f8b848d9e5980061c3ecb485f693756752d1c5d35b8355beebbbcc",
+        "f8020f8e2ed7f16ae4fd46c87318feb1c2b7db5d64cf4da69f0abc9b4ecd884f",
+        "f73103098971ce97ba0fdd3e3b64ab87be815820dd0ac0b37642dd5c5c004ab4",
+        "1b4d798f9172d4a9aa02ac96d4f24cc465ca9a941884ca2129f8f05e470847f5"
+      ],
+      "required": true,
+      "unmarked": "current",
+      "active": "fa98631296f8b848d9e5980061c3ecb485f693756752d1c5d35b8355beebbbcc"
+    },
+    {
+      "id": "internet-access",
+      "views": [
+        "formInternetAccess"
+      ],
+      "formClass": "InternetAccess",
+      "table": "formInternetAccess",
+      "family": "rehab",
+      "manifests": [
+        "ba20ad8510ad2dcf8ab1fb0cf33dc9368266d60da7d39e67376ddeaa89d4d4e5",
+        "fb0add9a38fe5d5efb2154aa7257fe869c62b55ee5c403b08f987f8f31685ce9",
+        "caadc8405ad0ef7c026b8c298f7a9f1609f68ff911f307833c22c4af4a23a10b",
+        "2e1b06f6031966713e2d009a8307f889b4a7999e5540623c30e9dbf96e8aff9d"
+      ],
+      "required": true,
+      "active": "ba20ad8510ad2dcf8ab1fb0cf33dc9368266d60da7d39e67376ddeaa89d4d4e5"
+    },
+    {
+      "id": "treatment-preference",
+      "views": [
+        "formtreatmentpref"
+      ],
+      "formClass": "TreatmentPref",
+      "table": "formTreatmentPref",
+      "family": "rehab",
+      "manifests": [
+        "bf6c2c80e083308f639bb0fbca9e96dea07bb01d0956eb170ef7794470f84834",
+        "27d8ff5af7f179c416a699b1534c02095e3b5a64c87c61102d56d48922f6bf72",
+        "be82cff9715c29fdc50fd69770c8bcf7336b9be5bf13b81ce9946c85403f6387",
+        "e564039401f6e693755a6add7236458926268c49dbf2d79820b8ac43c67c9f8c"
+      ],
+      "required": true,
+      "active": "bf6c2c80e083308f639bb0fbca9e96dea07bb01d0956eb170ef7794470f84834"
+    },
+    {
+      "id": "falls-history",
+      "views": [
+        "formfalls"
+      ],
+      "formClass": "Falls",
+      "table": "formFalls",
+      "family": "rehab",
+      "manifests": [
+        "0d77361596ed44303aabda82e57b6157728d8b34ae3d2f17114c5b9c9fed306c",
+        "a5d7e41edf25c4ca7d1ba6ee02c542ce09ccab7ec3a215cc64ad8e7242cf7a08",
+        "fe25c79c74232b53ed9a8c2cd380b7dc18467d3614944785f973a4843845c60f"
+      ],
+      "required": true,
+      "active": "0d77361596ed44303aabda82e57b6157728d8b34ae3d2f17114c5b9c9fed306c"
+    },
+    {
+      "id": "rourke-2017",
+      "views": [
+        "formrourke2017complete"
+      ],
+      "formClass": "Rourke2017",
+      "table": "formRourke2017",
+      "family": "native-row-and-flags",
+      "manifests": [
+        "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
+        "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137",
+        "f103eec9cab21a6076ba3f0cf9bacdf5cf9937dbfddb7534e013ca327a3a0df7"
+      ],
+      "required": true,
+      "active": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d"
+    },
+    {
+      "id": "bc-ar-2020",
+      "views": [
+        "formBCAR2020pg1",
+        "formBCAR2020pg2",
+        "formBCAR2020pg3",
+        "formBCAR2020pg4",
+        "formBCAR2020pg5",
+        "formBCAR2020Attachments"
+      ],
+      "formClass": "BCAR2020",
+      "table": "formBCAR2020",
+      "family": "page-value-service",
+      "manifests": [
+        "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466",
+        "851c9371c6f6f51149405425a1114aaba9aa4762cee5c8e9b470a1496245c283",
+        "4e11935f64538c7ea985beba7239370e221248d3b6f2e2a14e4f90b5e92a833d",
+        "fe517f6ded038424b3e9bd539226236214070413464408199b9faea2b785ccab"
+      ],
+      "required": true,
+      "active": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466"
+    },
+    {
+      "id": "risk-assessment",
+      "views": [
+        "formselfadministered"
+      ],
+      "formClass": "SelfAdministered",
+      "table": "formSelfAdministered",
+      "family": "rehab",
+      "manifests": [
+        "ab997fdd5eb8c309dc4ee2c2b8f2f008379b5fad83d241e62bdf601557fe98cb",
+        "4773e12b19cc0decc78a863dfe10f65bc77f47fc680abcff05f30a89021d60c2",
+        "3f5546978cec2e3513219f415f4c39860871a55f6dc0b697448fa99bcf05261e"
+      ],
+      "required": true,
+      "active": "ab997fdd5eb8c309dc4ee2c2b8f2f008379b5fad83d241e62bdf601557fe98cb"
+    },
+    {
+      "id": "satisfaction-scale",
+      "views": [
+        "formSatisfactionScale"
+      ],
+      "formClass": "SatisfactionScale",
+      "table": "formSatisfactionScale",
+      "family": "rehab",
+      "manifests": [
+        "c9206852a3044b47cae2c9831d71e4b8a753b3ebcb0cb6b95d656cb280a80246",
+        "ded79a1e91d403736386c75875f2a8584e327954e871115c82bde77078cae78f",
+        "98967a55d0481c0e1c4c40cbf4661a4068a6c515f5fc06fe722beed8ac4ef576"
+      ],
+      "required": true,
+      "active": "c9206852a3044b47cae2c9831d71e4b8a753b3ebcb0cb6b95d656cb280a80246"
+    },
+    {
+      "id": "home-fast",
+      "views": [
+        "formhomefalls"
+      ],
+      "formClass": "HomeFalls",
+      "table": "formHomeFalls",
+      "family": "rehab",
+      "manifests": [
+        "d5147e9adb4c0cc88f38f7af851864e20d69e4cdfd0f99ac327e5c52875fa525",
+        "6ea6a83605068a66465457694a8240d86a5e4453e3fb25dcf67467dc96083a20",
+        "b803cc43a70481b1fb3e3e9507cd2dbc99c61b0cf224e9ec61cd4a627f8aed9c"
+      ],
+      "required": true,
+      "active": "d5147e9adb4c0cc88f38f7af851864e20d69e4cdfd0f99ac327e5c52875fa525"
+    },
+    {
+      "id": "sf36",
+      "views": [
+        "formSF36"
+      ],
+      "formClass": "SF36",
+      "table": "formSF36",
+      "family": "rehab",
+      "manifests": [
+        "f9f3dad68abd80e97e8526036e1cb535626f2b64fdc8ddd813c4e768949e4ec1",
+        "030654e839777847aff388e1399404d72ae7bd94a6c9a91afe769da64f403003",
+        "a50d95e4bff950a1d4f2db02c7d9b9cafd07ef80e3fc8cdcf3d9a03cf1877f32"
+      ],
+      "required": true,
+      "active": "f9f3dad68abd80e97e8526036e1cb535626f2b64fdc8ddd813c4e768949e4ec1"
+    },
+    {
+      "id": "caregiver-sf36",
+      "views": [
+        "formSF36caregiver"
+      ],
+      "formClass": "SF36Caregiver",
+      "table": "formSF36Caregiver",
+      "family": "rehab",
+      "manifests": [
+        "6bf98bec8d5427c20979a79b9eaabab7d08e5235ddddef1603250c7f83102b77",
+        "201daaa04e9f59be5a03872e5803305d73926e952e406f8b8d9fedadc44d0f59",
+        "d9e70aa2c5e2f61e18dff15e92085323ebb5626977028a53ca33838b82b74e6e"
+      ],
+      "required": true,
+      "active": "6bf98bec8d5427c20979a79b9eaabab7d08e5235ddddef1603250c7f83102b77"
+    },
+    {
+      "id": "cesd",
+      "views": [
+        "formCESD"
+      ],
+      "formClass": "CESD",
+      "table": "formCESD",
+      "family": "rehab",
+      "manifests": [
+        "ee53aa7553ed9f4c6b0d00c4866de69353a5c0f4cb54b861c3684d09346419ff",
+        "545d5f52d0510394ab2ef5f34f7c7c2613265ac4c0bbe129e7d32c8209d280db",
+        "5a476b91e108336ac6d15d74d554f572882bf9229cf86e068be0ea85971e5b77"
+      ],
+      "required": true,
+      "active": "ee53aa7553ed9f4c6b0d00c4866de69353a5c0f4cb54b861c3684d09346419ff"
+    },
+    {
+      "id": "caregiver",
+      "views": [
+        "formcaregiver"
+      ],
+      "formClass": "Caregiver",
+      "table": "formCaregiver",
+      "family": "rehab",
+      "manifests": [
+        "fa46a462f6c6d259e19234b9f3c8620eff4538a119b88273aa85c76b3a3db484",
+        "4160d2c4d2ab883bbd8bca645a6ae71cb498d364c79ea6160a01b38968c716ac"
+      ],
+      "required": true,
+      "active": "fa46a462f6c6d259e19234b9f3c8620eff4538a119b88273aa85c76b3a3db484"
+    },
+    {
+      "id": "cost-questionnaire",
+      "views": [
+        "formcostquestionnaire"
+      ],
+      "formClass": "CostQuestionnaire",
+      "table": "formCostQuestionnaire",
+      "family": "rehab",
+      "manifests": [
+        "47f4b1652904e4d2c8a644dd6cccbf124259da9091521f040e561f57c37d34fd",
+        "30d8476de686a136f76beaee2700ca8caec5af89ad024927f52abfccc171d3ce"
+      ],
+      "required": true,
+      "active": "47f4b1652904e4d2c8a644dd6cccbf124259da9091521f040e561f57c37d34fd"
+    },
+    {
+      "id": "fdi-disability",
+      "views": [
+        "formlatelifeFDIdisability"
+      ],
+      "formClass": "LateLifeFDIDisability",
+      "table": "formLateLifeFDIDisability",
+      "family": "rehab",
+      "manifests": [
+        "ce22889367dcefa351b4d95cfb31cb1422e7092b15cc85bbc999c292e1868759",
+        "420caea64686881d267f1d9639d487eb23c79eed41d0fbaa7c5b26bf0bafc0d7"
+      ],
+      "required": true,
+      "active": "ce22889367dcefa351b4d95cfb31cb1422e7092b15cc85bbc999c292e1868759"
+    },
+    {
+      "id": "fdi-function",
+      "views": [
+        "formlatelifeFDIfunction"
+      ],
+      "formClass": "LateLifeFDIFunction",
+      "table": "formLateLifeFDIFunction",
+      "family": "rehab",
+      "manifests": [
+        "10a3792b3990626d66029967ec57de5248dbead75654b3d5aa1a6618765e03a0",
+        "c907184489157936594cc9cc4642da658612762c8fb01c305d00e2ba13967087"
+      ],
+      "required": true,
+      "active": "10a3792b3990626d66029967ec57de5248dbead75654b3d5aa1a6618765e03a0"
+    },
+    {
+      "id": "grip-strength",
+      "views": [
+        "formgripstrength"
+      ],
+      "formClass": "GripStrength",
+      "table": "formGripStrength",
+      "family": "rehab",
+      "manifests": [
+        "5ae7d91f6bb4cc5237838892871e0765f19cca9a5d2c28fc0df5777cf9f07014",
+        "c6917e5b47946c9b83d6617d79e19b210d38823ef6637c34aed5f1b843024f51"
+      ],
+      "required": true,
+      "active": "5ae7d91f6bb4cc5237838892871e0765f19cca9a5d2c28fc0df5777cf9f07014"
+    },
+    {
+      "id": "intake-information",
+      "views": [
+        "formintakeinfo"
+      ],
+      "formClass": "IntakeInfo",
+      "table": "formIntakeInfo",
+      "family": "rehab",
+      "manifests": [
+        "0768728c35d0f768adf12bf184f846c989e405ae844079deeee40f1b9ea51aa4",
+        "99c3ab32db769fd8446cde6b8846c237fc49ebf155d3427407b2ba3d9f3159d4"
+      ],
+      "required": true,
+      "active": "0768728c35d0f768adf12bf184f846c989e405ae844079deeee40f1b9ea51aa4"
+    },
+    {
+      "id": "self-efficacy",
+      "views": [
+        "formselfefficacy"
+      ],
+      "formClass": "SelfEfficacy",
+      "table": "formSelfEfficacy",
+      "family": "rehab",
+      "manifests": [
+        "6b85ad8b7e8c855aa1e4984ef6e49fd126705522d736fea0688e3b7f2d0e194d",
+        "2eef63bda6695bdabaaea3864ccc82f8afe51f9ae5f6bb244c657f07189934b1"
+      ],
+      "required": true,
+      "active": "6b85ad8b7e8c855aa1e4984ef6e49fd126705522d736fea0688e3b7f2d0e194d"
+    },
+    {
+      "id": "self-management",
+      "views": [
+        "formselfmanagement"
+      ],
+      "formClass": "SelfManagement",
+      "table": "formSelfManagement",
+      "family": "rehab",
+      "manifests": [
+        "a79a1e6955ae4da8bd9a4235fd63e578e45b77a1d828baab4651b6f6698ec2b0",
+        "4256b8e6ce77812db005f0114ee41528dd994c229365a8a12e17d0351f36e56b"
+      ],
+      "required": true,
+      "active": "a79a1e6955ae4da8bd9a4235fd63e578e45b77a1d828baab4651b6f6698ec2b0"
+    },
+    {
+      "id": "rourke-2020",
+      "views": [
+        "formrourke2020complete"
+      ],
+      "formClass": "Rourke2020",
+      "table": "formRourke2020",
+      "family": "native-row-and-flags",
+      "manifests": [
+        "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
+      ],
+      "required": true,
+      "active": "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
+    },
+    {
+      "id": "mental-health-form1",
+      "views": [
+        "formMentalHealthForm1"
+      ],
+      "formClass": "MentalHealthForm1",
+      "table": "formMentalHealthForm1",
+      "family": "native-row",
+      "manifests": [
+        "81669b0424b384ff0b232f11c3944ae2beb15d97e70997c148b608e8026f6c1b",
+        "d9760f3c5a879554c2e066a6f36cb9579611b4d70ca57da882fe2d562c5c8f3a"
+      ],
+      "required": true,
+      "active": "81669b0424b384ff0b232f11c3944ae2beb15d97e70997c148b608e8026f6c1b"
+    },
+    {
+      "id": "mental-health-form14",
+      "views": [
+        "formMentalHealthForm14"
+      ],
+      "formClass": "MentalHealthForm14",
+      "table": "formMentalHealthForm14",
+      "family": "native-row",
+      "manifests": [
+        "b319c93379ffd23daa4f86111958a4e5debfd7e57ffe129217ddea3d43c2c35f",
+        "ac5fa6a1b3a8e4fe5ed3d1aa8bc1eb9c9d2bdc19771ca7384458f21fdd800664"
+      ],
+      "required": true,
+      "active": "b319c93379ffd23daa4f86111958a4e5debfd7e57ffe129217ddea3d43c2c35f"
+    },
+    {
+      "id": "mental-health-form42",
+      "views": [
+        "formMentalHealthForm42"
+      ],
+      "formClass": "MentalHealthForm42",
+      "table": "formMentalHealthForm42",
+      "family": "native-row",
+      "manifests": [
+        "bc60adc5f516d57074e8c18df5c145a3b5092842d4ff1e1c3c68462b08abce17",
+        "0508d1ad8ee6082809c8a648b4fc370e5120b543a0be80f88a296d648468761c"
+      ],
+      "required": true,
+      "active": "bc60adc5f516d57074e8c18df5c145a3b5092842d4ff1e1c3c68462b08abce17"
+    },
+    {
+      "id": "counseling",
+      "views": [
+        "formCounseling"
+      ],
+      "formClass": "Counseling",
+      "table": "formCounseling",
+      "family": "native-row",
+      "manifests": [
+        "1877c483a3d25b377ce51b1bb97b3175213858ec2f68c965055292910be63dd5",
+        "685da2ff80488b9ae6dae0d14949726a51e4586eb63feb9d74bb623ddd2c4265"
+      ],
+      "required": true,
+      "active": "1877c483a3d25b377ce51b1bb97b3175213858ec2f68c965055292910be63dd5"
+    },
+    {
+      "id": "position-hazard",
+      "views": [
+        "formPositionHazard"
+      ],
+      "formClass": "PositionHazard",
+      "table": "formPositionHazard",
+      "family": "native-row",
+      "manifests": [
+        "5f79e864126d552bfcb4ae09dc7733e5686a7e64ad6fee11e15699e43427f247",
+        "b12ef9670a31ad9baf844e03e5ca582b1c46515d6ef611b9e69fd53432837fd4"
+      ],
+      "required": true,
+      "active": "5f79e864126d552bfcb4ae09dc7733e5686a7e64ad6fee11e15699e43427f247"
+    },
+    {
+      "id": "self-assessment",
+      "views": [
+        "formSelfAssessment"
+      ],
+      "formClass": "SelfAssessment",
+      "table": "formSelfAssessment",
+      "family": "native-row",
+      "manifests": [
+        "70ac95c60a669a9ed7b09fe4119cf74fd8a7478455d500121457791dafb9d7a6"
+      ],
+      "required": true,
+      "active": "70ac95c60a669a9ed7b09fe4119cf74fd8a7478455d500121457791dafb9d7a6"
+    },
+    {
+      "id": "alpha",
+      "views": [
+        "formalpha"
+      ],
+      "formClass": "Alpha",
+      "table": "formAlpha",
+      "family": "native-row",
+      "manifests": [
+        "b2997b674982ded1b2ca00d8f27a5196db2e58516a03ddeb385aa1d5c6f62585"
+      ],
+      "required": true,
+      "active": "b2997b674982ded1b2ca00d8f27a5196db2e58516a03ddeb385aa1d5c6f62585"
+    },
+    {
+      "id": "immunallergies",
+      "views": [
+        "formimmunallergy"
+      ],
+      "formClass": "ImmunAllergy",
+      "table": "formImmunAllergy",
+      "family": "native-row",
+      "manifests": [
+        "1b16e637740298cca1b2e932f1040946c9bf886bc42dde7665f68ecb0727f548"
+      ],
+      "required": true,
+      "active": "1b16e637740298cca1b2e932f1040946c9bf886bc42dde7665f68ecb0727f548"
+    },
+    {
+      "id": "mmse",
+      "views": [
+        "formmmse"
+      ],
+      "formClass": "MMSE",
+      "table": "formMMSE",
+      "family": "native-row",
+      "manifests": [
+        "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f"
+      ],
+      "required": true,
+      "active": "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f"
+    },
+    {
+      "id": "perimenopausal",
+      "views": [
+        "formperimenopausal"
+      ],
+      "formClass": "PeriMenopausal",
+      "table": "formPeriMenopausal",
+      "family": "native-row",
+      "manifests": [
+        "c7dce77064897a966bf737716787d94c703b19a1eba118006f8eec24d6108bbe"
+      ],
+      "required": true,
+      "active": "c7dce77064897a966bf737716787d94c703b19a1eba118006f8eec24d6108bbe"
+    },
+    {
+      "id": "adfv2",
+      "views": [
+        "formadfv2"
+      ],
+      "formClass": "AdfV2",
+      "table": "formAdfV2",
+      "family": "native-row",
+      "manifests": [
+        "aa0b30ba50c944feb152a7174eb22dcf90fe93eac2f3e5b122243fb9d22bde51"
+      ],
+      "required": true,
+      "active": "aa0b30ba50c944feb152a7174eb22dcf90fe93eac2f3e5b122243fb9d22bde51"
+    },
+    {
+      "id": "chart-checklist",
+      "views": [
+        "formbcclientchartchecklist"
+      ],
+      "formClass": "BCClientChartChecklist",
+      "table": "formBCClientChartChecklist",
+      "family": "native-row",
+      "manifests": [
+        "87fb337a136b59542c871cf7f7b594c3d5780b533a3d6ceb86cf4b7208e1b3fc"
+      ],
+      "required": true,
+      "active": "87fb337a136b59542c871cf7f7b594c3d5780b533a3d6ceb86cf4b7208e1b3fc"
+    },
+    {
+      "id": "letterhead",
+      "views": [
+        "formConsultant"
+      ],
+      "formClass": "Consultant",
+      "table": "formConsult",
+      "family": "native-row",
+      "manifests": [
+        "c6eed6664e5c085dc688bf3f55664c39010ff346571c1812384c263571a97e3e",
+        "deab2d8dc8ab299be91b18fb41b2afc8ca2f58c8fbbfdc4566a0005761c53c77"
+      ],
+      "required": true,
+      "active": "deab2d8dc8ab299be91b18fb41b2afc8ca2f58c8fbbfdc4566a0005761c53c77"
+    },
+    {
+      "id": "rourke-2000",
+      "formClass": "Rourke",
+      "table": "formRourke",
+      "family": "native-visit-row",
+      "manifests": [
+        "49e9893299aca4c0a0b644a259666774087028d1fb27eac38726d7c827f0f7c2"
+      ],
+      "required": true,
+      "active": "49e9893299aca4c0a0b644a259666774087028d1fb27eac38726d7c827f0f7c2",
+      "views": [
+        "formrourke",
+        "formrourkep1",
+        "formrourkep2",
+        "formrourkep3",
+        "formrourke1",
+        "formrourke2",
+        "formrourke3"
+      ]
+    },
+    {
+      "id": "bc-labourbirth",
+      "views": [
+        "formbcbirthsummo"
+      ],
+      "formClass": "BCBrithSumMo",
+      "table": "formBCBirthSumMo",
+      "family": "native-row",
+      "manifests": [
+        "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5"
+      ],
+      "required": true,
+      "active": "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5"
+    },
+    {
+      "id": "bc-birth-sum-2008",
+      "views": [
+        "formbcbirthsummo2008"
+      ],
+      "formClass": "BCBirthSumMo2008",
+      "table": "formBCBirthSumMo2008",
+      "family": "native-row",
+      "manifests": [
+        "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4"
+      ],
+      "required": true,
+      "active": "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4"
+    },
+    {
+      "id": "bc-newborn",
+      "views": [
+        "formbcnewborn",
+        "formbcnewbornpg1",
+        "formbcnewbornpg2",
+        "formbcnewbornpg3"
+      ],
+      "formClass": "BCNewBorn",
+      "table": "formBCNewBorn",
+      "family": "native-paged-row",
+      "manifests": [
+        "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5"
+      ],
+      "required": true,
+      "active": "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5"
+    },
+    {
+      "id": "bc-newborn-2008",
+      "views": [
+        "formBCNewBorn2008",
+        "formBCNewBorn2008pg1",
+        "formBCNewBorn2008pg2",
+        "formBCNewBorn2008pg3"
+      ],
+      "formClass": "BCNewBorn2008",
+      "table": "formBCNewBorn2008",
+      "family": "native-paged-row",
+      "manifests": [
+        "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
+      ],
+      "required": true,
+      "active": "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
+    },
+    {
+      "id": "pall-care",
+      "views": [
+        "formpalliativecare"
+      ],
+      "formClass": "PalliativeCare",
+      "table": "formPalliativeCare",
+      "family": "native-row",
+      "manifests": [
+        "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3"
+      ],
+      "required": true,
+      "active": "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3"
+    },
+    {
+      "id": "bc-inr",
+      "views": [
+        "formbcinr"
+      ],
+      "formClass": "BCINR",
+      "table": "formBCINR",
+      "family": "native-row",
+      "manifests": [
+        "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad"
+      ],
+      "required": true,
+      "active": "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad"
+    },
+    {
+      "id": "rourke-2006",
+      "formClass": "Rourke2006",
+      "table": "formRourke2006",
+      "family": "native-visit-row",
+      "manifests": [
+        "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127"
+      ],
+      "required": true,
+      "active": "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127",
+      "views": [
+        "formrourke2006",
+        "formrourke2006p1",
+        "formrourke2006p2",
+        "formrourke2006p3",
+        "formrourke2006p4"
+      ]
+    },
+    {
+      "id": "mental-health",
+      "views": [
+        "formmentalhealth",
+        "formmhreferral",
+        "formmhassessment",
+        "formmhoutcome"
+      ],
+      "formClass": "MentalHealth",
+      "table": "formMentalHealth",
+      "family": "native-paged-row",
+      "manifests": [
+        "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0"
+      ],
+      "required": true,
+      "active": "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0"
+    },
+    {
+      "id": "annual",
+      "views": [
+        "formannual",
+        "formannualfemale",
+        "formannualmale"
+      ],
+      "formClass": "Annual",
+      "table": "formAnnual",
+      "family": "native-variant-row",
+      "manifests": [
+        "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e"
+      ],
+      "required": true,
+      "active": "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e"
+    },
+    {
+      "id": "annual-v2",
+      "views": [
+        "formannualV2",
+        "formannualfemaleV2",
+        "formannualmaleV2"
+      ],
+      "formClass": "AnnualV2",
+      "table": "formAnnualV2",
+      "family": "native-variant-row",
+      "manifests": [
+        "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d"
+      ],
+      "required": true,
+      "active": "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d"
+    },
+    {
+      "id": "lab-req",
+      "views": [
+        "formlabreq"
+      ],
+      "formClass": "LabReq",
+      "table": "formLabReq",
+      "family": "native-row",
+      "manifests": [
+        "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0"
+      ],
+      "required": true,
+      "active": "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0"
+    },
+    {
+      "id": "lab-req-2007",
+      "views": [
+        "formlabreq07"
+      ],
+      "formClass": "LabReq07",
+      "table": "formLabReq07",
+      "family": "native-row",
+      "manifests": [
+        "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0"
+      ],
+      "required": true,
+      "active": "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0"
+    },
+    {
+      "id": "lab-req-2010",
+      "views": [
+        "formlabreq10"
+      ],
+      "formClass": "LabReq10",
+      "table": "formLabReq10",
+      "family": "native-row",
+      "manifests": [
+        "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a"
+      ],
+      "required": true,
+      "active": "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a"
+    },
+    {
+      "id": "growth-charts",
+      "views": [
+        "formGrowthChart"
+      ],
+      "formClass": "GrowthChart",
+      "table": "formGrowthChart",
+      "family": "native-row",
+      "manifests": [
+        "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361"
+      ],
+      "required": true,
+      "active": "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361"
+    },
+    {
+      "id": "growth-0-36m",
+      "views": [
+        "formGrowth0_36"
+      ],
+      "formClass": "Growth0_36",
+      "table": "formGrowth0_36",
+      "family": "native-row",
+      "manifests": [
+        "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2"
+      ],
+      "required": true,
+      "active": "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2"
+    },
+    {
+      "id": "health-passport",
+      "views": [
+        "formbchp",
+        "formbchppg1",
+        "formbchppg2"
+      ],
+      "formClass": "BCHP",
+      "table": "formBCHP",
+      "family": "native-paged-row",
+      "manifests": [
+        "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439"
+      ],
+      "required": true,
+      "active": "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439"
+    },
+    {
+      "id": "invoice",
+      "views": [
+        "formInvoice"
+      ],
+      "formClass": "Invoice",
+      "table": "formInvoice",
+      "family": "native-row",
+      "manifests": [
+        "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84"
+      ],
+      "required": true,
+      "active": "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84"
+    },
+    {
+      "id": "chf",
+      "views": [
+        "formchf"
+      ],
+      "formClass": "chf",
+      "table": "formchf",
+      "family": "native-row",
+      "manifests": [
+        "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce"
+      ],
+      "required": true,
+      "active": "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce"
+    },
+    {
+      "id": "bc-ar",
+      "views": [
+        "formbcar",
+        "formbcarpg1",
+        "formbcarpg2",
+        "formbcarpg3"
+      ],
+      "formClass": "BCAR",
+      "table": "formBCAR",
+      "family": "native-paged-row",
+      "manifests": [
+        "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2"
+      ],
+      "required": true,
+      "active": "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2"
+    },
+    {
+      "id": "bc-ar-2007",
+      "views": [
+        "formbcar2007",
+        "formbcar2007pg1",
+        "formbcar2007pg2",
+        "formbcar2007pg3"
+      ],
+      "formClass": "BCAR2007",
+      "table": "formBCAR2007",
+      "family": "native-paged-row",
+      "manifests": [
+        "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210"
+      ],
+      "required": true,
+      "active": "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210"
+    },
+    {
+      "id": "bc-ar-2012",
+      "views": [
+        "formbcar2012",
+        "formbcar2012pg1",
+        "formbcar2012pg2",
+        "formbcar2012pg3"
+      ],
+      "formClass": "BCAR2012",
+      "table": "formBCAR2012",
+      "family": "native-paged-row",
+      "manifests": [
+        "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446"
+      ],
+      "required": true,
+      "active": "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446"
+    },
+    {
+      "id": "bpmh",
+      "views": [
+        "formBPMH"
+      ],
+      "formClass": "BPMH",
+      "table": "formBPMH",
+      "family": "native-medication-review",
+      "manifests": [
+        "a2f0e38c586f109c1a77243f97ade6b961e8bc381b2cf73429f3fc176a244af3"
+      ],
+      "required": true,
+      "active": "a2f0e38c586f109c1a77243f97ade6b961e8bc381b2cf73429f3fc176a244af3"
+    },
+    {
+      "id": "vascular-tracker",
+      "views": [
+        "formVTForm"
+      ],
+      "formClass": "VTForm",
+      "table": "formVTForm",
+      "family": "vascular-tracker",
+      "manifests": [
+        "92074bf7328c4f97e1892ef4b3c591da0b4f48f4fa2789bebe92513099ab2461"
+      ],
+      "required": true,
+      "active": "92074bf7328c4f97e1892ef4b3c591da0b4f48f4fa2789bebe92513099ab2461"
+    },
+    {
+      "id": "rh-immune-globulin",
+      "views": [
+        "formRhImmuneGlobulin"
+      ],
+      "formClass": "RhImmuneGlobulin",
+      "table": "formRhImmuneGlobulin",
+      "family": "pregnancy-prevention",
+      "manifests": [
+        "ba6ecdfac8a5f0ec4ca8c5c35f8f65daeffa7eb9821b7350dbb056fe3ba64dda"
+      ],
+      "required": true,
+      "active": "ba6ecdfac8a5f0ec4ca8c5c35f8f65daeffa7eb9821b7350dbb056fe3ba64dda"
+    },
+    {
+      "id": "bc-wcb",
+      "views": [
+        "viewformwcb"
+      ],
+      "formClass": "WCB",
+      "table": "wcb",
+      "family": "bc-wcb",
+      "manifests": [
+        "c04fdacdc5b98ae3275baf4b43ca1072d5221985fea9d0e7700df6dd2db92afe"
+      ],
+      "required": true,
+      "active": "c04fdacdc5b98ae3275baf4b43ca1072d5221985fea9d0e7700df6dd2db92afe"
+    }
+  ]
+}

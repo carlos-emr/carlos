@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAnnualWorkflow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.33962264150944,
+    "instructions": 96.56084656084656,
+    "branches": 93.24324324324324,
+    "missedLines": [
+      56,
+      81,
+      82
+    ],
+    "missedBranchLines": [
+      55,
+      71,
+      80,
+      106,
+      111
+    ],
+    "executableLines": 53,
+    "sourceBlob": "089975efb715f4f2252457196c604e4e35e908fc"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}

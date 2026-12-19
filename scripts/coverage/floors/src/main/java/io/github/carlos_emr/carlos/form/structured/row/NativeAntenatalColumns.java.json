@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalColumns.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.64664310954063,
+    "instructions": 99.96140486298727,
+    "branches": 96.42857142857143,
+    "missedLines": [
+      110
+    ],
+    "missedBranchLines": [
+      82
+    ],
+    "executableLines": 283,
+    "sourceBlob": "093fe8d15a93374d8a0a2fd978e71219e4c927dc"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

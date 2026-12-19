@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.*;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
     @Autowired private BCAR2020FormSaveService service;
+    @Autowired private NativeFormLedger ledger;
     @Autowired private FormBCAR2020Dao forms;
     @Autowired private FormBCAR2020DataDao data;
     @Autowired private FormBCAR2020TextDao text;
@@ -64,6 +66,10 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         source = tx.execute(status -> {
+            em.createNativeQuery("""
+                    INSERT INTO demographic (demographic_no, first_name, last_name, sex)
+                    VALUES (5299, 'BC-AR', 'Synthetic', 'F')
+                    """).executeUpdate();
             FormBCAR2020 header = new FormBCAR2020();
             header.setDemographicNo(5299);
             header.setProviderNo("999997");
@@ -86,6 +92,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
 
     @AfterEach
     void removeVersions() {
+        reset(ledger);
         ReflectionTestUtils.setField(target, "bcar2020DataDao", data);
         ReflectionTestUtils.setField(target, "bcar2020TextDao", text);
         tx.executeWithoutResult(status -> {
@@ -95,6 +102,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
                 em.createQuery("DELETE FROM FormBCAR2020Text WHERE formId = :id").setParameter("id", id).executeUpdate();
                 forms.remove(id);
             }
+            em.createNativeQuery("DELETE FROM demographic WHERE demographic_no=5299").executeUpdate();
         });
     }
 
@@ -238,6 +246,28 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRefuseLegacySaveWhenReferencedPackageIsMissing() {
+        when(ledger.hasReferences("formBCAR2020", 5299, source)).thenReturn(true);
+        var request = request();
+        var response = new MockHttpServletResponse();
+        try (var servlet = mockStatic(ServletActionContext.class); var login = mockStatic(LoggedInInfo.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
+            var action = new FrmBCAR20202Action();
+            assertThatThrownBy(action::save).isInstanceOf(java.io.IOException.class)
+                    .hasMessage("Referenced native form unavailable");
+            assertThatThrownBy(action::saveAndExit).isInstanceOf(java.io.IOException.class)
+                    .hasMessage("Referenced native form unavailable");
+            assertThat(response.isCommitted()).isFalse();
+            assertThat(response.getRedirectedUrl()).isNull();
+        }
+        tx.executeWithoutResult(status ->
+                assertThat(forms.getLatestActiveFormIdByDemographic(5299)).isEqualTo(source));
+        assertPreviousVersion();
+    }
+
+    @Test
     void shouldNavigateOnlyAfterCommit_whenSavingOrClosing() throws Exception {
         MockHttpServletRequest request = request();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -260,6 +290,8 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             assertThat(action.saveAndExit()).isEqualTo("exit");
             assertThat(committed[0]).isTrue();
             committed[0] = false;
+            Integer latest = tx.execute(status -> forms.getLatestActiveFormIdByDemographic(5299));
+            request.setParameter("formId", latest.toString());
             assertThat(action.save()).isEqualTo("none");
             assertThat(committed[0]).isTrue();
             assertThat(response.getRedirectedUrl()).startsWith("/form/formBCAR2020Attachments?demographic_no=5299&formId=");

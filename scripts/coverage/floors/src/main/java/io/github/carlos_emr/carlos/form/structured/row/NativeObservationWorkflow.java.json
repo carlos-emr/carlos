@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeObservationWorkflow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.99623588456713,
+    "branches": 72.85714285714286,
+    "missedLines": [],
+    "missedBranchLines": [
+      51,
+      54,
+      55,
+      57,
+      64,
+      65,
+      66,
+      76,
+      77,
+      78,
+      79,
+      82,
+      93,
+      95,
+      101,
+      103,
+      110,
+      111,
+      115,
+      161,
+      166,
+      171
+    ],
+    "executableLines": 106,
+    "sourceBlob": "a6bf648758a8512dac9f8f39f883717f15faa537"
+  },
+  "evidenceSha256": "843ada8de6810953eeba9bba52b44d1af9ac77530da73ac08a0bd21b88ce8016"
+}

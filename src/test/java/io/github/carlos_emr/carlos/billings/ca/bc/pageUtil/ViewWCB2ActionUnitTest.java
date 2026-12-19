@@ -92,6 +92,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), any())).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         // The new-form branch asks BillingFormData for the Side list (empty here).
         createAndRegisterMock(DiagnosticCodeDao.class);
         createAndRegisterMock(BillingBCDao.class);
