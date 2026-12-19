@@ -136,6 +136,9 @@ public class BulkPatientDashboard2Action extends ActionSupport {
                 "} from indicator {" + indicatorName + "}";
 
         ReportDelivery delivery = reportBulkChange(loggedInInfo, providerNo, subject, message);
+        // The indicator name is sanitized. The two counts are ints, never request text: the rule follows
+        // the request's patient ids through the report's message into the delivery that counts it.
+        // nosemgrep: carlos.crlf-injection-logs
         logger.info("Bulk exclusion notification for indicator {} reached {} of {} provider(s)",
                 LogSafe.sanitize(indicatorName), delivery.reached(), delivery.addressed());
 
