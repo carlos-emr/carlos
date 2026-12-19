@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
@@ -162,6 +163,45 @@ class ClinicalReportSqlJdbcUnitTest {
                     .hasCauseInstanceOf(io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery.LimitExceededException.class);
         }
         org.mockito.Mockito.verify(rows).close();
+    }
+
+    @Test
+    @DisplayName("should bind the patient to a quoted placeholder, as the shipped numerators write it")
+    void shouldBindThePatient_whenTheNumeratorQuotesThePlaceholder() {
+        SQLNumerator numerator = new SQLNumerator();
+        numerator.setSQL("select * from measurements m where m.demographicNo = '${demographic_no}' and m.type = 'A1C'");
+        var row = new ConfiguredReportQuery.Row(Map.of("demographicNo", "42"), List.of("42"));
+        var result = new ConfiguredReportQuery.Result(List.of("demographicNo"), List.of(row));
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.readFirst(anyString(), any(Object[].class))).thenReturn(result);
+
+            assertThat(numerator.evaluate(null, "42")).isTrue();
+
+            // Not "m.demographicNo = '?'", the text that every patient failed to match (#6942).
+            queries.verify(() -> ConfiguredReportQuery.readFirst(
+                    "select * from measurements m where m.demographicNo = ? and m.type = 'A1C'", "42"));
+        }
+    }
+
+    @Test
+    @DisplayName("should bind the provider to a quoted placeholder, as the shipped denominators write it")
+    void shouldBindTheProvider_whenTheDenominatorQuotesThePlaceholder() {
+        SQLDenominator denominator = new SQLDenominator();
+        denominator.setSQL("select distinct demographic_no from demographic where patient_status = 'AC'"
+                + " and provider_no = '${provider_no}'");
+        Hashtable<String, String> values = new Hashtable<>();
+        values.put("provider_no", "999998");
+        denominator.setReplaceableValues(values);
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.identifierColumn(anyString(), anyString(), any(Object[].class)))
+                    .thenReturn(List.of("42"));
+
+            assertThat(denominator.getDenominatorList()).containsExactly("42");
+
+            queries.verify(() -> ConfiguredReportQuery.identifierColumn(
+                    "select distinct demographic_no from demographic where patient_status = 'AC' and provider_no = ?",
+                    "demographic_no", "999998"));
+        }
     }
 
     /** The ERROR lines a capture holds, as their messages. */

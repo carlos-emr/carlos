@@ -13,6 +13,9 @@
  *    - XLSX export (`getXLS`) returns a valid workbook with the guard tab stripped back to `=SUM(1+1)`.
  * 5. `GET /report/RemoveClinicalReport?clear=yes` is refused HTTP 405, while clicking the POST `Del`
  *    control removes the entry from the session history sidebar cleanly.
+ * 6. A shipped SQL numerator ("Has A1C") and a shipped provider denominator ("Active Patients enrolled
+ *    to practice") count the patient who meets them. Both quote their placeholder ('${demographic_no}',
+ *    '${provider_no}'); bound as the text '?', every SQL clinical report counted 0 (#6942).
  */
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -123,6 +126,56 @@ async function workflow(s) {
         'Zero-showfields evaluation did not render results table');
       h.assert(await page.locator('#results_table tbody tr, #results_table tr').count() >= 2,
         'Zero-showfields evaluation returned no patient row for owned set');
+    });
+
+    await s.step('a shipped SQL numerator and provider denominator count the patient who meets them (#6942)', async () => {
+      // A provider no active patient is enrolled to, so the denominator holds only the owned patient.
+      const listedProviders = await page.locator('#denominator_provider_no option').evaluateAll(opts =>
+        opts.map(opt => opt.value).filter(value => /^[0-9A-Za-z]+$/.test(value)));
+      h.assert(listedProviders.length > 0, 'Clinical Reports lists no provider for the provider denominators');
+      const enrolledTo = listedProviders.find(providerNo => sql.value(
+        "SELECT COUNT(*) FROM demographic WHERE roster_enrolled_to=? AND patient_status='AC'", [providerNo]) === '0');
+      h.assert(enrolledTo, 'Every listed provider already has enrolled active patients');
+      // The owned patient (removed at cleanup) is enrolled to that provider; its A1C reading is owned too.
+      s.cleanup(() => {
+        sql.execute('DELETE FROM measurements WHERE demographicNo=? AND type=? AND measuringInstruction=?',
+          [Number(patient), 'A1C', marker]);
+        h.assert(sql.value('SELECT COUNT(*) FROM measurements WHERE demographicNo=?', [Number(patient)]) === '0',
+          'Owned A1C reading was not removed');
+      });
+      sql.execute('UPDATE demographic SET roster_enrolled_to=? WHERE demographic_no=? AND last_name=?',
+        [enrolledTo, Number(patient), marker]);
+      sql.execute(`INSERT INTO measurements (type, demographicNo, providerNo, dataField, measuringInstruction,
+          comments, dateObserved, dateEntered) VALUES ('A1C', ?, ?, '7.1', ?, '', NOW(), NOW())`,
+      [Number(patient), s.provider, marker]);
+
+      const hasA1c = 'omd1';
+      h.assert(await page.locator(`#numerator option[value="${hasA1c}"]`).count() === 1,
+        'Clinical Reports does not list the shipped "Has A1C" numerator');
+      const cases = [
+        { label: 'patient set', denominator: patientSetDenomValue,
+          choose: () => page.locator(`input[name="denominator_patientSet"][value="${setName}"]`).check() },
+        { label: 'enrolled to practice', denominator: 'ActPatbyE',
+          choose: () => page.locator('#denominator_provider_no').selectOption(enrolledTo) },
+      ];
+      for (const tc of cases) {
+        await page.locator('#numerator').selectOption(hasA1c);
+        await page.locator('#denominator').selectOption(tc.denominator);
+        await tc.choose();
+        // Only patients the numerator counts are listed.
+        await page.locator('#includeNonPositiveResults').uncheck();
+        await ui.clickAndAwaitReload(page, page.locator('form[action$="/RunClinicalReport"] input[type="submit"]'),
+          { label: `evaluate Has A1C over ${tc.label}`, timeout: 20000 });
+        await h.assertNotErrorPage(page, `Clinical Reports Has A1C over ${tc.label}`);
+        const summary = await page.locator('h3:has-text("Results") + ul').innerText();
+        const numerator = /Numerator:\s*(\d+)/.exec(summary);
+        const denominator = /Denominator:\s*(\d+)/.exec(summary);
+        h.assert(numerator && denominator, `Clinical Reports showed no counts over ${tc.label}`);
+        h.assert(numerator[1] === '1' && denominator[1] === '1',
+          `Has A1C over ${tc.label} counted ${numerator[1]} of ${denominator[1]}, expected 1 of 1`);
+        h.assert((await page.locator('#results_table').innerText()).includes(marker),
+          `Has A1C over ${tc.label} did not list the owned patient`);
+      }
     });
 
     await s.step('evaluating with formula-prefixed patient guards CSV cell and strips guard tab in XLSX', async () => {

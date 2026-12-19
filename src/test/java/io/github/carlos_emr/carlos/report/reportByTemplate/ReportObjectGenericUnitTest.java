@@ -114,6 +114,58 @@ class ReportObjectGenericUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should fill every placeholder of one quoted value and bind it once")
+    void shouldFillEveryPlaceholder_whenOneQuotedValueHoldsSeveral() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from appointment where appointment_date >= '{year}-{month}-01' and provider_no = {provider}",
+                Map.of("year", new String[] {"2026"}, "month", new String[] {"03"}, "provider", new String[] {"999998"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from appointment where appointment_date >= ? and provider_no = ?");
+        assertThat(sql.getParams()).containsExactly("2026-03-01", "999998");
+    }
+
+    @Test
+    @DisplayName("should keep the wildcards and escaped quotes between shared placeholders")
+    void shouldKeepTheTextBetween_whenWildcardsSurroundSharedPlaceholders() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from demographic where last_name like 'O''%{prefix}%{suffix}%'",
+                Map.of("prefix", new String[] {"FA"}, "suffix", new String[] {"KE"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from demographic where last_name like ?");
+        assertThat(sql.getParams()).containsExactly("O'%FA%KE%");
+    }
+
+    @Test
+    @DisplayName("should refuse a list that shares a quoted value with another placeholder")
+    void shouldReject_whenAListSharesAQuotedValue() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from appointment where appointment_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2025", "2026"}, "month", new String[] {"03"}));
+
+        assertThat(sql.getSql()).isEmpty();
+        assertThat(sql.getParams()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse when a later placeholder of a shared quoted value is absent")
+    void shouldReject_whenASharedQuotedValueMissesAParameter() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from appointment where appointment_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2026"}));
+
+        assertThat(sql.getSql()).isEmpty();
+        assertThat(sql.getParams()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should split sequenced SQL only on semicolons outside literals")
     void shouldSplit_sequencedSqlOnlyOutsideLiterals() {
         assertThat(ReportObjectGeneric.splitSequencedSql(

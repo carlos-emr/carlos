@@ -333,35 +333,30 @@ public class ReportObjectGeneric implements ReportObject {
             }
             String paramId = sql.substring(cursor1 + 1, cursor2);
 
-            String[] substValues = parameters.get(paramId);
+            String[] substValues = requestValues(paramId, parameters);
             if (substValues == null) {
-                substValues = parameters.get(paramId + ":list");
-                if (substValues != null) {
-                    if (substValues.length == 0 || substValues[0] == null) {
-                        MiscUtils.getLogger().warn("Report template list parameter has no values");
-                        return new ParameterizedSql("", List.of());
-                    }
-                    substValues[0] = substValues[0].replaceAll(" ", "");
-                    substValues = StringUtils.splitToStringArray(substValues[0], ",");
-                } else if (parameters.get(paramId + ":check") != null) {
-                    MiscUtils.getLogger().warn("Report template checkbox parameter has no selected values");
-                    return new ParameterizedSql("", List.of());
-                } else {
-                    MiscUtils.getLogger().warn("Report template parameter not found in request");
-                    return new ParameterizedSql("", List.of());
-                }
+                return new ParameterizedSql("", List.of());
             }
 
             QuotedPlaceholder quotedPlaceholder = findQuotedPlaceholder(sql, cursor1, cursor2);
+            if (quotedPlaceholder != null && quotedPlaceholder.suffix().indexOf('{') >= 0) {
+                // Several placeholders in one quoted value ('{year}-{month}-01'): the value is bound
+                // once, so every placeholder in it is filled now. Binding it with the later ones still
+                // in the text would search for "2026-{month}-01" and find nothing (#6942).
+                String value = fillSharedLiteral(quotedPlaceholder, substValues, parameters);
+                if (value == null) {
+                    return new ParameterizedSql("", List.of());
+                }
+                sql = sql.substring(0, quotedPlaceholder.start()) + "?" + sql.substring(quotedPlaceholder.end());
+                params.add(value);
+                continue;
+            }
             int replStart = quotedPlaceholder != null ? quotedPlaceholder.start() : cursor1;
             int replEnd = quotedPlaceholder != null ? quotedPlaceholder.end() : cursor2 + 1;
             String valuePrefix = quotedPlaceholder != null ? unescapeSqlLiteralPart(quotedPlaceholder.prefix(), quotedPlaceholder.quote()) : "";
             String valueSuffix = quotedPlaceholder != null ? unescapeSqlLiteralPart(quotedPlaceholder.suffix(), quotedPlaceholder.quote()) : "";
 
-            if (substValues.length == 0) {
-                MiscUtils.getLogger().warn("Report template parameter has no values");
-                return new ParameterizedSql("", List.of());
-            } else if (substValues.length == 1) {
+            if (substValues.length == 1) {
                 sql = sql.substring(0, replStart) + "?" + sql.substring(replEnd);
                 params.add(valuePrefix + substValues[0] + valueSuffix);
             } else {
@@ -377,6 +372,78 @@ public class ReportObjectGeneric implements ReportObject {
         }
 
         return new ParameterizedSql(sql, params);
+    }
+
+    /**
+     * The values the request gives a template parameter: the field itself, or its {@code :list} text
+     * split at commas.
+     *
+     * @return the values, or {@code null} (after a warning) when the request gives none, which leaves
+     *         the report unrun
+     */
+    private String[] requestValues(String paramId, Map<String, String[]> parameters) {
+        String[] substValues = parameters.get(paramId);
+        if (substValues == null) {
+            substValues = parameters.get(paramId + ":list");
+            if (substValues != null) {
+                if (substValues.length == 0 || substValues[0] == null) {
+                    MiscUtils.getLogger().warn("Report template list parameter has no values");
+                    return null;
+                }
+                substValues[0] = substValues[0].replaceAll(" ", "");
+                substValues = StringUtils.splitToStringArray(substValues[0], ",");
+            } else if (parameters.get(paramId + ":check") != null) {
+                MiscUtils.getLogger().warn("Report template checkbox parameter has no selected values");
+                return null;
+            } else {
+                MiscUtils.getLogger().warn("Report template parameter not found in request");
+                return null;
+            }
+        }
+        if (substValues.length == 0) {
+            MiscUtils.getLogger().warn("Report template parameter has no values");
+            return null;
+        }
+        return substValues;
+    }
+
+    /**
+     * The text of a quoted value that holds more than one placeholder, with every placeholder filled.
+     * Each must have exactly one value: a list cannot share a quoted value with other text it would
+     * have to be repeated around.
+     *
+     * @param quoted the quoted value and the text around its first placeholder
+     * @param firstValues the values of the first placeholder
+     * @param parameters the HTTP request parameter map
+     * @return the value to bind, or {@code null} (after a warning) when the report cannot be run
+     */
+    private String fillSharedLiteral(QuotedPlaceholder quoted, String[] firstValues, Map<String, String[]> parameters) {
+        if (firstValues.length != 1) {
+            MiscUtils.getLogger().warn("Report template list parameter shares a quoted value with another parameter");
+            return null;
+        }
+        StringBuilder value = new StringBuilder(unescapeSqlLiteralPart(quoted.prefix(), quoted.quote()))
+                .append(firstValues[0]);
+        String rest = quoted.suffix();
+        int open;
+        while ((open = rest.indexOf('{')) >= 0) {
+            int close = rest.indexOf('}', open);
+            if (close < 0) {
+                MiscUtils.getLogger().warn("Malformed report template: missing closing '}}' in SQL");
+                return null;
+            }
+            String[] values = requestValues(rest.substring(open + 1, close), parameters);
+            if (values == null) {
+                return null;
+            }
+            if (values.length != 1) {
+                MiscUtils.getLogger().warn("Report template list parameter shares a quoted value with another parameter");
+                return null;
+            }
+            value.append(unescapeSqlLiteralPart(rest.substring(0, open), quoted.quote())).append(values[0]);
+            rest = rest.substring(close + 1);
+        }
+        return value.append(unescapeSqlLiteralPart(rest, quoted.quote())).toString();
     }
 
     private QuotedPlaceholder findQuotedPlaceholder(String sql, int placeholderStart, int placeholderEnd) {

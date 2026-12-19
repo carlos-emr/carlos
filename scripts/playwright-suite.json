@@ -20489,8 +20489,8 @@
         "all"
       ],
       "timeoutSec": 180,
-      "fixtures": "Owned FAKE- patient with a spreadsheet-formula-prefixed first name and an owned demographicSets entry; cleanup deletes the demographicSets row and owned patient and asserts zero residue.",
-      "notes": "#6180, #6362: plain open of Clinical Reports, unknown numerator/denominator warning alert, zero-checkbox showfields default columns, CSV leading-tab formula guard and XLSX guard-tab stripping, GET 405 refusal on RemoveClinicalReport, and POST Del history removal."
+      "fixtures": "Owned FAKE- patient with a spreadsheet-formula-prefixed first name, enrolled to a provider no active patient is enrolled to, with an owned demographicSets entry and an owned A1C measurement marked by its measuring instruction; cleanup deletes the measurement and demographicSets rows and the owned patient and asserts zero residue.",
+      "notes": "#6180, #6362: plain open of Clinical Reports, unknown numerator/denominator warning alert, zero-checkbox showfields default columns, CSV leading-tab formula guard and XLSX guard-tab stripping, GET 405 refusal on RemoveClinicalReport, and POST Del history removal. #6942: the shipped Has A1C numerator over a patient set and over the shipped Active Patients enrolled to practice denominator counts the owned patient 1 of 1 (quoted placeholders were bound as the text '?' and counted 0)."
     },
     {
       "name": "daysheet-write-authz",
