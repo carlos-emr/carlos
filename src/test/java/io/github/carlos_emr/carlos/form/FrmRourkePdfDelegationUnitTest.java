@@ -57,18 +57,18 @@ class FrmRourkePdfDelegationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void growthDateFallsBackOnlyWhenMissingAndOnlyForTheSamePatient() {
-        assertThat(FrmRourke2017Record.plotBirthDate("10/04/2024",
+        assertThat(RourkeGrowthHistory.plotBirthDate("10/04/2024",
                 () -> { throw new AssertionError("Chart should not be read"); }, 7)).isEqualTo("2024-04-10");
         var chart = new Demographic();
         chart.setDemographicNo(7);
         chart.setYearOfBirth("2020");
         chart.setMonthOfBirth("02");
         chart.setDateOfBirth("29");
-        assertThat(FrmRourke2017Record.plotBirthDate("", () -> chart, 7)).isEqualTo("2020-02-29");
-        assertThatThrownBy(() -> FrmRourke2017Record.plotBirthDate("", () -> chart, 8))
+        assertThat(RourkeGrowthHistory.plotBirthDate("", () -> chart, 7)).isEqualTo("2020-02-29");
+        assertThatThrownBy(() -> RourkeGrowthHistory.plotBirthDate("", () -> chart, 8))
                 .isInstanceOf(SecurityException.class);
         chart.setYearOfBirth("2021");
-        assertThatThrownBy(() -> FrmRourke2017Record.plotBirthDate("", () -> chart, 7))
+        assertThatThrownBy(() -> RourkeGrowthHistory.plotBirthDate("", () -> chart, 7))
                 .isInstanceOf(IllegalStateException.class);
     }
 

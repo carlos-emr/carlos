@@ -162,6 +162,21 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void failedGraphReturnsTheErrorPageWithoutForwardingAPartialPdf() throws Exception {
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod("GET");
+        request.setParameter("submit", "graph");
+        request.setParameter("formId", "42");
+        when(record.getGraph(any(LoggedInInfo.class), eq(1373), eq(42)))
+                .thenThrow(new IllegalStateException("Could not load prior growth history"));
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(record, never()).findActionValue("graph");
+    }
+
+    @Test
     @DisplayName("should save the form the page posts")
     void shouldSaveTheForm_whenPosted() throws Exception {
         request.setMethod("POST");

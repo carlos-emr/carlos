@@ -39,7 +39,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
 
@@ -47,11 +46,9 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -201,47 +198,11 @@ public class FrmRourke2009Record extends FrmRecord {
                 var saved = SpringUtils.getBean(Rourke2009DAO.class).findGrowthMeasurements(demographicNo, existingID);
                 String recorded = saved.get("c_birthDate");
                 LocalDate birth = recorded == null || recorded.isBlank()
-                        ? FrmRourke2017Record.plotBirthDate("", () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
+                        ? RourkeGrowthHistory.plotBirthDate("", () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
                                 demographicNo)
                         : LocalDate.parse(recorded);
                 Properties props = growthProperties(saved, birth);
-                String formClass = "Growth0_36";
-
-                //now we add measurements from formGrowth0_36 form
-
-                EctFormData.PatientForm[] pforms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, String.valueOf(demographicNo), "formGrowth0_36");
-                if (pforms.length > 0) {
-                    EctFormData.PatientForm pfrm = pforms[0];
-                    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-
-                    try {
-                        java.util.Properties growthProps = rec.getFormRecord(loggedInInfo, demographicNo, pfrm.formId);
-                        Enumeration<Object> keys = growthProps.keys();
-                        String key;
-                        String value;
-                        String[] dates;
-                        String date;
-                        while (keys.hasMoreElements()) {
-                            key = (String) keys.nextElement();
-                            if (key.startsWith("date_")) {
-                                value = growthProps.getProperty(key, "");
-                                if (!value.equals("")) {
-                                    dates = value.split("\\/");
-                                    if (dates.length == 3) {
-                                        date = dates[2] + "/" + dates[1] + "/" + dates[0];
-                                        props.setProperty(key, date);
-                                    }
-                                }
-                            } else if (key.startsWith("weight_") || key.startsWith("length_") || key.startsWith("headCirc_")) {
-                                props.setProperty(key, growthProps.getProperty(key, ""));
-                            }
-
-                        }
-                    } catch (SQLException e) {
-
-                        MiscUtils.getLogger().error("", e);
-                    }
-                }
+                RourkeGrowthHistory.addLatest(props, loggedInInfo, demographicNo);
 
                 //now add measurements from Ht and Wt in measurements group
                 //first set up cutoff for first page = 2 years of age

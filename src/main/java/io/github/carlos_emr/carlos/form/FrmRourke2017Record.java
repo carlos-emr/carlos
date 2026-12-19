@@ -34,7 +34,6 @@ package io.github.carlos_emr.carlos.form;
 import net.sf.jasperreports.engine.JRException;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -42,14 +41,12 @@ import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import java.io.OutputStream;
 import java.sql.SQLException;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Enumeration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -152,27 +149,8 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         return retval;
     }
 
-    private static final java.time.format.DateTimeFormatter PLOT_DATE =
-            java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu", java.util.Locale.ROOT)
-                    .withResolverStyle(java.time.format.ResolverStyle.STRICT);
-
-    /** Only the plotting projection may consult the authorized chart for a missing saved date. */
-    static LocalDate plotBirthDate(String recorded, java.util.function.Supplier<Demographic> chart, int patient) {
-        if (!recorded.isBlank()) return LocalDate.parse(recorded, PLOT_DATE);
-        var demo = chart.get();
-        if (demo == null || !Integer.valueOf(patient).equals(demo.getDemographicNo())) {
-            throw new SecurityException("Growth chart unavailable");
-        }
-        try {
-            return LocalDate.of(Integer.parseInt(demo.getYearOfBirth()), Integer.parseInt(demo.getMonthOfBirth()),
-                    Integer.parseInt(demo.getDateOfBirth()));
-        } catch (NumberFormatException | java.time.DateTimeException invalid) {
-            throw new IllegalStateException("A valid birth date is required to plot growth");
-        }
-    }
-
+    @Override
     public Properties getGraph(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
-        String formClass = "Growth0_36";
         Properties props = new Properties();
 
         if (existingID == 0) {
@@ -182,57 +160,9 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                 throw new IllegalArgumentException("Unknown growth graph");
             }
             Properties saved = getFormRecord(loggedInInfo, demographicNo, existingID);
-            for (String name : saved.stringPropertyNames()) {
-                if (name.matches("c_(pName|birthDate|birthWeight|headCirc|length)|p[1-4]_(date|wt|ht|hc)[0-9]+[wm]")) {
-                    props.setProperty(name, saved.getProperty(name));
-                }
-            }
-            String recorded = saved.getProperty("c_birthDate", "");
-            LocalDate birth = plotBirthDate(recorded, () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
-                    demographicNo);
-            if (recorded.isBlank()) {
-                props.setProperty("c_birthDate", birth.format(PLOT_DATE));
-            }
-            props.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
-
-            //now we add measurements from formGrowth0_36 form
-
-            EctFormData.PatientForm[] pforms = EctFormData.getPatientFormsFromLocalAndRemote(
-                    loggedInInfo, String.valueOf(demographicNo), "formGrowth0_36");
-            if (pforms.length > 0) {
-                EctFormData.PatientForm pfrm = pforms[0];
-                FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-
-                try {
-                    Properties growthProps = rec.getFormRecord(loggedInInfo, demographicNo, pfrm.formId);
-                    Enumeration<Object> keys = growthProps.keys();
-                    String key;
-                    String value;
-                    String[] dates;
-                    String date;
-                    while (keys.hasMoreElements()) {
-                        key = (String) keys.nextElement();
-                        if (key.startsWith("date_")) {
-                            value = growthProps.getProperty(key, "");
-                            if (!value.equals("")) {
-                                dates = value.split("\\/");
-                                if (dates.length == 3) {
-                                    date = dates[2] + "/" + dates[1] + "/" + dates[0];
-                                    props.setProperty(key, date);
-                                }
-                            }
-                        } else if (key.startsWith("weight_") || key.startsWith("length_") || key.startsWith("headCirc_")) {
-                            props.setProperty(key, growthProps.getProperty(key, ""));
-                        }
-
-                    }
-                } catch (SQLException e) {
-
-                    // An optional history read cannot discard the revision or chart measurements.
-                    MiscUtils.getLogger().warn("Growth0_36 history unavailable for growth plot (SQL state {})",
-                            e.getSQLState());
-                }
-            }
+            LocalDate birth = RourkeGrowthHistory.addSnapshot(props, saved,
+                    () -> demographicManager.getDemographic(loggedInInfo, demographicNo), demographicNo);
+            RourkeGrowthHistory.addLatest(props, loggedInInfo, demographicNo);
 
             //now add measurements from Ht and Wt in measurements group
             //first set up cutoff for first page = 2 years of age
@@ -249,13 +179,6 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
             int idx = 0;
             var pages = new RourkeGrowthPages(dob, ZoneId.systemDefault());
 
-            //set startdate for second page as defined in config file
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(dob);
-            cal.add(Calendar.YEAR, 2);
-            Date startDate = cal.getTime();
-            date = UtilDateUtilities.DateToString(startDate, "dd/MM/yyyy");
-            props.setProperty("__startDate", date);
             List<Measurement> measurementsHt = measurementDao.findByType(demographicNo, "Ht");
             List<Measurement> measurementsWt = measurementDao.findByType(demographicNo, "Wt");
 
