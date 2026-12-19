@@ -139,7 +139,9 @@ final class NativeRowPdf {
     }
 
     private record Page(PdfStamper stamper, PdfContentByte canvas, float height, int number,
-                        NativeReportContinuation overflow) {}
+                        NativeReportContinuation overflow) {
+        @Override public String toString() { return "Page[redacted]"; }
+    }
 
     private static void renderPage(PdfReader reader, PdfStamper stamper, NativeRowSnapshot snapshot, Report report,
                                    int page, Set<String> seen, NativeReportContinuation overflow) throws IOException {

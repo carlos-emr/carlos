@@ -142,6 +142,8 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 }
             }
         }
+
+        @Override public String toString() { return "Projection[redacted]"; }
     }
 
     String fingerprint(int page) {

@@ -134,10 +134,6 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
-        return afterSave(wcb);
-    }
-
-    private String afterSave(WCB wcb) throws java.io.IOException {
         if (request.getParameter("saveAndClose") != null) {
             MiscUtils.getLogger().debug("QUITINN");
             request.setAttribute("WCBFormId", wcb.getId());
@@ -145,21 +141,7 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         if (request.getParameter("saveandbill") != null) {
-            request.setAttribute("WCBFormId", wcb.getId());
-            request.setAttribute("icd9", wcb.getW_icd9());
-            request.setAttribute("serviceDate", UtilDateUtilities.DateToString(wcb.getW_servicedate()));
-            List<String> list = new ArrayList<>();
-            String feeitem = wcb.getW_feeitem();
-            String xfeeitem = wcb.getW_extrafeeitem();
-
-            if (feeitem != null && !feeitem.trim().isEmpty()) {
-                list.add(feeitem);
-            }
-            if (xfeeitem != null && !xfeeitem.trim().isEmpty()) {
-                list.add(xfeeitem);
-            }
-            request.setAttribute("billingcodes", list);
-
+            prepareBilling(wcb);
             return "newbill";
         }
 
@@ -169,6 +151,23 @@ public class WCBAction22Action extends ActionSupport {
         response.sendRedirect(request.getContextPath() + "/billing/CA/BC/viewformwcb?demographic_no="
                 + wcb.getDemographic_no() + "&formId=" + wcb.getId());
         return NONE;
+    }
+
+    private void prepareBilling(WCB wcb) {
+        request.setAttribute("WCBFormId", wcb.getId());
+        request.setAttribute("icd9", wcb.getW_icd9());
+        request.setAttribute("serviceDate", UtilDateUtilities.DateToString(wcb.getW_servicedate()));
+        List<String> list = new ArrayList<>();
+        String feeitem = wcb.getW_feeitem();
+        String xfeeitem = wcb.getW_extrafeeitem();
+
+        if (feeitem != null && !feeitem.trim().isEmpty()) {
+            list.add(feeitem);
+        }
+        if (xfeeitem != null && !xfeeitem.trim().isEmpty()) {
+            list.add(xfeeitem);
+        }
+        request.setAttribute("billingcodes", list);
     }
 
     private String demographic_no;

@@ -91,7 +91,9 @@ public final class SpecializedForms {
         return Optional.of(new Binding(editors, ledger, actor, target, operation, editor, history));
     }
 
-    private record Target(Definition definition, int patient, int source) {}
+    private record Target(Definition definition, int patient, int source) {
+        @Override public String toString() { return "Target[redacted]"; }
+    }
 
     private static void authorizeChart(LoggedInInfo actor, int patient) {
         var account = actor == null ? null : actor.getLoggedInSecurity();

@@ -403,7 +403,9 @@ public final class NativeFormController {
         return new Saved(result, patient, link, "exit".equals(raw.get(SUBMIT)), appended.get(), autosave || print, appointment);
     }
 
-    private record Submission(int patient, int source, UUID editor, boolean autosave, boolean print, boolean preview) {}
+    private record Submission(int patient, int source, UUID editor, boolean autosave, boolean print, boolean preview) {
+        @Override public String toString() { return "Submission[redacted]"; }
+    }
 
     private static Submission decodeCommand(HttpServletRequest request, Map<String, String> raw) {
         int patient = Integer.parseInt(raw.get(DEMOGRAPHIC_NO));
@@ -503,6 +505,8 @@ public final class NativeFormController {
             response.setCharacterEncoding("UTF-8");
             JSON.writeValue(response.getWriter(), data);
         }
+
+        @Override public String toString() { return "Committed[redacted]"; }
     }
 
     static void reportReceipt(HttpServletResponse response, int result, Map<String, Object> next) {
