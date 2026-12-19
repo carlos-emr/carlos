@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -704,7 +705,13 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
             systemMessage.setSubject("FAKE subject");
             systemMessage.setMessage("FAKE body");
 
-            manager.sendSystemMessage(loggedInInfo, systemMessage);
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                manager.sendSystemMessage(loggedInInfo, systemMessage);
+
+                // Counted, never named: the log carries no provider number and no subject.
+                assertThat(logs.messages()).containsExactly(
+                        "System message not delivered to 1 of its 2 recipients, who are not active providers");
+            }
 
             org.mockito.ArgumentCaptor<MessageTbl> message = org.mockito.ArgumentCaptor.forClass(MessageTbl.class);
             verify(mockMessageTblDao).persist(message.capture());
@@ -726,7 +733,12 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
             systemMessage.setSubject("FAKE subject");
             systemMessage.setMessage("FAKE body");
 
-            assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isNull();
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isNull();
+
+                assertThat(logs.messages()).containsExactly(
+                        "System message not sent: none of its 1 recipient(s) is an active provider");
+            }
             verify(mockMessageTblDao, never()).persist(any());
         }
     }

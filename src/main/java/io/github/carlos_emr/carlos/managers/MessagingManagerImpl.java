@@ -55,6 +55,8 @@ import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -72,6 +74,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class MessagingManagerImpl implements MessagingManager {
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     @Autowired
     private MessageListDao messageListDao;
@@ -402,9 +406,17 @@ public class MessagingManagerImpl implements MessagingManager {
         String[] recipients = removeDuplicates(systemMessage.getRecipients());
 
         ArrayList<MsgProviderData> providerListing = messageData.getProviderStructure(loggedInInfo, recipients);
+        // A deactivated or unknown provider cannot receive a message and is left out. The callers
+        // (eForm notices, the bulk patient dashboard) learn nothing of it, so the log says so; it
+        // names neither the recipients nor the subject, which can identify a patient.
+        int unavailable = recipients.length - providerListing.size();
         if (providerListing.isEmpty()) {
-            // Every recipient is deactivated or unknown: there is no one to deliver to.
+            logger.warn("System message not sent: none of its {} recipient(s) is an active provider", unavailable);
             return null;
+        }
+        if (unavailable > 0) {
+            logger.warn("System message not delivered to {} of its {} recipients, who are not active providers",
+                    unavailable, recipients.length);
         }
         String sentToWho = messageData.createSentToString(providerListing);
         Integer messageIdInteger = null;
