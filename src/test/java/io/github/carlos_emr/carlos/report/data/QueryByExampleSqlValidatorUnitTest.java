@@ -47,6 +47,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "appuser",
             "casemgmt_note_lock",
             "clinical_program_referral",
+            "forminvoice",
             "labmeasurementfilingqueue",
             "mobile_authorization",
             "mobile_client",

@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.persistence.EntityManager;
@@ -382,14 +383,15 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
             try (var files = Files.list(archive)) { assertThat(files).isEmpty(); }
             int id = service.saveVersion(actor, patient, 0, values);
             try (var files = Files.list(archive)) {
-                assertThat(files.toList()).singleElement().satisfies(file -> {
-                    try {
-                        String xml = Files.readString(file);
-                        String idColumn = isH2() ? "id" : "ID";
-                        assertThat(xml).contains("<Results>", "<Row>", "<" + idColumn + ">" + id + "</" + idColumn + ">",
-                                "<date_20>2024-02-29</date_20>");
-                    } catch (Exception e) { throw new AssertionError(e); }
-                });
+                var saved = files.toList();
+                assertThat(saved).hasSize(1);
+                var document = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
+                        .parse(saved.getFirst().toFile());
+                assertThat(document.getDocumentElement().getTagName()).isEqualTo("Results");
+                assertThat(document.getElementsByTagName("Row").getLength()).isOne();
+                assertThat(xmlColumns(document))
+                        .containsEntry(isH2() ? "id" : "ID", Integer.toString(id))
+                        .containsEntry("date_20", "2024-02-29");
             }
 
             // Two more versions committed together keep a copy each, named for their own edit
@@ -434,7 +436,13 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
                 var saved = files.toList();
                 assertThat(saved).hasSize(1);
                 Path file = saved.getFirst();
-                var target = io.github.carlos_emr.carlos.util.JDBCUtil.parseImportFileName(file.getFileName().toString());
+                JDBCUtil.FormImportRequest request;
+                try (var input = Files.newInputStream(file)) {
+                    request = JDBCUtil.readImportRequest(input, file.getFileName().toString());
+                }
+                assertThat(request.explicitNulls()).isTrue();
+                assertThat(request.values()).containsEntry("comment_20", "  Écho ' <&>  ");
+                var target = request.target();
                 assertThat(target.formName()).isEqualTo("formGrowth0_36");
                 assertThat(target.demographicNo()).isEqualTo(Integer.toString(patient));
                 // Named for the version's stored edit time, the restored row's identity, not the commit clock.

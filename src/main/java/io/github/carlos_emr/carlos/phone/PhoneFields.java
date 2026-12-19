@@ -341,6 +341,7 @@ public final class PhoneFields {
         list.add(record("formDischargeSummary", "phoneNumber4", PHONE, false));
         // RehabStudyFormService prefills the home phone.
         list.add(record("formIntakeInfo", "phone", PATIENT, true));
+        list.add(record("formInvoice", "c_phone", PATIENT, true));
         list.add(record("formLabReq", "phoneNumber", PATIENT, true));
         list.add(record("formLabReq07", "phoneNumber", PATIENT, true));
         list.add(record("formLabReq07", "b_cliniciansTelNo", PHONE, false));

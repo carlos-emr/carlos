@@ -125,6 +125,7 @@ public final class QueryByExampleSqlValidator {
             "emailconfig",
             "emaillog",
             "fax_config",
+            "forminvoice",
             "labmeasurementfilingqueue",
             "mobile_authorization",
             "mobile_client",

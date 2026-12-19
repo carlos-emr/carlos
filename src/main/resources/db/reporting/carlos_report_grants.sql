@@ -310,6 +310,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('formImmunAllergy', 'reportable', NULL, NULL),
 ('formIntakeInfo', 'reportable', NULL, NULL),
 ('formInternetAccess', 'reportable', NULL, NULL),
+('formInvoice', 'restricted', NULL, 'Personal invoices require the authoring provider'),
 ('formLabReq', 'reportable', NULL, NULL),
 ('formLabReq07', 'reportable', NULL, NULL),
 ('formLabReq10', 'reportable', NULL, NULL),
