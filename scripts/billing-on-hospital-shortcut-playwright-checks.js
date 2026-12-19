@@ -34,6 +34,8 @@ const CODE = 'A007A';
 const DX = '250';
 const PAGE1 = /\/billing\/CA\/ON\/billingShortcutPg1View/;
 const SAVE_ROUTE = /\/billing\/CA\/ON\/BillingShortcutPg2Save/;
+/** The label a window carries while its Save closes it (see h.excuseAbandonedScriptLoads). */
+const CLOSING_WINDOW = 'hospital-billing-closing';
 
 function isoDay(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -202,6 +204,10 @@ async function workflow(s) {
   await s.step('Save writes one claim for this patient and closes the window', async () => {
     const closed = page1.waitForEvent('close', { timeout: 20000 });
     closed.catch(() => {});
+    // Save's answer closes the window at once, which can abandon its logout broadcast script load. The
+    // window is labelled apart for the save, so only its own proven-abandoned script loads are excused.
+    h.relabelStrictPage(page1, CLOSING_WINDOW);
+    const since = s.recorder.requestFailures.length;
     const dialogs = await h.withExpectedDialogs(page1, async () => {
       await page1.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
       await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '1',
@@ -228,6 +234,7 @@ async function workflow(s) {
     h.assert(serviceDate === today, `The claim item is dated ${serviceDate}, not the service date`);
     await closed;
     h.assert(page1.isClosed(), 'Save left the hospital-billing window open');
+    h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
   });
 
   await s.step('page 1 reopened lists the saved claim in the patient\'s history', async () => {
@@ -282,12 +289,15 @@ async function workflow(s) {
       h.assert(body.includes(CODE) && body.includes(fee), 'The French Next did not price the Confirmation');
       const closed = page.waitForEvent('close', { timeout: 20000 });
       closed.catch(() => {});
+      h.relabelStrictPage(page, CLOSING_WINDOW);
+      const since = s.recorder.requestFailures.length;
       await h.withExpectedDialogs(page, async () => {
         await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
         await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '3',
           'Save from the French page did not write a claim');
       });
       await closed;
+      h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
     } finally {
       await fr.close();
     }
