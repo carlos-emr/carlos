@@ -905,6 +905,27 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(new java.text.SimpleDateFormat("yyyy-MM-dd").format(other)).isEqualTo("2030-01-01");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"eff_date_month", "eff_date_date", "hc_renew_date_month", "hc_renew_date_date"})
+    void shouldClearTheDate_whenOnePartOfItIsPostedBlank(String blankPart) throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        // Nothing is locked: a date the form posts incomplete is cleared, as it always was, not kept.
+        for (String part : List.of("eff_date_year", "eff_date_month", "eff_date_date",
+                "hc_renew_date_year", "hc_renew_date_month", "hc_renew_date_date")) {
+            request.setParameter(part, part.equals(blankPart) ? " " : part.endsWith("year") ? "2030" : "01");
+        }
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        Date written = blankPart.startsWith("eff_date") ? saved.getValue().getEffDate() : saved.getValue().getHcRenewDate();
+        assertThat(written).isNull();
+        Date other = blankPart.startsWith("eff_date") ? saved.getValue().getHcRenewDate() : saved.getValue().getEffDate();
+        assertThat(new java.text.SimpleDateFormat("yyyy-MM-dd").format(other)).isEqualTo("2030-01-01");
+    }
+
     @Test
     void shouldCreateTheCustomRow_whenThePatientHasNone() throws Exception {
         databaseAfterAnotherSave();
