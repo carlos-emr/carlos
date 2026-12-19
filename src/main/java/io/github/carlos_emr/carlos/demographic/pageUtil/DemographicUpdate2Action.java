@@ -234,11 +234,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                     WaitingList.validateNoteLength(request.getParameter(WAITING_LIST_NOTE)));
         }
         if (!fieldLengthValidationErrors.isEmpty()) {
-            logger.warn("DemographicUpdate2Action: rejected demographic input due to field length limits: {}",
-                    LogSafe.sanitize(String.join("; ", fieldLengthValidationErrors)));
-            request.setAttribute("fieldLengthValidationErrors", fieldLengthValidationErrors);
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return "validationError";
+            return refuseTooLong(fieldLengthValidationErrors);
         }
 
         // The extension rows this form writes. Their ids are resolved from the patient's existing
@@ -358,9 +354,19 @@ public class DemographicUpdate2Action extends ActionSupport {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenRefused(phones);
                     }
-                    writeConsents(loggedInInfo, current);
                     applyForm(current, proNo);
                     DemographicPhoneForm.applyNumbers(current, phones.toStore());
+                    // The length check above ran on the copy read before the lock. A part the form
+                    // keeps from the locked row (a locked referral doctor control) can have changed
+                    // since when the form carries no version, and the column it is composed into
+                    // can then overflow, so the row is checked again as it will be written, before
+                    // anything is written.
+                    List<String> lockedRowLengthErrors = current.validateFieldLengths();
+                    if (!lockedRowLengthErrors.isEmpty()) {
+                        status.setRollbackOnly();
+                        return UpdateOutcome.whenTooLong(lockedRowLengthErrors);
+                    }
+                    writeConsents(loggedInInfo, current);
                     DemographicPhoneForm.saveExtrasAndOriginals(request, current, proNo, contactRows, phones, demographicExtDao);
 
                     // Each extension row is matched to the patient's existing row by key, never by an
@@ -414,6 +420,9 @@ public class DemographicUpdate2Action extends ActionSupport {
         }
         if (outcome.phones() != null) {
             return PhoneFormErrors.refuse(request, response, outcome.phones(), DemographicPhoneForm.LABELS);
+        }
+        if (!outcome.fieldLengthErrors().isEmpty()) {
+            return refuseTooLong(outcome.fieldLengthErrors());
         }
         if (!outcome.saved()) {
             return refuseStaleForm(demoNo, outcome);
@@ -631,13 +640,15 @@ public class DemographicUpdate2Action extends ActionSupport {
     /**
      * Writes the referral doctor, which the family doctor column holds as {@code <rdohip>} (number)
      * and {@code <rd>} (name). A part whose control is locked and omitted keeps its stored text; with
-     * both parts kept, the column is left as it is. The column's {@code <family_doc>} element is kept
-     * unless the request posts a new one (see {@link #familyDoctorElement}).
+     * both parts kept and no family doctor posted, the column is left as it is. The column's
+     * {@code <family_doc>} element is kept unless the request posts a new one (see
+     * {@link #familyDoctorElement}), which is written whether or not the referral doctor's controls
+     * are locked.
      */
     private void applyReferralDoctor(Demographic demographic) {
         boolean keepNumber = isLockedAndOmitted("r_doctor_ohip");
         boolean keepName = isLockedAndOmitted("r_doctor");
-        if (keepNumber && keepName) {
+        if (keepNumber && keepName && request.getParameter("family_doc") == null) {
             return;
         }
         String stored = demographic.getFamilyDoctor();
@@ -759,25 +770,46 @@ public class DemographicUpdate2Action extends ActionSupport {
     }
 
     /**
+     * Answers a save whose values do not fit their columns: HTTP 400 and the edit page's field
+     * length messages, which name each field and its limit, never the value. Nothing was written.
+     *
+     * @param errors one message for each field that does not fit
+     * @return {@code "validationError"}
+     */
+    private String refuseTooLong(List<String> errors) {
+        logger.warn("DemographicUpdate2Action: rejected demographic input due to field length limits: {}",
+                LogSafe.sanitize(String.join("; ", errors)));
+        request.setAttribute("fieldLengthValidationErrors", errors);
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return "validationError";
+    }
+
+    /**
      * What the locked write phase did: saved, refused as stale (with the record's current version
-     * and the fields the refused form differs in), or found no patient row.
+     * and the fields the refused form differs in), refused for its phone numbers, refused because
+     * the locked row as the form would leave it does not fit its columns, or found no patient row.
      */
     private record UpdateOutcome(boolean saved, boolean missing, String currentVersion,
-                                 List<DemographicEditVersion.Difference> differences, PhoneFormResult phones) {
+                                 List<DemographicEditVersion.Difference> differences, PhoneFormResult phones,
+                                 List<String> fieldLengthErrors) {
         static UpdateOutcome whenRefused(PhoneFormResult phones) {
-            return new UpdateOutcome(false, false, null, List.of(), phones);
+            return new UpdateOutcome(false, false, null, List.of(), phones, List.of());
         }
 
         static UpdateOutcome whenSaved() {
-            return new UpdateOutcome(true, false, null, List.of(), null);
+            return new UpdateOutcome(true, false, null, List.of(), null, List.of());
         }
 
         static UpdateOutcome whenMissing() {
-            return new UpdateOutcome(false, true, null, List.of(), null);
+            return new UpdateOutcome(false, true, null, List.of(), null, List.of());
         }
 
         static UpdateOutcome whenStale(String currentVersion, List<DemographicEditVersion.Difference> differences) {
-            return new UpdateOutcome(false, false, currentVersion, differences, null);
+            return new UpdateOutcome(false, false, currentVersion, differences, null, List.of());
+        }
+
+        static UpdateOutcome whenTooLong(List<String> fieldLengthErrors) {
+            return new UpdateOutcome(false, false, null, List.of(), null, List.copyOf(fieldLengthErrors));
         }
     }
 

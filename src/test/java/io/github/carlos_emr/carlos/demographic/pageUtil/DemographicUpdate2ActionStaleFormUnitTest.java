@@ -16,6 +16,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import java.util.Set;
 import org.assertj.core.groups.Tuple;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
@@ -1001,6 +1002,59 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         new DemographicUpdate2Action().execute();
 
         assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,New</family_doc>");
+    }
+
+    @Test
+    void shouldWriteThePostedFamilyDoctor_whenBothReferralDoctorControlsAreLocked() throws Exception {
+        storedFamilyDoctor();
+        // Neither referral doctor control is posted (both are locked), but a family doctor is.
+        request.setParameter("family_doc", "FAKE,New");
+        CarlosProperties configuration = lockingConfiguration("r_doctor", "r_doctor_ohip");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        // Both referral doctor parts keep their stored text; the posted family doctor replaces the stored one.
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,New</family_doc>");
+    }
+
+    @Test
+    void shouldRefuseAndWriteNothing_whenTheLockedRowNoLongerFitsTheForm() throws Exception {
+        databaseAfterAnotherSave();
+        // Read before the lock: a short referral name, which fits beside the posted number.
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithLockableValues());
+        // Saved by another user before the lock: a referral name that fills the column beside the
+        // stored six-digit number (80 characters), and so no longer fits beside the posted one.
+        String longName = "FAKE-REFERRER," + "P".repeat(34);
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
+            Demographic patient = storedWithLockableValues();
+            patient.setFamilyDoctor("<rdohip>123456</rdohip><rd>" + longName + "</rd>");
+            return patient;
+        });
+        // A form without a version is not refused as stale, so the locked row is what it is applied to.
+        request.setParameter("r_doctor_ohip", "6543210987");
+        CarlosProperties configuration = lockingConfiguration("r_doctor");
+
+        String result;
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            result = new DemographicUpdate2Action().execute();
+        }
+
+        assertThat(result).isEqualTo("validationError");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("fieldLengthValidationErrors"))
+                .asInstanceOf(InstanceOfAssertFactories.LIST)
+                .containsExactly("Referring doctor exceeds maximum length of 80 characters.");
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(archives, never()).archiveRecord(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any(DemographicExt.class));
+        verify(customs, never()).merge(any(DemographicCust.class));
+        verify(preventions, never()).removePrevention(anyString());
     }
 
     @Test
