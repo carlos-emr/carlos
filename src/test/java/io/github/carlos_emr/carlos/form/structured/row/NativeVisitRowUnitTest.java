@@ -19,15 +19,31 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
+import java.io.IOException;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +51,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /** Exercise both historical route families against the complete, same-width in-memory table. */
 @Tag("form")
@@ -70,6 +89,16 @@ class NativeVisitRowUnitTest {
             case "tinyint(1)" -> "TINYINT";
             default -> c.type();
         };
+    }
+
+    private static void install(Connection db) throws SQLException {
+        try (var statement = db.createStatement()) {
+            statement.execute("CREATE TABLE demographic (demographic_no INTEGER PRIMARY KEY)");
+            statement.execute("INSERT INTO demographic VALUES (22), (23)");
+            var ddl = TABLE.schema.columns().values().stream().map(NativeVisitRowUnitTest::ddl)
+                    .collect(Collectors.joining(","));
+            statement.execute("CREATE TABLE formRourke (" + ddl + ")");
+        }
     }
 
     private static Map<String, String> imported(String marker) {
@@ -110,13 +139,7 @@ class NativeVisitRowUnitTest {
                 field("c_riskFactors", Kind.TEXTAREA), field("p1_date1w", Kind.TEXT),
                 field("p1_hib2m", Kind.CHECKBOX)), List.of());
         try (var db = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=FALSE")) {
-            try (var statement = db.createStatement()) {
-                statement.execute("CREATE TABLE demographic (demographic_no INTEGER PRIMARY KEY)");
-                statement.execute("INSERT INTO demographic VALUES (22), (23)");
-                var ddl = TABLE.schema.columns().values().stream().map(NativeVisitRowUnitTest::ddl)
-                        .collect(Collectors.joining(","));
-                statement.execute("CREATE TABLE formRourke (" + ddl + ")");
-            }
+            install(db);
             db.setAutoCommit(false);
             var store = new NativeRowStore(db, TABLE.schema);
             store.verify();
@@ -166,6 +189,134 @@ class NativeVisitRowUnitTest {
             store.append(PATIENT, revision, corrected);
             db.rollback();
             assertEquals(revision, store.latest(PATIENT, false));
+        }
+    }
+
+    private static int latest(LoggedInInfo actor) {
+        return NativeRowTransaction.authorized(actor, PATIENT, false,
+                (connection, _) -> new NativeRowStore(connection, TABLE.schema).latest(PATIENT, false));
+    }
+
+    private static Definition definition(String view) {
+        var bindings = new FormBindings("rourke-2000", "2000", List.of(
+                field("c_birthDate", Kind.TEXT), field("c_birthRemarks", Kind.TEXTAREA),
+                field("c_riskFactors", Kind.TEXTAREA), field("p1_date1w", Kind.TEXT),
+                new Field("c_pName", Kind.TEXT, 1, true, null, List.of())), List.of());
+        return new Definition("native-visit-row", view, TABLE.formClass, TABLE.schema.table(), bindings,
+                "a".repeat(64), "Rourke", "{}", Map.of(), null, TABLE.routes);
+    }
+
+    private static Demographic chart(int number) {
+        var chart = mock(Demographic.class);
+        when(chart.getDemographicNo()).thenReturn(number);
+        when(chart.getFirstName()).thenReturn("Sam");
+        when(chart.getLastName()).thenReturn("DEMO");
+        when(chart.getYearOfBirth()).thenReturn("2020");
+        when(chart.getMonthOfBirth()).thenReturn("02");
+        when(chart.getDateOfBirth()).thenReturn("29");
+        when(chart.getSex()).thenReturn("F");
+        return chart;
+    }
+
+    @Test
+    void registeredAdapterBindsOnlyTheApprovedPagesAndHistoricalAliases() throws Exception {
+        var entry = definition(TABLE.entry);
+        var adapter = assertInstanceOf(NativeVisitRowAdapter.class, entry.adapter());
+        assertEquals(TABLE.pages, adapter.bindViews(entry).views());
+        assertEquals(3, adapter.screenCount());
+        assertTrue(adapter.capabilities().contains("growth-graph"));
+        assertNull(adapter.legacyTable("other"));
+        assertEquals("formRourke", adapter.legacyTable("formrourke1"));
+        assertEquals(TABLE.entry, adapter.legacyRoute(mock(FrmRourkeRecord.class)));
+        assertNull(adapter.legacyRoute(null));
+        var first = adapter.bindViews(definition(TABLE.pages.getFirst()));
+        assertEquals(TABLE.pages.get(1) + ".jsp", first.pageLink("2"));
+        assertThrows(IOException.class, () -> adapter.bindViews(first));
+        assertThrows(IOException.class, () -> adapter.bindViews(definition(TABLE.alternate.getFirst())));
+        assertThrows(IOException.class, () -> adapter.verify(first));
+        assertThrows(IOException.class, () -> adapter.open(null, first, PATIENT, 0, TABLE.entry));
+    }
+
+    @Test
+    void newAndImportedRevisionsUseTheSpringTransactionAndEnforceOwnershipAndStaleness() throws Exception {
+        try (var db = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=FALSE");
+             var beans = mockStatic(SpringUtils.class)) {
+            install(db);
+            var source = new SingleConnectionDataSource(db, true);
+            var manager = new DataSourceTransactionManager(source);
+            var transaction = new TransactionTemplate(manager);
+            var security = mock(SecurityInfoManager.class);
+            var demographics = mock(DemographicManager.class);
+            var actor = mock(LoggedInInfo.class);
+            when(actor.getLoggedInProviderNo()).thenReturn("18");
+            for (int patient : List.of(PATIENT, 23)) {
+                String number = Integer.toString(patient);
+                when(security.hasPrivilege(actor, "_form", "r", number)).thenReturn(true);
+                when(security.hasPrivilege(actor, "_form", "w", number)).thenReturn(true);
+                when(security.hasPrivilege(actor, "_demographic", "r", number)).thenReturn(true);
+                when(security.isAllowedAccessToPatientRecord(actor, patient)).thenReturn(true);
+                var patientChart = chart(patient);
+                when(demographics.getDemographic(actor, patient)).thenReturn(patientChart);
+            }
+            beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(manager);
+            beans.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            beans.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+
+            var entry = definition(TABLE.entry);
+            var adapter = entry.adapter();
+            var first = adapter.bindViews(definition(TABLE.pages.getFirst()));
+            var last = adapter.bindViews(definition(TABLE.pages.getLast()));
+            assertEquals(first.view(), adapter.initialView(actor, entry, PATIENT, 0));
+            assertEquals(last.view(), adapter.initialView(actor, last, PATIENT, 0));
+            var fresh = adapter.open(actor, first, PATIENT, 0, first.view());
+            assertEquals("DEMO, Sam", fresh.values().columns().get("c_pName"));
+            assertEquals("2020/02/29", fresh.values().columns().get("c_birthDate"));
+            assertEquals("Female", fresh.context().get("sex"));
+            var patch = Map.of("c_birthRemarks", "Birth note");
+            assertThrows(IllegalStateException.class, () -> adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch));
+            int created = transaction.execute(_ -> adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch));
+            var store = new NativeRowStore(db, TABLE.schema);
+            var birth = store.read(PATIENT, created, false);
+            assertEquals("Birth note", birth.get("c_birthRemarks"));
+            assertEquals("18", birth.get("provider_no"));
+            assertEquals("2020-02-29", birth.get("c_birthDate"));
+            assertThrows(SecurityException.class, () -> adapter.open(actor, first, 23, created, first.view()));
+            assertThrows(SecurityException.class, () -> transaction.execute(_ ->
+                    adapter.save(actor, first, 23, created, fresh.fingerprint(), patch)));
+
+            // Reproduce an unmarked row imported by the clinic's migration before any native edit.
+            int old = transaction.execute(_ -> NativeRowTransaction.authorized(actor, PATIENT, true,
+                    (connection, _) -> new NativeRowStore(connection, TABLE.schema).append(PATIENT, created, imported("3"))));
+            var original = store.read(PATIENT, old, false);
+            assertEquals("formrourke3", adapter.initialView(actor, entry, PATIENT, old));
+            var historical = adapter.open(actor, last, PATIENT, old, last.view());
+            assertEquals("Clinique — français", historical.values().columns().get("c_birthRemarks"));
+            assertEquals("/form/graphHeadCirc?demographic_no=22&formId=" + old, historical.context().get("headUrl"));
+            var edit = Map.of("c_riskFactors", "Révision");
+            transaction.executeWithoutResult(status -> {
+                int pending = adapter.save(actor, last, PATIENT, old, historical.fingerprint(), edit);
+                assertTrue(pending > old);
+                status.setRollbackOnly();
+            });
+            assertEquals(old, latest(actor));
+            int saved = transaction.execute(_ -> adapter.save(actor, last, PATIENT, old, historical.fingerprint(), edit));
+            assertEquals(saved, latest(actor));
+            var revision = store.read(PATIENT, saved, false);
+            assertEquals("p3", revision.get("c_lastVisited"));
+            assertEquals("Révision", revision.get("c_riskFactors"));
+            assertEquals("2", revision.get("p1_hib2m"));
+            assertEquals(original, store.read(PATIENT, old, false));
+            assertEquals(birth, store.read(PATIENT, created, false));
+            assertThrows(ConcurrentModificationException.class, () -> transaction.execute(_ ->
+                    adapter.save(actor, last, PATIENT, old, historical.fingerprint(), edit)));
+            assertEquals(saved, latest(actor));
+            when(security.hasPrivilege(actor, "_form", "w", "22")).thenReturn(false);
+            var reopened = adapter.open(actor, last, PATIENT, saved, last.view());
+            assertThrows(SecurityException.class, () -> transaction.execute(_ ->
+                    adapter.save(actor, last, PATIENT, saved, reopened.fingerprint(), edit)));
+            assertEquals(saved, latest(actor));
+            assertThrows(IllegalArgumentException.class, () -> adapter.open(null, first, PATIENT, 0, first.view()));
         }
     }
 }
