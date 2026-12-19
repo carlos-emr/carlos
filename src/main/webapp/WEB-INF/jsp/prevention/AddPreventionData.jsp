@@ -53,6 +53,7 @@
       - prevention      (String) prevention type name (e.g. "COVID19", "Influenza")
       - id              (String, optional) existing prevention record ID; triggers edit mode
       - snomedId        (String, optional) SNOMED concept ID for the vaccine
+      - vaccineLabel    (String, optional) selected picklist name for a new dose
       - lotNumber       (String, optional) CVC lot number for auto-population
       - prevResultDesc  (String, optional) result description to pre-fill
 
@@ -279,6 +280,13 @@
     String displayName = prevention;
     if (existingPrevention == null && prevHash != null) {
         String preferredName = pdc.preferredName(prevention);
+        // A chart link can select one of several names for this code. Only
+        // show it when the catalogue confirms both the type and the code.
+        String requestedLabel = request.getParameter("vaccineLabel");
+        if (!foundByLotNumber && pdc.isOffered(requestedLabel)
+                && prevention.equals(pdc.confirmedType(requestedLabel, snomedId))) {
+            preferredName = requestedLabel;
+        }
         HashMap<String, String> preferred = pdc.getPrevention(preferredName);
         String preferredCode = preferred == null ? null : preferred.get("snomedConceptCode");
         if (StringUtils.isBlank(snomedId)) {

@@ -62,6 +62,7 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
     public static PreventionCatalogue resolve(Set<String> configured, CVCMappingDao mappings,
                                                CVCImmunizationDao vaccines, List<CVCImmunization> generics) {
         Map<String, CVCImmunization> details = new HashMap<>();
+        Map<String, String> configuredCodes = new HashMap<>();
         Map<String, String> preferred = new HashMap<>();
         Set<String> used = new HashSet<>();
         Set<String> disputedCodes = new HashSet<>();
@@ -76,10 +77,11 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
                 continue;
             }
             var mapping = candidates.getFirst();
-            if (StringUtils.isBlank(mapping.getCvcSnomedId())) {
+            if (StringUtils.isBlank(name) || StringUtils.isBlank(mapping.getCvcSnomedId())) {
                 continue;
             }
             String code = mapping.getCvcSnomedId();
+            configuredCodes.put(name, code);
             // A retired alias (Flu) can enrich the current choice (Inf),
             // but its preference cannot remove the current history key.
             if (Boolean.TRUE.equals(mapping.getPreferCVC()) && name.equals(mapping.getOscarName())) {
@@ -114,8 +116,22 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         // Do not append a generic with that same name and overwrite its lookup.
         offered.keySet().removeIf(name -> configured.contains(name) && !replacements.containsKey(name));
         return new PreventionCatalogue(Map.copyOf(details), Map.copyOf(replacements),
-                List.copyOf(offered.values()), historyOnly, indexHistory(history, details, preferred),
+                List.copyOf(offered.values()), historyOnly, indexHistory(history, configuredCodes),
                 List.copyOf(uncertain));
+    }
+
+    /**
+     * Every label for a uniquely mapped code can use its configured type, even
+     * when there is no single preferred display label. Preserve the label itself
+     * if several configured types own the code, including for lot lookups.
+     */
+    Map<String, String> addTypes() {
+        Map<String, String> types = new HashMap<>();
+        historicalNames.forEach((type, labels) ->
+                labels.forEach(label -> types.merge(label, type, (first, other) -> label)));
+        // A picklist entry named exactly like its configured type has no separate history key.
+        replacements.values().forEach(label -> types.putIfAbsent(label, label));
+        return types;
     }
 
     private static Map<String, CVCImmunization> uniqueGenerics(Set<String> configured,
@@ -160,15 +176,12 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
     }
 
     private static Map<String, List<String>> indexHistory(List<CVCImmunization> historicalVaccines,
-                                                          Map<String, CVCImmunization> details,
-                                                          Map<String, String> preferred) {
+                                                          Map<String, String> configuredCodes) {
         // A classic set can list just one of several configured names for a code.
         // Include its generic history even when another item supplies the add option.
         var byCode = picklistNames(historicalVaccines);
         Map<String, List<String>> history = new HashMap<>();
-        details.forEach((name, vaccine) ->
-                history.put(name, byCode.getOrDefault(vaccine.getSnomedConceptId(), List.of())));
-        preferred.forEach((name, code) -> history.put(name, byCode.getOrDefault(code, List.of())));
+        configuredCodes.forEach((name, code) -> history.put(name, byCode.getOrDefault(code, List.of())));
         return Map.copyOf(history);
     }
 

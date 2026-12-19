@@ -294,6 +294,9 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
         }
         String formUrl = buildPreventionItemUrl(contextPath, demographicNo, prevName, prevention.get("resultDesc"),
                 prevention.get("snomedConceptCode"), newestRecordId, needsDisambiguation);
+        if (newestRecordId == null && !Objects.equals(prevName, prevention.get("name"))) {
+            formUrl += "&vaccineLabel=" + SafeEncode.forUriComponent(prevention.get("name"));
+        }
         return buildPopupHandler(FORM_WINDOW_PREFIX + demographicNo, formUrl);
     }
 

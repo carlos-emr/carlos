@@ -225,7 +225,7 @@ class EctDisplayPrevention2ActionUnitTest {
             Map<String, String> handlers = handlersByTitle(panel);
             assertThat(handlers.get("Flu")).isEqualTo("popupPage(600,900,'addPreventionData42','"
                     + "\\/carlos\\/prevention\\/ViewAddPreventionData?id=917\\x26demographic_no=42');return false;");
-            assertThat(handlers.get("PAP")).contains("ViewAddPreventionData?prevention=PAP");
+            assertThat(handlers.get("PAP")).contains("ViewAddPreventionData?prevention=PAP").doesNotContain("vaccineLabel");
             assertThat(handlers.get("HepAB")).contains("ViewAddPreventionDataDisambiguate?snomedId=SCT1");
             // An existing record is edited by id, so it never needs the CVC lookup.
             verify(cvcMappingDao, never()).findMultipleByOscarName("Flu");
@@ -314,7 +314,8 @@ class EctDisplayPrevention2ActionUnitTest {
             var panel = render(true, mappings, List.of(), false);
             var row = panel.getItem(0);
             assertThat(row.getTitle()).endsWith("Generic flu");
-            assertThat(row.getURL()).contains("ViewAddPreventionData?snomedId=46233009\\x26prevention=Inf\\x26");
+            assertThat(row.getURL()).contains("ViewAddPreventionData?snomedId=46233009\\x26prevention=Inf\\x26")
+                    .contains("\\x26vaccineLabel=Generic%20flu");
             verify(mappings).findMultipleByOscarName("Inf");
         }
 

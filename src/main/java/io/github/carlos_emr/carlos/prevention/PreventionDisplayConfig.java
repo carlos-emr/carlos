@@ -69,12 +69,15 @@ public class PreventionDisplayConfig {
     private static Logger log = MiscUtils.getLogger();
     private static PreventionDisplayConfig preventionDisplayConfig = new PreventionDisplayConfig();
 
+    private record HistoricalType(String type, String code) {}
+
     private HashMap<String, HashMap<String, String>> prevHash = null;
     private ArrayList<HashMap<String, String>> prevList = null;
     private Map<String, String> preferredNames = Map.of();
     private Set<String> historyOnly = Set.of();
     private List<String> uncertainNames = List.of();
     private Map<String, List<String>> historicalNames = Map.of();
+    private Map<String, HistoricalType> confirmedHistory = Map.of();
 
     private HashMap<String, Map<String, Object>> configHash = null;
     private ArrayList<Map<String, Object>> configList = null;
@@ -89,7 +92,9 @@ public class PreventionDisplayConfig {
         // use getInstance()
     }
 
-    static public PreventionDisplayConfig getInstance() {
+    // The loader creates prevList before it builds the history mappings. A second
+    // chart request must wait for both before evaluating reminders.
+    public static synchronized PreventionDisplayConfig getInstance() {
         if (preventionDisplayConfig.prevList == null) {
             preventionDisplayConfig.loadPreventions();
         }
@@ -106,6 +111,21 @@ public class PreventionDisplayConfig {
     /** The choice for a new entry. Reads and edits keep the stored prevention type. */
     public String preferredName(String name) {
         return name == null ? null : preferredNames.getOrDefault(name, name);
+    }
+
+    /**
+     * Returns the unique configured type for a generic history row only when the
+     * recorded name and SNOMED code agree. A null result keeps the stored type.
+     */
+    public String confirmedType(String recordedName, String snomedCode) {
+        var match = recordedName == null ? null : confirmedHistory.get(recordedName);
+        return match != null && match.code().equals(snomedCode) ? match.type() : null;
+    }
+
+    /** Whether a lookup of this configured type needs to check historical generic rows. */
+    public boolean hasConfirmedHistory(String currentType) {
+        return currentType != null && historicalNames.getOrDefault(currentType, List.of()).stream()
+                .anyMatch(confirmedHistory::containsKey);
     }
 
     /** Whether the recorded name has no unique, reliable catalogue code. */
@@ -135,6 +155,7 @@ public class PreventionDisplayConfig {
         historyOnly = Set.of();
         uncertainNames = List.of();
         historicalNames = Map.of();
+        confirmedHistory = Map.of();
         // The classic sets also depend on the current vaccine catalogue.
         configList = null;
         configHash = null;
@@ -202,11 +223,8 @@ public class PreventionDisplayConfig {
         // chart and print lists alongside a differently named replacement.
         // Only the generic with the very same name takes its place.
         preferredNames = catalogue.replacements();
-        // A unique replacement writes the configured history key so that
-        // rules and flowsheets find the dose under its original type.
-        // If several types prefer this label, never choose one by map order.
-        Map<String, String> addTypes = new HashMap<>();
-        preferredNames.forEach((type, label) -> addTypes.merge(label, type, (first, other) -> label));
+        var addTypes = catalogue.addTypes();
+        Map<String, HistoricalType> confirmed = new HashMap<>();
         prevList.removeIf(item -> item.get("name").equals(preferredNames.get(item.get("name"))));
         var generics = new ArrayList<>(catalogue.generics());
         generics.addAll(catalogue.historyOnly());
@@ -218,6 +236,9 @@ public class PreventionDisplayConfig {
             String addType = addTypes.get(imm.getPicklistName());
             if (addType != null) {
                 h.put("addType", addType);
+                if (!addType.equals(imm.getPicklistName())) {
+                    confirmed.put(imm.getPicklistName(), new HistoricalType(addType, imm.getSnomedConceptId()));
+                }
             }
             h.put("cvcName", imm.getPicklistName());
             h.put("healthCanadaType", imm.getPicklistName());
@@ -229,6 +250,7 @@ public class PreventionDisplayConfig {
             prevList.add(h);
             prevHash.put(h.get("name"), h);
         }
+        confirmedHistory = Map.copyOf(confirmed);
         for (String name : uncertainNames) {
             // A name is sufficient to read a recorded dose. It cannot supply a
             // SNOMED code, vaccine description, eligibility or automatic choice.

@@ -45,6 +45,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -55,10 +57,14 @@ import java.util.Map;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.kie.api.KieBase;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -352,53 +358,129 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         }
     }
 
-    @Test
-    void shouldFindTheChartDoseAsFluAndClearTheBundledReminder_whenInfPrefersAGenericLabel() throws Exception {
-        Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
-        var oldRules = PreventionDSImpl.kieBase;
-        PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
-        List<Prevention> saved = new ArrayList<>();
-        doAnswer(call -> {
-            Prevention dose = call.getArgument(0);
-            ReflectionTestUtils.setField(dose, "id", 18);
-            saved.add(dose);
-            return null;
-        }).when(dao).persist(any(Prevention.class));
-        when(dao.findByTypeAndDemoNo(any(String.class), eq(CHART_PATIENT))).thenAnswer(call ->
-                saved.stream().filter(row -> row.getPreventionType().equals(call.getArgument(0))).toList());
-        when(dao.findActiveByDemoId(CHART_PATIENT)).thenReturn(saved);
-        try {
-            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
-            PreventionDSImpl.kieBase = DroolsHelper.loadFromUrl(getClass().getResource("/oscar/prevention/prevention.drl"));
+    @Nested
+    class ChartVaccines {
+        private static KieBase oldRules;
+        private final List<Prevention> saved = new ArrayList<>();
+        private final PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
+        private final Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
+        private final PreventionDisplayConfig oldConfig = PreventionDisplayConfig.getInstance();
 
+        @BeforeAll
+        static void loadRules() throws Exception {
+            oldRules = PreventionDSImpl.kieBase;
+            PreventionDSImpl.kieBase = DroolsHelper.loadFromUrl(
+                    ChartVaccines.class.getResource("/oscar/prevention/prevention.drl"));
+        }
+
+        @AfterAll
+        static void restoreRules() {
+            PreventionDSImpl.kieBase = oldRules;
+        }
+
+        @BeforeEach
+        void useChartHistory() {
+            doAnswer(call -> {
+                Prevention dose = call.getArgument(0);
+                ReflectionTestUtils.setField(dose, "id", 18 + saved.size());
+                saved.add(dose);
+                return null;
+            }).when(dao).persist(any(Prevention.class));
+            when(dao.findByTypeAndDemoNo(any(String.class), eq(CHART_PATIENT))).thenAnswer(call ->
+                    saved.stream().filter(row -> row.getPreventionType().equals(call.getArgument(0))).toList());
+            when(dao.findActiveByDemoId(CHART_PATIENT)).thenReturn(saved);
+            when(dao.findNotDeletedByDemographicId(CHART_PATIENT)).thenReturn(saved);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
+        }
+
+        @AfterEach
+        void restoreChartHistory() {
+            reset(dao);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
+        }
+
+        @Test
+        void shouldFindTheChartDoseAsFluAndClearTheBundledReminder_whenInfPrefersAGenericLabel() throws Exception {
             Document chart = openChart();
             assertThat(chart.select(".recommendations").text()).contains("Needs Flu Shot");
-            var links = chart.select("a[onclick]:contains(Generic influenza)");
-            assertThat(links).hasSizeGreaterThan(1);
-            assertThat(links.eachAttr("onclick")).allSatisfy(handler -> assertThat(handler)
-                    .contains("/prevention/ViewAddPreventionData?", "snomedId=123&prevention=Inf&"));
-            String url = chart.selectFirst(".leftBox a[onclick]:contains(Generic influenza)").attr("onclick").split("'")[1];
-            var request = server.request(ADD);
-            UriComponentsBuilder.fromUriString(url).build().getQueryParams()
-                    .forEach((name, values) -> request.parameter(name, values.getFirst()));
-            Document form = request.render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
-            assertThat(form.select("legend").text()).contains("Generic influenza");
-            String type = form.select("input[name=prevention]").val();
-            String code = form.select("input[name=snomedId]").val();
-            assertThat(type).isEqualTo("Inf");
-            assertThat(code).isEqualTo("123");
-            PreventionData.insertPreventionData("999998", String.valueOf(CHART_PATIENT), LocalDate.now().minusMonths(2) + " 12:00",
-                    "999998", "", type, "0", "", "0", new ArrayList<>(), code, null);
+            addFromChart(chart, "Generic influenza");
             assertThat(saved).extracting(Prevention::getPreventionType).containsExactly("Inf");
             assertThat(PreventionData.getPrevention(new LoggedInInfo(), "Flu", CHART_PATIENT))
                     .extracting(Prevention::getSnomedId).containsExactly("123");
             Document refreshed = openChart();
             assertThat(refreshed.select("input[name=printHP][value=Inf]")).isNotEmpty();
             assertThat(refreshed.text()).doesNotContain("Needs Flu Shot", "Decision Support Had Errors Running");
-        } finally {
-            reset(dao);
-            PreventionDSImpl.kieBase = oldRules;
-            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
+        }
+
+        @Test
+        void shouldKeepEitherSelectedLabelAndStoreBothDosesAsInf_whenTwoLabelsShareTheCode() throws Exception {
+            var alternate = new CVCImmunization();
+            alternate.setSnomedConceptId("123");
+            alternate.setPicklistName("Influenza A & B");
+            alternate.setGeneric(true);
+            var catalogue = mock(CanadianVaccineCatalogueManager.class);
+            var primary = SpringUtils.getBean(CVCImmunizationDao.class).findBySnomedConceptId("123");
+            when(catalogue.getGenericImmunizationList()).thenReturn(List.of(primary, alternate));
+            var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class), catalogue);
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
+
+            Document chart = openChart();
+            addFromChart(chart, primary.getPicklistName());
+            addFromChart(chart, alternate.getPicklistName());
+            assertThat(saved).extracting(Prevention::getPreventionType).containsExactly("Inf", "Inf");
+            assertThat(PreventionData.getPrevention(new LoggedInInfo(), "Flu", CHART_PATIENT))
+                    .extracting(Prevention::getSnomedId).containsExactly("123", "123");
+            assertThat(openChart().text()).doesNotContain("Needs Flu Shot", "Decision Support Had Errors Running");
+
+            Document mismatch = server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
+                    .parameter("prevention", "Inf").parameter("snomedId", "456")
+                    .parameter("vaccineLabel", alternate.getPicklistName())
+                    .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+            assertThat(mismatch.select("legend").text()).doesNotContain(alternate.getPicklistName());
+            assertThat(mismatch.select("input[name=snomedId]").val()).isEqualTo("456");
+        }
+
+        @Test
+        void shouldCountAPreviouslySavedGenericOnceOnlyWhenItsCodeMatches() throws Exception {
+            saveDose("Generic influenza", "456");
+            var user = new LoggedInInfo();
+            assertThat(PreventionData.getPrevention(user, "Flu", CHART_PATIENT)).isEmpty();
+            assertThat(openChart().select(".recommendations").text()).contains("Needs Flu Shot");
+
+            saved.clear();
+            saveDose("Generic influenza", "123");
+            assertThat(PreventionData.getPrevention(user, "Flu", CHART_PATIENT)).containsExactly(saved.getFirst());
+            assertThat(PreventionData.getPrevention(user, CHART_PATIENT).getNumberOfPreventionType("Inf")).isOne();
+            Document chart = openChart();
+            assertThat(chart.text()).doesNotContain("Needs Flu Shot", "Decision Support Had Errors Running");
+            assertThat(chart.select("input[name=printHP][value='Generic influenza']")).isNotEmpty();
+            assertThat(chart.select("input[name=printHP][value=Inf]")).isEmpty();
+            assertThat(saved.getFirst().getPreventionType()).isEqualTo("Generic influenza");
+            assertThat(saved.getFirst().getSnomedId()).isEqualTo("123");
+        }
+
+        private void addFromChart(Document chart, String label) throws Exception {
+            var links = chart.select("a[onclick]").stream().filter(link -> label.equals(link.text())).toList();
+            assertThat(links).hasSizeGreaterThan(1).allSatisfy(link -> assertThat(link.attr("onclick"))
+                    .contains("/prevention/ViewAddPreventionData?", "snomedId=123&prevention=Inf&"));
+            Element sidebar = links.stream().filter(link -> link.closest(".leftBox") != null).findFirst().orElseThrow();
+            String url = sidebar.attr("onclick").split("'")[1];
+            var request = server.request(ADD);
+            UriComponentsBuilder.fromUriString(url).build().getQueryParams().forEach((name, values) ->
+                    request.parameter(name, URLDecoder.decode(values.getFirst(), StandardCharsets.UTF_8)));
+            Document form = request.render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+            assertThat(form.select("legend").text()).contains(label);
+            String type = form.select("input[name=prevention]").val();
+            String code = form.select("input[name=snomedId]").val();
+            assertThat(type).isEqualTo("Inf");
+            assertThat(code).isEqualTo("123");
+            saveDose(type, code);
+        }
+
+        private void saveDose(String type, String code) {
+            PreventionData.insertPreventionData("999998", String.valueOf(CHART_PATIENT), LocalDate.now().minusMonths(2) + " 12:00",
+                    "999998", "", type, "0", "", "0", new ArrayList<>(), code, null);
         }
     }
 
@@ -482,13 +564,18 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     }
 
     private static PreventionDisplayConfig preferredConfig(CVCMappingDao mappings) {
+        return preferredConfig(mappings, SpringUtils.getBean(CanadianVaccineCatalogueManager.class));
+    }
+
+    private static PreventionDisplayConfig preferredConfig(CVCMappingDao mappings,
+                                                             CanadianVaccineCatalogueManager catalogue) {
         var oldMappings = PreventionDisplayConfig.cvcMapping;
         var oldVaccines = PreventionDisplayConfig.cvcImmunizationDao;
         var oldCatalogue = PreventionDisplayConfig.cvcManager;
         try {
             PreventionDisplayConfig.cvcMapping = mappings;
             PreventionDisplayConfig.cvcImmunizationDao = SpringUtils.getBean(CVCImmunizationDao.class);
-            PreventionDisplayConfig.cvcManager = SpringUtils.getBean(CanadianVaccineCatalogueManager.class);
+            PreventionDisplayConfig.cvcManager = catalogue;
             var config = BeanUtils.instantiateClass(PreventionDisplayConfig.class);
             config.loadPreventions();
             return config;
