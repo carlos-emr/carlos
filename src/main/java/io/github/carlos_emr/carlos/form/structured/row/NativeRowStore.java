@@ -23,10 +23,11 @@ import io.github.carlos_emr.carlos.form.NativeFormArchive;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import javax.xml.parsers.ParserConfigurationException;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
+import javax.xml.parsers.ParserConfigurationException;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.format.DateTimeFormatter;
@@ -59,6 +60,7 @@ record NativeRowStore(Connection connection, Schema form) {
         private final String lockLatest;
         private final String read;
         private final String lockRead;
+        private final String readReserved;
         private final String reserve;
         private final String archive;
         private final String append;
@@ -94,6 +96,8 @@ record NativeRowStore(Connection connection, Schema form) {
             lockLatest = latest + " FOR UPDATE";
             read = "SELECT " + projection + revision;
             lockRead = read + " FOR UPDATE";
+            readReserved = "SELECT " + projection + ",UNIX_TIMESTAMP(formEdited),CAST(formEdited AS CHAR(19))"
+                    + revision + " FOR UPDATE";
             reserve = "SELECT formEdited" + chart + " AND formEdited>=? FOR UPDATE";
             archive = "SELECT *" + revision;
             String names = insert.stream().map(NativeRowForm.Column::quoted).collect(Collectors.joining(","));
@@ -195,8 +199,14 @@ record NativeRowStore(Connection connection, Schema form) {
     }
 
     Map<String, String> read(int patient, int source, boolean lock) throws SQLException {
+        return read(patient, source, lock, null);
+    }
+
+    private Map<String, String> read(int patient, int source, boolean lock, NativeFormArchive archive) throws SQLException {
         if (source <= 0 || patient <= 0) throw new IllegalArgumentException("Invalid native revision");
-        try (var query = connection.prepareStatement(lock ? form.lockRead : form.read)) {
+        String sql = lock ? form.lockRead : form.read;
+        if (archive != null) sql = form.readReserved;
+        try (var query = connection.prepareStatement(sql)) {
             query.setInt(1, patient);
             query.setInt(2, source);
             try (var rows = query.executeQuery()) {
@@ -204,6 +214,8 @@ record NativeRowStore(Connection connection, Schema form) {
                 var raw = new HashMap<String, String>();
                 int index = 1;
                 for (var key : form.columns.keySet()) raw.put(key, rows.getString(index++));
+                // A trigger may rewrite the reserved second. Refuse it before staging any XML or receipt.
+                if (archive != null) verifyArchiveTime(archive, rows, index);
                 if (!Integer.toString(patient).equals(raw.get("demographic_no"))
                         || !Integer.toString(source).equals(raw.get(form.primary)) || rows.next()) throw incompatible();
                 return raw;
@@ -225,13 +237,19 @@ record NativeRowStore(Connection connection, Schema form) {
             query.setTimestamp(1, timestamp);
             query.setTimestamp(2, timestamp);
             try (var rows = query.executeQuery()) {
-                if (!rows.next() || rows.getLong(1) != timestamp.toInstant().getEpochSecond()
-                        || !ARCHIVE_SECOND.format(timestamp.toLocalDateTime()).equals(rows.getString(2))) {
-                    MiscUtils.getLogger().error("Cannot store an unambiguous native form edit time. "
-                            + "Check CARLOS_TZ, the JDBC and MariaDB session time zones and daylight saving transitions.");
-                    throw new ArchiveTimeMismatch();
-                }
+                if (!rows.next()) throw new ArchiveTimeMismatch();
+                verifyArchiveTime(archive, rows, 1);
             }
+        }
+    }
+
+    private static void verifyArchiveTime(NativeFormArchive archive, ResultSet rows, int index) throws SQLException {
+        var timestamp = archive.timestamp();
+        if (rows.getLong(index) != timestamp.toInstant().getEpochSecond()
+                || !ARCHIVE_SECOND.format(timestamp.toLocalDateTime()).equals(rows.getString(index + 1))) {
+            MiscUtils.getLogger().error("Cannot store an unambiguous native form edit time. "
+                    + "Check CARLOS_TZ, JDBC and MariaDB session time zones, clock transitions and insert triggers.");
+            throw new ArchiveTimeMismatch();
         }
     }
 
@@ -288,7 +306,7 @@ record NativeRowStore(Connection connection, Schema form) {
             }
         }
         // Executed before the receipt commits. This also catches permissive SQL mode truncation.
-        var stored = read(patient, id, true);
+        var stored = read(patient, id, true, archive);
         for (var column : form.insert) {
             String key = column.name();
             if (!java.util.Objects.equals(candidate.get(key), stored.get(key))) {

@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
+import org.h2.api.Trigger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -118,6 +119,33 @@ class NativeRowArchiveIntegrationTest {
             CarlosProperties.getInstance().setProperty("save_as_xml", "false");
             transactions.executeWithoutResult(_ -> append("database timestamp"));
             assertEquals(baseline, files());
+        }
+    }
+
+    @Test
+    void aTriggerCannotChangeTheStoredTimeAndPublishUnderTheReservedSecond() throws SQLException {
+        transactions.executeWithoutResult(_ -> append("first"));
+        var baseline = files();
+        assertEquals(1, baseline.size());
+        try (var statement = db.createStatement()) {
+            statement.execute("CREATE TRIGGER shiftEditTime BEFORE INSERT ON formSelfAssessment FOR EACH ROW CALL '"
+                    + ShiftEditTime.class.getName() + "'");
+            assertThrows(ArchiveTimeMismatch.class, () ->
+                    transactions.executeWithoutResult(_ -> append("must roll back")));
+            assertEquals(baseline, files());
+            try (var rows = statement.executeQuery("SELECT faculty FROM formSelfAssessment")) {
+                assertTrue(rows.next());
+                assertEquals("first", rows.getString(1));
+                assertFalse(rows.next());
+            }
+        }
+    }
+
+    public static final class ShiftEditTime implements Trigger {
+        @Override
+        public void fire(Connection connection, Object[] original, Object[] inserted) {
+            int column = List.copyOf(FORM.columns.keySet()).indexOf("formEdited");
+            inserted[column] = ((java.time.LocalDateTime) inserted[column]).plusSeconds(1);
         }
     }
 

@@ -198,4 +198,15 @@ class NativeRehabFormUnitTest {
         assertThatThrownBy(() -> RehabAdapter.verifyColumns(TYPE,
                 new FormBindings("2minwalk", "legacy", List.of(), List.of()))).isInstanceOf(IOException.class);
     }
+
+    @Test
+    void historicalRehabReportsRequireAnExplicitPrintCapability() {
+        var adapter = new RehabAdapter();
+        var form = definition();
+        assertThat(adapter.supportsPrint(form.view(), "printall")).isFalse();
+        assertThatThrownBy(() -> adapter.savedReport(actor, form, 12, 51, true))
+                .isInstanceOf(UnsupportedOperationException.class).hasMessage("Complete report unavailable");
+        assertThatThrownBy(() -> adapter.savedReport(actor, form, 12, 51, false))
+                .isInstanceOf(UnsupportedOperationException.class).hasMessage("Native report unavailable");
+    }
 }

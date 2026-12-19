@@ -207,4 +207,20 @@ class NativeFormControllerUnitTest {
         assertThatThrownBy(() -> NativeFormController.parameters(request, d))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"preview", "previewall", "printall"})
+    void autosaveCannotRequestAReport(String command) {
+        var request = request();
+        request.setParameter("structuredEditor", "01234567-89ab-cdef-0123-456789abcdef");
+        request.setParameter("submit", command);
+        request.addHeader("X-Native-Autosave", "1");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+
+        var actor = mock(LoggedInInfo.class);
+        assertThatThrownBy(() -> NativeFormController.submit(request, response, actor))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid report command");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.isCommitted()).isFalse();
+    }
 }
