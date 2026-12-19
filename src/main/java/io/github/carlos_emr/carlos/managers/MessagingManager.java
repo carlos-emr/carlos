@@ -122,7 +122,15 @@ public interface MessagingManager {
     public String getDelegateName(String delegate);
 
     /**
-     * Use this method for sending messages from the Oscar system to Oscar users.
+     * Sends a message from the CARLOS system to providers, such as an eForm notice or a Bulk
+     * Patient Dashboard report. A recipient who is not an active provider cannot receive a message
+     * and is left out; the others still receive it.
+     *
+     * @param loggedInInfo the sender, who needs {@code _msg} write
+     * @param systemMessage the recipients, subject, body, attachments and any patients to link
+     * @return the id of the message written, or {@code null} when nothing was sent: the message
+     *         names no recipient, or none of them is an active provider
+     * @throws SecurityException when the sender lacks {@code _msg} write
      */
     public Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage);
 

@@ -706,7 +706,8 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
             systemMessage.setMessage("FAKE body");
 
             try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
-                manager.sendSystemMessage(loggedInInfo, systemMessage);
+                // The id of the message written, though it links no patient: the caller reports from it.
+                assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isEqualTo(77);
 
                 // Counted, never named: the log carries no provider number and no subject.
                 assertThat(logs.messages()).containsExactly(
@@ -748,15 +749,45 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
             systemMessage.setMessage("FAKE body");
 
             try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
-                manager.sendSystemMessage(loggedInInfo, systemMessage);
+                assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isEqualTo(78);
 
                 assertThat(logs.messages()).isEmpty();
             }
+            verify(mockMessengerDemographicManager, never()).attachDemographicToMessage(any(), anyInt(), any(Integer[].class));
 
             org.mockito.ArgumentCaptor<MessageList> recipients = org.mockito.ArgumentCaptor.forClass(MessageList.class);
             verify(mockMessageListDao, times(2)).persist(recipients.capture());
             assertThat(recipients.getAllValues()).extracting(MessageList::getProviderNo)
                     .containsExactlyInAnyOrder("999104", "999105");
+        }
+
+        @Test
+        @DisplayName("should link the system message's patients to the message it returns")
+        void shouldLinkThePatientsToTheReturnedMessage_whenTheMessageNamesPatients() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
+                    new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+            live.setId(new ContactIdentifier("999105"));
+            live.setFirstName("Sam");
+            live.setLastName("FAKE-LIVE");
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenReturn(live);
+            OscarCommLocations location = new OscarCommLocations();
+            location.setId(3);
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(location));
+            doAnswer(invocation -> {
+                invocation.<MessageTbl>getArgument(0).setId(79);
+                return null;
+            }).when(mockMessageTblDao).persist(any(MessageTbl.class));
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+            systemMessage.setAttachedDemographicNo(new Integer[] {101, 102});
+
+            assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isEqualTo(79);
+
+            verify(mockMessengerDemographicManager).attachDemographicToMessage(loggedInInfo, 79, new Integer[] {101, 102});
         }
 
         @Test

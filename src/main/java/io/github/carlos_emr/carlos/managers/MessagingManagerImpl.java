@@ -389,7 +389,10 @@ public class MessagingManagerImpl implements MessagingManager {
     }
 
     /**
-     * Use this method for sending messages from the Oscar system to Oscar users.
+     * {@inheritDoc}
+     *
+     * <p>The id is returned whether or not the message links patients: the Bulk Patient Dashboard
+     * reports from it whether its notice reached a provider.</p>
      */
     public Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, null)) {
@@ -419,7 +422,6 @@ public class MessagingManagerImpl implements MessagingManager {
                     unavailable, recipients.length);
         }
         String sentToWho = messageData.createSentToString(providerListing);
-        Integer messageIdInteger = null;
         String messageId = messageData.sendMessageReview(
                 systemMessage.getMessage(),
                 systemMessage.getSubject(),
@@ -432,8 +434,9 @@ public class MessagingManagerImpl implements MessagingManager {
                 systemMessage.getType(),
                 systemMessage.getType_link());
 
-        if (messageId != null && systemMessage.getAttachedDemographicNo() != null) {
-            messageIdInteger = Integer.parseInt(messageId);
+        // sendMessageReview has already read this id as a number for every recipient row it wrote.
+        Integer messageIdInteger = Integer.valueOf(messageId);
+        if (systemMessage.getAttachedDemographicNo() != null) {
             messengerDemographicManager.attachDemographicToMessage(loggedInInfo, messageIdInteger, systemMessage.getAttachedDemographicNo());
         }
 
