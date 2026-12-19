@@ -7,6 +7,11 @@
     },
     {
       "stem": "batch-8b2-r21"
+    },
+    {
+      "stem": "batch-8b1-r22",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseManifestSha256": "d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd"
     }
   ]
 }
