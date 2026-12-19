@@ -53,11 +53,13 @@ const STEP = {
 
 /** The label the referral search popups carry (see excuseAbandonedScriptLoads). */
 const REFERRAL_SEARCH = 'billing-bc-referral-search';
+/** The label the bill form carries (see excuseAbandonedScriptLoads): Save Bill closes it. */
+const BILL_FORM = 'billing-bc-bill-form';
 
 /**
  * The referral search closes its own window as soon as its answer runs (at once with one match, after Confirm with
- * several), while a script the page includes (the logout broadcast the response filter adds) may still be loading,
- * and Chromium reports that load as aborted. It is the browser giving up a load because its document went away, not
+ * several), and so does the bill form once Save Bill is answered, while a script the page includes (the logout
+ * broadcast the response filter adds) may still be loading, and Chromium reports that load as aborted. It is the browser giving up a load because its document went away, not
  * an application failure: excuse exactly that, a script of the search window recorded during the step and proven by
  * navigatedAway(), and nothing else (the rule billing-bc-day-sheet-unbill-playwright-checks.js applies to its
  * self-closing pages).
@@ -161,6 +163,7 @@ async function workflow(s) {
     const link = sheet.locator(`a[onclick*="/billing?billRegion="][onclick*="appointment_no=${appointment.id}&"]`).first();
     await link.waitFor({ state: 'visible', timeout: TIMEOUT });
     [form] = await Promise.all([context.waitForEvent('page', { timeout: TIMEOUT }), link.click()]);
+    h.relabelStrictPage(form, BILL_FORM);
     await settle(form, 'the bill form');
     h.assert(await form.locator('#bcBillingForm').count() === 1, 'B did not open the BC bill form');
     // The physician first: choosing one reloads the form, which would clear the boxes filled below.
@@ -205,6 +208,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.save, async () => {
+    const since = recorder.requestFailures.length;
     await form.locator('input[name="xml_other1"]').fill(CODE);
     await form.locator('input[name="xml_other1_unit"]').fill('1');
     await form.locator('#ignoreWarn').setChecked(true);
@@ -224,6 +228,7 @@ async function workflow(s) {
     ]);
     h.assert(saved.status() < 400, `Save Bill answered HTTP ${saved.status()}`);
     await closed;
+    excuseAbandonedScriptLoads(recorder, since, BILL_FORM);
     const claim = sql.value(`SELECT CONCAT_WS('|', bm.dx_code1, bm.referral_no1, bm.referral_no2, bm.billing_code) FROM billingmaster bm
       JOIN billing b ON b.billing_no=bm.billing_no WHERE b.appointment_no=${appointment.id} AND b.demographic_no=${patient}`);
     h.assert(claim === `${DX}|${owned.alpha}|${owned.beta}|${CODE}`,
@@ -237,8 +242,9 @@ async function workflow(s) {
       receipt.locator('a[onclick*="scriptAttach(\'billto\')"]').click()]);
     await settle(popup, 'the bill-to search');
     // The search form opens inside a table, so the browser lifts its controls out of the <form> element; they still
-    // belong to it, but a form-scoped selector finds none of them.
-    await popup.locator('input[name="keyword"]').fill(keyword);
+    // belong to it, but a form-scoped selector finds none of them. The paging form below the results carries the
+    // last search's keyword in a hidden field of the same name, so the box is picked by its type.
+    await popup.locator('input[type="text"][name="keyword"]').fill(keyword);
     await Promise.all([
       popup.waitForResponse(r => r.request().method() === 'POST'
         && new URL(r.url()).pathname.endsWith('/billing/CA/BC/ViewOnSearch3rdBillAddr'), { timeout: TIMEOUT }),
@@ -275,8 +281,10 @@ async function workflow(s) {
   });
 
   await s.step(STEP.addAddress, async () => {
+    // The telephone is a number the page's phone check accepts (a 555-01XX fictional number): Save refuses to post one
+    // it flags, and the row stores it in its canonical form (docs/phone-numbers.md).
     const added = { company: `${marker} New Payer`, attention: 'Accounts', street: '2 FAKE Added Street', city: 'Newtown',
-      province: 'BC', postcode: 'V1V1V1', telephone: '555-010-0002' };
+      province: 'BC', postcode: 'V1V1V1', telephone: '604-555-0102', storedTelephone: '+16045550102' };
     const search = await billToSearch(added.company);
     h.assert(await resultRow(search, added.company).count() === 0, `${added.company} is already in the address book`);
     await ui.clickAndAwaitReload(search, search.locator('form[action$="/billing/CA/BC/OnAddEdit3rdAddr"] button[type="submit"]'),
@@ -302,7 +310,7 @@ async function workflow(s) {
     h.assert((await search.locator('body').innerText()).includes(`${added.company} is added.`), `Save did not report ${added.company} added`);
     const row = sql.value(`SELECT CONCAT_WS('|', attention, address, city, province, postcode, telephone) FROM billing_on_3rdPartyAddress
       WHERE company_name=${q(added.company)}`);
-    h.assert(row === [added.attention, added.street, added.city, added.province, added.postcode, added.telephone].join('|'),
+    h.assert(row === [added.attention, added.street, added.city, added.province, added.postcode, added.storedTelephone].join('|'),
       `The saved address is ${JSON.stringify(row)}`);
     await search.close();
     const again = await billToSearch(added.company);
