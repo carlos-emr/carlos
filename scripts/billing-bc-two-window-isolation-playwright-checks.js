@@ -55,7 +55,7 @@ const { withProviderCleanup } = require('./billing-bc-simulation-encoding-playwr
 const TIMEOUT = 30000;
 const A_FIRST_NAME = 'PatientAlpha';
 const B_FIRST_NAME = 'PatientBravo';
-/** The label a bill window carries once its Save Bill has been clicked (see excuseAbandonedScriptLoads). */
+/** The label a bill window carries once its Save Bill has been clicked (see h.excuseAbandonedScriptLoads). */
 const CLOSING_BILL_WINDOW = 'billing-bc-two-window-closing-bill';
 const q = h.sqlString;
 
@@ -341,7 +341,7 @@ async function save(recorder, page, label, button, daySheet = null) {
   }
   if (closed) {
     await closed;
-    excuseAbandonedScriptLoads(recorder, since, CLOSING_BILL_WINDOW);
+    h.excuseAbandonedScriptLoads(recorder, since, CLOSING_BILL_WINDOW);
     if (refreshed) {
       await refreshed;
       await settle(daySheet, `the day sheet ${label}'s save refreshed`);
@@ -349,23 +349,6 @@ async function save(recorder, page, label, button, daySheet = null) {
     return;
   }
   await settle(page, `${label} after ${button}`);
-}
-
-/**
- * Save Bill's answer closes the bill window as soon as it runs, while a script the page includes (the logout
- * broadcast the response filter adds) may still be loading, and Chromium reports that load as aborted. It is the
- * browser giving up a load because its document went away, not an application failure: excuse exactly that, a
- * script of the closing window recorded during the save and proven by navigatedAway(), and nothing else (the rule
- * billing-bc-day-sheet-unbill-playwright-checks.js applies to its self-closing pages).
- */
-function excuseAbandonedScriptLoads(recorder, since, label) {
-  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
-    const entry = recorder.requestFailures[i];
-    if (entry.label === label && entry.resourceType === 'script' && /ERR_ABORTED/.test(entry.errorText || '')
-      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-      recorder.requestFailures.splice(i, 1);
-    }
-  }
 }
 
 async function workflow(s) {

@@ -50,24 +50,6 @@ const STEP = {
   get: 'a GET carrying the unbill is refused and changes nothing',
 };
 
-/**
- * Save Bill's result page and the unbill's result page close their own window as soon as they run,
- * while a script the page includes (the logout broadcast the response filter adds) may still be
- * loading, and Chromium reports that load as aborted. It is the browser giving up a load because its
- * document went away, not an application failure: excuse exactly that, a script requested during
- * the step and proven by navigatedAway(), and nothing else (the rule
- * form-adfv2-save-exit-playwright-checks.js applies to its own self-closing page).
- */
-function excuseAbandonedScriptLoads(recorder, since) {
-  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
-    const entry = recorder.requestFailures[i];
-    if (entry.resourceType === 'script' && /ERR_ABORTED/.test(entry.errorText || '')
-      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-      recorder.requestFailures.splice(i, 1);
-    }
-  }
-}
-
 async function settle(page, label) {
   await page.waitForLoadState('domcontentloaded', { timeout: TIMEOUT });
   await page.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -193,7 +175,7 @@ async function workflow(s) {
     h.assert(saved.status() < 400, `Save Bill answered HTTP ${saved.status()}`);
     await closed;
     await refreshed;
-    excuseAbandonedScriptLoads(s.recorder, since);
+    h.excuseAbandonedScriptLoads(s.recorder, since);
     h.assert(state(appointments.toBill) === 'B|O|O', `After Save Bill the appointment, bill and line are ${state(appointments.toBill)}, not B|O|O`);
     h.assert(sql.value(`SELECT CONCAT_WS('|',bm.billing_code,bm.dx_code1,b.billingtype) FROM billingmaster bm JOIN billing b
         ON b.billing_no=bm.billing_no WHERE b.appointment_no=${appointments.toBill} AND b.demographic_no=${patient}`)
@@ -210,7 +192,7 @@ async function workflow(s) {
     // The result page closes itself and refreshes the day sheet.
     if (!result.isClosed()) await result.waitForEvent('close', { timeout: TIMEOUT });
     await refreshed;
-    excuseAbandonedScriptLoads(s.recorder, since);
+    h.excuseAbandonedScriptLoads(s.recorder, since);
     h.assert(state(appointments.toBill) === 'P|D|D', `After -B the appointment, bill and line are ${state(appointments.toBill)}, not P|D|D`);
     h.assert(Number(archived()) === Number(before) + 1, 'The unbill did not archive the appointment row it changed');
   });
@@ -245,7 +227,7 @@ async function workflow(s) {
     const result = await unbill(appointments.rebilled);
     if (!result.isClosed()) await result.waitForEvent('close', { timeout: TIMEOUT });
     await refreshed;
-    excuseAbandonedScriptLoads(s.recorder, since);
+    h.excuseAbandonedScriptLoads(s.recorder, since);
     // Bills and lines in number order: the earlier bill stays D with its line S, the current one is deleted.
     h.assert(state(appointments.rebilled) === 'P|D,D|S,D',
       `After -B the appointment, bills and lines are ${state(appointments.rebilled)}, not P|D,D|S,D`);

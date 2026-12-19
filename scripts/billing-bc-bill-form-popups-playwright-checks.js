@@ -51,28 +51,10 @@ const STEP = {
   addAddress: 'Add/Edit Address saves a new address, and the bill-to search then finds it',
 };
 
-/** The label the referral search popups carry (see excuseAbandonedScriptLoads). */
+/** The label the referral search popups carry (see h.excuseAbandonedScriptLoads). */
 const REFERRAL_SEARCH = 'billing-bc-referral-search';
-/** The label the bill form carries (see excuseAbandonedScriptLoads): Save Bill closes it. */
+/** The label the bill form carries (see h.excuseAbandonedScriptLoads): Save Bill closes it. */
 const BILL_FORM = 'billing-bc-bill-form';
-
-/**
- * The referral search closes its own window as soon as its answer runs (at once with one match, after Confirm with
- * several), and so does the bill form once Save Bill is answered, while a script the page includes (the logout
- * broadcast the response filter adds) may still be loading, and Chromium reports that load as aborted. It is the browser giving up a load because its document went away, not
- * an application failure: excuse exactly that, a script of the search window recorded during the step and proven by
- * navigatedAway(), and nothing else (the rule billing-bc-day-sheet-unbill-playwright-checks.js applies to its
- * self-closing pages).
- */
-function excuseAbandonedScriptLoads(recorder, since, label) {
-  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
-    const entry = recorder.requestFailures[i];
-    if (entry.label === label && entry.resourceType === 'script' && /ERR_ABORTED/.test(entry.errorText || '')
-      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-      recorder.requestFailures.splice(i, 1);
-    }
-  }
-}
 
 async function settle(page, label) {
   await page.waitForLoadState('domcontentloaded', { timeout: TIMEOUT });
@@ -147,7 +129,7 @@ async function workflow(s) {
     day: String(Number(day)), view: '0', displaymode: 'day', dboperation: 'searchappointmentday', viewall: '1' })}`;
   const sheet = s.schedule;
 
-  /** Open the referral search for one box and return the popup it opens, labelled apart (see excuseAbandonedScriptLoads). */
+  /** Open the referral search for one box and return the popup it opens, labelled apart (see h.excuseAbandonedScriptLoads). */
   const referralSearch = async (form, box, text) => {
     await form.locator(`input[name="${box}"]`).fill(text);
     const [popup] = await Promise.all([context.waitForEvent('page', { timeout: TIMEOUT }),
@@ -185,7 +167,7 @@ async function workflow(s) {
     const popup = await referralSearch(form, 'xml_refer1', `${marker},Alpha`);
     // With one match the popup fills the box and closes itself.
     if (!popup.isClosed()) await popup.waitForEvent('close', { timeout: TIMEOUT });
-    excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
+    h.excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
     const value = await form.locator('input[name="xml_refer1"]').inputValue();
     h.assert(value === owned.alpha, `The one-match referral search filled Referral 1 with ${JSON.stringify(value)}, not ${owned.alpha}`);
   });
@@ -201,7 +183,7 @@ async function workflow(s) {
     const closed = popup.waitForEvent('close', { timeout: TIMEOUT });
     await popup.locator('input[type="submit"][name="update"][value="Confirm"]').click();
     await closed;
-    excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
+    h.excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
     const value = await form.locator('input[name="xml_refer2"]').inputValue();
     h.assert(value === owned.beta, `Confirm filled Referral 2 with ${JSON.stringify(value)}, not ${owned.beta}`);
     h.assert(await form.locator('input[name="xml_refer1"]').inputValue() === owned.alpha, 'Confirm changed Referral 1');
@@ -228,7 +210,7 @@ async function workflow(s) {
     ]);
     h.assert(saved.status() < 400, `Save Bill answered HTTP ${saved.status()}`);
     await closed;
-    excuseAbandonedScriptLoads(recorder, since, BILL_FORM);
+    h.excuseAbandonedScriptLoads(recorder, since, BILL_FORM);
     const claim = sql.value(`SELECT CONCAT_WS('|', bm.dx_code1, bm.referral_no1, bm.referral_no2, bm.billing_code) FROM billingmaster bm
       JOIN billing b ON b.billing_no=bm.billing_no WHERE b.appointment_no=${appointment.id} AND b.demographic_no=${patient}`);
     h.assert(claim === `${DX}|${owned.alpha}|${owned.beta}|${CODE}`,

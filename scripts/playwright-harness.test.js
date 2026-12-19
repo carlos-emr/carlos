@@ -809,6 +809,47 @@ test('a failed request knows whether the document that issued it went away', asy
   assert.deepEqual(Object.keys(recorder.requestFailures[0]), ['label', 'url', 'resourceType', 'errorText']);
 });
 
+test('only the script loads a closing window abandoned, since the mark and under its label, are excused', async () => {
+  const recorder = createRecorder();
+  const popup = fakePage();
+  let closed = false;
+  popup.isClosed = () => closed;
+  const opener = fakePage();
+  wireStrictPage(popup, 'popup', recorder, { baseline: [] });
+  wireStrictPage(opener, 'opener', recorder, { baseline: [] });
+  const popupFrame = { isDetached: () => false, url: () => 'https://host/carlos/popup' };
+  let openerAddress = 'https://host/carlos/opener';
+  const openerFrame = { isDetached: () => false, url: () => openerAddress };
+  const fail = async (page, frame, name, resourceType = 'script', errorText = 'net::ERR_ABORTED') => {
+    const request = { url: () => `https://host/carlos/${name}`, resourceType: () => resourceType, frame: () => frame,
+      failure: () => ({ errorText }) };
+    await page.emit('request', request);
+    await page.emit('requestfailed', request);
+  };
+  const names = () => recorder.requestFailures.map(entry => entry.url.replace('https://host/carlos/', ''));
+
+  await fail(popup, popupFrame, 'before-the-mark.js');
+  const since = recorder.requestFailures.length;
+  assert.equal(relabelStrictPage(popup, 'popup-closing'), true);
+  await fail(popup, popupFrame, 'logoutBroadcast.js');
+  await fail(popup, popupFrame, 'style.css', 'stylesheet');
+  await fail(popup, popupFrame, 'blocked.js', 'script', 'net::ERR_BLOCKED_BY_CLIENT');
+  await fail(opener, openerFrame, 'opener.js');
+  // Issued by no known document: never presumed abandoned.
+  await popup.emit('requestfailed', { url: () => 'https://host/carlos/unknown.js', resourceType: () => 'script',
+    failure: () => ({ errorText: 'net::ERR_ABORTED' }) });
+
+  // While the window is still open nothing is proven abandoned, so nothing is excused.
+  assert.equal(harness.excuseAbandonedScriptLoads(recorder, since, 'popup-closing'), 0);
+  closed = true;
+  openerAddress = 'https://host/carlos/opener-next';
+  assert.equal(harness.excuseAbandonedScriptLoads(recorder, since, 'popup-closing'), 1);
+  assert.deepEqual(names(), ['before-the-mark.js', 'style.css', 'blocked.js', 'opener.js', 'unknown.js']);
+  // Without a label, a proven-abandoned script load of any page since the mark is excused.
+  assert.equal(harness.excuseAbandonedScriptLoads(recorder, since), 1);
+  assert.deepEqual(names(), ['before-the-mark.js', 'style.css', 'blocked.js', 'unknown.js']);
+});
+
 function fakeSignalProcess() {
   const listeners = {};
   return {

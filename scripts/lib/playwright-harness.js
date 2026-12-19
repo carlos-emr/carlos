@@ -732,6 +732,36 @@ function relabelStrictPage(page, label) {
 }
 
 /**
+ * Excuse the script loads a window abandoned by closing itself.
+ *
+ * Many legacy pages close their own window as soon as they run (a save's answer, a search that hands
+ * back its pick), while a script the page includes (the logout broadcast the response filter adds)
+ * may still be loading, and Chromium reports that load as ERR_ABORTED. It is the browser giving up a
+ * load because its document went away, not an application failure. Exactly that is removed from the
+ * recorder: a script load recorded since `since`, under `label` when one is given, that failed with
+ * ERR_ABORTED and whose issuing document is proven gone by navigatedAway(). Every other failure stays.
+ * Label the closing window apart before the step (relabelStrictPage) so no other page's load is excused.
+ *
+ * @param {object} recorder the recorder the closing window was wired to
+ * @param {number} since recorder.requestFailures.length before the step that closes the window
+ * @param {string} [label] the closing window's label; omitted, a proven-abandoned script load of any page is excused
+ * @returns {number} how many failures were excused
+ */
+function excuseAbandonedScriptLoads(recorder, since, label) {
+  let excused = 0;
+  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
+    const entry = recorder.requestFailures[i];
+    if ((label === undefined || entry.label === label) && entry.resourceType === 'script'
+      && /ERR_ABORTED/.test(entry.errorText || '')
+      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
+      recorder.requestFailures.splice(i, 1);
+      excused += 1;
+    }
+  }
+  return excused;
+}
+
+/**
  * Run `body` with dialogs on this page EXPECTED rather than recorded as findings.
  *
  * WHY THIS EXISTS AND A SECOND LISTENER DOES NOT. Playwright delivers a dialog to
@@ -1877,6 +1907,7 @@ module.exports = {
   unescapeMysqlBatchValue,
   validateBaseUrl,
   relabelStrictPage,
+  excuseAbandonedScriptLoads,
   validateCredentialBaseUrl,
   validateMysqlHost,
   withExpectedDialogs,

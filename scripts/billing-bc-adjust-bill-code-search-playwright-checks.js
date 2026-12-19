@@ -171,7 +171,7 @@ async function workflow(s) {
       search.waitForEvent('close', { timeout: TIMEOUT }),
       search.locator('form#servicecode input[type="submit"][name="update"][value="Confirm"]').click(),
     ]);
-    excuseAbandonedScriptLoads(s.recorder, since, 'bc-dx-search');
+    h.excuseAbandonedScriptLoads(s.recorder, since, 'bc-dx-search');
     h.assert(await form(adjust).locator('input[name="dx1"]').inputValue() === dx.code,
       `Confirm filled Dx 1 with "${await form(adjust).locator('input[name="dx1"]').inputValue()}", not ${dx.code}`);
   });
@@ -188,24 +188,6 @@ async function workflow(s) {
       WHERE billingmaster_no=${billingmasterNo}`, `${fee.code}|${Number(fee.fee).toFixed(2)}|${dx.code}`,
     'Reprocess Bill did not store the picked code, fee and diagnosis');
   });
-}
-
-/**
- * Confirm's result page in the diagnosis search closes its own window as soon as it runs, while a
- * script the page includes (the logout broadcast the response filter adds) may still be loading,
- * and Chromium reports that load as aborted. It is the browser giving up a load because its
- * document went away, not an application failure: excuse exactly that, a script of the search
- * window requested during the step and proven by navigatedAway(), and nothing else (the rule
- * billing-bc-day-sheet-unbill-playwright-checks.js applies to its self-closing pages).
- */
-function excuseAbandonedScriptLoads(recorder, since, label) {
-  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
-    const entry = recorder.requestFailures[i];
-    if (entry.label === label && entry.resourceType === 'script' && /ERR_ABORTED/.test(entry.errorText || '')
-      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-      recorder.requestFailures.splice(i, 1);
-    }
-  }
 }
 
 async function preflight({ sql }) {
