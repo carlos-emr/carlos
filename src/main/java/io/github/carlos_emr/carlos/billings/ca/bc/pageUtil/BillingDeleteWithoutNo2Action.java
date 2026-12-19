@@ -27,31 +27,32 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.appt.ApptStatusData;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
- * Struts 2Action for BC billing removal (unbill).
- * Soft-deletes billing records and Teleplan Billingmaster records, then rolls
- * back the appointment status. Refreshes the schedule page via BroadcastChannel.
+ * Struts 2Action for BC billing removal (unbill) from the schedule's and the day sheet's "-B"
+ * link. Soft-deletes the appointment's billing records and their Teleplan Billingmaster records,
+ * then reopens the appointment for billing. Refreshes the schedule page via BroadcastChannel.
+ *
+ * <p>Nothing is deleted when any invoice of the appointment, or any of its Teleplan lines, was
+ * sent to MSP or paid ({@link BcClaimStatus}), judged from the statuses stored on every row.
+ * Before #6880 only an invoice whose status began with B was refused, and the lines were never
+ * read, so a settled or paid claim could be deleted and its appointment billed a second time. The
+ * appointment is reopened from the status it has now, not the one the schedule posted. Nor is
+ * anything deleted while a line still carries a payment received on it, as a part-paid private
+ * bill does: the payment report leaves deleted lines out, so the money would drop out of it. The
+ * check, the delete and the reopening run in one transaction under row locks
+ * ({@link BcClaimUnbillService}).</p>
  *
  * <p>Migrated from {@code billing/CA/BC/billingDeleteWithoutNo.jsp}.
  *
@@ -59,17 +60,30 @@ import java.util.List;
  */
 public final class BillingDeleteWithoutNo2Action extends ActionSupport {
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
+    private static final String CANNOT_DELETE = "cannotDelete";
+    /** Request attribute telling the cannot-delete JSP that a payment, not a submission, kept the bill. */
+    private static final String PAYMENT_RECORDED = "paymentRecorded";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
-    private BillingmasterDAO billingMasterDao = SpringUtils.getBean(BillingmasterDAO.class);
-    private AppointmentArchiveDao appointmentArchiveDao = SpringUtils.getBean(AppointmentArchiveDao.class);
-    private OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BcClaimUnbillService unbillService;
+
+    /**
+     * Creates the action with its collaborators.
+     *
+     * @param securityInfoManager the privilege check
+     * @param unbillService the locked, transactional unbill
+     */
+    public BillingDeleteWithoutNo2Action(SecurityInfoManager securityInfoManager,
+                                         BcClaimUnbillService unbillService) {
+        this.securityInfoManager = securityInfoManager;
+        this.unbillService = unbillService;
+    }
 
     @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -83,59 +97,25 @@ public final class BillingDeleteWithoutNo2Action extends ActionSupport {
         int apptNo;
         try {
             apptNo = Integer.parseInt(apptNoStr);
-        } catch (NumberFormatException e) {
-            MiscUtils.getLogger().error("Invalid appointment_no: {}", apptNoStr);
+        } catch (NumberFormatException _) {
+            // Not the exception: its message repeats the raw parameter, which LogSafe keeps out.
+            MiscUtils.getLogger().error("Invalid appointment_no: {}", LogSafe.sanitize(apptNoStr));
             return ERROR;
         }
 
-        List<Billing> billings = billingDao.findByAppointmentNo(apptNo);
-        List<String> billCodeList = new ArrayList<>();
-        boolean cannotDelete = false;
-
-        for (Billing b : billings) {
-            if (b.getStatus() != null && b.getStatus().startsWith("B")) {
-                cannotDelete = true;
+        return switch (unbillService.unbillAppointment(apptNo, request.getParameter("status"),
+                loggedInInfo.getLoggedInProviderNo())) {
+            case DELETED -> SUCCESS;
+            case REFUSED_SUBMITTED_OR_SETTLED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                yield CANNOT_DELETE;
             }
-            billCodeList.add(b.getId().toString());
-        }
-
-        if (cannotDelete) {
-            request.setAttribute("cannotDelete", Boolean.TRUE);
-            return "cannotDelete";
-        }
-
-        boolean updateApptStatus = false;
-        for (String billNo : billCodeList) {
-            try {
-                Billing b = billingDao.find(Integer.parseInt(billNo));
-                if (b != null) {
-                    b.setStatus("D");
-                    billingDao.merge(b);
-                    updateApptStatus = true;
-                }
-            } catch (NumberFormatException e) {
-                MiscUtils.getLogger().error("Invalid billNo: {}", billNo);
+            case REFUSED_PAYMENT_RECORDED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                request.setAttribute(PAYMENT_RECORDED, Boolean.TRUE);
+                yield CANNOT_DELETE;
             }
-
-            for (Billingmaster m : billingMasterDao.getBillingMasterByBillingNo(billNo)) {
-                m.setBillingstatus("D");
-                billingMasterDao.update(m);
-            }
-        }
-
-        if (updateApptStatus) {
-            ApptStatusData as = new ApptStatusData();
-            String unbillStatus = as.unbillStatus(request.getParameter("status"));
-            Appointment appt = appointmentDao.find(apptNo);
-            if (appt != null) {
-                appointmentArchiveDao.archiveAppointment(appt);
-                appt.setStatus(unbillStatus);
-                appt.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
-                appointmentDao.merge(appt);
-            }
-            return SUCCESS;
-        }
-
-        return ERROR;
+            case NOT_FOUND -> ERROR;
+        };
     }
 }

@@ -43,7 +43,16 @@ import java.util.function.Function;
  */
 
 public final class BillingOnConstants {
-    public static final int FIELD_SERVICE_NUM = 10;
+    /**
+     * Service-code rows on the bill entry page ({@code serviceCode0} to {@code serviceCode11}).
+     *
+     * <p>The validator, the review step, the form echo and billing favourites read this many rows.
+     * OSCAR 19 rendered ten rows from this constant; CARLOS's page renders twelve, and its scripts
+     * (single-click codes, favourites, code search) fill all twelve. While the constant stayed at
+     * ten, codes in the last two rows were dropped from the bill without a message (#7168).
+     * {@code BillingOnServiceRowCountUnitTest} keeps the page and this constant in step.</p>
+     */
+    public static final int FIELD_SERVICE_NUM = 12;
     public static final int FIELD_MAX_SERVICE_NUM = 20;
 
     public static final String BATCHHEADER_TRANSACTIONIDENTIFIER = "HE";

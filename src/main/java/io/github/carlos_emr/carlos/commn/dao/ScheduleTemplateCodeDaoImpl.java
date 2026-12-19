@@ -79,6 +79,20 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return response;
     }
 
+    /**
+     * Returns the template code whose letter matches {@code code} exactly, case included.
+     *
+     * <p>Clinics give the two cases of a letter different meanings: the seed data has {@code s}
+     * for 15 minutes and {@code S} for 30. The {@code scheduletemplatecode.code} column uses the
+     * schema's case-insensitive collation, so the database answers {@code code = 'S'} with both
+     * rows. The row with the requested case is chosen here, so that the next-appointment search
+     * books the right length and the code editor's Save and Delete change only the row the user
+     * named (#6920, #7346). When two rows share the same letter in the same case, the lowest id
+     * is used.
+     *
+     * @param code the one-character template code, case-sensitive
+     * @return a copy of the matching row, or {@code null} when no row has that letter in that case
+     */
     @Override
     public ScheduleTemplateCode getByCode(char code) {
         String cacheKey = CODE_KEY_PREFIX + code;
@@ -87,16 +101,17 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
             return ScheduleTemplateCode.copyOf(cached);
         }
 
-        //Query query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " bst WHERE bst.id IN (:typeCodes)");
-        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s where s.code=?1");
+        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s where s.code=?1 order by s.id");
         query.setParameter(1, code);
 
         @SuppressWarnings("unchecked")
         List<ScheduleTemplateCode> results = query.getResultList();
-        if (!results.isEmpty()) {
-            ScheduleTemplateCode result = results.get(0);
-            cache().put(cacheKey, ScheduleTemplateCode.copyOf(result));
-            return ScheduleTemplateCode.copyOf(result);
+        for (ScheduleTemplateCode result : results) {
+            Character stored = result.getCode();
+            if (stored != null && stored == code) {
+                cache().put(cacheKey, ScheduleTemplateCode.copyOf(result));
+                return ScheduleTemplateCode.copyOf(result);
+            }
         }
         return null;
     }
@@ -119,6 +134,13 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return response;
     }
 
+    /**
+     * Looks a code up by the first character of {@code code}, case-sensitively, as
+     * {@link #getByCode(char)} does.
+     *
+     * @param code the template code as submitted; only its first character is used
+     * @return a copy of the matching row, or {@code null} when {@code code} is empty or unmatched
+     */
     @Override
     public ScheduleTemplateCode findByCode(String code) {
         if (code == null || code.isEmpty()) {

@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { cleanupAppointmentArchives } = require('./lib/billing-on-submit-cleanup');
+const { cleanupAppointmentArchives, FIXTURE_LABELS } = require('./lib/billing-on-submit-cleanup');
 const { seedAppointment } = require('./lib/gap-billing-support');
 const fixture = { stamp: 'PW_BILL_12345', providerNo: '999998', demographicNo: '1', billingDate: '2024-05-06', labels: ['ohip', 'wsib', 'bonus'], appointmentIds: ['16', '17', '18'] };
 const row = (id, appointment, label = 'ohip', provider = '999998') => [String(id), String(appointment), provider, '1', '2024-05-06', `PW_BILL_12345 ${label}`, `PW_BILL_12345 ${label}`];
@@ -90,6 +90,20 @@ test('propagates partial cleanup failures and refuses to claim success when DELE
     const db = database({ archived: [row(201,16)], [mode]: true });
     assert.throws(() => cleanupAppointmentArchives(db.rows, db.execute, fixture), /archive delete failed|archives remain/);
   }
+});
+
+test('every appointment label the check books is one its cleanup accepts', () => {
+  const check = fs.readFileSync(path.join(__dirname, 'billing-on-submit-playwright-checks.js'), 'utf8');
+  const booked = [...check.matchAll(/\blabel: '([^']+)'/g)].map(match => match[1]);
+  assert.ok(booked.length >= 5, 'the check no longer books its labelled appointments the way this test reads them');
+  // A label the cleanup refuses stops it before its first delete, leaving every fixture row behind.
+  assert.deepEqual(booked.filter(label => !FIXTURE_LABELS.includes(label)), []);
+});
+
+test('an unknown fixture label is refused before any database action', () => {
+  const forbidden = () => { throw new Error('unexpected database action'); };
+  assert.throws(() => cleanupAppointmentArchives(forbidden, forbidden, { ...fixture, labels: ['other'] }),
+    /Unexpected billing fixture label/);
 });
 
 test('an interrupted setup before any appointment attempt performs no database action', () => {

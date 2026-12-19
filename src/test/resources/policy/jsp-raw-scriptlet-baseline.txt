@@ -111,11 +111,11 @@
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReferCodeUpdate.jsp
 7	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReportCenter.jsp
 14	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReportControl.jsp
-10	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_billed.jspf
-12	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_billob.jspf
-22	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_flu.jspf
+4	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_billed.jspf
+6	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_billob.jspf
+14	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_flu.jspf
 4	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_unbilled.jspf
-9	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_unsettled.jspf
+4	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_unsettled.jspf
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTA.jsp
 31	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp
@@ -197,7 +197,7 @@
 8	1	src/main/webapp/WEB-INF/jsp/demographic/demographicappthistory.jsp
 1	0	src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp
 13	0	src/main/webapp/WEB-INF/jsp/demographic/demographiclabelprintsetting.jsp
-55	1	src/main/webapp/WEB-INF/jsp/demographic/demographicpdflabel.jsp
+53	1	src/main/webapp/WEB-INF/jsp/demographic/demographicpdflabel.jsp
 10	0	src/main/webapp/WEB-INF/jsp/demographic/demographicprintdemographic.jsp
 18	4	src/main/webapp/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp
 10	7	src/main/webapp/WEB-INF/jsp/demographic/demographicsearch2reportresults.jsp

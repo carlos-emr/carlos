@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants;
@@ -128,13 +130,62 @@ public class BillingHistoryDao extends AbstractDaoImpl<BillingHistory> {
                     .setParameter("ids", ids.subList(offset, Math.min(offset + 500, ids.size())))
                     .getResultList();
             for (Object[] row : rows) {
-                ExactPayments payments = exact.computeIfAbsent((Integer) row[0], ignored -> new ExactPayments());
-                // Match SQL <> semantics: a null payment type is excluded from the non-adjustment sum.
-                boolean includeWithoutAdjustments = row[2] != null
-                        && !BcBillingConstants.PAYTYPE_IA.equals(row[2].toString());
-                payments.add((String) row[1], includeWithoutAdjustments);
+                addPayment(exact, (Integer) row[0], (String) row[1], row[2]);
             }
         }
+        return totalsOf(exact);
+    }
+
+    /**
+     * Locks the payment history of these lines and returns each line's totals, as
+     * {@link #getPaymentTotalsByBillingMasterNos} does.
+     *
+     * <p>A locking read always reads the latest committed rows, whatever the caller's transaction
+     * read before, so a payment that committed before the caller locked the line is counted even
+     * under MariaDB's REPEATABLE READ, and the rows stay locked until the caller commits. It must
+     * run in the caller's transaction, after the caller has locked the lines, which is the order
+     * in which a payment locks them before writing its history (BcPrivatePaymentService).</p>
+     *
+     * <p>Under REPEATABLE READ the read also locks the index gaps around these lines, so another
+     * transaction's history row for a nearby line waits until the caller commits. That wait cannot
+     * close a cycle while the caller only updates rows it has already locked, as the unbill does: a
+     * gap lock never waits for anything, so the caller must not insert history into those gaps
+     * after this read.</p>
+     *
+     * @param billingMasterNos billing line IDs, already locked by the caller
+     * @return both totals by billing line ID; lines without history are absent
+     * @since 2026-12-19
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Integer, PaymentTotals> lockPaymentTotalsByBillingMasterNos(Collection<Integer> billingMasterNos) {
+        Map<Integer, ExactPayments> exact = new HashMap<>();
+        List<Integer> ids = new java.util.ArrayList<>(new java.util.LinkedHashSet<>(billingMasterNos));
+        for (int offset = 0; offset < ids.size(); offset += 500) {
+            // Native, so only these three columns are read: an entity read would also load the
+            // legacy zero creation dates, which the payment report has to read as NULL.
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = entityManager.createNativeQuery(
+                    "SELECT billingmaster_no, amount_received, payment_type_id FROM billing_history "
+                            + "WHERE billingmaster_no IN (:ids) FOR UPDATE")
+                    .setParameter("ids", ids.subList(offset, Math.min(offset + 500, ids.size())))
+                    .getResultList();
+            for (Object[] row : rows) {
+                addPayment(exact, ((Number) row[0]).intValue(), (String) row[1], row[2]);
+            }
+        }
+        return totalsOf(exact);
+    }
+
+    private static void addPayment(Map<Integer, ExactPayments> exact, Integer billingMasterNo,
+                                   String amountReceived, Object paymentType) {
+        ExactPayments payments = exact.computeIfAbsent(billingMasterNo, ignored -> new ExactPayments());
+        // Match SQL <> semantics: a null payment type is excluded from the non-adjustment sum.
+        boolean includeWithoutAdjustments = paymentType != null
+                && !BcBillingConstants.PAYTYPE_IA.equals(paymentType.toString());
+        payments.add(amountReceived, includeWithoutAdjustments);
+    }
+
+    private static Map<Integer, PaymentTotals> totalsOf(Map<Integer, ExactPayments> exact) {
         Map<Integer, PaymentTotals> totals = new HashMap<>();
         exact.forEach((id, value) -> totals.put(id, value.totals()));
         return totals;

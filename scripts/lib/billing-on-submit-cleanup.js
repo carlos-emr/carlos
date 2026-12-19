@@ -14,6 +14,8 @@
 'use strict';
 const assert = require('node:assert/strict');
 const quote = value => `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
+// The appointments billing-on-submit-playwright-checks.js books, one per bill it saves.
+const FIXTURE_LABELS = Object.freeze(['ohip', 'wsib', 'bonus', 'private', 'last-row']);
 
 /** Delete only the run's appointment versions, including an INSERT whose ID reply was lost. */
 function cleanupAppointmentArchives(rows, execute, fixture) {
@@ -23,7 +25,7 @@ function cleanupAppointmentArchives(rows, execute, fixture) {
   assert.match(String(demographicNo), /^\d+$/);
   assert.match(billingDate, /^\d{4}-\d{2}-\d{2}$/);
   const notes = [...new Set(labels)].map(label => {
-    assert.ok(['ohip', 'wsib', 'bonus', 'private'].includes(label), 'Unexpected billing fixture label');
+    assert.ok(FIXTURE_LABELS.includes(label), 'Unexpected billing fixture label');
     return `${stamp} ${label}`;
   });
   const captured = [...new Set(appointmentIds.map(String))];
@@ -57,4 +59,4 @@ function cleanupAppointmentArchives(rows, execute, fixture) {
   return ownedAppointments;
 }
 
-module.exports = { cleanupAppointmentArchives };
+module.exports = { cleanupAppointmentArchives, FIXTURE_LABELS };

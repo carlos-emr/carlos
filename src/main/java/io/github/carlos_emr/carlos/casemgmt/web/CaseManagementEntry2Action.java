@@ -347,9 +347,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         } catch (NumberFormatException _) {
             throw new SecurityException("missing required patient scope for issue write");
         }
+        // Two refusals, so each names the object that was missing: a user without demographic read was told
+        // they lacked _casemgmt.issues, which their administrator could not fix by granting it.
         if (user == null || patient <= 0
-                || !securityInfoManager.hasPrivilege(user, "_demographic", "r", demographicNo)
-                || !securityInfoManager.hasPrivilege(user, "_casemgmt.issues", "w", demographicNo)
+                || !securityInfoManager.hasPrivilege(user, "_demographic", "r", demographicNo)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(user, "_casemgmt.issues", "w", demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(user, patient)) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }

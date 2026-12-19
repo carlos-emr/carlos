@@ -112,17 +112,34 @@ public class ScheduleTemplateCodeDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return matching template code when searching by char code")
         void shouldReturnMatchingTemplateCode_whenSearchingByCharCode() throws Exception {
-            // Given
-            createCode('s');
-            ScheduleTemplateCode expected = createCode('a');
-            createCode('b');
+            // Given: letters the Flyway seed data has in neither case (it has a, s and S), so the
+            // lookup cannot find a seeded row first on a migrated database.
+            createCode('j');
+            ScheduleTemplateCode expected = createCode('k');
+            createCode('l');
 
             // When
-            ScheduleTemplateCode result = dao.getByCode('a');
+            ScheduleTemplateCode result = dao.getByCode('k');
 
             // Then
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(expected.getId());
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return the code in the case asked for when both cases of a letter exist")
+        void shouldReturnTheCodeInTheRequestedCase_whenBothCasesOfALetterExist() throws Exception {
+            // Given: a letter in both cases, as the seed data has s (15 minutes) and S (30). The
+            // column's case-insensitive collation on MariaDB answers code = 'Q' with both rows (#6920).
+            ScheduleTemplateCode lower = createCode('q');
+            ScheduleTemplateCode upper = createCode('Q');
+
+            // When / Then: each case finds its own row, whichever was saved first.
+            assertThat(dao.getByCode('Q').getId()).isEqualTo(upper.getId());
+            assertThat(dao.getByCode('q').getId()).isEqualTo(lower.getId());
+            assertThat(dao.findByCode("Q").getId()).isEqualTo(upper.getId());
+            assertThat(dao.findByCode("q").getId()).isEqualTo(lower.getId());
         }
     }
 

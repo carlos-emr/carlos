@@ -97,6 +97,16 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<Billing> findForUpdateByAppointmentNo(int apptNo) {
+        return entityManager.createQuery("select x from Billing x where x.appointmentNo = ?1 order by x.id", Billing.class)
+                .setParameter(1, apptNo)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+    }
+
+    @Override
     public List<Billing> findSet(List<String> list) {
         if (list.size() == 0) {
             return new ArrayList<Billing>();

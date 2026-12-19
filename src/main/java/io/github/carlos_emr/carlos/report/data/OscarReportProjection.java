@@ -105,10 +105,16 @@ final class OscarReportProjection {
             """;
 
     private final Connection connection;
+    private final Set<Table> cteReferences;
     private final Map<String, String[]> resolved = new HashMap<>();
 
-    OscarReportProjection(Connection connection) {
+    OscarReportProjection(Connection connection, Set<Table> cteReferences) {
         this.connection = connection;
+        this.cteReferences = cteReferences;
+    }
+
+    private boolean needsProjection(Table table) {
+        return NATIVE.containsKey(key(table)) && !cteReferences.contains(table);
     }
 
     /** Replace only parsed select-list stars, preserving literals, parameters and every other byte. */
@@ -140,7 +146,7 @@ final class OscarReportProjection {
     }
 
     /** Parentheses group joins within a SELECT. A subquery has its own independently validated block. */
-    private static final class Sources {
+    private final class Sources {
         private final List<FromItem> items = new ArrayList<>();
         private final List<Table> archived = new ArrayList<>();
         private boolean coalesces;
@@ -162,7 +168,7 @@ final class OscarReportProjection {
                 collect(group.getFromItem(), group.getJoins());
             } else {
                 items.add(source);
-                if (source instanceof Table table && NATIVE.containsKey(key(table))) archived.add(table);
+                if (source instanceof Table table && needsProjection(table)) archived.add(table);
             }
         }
     }
@@ -220,7 +226,7 @@ final class OscarReportProjection {
             String name = table.getAlias() == null ? table.getUnquotedName() : table.getAlias().getUnquotedName();
             if (!references.add(name)) throw new QueryByExampleValidationException(guidance);
             String qualifier = "`" + name.replace("`", "``") + "`.";
-            String fields = NATIVE.containsKey(key(table)) ? String.join(", " + qualifier, names(table)) : "*";
+            String fields = needsProjection(table) ? String.join(", " + qualifier, names(table)) : "*";
             projection.add(qualifier + fields);
         }
         return projection.toString();

@@ -209,6 +209,35 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         when(contacts.getMemberData(isNull(), any(ContactIdentifier.class)))
                 .thenReturn(new MsgProviderData());
         EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos");
+        // A strict save needs every recipient, so it never uses the send that may leave one out.
+        verify(messages).sendSystemMessageToEveryRecipient(isNull(), any());
+        verify(messages, never()).sendSystemMessage(any(), any());
+    }
+
+    /**
+     * The recipient check and the send read the providers separately. When the send cannot reach
+     * every recipient it writes nothing, and the strict save is refused as the check refuses it.
+     * The browser save keeps delivering to the recipients who can receive the message.
+     */
+    @Test
+    void shouldRefuseAStrictSave_whenTheSendCannotReachEveryRecipient() {
+        EForm form = new EForm();
+        form.setProviderNo("111");
+        form.setFormName("FAKE message");
+        form.setFormHtml("<!-- <template><message><sendto>222</sendto><content>Summary</content></message></template> -->");
+        createAndRegisterMock(ProviderDao.class);
+        var contacts = createAndRegisterMock(MessengerGroupManager.class);
+        var messages = createAndRegisterMock(MessagingManager.class);
+        when(contacts.getMemberData(isNull(), any(ContactIdentifier.class))).thenReturn(new MsgProviderData());
+        when(messages.sendSystemMessageToEveryRecipient(isNull(), any())).thenReturn(null);
+
+        assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceService.EFormInstanceException) e).getReason())
+                .isEqualTo(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        verify(messages, never()).sendSystemMessage(any(), any());
+
+        EFormUtil.writeEformTemplate(null, new ArrayList<>(), new ArrayList<>(), form, "5", null, "/carlos");
         verify(messages).sendSystemMessage(isNull(), any());
     }
 
