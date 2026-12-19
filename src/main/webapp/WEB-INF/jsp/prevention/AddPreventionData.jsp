@@ -253,6 +253,10 @@
 <%
             return;
         }
+        // Without brand choices there is no client-side lot selector to populate the manual field.
+        if (lotLookup) {
+            lot = addByLotNbr;
+        }
         snomedId = generic.getSnomedConceptId();
         prevention = generic.getPicklistName();
         Map<String, String> selected = pdc.getPrevention(prevention);

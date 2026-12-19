@@ -117,8 +117,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         when(demographics.getDemographic(any(), any(Integer.class)))
                 .thenAnswer(invocation -> patients.get(invocation.getArgument(1)));
 
-        when(demographics.getDemographic(any(), any(String.class)))
-                .thenAnswer(invocation -> patients.get(Integer.valueOf(invocation.<String>getArgument(1))));
+        patients.forEach((id, person) ->
+                when(demographics.getDemographic(any(), eq(id.toString()))).thenReturn(person));
 
         CVCMapping mapping = new CVCMapping();
         mapping.setOscarName("Tdap");
@@ -430,6 +430,20 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         } finally {
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
         }
+    }
+
+    @Test
+    void shouldKeepTheLookedUpLotForManualEntry_whenTheGenericHasNoBrands() throws Exception {
+        Document fromLot = openForm("lotNumber", "LOT-123", "");
+        assertThat(fromLot.select("#cvcName")).isEmpty();
+        assertThat(fromLot.select("input[name=lot]")).hasSize(1);
+        assertThat(fromLot.select("input[name=lot]").val()).isEqualTo("LOT-123");
+
+        Document fromSearch = server.request(ADD).parameter("demographic_no", String.valueOf(CHART_PATIENT))
+                .parameter("search", "1").parameter("snomedId", "123").parameter("brandSnomedId", "123")
+                .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+        assertThat(fromSearch.select("input[name=lot]")).hasSize(1);
+        assertThat(fromSearch.select("input[name=lot]").val()).isEmpty();
     }
 
     @Test
