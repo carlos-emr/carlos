@@ -60,6 +60,9 @@ public interface CVCMappingDao extends AbstractDao<CVCMapping>, CdsExportPatient
                 return null;
             }
         }
-        return first;
+        // Only a preference saved under the configured name may replace that
+        // choice. Do not let row order turn an exact match into an alias.
+        return mappings.stream().filter(mapping -> Objects.equals(oscarName, mapping.getOscarName()))
+                .findFirst().orElse(first);
     }
 }

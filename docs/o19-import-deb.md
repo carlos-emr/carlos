@@ -898,8 +898,9 @@ Before cutover, check two kinds of links.
   Review these in the eForm and reselect the correct lab before printing.
 - CVC mappings retain the original clinic names. The prevention screens
   check current and retired names together (for example, `Inf` and `Flu`).
-  They keep the configured choice until a preferred replacement is
-  available in the generic vaccine list. If the SNOMED
+  A retired mapping can supply vaccine details but keeps the current history key.
+  A preference under the current name replaces the configured choice only when
+  the matching vaccine is available without a picklist name conflict. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
   CDS import uses the configured name so a retired mapping cannot suppress
   the configured immunization type.

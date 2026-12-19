@@ -1176,10 +1176,9 @@
                                     <%
                                         for (int i = 0; i < prevs.length; i++) {
                                             HashMap<String, String> h = pdc.getPrevention(prevs[i]);
-                                    %>
-                                    if(h == null) { //this happens with private entries
-                                    continue;
-                                    }
+                                            if (h == null) {
+                                                continue;
+                                            }
                                     %>
                                     <div class="preventionSection">
                                         <div class="headPrevention">

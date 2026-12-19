@@ -92,7 +92,7 @@ class CVCMappingDaoUnitTest {
         CVCMapping flu = mapping("Flu", "123", true);
         CVCMapping current = mapping("Inf", "123", true);
         CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu, current);
-        assertThat(dao.findByPreventionType("Inf")).isSameAs(flu);
+        assertThat(dao.findByPreventionType("Inf")).isSameAs(current);
         assertThat(dao.findByPreventionType("Flu")).isSameAs(flu);
         assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(flu, current);
         assertThat(dao.findByOscarName("Inf")).isSameAs(current);

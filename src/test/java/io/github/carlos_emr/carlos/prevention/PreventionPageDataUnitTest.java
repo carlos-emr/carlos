@@ -486,6 +486,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCMapping mapped = new CVCMapping();
         mapped.setCvcSnomedId("FAKE-Td");
         CVCMapping preferred = new CVCMapping();
+        preferred.setOscarName("MMR");
         preferred.setCvcSnomedId("FAKE-MMR");
         preferred.setPreferCVC(true);
         CVCImmunization td = mock(CVCImmunization.class);
@@ -497,13 +498,28 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         when(mappings.findByPreventionType("Td")).thenReturn(mapped);
         when(mappings.findByPreventionType("MMR")).thenReturn(preferred);
         when(immunizations.findBySnomedConceptId("FAKE-Td")).thenReturn(td);
-        when(catalogue.getGenericImmunizationList()).thenReturn(List.of(td, mmr));
+        CVCMapping retired = new CVCMapping();
+        retired.setOscarName("Flu");
+        retired.setCvcSnomedId("FAKE-Flu");
+        retired.setPreferCVC(true);
+        CVCImmunization flu = mock(CVCImmunization.class);
+        when(flu.getSnomedConceptId()).thenReturn("FAKE-Flu");
+        when(flu.getPicklistName()).thenReturn("FAKE-Flu-picklist");
+        when(mappings.findByPreventionType("Inf")).thenReturn(retired);
+        when(immunizations.findBySnomedConceptId("FAKE-Flu")).thenReturn(flu);
+        when(catalogue.getGenericImmunizationList()).thenReturn(List.of(td, mmr, flu));
         try {
             PreventionDisplayConfig.cvcMapping = mappings;
             PreventionDisplayConfig.cvcImmunizationDao = immunizations;
             PreventionDisplayConfig.cvcManager = catalogue;
             config.loadPreventions();
-            assertThat(config.getPrevention("Inf")).isNotNull();
+            // Classic history looks up Inf by name. The modern view iterates
+            // the same configured item, enriched with the imported vaccine.
+            assertThat(config.getPrevention("Inf")).containsEntry("name", "Inf")
+                    .containsEntry("snomedConceptCode", "FAKE-Flu")
+                    .containsEntry("cvcName", "FAKE-Flu-picklist");
+            assertThat(config.getPreventions()).extracting(item -> item.get("name"))
+                    .containsOnlyOnce("Inf").doesNotContain("FAKE-Flu-picklist");
             assertThat(config.getPrevention("Td")).containsEntry("snomedConceptCode", "FAKE-Td")
                     .containsEntry("cvcName", "FAKE-Td-picklist");
             assertThat(config.getPrevention("FAKE-Td-picklist")).isNull();
@@ -525,21 +541,35 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCMappingDao mappings = mock(CVCMappingDao.class);
         CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
         CVCMapping flu = new CVCMapping();
-        flu.setOscarName("Flu");
+        flu.setOscarName("Inf");
         flu.setPreferCVC(true);
         flu.setCvcSnomedId("FAKE-Flu");
         when(mappings.findByPreventionType("Inf")).thenReturn(flu);
         CVCImmunization unnamed = mock(CVCImmunization.class);
         when(unnamed.getSnomedConceptId()).thenReturn("FAKE-Flu");
+        CVCImmunization collision = mock(CVCImmunization.class);
+        when(collision.getPicklistName()).thenReturn("Inf");
+        when(collision.getSnomedConceptId()).thenReturn("OTHER");
+        CVCImmunization match = mock(CVCImmunization.class);
+        when(match.getPicklistName()).thenReturn("Inf");
+        when(match.getSnomedConceptId()).thenReturn("FAKE-Flu");
+        CVCImmunization missingCode = mock(CVCImmunization.class);
+        when(missingCode.getPicklistName()).thenReturn("Uncoded");
         try {
             PreventionDisplayConfig.cvcMapping = mappings;
             PreventionDisplayConfig.cvcManager = catalogue;
-            for (List<CVCImmunization> offered : List.of(List.<CVCImmunization>of(), List.of(unnamed))) {
+            for (List<CVCImmunization> offered : List.of(List.<CVCImmunization>of(), List.of(unnamed),
+                    List.of(collision, missingCode))) {
                 when(catalogue.getGenericImmunizationList()).thenReturn(offered);
                 config.loadPreventions();
-                assertThat(config.getPrevention("Inf")).isNotNull();
-                assertThat(config.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce("Inf");
+                assertThat(config.getPrevention("Inf")).doesNotContainKey("snomedConceptCode");
+                assertThat(config.getPreventions()).extracting(item -> item.get("name"))
+                        .containsOnlyOnce("Inf").doesNotContain("Uncoded");
             }
+            when(catalogue.getGenericImmunizationList()).thenReturn(List.of(match, collision));
+            config.loadPreventions();
+            assertThat(config.getPrevention("Inf")).containsEntry("snomedConceptCode", "FAKE-Flu");
+            assertThat(config.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce("Inf");
         } finally {
             PreventionDisplayConfig.cvcMapping = savedMappings;
             PreventionDisplayConfig.cvcManager = savedCatalogue;

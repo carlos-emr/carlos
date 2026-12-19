@@ -168,7 +168,9 @@ public class PreventionDisplayConfig {
         if (mapping == null) {
             return;
         }
-        if (Boolean.TRUE.equals(mapping.getPreferCVC())) {
+        // A preference under a retired name (Flu) cannot retire the current
+        // history key (Inf). Enrich the current item with that vaccine instead.
+        if (Boolean.TRUE.equals(mapping.getPreferCVC()) && prevention.get("name").equals(mapping.getOscarName())) {
             preferred.put(prevention.get("name"), mapping.getCvcSnomedId());
             return;
         }
@@ -187,9 +189,13 @@ public class PreventionDisplayConfig {
         List<CVCImmunization> offered = cvcManager.getGenericImmunizationList().stream()
                 .filter(imm -> !addedSnomeds.contains(imm.getSnomedConceptId()))
                 .filter(imm -> StringUtils.isNotBlank(imm.getPicklistName()))
+                .filter(imm -> StringUtils.isNotBlank(imm.getSnomedConceptId()))
+                // A picklist name is also a lookup key. Only its own preferred
+                // vaccine may replace a configured item with that key.
+                .filter(imm -> !prevHash.containsKey(imm.getPicklistName())
+                        || imm.getSnomedConceptId().equals(preferred.get(imm.getPicklistName())))
                 .toList();
-        preferred.values().retainAll(offered.stream().map(CVCImmunization::getSnomedConceptId)
-                .filter(StringUtils::isNotBlank).toList());
+        preferred.values().retainAll(offered.stream().map(CVCImmunization::getSnomedConceptId).toList());
         prevList.removeIf(item -> preferred.containsKey(item.get("name")));
         prevHash.keySet().removeAll(preferred.keySet());
         for (CVCImmunization imm : offered) {

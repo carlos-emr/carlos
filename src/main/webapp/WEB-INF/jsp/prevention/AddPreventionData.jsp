@@ -215,14 +215,6 @@
     if (prevention == null && existingPrevention != null) {
         prevention = (String) existingPrevention.get("preventionType");
     }
-    // A flowsheet or a stored record may still name a retired code ("Flu"). The form, its lot
-    // numbers and the save all belong to the code the type is recorded under now ("Inf"); without
-    // this the page answered "prevention not found" (issue #6987).
-    prevention = PreventionTypeAliases.current(prevention);
-
-
-    PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
-    List<String> lotNrList = PreventionsLotNrsDao.findLotNrs(prevention, false);
 
     String prevResultDesc = request.getParameter("prevResultDesc");
 
@@ -271,6 +263,12 @@
             errorsToShow = "Could not find this prevention in the system.";
         }
     }
+
+    // Resolve after the lot and catalogue lookups, which can return an
+    // imported mapping under its retired OSCAR name.
+    prevention = PreventionTypeAliases.current(prevention);
+    PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
+    List<String> lotNrList = PreventionsLotNrsDao.findLotNrs(prevention, false);
 
     boolean isCvc = false;
     isCvc = snomedId != null;
