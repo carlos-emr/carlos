@@ -48,20 +48,30 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.mds.data.CategoryData;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.sql.SQLException;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.dao.DataAccessException;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -283,7 +293,72 @@ public class DmsInboxManage2Action extends ActionSupport {
             }
         }
 
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        String startDate = request.getParameter("startDate");
+        String endDate = request.getParameter("endDate");
+        try {
+            InboxCategoryDao.parseDateBound(startDate);
+            InboxCategoryDao.parseDateBound(endDate);
+        } catch (DateTimeParseException invalidDate) {
+            logger.warn("Rejected invalid inbox index date bound");
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "error";
+        }
+
+        String fname = Objects.requireNonNullElse(request.getParameter("fname"), "");
+        String lname = Objects.requireNonNullElse(request.getParameter("lname"), "");
+        String hnum = Objects.requireNonNullElse(request.getParameter("hnum"), "");
+        boolean providerSearch = !"-1".equals(searchProviderNo);
+        boolean patientSearch = !fname.isEmpty() || !lname.isEmpty() || !hnum.isEmpty();
+
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        CategoryData categoryData = new CategoryData(
+                lname,
+                fname,
+                hnum,
+                patientSearch,
+                providerSearch,
+                searchProviderNo,
+                status,
+                abnormalStatus,
+                startDate,
+                endDate);
+        categoryData.setPatientFilter(CategoryData.visibilityFor(securityInfoManager, loggedInInfo));
+        categoryData.setHrmPatientReadable(HRMReportAccess.inboxPatientFilter(securityInfoManager, loggedInInfo));
+        try {
+            categoryData.populateCountsAndPatients();
+        } catch (SQLException | DataAccessException | IllegalStateException failure) {
+            logger.error("Failed to populate inbox category counts", failure);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return "error";
+        }
+
+        String safeStartDate = Objects.requireNonNullElse(startDate, "");
+        String safeEndDate = Objects.requireNonNullElse(endDate, "");
+        request.setAttribute("patientFirstName", fname);
+        request.setAttribute("patientLastName", lname);
+        request.setAttribute("patientHealthNumber", hnum);
+        request.setAttribute("providerNo", providerNo);
+        request.setAttribute("searchProviderNo", searchProviderNo);
+        request.setAttribute("ackStatus", status);
+        request.setAttribute("abnormalStatus", abnormalStatus);
+        request.setAttribute("startDate", safeStartDate);
+        request.setAttribute("endDate", safeEndDate);
+        request.setAttribute("categoryData", categoryData);
+        request.setAttribute("inboxIndexViewModel",
+                resolveViewModelAssembler().assembleIndexViewModel(
+                        request,
+                        providerNo,
+                        searchProviderNo,
+                        status,
+                        abnormalStatus,
+                        fname,
+                        lname,
+                        hnum,
+                        safeStartDate,
+                        safeEndDate,
+                        categoryData));
+
+        return "dms_index";
     }
 
     /**
@@ -344,7 +419,161 @@ public class DmsInboxManage2Action extends ActionSupport {
         Date startDate = null;
         Date endDate = null;
         Boolean isAbnormal = null;
-        if (true) { throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation"); }
+
+        boolean mixLabsAndDocs = "normal".equals(view) || "all".equals(view);
+
+        LocalDate parsedStart;
+        LocalDate parsedEnd;
+        try {
+            parsedStart = InboxCategoryDao.parseDateBound(startDateStr);
+            parsedEnd = InboxCategoryDao.parseDateBound(endDateStr);
+        } catch (DateTimeParseException invalidDate) {
+            logger.warn("Rejected invalid inbox content date bound");
+            return "error";
+        }
+        ZoneId clinicZone = ZoneId.systemDefault();
+        if (parsedStart != null) {
+            startDate = Date.from(parsedStart.atStartOfDay(clinicZone).toInstant());
+        }
+        if (parsedEnd != null) {
+            endDate = Date.from(parsedEnd.plusDays(1).atStartOfDay(clinicZone).toInstant().minusMillis(1));
+        }
+
+        if ("abnormal".equals(view)) {
+            isAbnormal = Boolean.TRUE;
+        } else if ("normal".equals(view)) {
+            isAbnormal = Boolean.FALSE;
+        }
+
+        if (ackStatus == null) {
+            ackStatus = "N";
+        } else if ("-1".equals(ackStatus)) {
+            ackStatus = "";
+        }
+        if (providerNo == null) {
+            providerNo = "";
+        }
+        if (searchProviderNo == null) {
+            searchProviderNo = providerNo;
+        }
+
+        if (!searchProviderNo.equals(providerNo) && !"-1".equals(searchProviderNo)) {
+            try {
+                if (loggedInInfo != null) {
+                    LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_PROVIDER_INBOX, searchProviderNo, null,
+                            "Provider " + providerNo + " accessed inbox content for provider: " + searchProviderNo);
+                }
+            } catch (Exception e) {
+                logger.error("Failed to audit cross-provider inbox access", e);
+            }
+        }
+
+        String fname = request.getParameter("fname");
+        String lname = request.getParameter("lname");
+        String hnum = request.getParameter("hnum");
+        String newestDateStr = request.getParameter("newestDate");
+        if (newestDateStr != null && !newestDateStr.isBlank()) {
+            try {
+                newestLab = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(newestDateStr.trim());
+            } catch (ParseException ignored) {
+                logger.debug("Ignored unparseable newestDate parameter");
+            }
+        }
+
+        boolean loadDocuments = !"labs".equals(view) && !"hrms".equals(view);
+        boolean loadLabs = !"documents".equals(view) && !"hrms".equals(view);
+        boolean loadHrms = !"labs".equals(view) && !"abnormal".equals(view);
+
+        if (loadDocuments) {
+            InboxResultsDao inboxResultsDao = SpringUtils.getBean(InboxResultsDao.class);
+            InboxDocumentResults docResults = inboxResultsDao.readDocumentResults(
+                    searchProviderNo,
+                    demographicNo,
+                    fname,
+                    lname,
+                    hnum,
+                    ackStatus,
+                    true,
+                    page,
+                    pageSize,
+                    mixLabsAndDocs,
+                    isAbnormal,
+                    startDate,
+                    endDate,
+                    null);
+            if (docResults != null) {
+                boolean incomplete = docResults.omittedRows() != 0;
+                request.setAttribute("inboxDocumentsIncomplete", incomplete);
+                documentPageOccupied = !docResults.items().isEmpty() || incomplete;
+                for (LabResultData docRow : docResults.items()) {
+                    if (docRow == null || !IncomingDocumentCapacityResponse.positiveId(docRow.getSegmentID())) {
+                        continue;
+                    }
+                    int docId = Integer.parseInt(docRow.getSegmentID());
+                    if (mayListDocument(loggedInInfo, docId)) {
+                        labdocs.add(docRow);
+                    }
+                }
+            } else {
+                request.setAttribute("inboxDocumentsIncomplete", Boolean.FALSE);
+            }
+        }
+
+        if (loadLabs) {
+            ArrayList<LabResultData> labResults = comLab.populateLabResultsData(
+                    loggedInInfo,
+                    searchProviderNo,
+                    demographicNo,
+                    fname,
+                    lname,
+                    hnum,
+                    ackStatus,
+                    true,
+                    page,
+                    pageSize,
+                    mixLabsAndDocs,
+                    isAbnormal,
+                    startDate,
+                    endDate);
+            if (labResults != null) {
+                labdocs.addAll(labResults);
+            }
+        }
+
+        for (LabResultData row : labdocs) {
+            Date rowDate = row.getDateObj();
+            if (rowDate != null && (oldestLab == null || rowDate.before(oldestLab))) {
+                oldestLab = rowDate;
+            }
+        }
+
+        if (loadHrms) {
+            HRMResultsData hrmResultsData = new HRMResultsData();
+            Collection<LabResultData> hrmResults = hrmResultsData.populateHRMdocumentsResultsData(
+                    loggedInInfo,
+                    searchProviderNo,
+                    fname,
+                    lname,
+                    hnum,
+                    demographicNo,
+                    ackStatus,
+                    endDate,
+                    startDate,
+                    true,
+                    page,
+                    pageSize);
+            if (hrmResults != null) {
+                labdocs.addAll(hrmResults);
+                if (oldestLab == null) {
+                    for (LabResultData row : hrmResults) {
+                        Date rowDate = row.getDateObj();
+                        if (rowDate != null && (oldestLab == null || rowDate.before(oldestLab))) {
+                            oldestLab = rowDate;
+                        }
+                    }
+                }
+            }
+        }
         Collections.sort(labdocs);
 
         labdocs = preserveSelectedReports(labdocs);
@@ -399,11 +628,16 @@ public class DmsInboxManage2Action extends ActionSupport {
             } else {
                 segIDs.add(data.getSegmentID());
                 patientDocs.put(labPatientId, segIDs);
-                patientIdNames.put(labPatientId, data.patientName);
-                patientIdNamesStr += ";" + labPatientId + "=" + data.patientName;
+                String safePatientName = Objects.requireNonNullElse(data.patientName, "");
+                patientIdNames.put(labPatientId, safePatientName);
+                patientIdNamesStr += ";" + labPatientId + "=" + safePatientName;
             }
-            docStatus.put(data.getSegmentID(), data.getAcknowledgedStatus());
-            docType.put(data.getSegmentID(), data.labType);
+            if (data.getSegmentID() != null) {
+                docStatus.put(data.getSegmentID(), Objects.requireNonNullElse(data.getAcknowledgedStatus(), ""));
+                if (data.labType != null) {
+                    docType.put(data.getSegmentID(), data.labType);
+                }
+            }
         }
 
         Integer totalDocs = 0;
@@ -481,7 +715,34 @@ public class DmsInboxManage2Action extends ActionSupport {
         request.setAttribute("patientIdNamesStr", patientIdNamesStr);
         request.setAttribute("oldestLab", oldestLab != null ? new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(oldestLab) : null);
 
+        boolean inboxDocumentsIncomplete = Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete"));
+        boolean inboxPageFiltered = Boolean.TRUE.equals(request.getAttribute("inboxPageFiltered"));
+        request.setAttribute("inboxPageViewModel",
+                resolveViewModelAssembler().assemblePageViewModel(
+                        request,
+                        loggedInInfo,
+                        page,
+                        pageSize,
+                        providerNo,
+                        searchProviderNo,
+                        ackStatus,
+                        inboxDocumentsIncomplete,
+                        inboxPageFiltered,
+                        labdocs));
+
         return "dms_page";
+    }
+
+    private InboxViewModelAssembler resolveViewModelAssembler() {
+        try {
+            InboxViewModelAssembler assembler = SpringUtils.getBean(InboxViewModelAssembler.class);
+            if (assembler != null) {
+                return assembler;
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back cleanly when unit-test contexts do not register the assembler bean.
+        }
+        return new InboxViewModelAssembler();
     }
 
     /**

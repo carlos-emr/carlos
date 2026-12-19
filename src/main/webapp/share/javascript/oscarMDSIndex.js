@@ -1049,7 +1049,13 @@ function un_bold(ele) {
 }
 
 function re_bold(id) {
-    /* Clean-Room v2 pending batch implementation */
+    if (id == null) {
+        return;
+    }
+    const target = document.getElementById(id);
+    if (target) {
+        target.style.fontWeight = 'bold';
+    }
 }
 
 function showPageNumber(page) {
@@ -1902,7 +1908,24 @@ function focusFirstDocLab() {
 }
 
 function updateGlobalDataAndSideNav(doclabid, patientId) {
-    /* Clean-Room v2 pending batch implementation */
+    if (doclabid == null) {
+        return false;
+    }
+    const normalizedId = String(doclabid).replace(/\s+/g, '');
+    if (normalizedId.length === 0 || typeof patientDocs === 'undefined' || patientDocs == null) {
+        return false;
+    }
+    const unassigned = patientDocs['-1'];
+    if (Array.isArray(unassigned)) {
+        const index = unassigned.indexOf(normalizedId);
+        if (index !== -1) {
+            unassigned.splice(index, 1);
+        }
+    }
+    if (patientId != null && String(patientId).trim() !== '' && typeof addIdToPatient === 'function') {
+        addIdToPatient(normalizedId, patientId);
+    }
+    return true;
 }
 
 function updatePatientDocLabNav(num, patientId) {
@@ -2398,7 +2421,145 @@ function refileDoc(id) {
         });
 }
 
-/* Clean-Room v2 pending batch implementation (Batch 6b inbox helper functions) */
+var CATEGORY_ALL = 1;
+var CATEGORY_DOCUMENTS = 2;
+var CATEGORY_HL7 = 3;
+var CATEGORY_NORMAL = 4;
+var CATEGORY_ABNORMAL = 5;
+var CATEGORY_PATIENT = 6;
+var CATEGORY_PATIENT_SUB = 7;
+var CATEGORY_TYPE_DOC = 'DOC';
+var CATEGORY_TYPE_HL7 = 'HL7';
+
+function addDocToList(provNo, provName, docId) {
+    const providerContainer = document.getElementById('providerList' + docId);
+    if (!providerContainer) {
+        return;
+    }
+    const entryDiv = document.createElement('div');
+    entryDiv.appendChild(document.createTextNode(provName == null ? '' : String(provName)));
+
+    const providerInput = document.createElement('input');
+    providerInput.type = 'hidden';
+    providerInput.name = 'flagproviders';
+    providerInput.value = provNo == null ? '' : String(provNo);
+    entryDiv.appendChild(providerInput);
+
+    entryDiv.appendChild(document.createTextNode(' '));
+
+    const removeAnchor = document.createElement('a');
+    removeAnchor.href = '#';
+    removeAnchor.textContent = 'remove';
+    removeAnchor.onclick = function (event) {
+        if (event && typeof event.preventDefault === 'function') {
+            event.preventDefault();
+        }
+        if (typeof removeProv === 'function') {
+            removeProv(this);
+        } else if (this.parentElement) {
+            this.parentElement.remove();
+        }
+        return false;
+    };
+    entryDiv.appendChild(removeAnchor);
+    providerContainer.appendChild(entryDiv);
+}
+
+function removeLink(docType, docId, providerNo, e) {
+    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function () {
+        updateDocLabData(docId);
+    });
+}
+
+function replaceQueryString(url, param, value) {
+    const source = url == null ? '' : String(url);
+    const paramName = String(param);
+    const escapedParam = paramName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp('([?&])' + escapedParam + '=[^&#]*');
+    const serializedValue = value == null ? '' : String(value);
+    if (pattern.test(source)) {
+        return source.replace(pattern, function (_, separator) {
+            return separator + paramName + '=' + serializedValue;
+        });
+    }
+    return source + '&' + paramName + '=' + serializedValue;
+}
+
+function reloadChangeView() {
+    if (typeof resetCurrentFirstDocLab === 'function') {
+        resetCurrentFirstDocLab();
+    }
+    const category = typeof selected_category !== 'undefined' ? Number(selected_category) : CATEGORY_ALL;
+    const patient = typeof selected_category_patient !== 'undefined' ? selected_category_patient : '';
+    const subType = typeof selected_category_type !== 'undefined' ? selected_category_type : '';
+
+    switch (category) {
+        case CATEGORY_ALL:
+            showAllDocLabs();
+            un_bold(document.getElementById('totalAll'));
+            break;
+        case CATEGORY_DOCUMENTS:
+            showCategory('DOC');
+            un_bold(document.getElementById('totalDocs'));
+            break;
+        case CATEGORY_HL7:
+            showCategory('HL7');
+            un_bold(document.getElementById('totalHL7s'));
+            break;
+        case CATEGORY_NORMAL:
+            showAb_Normal('normal');
+            un_bold(document.getElementById('totalNormals'));
+            break;
+        case CATEGORY_ABNORMAL:
+            showAb_Normal('abnormal');
+            un_bold(document.getElementById('totalAbnormals'));
+            break;
+        case CATEGORY_PATIENT:
+            showThisPatientDocs(patient);
+            un_bold(document.getElementById('patient' + patient + 'all'));
+            break;
+        case CATEGORY_PATIENT_SUB:
+            showSubType(patient, subType);
+            showhideSubCat('plus', patient);
+            if (subType === CATEGORY_TYPE_DOC) {
+                un_bold(document.getElementById('patient' + patient + 'docs'));
+            } else if (subType === CATEGORY_TYPE_HL7) {
+                un_bold(document.getElementById('patient' + patient + 'hl7s'));
+            }
+            break;
+        default:
+            showAllDocLabs();
+            un_bold(document.getElementById('totalAll'));
+            break;
+    }
+}
+
+function inSummaryView() {
+    const summaryEl = document.getElementById('summaryView');
+    if (!summaryEl) {
+        return false;
+    }
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        return window.getComputedStyle(summaryEl).display !== 'none';
+    }
+    return !summaryEl.style || summaryEl.style.display !== 'none';
+}
+
+function refreshView() {
+    if (inSummaryView()) {
+        location.reload();
+    } else {
+        let updatedSearch = location.search;
+        const cat = typeof selected_category !== 'undefined' ? selected_category : CATEGORY_ALL;
+        const pat = typeof selected_category_patient !== 'undefined' ? selected_category_patient : '';
+        const catType = typeof selected_category_type !== 'undefined' ? selected_category_type : '';
+        updatedSearch = replaceQueryString(updatedSearch, 'selectedCategory', cat);
+        updatedSearch = replaceQueryString(updatedSearch, 'selectedCategoryPatient', pat);
+        updatedSearch = replaceQueryString(updatedSearch, 'selectedCategoryType', catType);
+        updatedSearch = replaceQueryString(updatedSearch, 'inPreview', '1');
+        location.search = updatedSearch;
+    }
+}
 
 function getWidth() {
     let myWidth = 0;
