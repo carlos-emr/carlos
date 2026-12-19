@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
@@ -525,13 +526,16 @@ public final class NativeFormController {
     }
 
     /** Never log submitted values, exception messages, identifiers or potentially sensitive paths. */
-    public static void reject(HttpServletResponse response, Exception failure) {
+    public static void reject(HttpServletRequest request, HttpServletResponse response, Exception failure) {
         int status;
         if (failure instanceof RehabSubmission.Stale || failure instanceof NativeFormLedger.Conflict
                 || failure instanceof java.util.ConcurrentModificationException) {
             status = HttpServletResponse.SC_CONFLICT;
         } else if (failure instanceof IllegalArgumentException) {
             status = HttpServletResponse.SC_BAD_REQUEST;
+        } else if (failure instanceof StorageUnavailable) {
+            request.setAttribute("nativeFormStorageUnavailable", Boolean.TRUE);
+            status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
         } else if (failure instanceof IOException) {
             status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
         } else {

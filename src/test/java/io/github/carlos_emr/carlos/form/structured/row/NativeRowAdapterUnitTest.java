@@ -237,6 +237,29 @@ class NativeRowAdapterUnitTest {
     }
 
     @Test
+    void invoicePrintCarriesEveryLineAndFullWidthHeaderOntoLabelledSheets() throws Exception {
+        var first = fresh(NativeRowForm.INVOICE);
+        var values = new HashMap<>(first.raw());
+        values.put("patientName", "W".repeat(70) + " ENDPERSON");
+        values.put("comments", "First line\n" + "A complete clinical note\n".repeat(125) + "ENDCOMMENT");
+        var snapshot = new NativeRowSnapshot(first.form(), 12, 0, 0, values, first.details());
+        try (var reader = new org.openpdf.text.pdf.PdfReader(NativeRowPdf.render(snapshot))) {
+            assertTrue(reader.getNumberOfPages() >= 3);
+            var extractor = new org.openpdf.text.pdf.parser.PdfTextExtractor(reader);
+            assertTrue(extractor.getTextFromPage(1).contains("see attached continuation"));
+            var body = new StringBuilder();
+            for (int page = 2; page <= reader.getNumberOfPages(); page++) {
+                var text = extractor.getTextFromPage(page);
+                assertTrue(text.contains("Chart 12"));
+                body.append(text);
+            }
+            assertTrue(body.toString().contains("ENDPERSON"));
+            assertTrue(body.toString().contains("ENDCOMMENT"));
+            assertEquals(125, body.toString().split("A complete clinical note", -1).length - 1);
+        }
+    }
+
+    @Test
     void eachClinicalDateIsValidatedAndStoredInItsColumnType() {
         var row = fresh(NativeRowForm.IMMUN_ALLERGY);
         var fields = bindings(row.form());

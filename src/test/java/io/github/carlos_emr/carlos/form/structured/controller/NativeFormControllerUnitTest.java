@@ -43,6 +43,22 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("form")
 class NativeFormControllerUnitTest {
     @Test
+    void onlyStorageContractFailuresOfferAnInstallationNotice() {
+        var request = new MockHttpServletRequest();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reject(request, response, new java.io.IOException("sensitive path"));
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getErrorMessage()).isNull();
+        assertThat(request.getAttribute("nativeFormStorageUnavailable")).isNull();
+        response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reject(request, response,
+                new io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable());
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getErrorMessage()).isNull();
+        assertThat(request.getAttribute("nativeFormStorageUnavailable")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
     void reportReceiptIdentifiesDurableSaveWithoutReusingAnExpiredEditor() {
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         NativeFormController.reportReceipt(response, 21, Map.of("structuredEditor", "rotated"));

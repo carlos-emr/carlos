@@ -130,7 +130,7 @@ public class FrmBCAR20202Action extends ActionSupport {
             if (exit) return "exit";
             response.sendRedirect(request.getContextPath() + next);
         } catch (RehabSubmission.Stale stale) {
-            NativeFormController.reject(response, stale);
+            NativeFormController.reject(request, response, stale);
         }
         return NONE;
     }

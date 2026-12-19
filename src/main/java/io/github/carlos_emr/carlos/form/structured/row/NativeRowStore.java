@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import javax.xml.parsers.ParserConfigurationException;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -66,11 +67,11 @@ record NativeRowStore(Connection connection, Schema form) {
                 var columns = rows.getMetaData();
                 for (int i = 1; i <= columns.getColumnCount(); i++) {
                     String name = columns.getColumnName(i);
-                    if (!remaining.removeIf(key -> key.equalsIgnoreCase(name))) throw incompatible();
+                    if (!remaining.removeIf(key -> key.equalsIgnoreCase(name))) throw new StorageUnavailable();
                 }
             }
         } else {
-            if (!"MariaDB".equals(database) && !"MySQL".equals(database)) throw incompatible();
+            if (!"MariaDB".equals(database) && !"MySQL".equals(database)) throw new StorageUnavailable();
             try (var query = connection.prepareStatement(INSPECT)) {
                 query.setString(1, form.table);
                 try (var rows = query.executeQuery()) {
@@ -86,12 +87,12 @@ record NativeRowStore(Connection connection, Schema form) {
                                 || primary != "PRI".equals(rows.getString(4))
                                 || primary != extra.contains("auto_increment")
                                 || extra.contains("GENERATED") && !extra.contains("DEFAULT_GENERATED")
-                                || charset != null && !"utf8mb4".equals(charset)) throw incompatible();
+                                || charset != null && !"utf8mb4".equals(charset)) throw new StorageUnavailable();
                     }
                 }
             }
         }
-        if (!remaining.isEmpty()) throw incompatible();
+        if (!remaining.isEmpty()) throw new StorageUnavailable();
     }
 
     static boolean compatibleType(String expected, String actual) {

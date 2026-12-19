@@ -33,6 +33,16 @@ import java.util.Set;
  * authorization. Adapters recheck access and ownership for each clinical read or write.
  */
 public interface NativeFormAdapter {
+    /** Only a missing or incompatible installation, never a submitted value or a clinical record. */
+    final class StorageUnavailable extends IllegalStateException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        public StorageUnavailable() {
+            super("Native form installation does not match the storage contract");
+        }
+    }
+
     /** Consistent chart values and display context. The fingerprint remains in the server-side editor. */
     record Opening(String created, String studyId, String fingerprint, LegacyFormValues values,
                    Set<String> extensionKeys, Map<String, Object> context, Map<String, String> issues,

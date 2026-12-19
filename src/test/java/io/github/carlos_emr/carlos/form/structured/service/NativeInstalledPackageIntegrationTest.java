@@ -102,6 +102,7 @@ class NativeInstalledPackageIntegrationTest {
 
         var fields = new HashMap<>(snapshot.values().columns());
         fields.put("confirmedIncomplete", "true");
+        fields.put("submit", "save");
         fields.put("formCreated", snapshot.created());
         fields.put("studyID", snapshot.studyId());
         fields.put(answer, "on");

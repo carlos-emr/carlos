@@ -103,7 +103,7 @@ public class FormForwardNamed2Action extends ActionSupport {
             } catch (SecurityException denied) {
                 throw denied;
             } catch (IOException | RuntimeException failure) {
-                NativeFormController.reject(response, failure);
+                NativeFormController.reject(request, response, failure);
                 return NONE;
             }
             if (nativeView) {

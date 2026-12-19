@@ -133,11 +133,6 @@
         });
         view.build(readOnly);
         view.refresh(record);
-        if (!readOnly && context.initialFocus) {
-            const initial = view.inputs.get(context.initialFocus);
-            if (!initial || initial.disabled || initial.readOnly) throw new Error('Invalid initial focus');
-            initial.focus({preventScroll: true});
-        }
         const warnings = Object.entries(data.issues ?? {}).filter(([, code]) => code !== 'null').map(([key, code]) => {
             if (!model.fields.has(key)) throw new Error('Unknown historical binding');
             const flag = ['checkbox', 'radio'].includes(model.fields.get(key).type);
@@ -427,6 +422,11 @@
             if (event.persisted) stop('This form was restored from history. Reopen it from the chart before editing.');
         });
         form.inert = false;
+        if (!readOnly && context.initialFocus) {
+            const initial = view.inputs.get(context.initialFocus);
+            if (!initial || initial.disabled || initial.readOnly) throw new Error('Invalid initial focus');
+            initial.focus({preventScroll: true});
+        }
         status.hidden = true;
         if (growth && !growth.spec.sex) message('No matching sex-specific reference. Review the chart before printing.', true);
         else if (growth && view.readOnly && !context.printUrl) message('Printing this stored chart is unavailable.', true);

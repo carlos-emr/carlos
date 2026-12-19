@@ -113,6 +113,7 @@ final class NativeRowPdf {
             }
             var seen = new HashSet<String>();
             try (var stamper = new PdfStamper(reader, output)) {
+                var overflow = new NativeReportContinuation();
                 for (int page = 1; page <= report.pages().size(); page++) {
                     var size = reader.getPageSize(page);
                     boolean originalBirth = snapshot.form() == NativeRowForm.BIRTH || snapshot.form() == NativeRowForm.NEWBORN;
@@ -133,7 +134,7 @@ final class NativeRowPdf {
                         seen.addAll(NativeOrderPdf.additional(snapshot.form()));
                         continue;
                     }
-                    for (var key : settings.stringPropertyNames()) {
+                    for (var key : settings.stringPropertyNames().stream().sorted().toList()) {
                         String[] spec = Arrays.stream(settings.getProperty(key).strip().split(","))
                                 .map(String::strip).toArray(String[]::new);
                         // The original config also puts this page 3 check beyond the bottom of page 2.
@@ -154,8 +155,12 @@ final class NativeRowPdf {
                         if (column == null && snapshot.form() == NativeRowForm.BIRTH_2008
                                 && NativeRowForm.BIRTH.controls.containsKey(key)) continue;
                         if (column == null || !seen.add(key)) throw incompatible();
-                        draw(stamper, canvas, snapshot, column, spec, size.getHeight());
+                        draw(stamper, canvas, snapshot, column, spec, size.getHeight(), overflow);
                     }
+                }
+                if (!overflow.isEmpty()) {
+                    if (snapshot.form() != NativeRowForm.INVOICE) throw incompatible();
+                    overflow.append(stamper, report.pages().size(), "Invoice", snapshot);
                 }
             }
             var required = new HashSet<String>();
@@ -201,7 +206,8 @@ final class NativeRowPdf {
     }
 
     private static void draw(PdfStamper stamper, PdfContentByte canvas, NativeRowSnapshot snapshot,
-                             NativeRowForm.Column column, String[] spec, float height) throws IOException {
+                             NativeRowForm.Column column, String[] spec, float height,
+                             NativeReportContinuation continuation) throws IOException {
         boolean rightAligned = "right".equals(spec[0]) && snapshot.form().birth();
         if (spec.length != 6 && spec.length != 7 && spec.length != 8 && spec.length != 10
                 || !rightAligned && !"left".equals(spec[0]) || !"0".equals(spec[3]) || column.flag() != (spec.length == 7)
@@ -235,7 +241,19 @@ final class NativeRowPdf {
         var base = PdfFonts.createFont(face, dingbat ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252,
                 BaseFont.NOT_EMBEDDED);
         if (column.kind() == Kind.TEXTAREA) {
-            if (snapshot.form() == NativeRowForm.COUNSELING && "comments".equals(key)) {
+            if (snapshot.form() == NativeRowForm.INVOICE && "comments".equals(key)) {
+                if (spec.length != 10) throw incompatible();
+                var text = new ColumnText(canvas);
+                text.setSimpleColumn(x, height - Float.parseFloat(spec[8]), Float.parseFloat(spec[7]), y,
+                        Float.parseFloat(spec[9]), PdfContentByte.ALIGN_LEFT);
+                text.setText(PdfFonts.phrase(12, value, new Font(base, size)));
+                // Simulate with an independent cursor so an overflowing answer never prints in part.
+                if (ColumnText.hasMoreText(ColumnText.duplicate(text).go(true))) {
+                    attached(canvas, continuation, key, value, base, x, y - size);
+                } else if (ColumnText.hasMoreText(text.go())) {
+                    throw overflow();
+                }
+            } else if (snapshot.form() == NativeRowForm.COUNSELING && "comments".equals(key)) {
                 if (spec.length != 10) throw incompatible();
                 counseling(stamper, canvas, snapshot, value, new Font(base, size), x, y, Float.parseFloat(spec[7]));
             } else if (spec.length == 10) {
@@ -283,10 +301,35 @@ final class NativeRowPdf {
         float natural = ColumnText.getWidth(PdfFonts.phrase(value, new Font(base, size)));
         if (natural > width) {
             size *= width / natural;
-            if (size < 6f) throw overflow();
+            if (size < 6f) {
+                if (snapshot.form() != NativeRowForm.INVOICE) throw overflow();
+                attached(canvas, continuation, key, value, base, x, y);
+                return;
+            }
         }
         PdfFonts.showTextAligned(canvas, rightAligned ? PdfContentByte.ALIGN_RIGHT : PdfContentByte.ALIGN_LEFT,
                 value, new Font(base, size), x, y, 0);
+    }
+
+    /** Fixed-width Invoice boxes use an explicit cross-reference for text that would be illegible. */
+    private static void attached(PdfContentByte canvas, NativeReportContinuation continuation, String key,
+                                 String value, BaseFont face, float x, float y) throws IOException {
+        String label = switch (key) {
+            case "patientName" -> "Patient name";
+            case "c_address" -> "Patient address";
+            case "c_address2" -> "City, province and postal code";
+            case "c_phone" -> "Patient telephone";
+            case "c_phn" -> "Patient health number";
+            case "invoiceTo" -> "Invoice recipient";
+            case "invoiceRef" -> "Reference";
+            case "serviceType" -> "Service";
+            case "comments" -> "Comments";
+            case "signature" -> "Signature";
+            default -> throw incompatible();
+        };
+        continuation.add(label, value);
+        PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT,
+                label + " - see attached continuation", new Font(face, 8), x, y, 0);
     }
 
     /** Preserve the native first page and carry the same text cursor across additional sheets. */
