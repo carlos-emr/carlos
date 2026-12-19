@@ -101,8 +101,10 @@ public class FormForwardNamed2Action extends ActionSupport {
             versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
             boolean nativeView;
             try {
-                if (RhForm.open(request, response, loggedInInfo, view, demographicNo)) {
-                    if (!response.isCommitted()) request.getRequestDispatcher(SpecializedForms.VIEW).forward(request, response);
+                var result = RhForm.open(request, response, loggedInInfo, view, demographicNo);
+                if (result == RhForm.Response.JSON) return NONE;
+                if (result == RhForm.Response.VIEW) {
+                    request.getRequestDispatcher(SpecializedForms.VIEW).forward(request, response);
                     return NONE;
                 }
                 nativeView = NativeFormController.open(request, response, loggedInInfo, view, demographicNo);

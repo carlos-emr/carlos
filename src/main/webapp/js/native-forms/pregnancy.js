@@ -80,7 +80,8 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             const options = key === program.providerOverride.key ? context.providers : spec.options;
             if (!Array.isArray(options) || !options.length) throw new Error('Missing clinical options');
             for (const [value, label] of options) el.add(new Option(label, value));
-            const current = key === 'state' ? String(pregnancy.state ?? '') : record[key];
+            const current = key === 'state' ? String(pregnancy.state ?? '') :
+                key === program.providerOverride.key ? context.defaultProvider : record[key];
             if (current != null && current !== '') {
                 if (!options.some(([value]) => value === current)) el.add(new Option(current, current));
                 el.value = current;
@@ -210,14 +211,16 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
         const spacing = ' \u00a0 \u00a0 \u00a0 ';
         entries.forEach((row, index) => {
             const id = String(row.id);
-            if (!/^[1-9]\d*$/.test(id) || seen.has(id) || typeof row.refused !== 'boolean'
+            if (!/^[1-9]\d*$/.test(id) || seen.has(id) || !['given', 'refused', 'external', 'ineligible'].includes(row.status)
                     || typeof row.date !== 'string' || !row.date) throw new Error('Invalid injection');
             seen.add(id);
             const group = make('fieldset');
             group.append(make('legend', labels.title + ' ' + (index + 1) + spacing +
                 labels.date + ' ' + row.date + spacing + labels.weeks + ' ' + (row.weeks ?? 'Unknown')));
-            if (row.refused) group.append(labels.refused + ' ');
+            if (row.status === 'refused') group.append(labels.refused + ' ');
+            else if (row.status === 'ineligible') group.append(context.eventLabels.ineligible + ' ');
             else {
+                if (row.status === 'external') group.append(context.eventLabels.external + ' ');
                 group.append(labels.given + ' ' + (row.provider ?? '') + ' ');
                 for (const key of ['location', 'lot', 'product', 'dosage']) {
                     group.append(labels[key] + ' ' + (row[key] ?? '') + ' ');
@@ -229,7 +232,7 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
                 remove.setAttribute('aria-label', program.commands.delete + ' injection ' + (index + 1) + ', ' + row.date);
                 group.append(remove);
             }
-            if (!row.refused || row.reason) group.append(make('br'), labels.reason + ' ' + (row.reason ?? ''));
+            if (row.status === 'given' || row.status === 'external' || row.reason) group.append(make('br'), labels.reason + ' ' + (row.reason ?? ''));
             list.append(group);
         });
         history.replaceChildren(list);

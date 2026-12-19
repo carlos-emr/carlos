@@ -43,5 +43,5 @@
     & .form-grid table[data-region]:is([data-region=history], [data-region=vital], [data-region=labs], [data-region=showDetailTitle]) {display: table}
 }
 @media print {
-    #sheet.single-page[data-surface=observations] :is(.native-actions, .clear-choice) {display: none}
+    #sheet.single-page[data-surface=observations] :is(.native-actions, .clear-label, .clear-choice) {display: none !important}
 }

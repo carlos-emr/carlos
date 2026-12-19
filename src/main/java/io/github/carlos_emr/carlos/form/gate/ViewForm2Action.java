@@ -74,8 +74,9 @@ public class ViewForm2Action extends ActionSupport {
         versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
 
         try {
-            if (RhForm.open(request, response, loggedInInfo, view, demographicNo)) {
-                if (response.isCommitted()) return NONE;
+            var result = RhForm.open(request, response, loggedInInfo, view, demographicNo);
+            if (result == RhForm.Response.JSON) return NONE;
+            if (result == RhForm.Response.VIEW) {
                 internalView = SpecializedForms.VIEW;
             } else if (NativeFormController.open(request, response, loggedInInfo, view, demographicNo)) {
                 if (response.isCommitted()) return NONE;

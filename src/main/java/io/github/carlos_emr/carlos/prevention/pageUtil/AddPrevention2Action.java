@@ -179,10 +179,11 @@ public class AddPrevention2Action extends ActionSupport {
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
         boolean deleting = delete != null;
+        RhForm.Event authorized = null;
         if (RH_INJECTION_TYPE.equals(preventionType) || request.getParameter("structuredEditor") != null) {
             try {
-                RhForm.authorizeEvent(request, LoggedInInfo.getLoggedInInfoFromSession(request),
-                        Integer.parseInt(demographic_no), deleting);
+                authorized = RhForm.authorizeEvent(request, LoggedInInfo.getLoggedInInfoFromSession(request),
+                        Integer.parseInt(demographic_no), deleting).orElse(null);
             } catch (SecurityException denied) {
                 throw denied;
             } catch (java.io.IOException | RuntimeException failure) {
@@ -351,20 +352,29 @@ public class AddPrevention2Action extends ActionSupport {
                 return PreventionData.updatetPreventionData(recordId, sessionUser, demographic_no, prevDate,
                         providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId);
             };
-            if (reservation == null) {
+            final RhForm.Event event = authorized;
+            if (reservation == null && event == null) {
                 preventionId = save.get();
             } else {
                 // One outer transaction (PreventionData's own templates join it), so the claim
                 // learns whether the write committed or rolled back.
                 preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                         .execute(status -> {
-                            reservation.storageStarted();
+                            if (event != null) event.lock();
+                            if (reservation != null) reservation.storageStarted();
                             return save.get();
                         });
             }
             if (preventionId == null || preventionId <= 0) {
                 throw new IllegalStateException("Prevention was not persisted");
             }
+        } catch (java.util.ConcurrentModificationException stale) {
+            closeClaim(claim);
+            NativeFormController.reject(request, response, stale);
+            return NONE;
+        } catch (SecurityException denied) {
+            closeClaim(claim);
+            throw denied;
         } catch (IllegalArgumentException invalidInput) {
             closeClaim(claim);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);

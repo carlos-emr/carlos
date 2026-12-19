@@ -176,9 +176,10 @@ function cases(workflow) {
         }
         case 'rh-immune-globulin': {
             const shared = {...stamp, component: 'pregnancy-prevention', root: '', program: workflow, submissionToken: 'fixture', baseline: 'a'.repeat(64),
-                providers: [['', ''], ['999998', 'Smith, Pat'], ['-1', 'Other']], injections: []};
+                defaultProvider: '999998', eventLabels: {external: 'Completed externally', ineligible: 'Ineligible'},
+                providers: [ ['999998', 'Smith, Pat'], ['-1', 'Other']], injections: []};
             const pregnancy = {id: '51', state: '1', edd: '2026-08-02', weeks: '10'};
-            const event = {id: '13', date: '2026-01-15', weeks: 10, refused: false, provider: 'Smith, Pat',
+            const event = {id: '13', date: '2026-01-15', weeks: 10, status: 'given', provider: 'Smith, Pat',
                 location: 'Clinic', lot: 'EXAMPLE', product: 'TEST', dosage: '0', reason: 'Synthetic'};
             return [
                 {formClass: 'RhImmuneGlobulin', path: 'form/RHPrevention', index: 1,

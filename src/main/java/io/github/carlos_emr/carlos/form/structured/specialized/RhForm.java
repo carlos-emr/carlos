@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuard;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -126,14 +125,16 @@ public final class RhForm {
         if (!fields.isEmpty() || !expected.isEmpty() || !pairs.isEmpty()) throw new IOException("Incomplete event layout");
     }
 
+    public enum Response { UNINSTALLED, VIEW, JSON }
+
     /** Called by both authorized view paths. AJAX history returns only this patient's linked events. */
-    public static boolean open(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor,
+    public static Response open(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor,
                                String view, String chart) throws IOException {
-        if (!VIEW.equals(view) && !HISTORY.equals(view) && !INJECTION.equals(view)) return false;
+        if (!VIEW.equals(view) && !HISTORY.equals(view) && !INJECTION.equals(view)) return Response.UNINSTALLED;
         int patient = Integer.parseInt(chart);
         int source = source(request);
         var binding = SpecializedForms.select(request, actor, VIEW, patient, source, "open").orElse(null);
-        if (binding == null) return false;
+        if (binding == null) return Response.UNINSTALLED;
         boolean child = INJECTION.equals(view);
         boolean history = HISTORY.equals(view);
         String workflow = workflow(request);
@@ -146,10 +147,10 @@ public final class RhForm {
         }
         var snapshot = PregnancyRecord.load(actor, patient, source, workflow);
         var active = snapshot.active();
-        if ((history || child) && !active.present() || child && (active.closed() || workflow == null)) {
+        if ((history || child) && !active.present() || child && (snapshot.readOnly() || workflow == null)) {
             throw new ConcurrentModificationException();
         }
-        boolean readOnly = history || active.closed() || "1".equals(single(request, "view"));
+        boolean readOnly = history || snapshot.readOnly() || "1".equals(single(request, "view"));
         response.setHeader("Cache-Control", "no-store");
         if (active.present()) PatientRecordAccess.require(SpringUtils.getBean(SecurityInfoManager.class),
                 actor, chart, "_prevention", child ? "w" : "r");
@@ -158,7 +159,7 @@ public final class RhForm {
             response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write(JSON.writeValueAsString(events));
             response.flushBuffer();
-            return true;
+            return Response.JSON;
         }
         var context = new HashMap<String, Object>();
         context.put("program", binding.definition().asset(PROGRAM));
@@ -166,6 +167,8 @@ public final class RhForm {
         context.put("pregnancy", Map.of("id", active.id(), "state", active.state(), "edd", active.edd(),
                 "weeks", active.weeks()));
         context.put("injections", events);
+        context.put("eventLabels", Map.of("ineligible", label(request.getLocale(), "ineligible"),
+                "external", label(request.getLocale(), "completedexternally")));
         context.put("root", request.getContextPath());
         context.put("baseline", snapshot.baseline());
         String today = LocalDate.now().toString();
@@ -176,19 +179,42 @@ public final class RhForm {
                 throw new IllegalStateException("Unavailable clinical provider");
             }
             context.put("providers", choices);
+            context.put("defaultProvider", actor.getLoggedInProviderNo());
             if (!readOnly) context.put("submissionToken", PreventionSubmissionGuard.issue(request.getSession(false), chart, null));
         }
-        var values = project(binding.definition(), snapshot, child, actor.getLoggedInProviderNo(), today);
+        var values = project(binding.definition(), history
+                ? new PregnancyRecord.Snapshot(Map.of(), active, snapshot.baseline(), true)
+                : snapshot, child, today);
+        var warnings = new HashMap<String, String>();
+        if (!child && !history) {
+            for (var field : binding.definition().bindings().fields()) {
+                if (field.page() != 1 || !field.kind().flag()) continue;
+                String raw = snapshot.raw().get(field.key());
+                if (raw != null && !Set.of("0", "1").contains(raw)) {
+                    warnings.put(field.key(), "Unrecognized saved choice. Check the source before editing.");
+                }
+            }
+        }
         var opening = new Opening(Objects.toString(snapshot.raw().get("formCreated"), ""), "",
-                snapshot.baseline(), values, Set.of(), context, Map.of(), readOnly);
+                snapshot.baseline(), values, Set.of(), context, warnings, readOnly);
         request.setAttribute("nativePage", binding.project(opening, request.getLocale(),
                 child ? "prevention/AddPrevention" : "form/RHPrevention",
                 (child ? "injection/" : "parent/") + snapshot.baseline()));
-        return true;
+        return Response.VIEW;
+    }
+
+    private static String label(java.util.Locale locale, String name) {
+        String key = "oscarprevention.addpreventiondata." + name;
+        var english = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
+        try {
+            return java.util.ResourceBundle.getBundle("oscarResources", locale).getString(key);
+        } catch (java.util.MissingResourceException missing) {
+            return english.getString(key);
+        }
     }
 
     static LegacyFormValues project(Definition d, PregnancyRecord.Snapshot snapshot, boolean child,
-                                    String provider, String today) {
+                                    String today) {
         var scalars = new HashMap<String, String>();
         var flags = new HashMap<String, Boolean>();
         for (var field : d.bindings().fields()) {
@@ -199,12 +225,13 @@ public final class RhForm {
                 if (child && field.page() == 2) checked = "given".equals(key) || "reason_check".equals(key);
                 flags.put(key, checked);
             } else {
-                if ("state".equals(key) && !child) value = snapshot.active().state();
+                if ("state".equals(key) && !child) value = snapshot.active().present() ? snapshot.active().state() : null;
                 if (("edd".equals(key) || "dateOfReferral".equals(key)) && value != null && value.length() >= 10) {
                     value = value.substring(0, 10);
                 }
                 if (("fatherABO".equals(key) || "motherABO".equals(key)) && "O".equals(value)) value = "o";
-                if (child && "provider".equals(key)) value = provider;
+                // The authorized provider list is supplied by the controller, outside static choices.
+                if (child && "provider".equals(key)) value = null;
                 if (child && "prevDate".equals(key)) value = today;
                 scalars.put(key, value);
             }
@@ -227,7 +254,6 @@ public final class RhForm {
     static List<Map<String, Object>> events(int patient, Active active) {
         var result = new ArrayList<Map<String, Object>>();
         if (!active.present()) return result;
-        var due = active.edd().isEmpty() ? null : java.sql.Date.valueOf(active.edd());
         var seen = new HashSet<String>();
         for (var row : PreventionData.getPreventionDataFromExt("workflowId", active.id())) {
             if (!Integer.toString(patient).equals(String.valueOf(row.get("demographicNo")))
@@ -237,16 +263,21 @@ public final class RhForm {
             var details = PreventionData.getPreventionKeyValues(id);
             if (!active.id().equals(details.get("workflowId"))) throw new ConcurrentModificationException();
             var date = (Date) row.get("prevention_date_asDate");
-            String weeks = date == null || due == null ? "Unknown" :
-                    String.valueOf(UtilDateUtilities.calculateGestationAge(date, due));
-            String provider = "-1".equals(row.get("provider_no")) ? details.get("providerName")
-                    : ProviderData.getProviderName((String) row.get("provider_no"));
+            String weeks = date == null || active.edd().isEmpty() ? "Unknown" :
+                    PregnancyRecord.weeks(new java.sql.Date(date.getTime()).toLocalDate().toString(), active.edd());
+            String status = switch (Objects.toString(row.get("refused"), "")) {
+                case "0" -> "given";
+                case "1" -> "refused";
+                case "2" -> "ineligible";
+                case "3" -> "external";
+                default -> throw new IllegalStateException("Unsupported prevention status");
+            };
             var item = new HashMap<String, Object>();
             item.put("id", id);
             item.put("date", Objects.requireNonNull(row.get("preventionDate")));
             item.put("weeks", weeks);
-            item.put("refused", "1".equals(row.get("refused")));
-            item.put("provider", Objects.toString(provider, ""));
+            item.put("status", status);
+            item.put("provider", Objects.toString(row.get("providerName"), ""));
             for (String key : List.of("location", "lot", "product", "dosage", "reason")) {
                 item.put(key, Objects.toString(details.get(key), ""));
             }
@@ -273,20 +304,33 @@ public final class RhForm {
         return Optional.of(saved);
     }
 
+    /** Request-scoped. Validate membership again under the same lock as the prevention write. */
+    public record Event(LoggedInInfo actor, int patient, int source, String workflow, String baseline,
+                        String deletedId, String date) {
+        public void lock() {
+            var active = PregnancyRecord.lockEvent(actor, patient, source, workflow, baseline);
+            if (deletedId != null && events(patient, active).stream().noneMatch(item ->
+                    deletedId.equals(item.get("id")) && date.equals(item.get("date")))) {
+                throw new ConcurrentModificationException();
+            }
+        }
+        @Override public String toString() { return "PreventionEvent[redacted]"; }
+    }
+
     /** Bind the existing prevention add/delete controller to the parent chart and exact workflow. */
-    public static void authorizeEvent(HttpServletRequest request, LoggedInInfo actor, int patient, boolean delete)
+    public static Optional<Event> authorizeEvent(HttpServletRequest request, LoggedInInfo actor, int patient, boolean delete)
             throws IOException {
         int source = source(request);
         String baseline = single(request, "nativeBaseline");
         var binding = SpecializedForms.select(request, actor, VIEW, patient, source, delete ? "delete" : "inject",
                 (delete ? "parent/" : "injection/") + baseline).orElse(null);
-        if (binding == null) return;
+        if (binding == null) return Optional.empty();
         validateParameters(request, delete ? Set.of("prevention", "delete", "prevDate", "id") : EVENT);
         String id = required(request, "workflowId");
         var current = PregnancyRecord.load(actor, patient, source, workflow(request));
         var active = current.active();
         if (!"RH".equals(required(request, "prevention")) || !current.baseline().equals(baseline)
-                || !id.equals(active.id()) || active.closed()) throw new ConcurrentModificationException();
+                || !id.equals(active.id()) || current.readOnly()) throw new ConcurrentModificationException();
         String date = required(request, "prevDate");
         if (delete) {
             String event = required(request, "id");
@@ -294,7 +338,7 @@ public final class RhForm {
                     .noneMatch(item -> event.equals(item.get("id")) && date.equals(item.get("date")))) {
                 throw new SecurityException("Unrelated event");
             }
-            return;
+            return Optional.of(new Event(actor, patient, source, id, baseline, event, date));
         }
         required(request, PreventionSubmissionGuard.PARAMETER);
         PregnancyRecord.date(date, false);
@@ -308,6 +352,7 @@ public final class RhForm {
                 || !required(request, "reason").equals("Other".equals(reason) ? required(request, "reasonOtherText") : reason)) {
             throw new IllegalArgumentException("Invalid event");
         }
+        return Optional.of(new Event(actor, patient, source, id, baseline, null, date));
     }
 
     private static void validateParameters(HttpServletRequest request, Set<String> allowed) {

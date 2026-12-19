@@ -56,13 +56,13 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-7wprO2OFsQ93thEwQomF09WgjZ1oru9lhpkrBgbGfHPtq/iQhsyjqzzeHlV0iGtA"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-oQ822n4n/PSdiL2+RUmo8C3S7Q23miv3d7IuGEBZA4BPYva0NI9N9QajNp9F65AE"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-yWh0KH77ZOOt79fPzFT6Kett5Gp4wUAu8DP177qOtyxUzJaTdsfoHlwqszIOPS9e"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-PbNH5nPUwklDzTj77sCObdDKGRZ+lit7fiVp4SphL7AZ+J34bPdw8XUgoDfWj61I"></script>
     <c:if test="${frame.formClass() eq 'BPMH'}">
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/medication-review.js" integrity="sha384-+cYF9cFxvEe1oSERTVxslZ90prHONMnKmFppfxq6Cem+sEV7GsDeOTJL1llOQT1G"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/medication-review.css" integrity="sha384-2Hwe/85G1GoioRSlkJ/xTaMeKLnhXCyosbX8zJPbbB3zp5LSZ5Mzx9gokyDGTli2">
     </c:if>
     <c:if test="${frame.formClass() eq 'RhImmuneGlobulin'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-7yfyE8uCLa3A454f+nfm7TtmDpzhtBRRqbhX0f3Wu/4zpsLKww7nwe5G2nY2Za5F"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-B04zgnvaZU/m+ztmJtZTsfKMtSihCeJCqwSrU7Lq3GXtqv5Jqw7VTj6gM1uxgnX0"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/pregnancy.css" integrity="sha384-xLiWDZ4Yrd92iuhWraFGHjFetWL2rSpAUWP6ETVZGaZgcOIsgcoKWkl96U6VxR61">
     </c:if>
     <c:if test="${frame.formClass() eq 'WCB'}">
@@ -71,7 +71,7 @@
     </c:if>
     <c:if test="${frame.formClass() eq 'VTForm'}">
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-NyuzlBwBpMQj/XEYJ3gYEhNUm3GNDkZk4s+jtnYELgicuKjJ5lHSbBHAkHM3QEOg"></script>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-HanMFQ6nGUlGtPAkuHFrmag/AHMMX7h+GwDX2ktr7A+qN0KBpjxPSszjtB/Rmncx">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-WwEukIWpn2cH7A4Yh6r0kK89naLwGVnru4Yeb0J4x+DF++1z4jO8lBc9DWRDfz1B">
     </c:if>
 </head>
 <body>

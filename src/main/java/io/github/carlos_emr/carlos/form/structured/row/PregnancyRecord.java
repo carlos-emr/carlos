@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.workflow.WorkFlowState;
 import java.io.IOException;
@@ -41,6 +40,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 /** Patient-bound native form and pregnancy workflow. Both writes join the ledger transaction. */
 public final class PregnancyRecord {
@@ -141,7 +143,8 @@ public final class PregnancyRecord {
         @Override public String toString() { return "Active[redacted]"; }
     }
 
-    public record Snapshot(Map<String, String> raw, Active active, String baseline) {
+    public record Snapshot(Map<String, String> raw, Active active, String baseline, boolean superseded) {
+        public boolean readOnly() { return superseded || active.closed(); }
         @Override public String toString() { return "PregnancySnapshot[redacted]"; }
     }
 
@@ -151,6 +154,61 @@ public final class PregnancyRecord {
             store.verify();
             return read(store, actor, patient, source, requested, store.latest(patient, false), false);
         });
+    }
+
+    /** Called only inside the same transaction as a prevention insert or retirement. */
+    public static Active lockEvent(LoggedInInfo actor, int patient, int source, String workflow, String baseline) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalStateException("Prevention write transaction required");
+        }
+        return NativeRowTransaction.authorized(actor, patient, false, (connection, security) -> {
+            PatientRecordAccess.require(security, actor, Integer.toString(patient), "_prevention", "w");
+            var store = new NativeRowStore(connection, SCHEMA);
+            store.verify();
+            var snapshot = read(store, actor, patient, source, workflow, store.latest(patient, true), true);
+            if (snapshot.readOnly() || !snapshot.active().present() || !snapshot.active().id().equals(workflow)
+                    || !snapshot.baseline().equals(baseline)) throw new ConcurrentModificationException();
+            return snapshot.active();
+        });
+    }
+
+    private static boolean newerRevision(Connection connection, int patient, int source, String workflow,
+                                         boolean lock) throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT ID FROM formRhImmuneGlobulin
+                WHERE demographic_no=? AND workflowId=? AND ID>? LIMIT 1
+                """ + (lock ? " FOR UPDATE" : ""))) {
+            query.setInt(1, patient);
+            query.setInt(2, Integer.parseInt(workflow));
+            query.setInt(3, source);
+            try (var result = query.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
+    private static Active historical(String id, Map<String, String> values) {
+        String state = java.util.Objects.toString(values.get("state"), "");
+        String end = values.get("edd");
+        String edit = values.get("formEdited");
+        if (end == null || end.length() < 10) return new Active(id, state, "", "");
+        String due = end.substring(0, 10);
+        return new Active(id, state, due, edit == null || edit.length() < 10
+                ? "" : weeks(edit.substring(0, 10), due));
+    }
+
+    /** Completed weeks on the clinic calendar. Time of day and daylight saving cannot add a week. */
+    public static String weeks(String day, String due) {
+        if (day == null || due == null || day.isBlank() || due.isBlank()) return "";
+        try {
+            var start = LocalDate.parse(due).minusWeeks(40);
+            long days = java.time.temporal.ChronoUnit.DAYS.between(start, LocalDate.parse(day));
+            return days < 0 ? "Unknown" : Long.toString(days / 7);
+        } catch (DateTimeParseException invalid) {
+            // Preserve noncanonical imported dates and withhold the derived result.
+            return "Unknown";
+        }
     }
 
     private static Snapshot read(NativeRowStore store, LoggedInInfo actor, int patient, int source,
@@ -165,13 +223,19 @@ public final class PregnancyRecord {
         if (source > 0 && stored == null && requested != null) throw new SecurityException("Unlinked form");
         var selected = source > 0 && stored == null ? new Active("", "", "", "")
                 : active(store.connection(), patient, stored != null ? stored : requested, lock, source > 0);
+        boolean superseded = stored != null && source > 0 && latest > source
+                && newerRevision(store.connection(), patient, source, stored, lock);
+        if (superseded || selected.closed()) {
+            var past = historical(stored, values);
+            selected = superseded ? past : new Active(stored, "C", past.edd(), past.weeks());
+        }
         var meta = new HashMap<String, String>();
         meta.put("workflowId", selected.id());
         meta.put("currentState", selected.state());
         meta.put("completionDate", selected.edd());
         meta.put("latest", Integer.toString(latest));
         String fingerprint = SubmissionFingerprint.snapshot(new LegacyFormValues(values, Map.of(), meta));
-        return new Snapshot(java.util.Collections.unmodifiableMap(values), selected, fingerprint);
+        return new Snapshot(java.util.Collections.unmodifiableMap(values), selected, fingerprint, superseded);
     }
 
     private static Map<String, String> fresh(LoggedInInfo actor, int patient) throws SQLException {
@@ -200,7 +264,7 @@ public final class PregnancyRecord {
                     String state = result.getString(2);
                     if (!STATES.contains(state) || "C".equals(state) && !history) throw new ConcurrentModificationException();
                     var current = new Active(result.getString(1), state, due == null ? "" : due.toString(),
-                            due == null ? "" : String.valueOf(UtilDateUtilities.calculateGestationAge(new java.util.Date(), due)));
+                            due == null ? "" : weeks(LocalDate.now().toString(), due.toString()));
                     if (result.next()) throw new ConcurrentModificationException("Select the matching pregnancy");
                     return current;
                 }
@@ -217,7 +281,7 @@ public final class PregnancyRecord {
             store.verify();
             int latest = store.latest(patient, true);
             var snapshot = read(store, actor, patient, source, requested, latest, true);
-            if (!baseline.equals(snapshot.baseline()) || snapshot.active().closed()) {
+            if (!baseline.equals(snapshot.baseline()) || snapshot.readOnly()) {
                 throw new ConcurrentModificationException("Pregnancy workflow changed");
             }
             String provider = actor.getLoggedInProviderNo();

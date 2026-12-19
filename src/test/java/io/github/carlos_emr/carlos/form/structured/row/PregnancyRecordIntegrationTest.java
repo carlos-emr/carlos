@@ -268,11 +268,48 @@ class PregnancyRecordIntegrationTest {
         assertEquals("2028-03-04", latest.active().edd());
         assertEquals("2028-03-04 00:00:00", latest.raw().get("edd"));
         assertEquals("2028-02-29 00:00:00", PregnancyRecord.load(actor, 42, first, id).raw().get("edd"));
+        var prior = PregnancyRecord.load(actor, 42, first, id);
+        assertTrue(prior.superseded());
+        assertTrue(prior.readOnly());
+        assertEquals("2028-02-29", prior.active().edd());
+        assertEquals("1", prior.active().state());
+        assertThrows(ConcurrentModificationException.class,
+                () -> tx.execute(_ -> append(first, id, prior.baseline(), edits)));
         int closed = tx.execute(_ -> append(second, id, latest.baseline(), JSON.createObjectNode().put("state", "C")));
         var end = PregnancyRecord.load(actor, 42, closed, id);
         assertTrue(end.active().closed());
         assertThrows(ConcurrentModificationException.class, () -> tx.execute(_ -> append(closed, id, end.baseline(), edits)));
         assertEquals(3, rows());
+    }
+
+    @Test
+    void injectionCannotFollowAClosureOrMoveToAnotherWorkflowBetweenValidationAndCommit() {
+        imported(17);
+        workflow();
+        when(access.hasPrivilege(actor, "_prevention", "w", "42")).thenReturn(true);
+        var parent = PregnancyRecord.load(actor, 42, 101, "17");
+        String fingerprint = parent.baseline();
+        assertThrows(IllegalStateException.class, () -> PregnancyRecord.lockEvent(actor, 42, 101, "17", fingerprint));
+        var active = tx.execute(_ -> PregnancyRecord.lockEvent(actor, 42, 101, "17", fingerprint));
+        assertEquals("17", active.id());
+        assertThrows(SecurityException.class,
+                () -> tx.execute(_ -> PregnancyRecord.lockEvent(actor, 42, 101, "18", fingerprint)));
+        SQL.update("UPDATE workflow SET current_state='C' WHERE ID=17");
+        assertThrows(ConcurrentModificationException.class,
+                () -> tx.execute(_ -> PregnancyRecord.lockEvent(actor, 42, 101, "17", fingerprint)));
+        assertEquals(1, rows());
+    }
+
+    @Test
+    void completedWeeksChangeAtClinicDateBoundariesIncludingDaylightSaving() {
+        var due = java.time.LocalDate.of(2026, 12, 19);
+        for (int days : new int[]{-280, -84, -49, -48, -47, -7, -1, 0, 6, 7}) {
+            assertEquals(String.valueOf((280 + days) / 7),
+                    PregnancyRecord.weeks(due.plusDays(days).toString(), due.toString()));
+        }
+        assertEquals("Unknown", PregnancyRecord.weeks("2026-02-30", due.toString()));
+        assertEquals("Unknown", PregnancyRecord.weeks("2024-12-01", due.toString()));
+        assertEquals("", PregnancyRecord.weeks(null, due.toString()));
     }
 
     @Test
