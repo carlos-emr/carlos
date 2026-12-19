@@ -63,6 +63,22 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRecordHelp {
+    private final Set<String> preservedText;
+
+    public FrmRecordHelp() {
+        this(Set.of());
+    }
+
+    /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
+    FrmRecordHelp(Set<String> preservedText) {
+        this.preservedText = Set.copyOf(preservedText);
+    }
+
+    String readText(ResultSet rs, int index, String name) throws SQLException {
+        return preservedText.contains(name) ? java.util.Objects.toString(rs.getString(index), "")
+                : Misc.getString(rs, index);
+    }
+
     private static final Pattern INSERT_ROW_ID_FILTER = Pattern.compile("(?i)\\bID\\s*=\\s*0\\b");
 
     /**
@@ -140,7 +156,7 @@ public class FrmRecordHelp {
                     else if (md.getColumnTypeName(i).equalsIgnoreCase("timestamp"))
                         value = UtilDateUtilities.DateToString(rs.getTimestamp(i), "yyyy/MM/dd HH:mm:ss");
                     else
-                        value = Misc.getString(rs, i);
+                        value = readText(rs, i, name);
 
                     if (value != null)
                         props.setProperty(name, value);
@@ -484,7 +500,7 @@ public class FrmRecordHelp {
             } else if (md.getColumnTypeName(i).equalsIgnoreCase("date"))
                 value = UtilDateUtilities.DateToString(rs.getDate(i), _dateFormat);
             else
-                value = Misc.getString(rs, i);
+                value = readText(rs, i, name);
 
             if (value != null)
                 p.setProperty(name, value);
