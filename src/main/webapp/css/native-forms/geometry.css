@@ -544,3 +544,24 @@ form:has(>#sheet.guide-links) {margin-bottom:1em}
         & nav {display: none}
     }
 }
+
+/* A transient character count must not move the next control when the
+   textarea loses focus between pointer down and pointer up. Keep persistent
+   overflow warnings in the document flow and available to assistive tools. */
+#sheet.visit-grid .form-grid .gl-body {
+    & td:has(> textarea + .native-counter) {position: relative}
+    & textarea + small.native-counter[hidden] {display: none}
+    & textarea + small.native-counter:not([hidden], .text-danger) {
+        position: absolute;
+        inset-inline-end: 0;
+        bottom: 100%;
+        z-index: 2;
+        pointer-events: none;
+        background: #fff;
+        color: #333;
+        padding: 0.125rem 0.25rem;
+        line-height: 1.2;
+        white-space: normal;
+        max-width: 100%;
+    }
+}

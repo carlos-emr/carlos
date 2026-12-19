@@ -446,8 +446,18 @@ async function inspect(page, index, data) {
         if (field.readOnly || await input.isDisabled()) continue;
         const counter = page.locator('[id="counter-item-' + key + '"]');
         const {characters, lines} = context.textCounters[key];
+        // A counter that disappears on blur cannot move the target of a pointer
+        // action between mousedown and mouseup. Compare page coordinates so that
+        // Playwright's automatic scrolling is not treated as a layout change.
+        const positions = () => page.locator('#sheet input:visible, #sheet textarea:visible')
+            .evaluateAll(nodes => nodes.map(node => {
+                const rect = node.getBoundingClientRect();
+                return [rect.x + window.scrollX, rect.y + window.scrollY];
+            }));
+        const stable = context.geometry?.navigation?.mode === 'links' ? await positions() : null;
         await input.fill('A');
         assert(await counter.isVisible(), 'Hidden active counter ' + key);
+        if (stable) assert.deepEqual(await positions(), stable, 'Character counter moves clinical fields ' + key);
         assert.equal(await counter.textContent(), 'Chars left: ' + (characters - 1) + ' · Lines: 1/' + lines);
         await input.fill('');
         await input.blur();
