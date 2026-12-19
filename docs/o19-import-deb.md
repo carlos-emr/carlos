@@ -912,8 +912,9 @@ Before cutover, check two kinds of links.
   A preference under the current name replaces the configured choice only when
   the matching vaccine is available without a picklist name conflict. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
-  CDS import uses the configured name so a retired mapping cannot suppress
-  the configured immunization type.
+  CDS import uses the configured name. A retired mapping cannot suppress
+  the configured type, and a preference without a replacement for that
+  Health Canada type keeps the configured choice instead of using `OtherA`.
   Reconcile conflicting mappings with the clinic before clinical use.
 
 Populated tables outside the manifest still require review, including

@@ -574,8 +574,8 @@ class CdsClinicalPersisterUnitTest {
                                         "Tdap",
                                         "RefusedFlag/ynIndicatorsimple",
                                         "N")));
-        var writer =
-                new CdsImmunizationPersister(
+        java.util.function.Supplier<CdsImmunizationPersister> writer =
+                () -> new CdsImmunizationPersister(
                         mock(PreventionDao.class),
                         mock(PreventionExtDao.class),
                         dates,
@@ -584,36 +584,28 @@ class CdsClinicalPersisterUnitTest {
                         configured.toString(),
                         mappings,
                         vaccines);
-        assertThat(writer.candidate(42, "999998", source).getPreventionType())
-                .isEqualTo("Local booster");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
         var override = new io.github.carlos_emr.carlos.commn.model.CVCMapping();
+        override.setOscarName("Local booster");
+        override.setCvcSnomedId("123");
         override.setPreferCVC(true);
         when(mappings.findByOscarName("Local booster")).thenReturn(override);
-        writer =
-                new CdsImmunizationPersister(
-                        mock(PreventionDao.class),
-                        mock(PreventionExtDao.class),
-                        dates,
-                        normalization,
-                        "America/Toronto",
-                        configured.toString(),
-                        mappings,
-                        vaccines);
-        assertThat(writer.candidate(42, "999998", source).getPreventionType()).isEqualTo("OtherA");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
+
         var generic = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
+        generic.setSnomedConceptId("123");
         generic.setPicklistName("Tdap");
         when(vaccines.findAllGeneric()).thenReturn(java.util.List.of(generic));
-        writer =
-                new CdsImmunizationPersister(
-                        mock(PreventionDao.class),
-                        mock(PreventionExtDao.class),
-                        dates,
-                        normalization,
-                        "America/Toronto",
-                        configured.toString(),
-                        mappings,
-                        vaccines);
-        assertThat(writer.candidate(42, "999998", source).getPreventionType()).isEqualTo("Tdap");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Tdap");
+
+        // With no preference a vaccine already used by the configured
+        // choice cannot also supply a second, generic choice.
+        override.setPreferCVC(false);
+        when(vaccines.findBySnomedConceptId("123")).thenReturn(generic);
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
+        when(vaccines.findBySnomedConceptId("123")).thenReturn(null);
+        when(vaccines.findAllGeneric()).thenReturn(java.util.List.of());
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
     }
 
     @Test

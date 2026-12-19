@@ -179,19 +179,23 @@ public class CdsImmunizationPersister {
             var document = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureSAXBuilder()
                     .build(input);
             Map<String, String> mapped = new java.util.LinkedHashMap<>();
+            Map<String, String> preferredFallbacks = new java.util.LinkedHashMap<>();
             var addedSnomeds = new java.util.HashSet<String>();
             boolean fallback = false;
             for (var item : document.getRootElement().getChildren("item")) {
                 String name = item.getAttributeValue("name"), type = item.getAttributeValue("healthCanadaType");
                 var cvc = cvcMappings == null ? null : cvcMappings.findByOscarName(name);
+                Map<String, String> destination = mapped;
                 if (cvc != null) {
-                    if (Boolean.TRUE.equals(cvc.getPreferCVC())) continue;
-                    if (cvcImmunizations.findBySnomedConceptId(cvc.getCvcSnomedId()) != null)
+                    if (Boolean.TRUE.equals(cvc.getPreferCVC())) {
+                        destination = preferredFallbacks;
+                    } else if (cvcImmunizations.findBySnomedConceptId(cvc.getCvcSnomedId()) != null) {
                         addedSnomeds.add(cvc.getCvcSnomedId());
+                    }
                 }
                 if ("OtherA".equals(name)) fallback = true;
                 if (name != null && type != null && !type.isBlank()
-                        && "injection".equals(item.getAttributeValue("layout"))) mapped.put(type, name);
+                        && "injection".equals(item.getAttributeValue("layout"))) destination.put(type, name);
             }
             if (cvcImmunizations != null) {
                 for (var vaccine : cvcImmunizations.findAllGeneric()) {
@@ -199,6 +203,10 @@ public class CdsImmunizationPersister {
                     if (name != null && !addedSnomeds.contains(vaccine.getSnomedConceptId())) mapped.put(name, name);
                 }
             }
+            // An imported preference can outlive its catalogue entry. Keep
+            // the configured Health Canada type unless another entry actually
+            // supplies that key, so a known type cannot silently become OtherA.
+            preferredFallbacks.forEach(mapped::putIfAbsent);
             if (!fallback) throw new IOException("Prevention fallback unavailable");
             preventionTypes.set(Map.copyOf(mapped));
             return preventionTypes.get();

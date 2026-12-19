@@ -82,6 +82,36 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     @Test
+    void shouldStoreConfiguredType_whenImportedPreferenceHasNoCatalogueEntry() throws Exception {
+        try (var ignored = new NativeCatalogueScope(true)) {
+            var preference = new io.github.carlos_emr.carlos.commn.model.CVCMapping();
+            preference.setOscarName("Tdap");
+            preference.setCvcSnomedId("FAKE-unavailable");
+            preference.setPreferCVC(true);
+            mappings.persist(preference);
+            entityManager.flush();
+            entityManager.clear();
+
+            var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
+            var writer = new CdsImmunizationPersister(
+                    preventions, extensions, dates, normalization, ZoneId.systemDefault().getId(),
+                    "classpath:oscar/prevention/PreventionItems.xml", mappings, vaccines);
+            var source = normalization.immunization(CdsClinicalFixture.record(
+                    directory, "Immunizations", Map.of("ImmunizationName", "Synthetic vaccine",
+                            "ImmunizationType", "Tdap", "RefusedFlag/ynIndicatorsimple", "N")));
+            assertThat(source.nativeType()).isNull();
+            writer.validate(source);
+            var receipt = writer.write(974235, "999998", source);
+            entityManager.flush();
+            entityManager.clear();
+
+            var stored = preventions.find(Integer.parseInt(receipt.get("preventions")));
+            assertThat(stored.getPreventionType()).isEqualTo("Tdap");
+            assertThat(PreventionDisplayConfig.getInstance().getPrevention("Tdap")).isNotNull();
+        }
+    }
+
+    @Test
     void shouldReadBackConfiguredTypesAndSourceNames_forEverySchemaImmunizationType()
             throws Exception {
         try (var ignored = new NativeCatalogueScope(true)) {
