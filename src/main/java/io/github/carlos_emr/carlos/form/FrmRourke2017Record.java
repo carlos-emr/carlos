@@ -247,8 +247,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
             Date dob = java.sql.Date.valueOf(birth);
             String date;
             int idx = 0;
-            String graphicPage;
-            float age;
+            var pages = new RourkeGrowthPages(dob, ZoneId.systemDefault());
 
             //set startdate for second page as defined in config file
             Calendar cal = Calendar.getInstance();
@@ -261,23 +260,15 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
             List<Measurement> measurementsWt = measurementDao.findByType(demographicNo, "Wt");
 
             for (Measurement mHt : measurementsHt) {
-                graphicPage = null;
-
-
                 if (mHt.getDateObserved() != null) {
                     mDateHt = mHt.getDateObserved();
                 } else {
                     mDateHt = mHt.getCreateDate();
                 }
 
-                age = this.calcYears(dob, mDateHt);
-                if (age <= 2) {
-                    graphicPage = "0";
-                } else if (age <= 19) {
-                    graphicPage = "1";
-                } else {
-                    continue;
-                }
+                var page = pages.page(mDateHt);
+                if (page.isEmpty()) continue;
+                int graphicPage = page.getAsInt();
 
                 if (graphType.equals(FrmRourke2017Record.HEAD_CIRCUMFERENCE_GRAPH)) {
                     for (Measurement mWt : measurementsWt) {
@@ -308,21 +299,15 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
             if (graphType.equals(FrmRourke2017Record.LENGTH_GRAPH)) {
                 for (Measurement m : measurementsWt) {
-                    graphicPage = null;
                     if (m.getDateObserved() != null) {
                         mDateWt = m.getDateObserved();
                     } else {
                         mDateWt = m.getCreateDate();
                     }
 
-                    age = this.calcYears(dob, mDateWt);
-                    if (age <= 2) {
-                        graphicPage = "0";
-                    } else if (age <= 19) {
-                        graphicPage = "1";
-                    } else {
-                        continue;
-                    }
+                    var page = pages.page(mDateWt);
+                    if (page.isEmpty()) continue;
+                    int graphicPage = page.getAsInt();
 
                     date = UtilDateUtilities.DateToString(mDateWt, "dd/MM/yyyy");
 
@@ -349,19 +334,6 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
     public String createActionURL(String where, String action, String demoId, String formId) throws SQLException {
         return ((new FrmRecordHelp()).createActionURL(where, action, demoId, formId));
-    }
-
-    private float calcYears(Date startDate, Date endDate) {
-        Calendar startCalendar = Calendar.getInstance();
-        startCalendar.setTime(startDate);
-
-        Calendar endCalendar = Calendar.getInstance();
-        endCalendar.setTime(endDate);
-
-        long time = endCalendar.getTimeInMillis() - startCalendar.getTimeInMillis();
-        float years = time / 1000.0f / 60.0f / 60.0f / 24.0f / 365.0f;
-
-        return years;
     }
 
     public String getGraphType() {

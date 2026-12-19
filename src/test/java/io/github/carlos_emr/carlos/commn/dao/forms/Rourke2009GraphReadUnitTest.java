@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
+import org.hibernate.jdbc.ReturningWork;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +31,9 @@ import java.util.StringJoiner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class Rourke2009GraphReadUnitTest {
@@ -53,13 +59,21 @@ class Rourke2009GraphReadUnitTest {
                     VALUES (1, 7, '2020-02-29', '2024-02-29', '20', '108'),
                            (2, 7, '2020-02-29', NULL, NULL, NULL)
                     """);
-            assertThat(Rourke2009DAO.readGrowthMeasurements(connection, 7, 1))
+            var manager = mock(EntityManager.class);
+            var session = mock(Session.class);
+            when(manager.unwrap(Session.class)).thenReturn(session);
+            when(session.doReturningWork(any())).thenAnswer(invocation ->
+                    invocation.getArgument(0, ReturningWork.class).execute(connection));
+            var dao = new Rourke2009DAO() {
+                { entityManager = manager; }
+            };
+            assertThat(dao.findGrowthMeasurements(7, 1))
                     .containsEntry("p4_date48m", "2024-02-29")
                     .containsEntry("p4_wt48m", "20").containsEntry("p4_ht48m", "108")
                     .doesNotContainKey("p3_reachesNo");
-            assertThat(Rourke2009DAO.readGrowthMeasurements(connection, 7, 2))
+            assertThat(dao.findGrowthMeasurements(7, 2))
                     .doesNotContainKeys("p4_date48m", "p4_wt48m", "p4_ht48m");
-            assertThatThrownBy(() -> Rourke2009DAO.readGrowthMeasurements(connection, 8, 1))
+            assertThatThrownBy(() -> dao.findGrowthMeasurements(8, 1))
                     .isInstanceOf(SecurityException.class);
         }
     }
