@@ -1,0 +1,63 @@
+-- SPDX-License-Identifier: GPL-2.0-or-later
+-- Retain the complete reconciliation note in form history and on subsequent prints.
+DROP PROCEDURE IF EXISTS carlos_widen_bpmh_note_60;
+-- Routines retain their creation mode. Reparse stored defaults with backslash escapes enabled.
+SET @carlos_widen_sql_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @carlos_widen_sql_mode, ','), ',NO_BACKSLASH_ESCAPES,', ','));
+DELIMITER $$
+CREATE PROCEDURE carlos_widen_bpmh_note_60()
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE original_type, old_charset, old_collation, nullable VARCHAR(64);
+    DECLARE original_default, old_comment, old_extra TEXT;
+    DECLARE expression_sql TEXT DEFAULT '';
+    DECLARE cursor_pos, escape_pos INT DEFAULT 1;
+    DECLARE escaped_char CHAR(1);
+    SELECT DATA_TYPE, CHARACTER_SET_NAME, COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_COMMENT, EXTRA
+      INTO original_type, old_charset, old_collation, nullable, original_default, old_comment, old_extra
+      FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'formBPMH' AND COLUMN_NAME = 'note';
+    IF original_type IS NULL OR original_type NOT IN ('char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review formBPMH.note before widening';
+    ELSEIF original_type IN ('char', 'varchar', 'tinytext', 'text') THEN
+        -- MySQL marks an expression default in EXTRA and returns its SQL in COLUMN_DEFAULT.
+        IF COALESCE(old_extra, '') <> '' AND
+                (LOCATE('mariadb', LOWER(VERSION())) > 0 OR old_extra <> 'DEFAULT_GENERATED') THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review extra attributes on formBPMH.note before widening';
+        END IF;
+        IF old_extra = 'DEFAULT_GENERATED' THEN
+            -- MySQL escapes the SQL expression once in INFORMATION_SCHEMA. Decode that layer
+            -- without evaluating the default, including embedded quotes and literal backslashes.
+            decode_expression: LOOP
+                SET escape_pos = LOCATE(CHAR(92), original_default, cursor_pos);
+                IF escape_pos = 0 THEN
+                    SET original_default = CONCAT(expression_sql, SUBSTRING(original_default, cursor_pos));
+                    LEAVE decode_expression;
+                END IF;
+                SET escaped_char = SUBSTRING(original_default, escape_pos + 1, 1);
+                SET expression_sql = CONCAT(expression_sql, SUBSTRING(original_default, cursor_pos, escape_pos - cursor_pos),
+                    CASE BINARY escaped_char WHEN '0' THEN CHAR(0) WHEN 'n' THEN CHAR(10)
+                         WHEN 'r' THEN CHAR(13) WHEN 'Z' THEN CHAR(26) WHEN 'b' THEN CHAR(8)
+                         WHEN 't' THEN CHAR(9) ELSE escaped_char END);
+                SET cursor_pos = escape_pos + 2;
+            END LOOP;
+        END IF;
+        SET @bpmh_widen_ddl = CONCAT('ALTER TABLE formBPMH MODIFY COLUMN note MEDIUMTEXT',
+            IF(old_charset IS NULL, '', CONCAT(' CHARACTER SET ', old_charset, ' COLLATE ', old_collation)),
+            IF(nullable = 'YES', ' NULL', ' NOT NULL'),
+            CASE WHEN original_default IS NULL THEN ''
+                 WHEN LOCATE('mariadb', LOWER(VERSION())) > 0 THEN CONCAT(' DEFAULT ', original_default)
+                 WHEN old_extra = 'DEFAULT_GENERATED' THEN CONCAT(' DEFAULT (', original_default, ')')
+                 ELSE CONCAT(' DEFAULT (', QUOTE(original_default), ')') END,
+            IF(COALESCE(old_comment, '') = '', '', CONCAT(' COMMENT ', QUOTE(old_comment))));
+        PREPARE bpmh_widen_stmt FROM @bpmh_widen_ddl;
+        EXECUTE bpmh_widen_stmt;
+        DEALLOCATE PREPARE bpmh_widen_stmt;
+    END IF;
+END$$
+DELIMITER ;
+SET SESSION sql_mode = @carlos_widen_sql_mode;
+SET @carlos_widen_sql_mode = NULL;
+CALL carlos_widen_bpmh_note_60();
+DROP PROCEDURE carlos_widen_bpmh_note_60;
+SET @bpmh_widen_ddl = NULL;

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE struts PUBLIC
+        "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN"
+        "https://struts.apache.org/dtds/struts-6.5.dtd">
+<!--
+  SPDX-License-Identifier: GPL-2.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
+<!--
+  Struts configuration for CsrfGuardContainerPathTomcatIntegrationTest. Constants mirror the
+  production struts.xml where they decide how a request path becomes an action.
+-->
+<struts>
+    <constant name="struts.devMode" value="false"/>
+    <constant name="struts.mapper.action.prefix.enabled" value="false"/>
+    <constant name="struts.action.extension" value=""/>
+    <constant name="struts.enable.SlashesInActionNames" value="true"/>
+    <constant name="struts.mapper.alwaysSelectFullNamespace" value="false"/>
+    <constant name="struts.actionConfig.fallbackToEmptyNamespace" value="true"/>
+
+    <package name="csrf-container-path-test" namespace="/" extends="struts-default">
+        <action name="tickler/addTickler"
+                class="io.github.carlos_emr.carlos.app.CsrfGuardContainerPathTomcatIntegrationTest$RecordingAction"/>
+    </package>
+</struts>

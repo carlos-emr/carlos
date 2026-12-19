@@ -1,0 +1,251 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+
+/*
+ * InsideLabUpload2Action.java
+ *
+ * Created on June 28, 2007, 1:11 PM
+ *
+ * To change this template, choose Tools | Template Manager
+ * and open the template in the editor.
+ */
+
+package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
+
+import java.io.File;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import io.github.carlos_emr.carlos.lab.FileUploadCheck;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
+
+import org.apache.logging.log4j.CloseableThreadContext;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.action.UploadedFilesAware;
+import org.apache.struts2.dispatcher.multipart.UploadedFile;
+
+public class InsideLabUpload2Action extends ActionSupport implements UploadedFilesAware {
+    static final String UPLOAD_REFERENCE_HEADER = "X-Carlos-Lab-Upload-Reference";
+    static final String UPLOAD_LOG_CONTEXT = "labUploadReference";
+
+    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletResponse response = ServletActionContext.getResponse();
+
+    private enum FileStatus {
+        COMPLETED,
+        FAILED,
+        INVALID,
+        EXISTS
+    }
+
+    private List<File> importFiles;
+    private List<String> importFilesFileName;
+    private List<String> importFilesContentType;
+    private String uploadValidationError;
+
+    @Override
+    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
+        if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
+            this.importFiles = new ArrayList<>();
+            this.importFilesFileName = new ArrayList<>();
+            this.importFilesContentType = new ArrayList<>();
+            for (UploadedFile uploaded : uploadedFiles) {
+                this.importFiles.add(PathValidationUtils.validateUploadContent(uploaded.getContent()));
+                try {
+                    this.importFilesFileName.add(PathValidationUtils.validateStrictFileName(uploaded.getOriginalName()));
+                } catch (FileValidationException e) {
+                    this.uploadValidationError = PathValidationUtils.INVALID_FILENAME_MESSAGE;
+                    this.importFilesFileName.add(null);
+                }
+                this.importFilesContentType.add(uploaded.getContentType());
+            }
+        }
+    }
+
+    @Override
+    public String execute() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(ServletActionContext.getRequest());
+        checkUserPrivilege(loggedInInfo);
+
+        if (importFiles == null || importFiles.isEmpty()) {
+            addActionError("No files were uploaded");
+            return INPUT;
+        }
+        if (uploadValidationError != null) {
+            addActionError(uploadValidationError);
+            return INPUT;
+        }
+
+        String reference = UUID.randomUUID().toString();
+        response.setHeader(UPLOAD_REFERENCE_HEADER, reference);
+        Map<String, FileStatus> filesStatusMap = new HashMap<>();
+        try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {
+            for (int i = 0; i < importFiles.size(); i++) {
+                String fileName = importFilesFileName.get(i);
+                FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName,
+                        importFilesContentType.get(i));
+                filesStatusMap.put(fileName, status);
+            }
+        }
+        
+        ServletActionContext.getRequest().setAttribute("filesStatusMap", filesStatusMap);
+        return SUCCESS;
+    }
+
+    private void checkUserPrivilege(LoggedInInfo loggedInInfo) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
+            throw new SecurityException("missing required sec object (_lab)");
+        }
+    }
+
+    private FileStatus processUploadedFile(LoggedInInfo loggedInInfo, File file, String fileName, String contentType) {
+        // Convert File to InputStream and process
+        try (InputStream inputStream = PathValidationUtils.openValidatedUploadInputStream(file)) {
+            String filePath = Utilities.saveFile(inputStream, fileName);
+            if (filePath == null) {
+                MiscUtils.getLogger().error("Unable to save uploaded lab file");
+                return FileStatus.FAILED;
+            }
+            // Continue with your existing processing logic
+            return processFile(loggedInInfo, ServletActionContext.getRequest(), filePath, getFileType(ServletActionContext.getRequest()));
+        } catch (IOException | SecurityException e) {
+            // SecurityException covers PathValidationUtils rejecting a misconfigured DOCUMENT_DIR or a
+            // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
+            MiscUtils.getLogger().error("Error processing uploaded lab file", e);
+            return FileStatus.FAILED;
+        }
+    }
+
+    private String getFileType(HttpServletRequest request) {
+        String fileType = request.getParameter("type");
+        String otherFileType = request.getParameter("otherType");
+        if (fileType != null && !fileType.equals("OTHER")) {
+            return fileType;
+        }
+        if (otherFileType != null) {
+            return otherFileType;
+        }
+
+        return null;
+    }
+
+    private FileStatus processFile(LoggedInInfo loggedInInfo, HttpServletRequest request, String filePath, String fileType) {
+        File savedFile;
+        File documentDir;
+        String fileName;
+        try {
+            savedFile = PathValidationUtils.validateExistingDocumentPath(filePath);
+            documentDir = PathValidationUtils.getRequiredDocumentDirectory();
+            fileName = savedFile.getName();
+        } catch (IOException | SecurityException e) {
+            MiscUtils.getLogger().error("Invalid saved lab file path", e);
+            return FileStatus.FAILED;
+        }
+        String providerNumber = (String) request.getSession().getAttribute("user");
+        FileUploadCheck.StoreOutcome stored;
+        try {
+            // The handler stores the lab inside storeIfNew's transaction, with the checksum it links
+            // its rows to. A handler that fails or returns null rolls both back, so the file can be
+            // uploaded again instead of being reported "Already uploaded" forever; a concurrent upload
+            // of the same file waits on the checksum lock instead of seeing this one in flight. The
+            // saved copy is removed unless the stored lab may reference it.
+            stored = FileUploadCheck.storeSavedFileIfNew(savedFile, documentDir, fileName, providerNumber,
+                    checksumId -> {
+                        MessageHandler msgHandler = HandlerClassFactory.getHandler(fileType);
+                        String audit = msgHandler.parse(loggedInInfo, getClass().getSimpleName(), filePath, checksumId,
+                                request.getRemoteAddr());
+                        if (audit == null && msgHandler.getRejectionReason() != null) addActionError(msgHandler.getRejectionReason());
+                        return audit != null;
+                    });
+        } catch (Exception e) {
+            // exceptionTrace: content-read failures carry the validated path, whose
+            // basename comes from the uploaded lab filename.
+            MiscUtils.getLogger().error("Error occurred while processing uploaded lab file: {}", LogSafe.exceptionTrace(e));
+            return FileStatus.FAILED;
+        }
+        switch (stored) {
+            case ALREADY_RECORDED:
+                return FileStatus.EXISTS;
+            case STORED:
+                return FileStatus.COMPLETED;
+            default:
+                return FileStatus.INVALID;
+        }
+    }
+
+    public List<File> getImportFiles() 
+    { 
+        return importFiles; 
+    }
+    public void setImportFiles(List<File> importFiles) 
+    { 
+        this.importFiles = importFiles; 
+    }
+    
+    public List<String> getImportFilesFileName() 
+    { 
+        return importFilesFileName; 
+    }
+    public void setImportFilesFileName(List<String> importFilesFileName) 
+    { 
+        this.importFilesFileName = importFilesFileName; 
+    }
+    
+    public List<String> getImportFilesContentType() 
+    { 
+        return importFilesContentType; 
+    }
+    public void setImportFilesContentType(List<String> importFilesContentType) 
+    { 
+        this.importFilesContentType = importFilesContentType; 
+    }
+}
