@@ -164,6 +164,20 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute("paymentRecorded")).isNull();
+    }
+
+    @Test
+    void shouldReturnCannotDeleteAndSayWhy_whenALineStillCarriesAPayment() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillAppointment(100, "B", PROVIDER))
+                .thenReturn(Outcome.REFUSED_PAYMENT_RECORDED);
+        mockRequest.setParameter("appointment_no", "100");
+        mockRequest.setParameter("status", "B");
+
+        assertThat(action.execute()).isEqualTo("cannotDelete");
+        assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute("paymentRecorded")).isEqualTo(Boolean.TRUE);
     }
 
     @Test

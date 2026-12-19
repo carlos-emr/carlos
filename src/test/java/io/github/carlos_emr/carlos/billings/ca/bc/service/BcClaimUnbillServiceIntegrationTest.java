@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService.Outcome;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -29,9 +31,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,7 +50,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The BC unbill against a real database, with real commits: the lock queries, the writes the
  * commit makes from the locked rows, the locks held until then, and a refusal that writes
- * nothing (#6880).
+ * nothing (#6880), including the refusal of a private bill that still carries a payment taken by
+ * the real Receive Payment service.
  *
  * @since 2026-12-19
  */
@@ -51,6 +63,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER = "999998";
+    /** CASH, as Receive Payment offers it. */
+    private static final String CASH = "1";
 
     @Autowired private BillingDao billingDao;
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
@@ -59,6 +73,7 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     private BcClaimUnbillService service;
+    private BcPrivatePaymentService payments;
     /** Reads outside any transaction, so on a connection of its own: it sees committed rows only. */
     private JdbcTemplate observer;
     private final List<Integer> invoices = new ArrayList<>();
@@ -69,6 +84,7 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     void createService() {
         // Built by Spring, so the @Transactional proxy and the qualified DAO are the real ones.
         service = applicationContext.getAutowireCapableBeanFactory().createBean(BcClaimUnbillService.class);
+        payments = applicationContext.getAutowireCapableBeanFactory().createBean(BcPrivatePaymentService.class);
         observer = new JdbcTemplate(dataSource);
     }
 
@@ -76,6 +92,8 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     void removeCommittedFixtures() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             for (Integer line : lines) {
+                entityManager.createQuery("delete from BillingHistory h where h.billingMasterNo = :id")
+                        .setParameter("id", line).executeUpdate();
                 entityManager.createQuery("delete from Billingmaster b where b.billingmasterNo = :id")
                         .setParameter("id", line).executeUpdate();
             }
@@ -212,6 +230,86 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldCommitNothing_whenAPartPaidPrivateBillStillCarriesItsPayment() {
+        int invoice = privateInvoice(0);
+        int line = privateLine(invoice);
+        // Ten of the 25.50 owed: the line stays bill-patient, as Receive Payment leaves it.
+        assertThat(payments.receive(invoice, line, 10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(committedLineStatus(line)).isEqualTo("P");
+
+        assertThat(service.unbillInvoice(invoice)).isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
+
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("P");
+        assertThat(committedLineStatus(line)).isEqualTo("P");
+        assertThat(committedPayments(line)).containsExactly("10.0");
+    }
+
+    @Test
+    void shouldCommitTheDeletion_whenThePaymentWasRefundedAndOnlyAnAdjustmentRemains() {
+        int invoice = privateInvoice(0);
+        int line = privateLine(invoice);
+        assertThat(payments.receive(invoice, line, 10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, -10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        // An internal adjustment is not money received, nor is a status archive's zero.
+        history(line, "5.0", Integer.parseInt(MSPReconcile.PAYTYPE_IA));
+        history(line, "0.0", Integer.parseInt(CASH));
+
+        assertThat(service.unbillInvoice(invoice)).isEqualTo(Outcome.DELETED);
+
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("D");
+        assertThat(committedLineStatus(line)).isEqualTo("D");
+    }
+
+    @Test
+    void shouldLeaveTheAppointmentBilled_whenItsPrivateBillIsPartPaid() {
+        appointmentNo = appointment("B");
+        int invoice = privateInvoice(appointmentNo);
+        int line = privateLine(invoice);
+        assertThat(payments.receive(invoice, line, 10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+
+        assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER))
+                .isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
+
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("P");
+        assertThat(committedLineStatus(line)).isEqualTo("P");
+        assertThat(observer.queryForObject("select status from appointment where appointment_no=?",
+                String.class, appointmentNo)).isEqualTo("B");
+        assertThat(observer.queryForObject("select count(*) from appointmentArchive where appointment_no=?",
+                Integer.class, appointmentNo)).isZero();
+    }
+
+    @Test
+    void shouldRefuse_whenAPaymentCommitsWhileTheUnbillWaitsForTheBill() throws Exception {
+        int invoice = privateInvoice(0);
+        int line = privateLine(invoice);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (Connection payment = dataSource.getConnection()) {
+            payment.setAutoCommit(false);
+            // The payment holds the invoice and its line, as BcPrivatePaymentService does, and
+            // writes its history row.
+            lock(payment, "billing", "billing_no", invoice);
+            lock(payment, "billingmaster", "billingmaster_no", line);
+            try (PreparedStatement insert = payment.prepareStatement("insert into billing_history "
+                    + "(billingmaster_no, billingstatus, creation_date, amount_received, payment_type_id, "
+                    + "payee_practitioner_no) values (?, 'P', current_timestamp, '10.0', 1, 0)")) {
+                insert.setInt(1, line);
+                assertThat(insert.executeUpdate()).isOne();
+            }
+
+            Future<Outcome> unbill = worker.submit(() -> service.unbillInvoice(invoice));
+            awaitBlockedBy(payment, unbill);
+            payment.commit();
+
+            assertThat(unbill.get(10, TimeUnit.SECONDS)).isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
+        } finally {
+            worker.shutdownNow();
+        }
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("P");
+        assertThat(committedLineStatus(line)).isEqualTo("P");
+        assertThat(committedPayments(line)).containsExactly("10.0");
+    }
+
+    @Test
     void shouldRequireTheCallersTransaction_forTheLockQueries() {
         int invoice = invoice("O", 0);
         line(invoice, "O");
@@ -232,6 +330,45 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
             entityManager.persist(bill);
             invoices.add(bill.getId());
             return bill.getId();
+        });
+    }
+
+    /** A private (bill patient) invoice and line, owing 25.50, as Receive Payment takes them. */
+    private int privateInvoice(int appointment) {
+        return new TransactionTemplate(transactionManager).execute(tx -> {
+            Billing bill = new Billing();
+            bill.setStatus("P");
+            bill.setProviderNo(PROVIDER);
+            bill.setBillingtype(MSPReconcile.BILLTYPE_PRI);
+            bill.setAppointmentNo(appointment);
+            entityManager.persist(bill);
+            invoices.add(bill.getId());
+            return bill.getId();
+        });
+    }
+
+    private int privateLine(int invoice) {
+        return new TransactionTemplate(transactionManager).execute(tx -> {
+            Billingmaster master = new Billingmaster();
+            master.setBillingNo(invoice);
+            master.setBillingstatus("P");
+            master.setBillAmount("25.50");
+            master.setPractitionerNo("FAKE01");
+            entityManager.persist(master);
+            lines.add(master.getBillingmasterNo());
+            return master.getBillingmasterNo();
+        });
+    }
+
+    private void history(int line, String amountReceived, int paymentType) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            BillingHistory row = new BillingHistory();
+            row.setBillingMasterNo(line);
+            row.setStatus("P");
+            row.setCreationDate(new Date());
+            row.setAmountReceived(amountReceived);
+            row.setPaymentTypeId(paymentType);
+            entityManager.persist(row);
         });
     }
 
@@ -269,6 +406,42 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     private String committedLineStatus(int line) {
         return observer.queryForObject("select billingstatus from billingmaster where billingmaster_no=?",
                 String.class, line);
+    }
+
+    private List<String> committedPayments(int line) {
+        return observer.queryForList("select amount_received from billing_history where billingmaster_no=?",
+                String.class, line);
+    }
+
+    private static void lock(Connection connection, String table, String key, int id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "select " + key + " from " + table + " where " + key + "=? for update")) {
+            statement.setInt(1, id);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+            }
+        }
+    }
+
+    /**
+     * Waits until another session waits for a lock {@code holder} holds, so the test proves that the
+     * unbill waited for the payment rather than merely ran after it.
+     */
+    private static void awaitBlockedBy(Connection holder, Future<?> waiter) throws SQLException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        try (PreparedStatement probe = holder.prepareStatement(
+                "select count(*) from information_schema.sessions where blocker_id = session_id()")) {
+            while (!waiter.isDone() && System.nanoTime() < deadline) {
+                try (ResultSet rows = probe.executeQuery()) {
+                    if (rows.next() && rows.getLong(1) > 0) {
+                        return;
+                    }
+                }
+                // H2 gives up a lock wait after a second, so look often.
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+            }
+        }
+        throw new AssertionError("The unbill did not wait for the payment's locks");
     }
 
     private boolean otherConnectionCanLock(String table, String key, int id) {

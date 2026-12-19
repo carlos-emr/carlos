@@ -23,8 +23,14 @@
  *      carry (their own status, not submitted, deleted, empty and absent) and keep the statuses of
  *      their header and line (before #6880's fix only B and S were refused, so a held or paid claim
  *      could be deleted);
- *   3. an unknown claim number is answered with the error page and changes nothing;
- *   4. last, a claim not yet submitted (O) is deleted when posted as the link posts it: its header
+ *   3. a private bill paid in part, whose header and line stay bill patient (P) until it is paid in
+ *      full, is refused with the payment's own cannot-delete heading and keeps its statuses and its
+ *      payment: the payment report leaves deleted lines out, so the money received on it would drop
+ *      out of the clinic's books (OSCAR 19 deleted it);
+ *   4. an unknown claim number is answered with the error page and changes nothing;
+ *   5. a private bill whose payment was refunded, leaving only an internal adjustment and a zero
+ *      archive row, is deleted, header and line: what is left on it is no money received;
+ *   6. last, a claim not yet submitted (O) is deleted when posted as the link posts it: its header
  *      and its line become D.
  * And, on the way, the BC billing report pages: the Billed report (Report ▸ billing report ▸ Billed)
  * and the Unsettled report (reachable by its address only) print the claim's patient name
@@ -34,9 +40,10 @@
  * their empty table (they failed with HTTP 500 on the missing dates).
  *
  * Fixtures: the owned FAKE- patient made a BC patient with a FAKE PHN (lib/bc-billing-fixture.js),
- * and eight owned claims of it, one header and one Teleplan line each, on a service day picked for
- * this run in 1990-1999. registerOwnedBcBillCleanup removes every billing row of the patient and
- * asserts none is left.
+ * and ten owned claims of it, one header and one Teleplan line each, on a service day picked for
+ * this run in 1990-1999, two of them private bills with payment history rows written as Receive
+ * Payment writes them. registerOwnedBcBillCleanup removes every billing row of the patient, the
+ * payment history included, and asserts none is left.
  */
 const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');
@@ -47,6 +54,7 @@ const { requireBcBillingSchema, makeBcPatient, registerOwnedBcBillCleanup, seedO
 const ROUTE = '/billing/CA/BC/BillingDeleteNoAppt';
 const REPORT_ROUTE = '/billing/CA/BC/ViewBillingReportControl';
 const CANNOT_DELETE = 'Sorry, cannot delete billed items.';
+const PAYMENT_RECORDED = 'Sorry, cannot delete a bill that has a payment recorded on it.';
 const NOT_DELETED = 'Unable to delete billing record.';
 const DELETED = 'Successful deletion of a billing record.';
 
@@ -68,6 +76,20 @@ async function workflow(s) {
   const explained = seedOwnedBcBill(s, { status: 'E', amount: '36.00', serviceDate: day });
   const changed = seedOwnedBcBill(s, { status: 'C', amount: '37.00', serviceDate: day });
   const paidPrivate = seedOwnedBcBill(s, { billingtype: 'Pri', status: 'A', amount: '38.00', serviceDate: day });
+  // Private bills keep the bill-patient status until they are paid in full. One is paid in part;
+  // the other's payment was refunded, and an internal adjustment and a status archive (amount
+  // received zero) are all that is left on it. Payment type 1 is cash; 10 is the adjustment.
+  const partPaid = seedOwnedBcBill(s, { billingtype: 'Pri', status: 'P', amount: '39.00', serviceDate: day });
+  const refunded = seedOwnedBcBill(s, { billingtype: 'Pri', status: 'P', amount: '40.00', serviceDate: day });
+  const history = (claim, received, type) => s.sql.execute(`INSERT INTO billing_history (billingmaster_no,
+      billingstatus,creation_date,practitioner_no,billingtype,seqNum,amount,amount_received,payment_type_id,
+      payee_practitioner_no) VALUES (${claim.billingmasterNo},'P',NOW(),'','Pri','','0.00',${h.sqlString(received)},${type},0)`);
+  history(partPaid, '10.0', 1);
+  history(refunded, '10.0', 1);
+  history(refunded, '-10.0', 1);
+  history(refunded, '5.0', 10);
+  history(refunded, '0.0', 9);
+  const payments = claim => s.sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`);
   // Markup-like characters are ordinary name text; a correct page prints them.
   const patientName = `${s.marker},O'Neil & <b>Fixture</b>`;
   s.sql.execute(`UPDATE billing SET demographic_name=${h.sqlString(patientName)}
@@ -78,9 +100,9 @@ async function workflow(s) {
   const state = claim => s.sql.value(`SELECT CONCAT_WS('|',
       (SELECT status FROM billing WHERE billing_no=${claim.billingNo}),
       (SELECT GROUP_CONCAT(billingstatus ORDER BY billingmaster_no) FROM billingmaster WHERE billing_no=${claim.billingNo}))`);
-  const claims = [open, submitted, settled, sent, held, explained, changed, paidPrivate];
+  const claims = [open, submitted, settled, sent, held, explained, changed, paidPrivate, partPaid, refunded];
   const all = () => claims.map(state).join(';');
-  const seeded = 'O|O;O|B;O|S;B|B;O|Z;O|E;O|C;P|A';
+  const seeded = 'O|O;O|B;O|S;B|B;O|Z;O|E;O|C;P|A;P|P;P|P';
   h.assert(all() === seeded, `The owned claims are not in their seeded statuses: ${all()}`);
   const report = params => authenticatedProbe(s, h.appUrl(s.config.baseUrl, REPORT_ROUTE), { params });
   const post = form => authenticatedProbe(s, h.appUrl(s.config.baseUrl, ROUTE), {
@@ -146,6 +168,21 @@ async function workflow(s) {
     }
   });
 
+  await s.step('a private bill paid in part is refused with the payment\'s heading and keeps its statuses and payment', async () => {
+    for (const billCode of ['P', 'O', undefined]) {
+      const before = all();
+      const posted = billCode === undefined ? 'no billCode' : `billCode=${billCode}`;
+      const form = { billing_no: partPaid.billingNo };
+      if (billCode !== undefined) form.billCode = billCode;
+      const response = await post(form);
+      const html = await response.text();
+      h.assert(response.status() === 200 && html.includes(PAYMENT_RECORDED) && !html.includes(CANNOT_DELETE),
+        `Deleting the part-paid private bill with ${posted} was not refused with the payment's cannot-delete heading`);
+      h.assert(all() === before, `Deleting the part-paid private bill with ${posted} changed a claim`);
+      h.assert(payments(partPaid) === '1', `Deleting the part-paid private bill with ${posted} changed its payment history`);
+    }
+  });
+
   await s.step('an unknown claim number is answered with the error page and changes nothing', async () => {
     const unknown = s.sql.value('SELECT COALESCE(MAX(billing_no),0)+100000 FROM billing');
     const before = all();
@@ -155,13 +192,23 @@ async function workflow(s) {
     h.assert(all() === before, 'Deleting an unknown claim changed a claim');
   });
 
-  // Last: it deletes the claim the steps above leave alone.
+  // Both of the last two delete a claim the steps above leave alone: the refunded private bill (the
+  // last claim of the list), then the claim not yet submitted (the first).
+  const refundedDeleted = seeded.replace(/;P\|P$/, ';D|D');
+  await s.step('a private bill whose payment was refunded is deleted, header and line', async () => {
+    const response = await post({ billing_no: refunded.billingNo, billCode: 'P' });
+    h.assert(response.status() === 200 && (await response.text()).includes(DELETED),
+      'Deleting the private bill whose payment was refunded did not answer with the deletion page');
+    h.assert(state(refunded) === 'D|D', `The private bill whose payment was refunded was not deleted: ${state(refunded)}`);
+    h.assert(all() === refundedDeleted, `Deleting one claim changed another: ${all()}`);
+  });
+
   await s.step('a claim not yet submitted is deleted, header and line', async () => {
     const response = await post({ billing_no: open.billingNo, billCode: 'O' });
     h.assert(response.status() === 200 && (await response.text()).includes(DELETED),
       'Deleting the claim not yet submitted did not answer with the deletion page');
     h.assert(state(open) === 'D|D', `The claim not yet submitted was not deleted: ${state(open)}`);
-    h.assert(all() === seeded.replace(/^O\|O;/, 'D|D;'), `Deleting one claim changed another: ${all()}`);
+    h.assert(all() === refundedDeleted.replace(/^O\|O;/, 'D|D;'), `Deleting one claim changed another: ${all()}`);
   });
 }
 

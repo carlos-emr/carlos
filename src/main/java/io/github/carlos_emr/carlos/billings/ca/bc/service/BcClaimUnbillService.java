@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -24,7 +25,8 @@ import java.util.List;
 /**
  * Unbills BC claims: marks an invoice ({@code billing}) and its Teleplan lines
  * ({@code billingmaster}) deleted, refusing, with nothing changed, when any of them was already
- * sent to its payer or paid ({@link BcClaimStatus}, #6880).
+ * sent to its payer or paid ({@link BcClaimStatus}, #6880), or when a line still carries a
+ * payment received on it.
  *
  * <p>The decision is made from the statuses stored on the rows, read under a write lock that is
  * held until the change commits, never from a status the page posted. A Teleplan submission or a
@@ -33,6 +35,13 @@ import java.util.List;
  * write. Invoices are locked before their lines, in invoice and then line order, as the Teleplan
  * writer and the correction pages lock them; an appointment's unbill locks the appointment before
  * either, as the Ontario unbill does.</p>
+ *
+ * <p>A private bill that is part paid keeps its bill-patient status until it is paid in full,
+ * so the statuses alone would let it be deleted, and the payment report, which leaves out deleted
+ * lines, would lose the money received on it. Its payments are therefore read too, with a locking
+ * read after the lines are locked: a Receive Payment takes the same invoice and line locks before
+ * it writes the payment, so the unbill either sees the payment or the payment finds the bill
+ * deleted and records nothing ({@link BcPrivatePaymentService}).</p>
  *
  * <p>The locked rows are managed by this transaction, and their new status is written when it
  * commits. {@link BillingmasterDAO#update} must not be used here: it opens a transaction of its
@@ -50,6 +59,12 @@ public class BcClaimUnbillService {
         DELETED,
         /** Nothing changed: an invoice or a line was sent to its payer or paid. */
         REFUSED_SUBMITTED_OR_SETTLED,
+        /**
+         * Nothing changed: money received on a line that is not deleted is still recorded on it,
+         * as on a part-paid private bill, and deleting the line would drop it from the payment
+         * report. Adjustments do not count, and a payment that was refunded nets to nothing.
+         */
+        REFUSED_PAYMENT_RECORDED,
         /** Nothing changed: there is no such invoice, or the appointment has none. */
         NOT_FOUND
     }
@@ -58,6 +73,7 @@ public class BcClaimUnbillService {
     private final BillingmasterDAO billingmasterDao;
     private final OscarAppointmentDao appointmentDao;
     private final AppointmentArchiveDao appointmentArchiveDao;
+    private final BillingHistoryDao billingHistoryDao;
 
     /**
      * Creates the unbill service from its DAOs.
@@ -67,15 +83,18 @@ public class BcClaimUnbillService {
      *        declares one under another name
      * @param appointmentDao the appointment DAO, for the appointment's lock and its status
      * @param appointmentArchiveDao the appointment archive, written before the status changes
+     * @param billingHistoryDao the payment history, read for the payments still on each line
      */
     public BcClaimUnbillService(BillingDao billingDao,
                                 @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDao,
                                 OscarAppointmentDao appointmentDao,
-                                AppointmentArchiveDao appointmentArchiveDao) {
+                                AppointmentArchiveDao appointmentArchiveDao,
+                                BillingHistoryDao billingHistoryDao) {
         this.billingDao = billingDao;
         this.billingmasterDao = billingmasterDao;
         this.appointmentDao = appointmentDao;
         this.appointmentArchiveDao = appointmentArchiveDao;
+        this.billingHistoryDao = billingHistoryDao;
     }
 
     /**
@@ -85,8 +104,9 @@ public class BcClaimUnbillService {
      * @param billingNo the invoice number ({@code billing_no})
      * @return {@link Outcome#DELETED} when the invoice and its lines are now deleted,
      *         {@link Outcome#REFUSED_SUBMITTED_OR_SETTLED} when the invoice or a line was sent or
-     *         paid, {@link Outcome#NOT_FOUND} when there is neither an invoice nor a line with
-     *         that number, or the number is not positive
+     *         paid, {@link Outcome#REFUSED_PAYMENT_RECORDED} when a line still carries a payment,
+     *         {@link Outcome#NOT_FOUND} when there is neither an invoice nor a line with that
+     *         number, or the number is not positive
      */
     public Outcome unbillInvoice(int billingNo) {
         if (billingNo <= 0) {
@@ -100,8 +120,9 @@ public class BcClaimUnbillService {
             return Outcome.NOT_FOUND;
         }
         List<Billing> invoices = invoice == null ? List.of() : List.of(invoice);
-        if (anySubmittedOrSettled(invoices, lines)) {
-            return Outcome.REFUSED_SUBMITTED_OR_SETTLED;
+        Outcome refused = refusal(invoices, lines);
+        if (refused != null) {
+            return refused;
         }
         markDeleted(invoices, lines);
         return Outcome.DELETED;
@@ -121,8 +142,9 @@ public class BcClaimUnbillService {
      * @param providerNo the provider making the change, recorded on the appointment
      * @return {@link Outcome#DELETED} when the invoices are deleted and the appointment, if it
      *         still exists, reopened; {@link Outcome#REFUSED_SUBMITTED_OR_SETTLED} when any
-     *         invoice or line was sent or paid; {@link Outcome#NOT_FOUND} when the appointment
-     *         has no invoice, or the number is not positive
+     *         invoice or line was sent or paid; {@link Outcome#REFUSED_PAYMENT_RECORDED} when a
+     *         line still carries a payment; {@link Outcome#NOT_FOUND} when the appointment has no
+     *         invoice, or the number is not positive
      */
     public Outcome unbillAppointment(int appointmentNo, String postedStatus, String providerNo) {
         if (appointmentNo <= 0) {
@@ -142,8 +164,9 @@ public class BcClaimUnbillService {
         for (Billing invoice : invoices) {
             lines.addAll(billingmasterDao.lockClaimLines(invoice.getId()));
         }
-        if (anySubmittedOrSettled(invoices, lines)) {
-            return Outcome.REFUSED_SUBMITTED_OR_SETTLED;
+        Outcome refused = refusal(invoices, lines);
+        if (refused != null) {
+            return refused;
         }
         markDeleted(invoices, lines);
 
@@ -160,6 +183,46 @@ public class BcClaimUnbillService {
             appointmentDao.merge(appointment);
         }
         return Outcome.DELETED;
+    }
+
+    /**
+     * Why these locked rows may not be deleted, or null when they may: a claim sent or paid is
+     * refused first, then a line that still carries a payment.
+     */
+    private Outcome refusal(List<Billing> invoices, List<Billingmaster> lines) {
+        if (anySubmittedOrSettled(invoices, lines)) {
+            return Outcome.REFUSED_SUBMITTED_OR_SETTLED;
+        }
+        if (anyPaymentRecorded(lines)) {
+            return Outcome.REFUSED_PAYMENT_RECORDED;
+        }
+        return null;
+    }
+
+    /**
+     * Whether money received on a line that is not deleted yet is still recorded on it. A line
+     * deleted before is left out: deleting it again changes nothing, and an invoice deleted with
+     * its payments before this check existed must not keep the appointment's next bill. A total
+     * that cannot be read counts as a payment, since money may have been received.
+     */
+    private boolean anyPaymentRecorded(List<Billingmaster> lines) {
+        List<Integer> live = new ArrayList<>();
+        for (Billingmaster line : lines) {
+            if (!BcClaimStatus.isDeleted(line.getBillingstatus())) {
+                live.add(line.getBillingmasterNo());
+            }
+        }
+        if (live.isEmpty()) {
+            return false;
+        }
+        for (BillingHistoryDao.PaymentTotals totals : billingHistoryDao.lockPaymentTotalsByBillingMasterNos(live).values()) {
+            // Payments without the internal adjustments, as the payment report and the Bill
+            // Status PAID column count them; NaN, an amount that cannot be read, is not zero.
+            if (!(totals.excludingAdjustments() == 0)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean anySubmittedOrSettled(List<Billing> invoices, List<Billingmaster> lines) {

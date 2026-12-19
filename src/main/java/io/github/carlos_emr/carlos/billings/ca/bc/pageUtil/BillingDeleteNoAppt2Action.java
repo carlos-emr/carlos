@@ -49,7 +49,9 @@ import org.apache.struts2.ServletActionContext;
  * changed, paid private) is refused with the {@code cannotDelete} result. The flu billing report
  * posts the claim's status as {@code billCode}, and OSCAR 19 refused only when that posted value
  * began with B, so a hand-built POST, or a stale page, could delete a submitted or settled claim
- * (#6880). This action ignores {@code billCode}, as its Ontario twin does (#4538). The check and
+ * (#6880). This action ignores {@code billCode}, as its Ontario twin does (#4538). A claim whose
+ * line still carries a payment received on it, as a part-paid private bill does, is refused too:
+ * the payment report leaves deleted lines out, so the money would drop out of it. The check and
  * the delete run in one transaction under row locks ({@link BcClaimUnbillService}).</p>
  *
  * <p>Migrated from {@code billing/CA/BC/billingDeleteNoAppt.jsp}.
@@ -60,6 +62,8 @@ public final class BillingDeleteNoAppt2Action extends ActionSupport {
 
     /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
     private static final String CANNOT_DELETE = "cannotDelete";
+    /** Request attribute telling the cannot-delete JSP that a payment, not a submission, kept the bill. */
+    private static final String PAYMENT_RECORDED = "paymentRecorded";
 
     private final SecurityInfoManager securityInfoManager;
     private final BcClaimUnbillService unbillService;
@@ -103,6 +107,11 @@ public final class BillingDeleteNoAppt2Action extends ActionSupport {
             case DELETED -> SUCCESS;
             case REFUSED_SUBMITTED_OR_SETTLED -> {
                 request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                yield CANNOT_DELETE;
+            }
+            case REFUSED_PAYMENT_RECORDED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                request.setAttribute(PAYMENT_RECORDED, Boolean.TRUE);
                 yield CANNOT_DELETE;
             }
             case NOT_FOUND -> ERROR;

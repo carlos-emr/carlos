@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao.PaymentTotals;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService.Outcome;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -22,6 +24,7 @@ import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,7 +38,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * The BC unbill decides from the stored statuses of the invoice and every Teleplan line, read
- * under their locks, and changes nothing when any of them was sent to MSP or paid (#6880).
+ * under their locks, and changes nothing when any of them was sent to MSP or paid (#6880), or
+ * when a line still carries a payment, as a part-paid private bill does.
  *
  * @since 2026-12-19
  */
@@ -53,8 +57,9 @@ class BcClaimUnbillServiceUnitTest {
     private final BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
     private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
     private final AppointmentArchiveDao appointmentArchiveDao = mock(AppointmentArchiveDao.class);
-    private final BcClaimUnbillService service =
-            new BcClaimUnbillService(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao);
+    private final BillingHistoryDao historyDao = mock(BillingHistoryDao.class);
+    private final BcClaimUnbillService service = new BcClaimUnbillService(
+            billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao, historyDao);
 
     @Nested
     @DisplayName("by invoice number")
@@ -158,7 +163,76 @@ class BcClaimUnbillServiceUnitTest {
             // Lines left with invoice number 0 would otherwise be read as one invoice's lines.
             assertThat(service.unbillInvoice(billingNo)).isEqualTo(Outcome.NOT_FOUND);
 
-            verifyNoInteractions(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao);
+            verifyNoInteractions(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao, historyDao);
+        }
+
+        @Test
+        void shouldChangeNothing_whenAPartPaidPrivateLineStillCarriesItsPayment() {
+            // Bill patient until it is paid in full: the statuses alone would let it go.
+            Billing invoice = invoice(INVOICE, "P");
+            Billingmaster line = line(INVOICE, 501, "P");
+            when(billingDao.findForUpdate(INVOICE)).thenReturn(invoice);
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(line));
+            when(historyDao.lockPaymentTotalsByBillingMasterNos(List.of(501)))
+                    .thenReturn(Map.of(501, new PaymentTotals(10.0, 10.0)));
+
+            assertThat(service.unbillInvoice(INVOICE)).isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
+
+            assertThat(invoice.getStatus()).isEqualTo("P");
+            assertThat(line.getBillingstatus()).isEqualTo("P");
+        }
+
+        @Test
+        void shouldDelete_whenTheOnlyMoneyLeftOnTheLineIsAnAdjustment() {
+            // A refunded payment nets to nothing; an internal adjustment is not money received.
+            Billing invoice = invoice(INVOICE, "P");
+            Billingmaster line = line(INVOICE, 501, "P");
+            when(billingDao.findForUpdate(INVOICE)).thenReturn(invoice);
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(line));
+            when(historyDao.lockPaymentTotalsByBillingMasterNos(List.of(501)))
+                    .thenReturn(Map.of(501, new PaymentTotals(5.0, 0.0)));
+
+            assertThat(service.unbillInvoice(INVOICE)).isEqualTo(Outcome.DELETED);
+
+            assertThat(invoice.getStatus()).isEqualTo("D");
+            assertThat(line.getBillingstatus()).isEqualTo("D");
+        }
+
+        @Test
+        void shouldChangeNothing_whenAPaymentAmountCannotBeRead() {
+            Billing invoice = invoice(INVOICE, "P");
+            Billingmaster line = line(INVOICE, 501, "P");
+            when(billingDao.findForUpdate(INVOICE)).thenReturn(invoice);
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(line));
+            when(historyDao.lockPaymentTotalsByBillingMasterNos(List.of(501)))
+                    .thenReturn(Map.of(501, new PaymentTotals(Double.NaN, Double.NaN)));
+
+            assertThat(service.unbillInvoice(INVOICE)).isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
+
+            assertThat(line.getBillingstatus()).isEqualTo("P");
+        }
+
+        @Test
+        void shouldReadThePaymentsAfterLockingTheLines_forTheReceivePaymentLockOrder() {
+            when(billingDao.findForUpdate(INVOICE)).thenReturn(invoice(INVOICE, "P"));
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(line(INVOICE, 501, "P")));
+
+            service.unbillInvoice(INVOICE);
+
+            InOrder order = inOrder(billingDao, billingmasterDao, historyDao);
+            order.verify(billingDao).findForUpdate(INVOICE);
+            order.verify(billingmasterDao).lockClaimLines(INVOICE);
+            order.verify(historyDao).lockPaymentTotalsByBillingMasterNos(List.of(501));
+        }
+
+        @Test
+        void shouldNotReadThePayments_whenTheClaimWasSentOrPaid() {
+            when(billingDao.findForUpdate(INVOICE)).thenReturn(invoice(INVOICE, "B"));
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(line(INVOICE, 501, "B")));
+
+            assertThat(service.unbillInvoice(INVOICE)).isEqualTo(Outcome.REFUSED_SUBMITTED_OR_SETTLED);
+
+            verifyNoInteractions(historyDao);
         }
     }
 
@@ -291,7 +365,48 @@ class BcClaimUnbillServiceUnitTest {
             // Every bill made without an appointment is stored with appointment number 0.
             assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER)).isEqualTo(Outcome.NOT_FOUND);
 
-            verifyNoInteractions(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao);
+            verifyNoInteractions(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao, historyDao);
+        }
+
+        @Test
+        void shouldLeaveTheAppointmentBilled_whenALineStillCarriesAPayment() {
+            Appointment appointment = appointment("B");
+            Billing invoice = invoice(INVOICE, "P");
+            Billingmaster line = line(INVOICE, 501, "P");
+            when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
+            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(invoice));
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(line));
+            when(historyDao.lockPaymentTotalsByBillingMasterNos(List.of(501)))
+                    .thenReturn(Map.of(501, new PaymentTotals(20.0, 20.0)));
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER))
+                    .isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
+
+            assertThat(invoice.getStatus()).isEqualTo("P");
+            assertThat(line.getBillingstatus()).isEqualTo("P");
+            assertThat(appointment.getStatus()).isEqualTo("B");
+            verifyNoInteractions(appointmentArchiveDao);
+            verify(appointmentDao, never()).merge(any(Appointment.class));
+        }
+
+        @Test
+        void shouldReadThePaymentsOfLinesNotYetDeletedOnly_whenAnEarlierBillWasDeleted() {
+            // The payments of a bill deleted before this check existed must not keep the next one.
+            Appointment appointment = appointment("B");
+            Billing open = invoice(INVOICE, "P");
+            Billing deleted = invoice(SECOND_INVOICE, "D");
+            Billingmaster openLine = line(INVOICE, 501, "P");
+            Billingmaster deletedLine = line(SECOND_INVOICE, 502, "D");
+            when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
+            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(open, deleted));
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(openLine));
+            when(billingmasterDao.lockClaimLines(SECOND_INVOICE)).thenReturn(List.of(deletedLine));
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
+
+            verify(historyDao).lockPaymentTotalsByBillingMasterNos(List.of(501));
+            assertThat(openLine.getBillingstatus()).isEqualTo("D");
+            assertThat(appointment.getStatus()).isEqualTo("P");
         }
 
         @Test
@@ -318,6 +433,12 @@ class BcClaimUnbillServiceUnitTest {
         Billingmaster line = new Billingmaster();
         line.setBillingNo(billingNo);
         line.setBillingstatus(status);
+        return line;
+    }
+
+    private static Billingmaster line(int billingNo, int lineNo, String status) {
+        Billingmaster line = line(billingNo, status);
+        line.setBillingmasterNo(lineNo);
         return line;
     }
 

@@ -48,8 +48,10 @@ import org.apache.struts2.ServletActionContext;
  * sent to MSP or paid ({@link BcClaimStatus}), judged from the statuses stored on every row.
  * Before #6880 only an invoice whose status began with B was refused, and the lines were never
  * read, so a settled or paid claim could be deleted and its appointment billed a second time. The
- * appointment is reopened from the status it has now, not the one the schedule posted. The check,
- * the delete and the reopening run in one transaction under row locks
+ * appointment is reopened from the status it has now, not the one the schedule posted. Nor is
+ * anything deleted while a line still carries a payment received on it, as a part-paid private
+ * bill does: the payment report leaves deleted lines out, so the money would drop out of it. The
+ * check, the delete and the reopening run in one transaction under row locks
  * ({@link BcClaimUnbillService}).</p>
  *
  * <p>Migrated from {@code billing/CA/BC/billingDeleteWithoutNo.jsp}.
@@ -60,6 +62,8 @@ public final class BillingDeleteWithoutNo2Action extends ActionSupport {
 
     /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
     private static final String CANNOT_DELETE = "cannotDelete";
+    /** Request attribute telling the cannot-delete JSP that a payment, not a submission, kept the bill. */
+    private static final String PAYMENT_RECORDED = "paymentRecorded";
 
     private final SecurityInfoManager securityInfoManager;
     private final BcClaimUnbillService unbillService;
@@ -104,6 +108,11 @@ public final class BillingDeleteWithoutNo2Action extends ActionSupport {
             case DELETED -> SUCCESS;
             case REFUSED_SUBMITTED_OR_SETTLED -> {
                 request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                yield CANNOT_DELETE;
+            }
+            case REFUSED_PAYMENT_RECORDED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                request.setAttribute(PAYMENT_RECORDED, Boolean.TRUE);
                 yield CANNOT_DELETE;
             }
             case NOT_FOUND -> ERROR;
