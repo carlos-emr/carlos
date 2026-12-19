@@ -243,6 +243,9 @@ public class AddEForm2Action extends ActionSupport {
      * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
      */
     static boolean isLocalSignatureReference(String value, String contextPath) {
+        if (value == null) {
+            return false;
+        }
         if (io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
                 .normalizePdfSignatureUrl(value, contextPath) != null) {
             return true;
