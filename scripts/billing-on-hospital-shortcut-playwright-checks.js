@@ -75,12 +75,14 @@ async function selectServiceDays(page, days) {
   const monthDays = calendar.locator(MONTH_DAY);
   for (const day of days) {
     const [year, month, date] = day.split('-').map(Number);
-    for (let turns = 0; ; turns++) {
+    for (let distance = Infinity; ;) {
       // A day's label reads "December 1, 2026" (Flatpickr's ariaDateFormat "F j, Y").
       const [shownMonth, , shownYear] = (await monthDays.first().getAttribute('aria-label')).split(/[ ,]+/);
       const offset = (year - Number(shownYear)) * 12 + (month - 1 - MONTHS.indexOf(shownMonth));
       if (offset === 0) break;
-      h.assert(turns < 48, `The calendar did not reach ${day}`);
+      // The days are fixed, so the distance grows with the run date; each click must shorten it.
+      h.assert(Math.abs(offset) < distance, `The calendar's month buttons do not move towards ${day}`);
+      distance = Math.abs(offset);
       await calendar.locator(offset < 0 ? '.flatpickr-prev-month' : '.flatpickr-next-month').click();
     }
     const cell = calendar.locator(`${MONTH_DAY}[aria-label="${MONTHS[month - 1]} ${date}, ${year}"]`);
