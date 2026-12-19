@@ -118,9 +118,12 @@
         }
 
         function checkAllDates() {
-            document.forms[0].serviceDate0.value = document.forms[0].serviceDate0.value.toUpperCase();
-            document.forms[0].serviceDate1.value = document.forms[0].serviceDate1.value.toUpperCase();
-            document.forms[0].serviceDate2.value = document.forms[0].serviceDate2.value.toUpperCase();
+            // Every row is read in capitals, as the service code check below expects: rows 4 and 5
+            // were not, so a code typed in lower case there was refused as a wrong code.
+            for (var row = 0; row < 5; row++) {
+                var code = document.forms[0]["serviceDate" + row];
+                code.value = code.value.toUpperCase();
+            }
             if (document.forms[0].billDate.value.length < 1) {
                 alert("No billing date!");
                 return false;
@@ -154,17 +157,19 @@
             }
             </c:if>
 
-            if (document.forms[0].xml_vdate.value.length > 0) {
-                return checkServiceDate(document.forms[0].xml_vdate.value);
+            // The admission date and every service date must not be in the future. These checks used
+            // to return at the first date they read, as OSCAR 19's do: the admission date when there
+            // was one, else the first service date. The later dates, and the dx and referral checks
+            // below, were never reached. Each check now runs on its own, as the main billing page's
+            // checkAllDates has since #7154.
+            if (document.forms[0].xml_vdate.value.length > 0 && !checkServiceDate(document.forms[0].xml_vdate.value)) {
+                return false;
             }
-            if (document.forms[0].billDate.value.length > 0) {
-                var billDateA = document.forms[0].billDate.value.split("\n");
-                for (var i in billDateA) {
-                    var v = billDateA[i];
-                    if (v) {
-                        //alert(" !" + v);
-                        return checkServiceDate(v);
-                    }
+            var billDateA = document.forms[0].billDate.value.split("\n");
+            for (var i = 0; i < billDateA.length; i++) {
+                var v = billDateA[i].trim();
+                if (v && !checkServiceDate(v)) {
+                    return false;
                 }
             }
 
