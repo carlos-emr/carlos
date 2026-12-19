@@ -1,16 +1,18 @@
 # Configurable native forms in CARLOS
 
-**Engineering review. No clinical cutover.** The [migration matrix](matrix.md) tracks 61 native destinations. Three rehabilitation forms have a CARLOS read and append path. The other 58 still require host integration. Every form, including the three, requires further evidence before removing its previous implementation. eForms are outside this change.
+**Qualification in progress.** Twelve forms use the configurable host in the test catalogue. The remaining 49 need host integration. Keep the original implementations available until each replacement has completed independent clinical and migration review. This work excludes eForms.
 
-Read the [verification report](verification.md) for results and limits of the current build.
+Start with the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
+
+Read the [qualification report](qualification.md) for the candidate results and limits. The [earlier verification report](verification.md) records the initial three-form baseline.
 
 ## Scope and inputs
 
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms 4e00e95](https://github.com/carlos-emr/carlos-forms/tree/4e00e951b3712d00ce6b10ed2c6e3e5ab09222bb) | 56 non-Rourke package directories |
-| [carlos-forms-rourke 2f09e0c](https://github.com/carlos-emr/carlos-forms-rourke/tree/2f09e0cfa71f7a78ac92e3b96ad7081c494d6f3b) | Five separately licensed Rourke packages |
+| [carlos-forms 88ab4cb](https://github.com/carlos-emr/carlos-forms/tree/88ab4cb656a12804c9be1a68cb069ac96f429525) | 56 non-Rourke package directories |
+| [carlos-forms-rourke 2094bc9](https://github.com/carlos-emr/carlos-forms-rourke/tree/2094bc9e42b152e804bced3e6278ed192f0457b6) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 
 The two provincial registries have 150 entries before grouping. There are 55 destinations with a native target and one unresolved BC ECARES registration. The 55 laboratory presets share existing destinations. Add the six direct workflows Internet Access, Satisfaction Scale, Invoice, Counseling, Self Assessment and Rh Immune Globulin. Include suppressed entries when checking a clinic's saved records. Resolve site-defined shortcuts and unmatched registrations during preflight. Keep a historical reader for any local removed form still in use.
@@ -24,30 +26,30 @@ Public distribution of a package grants no additional rights to use its clinical
 Use the existing session and the [CARLOS MVC standard](../architecture/mvc.md), [typed persistence migration](../form-persistence-migration.md), [submission guard](../form-submission-guard.md) and [layout guidance](../oscar-to-carlos-bootstrap-conversion.md). There is no second service, cross-application session, activation code or clinician configuration screen.
 
 1. Keep the chart URI, existing launch parameters, eligibility, item order, quick links, appointment context and window dimensions. Resolve both the initial gated GET and the post-save forward. Retain the normal chart-refresh interstitial. Recheck the authenticated actor, provider, patient, access to the requested version and operation on the server.
-2. The registry maps a host-owned route to an approved version and definition digest. Read a local absolute root from `carlos.forms.root` or the `structured_forms_root` CARLOS property. Install one directory per selected package. With neither the root nor a supported package present, an existing route continues through its previous handler. Bad installed files produce an explicit error. A package that disappears after successful resolution in that JVM is an error. On restart preflight must independently compare the intended deployment and historical inventory to the installed set.
-3. The loader rejects extra files, unsafe paths, symlinks, oversized content, unknown schema properties, duplicate keys, bad hashes and unresolved references. A manifest proves file consistency. Verify release provenance independently. Only the currently pinned layouts may enter the mounted writer. Storage, route and workflow sidecars are engineering inventories. They do not supply executable classes, queries or permission decisions. Add typed readers and explicit capability validation before using them at runtime.
+2. Host policy binds the original view to a trusted full manifest digest, a registered Java adapter and its native storage. Keep the policy outside the package root. A required missing package, mismatched digest, unsupported binding or missing referenced release fails explicitly. A new form using an existing supported family needs data and an independent catalogue entry. See [installation and preflight](implementation.md#installation-historical-access-and-rollback).
+3. Verify the full package inventory, strict schemas, translation keys, bounded layout options and field interactions. The first rule profile uses strict typed JSON Logic expressions for conditional completion. Explicit scoring and approved clinical operations are separate reusable components. A data file cannot install JavaScript, select a Java class or construct a query.
 4. The service loads a new-record prefill or the exact historical version. Its assembler creates an immutable page model. The JSP uses shared Bootstrap and Font Awesome, escaped data attributes and integrity-pinned same-origin JavaScript. Keep shared chrome outside the legacy sheet. Implement exact original keyboard order, spacing, colour, print geometry and accessible labels for each form. No migration badge, licence prompt, extra button or alternate menu path should appear.
-5. The application revalidates submitted fields, patient scope, immutable metadata, lengths, formats, action and the opening fingerprint. The current rehabilitation writer issues a bounded single-use editor ticket in the existing session. Under a patient lock it detects intervening saves and appends through the existing typed DAO. Legacy values retain NULLs, conflicting selections and unrecognized flags unless explicitly replaced. Reread on commit failure or conflict. Never display success after partial work.
-6. The current ticket is a replay guard. For durable recovery after a lost response, add a transactional receipt tied to the actor, request, form, patient and digest. Reuse the result on exact retry and reject changed input. Attach site, program and encounter where applicable. Keep independent author drafts private. Queue external effects from committed events and retry delivery independently of form saves. Complete these checks before clinical use.
+5. Check every operation, patient, source and editable field again when saving. Pin the reviewed release and opening fingerprint across multiple windows and live package replacement. For sparse inputs distinguish a missing edit from an explicit false flag or cleared text. Preserve untouched source values, including SQL NULL and absent flags.
+6. The durable ledger appends the clinical revision, children, extension notes and receipt within a single transaction. An exact replay recovers the saved result. A modified replay or stale editor fails with a conflict. A verified import can add provenance without rewriting the original record. The [future v2 store](v2/README.md) remains a separate proposal.
 
 ## Execution order
 
 | Batch | Work and required checks |
 |---|---|
-| 1. Three mounted workflows | Walk, Internet Access and Treatment Preference. Validate both entry points, retained Study ID, exclusive groups, decimal fields, confirmation, view mode and browser printing. Pin any verified historical presentation by source. Prevent unrecognized inputs from entering the legacy writer. |
-| 2. Remaining 15 rehabilitation forms | Review data-backed scoring and ranges per form. Add validated calculations, helper images, per-page navigation and action-specific prompts. Preserve historical score precision and missing markers. Avoid adding questionnaire-specific logic to JSPs. |
-| 3. Five Rourke editions | Connect approved table and flag adapters. Reconcile every historical row and bound note. Test age and gestational calculations, units, visit dates, notes, vaccination state, graph links, measurements and selected-page reports. Verify each output slot with distinct test marks, including blanks, text overflow and Unicode. |
-| 4. Other 38 native workflows | Use the matrix to assign typed read, append, update, print and side-effect adapters. Cover pregnancy and newborn subpages, lab presets, legal forms, direct workflows, medication reconciliation, referral and billing context. Exercise records for each variant, locale and source schema. No generic SQL assembled from package fields. |
+| 1. Original installation | Walk, Internet Access and Treatment Preference. Verify the OSCAR Walk edition, historical continuations, quotes, Study ID, conflict checks, source wording and print. |
+| 2. Three extensibility proofs | Configure Falls History with the same writer. Use Rourke 2017 for sparse flags, visits and supplemental notes. Use BC-AR 2020 for page-specific and global values, large text, repeated visits and chart imports. |
+| 3. Six more questionnaires | Risk Assessment, Satisfaction Scale, HOME FAST, SF-36, Caregiver SF-36 and CES-D exercise immutable demographics, sequential navigation, textareas, page prompts and explicit scoring. |
+| 4. Remaining 49 | Complete eight rehabilitation questionnaires, the four remaining Rourke editions and the other 37 native workflows in the [capability review](capabilities.md). Require verified clinical calculations, archival readers, historical print fidelity and authorization before release. |
 | 5. Per-form retirement | Rehearse deployment, history and rollback with all earlier steps green. Remove the replaced implementation only after coverage is complete. Repeat tests with its old entry code absent. |
 
-The 38 original layout extractions support inspection and exit. Conditional blocks, dynamic lookups, aliases and print actions require individual review. For example, the WCB injury selector uses BC lookup data and the 2010 lab letterhead uses the authorized provider and program list. Never populate these from another patient or a static example. Rourke and the remaining study definitions have additional controls in the renderer. Their mere presence cannot make a screen a safe writer.
+Review-only layouts can support inspection before clinical writes are implemented. Confirm the original handlers, dependencies, hidden controls, conditional blocks and data model of every form individually. Verify all laboratory presets and all six direct workflows even when multiple variants share a writer.
 
 ## Confirmed issues and open decisions
 
 - Walk previously lost the part of an entered comment after a double quote on display and print. Preserve the entire value in HTML attributes, SQL and PDF. Keep checkbox selection semantics separate from text escaping.
 - Preserve 107 explicit blank checklist choices. Avoid selecting the first clinical status for a blank row. Verify the 20 and 42 repeated growth rows and all 20 INR rows.
 - Map the CHF emergency visit and challenge controls to their actual historical column spellings. Three medication choices in both original systems show a different string from their underlying value. Keep both strings for clinical review and suspend promotion of that picker. Do not infer a dose or modify past records.
-- Verify actual Jasper page selection. Reject unknown or mixed editions. Distinguish a report error from a completed save. The 2017 route now uses the tested CARLOS report helper. Its correction addresses resource lookup and propagated failures. Complete PDF coordinate comparisons and action tracing for all editions.
+- Verify actual page selection and refuse unsupported report operations. The installed Rourke 2017 report uses the reviewed edition’s assets and US Letter coordinates. Show a warning when a populated clinical answer has no printed slot. Confirm every mark against the licensed guide before any clinical cutover.
 - Fixes shared with OSCAR must have an original failing fixture, a corrected reference, explicit rationale and a test for every unaffected value. An unreviewed difference in clinical meaning blocks that form.
 
 ## OSCAR 19 and carlos-ctl
@@ -79,13 +81,13 @@ ids=$(sed -nE 's@^\| \[.*\]\(https://github.com/carlos-emr/[^/]+/tree/[a-f0-9]+/
 test "$(printf '%s\n' "$ids" | wc -l)" -eq 61
 lib=$(echo target/carlos-*/WEB-INF/lib)
 java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java "$STAGE" $ids
-node --test scripts/native-form-integrity.test.cjs
+node --test scripts/native-form-integrity.test.cjs scripts/native-form-rules.test.cjs
 npm run test:structured-forms-playwright
 node scripts/native-form-packages-playwright-checks.cjs "$FORMS" "$ROURKE"
 bash scripts/native-rourke-roundtrip.sh "$ROURKE"
 ```
 
-For the mounted candidate test, stage just `2minwalk`, `internet-access` and `treatment-preference` in an isolated read-only directory outside the application. Point the test JVM to it. Use `-Dcarlos.forms.test.root` for the mounted JUnit checks, independently of the running application's `-Dcarlos.forms.root`. No settings on a working clinic need to be changed for these tests.
+For the installed candidate, stage only the approved entries following the [reproduction steps](implementation.md#reproduce-the-qualification-stage). Use independent stock and candidate databases with synthetic records. Do not upload those databases or session artifacts to the package repositories.
 
 For each row, collect original and corrected screenshots at matching dimensions, keyboard traces, permission and stale-tab results, create/save/exit/view histories, source-specific print outputs, SQL before and after, action and audit counts, interrupted-save evidence, restart and recovery results. Test new and historical charts side by side with two patients and two providers. Include missing, unreadable, corrupted and wrong-edition packages. Require clinical review of every intentional difference.
 

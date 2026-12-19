@@ -1,8 +1,10 @@
 # Native form verification
 
-**Decision — retain the existing implementations.** Three workflows were exercised through an installed CARLOS writer. The remaining 58 have no end-to-end replacement in this branch. Every form requires clinical and upgrade review. No live patient data was used. The [matrix](matrix.md) lists all destinations and known exceptions.
+**Keep the current handlers available.** Twelve forms have candidate implementations. No form is approved for removal. See [revision 4 results](qualification.md) for the new build, [per-form gaps](capabilities.md) and [the migration matrix](matrix.md). All clinical examples use synthetic records.
 
-## What ran
+The remainder of this document records the earlier three-form baseline at commit 5495c88187f600a7d9f08472fb6f9ea557ca5253. Package IDs and older test counts here refer to that baseline.
+
+## What ran in the three-form baseline
 
 | Test | Result | Boundary |
 |---|---|---|
