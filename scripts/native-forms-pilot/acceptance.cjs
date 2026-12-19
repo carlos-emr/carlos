@@ -125,6 +125,7 @@ async function initialize() {
     executablePath: process.env.CHROMIUM || undefined
   });
   ctx = await browser.newContext({
+    baseURL: base + '/form/' + route,
     locale: 'en-CA',
     timezoneId: 'America/Toronto',
     viewport: {
@@ -173,9 +174,28 @@ async function initialize() {
   await login.close();
 }
 
-async function open(id, name, readOnly = false) {
-  assert([0, 734001, 734002, 734003, 734004].includes(id), 'Unknown synthetic revision');
+// Only the seven fixture views used below are navigable. A database result selects
+// an existing test case and is never a URL or a parameter in a browser request.
+function visitRevision(page, id, readOnly) {
   assert.equal(typeof readOnly, 'boolean');
+  if (readOnly) {
+    switch (id) {
+      case 734001: return page.goto('?demographic_no=555005&formId=734001&provNo=999998&view=1');
+      case 734002: return page.goto('?demographic_no=555005&formId=734002&provNo=999998&view=1');
+      case 734003: return page.goto('?demographic_no=555005&formId=734003&provNo=999998&view=1');
+      default: throw new Error('Unknown synthetic history');
+    }
+  }
+  switch (id) {
+    case 0: return page.goto('?demographic_no=555005&formId=0&provNo=999998');
+    case 734001: return page.goto('?demographic_no=555005&formId=734001&provNo=999998');
+    case 734003: return page.goto('?demographic_no=555005&formId=734003&provNo=999998');
+    case 734004: return page.goto('?demographic_no=555005&formId=734004&provNo=999998');
+    default: throw new Error('Unknown synthetic editor');
+  }
+}
+
+async function open(id, name, readOnly = false) {
   const page = await ctx.newPage();
   page.on('pageerror', err => evidence.errors.push('script ' + err.message.slice(0, 95)));
   page.on('console', m => {
@@ -187,12 +207,7 @@ async function open(id, name, readOnly = false) {
     if (d.type() !== 'confirm') evidence.errors.push('Unexpected dialog');
     return d.accept();
   });
-  const url = new URL('/carlos/form/formrourke2009complete', origin);
-  url.searchParams.set('demographic_no', '555005');
-  url.searchParams.set('formId', String(id));
-  url.searchParams.set('provNo', '999998');
-  if (readOnly) url.searchParams.set('view', '1');
-  const response = await page.goto(url.href);
+  const response = await visitRevision(page, id, readOnly);
   assert.equal(response.status(), 200, 'Unexpected GET ' + id + ' status ' + response.status());
   return await verify(page, id, name, readOnly);
 }
