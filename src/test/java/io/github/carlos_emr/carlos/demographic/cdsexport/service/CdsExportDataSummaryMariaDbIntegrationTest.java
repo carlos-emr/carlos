@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportIdentityDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
@@ -338,6 +339,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
 
     private record Captured(
             Map<String, List<Row>> rows,
+            Map<String, ReportRevision> revisions,
             List<CdsExportListedSourceDto> listed,
             List<CdsExportListedSourceDto> clinic) {}
 
@@ -367,11 +369,16 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             readers.put(reader.table(), reader);
         assertThat(readers.keySet()).containsExactlyInAnyOrderElementsOf(CdsExportDataSummaryRegistry.tables());
         var plan = new TreeMap<String, CdsExportNativeCaptureReader.Table>();
+        var revisions = new TreeMap<String, ReportRevision>();
         var validator = new CdsExportSourceSchemaValidator();
         for (var reader : readers.values()) {
             String digest = validator.verify(reader.table(), reader.schema(), reader.columns());
             assertThat(validator.acceptedSha256(reader.table(), reader.columns())).contains(digest);
             long rows = reader.count(chart);
+            // Capture the report choice under the same read lock as the row. A missing pin
+            // and an explicit historical revision with no digest are distinct cases.
+            var revision = rows == 0 ? null : reader.reportRevision(chart);
+            if (revision != null) revisions.put(reader.table(), revision);
             plan.put(reader.table(), new CdsExportNativeCaptureReader.Table(reader.columns(), rows));
         }
         var values = new ByteArrayOutputStream();
@@ -440,7 +447,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             }
             var listed = summaries.listed(chart, () -> {});
             var clinic = summaries.listedClinicSources();
-            return new Captured(rows, listed, clinic);
+            return new Captured(rows, Map.copyOf(revisions), listed, clinic);
         } finally {
             Files.deleteIfExists(root);
         }
@@ -481,6 +488,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(revision.digest()).isEqualTo(digest);
 
             var captured = capture();
+            assertThat(captured.revisions().get("formRourke2017")).isEqualTo(revision);
             assertThat(captured.rows().get("native_form_note"))
                     .extracting(row -> row.text("note_text"))
                     .containsExactlyInAnyOrder(note, "second note");
@@ -577,9 +585,15 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                         "year_of_birth", "2024",
                         "month_of_birth", "01",
                         "date_of_birth", "15");
+        var revision = captured.revisions().get(rourke.table());
+        assertThat(revision).isNotNull();
+        assertThat(revision.record()).isEqualTo(Integer.parseInt(rourke.id()));
+        assertThat(revision.patient()).isEqualTo(patient);
+        assertThat(revision.digest()).isNull();
         var plan =
                 new CdsExportDataSummaryOccurrenceService.Plan(
-                        groups, CdsExportDataSummaryHtmlComposer.Patient.of(demographic), demographic);
+                        groups, CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                        demographic, null, captured.revisions());
         var consultation = byKind.get(Kind.CONSULTATION_REQUEST).getFirst();
         var letterComposer =
                 new CdsExportConsultationLetterComposer(
