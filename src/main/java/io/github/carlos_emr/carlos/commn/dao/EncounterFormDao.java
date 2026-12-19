@@ -51,6 +51,14 @@ public interface EncounterFormDao extends AbstractDao<EncounterForm> {
     /** Raw column values retain SQL NULL and whitespace for uneditable form history. */
     Map<String, String> findPatientRecord(String table, int id, int demographicNo);
 
+    /** Built-in direct routes, eligible only for the clinical XML import path. Never changes chart menus. */
+    java.util.Set<String> DIRECT_XML_TABLES = java.util.Set.of(
+            "formCounseling", "formInvoice", "formRhImmuneGlobulin", "formSelfAssessment");
+
+    /** Validate the physical schema and compare a candidate with a row at the same patient and edit time. */
+    boolean matchesImportedRow(String table, String demographicNo, String edited, Map<String, String> values,
+                               boolean explicitNulls);
+
     boolean importedRowExists(String table, String demographicNo, String edited);
 
     /** Validates physical column names and binds every archive value; returns the generated ID. */

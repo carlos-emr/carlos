@@ -27,8 +27,9 @@ import org.w3c.dom.Document;
  *
  * <p>The XML import ({@code FormXmlImportService}) takes a version's identity from its archive
  * name, {@code <table>_<patient>_<yyyyMMddHHmmss>.xml}. It stores the name's edit time as the
- * restored row's {@code formEdited}, and skips an archive whose patient and edit time already
- * exist. Every committed version must therefore have an archive of its own, under a name no other
+ * restored row's {@code formEdited}, and skips a replay only when the existing answers also
+ * match. A conflicting or ambiguous identity stops the import. Every committed version
+ * must therefore have an archive of its own, under a name no other
  * version of that questionnaire shares (issue #5693 review):</p>
  * <ul>
  *   <li>Saves of the same patient's forms allocate an unused second while holding a database lock.

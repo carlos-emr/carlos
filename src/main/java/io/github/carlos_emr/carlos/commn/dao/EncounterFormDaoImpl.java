@@ -132,11 +132,59 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
         });
     }
 
+    private String importTable(String table) {
+        return DIRECT_XML_TABLES.contains(java.util.Objects.requireNonNull(table)) ? table : requireTable(table);
+    }
+
+    @Override
+    public boolean matchesImportedRow(String table, String demographicNo, String edited,
+                                      Map<String, String> values, boolean explicitNulls) {
+        String trusted = importTable(table);
+        return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
+            try (var statement = prepareImportComparison(connection, trusted)) {
+                statement.setString(1, demographicNo);
+                statement.setString(2, edited);
+                try (var rows = statement.executeQuery()) {
+                    var metadata = rows.getMetaData();
+                    Map<String, Integer> indexes = new LinkedHashMap<>();
+                    for (int i = 1; i <= metadata.getColumnCount(); i++) indexes.put(metadata.getColumnName(i).toLowerCase(Locale.ROOT), i);
+                    var seen = new java.util.HashSet<String>();
+                    for (String key : values.keySet()) {
+                        String column = key.toLowerCase(Locale.ROOT);
+                        if (!indexes.containsKey(column) || !seen.add(column)) {
+                            throw new IllegalArgumentException("Unknown or duplicate form import column");
+                        }
+                    }
+                    if (!rows.next()) return false;
+                    for (var field : values.entrySet()) {
+                        String saved = rows.getString(indexes.get(field.getKey().toLowerCase(Locale.ROOT)));
+                        String value = field.getValue();
+                        if (!explicitNulls && saved == null && "".equals(value)) continue;
+                        if (!java.util.Objects.equals(saved, value)) {
+                            throw new IllegalStateException("Form archive conflicts with stored answers");
+                        }
+                    }
+                    if (rows.next()) throw new IllegalStateException("Ambiguous form archive identity");
+                    return true;
+                }
+            }
+        });
+    }
+
+    // Only a registry-approved physical table or fixed direct XML destination can reach this helper.
+    @SuppressFBWarnings(value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
+            justification = "Registry or fixed native table selected in importTable. Both values bound by JDBC")
+    @SuppressWarnings("java:S2077")
+    private static java.sql.PreparedStatement prepareImportComparison(java.sql.Connection connection,
+            String trustedTable) throws java.sql.SQLException {
+        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE demographic_no=? AND formEdited=? FOR UPDATE");
+    }
+
     @Override
     // S2077: requireTable validates the only variable identifier; patient/timestamp are bound.
     @SuppressWarnings("java:S2077")
     public boolean importedRowExists(String table, String demographicNo, String edited) {
-        String trusted = requireTable(table);
+        String trusted = importTable(table);
         return !entityManager.createNativeQuery("SELECT ID FROM " + trusted
                         + " WHERE demographic_no=?1 AND formEdited=?2")
                 .setParameter(1, demographicNo).setParameter(2, edited).setMaxResults(1).getResultList().isEmpty();
@@ -144,7 +192,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
 
     @Override
     public long insertImportedRow(String table, String demographicNo, String edited, Map<String, String> values) {
-        String trusted = requireTable(table);
+        String trusted = importTable(table);
         // Read the real schema: form tables have different optional columns and defaults.
         // Values stay strings so MariaDB, as with updateString(), owns date/number conversion.
         Map<String, ImportColumn> columns = entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {

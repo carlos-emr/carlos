@@ -106,7 +106,9 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(values.raw("rawHistory")).isNull();
         assertThat(values.raw("formCreated")).isEqualTo("2026-01-02");
         assertThat(forms.findPatientRecord(table, id.intValue(), 202)).isNull();
-        assertThat(service.importEntry(input(body("replacement")), name("2026-10-31T12:34:56"))).isNull();
+        assertThat(service.importEntry(input(body("  O&apos;Brien &amp; FAKE  ")), name("2026-10-31T12:34:56"))).isNull();
+        assertThatThrownBy(() -> service.importEntry(input(body("replacement")), name("2026-10-31T12:34:56")))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("conflicts");
         assertThat(count()).isEqualTo(1);
     }
 
@@ -196,5 +198,104 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         }
         assertThat(row.text("NOTES")).isEqualTo("FAKE");
         assertThat(row.raw("rawHistory")).isNull();
+    }
+
+    @Test
+    void shouldPreserveNullEmptyZeroAndLineBreaks_whenReplayingGeneratedXml() throws Exception {
+        String stamp = "2026-05-11T11:29:00";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory,zeroScore,`24UAComments`)"
+                + " VALUES (?, ?, ?, ?, ?, ?)", 101, stamp, "", null, 0, "FAKE & é\r\nsecond");
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT * FROM " + table)) {
+            var snapshot = io.github.carlos_emr.carlos.util.JDBCUtil.toDocument(rows);
+            io.github.carlos_emr.carlos.utility.XmlUtils.createSecureTransformerFactory().newTransformer()
+                    .transform(new javax.xml.transform.dom.DOMSource(snapshot), new javax.xml.transform.stream.StreamResult(bytes));
+        }
+        jdbc.update("DELETE FROM " + table);
+        String xml = bytes.toString(StandardCharsets.UTF_8);
+        assertThat(xml).contains("sqlNull=\"true\"").contains("carlosNulls=\"1\"");
+        try (var archive = archive(Map.of(name(stamp), xml))) {
+            assertThat(service.importArchive(archive)).isEqualTo(1);
+            assertThat(service.importArchive(archive)).isEqualTo(1);
+        }
+        assertThat(count()).isEqualTo(1);
+        var row = jdbc.queryForMap("SELECT * FROM " + table);
+        assertThat(row.get("notes")).isEqualTo("");
+        assertThat(row.get("rawHistory")).isNull();
+        assertThat(row.get("zeroScore")).isEqualTo(0);
+        assertThat(row.get("24UAComments")).isEqualTo("FAKE & é\r\nsecond");
+        try (var archive = archive(Map.of(name(stamp), xml.replace("FAKE", "CHANGED"),
+                name("2026-05-11T11:28:00"), body("earlier")))) {
+            assertThatThrownBy(() -> service.importArchive(archive)).isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseAmbiguousRepeatedAndMissingHours_evenWhenTheNominalOffsetMatches() {
+        var toronto = java.time.ZoneId.of("America/Toronto");
+        var vancouver = java.time.ZoneId.of("America/Vancouver");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("20261101013000", toronto))
+                .hasMessageContaining("Ambiguous");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("20251102013000", vancouver))
+                .hasMessageContaining("Ambiguous");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("2026-03-08T02:45:00", toronto))
+                .hasMessageContaining("missing");
+        assertThatThrownBy(() -> FormXmlImportService.requireUnambiguousTime("20260230081500", toronto))
+                .hasMessageContaining("Invalid");
+        assertThatCode(() -> FormXmlImportService.requireUnambiguousTime("20261101023000", toronto)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<Row><notes sqlNull='true'>hidden</notes></Row>",
+            "<Row><notes sqlNull='false'/></Row>",
+            "<Row><notes/><NOTES/></Row>",
+            "<Row/><Row/>",
+            "<Row><notes><nested/></notes></Row>",
+            "<Row/>", "answer", "<Row><ID>1</ID></Row>", "<Other/>", "<Row>answer</Row>"
+    })
+    void shouldRejectContradictoryOrMalformedVersionedAnswers_beforeAnyInsert(String data) {
+        String xml = "<Results carlosNulls='1'>" + data + "</Results>";
+        assertThatThrownBy(() -> service.importEntry(input(xml), name("2026-10-31T12:34:56")))
+                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+        assertThat(count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<Results carlosNulls='2'/>", "<Other carlosNulls='1'/>",
+            "<Results><Row><notes sqlNull='true'/></Row></Results>",
+            "<Results><Row carlosNulls='1'/></Results>",
+            "<Results><Row><notes>A</notes><notes>B</notes></Row></Results>"
+    })
+    void shouldRejectUnknownOrUnmarkedNullEncodings(String xml) {
+        assertThatThrownBy(() -> service.importEntry(input(xml), name("2026-10-31T12:34:56")))
+                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    void shouldKeepXmlWhitespaceAndCdataAndRefuseConflictingVersions() throws Exception {
+        String stamp = "2026-10-31T12:34:56";
+        String xml = "<Results carlosNulls='1'> <Row> <notes> <![CDATA[FAKE]]> </notes> </Row> </Results>";
+        service.importEntry(input(xml), name(stamp));
+        assertThat(jdbc.queryForObject("SELECT notes FROM " + table, String.class)).isEqualTo(" FAKE ");
+        assertThatThrownBy(() -> service.importEntry(input(body(" FAKE <NOTES/>")), name(stamp)))
+                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+        assertThatThrownBy(() -> service.importEntry(input("<Results><Row><notes> FAKE </notes><NOTES>other</NOTES></Row></Results>"), name(stamp)))
+                .isInstanceOf(IllegalArgumentException.class);
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
+        assertThatThrownBy(() -> service.importEntry(input(xml), name(stamp))).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldTreatEmptyLegacyNumbersAsNullOnReplay() throws Exception {
+        String stamp = "2026-10-31T12:34:56";
+        String xml = "<Results><Row><blankScore/><notes/></Row></Results>";
+        service.importEntry(input(xml), name(stamp));
+        assertThat(service.importEntry(input(xml), name(stamp))).isNull();
+        assertThat(count()).isEqualTo(1);
     }
 }

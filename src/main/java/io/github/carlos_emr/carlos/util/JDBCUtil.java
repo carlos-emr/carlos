@@ -71,6 +71,8 @@ import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 public class JDBCUtil {
     private static final String XML_EXTENSION = ".xml";
     private static final String COLUMN_ELEMENT = "Column";
+    private static final String NULL_FORMAT = "carlosNulls";
+    private static final String NULL_ATTRIBUTE = "sqlNull";
     // Legacy built-in form table that is valid but not registered in encounterForm.
     private static final Set<String> INTERNAL_FORM_TABLES = Set.of("formGrowth0_36");
     private static final Set<String> IMPORT_TARGET_MANAGED_FIELDS = Set.of("demographic_no", "formEdited");
@@ -87,6 +89,8 @@ public class JDBCUtil {
         Document doc = builder.newDocument();
 
         Element results = doc.createElement("Results");
+        // Legacy readers ignore attributes. A present empty text node still means an empty string.
+        results.setAttribute(NULL_FORMAT, "1");
         doc.appendChild(results);
 
         ResultSetMetaData rsmd = rs.getMetaData();
@@ -106,7 +110,9 @@ public class JDBCUtil {
                 } else {
                     node = doc.createElement(columnName);
                 }
-                node.appendChild(doc.createTextNode(java.util.Objects.toString(rs.getString(i), "")));
+                String value = rs.getString(i);
+                if (value == null) node.setAttribute(NULL_ATTRIBUTE, "true");
+                else node.appendChild(doc.createTextNode(value));
                 row.appendChild(node);
             }
         }
@@ -163,7 +169,14 @@ public class JDBCUtil {
         }
     }
 
-    public record FormImportRequest(FormImportTarget target, Map<String, String> values) { }
+    /** Only files with the explicit null encoding can distinguish an empty string from SQL NULL. */
+    public record FormImportRequest(FormImportTarget target, Map<String, String> values, boolean explicitNulls) {
+        public FormImportRequest(FormImportTarget target, Map<String, String> values) {
+            this(target, values, false);
+        }
+
+        @Override public String toString() { return "FormImportRequest[redacted]"; }
+    }
 
     /** Parse before persistence; the archive name remains authoritative for patient and edit date. */
     public static FormImportRequest readImportRequest(InputStream input, String fileName) throws XmlImportException {
@@ -171,8 +184,56 @@ public class JDBCUtil {
         validateImportFormTable(target.formName());
         Document document = parseImportDocument(input);
         Map<String, String> values = new LinkedHashMap<>();
+        Element root = document.getDocumentElement();
+        if (root.hasAttribute(NULL_FORMAT)) {
+            collectVersionedRow(root, values);
+            return new FormImportRequest(target, values, true);
+        }
         collectImportValues(document, values);
         return new FormImportRequest(target, values);
+    }
+
+    private static void collectVersionedRow(Element root, Map<String, String> values) throws XmlImportException {
+        if (!"Results".equals(root.getTagName()) || !"1".equals(root.getAttribute(NULL_FORMAT))) {
+            throw new XmlImportException("Unknown native XML archive version");
+        }
+        Element row = null;
+        for (Node child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element element && "Row".equals(element.getTagName()) && row == null) row = element;
+            else requireWhitespace(child);
+        }
+        if (row == null) throw new XmlImportException("Missing native form XML row");
+        var seen = new java.util.HashSet<String>();
+        for (Node child = row.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element field) {
+                String name = importColumnName(field);
+                if (!seen.add(name.toLowerCase(java.util.Locale.ROOT))) throw new XmlImportException("Duplicate native form XML field");
+                String value = archiveValue(field);
+                if (!"id".equals(name.toLowerCase(java.util.Locale.ROOT)) && !isImportTargetManagedField(name)) values.put(name, value);
+            } else requireWhitespace(child);
+        }
+        if (values.isEmpty()) throw new XmlImportException("Empty native form XML row");
+    }
+
+    private static String archiveValue(Element field) throws XmlImportException {
+        if (field.hasAttribute(NULL_ATTRIBUTE)) {
+            if (!"true".equals(field.getAttribute(NULL_ATTRIBUTE)) || field.hasChildNodes()) {
+                throw new XmlImportException("Conflicting SQL NULL marker");
+            }
+            return null;
+        }
+        for (Node child = field.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child.getNodeType() != Node.TEXT_NODE && child.getNodeType() != Node.CDATA_SECTION_NODE) {
+                throw new XmlImportException("Unexpected content in native XML field");
+            }
+        }
+        return field.getTextContent();
+    }
+
+    private static void requireWhitespace(Node node) throws XmlImportException {
+        if (node.getNodeType() != Node.TEXT_NODE || !node.getNodeValue().isBlank()) {
+            throw new XmlImportException("Unexpected native XML structure");
+        }
     }
 
     private static boolean requiresColumnWrapper(String name) {
@@ -193,14 +254,18 @@ public class JDBCUtil {
     // Physical column validation and identity from the filename independently guard the import.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "Fixed XML tags use Locale.ROOT; physical metadata validates columns and the archive filename owns patient/timestamp")
-    private static void collectImportValues(Node node, Map<String, String> values) {
+    private static void collectImportValues(Node node, Map<String, String> values) throws XmlImportException {
         if (node instanceof Element element) {
+            if (element.hasAttribute(NULL_ATTRIBUTE) || element.hasAttribute(NULL_FORMAT)) {
+                throw new XmlImportException("Missing native XML archive version");
+            }
             String name = importColumnName(element);
             String structuralName = name.toLowerCase(java.util.Locale.ROOT);
             if (!"results".equals(structuralName) && !"row".equals(structuralName)
                     && !"id".equals(structuralName) && !isImportTargetManagedField(name)) {
-                Node first = node.getFirstChild();
-                values.put(name, first != null && first.getNodeType() == Node.TEXT_NODE ? first.getNodeValue() : "");
+                if (values.putIfAbsent(name, archiveValue(element)) != null) {
+                    throw new XmlImportException("Duplicate native form XML field");
+                }
             }
         }
         for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) collectImportValues(child, values);
@@ -285,7 +350,7 @@ public class JDBCUtil {
         if (formName == null) {
             throw new XmlImportException("Unknown encounter form table name");
         }
-        if ("form".equals(formName) || INTERNAL_FORM_TABLES.contains(formName)) {
+        if ("form".equals(formName) || INTERNAL_FORM_TABLES.contains(formName) || EncounterFormDao.DIRECT_XML_TABLES.contains(formName)) {
             return formName;
         }
 
