@@ -1127,4 +1127,27 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
                 .hasMessage("missing required sec object (_form)");
         org.mockito.Mockito.verifyNoInteractions(handler);
     }
+
+    /**
+     * The re-check that guards a redisplayed draft names the privilege it found missing. It named
+     * {@code _demographic} for both, so a user refused for want of form read was sent to get a right they had.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"_demographic", "_form"})
+    void shouldNameTheWithdrawnReadObject_whenTheDraftIsRedisplayed(String withdrawn) {
+        // The first check grants the privilege; the re-check before the draft is shown again refuses it.
+        when(securityInfoManager.hasPrivilege(loggedInInfo, withdrawn, "r", 1001)).thenReturn(true, false);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("review");
+        BpmhForm2Bean draft = new BpmhForm2Bean();
+        draft.setDemographicNo("1001");
+        draft.setFormId("0");
+        action.setForm(draft);
+
+        assertThatThrownBy(() -> action.execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (" + withdrawn + ")");
+        verify(securityInfoManager, times(2)).hasPrivilege(loggedInInfo, withdrawn, "r", 1001);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
 }
