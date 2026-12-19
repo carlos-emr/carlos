@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/EFormSubmissionGuard.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 6,
+    "sourceBlob": "b149ec8d657f16caf895f74cac7919563a8f561b"
+  },
+  "evidenceSha256": "4a36ed12b2f9860ea1b3681106007bc8977d6cecdbfafb9865233b3f3571a11f"
+}
