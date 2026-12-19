@@ -145,8 +145,8 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
         context.put("toCentimetres", workflow.get("toCentimetres"));
         context.put("toKilograms", workflow.get("toKilograms"));
         context.put("aboutUrl", "https://www.rourkebabyrecord.ca/");
-        context.put("graphs", List.of(Map.of("label","Graph Length and Weight","urlKey","lengthUrl"),
-                Map.of("label","Graph Head Circumference","urlKey","headUrl")));
+        context.put("graphs", List.of(Map.of("label", "Graph Length and Weight", "urlKey", "lengthUrl"),
+                Map.of("label", "Graph Head Circumference", "urlKey", "headUrl")));
         context.put("graphRequiresRecord", true);
         context.put("showGraphs", source > 0);
         if (source > 0 && !"Unknown".equals(snapshot.sex())) {
