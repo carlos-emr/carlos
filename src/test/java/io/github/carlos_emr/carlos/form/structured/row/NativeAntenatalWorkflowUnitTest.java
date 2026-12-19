@@ -51,6 +51,66 @@ class NativeAntenatalWorkflowUnitTest {
         return new NativeRowSnapshot(form, 22, 0, 0, row, Map.of(), false, false, Map.of(), page);
     }
 
+    private static NativeRowSnapshot draftWithName(NativeRowForm form, String given, String surname) {
+        var raw = NativeRowPrefill.fresh(form, new Demographic(22, given, surname), null, DUE);
+        return new NativeRowSnapshot(form, 22, 0, 0, raw, Map.of(), false, false, Map.of(), 1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
+    void missingPartsDoNotLeaveNullTextOrDanglingSeparators(NativeRowForm form) {
+        assertEquals("", draftWithName(form, null, null).raw().get("pg1_moName"));
+        assertEquals("Ada", draftWithName(form, "Ada", "  ").raw().get("pg1_moName"));
+        assertEquals("Example", draftWithName(form, null, "Example").raw().get("pg1_moName"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
+    void longNamesStayIntactAndRequireExplicitResolution(NativeRowForm form) {
+        var fields = bindings(form);
+        String surname = "É".repeat(30);
+        String given = "A".repeat(30);
+        var exact = draftWithName(form, given.substring(2), surname);
+        assertFalse(exact.opening().context().containsKey("chartWarning"));
+        assertEquals(surname + ", " + given.substring(2), exact.apply(fields, Map.of(), "123").get("pg1_moName"));
+
+        var combined = draftWithName(form, given, surname);
+        assertEquals(surname + ", " + given, combined.raw().get("pg1_moName"));
+        var warning = (String) combined.opening().context().get("chartWarning");
+        assertTrue(warning.contains("Mother's Name (60 characters)"));
+        assertFalse(warning.contains(surname));
+        var error = assertThrows(IllegalArgumentException.class, () -> combined.apply(fields, Map.of(), "123"));
+        assertEquals(warning, error.getMessage());
+        var corrected = combined.apply(fields, Map.of("pg1_moName", "Reviewed display name"), "123");
+        assertEquals("Reviewed display name", corrected.get("pg1_moName"));
+        assertEquals(surname, corrected.get("c_surname"));
+        assertEquals(given, corrected.get("c_givenName"));
+
+        var over = draftWithName(form, given + "a", surname + "b");
+        String message = (String) over.opening().context().get("chartWarning");
+        assertTrue(message.contains("Surname (30 characters)"));
+        assertTrue(message.contains("Given Name (30 characters)"));
+        assertEquals(form == LATEST, message.contains("read-only"));
+        assertFalse(message.contains(given));
+        assertThrows(IllegalArgumentException.class, () -> over.apply(fields, Map.of("pg1_moName", "Reviewed"), "123"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
+    void maternalNameDefaultsOnlyOnNewDrafts(NativeRowForm form) {
+        var fields = bindings(form);
+        var fresh = sample(form, 1, Map.of());
+        assertEquals("Example, Ada", fresh.opening().values().columns().get("pg1_moName"));
+        assertEquals("Example, Ada", fresh.apply(fields, Map.of("pg1_priCare", "New provider"), "123").get("pg1_moName"));
+        for (String name : new String[]{null, "", "Historical, Name"}) {
+            var imported = new HashMap<>(fresh.raw());
+            imported.put("ID", "10");
+            imported.put("pg1_moName", name);
+            var prior = new NativeRowSnapshot(form, 22, 10, 10, imported, Map.of());
+            assertEquals(name, prior.apply(fields, Map.of("pg1_priCare", "New provider"), "123").get("pg1_moName"));
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
     void aPageEditPreservesOtherPagesAndUsesTheCorrectPhysicalColumn(NativeRowForm form) {

@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +110,9 @@ final class NativeAntenatalWorkflow {
 
     static void fresh(NativeRowForm form, Map<String, String> values, Demographic patient, LocalDate today) {
         values.putAll(chart(form, patient));
+        // The legacy page defaults the editable name only when creating the draft.
+        var parts = List.of(values.get("c_surname"), values.get("c_givenName"));
+        values.put("pg1_moName", String.join(", ", parts.stream().filter(name -> !name.isBlank()).toList()));
         // These selects have no blank option. A new native HTML form displayed and submitted
         // their first option. Apply this only when creating a draft, never when reading an old row.
         for (var entry : form.controls.entrySet()) {
@@ -138,8 +142,26 @@ final class NativeAntenatalWorkflow {
                 ? values : Map.of();
     }
 
+    /** The chart can hold longer names than the antenatal tables. Never abbreviate a patient identity. */
+    static String nameWarning(NativeRowForm form, Map<String, String> values) {
+        var fields = new ArrayList<String>();
+        if (!form.columns.get("c_surname").fits(values.get("c_surname"))) fields.add("Surname (30 characters)");
+        if (!form.columns.get("c_givenName").fits(values.get("c_givenName"))) fields.add("Given Name (30 characters)");
+        boolean locked = !fields.isEmpty() && form == NativeRowForm.BCAR2012;
+        if (!form.columns.get("pg1_moName").fits(values.get("pg1_moName"))) fields.add("Mother's Name (60 characters)");
+        if (fields.isEmpty()) return null;
+        String action = locked
+                ? "A chart field is read-only. Contact support before entering more information."
+                : "Review the name fields on page 1 before saving. Contact support if the full name does not fit.";
+        return "This form cannot save names over the limit for " + String.join(", ", fields) + ". " + action;
+    }
+
     static void project(Map<String, Object> context, NativeRowSnapshot row) {
         var form = row.form();
+        if (row.source() == 0) {
+            String warning = nameWarning(form, row.raw());
+            if (warning != null) context.put("chartWarning", warning);
+        }
         context.put("today", LocalDate.now().toString());
         context.put("providerTarget", PRIMARY);
         String url = NativeBirthWorkflow.PROVIDER + "&demographic_no=" + row.patient();

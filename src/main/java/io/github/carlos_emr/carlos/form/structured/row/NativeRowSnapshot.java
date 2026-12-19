@@ -308,6 +308,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         if (form == NativeRowForm.LAB_2010 && edits.containsKey(NativeLetterheads.FIELD)) {
             NativeLetterheads.apply(candidate, letterheads, edits.get(NativeLetterheads.FIELD));
         }
+        if (form.antenatal()) {
+            String warning = NativeAntenatalWorkflow.nameWarning(form, candidate);
+            if (warning != null) throw new IllegalArgumentException(warning);
+        }
         for (var column : form.insert) {
             String text = candidate.get(column.name());
             if (!column.fits(text)) {
