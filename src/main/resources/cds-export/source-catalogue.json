@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "5ddf5a7c549d55a32272fcde1adbdf6a76e5484bbafcc33fd8a583be42cc35e6"
+      "physicalContractSha256": "8e2f130fe4b0ee8d4d6dc8d669c32fc70e029532ea73f443e3e18fc90d7603ef"
     },
     "bc": {
-      "physicalContractSha256": "4ed7ee28d65640e7804df4e92b6732b09672777b0c5417c0b2636ed102335a12"
+      "physicalContractSha256": "a6353b0dce660b766e3e5c5556a2457d64c39f423c6b9b5be78bda2be81ed342"
     }
   },
   "tables": {
@@ -305,6 +305,7 @@
     "formImmunAllergy": "DOCUMENT",
     "formIntakeInfo": "DOCUMENT",
     "formInternetAccess": "DOCUMENT",
+    "formInvoice": "DOCUMENT",
     "formLabReq": "DOCUMENT",
     "formLabReq07": "DOCUMENT",
     "formLabReq10": "DOCUMENT",
@@ -688,6 +689,7 @@
       "formImmunAllergy",
       "formIntakeInfo",
       "formInternetAccess",
+      "formInvoice",
       "formLabReq",
       "formLabReq07",
       "formLabReq10",
@@ -1025,6 +1027,9 @@
       "demographic_no"
     ],
     "formInternetAccess": [
+      "demographic_no"
+    ],
+    "formInvoice": [
       "demographic_no"
     ],
     "formLabReq": [
@@ -1383,6 +1388,7 @@
     "formImmunAllergy": "Exported as a CARLOS data-summary Report (encounter form): every column of each patient row is rendered with its exact value. Saved encounter-form revisions are chart content with no native CDS 5.2 element; export every revision as a Report \"revision n of m\".",
     "formIntakeInfo": "Exported as a CARLOS data-summary Report (encounter form): every column of each patient row is rendered with its exact value. Saved encounter-form revisions are chart content with no native CDS 5.2 element; export every revision as a Report \"revision n of m\".",
     "formInternetAccess": "Exported as a CARLOS data-summary Report (encounter form): every column of each patient row is rendered with its exact value. Saved encounter-form revisions are chart content with no native CDS 5.2 element; export every revision as a Report \"revision n of m\". Not listed in encounterForm, so FormsManagerImpl.processEncounterForms (FormsManagerImpl.java:173-195) will not find it without explicit registration.",
+    "formInvoice": "Export every personal Invoice revision in its owning chart as a CARLOS data summary Report. Preserve the stored amount, reference, nullable dates and clinical notes from the original form.",
     "formLabReq": "Exported as a CARLOS data-summary Report (encounter form): every column of each patient row is rendered with its exact value. Saved encounter-form revisions are chart content with no native CDS 5.2 element; export every revision as a Report \"revision n of m\".",
     "formLabReq07": "Exported as a CARLOS data-summary Report (encounter form): every column of each patient row is rendered with its exact value. Saved encounter-form revisions are chart content with no native CDS 5.2 element; export every revision as a Report \"revision n of m\". Also the parent of labRequestReportLink request rows (EctDisplayForm2Action.java:139-142).",
     "formLabReq10": "Exported as a CARLOS data-summary Report (encounter form): every column of each patient row is rendered with its exact value. Saved encounter-form revisions are chart content with no native CDS 5.2 element; export every revision as a Report \"revision n of m\". Also the parent of labRequestReportLink request rows (FormsDao.java:68-70).",

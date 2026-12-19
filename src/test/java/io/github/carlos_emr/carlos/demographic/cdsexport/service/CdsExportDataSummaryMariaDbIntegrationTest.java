@@ -454,6 +454,55 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart() throws Exception {
+        int other = patient + 1;
+        String note = "Synthetic O'Brien <text>\r\nÉpreuve 😀";
+        try {
+            sql.update(
+                    "insert into formInvoice(ID,demographic_no,provider_no,formCreated,amountBilled,"
+                            + "invoiceRef,comments) values(?,?,'999998','2024-01-01','012.30','',?),"
+                            + "(?,?,'999998','2024-01-02','14.70',NULL,'other chart')",
+                    patient, patient, note, other, other);
+            sql.update(
+                    "insert into formBCAR2020(id,demographic_no,provider_no,formCreated)"
+                            + " values(?,?,'999998','2024-01-03'),(?,?,'999998','2024-01-04')",
+                    patient, patient, other, other);
+            sql.update(
+                    "insert into formBCAR2020Data(form_id,provider_no,page_no,field,val)"
+                            + " values(?,'999998',1,'question','0'),(?,'999998',1,'question','1')",
+                    patient, other);
+            sql.update(
+                    "insert into formBCAR2020Text(form_id,provider_no,page_no,field,val)"
+                            + " values(?,'999998',2,'note',?),(?,'999998',2,'note','other chart')",
+                    patient, note, other);
+
+            var captured = capture();
+            var invoices = captured.rows().get("formInvoice");
+            assertThat(invoices).hasSize(1);
+            var invoice = invoices.getFirst();
+            assertThat(invoice.values()).hasSize(21);
+            assertThat(invoice.text("comments")).isEqualTo(note);
+            assertThat(invoice.text("amountBilled")).isEqualTo("012.30");
+            assertThat(invoice.text("invoiceRef")).isEmpty();
+            assertThat(invoice.values().get("date_signature").storage())
+                    .isEqualTo(CdsExportDataSummaryPlanner.Storage.SQL_NULL);
+            assertThat(captured.rows().get("formBCAR2020Data")).extracting(row -> row.text("val"))
+                    .containsExactly("0");
+            assertThat(captured.rows().get("formBCAR2020Text")).extracting(row -> row.text("val"))
+                    .containsExactly(note);
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Vancouver"));
+            assertThat(groups).noneMatch(Group::detached);
+            assertThat(groups).extracting(Group::table).containsExactlyInAnyOrder("formInvoice", "formBCAR2020");
+            assertThat(emit(groups)).isEqualTo(2L);
+        } finally {
+            sql.update("delete from formBCAR2020Text where form_id in (?,?)", patient, other);
+            sql.update("delete from formBCAR2020Data where form_id in (?,?)", patient, other);
+            sql.update("delete from formBCAR2020 where id in (?,?) and id=demographic_no", patient, other);
+            sql.update("delete from formInvoice where ID in (?,?) and ID=demographic_no", patient, other);
+        }
+    }
+
+    @Test
     void shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision() throws Exception {
         String note = "Synthetic O'Brien, naïve <text>\r\nsecond line 😀";
         try {

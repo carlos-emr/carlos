@@ -69,7 +69,7 @@ class RequiredExecutionsTest(unittest.TestCase):
                 self.assertGreaterEqual(lane['requiredFamilies'][family], count)
         self.assertFalse(invocations)
 
-    def test_rourke_note_export_skip_requires_the_coordinated_export_suite(self):
+    def test_form_export_skips_require_the_coordinated_export_suite(self):
         checks = {check['id']: check for check in gate.load_plan()['checks']}
         family = 'CdsExportDataSummaryMariaDbIntegrationTest'
         suite = 'io.github.carlos_emr.carlos.demographic.cdsexport.service.' + family
@@ -77,10 +77,12 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(route['check'], 'java-cds-transfer-export')
         self.assertIn({'name': 'shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision',
                        'container': ''}, route['cases'])
+        self.assertIn({'name': 'shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart',
+                       'container': ''}, route['cases'])
         self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
         lane = checks[route['check']]
         self.assertEqual(lane['command'][-2:], ['--coordinated-shard', 'export'])
-        self.assertGreaterEqual(lane['requiredFamilies'][family], 4)
+        self.assertGreaterEqual(lane['requiredFamilies'][family], 5)
 
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()

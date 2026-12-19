@@ -217,6 +217,7 @@ public final class CdsExportDataSummaryRegistry {
                     "formImmunAllergy",
                     "formIntakeInfo",
                     "formInternetAccess",
+                    "formInvoice",
                     "formLabReq",
                     "formLabReq07",
                     "formLabReq10",

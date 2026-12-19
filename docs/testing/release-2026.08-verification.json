@@ -1792,7 +1792,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 4,
+        "CdsExportDataSummaryMariaDbIntegrationTest": 5,
         "BcarAdapterTest": 14,
         "RourkeStorageIntegrationTest": 4,
         "NativeRowPackageIntegrationTest": 1,
@@ -5021,6 +5021,10 @@
               "name": "shouldPrintAHealthCareTeamConsultant_fromTheContactTablesAsTheChartReadsThem",
               "container": "",
               "check": "java-cds-transfer-export"
+            },
+            {
+              "name": "shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart",
+              "container": ""
             },
             {
               "name": "shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision",
@@ -9761,7 +9765,7 @@
         "CdsExportRetainedMergedChartRecordsUnitTest": 2,
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
         "CdsExportChartAdoptionUnitTest": 10,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 4
+        "CdsExportDataSummaryMariaDbIntegrationTest": 5
       },
       "minimumCases": 2362,
       "requireCoverage": true,

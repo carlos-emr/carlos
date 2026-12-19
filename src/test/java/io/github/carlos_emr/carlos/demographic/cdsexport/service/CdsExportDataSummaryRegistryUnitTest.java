@@ -57,10 +57,8 @@ class CdsExportDataSummaryRegistryUnitTest {
         var catalogue = CdsExportSourceCatalogue.current();
         assertThat(CdsExportDataSummaryRegistry.tables())
                 .containsExactlyInAnyOrderElementsOf(catalogue.tables(Disposition.DOCUMENT));
-        // 97 records of current features (including clinical_program_referral and the archived
-        // consultation request versions and their extensions), 23 legacy tables of older releases
-        // and admissions with a narrative.
-        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(122);
+        // Personal Invoice joins the existing patient-owned, revisioned encounter forms.
+        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(123);
         assertThat(catalogue.tables(Disposition.LISTED)).hasSize(37);
         assertThat(catalogue.required(Set.of(CdsCategory.REPORTS)))
                 .containsAll(catalogue.tables(Disposition.DOCUMENT));
@@ -80,6 +78,38 @@ class CdsExportDataSummaryRegistryUnitTest {
                     .contains(CdsExportDataSummaryRegistry.rule(table).kind());
         assertThatThrownBy(() -> CdsExportDataSummaryRegistry.rule("allergies"))
                 .hasMessage("CDS_EXPORT_DATA_SUMMARY_TABLE_UNREGISTERED");
+    }
+
+    @Test
+    void shouldCoverImportedInvoicesAndBothAntenatalChildren_inBothProvinceContracts() {
+        var catalogue = CdsExportSourceCatalogue.current();
+        for (var profile : catalogue.profiles()) {
+            assertThat(profile.tables()).as(profile.name()).containsKeys(
+                    "formInvoice", "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text");
+        }
+        // The package may be absent, the Flyway history tables may not. Never silently
+        // treat a lost table as a valid provincial difference while reading a chart.
+        var validator = new CdsExportSourceSchemaValidator();
+        for (String table : List.of("formInvoice", "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text")) {
+            var absent = new CdsExportTableSchemaDto(table, CdsExportDataSummaryReadDao.ABSENT,
+                    List.of(), List.of());
+            var expected = columns(catalogue, table);
+            assertThatThrownBy(() -> validator.verify(table, absent, expected))
+                    .isInstanceOf(java.io.IOException.class)
+                    .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+        }
+        assertThat(catalogue.patientScopes().get("formInvoice")).containsExactly("demographic_no");
+        var invoice = CdsExportDataSummaryRegistry.rule("formInvoice");
+        assertThat(invoice.root()).isTrue();
+        assertThat(invoice.revisioned()).isTrue();
+        var plan = CdsExportDataSummaryReadDao.plan("formInvoice");
+        assertThat(plan.keys()).containsExactly("ID");
+        assertThat(plan.columns()).hasSize(21).contains("amountBilled", "date_service", "signature");
+        for (String table : List.of("formBCAR2020Data", "formBCAR2020Text")) {
+            assertThat(CdsExportDataSummaryRegistry.rule(table).links())
+                    .extracting(CdsExportDataSummaryRegistry.Link::parent)
+                    .containsExactly("formBCAR2020");
+        }
     }
 
     @Test
