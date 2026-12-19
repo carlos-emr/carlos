@@ -118,6 +118,25 @@ class DepressionContinuityReporterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLookForEachCodeWithoutTheSpacesAroundIt_whenTheListIsTypedWithSpaces() {
+        request.setParameter("dxCodes:list", " 311, 296 ,,300");
+
+        assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
+
+        verify(billingDao).findDemographicsAndBillingsByDxAndServiceDates(eq(List.of("311", "296", "300")), any(), any());
+    }
+
+    @Test
+    void shouldAskForACode_whenTheListHoldsOnlyCommasAndSpaces() {
+        request.setParameter("dxCodes:list", " , ");
+
+        assertThat(new DepressionContinuityReporter().generateReport(request)).isFalse();
+
+        assertThat((String) request.getAttribute("errormsg")).contains("at least one Dx Code must be set");
+        verifyNoInteractions(billingDao, appointmentDao);
+    }
+
+    @Test
     void shouldRenderEmptyTableWithHeaders_whenNoDiagnosesMatch() {
         assertThat(new DepressionContinuityReporter().generateReport(request)).isTrue();
         var table = org.jsoup.Jsoup.parse((String) request.getAttribute("resultsethtml"));
