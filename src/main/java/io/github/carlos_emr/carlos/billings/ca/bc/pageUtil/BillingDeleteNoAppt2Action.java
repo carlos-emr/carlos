@@ -30,8 +30,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingStatus;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -41,9 +43,18 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import java.util.List;
+
 /**
  * Struts 2Action for BC billing deletion by billing number (no appointment).
  * Soft-deletes both the billing record and the associated Teleplan Billingmaster record.
+ *
+ * <p>Whether a claim may still be deleted is decided from the statuses <em>stored</em> on the
+ * claim and on each of its Teleplan lines, never from the request: a claim that is submitted to
+ * MSP (B) or settled (S) is refused with the {@code cannotDelete} result. The flu billing report
+ * posts the claim's status as {@code billCode}, and OSCAR 19 refused only when that posted value
+ * began with B, so a hand-built POST, or a stale page, could delete a submitted or settled claim
+ * (#6880). This action ignores {@code billCode}, as its Ontario twin does (#4538).</p>
  *
  * <p>Migrated from {@code billing/CA/BC/billingDeleteNoAppt.jsp}.
  *
@@ -69,34 +80,48 @@ public final class BillingDeleteNoAppt2Action extends ActionSupport {
             return NONE;
         }
 
-        String billCode = request.getParameter("billCode");
-        if (billCode == null || billCode.isEmpty()) {
-            MiscUtils.getLogger().error("billCode parameter is missing");
-            return ERROR;
-        }
-
-        if (billCode.substring(0, 1).compareTo("B") == 0) {
-            request.setAttribute("cannotDelete", Boolean.TRUE);
-            return "cannotDelete";
-        }
-
         String billingNoStr = request.getParameter("billing_no");
+        int billingNo;
         try {
-            Billing b = billingDao.find(Integer.parseInt(billingNoStr));
-            if (b != null) {
-                b.setStatus("D");
-                billingDao.merge(b);
-            }
-        } catch (NumberFormatException e) {
-            MiscUtils.getLogger().error("Invalid billing_no: {}", billingNoStr);
+            billingNo = Integer.parseInt(billingNoStr);
+        } catch (NumberFormatException _) {
+            // Not the exception: its message repeats the raw parameter, which LogSafe keeps out.
+            MiscUtils.getLogger().error("Invalid billing_no: {}", LogSafe.sanitize(billingNoStr));
             return ERROR;
         }
 
-        for (Billingmaster m : billingMasterDao.getBillingMasterByBillingNo(billingNoStr)) {
+        Billing b = billingDao.find(billingNo);
+        List<Billingmaster> lines = billingMasterDao.getBillingmasterByBillingNo(billingNo);
+        if (b == null && lines.isEmpty()) {
+            return ERROR;
+        }
+
+        // Every stored status is read before anything changes: a claim whose header or any line
+        // MSP already has must keep all of them.
+        if (b != null && BillingStatus.isSubmittedOrSettled(b.getStatus())) {
+            return refuse();
+        }
+        for (Billingmaster m : lines) {
+            if (BillingStatus.isSubmittedOrSettled(m.getBillingstatus())) {
+                return refuse();
+            }
+        }
+
+        if (b != null) {
+            b.setStatus("D");
+            billingDao.merge(b);
+        }
+        for (Billingmaster m : lines) {
             m.setBillingstatus("D");
             billingMasterDao.update(m);
         }
 
         return SUCCESS;
+    }
+
+    /** The cannot-delete result, with the attribute its page reads to say why. */
+    private String refuse() {
+        request.setAttribute("cannotDelete", Boolean.TRUE);
+        return "cannotDelete";
     }
 }

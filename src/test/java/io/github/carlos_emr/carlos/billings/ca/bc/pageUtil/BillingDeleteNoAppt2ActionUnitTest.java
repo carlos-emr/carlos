@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,6 +48,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
@@ -97,7 +99,7 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        when(mockBillingmasterDao.getBillingMasterByBillingNo(any())).thenReturn(List.of());
+        when(mockBillingmasterDao.getBillingmasterByBillingNo(anyInt())).thenReturn(List.of());
     }
 
     @AfterEach
@@ -138,31 +140,107 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnCannotDelete_whenBillCodeStartsWithB() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        // A "B" prefix indicates the bill has already been billed (B for billed)
-        // and is therefore not deletable. The legacy contract was a string-prefix
-        // check; this pins it so a future refactor that drops the guard
-        // surfaces here.
-        mockRequest.setParameter("billCode", "B001");
+    void shouldReturnCannotDelete_whenStoredClaimIsSubmitted() {
+        grantBillingWrite();
+        when(mockBilling.getStatus()).thenReturn("B");
+        when(mockBillingDao.find(42)).thenReturn(mockBilling);
+        // The flu report would not offer Unbill here; a stale page or a hand-built POST says "O".
+        mockRequest.setParameter("billCode", "O");
         mockRequest.setParameter("billing_no", "42");
 
         BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
 
         assertThat(action.execute()).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+        verify(mockBilling, never()).setStatus(any());
         verify(mockBillingDao, never()).merge(any());
     }
 
     @Test
-    void shouldReturnError_whenBillCodeMissing() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
+    void shouldReturnCannotDelete_whenStoredClaimIsSettled() {
+        grantBillingWrite();
+        when(mockBilling.getStatus()).thenReturn("S");
+        when(mockBillingDao.find(42)).thenReturn(mockBilling);
+        mockRequest.setParameter("billCode", "O");
+        mockRequest.setParameter("billing_no", "42");
+
+        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
+
+        assertThat(action.execute()).isEqualTo("cannotDelete");
+        verify(mockBillingDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldChangeNothing_whenAnyTeleplanLineIsSettled() {
+        grantBillingWrite();
+        when(mockBilling.getStatus()).thenReturn("O");
+        when(mockBillingDao.find(42)).thenReturn(mockBilling);
+        Billingmaster open = line("O");
+        Billingmaster settled = line("S");
+        when(mockBillingmasterDao.getBillingmasterByBillingNo(42)).thenReturn(List.of(open, settled));
+        mockRequest.setParameter("billing_no", "42");
+
+        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
+
+        assertThat(action.execute()).isEqualTo("cannotDelete");
+        assertThat(open.getBillingstatus()).isEqualTo("O");
+        assertThat(settled.getBillingstatus()).isEqualTo("S");
+        verify(mockBillingDao, never()).merge(any());
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
+    }
+
+    @Test
+    void shouldDeleteHeaderAndLines_whenNothingIsSubmittedWhateverBillCodeSays() {
+        grantBillingWrite();
+        when(mockBilling.getStatus()).thenReturn("O");
+        when(mockBillingDao.find(42)).thenReturn(mockBilling);
+        Billingmaster line = line("O");
+        when(mockBillingmasterDao.getBillingmasterByBillingNo(42)).thenReturn(List.of(line));
+        // The posted status is not read: the stored ones decide.
+        mockRequest.setParameter("billCode", "B");
+        mockRequest.setParameter("billing_no", "42");
+
+        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockBilling).setStatus("D");
+        verify(mockBillingDao).merge(mockBilling);
+        assertThat(line.getBillingstatus()).isEqualTo("D");
+        verify(mockBillingmasterDao).update(line);
+    }
+
+    @Test
+    void shouldReturnError_whenBillingNumberIsNotANumber() {
+        grantBillingWrite();
+        mockRequest.setParameter("billCode", "O");
+        mockRequest.setParameter("billing_no", "FAKE");
 
         BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
 
         assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
         verify(mockBillingDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldReturnError_whenClaimDoesNotExist() {
+        grantBillingWrite();
+        mockRequest.setParameter("billing_no", "42");
+
+        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        verify(mockBillingDao, never()).merge(any());
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
+    }
+
+    private void grantBillingWrite() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+    }
+
+    private static Billingmaster line(String status) {
+        Billingmaster line = new Billingmaster();
+        line.setBillingstatus(status);
+        return line;
     }
 }
