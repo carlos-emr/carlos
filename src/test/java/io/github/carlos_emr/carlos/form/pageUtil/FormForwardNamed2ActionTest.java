@@ -165,6 +165,8 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
             registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 456)).thenReturn(java.util.Optional.of(definition));
             registry.when(() -> NativeFormRegistry.historical(definition, java.util.Optional.empty()))
                     .thenReturn(definition);
+            registry.when(() -> NativeFormRegistry.initialView(mockLoggedInInfo, definition, 123, 456))
+                    .thenReturn(definition);
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         }
         var page = org.mockito.ArgumentCaptor.forClass(NativeFormPage.class);

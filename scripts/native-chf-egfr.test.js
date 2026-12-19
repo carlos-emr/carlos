@@ -31,7 +31,8 @@ const estimate = jsp.match(/(^[ \t]*)function geteGFR\(cr\) \{[\s\S]*?^\1\}/m);
 assert.ok(check && estimate, 'expected inline validation and eGFR functions');
 
 function change(visit, sex, creatinine, birthDate = '1966/01/02') {
-  const input = jsp.match(new RegExp('<input[^<>]*name="creat' + visit + '"[\\s\\S]*?/>'));
+  const input = [...jsp.matchAll(/<input[^<>]*name="creat([1-3])"[\s\S]*?\/>/g)]
+    .find(match => match[1] === String(visit));
   assert.ok(input, 'expected creatinine control for visit ' + visit);
   const onchange = input[0].match(/onchange="([^"]+)"/);
   assert.ok(onchange, 'missing creatinine change handler');
