@@ -3,9 +3,9 @@ package io.github.carlos_emr.carlos.report.data;
 
 import static io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator.unquoteIdentifier;
 
+import com.google.common.base.Ascii;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -101,7 +101,7 @@ final class OscarReportProjection {
     }
 
     private static String key(Table table) {
-        return unquoteIdentifier(table.getName()).toLowerCase(Locale.ROOT);
+        return Ascii.toLowerCase(unquoteIdentifier(table.getName()));
     }
 
     private static String reference(FromItem source) {
@@ -111,7 +111,7 @@ final class OscarReportProjection {
 
     /** Include ordinary and derived tables when deciding which source owns a qualified star. */
     private static FromItem resolveSource(PlainSelect block, String name) {
-        var matches = sources(block).filter(source -> reference(source).equalsIgnoreCase(name)).toList();
+        var matches = sources(block).filter(source -> Ascii.equalsIgnoreCase(reference(source), name)).toList();
         if (matches.size() == 1) return matches.getFirst();
         return matches.stream().filter(source -> reference(source).equals(name)).findFirst().orElse(null);
     }

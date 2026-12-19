@@ -224,6 +224,16 @@ class QueryByExampleSqlValidatorUnitTest {
     }
 
     @Test
+    void shouldKeepDistinctUnicodeAliases_whenMatchingAnAsciiQualifier() throws Exception {
+        // A dotless i is a separate alias, even when the server folds ASCII table names.
+        String join = " FROM CVCImmunization `ı` JOIN erefer_attachment i ON i.id=`ı`.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT I.*" + join, properties("carlos")).sql())
+                .isEqualTo("SELECT I.id, I.demographic_no, I.created, I.archived" + join);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT `ı`.*" + join, properties("carlos")).sql())
+                .startsWith("SELECT `ı`.id, `ı`.versionId, ");
+    }
+
+    @Test
     void shouldExpandOnlyTheMatchingBlocks_whenTheTemplateUsesNestedAndSetQueries() throws Exception {
         String sql = "SELECT * FROM (SELECT * FROM erefer_attachment WHERE id = ?) x "
                 + "UNION ALL SELECT * FROM erefer_attachment WHERE id = ?";
