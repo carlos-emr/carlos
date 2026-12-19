@@ -191,9 +191,10 @@ test-only DDL.
 ### Installed native forms
 
 The ordinary H2 run needs no form packages or additional database. The release
-plan routes 39 skipped templates and methods to 91 exact invocations in
-`java-native-forms`. The nine selected classes also run nine unconditional
-cases. Set `CARLOS_FORMS_TEST_ROOT` to the absolute path of the qualified
+plan routes 40 skipped templates and methods to 92 exact invocations in
+`java-native-forms`. The nine selected classes also run ten unconditional
+cases. The installed BC-AR tests must show that conflicting imported choices
+remain visible and survive unrelated edits. Set `CARLOS_FORMS_TEST_ROOT` to the absolute path of the qualified
 `carlos-forms` checkout, with each package immediately beneath it.
 
 `java-native-rourke` separately runs four checks against the licensed 2017

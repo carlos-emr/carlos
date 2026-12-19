@@ -1795,7 +1795,7 @@
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
         "CdsExportDataSummaryMariaDbIntegrationTest": 5,
-        "BcarAdapterTest": 14,
+        "BcarAdapterTest": 16,
         "RourkeStorageIntegrationTest": 4,
         "NativeRowPackageIntegrationTest": 1,
         "PregnancyRecordIntegrationTest": 5,
@@ -5824,6 +5824,10 @@
               "container": ""
             },
             {
+              "name": "flagsBothConflictingImportedChoicesWithoutRepairingOrDiscardingEither",
+              "container": ""
+            },
+            {
               "name": "importedContradictionsAndUnmappedChildrenSurviveUnrelatedEdits",
               "container": ""
             },
@@ -6623,9 +6627,9 @@
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 100,
+      "minimumCases": 102,
       "requiredFamilies": {
-        "BcarAdapterTest": 14,
+        "BcarAdapterTest": 16,
         "NativeRowPackageIntegrationTest": 33,
         "PregnancyRecordIntegrationTest": 6,
         "NativeFormCatalogIntegrationTest": 7,

@@ -45,7 +45,11 @@ class RequiredExecutionsTest(unittest.TestCase):
             'everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)': 10,
             'verifiesWorkflowAndKeepsUntouchedBlankFields(String)': 8,
         }
-        for lane, skips, executions in ((forms, 39, 100), (rourke, 4, 4)):
+        bcar = 'io.github.carlos_emr.carlos.form.structured.bcar.BcarAdapterTest'
+        self.assertIn({'name': 'flagsBothConflictingImportedChoicesWithoutRepairingOrDiscardingEither',
+                       'container': ''}, h2['routedSkips'][bcar]['cases'])
+        self.assertGreaterEqual(h2['requiredFamilies']['BcarAdapterTest'], 16)
+        for lane, skips, executions in ((forms, 40, 102), (rourke, 4, 4)):
             self.assertIn(lane['id'], streams['requiredChecks'])
             self.assertTrue(lane['requireClassIdentity'] and lane['requireCoverage'])
             self.assertEqual(set(lane['requiresEnvironment']), set(lane['environmentInputs'].values()))
