@@ -27,7 +27,7 @@ const {readFileSync, lstatSync} = require('node:fs');
 const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 const {launchBrowser} = require('./lib/playwright-harness');
-const {mount, guideVariants, guideContext, projectGeometry, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
+const {mount, guideVariants, guideContext, projectGeometry, hostChoices, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
 const Definition = require('../src/main/webapp/js/native-forms/definition.js');
 
 // Mirror NativeScreenSpecification.project on the display supplied to this test.
@@ -132,7 +132,7 @@ function screensForLayout(manifest, assets) {
         assert.equal(geometry.pages.length, definition.pages.length);
         if (geometry.navigation.mode === 'links') {
             assert.equal(geometry.navigation.labels.length, geometry.pages.length);
-        } else if (geometry.navigation.mode === 'pager') {
+        } else if (['pager', 'variant'].includes(geometry.navigation.mode)) {
             assert.equal(definition.profile, 'simple');
             assert.equal(workflow.pages.length, geometry.pages.length);
             assert(geometry.pages.length > 1);
@@ -152,8 +152,12 @@ function screensForLayout(manifest, assets) {
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
     };
     if (geometry?.navigation.mode === 'links') Object.assign(context, guideContext(geometry, assets));
-    if (['single', 'pager'].includes(geometry?.navigation.mode)) {
+    if (['single', 'pager', 'variant'].includes(geometry?.navigation.mode)) {
         context.rowDetails = syntheticRowDetails;
+        if (geometry.navigation.actionField) {
+            assert.equal(workflow.order?.directory, true);
+            context.choiceLists = hostChoices(geometry.navigation.actionField);
+        }
         if (workflow.catalogues) context.catalogues = workflow.catalogues;
         if (workflow.timing) {
             context.timing = workflow.timing;
@@ -188,8 +192,14 @@ function screensForLayout(manifest, assets) {
     if (workflow?.banner) assert(assets.has(workflow.banner), 'Missing approved banner');
     for (const graph of context.graphs ?? []) context[graph.urlKey] = '/report';
     const opening = {definition, context, record: {}, images, readOnly: false, banner: assets.get(workflow?.banner)};
+    for (const [field, entries] of Object.entries(context.choiceLists ?? {})) opening.record[field] = entries[0].code;
     if (geometry?.navigation.mode === 'links') {
         return geometry.pages.map((_, i) => ({...opening, context: {...context, pageNumber: i + 1}}));
+    }
+    if (geometry?.navigation.mode === 'variant') {
+        if (geometry.navigation.consultationLabel) context.consultationUrl = '/consult';
+        return workflow.pages.map((_, i) => ({...opening, context: {...context, pageNumber: i + 1,
+            savedDetails: geometry.pages[i].savedPrint ? Object.fromEntries(workflow.savedDetails.map(k => [k, ''])) : undefined}}));
     }
     if (geometry?.navigation.mode === 'pager') {
         const pageUrls = workflow.pages.map((_, i) => '/screen/' + (i + 1));
@@ -297,7 +307,9 @@ async function inspect(page, index, data) {
         }
         for (const [key, field] of fields) {
             const node = document.getElementById('item-' + key);
-            if (!node || !root.contains(node)) {
+            const toolbar = navigation?.actionField === key;
+            const parent = toolbar ? document.querySelector('#sheet > .native-actions:first-child') : root;
+            if (!node || !parent?.contains(node)) {
                 errors.push('Missing ' + key);
                 continue;
             }
@@ -308,7 +320,11 @@ async function inspect(page, index, data) {
             const referral = context.referrals.includes(key);
             if (referral && (kind !== 'button' || node.disabled || !node.classList.contains('referral')))
                 errors.push('Missing referral lookup ' + key);
-            if (!referral && kind !== field.type && !(field.readOnly && kind === 'hidden' && rendered !== node)) errors.push('Type ' + key);
+            if (toolbar && (field.type !== 'text' || kind !== 'select' ||
+                    node.options.length !== context.choiceLists[key].length ||
+                    context.choiceLists[key].some(({code, label}, i) =>
+                        node.options[i].value !== code || node.options[i].text !== label))) errors.push('Invalid toolbar options');
+            if (!referral && !toolbar && kind !== field.type && !(field.readOnly && kind === 'hidden' && rendered !== node)) errors.push('Type ' + key);
             checkAids(node, key);
             if (field.readOnly && !node.readOnly) errors.push('Editable protected field ' + key);
             if (!field.readOnly && !window.listens(node, referral || field.type === 'radio' ? 'click' : 'input')) errors.push('No edit handler ' + key);
@@ -327,7 +343,8 @@ async function inspect(page, index, data) {
         const actions = navigation?.mode === 'tabs' || linked ? all('.native-actions') :
             Array.from(document.querySelectorAll('.native-actions'));
         if (navigation) {
-            const single = navigation.mode === 'single';
+            const variant = navigation.mode === 'variant';
+            const single = navigation.mode === 'single' || variant;
             const pager = navigation.mode === 'pager';
             const bars = linked || navigation.mode === 'tabs' || ((single || pager) && navigation.actionPosition === 'both') ? 2 : 1;
             if (actions.length !== bars || !actions.every(visible))
@@ -340,7 +357,7 @@ async function inspect(page, index, data) {
                 }
             }
             const links = Array.from(document.querySelectorAll('#pages button.nav-link'));
-            if (single && (pageCount !== 1 || links.some(visible))) errors.push('Unexpected page navigation');
+            if (single && (pageCount !== (variant ? 2 : 1) || links.some(visible))) errors.push('Unexpected page navigation');
             if (linked) {
                 const menus = all('.guide-pages');
                 if (menus.length !== 2) errors.push('Missing page links');
@@ -413,7 +430,8 @@ async function inspect(page, index, data) {
             bulk: all('.native-bulk').map(n => n.getAttribute('aria-label') || n.textContent),
             choices: all('.native-multi').map(n => n.textContent),
             shortcuts: Array.from(shortcuts).filter(k => fields.has(k)).length,
-            controls: all('[id^="item-"]').length,
+            controls: all('[id^="item-"]').length + (navigation?.actionField
+                ? document.querySelectorAll('#sheet > .native-actions [id^="item-"]').length : 0),
             counters: all('.native-counter').length,
             mirrors: all('[id^="mirror-"]').length, assets: all('img.form-asset').length,
             resets: all('.group-reset').length, scores: all('.calculate').map(n => n.dataset.target),

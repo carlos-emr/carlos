@@ -45,10 +45,16 @@ final class NativeGeometry {
             "vertical-rules", "visit", "visits", "wide", "wide-title-column",
             "bold", "monospace", "sans", "screen-only", "underlined",
             "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before",
-            "outlined", "choice-list", "choice-block", "larger", "pale-green", "alice-blue", "cornsilk");
+            "outlined", "choice-list", "choice-block", "larger", "pale-green", "alice-blue", "cornsilk",
+            "optional", "condition", "frame", "corner", "horizontal", "rails", "outer", "fluid", "partition", "divider",
+            "indent", "compact-label", "box", "band", "code", "rose", "rose-header", "teal", "small-print",
+            "summary", "subtle", "float-right", "regular", "collapsed", "no-border-top", "no-border-bottom",
+            "small-text", "dashed", "corner-rule");
     private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
             "providerName",
-            "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax");
+            "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax", "clinicPC",
+            "reqProvName", "familyProvider", "familyTitle", "practitionerNo", "patientCity", "patientPC",
+            "patientAddress", "patientChartNo", "province", "version", "hcType", "healthNumber", "phoneNumber");
     private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
     private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
             Map.entry("element", Set.of("items", "tag", "group", "target")),
@@ -58,6 +64,7 @@ final class NativeGeometry {
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
+            Map.entry("planner", Set.of("value")), Map.entry("footer", Set.of()),
             Map.entry("catalogue", Set.of("target", "code", "value")),
             Map.entry("provider", Set.of("target", "value")), Map.entry("sync", Set.of("value")),
             Map.entry("imports", Set.of("target")));
@@ -92,7 +99,8 @@ final class NativeGeometry {
                 && pages.size() == definition.path("pages").size(), "Invalid native page count or layout version");
         boolean single = pages.size() == 1;
         boolean pager = "pager".equals(layout.path("navigation").path("mode").textValue());
-        check(!(single || pager) || "simple".equals(definition.path("profile").textValue()), "Invalid record profile");
+        boolean variant = "variant".equals(layout.path("navigation").path("mode").textValue());
+        check(!(single || pager || variant) || "simple".equals(definition.path("profile").textValue()), "Invalid record profile");
         var validator = new NativeGeometry(definition.path("fields"), images,
                 "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
         validator.expectWorkflow(workflow, pager, pages.size());
@@ -100,12 +108,28 @@ final class NativeGeometry {
         boolean routed = validateNavigation(navigation, pages.size());
         boolean catalogue = pager && "catalogue".equals(navigation.path("surface").textValue());
         check(catalogue == workflow.has("catalogues"), "Unexpected catalogue layout");
-        boolean manualDates = (pager || "links".equals(navigation.path("mode").textValue()))
+        boolean manualDates = (pager || variant || "links".equals(navigation.path("mode").textValue()))
                 && "text".equals(navigation.path("calendar").textValue());
+
+        if (navigation.has("actionField")) {
+            var key = text(navigation.path("actionField"), 128);
+            var field = validator.fields.path(key);
+            check(single && "text".equals(field.path("type").textValue()) && !field.has("valueType")
+                    && !field.path("readOnly").asBoolean() && !navigation.path("actionPosition").asText().equals("bottom"),
+                    "Invalid toolbar choice");
+        }
         if (routed) check(workflow.path("pages").size() == pages.size(), "Unbound navigation page");
+        boolean hasSavedPrint = false;
         for (int i = 0; i < pages.size(); i++) {
             var page = pages.path(i);
-            check(page.isObject() && page.size() == (catalogue ? 2 : 1)
+            boolean savedPrint = variant && page.has("savedPrint");
+            if (variant) validator.expected.add("footer:" + (i + 1));
+            if (savedPrint) {
+                check(!hasSavedPrint, "Multiple stored previews");
+                validator.savedPrint(workflow.path("savedDetails"), page.path("savedPrint"), i + 1);
+                hasSavedPrint = true;
+            }
+            check(page.isObject() && page.size() == (catalogue || savedPrint ? 2 : 1)
                     && page.path("items").isArray(), "Invalid layout page");
             check(!page.path("items").isEmpty(), "Empty layout page");
             if (catalogue) validator.catalogues(workflow.path("catalogues"), page.path("print"), i + 1);
@@ -115,6 +139,7 @@ final class NativeGeometry {
             validator.resets(definition.path("pages").path(i).path("items"), i + 1, 0);
             validator.items(page.path("items"), i + 1, 0, false);
         }
+        check(hasSavedPrint == workflow.has("savedDetails"), "Unbound stored preview fields");
         for (var field : validator.fields.properties()) {
             if ("date".equals(field.getValue().path("valueType").textValue())) {
                 if (manualDates) check(!field.getValue().path("readOnly").asBoolean(), "Manual date is protected");
@@ -123,6 +148,45 @@ final class NativeGeometry {
         }
         check(validator.placed.size() == validator.fields.size(), "Layout omits clinical fields");
         check(validator.expected.equals(validator.slots), "Layout and workflow actions differ");
+    }
+
+    /** A stored preview can display saved answers and approved print-only columns, never inputs or commands. */
+    private void savedPrint(JsonNode details, JsonNode preview, int page) throws IOException {
+        check(details.isArray() && details.size() <= 128 && preview.isObject() && preview.size() == 2,
+                "Invalid stored preview");
+        text(preview.path("label"), 128);
+        var remaining = new HashSet<String>();
+        fields.properties().stream().filter(e -> e.getValue().path("page").intValue() == page)
+                .forEach(e -> remaining.add(e.getKey()));
+        for (var detail : details) {
+            String key = text(detail, 128);
+            check(!fields.has(key) && remaining.add(key), "Repeated preview detail");
+        }
+        savedItems(preview.path("items"), remaining, 0);
+        check(remaining.isEmpty(), "Stored preview omits answers");
+    }
+
+    private void savedItems(JsonNode items, Set<String> remaining, int depth) throws IOException {
+        check(depth <= 40 && items.isArray(), "Invalid preview nesting");
+        for (var node : items) {
+            check(++nodes <= 50_000, "Too many preview nodes");
+            if (node.isTextual()) {
+                check(node.textValue().length() <= 8192, "Excessive preview text");
+            } else if ("saved".equals(node.path("kind").textValue())) {
+                String key = text(node.path("key"), 128);
+                check(node.size() == 3 && node.path("flag").isBoolean() && remaining.remove(key)
+                        && (!fields.has(key) || node.get("flag").booleanValue() ==
+                        "checkbox".equals(fields.get(key).path("type").textValue())), "Invalid preview answer");
+            } else {
+                check("element".equals(node.path("kind").textValue()) && TAGS.contains(text(node.path("tag"), 16))
+                        && node.propertyStream().allMatch(e -> COMMON.contains(e.getKey())
+                        || Set.of("tag", "items").contains(e.getKey())), "Invalid preview element");
+                decorate(node);
+                if (Set.of("br", "hr", "col").contains(node.path("tag").textValue()))
+                    check(node.path("items").isEmpty(), "Invalid child");
+                savedItems(node.path("items"), remaining, depth + 1);
+            }
+        }
     }
 
     /** Each printed selection must resolve through its own page's numbered catalogue. */
@@ -216,15 +280,25 @@ final class NativeGeometry {
             var lines = nav.path("trailingLines");
             if (nav.has("trailingLines")) check(lines.isInt() && lines.intValue() >= 1 && lines.intValue() <= 16,
                     "Invalid trailing lines");
-            int size = 4 + (nav.has("plannerLabel") ? 1 : 0) + (nav.has("reviewPrompt") ? 1 : 0)
+            int size = 4 + (nav.has("actionField") ? 1 : 0) + (nav.has("plannerLabel") ? 1 : 0) + (nav.has("reviewPrompt") ? 1 : 0)
                     + (nav.has("trailingLines") ? 1 : 0);
             check(nav.isObject() && nav.size() == size
                     && "single".equals(nav.path("mode").textValue())
-                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter")
+                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter", "ruled")
                     .contains(text(nav.path("surface"), 16))
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
                     "Invalid single-page navigation");
+            return true;
+        }
+        if ("variant".equals(nav.path("mode").textValue())) {
+            boolean consult = nav.has("consultationLabel");
+            check(count == 2 && nav.isObject() && nav.size() == (consult ? 6 : 5)
+                    && "text".equals(nav.path("calendar").textValue())
+                    && "straw".equals(nav.path("surface").textValue())
+                    && "both".equals(nav.path("actionPosition").textValue()), "Invalid variant navigation");
+            text(nav.path("plannerLabel"), 128);
+            if (consult) text(nav.path("consultationLabel"), 128);
             return true;
         }
         if ("pager".equals(nav.path("mode").textValue())) {
@@ -406,6 +480,11 @@ final class NativeGeometry {
                     if (Set.of("br", "hr", "col").contains(tag)) check(node.path("items").isEmpty(), "Invalid child");
                     items(node.path("items"), page, depth + 1, inline);
                 }
+                case "footer" -> check(node.size() == 1 && slots.add("footer:" + page), "Repeated footer");
+                case "planner" -> {
+                    check(expected.contains("footer:" + page) && node.size() == 2, "Invalid planner");
+                    text(node.path("value"), 128);
+                }
                 case "catalogue" -> {
                     text(node.path("value"), 128);
                     check(slots.add("catalogue:" + text(node.path("target"), 128) + ":" + text(node.path("code"), 4)),
@@ -564,6 +643,7 @@ final class NativeGeometry {
             case "align" -> Set.of("center", "left", "right").contains(value);
             case "valign" -> Set.of("middle", "bottom", "top").contains(value);
             case "nowrap" -> "nowrap".equals(value);
+            case "tabindex" -> value.matches("[1-9][0-9]{0,2}");
             case "title", "placeholder" -> true;
             default -> false;
         };

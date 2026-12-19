@@ -31,6 +31,9 @@
         },
         {
           "$ref": "#/$defs/pager"
+        },
+        {
+          "$ref": "#/$defs/variant"
         }
       ]
     },
@@ -51,6 +54,23 @@
           },
           "print": {
             "$ref": "#/$defs/cataloguePrint"
+          },
+          "savedPrint": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "items"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/label"
+              },
+              "items": {
+                "$ref": "#/$defs/items",
+                "minItems": 1
+              }
+            }
           }
         }
       }
@@ -106,7 +126,8 @@
             "peach",
             "cream",
             "lavender",
-            "letter"
+            "letter",
+            "ruled"
           ]
         },
         "actionPosition": {
@@ -132,6 +153,9 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 16
+        },
+        "actionField": {
+          "$ref": "#/$defs/id"
         }
       }
     },
@@ -205,7 +229,36 @@
         "larger",
         "pale-green",
         "alice-blue",
-        "cornsilk"
+        "cornsilk",
+        "optional",
+        "condition",
+        "frame",
+        "corner",
+        "horizontal",
+        "rails",
+        "outer",
+        "fluid",
+        "partition",
+        "divider",
+        "indent",
+        "compact-label",
+        "box",
+        "band",
+        "code",
+        "rose",
+        "rose-header",
+        "teal",
+        "small-print",
+        "summary",
+        "subtle",
+        "float-right",
+        "regular",
+        "collapsed",
+        "no-border-top",
+        "no-border-bottom",
+        "small-text",
+        "dashed",
+        "corner-rule"
       ]
     },
     "text": {
@@ -362,6 +415,10 @@
         "placeholder": {
           "$ref": "#/$defs/text",
           "maxLength": 512
+        },
+        "tabindex": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,2}$"
         }
       }
     },
@@ -557,7 +614,10 @@
             "reset",
             "provider",
             "sync",
-            "catalogue"
+            "catalogue",
+            "planner",
+            "footer",
+            "saved"
           ]
         },
         "classes": {
@@ -703,6 +763,9 @@
         "code": {
           "type": "string",
           "pattern": "^[1-9][0-9]{0,3}$"
+        },
+        "flag": {
+          "type": "boolean"
         }
       },
       "anyOf": [
@@ -750,7 +813,21 @@
                 "clinicAddress",
                 "clinicCity",
                 "clinicPhone",
-                "clinicFax"
+                "clinicFax",
+                "clinicPC",
+                "reqProvName",
+                "familyProvider",
+                "familyTitle",
+                "practitionerNo",
+                "patientCity",
+                "patientPC",
+                "patientAddress",
+                "patientChartNo",
+                "province",
+                "version",
+                "hcType",
+                "healthNumber",
+                "phoneNumber"
               ]
             }
           },
@@ -875,6 +952,35 @@
             "code",
             "value"
           ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "planner"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "footer"
+            }
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "saved"
+            }
+          },
+          "required": [
+            "key",
+            "flag"
+          ]
         }
       ],
       "dependentSchemas": {
@@ -918,7 +1024,8 @@
             "kind": {
               "enum": [
                 "field",
-                "mirror"
+                "mirror",
+                "saved"
               ]
             }
           }
@@ -972,7 +1079,8 @@
                 "reset",
                 "provider",
                 "sync",
-                "catalogue"
+                "catalogue",
+                "planner"
               ]
             },
             "icon": {
@@ -1087,6 +1195,13 @@
           "properties": {
             "kind": {
               "const": "catalogue"
+            }
+          }
+        },
+        "flag": {
+          "properties": {
+            "kind": {
+              "const": "saved"
             }
           }
         }
@@ -1364,6 +1479,37 @@
               "$ref": "#/$defs/id"
             }
           }
+        }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "surface",
+        "calendar",
+        "actionPosition",
+        "plannerLabel"
+      ],
+      "properties": {
+        "mode": {
+          "const": "variant"
+        },
+        "surface": {
+          "const": "straw"
+        },
+        "calendar": {
+          "const": "text"
+        },
+        "actionPosition": {
+          "const": "both"
+        },
+        "plannerLabel": {
+          "$ref": "#/$defs/label"
+        },
+        "consultationLabel": {
+          "$ref": "#/$defs/label"
         }
       }
     }

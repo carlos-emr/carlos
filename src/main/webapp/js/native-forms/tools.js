@@ -60,7 +60,9 @@ class NativeTools {
             if (link.protocol !== 'https:' || link.username || link.password || link.search || link.hash)
                 throw new Error('Invalid information link');
         }
-        if (ctx.pageNumber !== undefined) {
+        if (ctx.geometry?.navigation?.mode === 'variant') {
+            for (const key of ['alternateUrl', 'consultationUrl']) if (ctx[key]) NativeTools.local(ctx[key]);
+        } else if (ctx.pageNumber !== undefined) {
             const pages = this.view.panels.length;
             if (!Number.isSafeInteger(ctx.pageNumber) || ctx.pageNumber < 1 || ctx.pageNumber > pages ||
                     !Array.isArray(ctx.pageUrls) || ![pages, pages + 1].includes(ctx.pageUrls.length))

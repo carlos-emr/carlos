@@ -73,7 +73,7 @@ public final class LegacyLabOrder {
     }
 
     /** Limit the legacy bridge to editable clinical order controls. No patient or practitioner data. */
-    static Map<String, Kind> controls(String formClass) {
+    public static Map<String, Kind> controls(String formClass) {
         var fields = new HashMap<String, Kind>();
         fields.put("aci", Kind.TEXTAREA);
         switch (formClass) {

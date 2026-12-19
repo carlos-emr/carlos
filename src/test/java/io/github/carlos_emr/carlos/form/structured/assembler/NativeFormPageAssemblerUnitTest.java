@@ -36,7 +36,7 @@ class NativeFormPageAssemblerUnitTest {
         var stored = new LegacyFormValues(Map.of("inr1", "2.3"), Map.of(), Map.of());
         return new Opening("", "", "fingerprint", stored, Set.of(),
                 Map.of("labRows", List.of("dates"), "labSuggestions", List.of("new"), "labWarning", "review",
-                        "initialAnswers", Map.of("a_formDate", "2024/02/29")),
+                        "initialAnswers", Map.of("a_formDate", "2024/02/29"), "consultationUrl", "/consult"),
                 Map.of(), readOnly);
     }
 

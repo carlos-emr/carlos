@@ -59,6 +59,10 @@ final class NativeRowPdf {
             };
             case NEWBORN_2008 -> new Report("preview", screen == 1 ? "bcNewBorn2008pg1" : "bcNewBorn2008pg2",
                     List.of("bcNB2008PrintCfgPg" + screen));
+
+            case LAB -> new Report("printall", "newReqLab", List.of("labReqPrint"));
+            case LAB_2007 -> new Report("printall", "labReqForm07", List.of("labReqPrint07"));
+            case LAB_2010 -> new Report("printall", "labReqForm2010", List.of("labReqPrintEncounterForm2010"));
             case BIRTH -> new Report("preview", "bcbirthsummary", List.of("bclbPrintCfgPg1"));
             case BIRTH_2008 -> new Report("preview", "bcbirthsummary2008", List.of("bclb2008PrintCfgPg1"));
             case COUNSELING -> new Report("printall", "CounselingNoteForm", List.of("CounselingNotePrint"));
@@ -69,7 +73,8 @@ final class NativeRowPdf {
                     List.of("mentalHealthForm42Print", "mentalHealthForm42Print_2"));
             case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
                     List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
-            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> null;
+            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH,
+                    ANNUAL, ANNUAL_V2 -> null;
         };
     }
 
@@ -116,6 +121,12 @@ final class NativeRowPdf {
                         settings.load(inputPage);
                     }
                     var canvas = stamper.getOverContent(page);
+                    if (snapshot.form().order()) {
+                        NativeOrderPdf.render(canvas, snapshot, settings, size.getHeight());
+                        settings.stringPropertyNames().stream().filter(snapshot.form().controls::containsKey).forEach(seen::add);
+                        seen.addAll(NativeOrderPdf.additional(snapshot.form()));
+                        continue;
+                    }
                     for (var key : settings.stringPropertyNames()) {
                         String[] spec = Arrays.stream(settings.getProperty(key).strip().split(","))
                                 .map(String::strip).toArray(String[]::new);

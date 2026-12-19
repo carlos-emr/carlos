@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.report.ReportPdfResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,7 +69,7 @@ public final class NativeFormController {
                     && actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null
                     && id != null && id.matches("-?[0-9]{1,9}") && patient != null && patient.matches("[0-9]{1,9}")
                     && !"1".equals(request.getParameter("view"))) {
-                NativeEditors.forSession(request.getSession(false)).legacy(actor, view,
+                NativeEditors.forSession(request.getSession(false)).legacy(actor, NativeFormRegistry.legacyEditorRoute(view),
                         Integer.parseInt(patient), Math.max(0, Integer.parseInt(id)), false);
             }
             return false;
@@ -89,7 +90,8 @@ public final class NativeFormController {
                 .provenance(actor, d.table(), chart, source));
         d = NativeFormRegistry.initialView(actor, d, chart, source);
         view = d.view();
-        var snapshot = d.adapter().open(actor, d, chart, source, view);
+        var base = d.adapter().open(actor, d, chart, source, view);
+        var snapshot = source == 0 ? initialize(request, d, chart, base) : base;
         String notes = request.getParameter("nativeNotes");
         String report = request.getParameter("nativeReport");
         String all = request.getParameter("nativeAll");
@@ -113,7 +115,9 @@ public final class NativeFormController {
             response.flushBuffer();
             return true;
         }
+        var launch = d.adapter().launch(view);
         boolean readOnly = "1".equals(mode) || snapshot.readOnly()
+                || (launch != null && request.getParameter(launch.readOnlyParameter()) != null)
                 || d.bindings().actions().stream().noneMatch(a -> a == Action.SAVE || a == Action.SAVE_EXIT);
         if (!readOnly) {
             var security = SpringUtils.getBean(SecurityInfoManager.class);
@@ -135,8 +139,12 @@ public final class NativeFormController {
             final int version = source;
             String suffix = (readOnly ? "&view=1" : "") + (links.containsKey("appointmentNo")
                     ? "&appointmentNo=" + links.get("appointmentNo") : "");
-            links.put("pageUrls", d.views().stream().map(route -> request.getContextPath() + "/form/"
-                    + route + "?demographic_no=" + chart + "&formId=" + version + suffix).toList());
+            if (d.adapter().hasPageLinks()) {
+                links.put("pageUrls", d.views().stream().map(route -> request.getContextPath() + "/form/"
+                        + route + "?demographic_no=" + chart + "&formId=" + version + suffix).toList());
+            } else if (links.get("alternateUrl") instanceof String alternate) {
+                links.put("alternateUrl", alternate + suffix);
+            }
             links.put("pageNumber", d.views().indexOf(view) + 1);
         }
         if (d.assets().containsKey("assets/notes.pdf")) {
@@ -160,6 +168,22 @@ public final class NativeFormController {
         response.setHeader("X-Content-Type-Options", "nosniff");
         ReportPdfResponse.write(response, "inline; filename=\"form.pdf\"", output -> output.write(pdf));
         response.flushBuffer();
+    }
+
+    private static Opening initialize(HttpServletRequest request, Definition definition, int patient, Opening base) {
+        var launch = definition.adapter().launch(definition.view());
+        if (launch == null) return base;
+        for (String name : List.of(launch.parameter(), "fromSession")) {
+            var values = request.getParameterValues(name);
+            if (values != null && values.length != 1) throw new IllegalArgumentException("Ambiguous form launch");
+        }
+        var preset = request.getParameter(launch.parameter());
+        boolean handoff = launch.sessionPrefix() != null && "true".equals(request.getParameter("fromSession"));
+        if (!handoff && preset == null) return base;
+        var session = request.getSession(false);
+        Object draft = handoff && session != null ? session.getAttribute(launch.sessionPrefix() + patient) : null;
+        return definition.adapter().initialize(definition, base, preset, handoff,
+                draft instanceof java.util.Properties data ? (java.util.Properties) data.clone() : null);
     }
 
     private static Map<String, Object> links(HttpServletRequest request, Opening snapshot) {
@@ -342,7 +366,12 @@ public final class NativeFormController {
                 if (!response.isCommitted()) {
                     if (!response.containsHeader("X-Native-Form-Id")) reportReceipt(response, result, Map.of());
                     response.resetBuffer();
-                    response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    if (failure instanceof NativeReportIssue issue) {
+                        response.setHeader("X-Native-Report-Issue", issue.reason().name());
+                        response.setStatus(422);
+                    } else {
+                        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    }
                     response.setContentType("text/plain;charset=UTF-8");
                     response.setContentLength(0);
                 }

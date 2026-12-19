@@ -79,6 +79,21 @@ final class NativeRowPrefill {
         values.put("demographic_no", chart.getDemographicNo().toString());
         values.put("formCreated", today.toString());
         switch (form) {
+            case LAB, LAB_2007, LAB_2010 -> {
+                values.put("patientName", patientName(chart));
+                values.put("sex", text(chart.getSex()));
+                values.put("patientAddress", text(chart.getAddress()));
+                values.put("patientCity", text(chart.getCity()));
+                values.put("patientPC", text(chart.getPostal()));
+                values.put("phoneNumber", text(chart.getPhone()));
+                if (form == NativeRowForm.LAB_2010) values.put(NativeLetterheads.FIELD, "-1");
+                if (form != NativeRowForm.LAB) {
+                    values.put("patientLastName", text(chart.getLastName()));
+                    values.put("patientFirstName", text(chart.getFirstName()));
+                    values.put("patientChartNo", text(chart.getChartNo()));
+                    values.put("b_dateSigned", today.toString());
+                }
+            }
             case ALPHA, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL -> {
                 values.put("pName", patientName(chart));
                 if (form == NativeRowForm.MMSE || form == NativeRowForm.PERI_MENOPAUSAL) {
@@ -88,6 +103,11 @@ final class NativeRowPrefill {
                     values.put("formDate", today.toString());
                     values.put("sex", text(chart.getSex()));
                 }
+            }
+            case ANNUAL, ANNUAL_V2 -> {
+                values.put("pName", patientName(chart));
+                values.put("age", age(chart, today));
+                values.put("formDate", today.toString());
             }
             case MENTAL_HEALTH -> {
                 values.put("c_pName", patientName(chart));

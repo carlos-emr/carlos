@@ -565,3 +565,99 @@ form:has(>#sheet.guide-links) {margin-bottom:1em}
         max-width: 100%;
     }
 }
+
+/* High-density paper requisitions and checklists. */
+body:has(#sheet.single-page[data-surface=ruled]) { margin: 0 }
+#sheet.single-page[data-surface=ruled] {
+    font: 10pt Verdana, helvetica, sans-serif;
+    margin-bottom: 16px;
+    & .form-grid table { font: inherit; font-size: 10pt; border-spacing: 0 }
+    & .form-grid td { padding: 0 }
+    & .native-actions { font-size: 12pt; background: #bbb; padding-inline: 0; gap: 4.46px }
+    & .native-actions .native-button { width: 100px }
+    & .native-actions select { all: revert }
+    & .form-grid :is(input, textarea) { box-sizing: border-box }
+    & table.gl-outer { border: 1.25px solid black }
+    & td.gl-outer, & td.gl-partition { border: 1px solid black; padding: 0; vertical-align: top }
+    & table.gl-summary td { padding: 0 2px 2px 5px; vertical-align: top; font-size: 12px }
+    & .gl-frame { border: 1px solid gray }
+    & .gl-corner { border: 1px solid gray; border-left: 0; border-top: 0 }
+    & .gl-rails { border-block: 1px solid gray }
+    & .gl-horizontal { border-block: 1px solid black }
+    & .gl-small-print { font-size: 10px }
+    & .gl-teal { background: #d8eae5 }
+    & table.gl-fluid { width: 100% }
+    & table.gl-fluid th.gl-indent, & table.gl-fluid th.gl-box, & table.gl-fluid th { background-color: #c8d0d9; border-bottom: 1px solid black }
+    & .gl-box { border: 1px solid #bebebe; border-left: 0; border-top: 0; text-align: center; padding: 0 }
+    & .form-grid .gl-indent { border-bottom: 1px solid #bebebe; text-align: left; padding: 0 0 0 10px; font-size: 11px }
+    & .form-grid .gl-compact-label { border: 1px solid #bebebe; border-top: 0; border-right: 0;
+        text-align: left; padding: 0 0 0 2px; font-size: 11px }
+    & :is(.gl-indent,.gl-compact-label) input { font-size: 9px }
+    & .gl-band { background: #e2e4e7 }
+    & .form-grid .gl-divider { border-bottom: 1.5px solid black }
+    & .gl-title { font-weight: bold; font-size: 12pt }
+    & .gl-rose { background: #cd9b9b }
+    & .form-grid .gl-rose-header { background: #cd9b9b; padding-block: 2px }
+    & .gl-rose-header span { font: italic bold 10pt Verdana, helvetica, sans-serif }
+    & .gl-code { font-size: 7pt }
+    & .form-grid .gl-regular { font-weight: normal }
+    & .form-grid .gl-subtle { color: grey }
+    & .form-grid .gl-float-right { float: right }
+    & .form-grid .gl-collapsed { height: 0 }
+    & .form-grid .gl-no-border-top { border-top: 0 }
+    & .form-grid .gl-no-border-bottom { border-bottom: 0 }
+    & .form-grid .gl-no-border-left { border-left: 0 }
+    & .form-grid .gl-no-border-right { border-right: 0 }
+}
+#sheet.single-page[data-surface=ruled] .form-grid {
+ & table.gl-summary td:has(> .gl-small-print, > b > .gl-small-print) {line-height:0}
+ & table.gl-summary td:has(> .gl-small-print, > b > .gl-small-print) :is(.gl-small-print,div,span,table) {line-height:normal}
+ & textarea {vertical-align:top}
+}
+#sheet.single-page[data-surface=ruled] .form-grid {
+ & td[style*="height:"] {box-sizing:border-box}
+ & td:has(> p) > p:last-child {margin-bottom:0}
+ & td:has(> small) {line-height:0}
+ & td:has(> small) span, & td>small {line-height:normal}
+}
+#sheet.single-page[data-surface=ruled] .form-grid {
+ & td > small {font-size:smaller}
+ & .gl-teal:has(> b > i > .gl-small-print) {line-height:0}
+ & .gl-teal .gl-small-print {line-height: normal}
+ & td.gl-divider:not(.gl-no-border-bottom) {border-bottom:1.5px solid black}
+}
+#sheet.single-page[data-surface=ruled] .gl-optional:has(> .gl-condition:empty) {display:none}
+
+body:has(#sheet.single-page[data-surface=straw]) {background: #ffc}
+#sheet.single-page[data-surface=straw] {
+    font: 16px Arial, Verdana, Tahoma, Helvetica, sans-serif;
+    margin-bottom: 11.2px;
+    & .form-grid table {font: inherit}
+    & .form-grid td[align=center] > table {margin-inline: auto; text-align: start}
+    & .form-grid td:not([style]) > input[type=checkbox]:only-child {vertical-align: top}
+    & .form-grid table[cellspacing="3"] {border-spacing: 3px}
+    & .form-grid :is(input, textarea) {box-sizing: border-box}
+    & .form-grid textarea {overflow: auto; vertical-align: top}
+    & .form-grid .gl-small-text {font-size: 80%}
+    & .form-grid .gl-outlined {border: 1px solid black}
+    & .form-grid .gl-dashed {border: 1px dashed black}
+    & .form-grid .gl-corner-rule {border-bottom: 1px solid black; border-right: 1px solid black}
+    & .form-grid .gl-larger {font-size: larger}
+    & .form-grid small {font-size: smaller}
+    & .form-grid sup {all: revert}
+    & .native-actions {background: #bbb; padding: 8px 3px; width: 940px; gap: 4.46px; font: 12pt Arial, sans-serif}
+    & .native-actions .native-button {width: 100px}
+    & .form-grid .inline-planner {
+        all: unset;
+        color: #0000ee;
+        cursor: pointer;
+        text-decoration: underline;
+    }
+    & .form-grid .inline-planner:focus-visible {outline: 2px solid currentColor}
+}
+#sheet.single-page.saved-preview {
+    & .saved-value {white-space: pre-wrap; overflow-wrap: anywhere}
+    @media print {
+        & nav {display: none}
+    }
+}

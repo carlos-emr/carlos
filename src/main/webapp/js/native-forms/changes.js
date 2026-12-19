@@ -31,6 +31,12 @@ class NativeChanges {
             this.rule = NativeRules.compile(this.model.context.rules, this.model.fields);
         this.onChange = onChange;
         this.pending = new Map();
+        this.initialPatchKeys = new Set(this.model.context.initialPatchKeys ?? []);
+        for (const key of this.initialPatchKeys) {
+            const field = this.model.fields.get(key);
+            if (!this.model.context.sparse || !field || field.readOnly || !view.inputs.has(key) ||
+                    !Object.hasOwn(record, key)) throw new Error('Invalid initial answer');
+        }
         this.revision = 0;
         this.exclusive = new Map();
         this.dependents = new Map(Object.entries(this.model.context.dependentFields ?? {}));
@@ -111,12 +117,14 @@ class NativeChanges {
     }
     snapshot() {
         const patch = Object.create(null);
+        for (const key of this.initialPatchKeys) patch[key] = this.view.read(key);
         for (const key of this.pending.keys()) patch[key] = this.view.read(key);
         return {patch, revision: this.revision};
     }
     acknowledge({patch, revision}) {
         // An autosave may finish after more keystrokes, even in the same field.
         for (const [key, value] of Object.entries(patch)) {
+            this.initialPatchKeys.delete(key);
             this.record[key] = value;
             if (this.pending.get(key) <= revision) this.pending.delete(key);
         }
@@ -373,15 +381,7 @@ class NativeCatalogues {
         return null;
     }
     preview() {
-        const popup = window.open('', '_blank', 'popup,width=850,height=650,resizable=yes,scrollbars=yes');
-        if (!popup) return window.alert('The print window was blocked. Allow popups and try again.');
-        try {
-            this.render(popup);
-            popup.focus();
-        } catch {
-            popup.close();
-            window.alert('Could not prepare the complete report. No changes were saved.');
-        }
+        NativePreview.open(popup => this.render(popup), 850, 650);
     }
     render(popup) {
         const doc = popup.document;
@@ -427,16 +427,103 @@ class NativeCatalogues {
         add(article, 'p', read(this.report.comments.key));
         toolbar();
         doc.body.className = 'native-catalogue-report';
-        for (const sheet of document.head.querySelectorAll('link[rel="stylesheet"]')) {
-            if (!new URL(sheet.href).pathname.endsWith('/native-forms/geometry.css')) continue;
-            const copy = doc.importNode(sheet, false);
-            copy.href = sheet.href;
-            copy.addEventListener('error', () => {
-                const warning = add(doc.body, 'p', 'Could not load the print layout. Close this window and try again.');
+    }
+}
+
+// Shared read-only preview window. Contents are created with DOM APIs and
+// host styles only. Neither patient text nor form data supplies markup.
+class NativePreview {
+    static open(render, width, height) {
+        const popup = window.open('', '_blank',
+            'popup,width=' + width + ',height=' + height + ',resizable=yes,scrollbars=yes');
+        if (!popup) return window.alert('The print window was blocked. Allow popups and try again.');
+        try {
+            const doc = popup.document;
+            doc.documentElement.lang = document.documentElement.lang;
+            const unavailable = () => {
+                const warning = doc.createElement('p');
+                warning.textContent = 'Could not load the print layout. Close this window and try again.';
                 warning.setAttribute('role', 'alert');
                 doc.body.replaceChildren(warning);
-            }, {once: true});
-            doc.head.append(copy);
+            };
+            for (const sheet of document.head.querySelectorAll('link[rel="stylesheet"]')) {
+                if (!new URL(sheet.href).pathname.endsWith('/native-forms/geometry.css')) continue;
+                const copy = doc.importNode(sheet, false);
+                copy.href = sheet.href;
+                copy.addEventListener('error', unavailable, {once: true});
+                doc.head.append(copy);
+            }
+            render(popup, unavailable);
+            popup.focus();
+        } catch {
+            popup.close();
+            window.alert('Could not prepare the complete report. No changes were saved.');
         }
+    }
+    static saved(changes, issues) {
+        const {model, view, pending, record} = changes;
+        const {geometry, pageNumber, savedDetails} = model.context;
+        const report = geometry.pages[pageNumber - 1].savedPrint;
+        if (!report || !savedDetails) throw new Error('Missing stored preview');
+        if (pending.size && !window.confirm('Print Page shows the original record without your unsaved edits. Continue?'))
+            return;
+        NativePreview.open((popup, unavailable) => {
+            const doc = popup.document;
+            doc.title = model.definition.title;
+            const item = node => {
+                if (typeof node === 'string') return doc.createTextNode(node);
+                if (node.kind === 'element' && NativeGeometry.tags.has(node.tag)) {
+                    const el = view.geometry.decorate(doc.createElement(node.tag), node);
+                    el.append(...node.items.map(item));
+                    return el;
+                }
+                if (node.kind !== 'saved') throw new Error('Invalid preview item');
+                const key = node.key;
+                const detail = Object.hasOwn(savedDetails, key);
+                if (!detail && model.fields.get(key)?.page !== pageNumber)
+                    throw new Error('Unbound preview field');
+                const value = detail ? savedDetails[key] : record[key];
+                const text = doc.createElement('span');
+                text.className = 'saved-value';
+                if (!detail && issues?.[key] && issues[key] !== 'null') {
+                    text.textContent = node.flag ? 'Unrecognized saved flag' : 'Review stored answer: ' + (value ?? '');
+                    return text;
+                }
+                if (!node.flag) {
+                    text.textContent = value ?? '';
+                    return text;
+                }
+                if (detail && value && !['0', '1'].includes(value)) {
+                    text.textContent = 'Unrecognized saved flag: ' + value;
+                    return text;
+                }
+                const selected = detail ? value === '1' : value === true;
+                const icon = doc.createElement('img');
+                icon.alt = selected ? 'Checked' : 'Not checked';
+                icon.addEventListener('error', unavailable, {once: true});
+                icon.src = new URL(selected ? '../form/graphics/checkmark.gif' : '../form/graphics/notChecked.gif',
+                    document.baseURI).href;
+                return icon;
+            };
+            const bar = () => {
+                const nav = doc.createElement('nav');
+                for (const [label, action] of [['Print', () => popup.print()], ['Close', () => popup.close()]]) {
+                    const button = doc.createElement('button');
+                    button.textContent = label;
+                    button.addEventListener('click', action);
+                    nav.append(button, ' ');
+                }
+                return nav;
+            };
+            const main = doc.createElement('main');
+            main.className = 'single-page saved-preview';
+            main.dataset.surface = geometry.navigation.surface;
+            main.id = 'sheet';
+            const section = doc.createElement('section');
+            section.className = 'form-grid';
+            section.append(...report.items.map(item));
+            main.append(bar(), section, bar());
+            doc.body.append(main);
+        }, 950, 700);
     }
 }

@@ -188,6 +188,104 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     return {page, dialogs, submit, close};
 }
 
+function hostChoices(field) {
+    const entries = ['Clinic', 'Provider', 'Program'].map((type, index) => ({
+        code: ['-1', '123', 'prog_1'][index], label: type,
+        details: {clinicName: type + ' name', clinicAddress: type + ' street',
+            clinicCity: type + ' city', clinicPC: type + ' postal'}
+    }));
+    return {[field]: entries};
+}
+
+async function orderChecks(browser) {
+    const fields = {heading: {page: 1, type: 'text'}, test: {page: 1, type: 'checkbox'},
+        notes: {page: 1, type: 'textarea'}};
+    const items = Object.keys(fields).map(key => ({kind: 'field', key}));
+    const choices = hostChoices('heading');
+    const details = choices.heading[0].details;
+    const data = {
+        definition: {
+            schema: 2, id: 'order', edition: 'legacy', locale: 'en', profile: 'simple',
+            license: 'LicenseRef-Clinical-Instrument-Review', title: 'Order', fields,
+            actions: ['save', 'saveExit', 'exit'], pages: [{label: 'Order', items}]
+        },
+        context: {...context, initialPatchKeys: ['test', 'notes'], launchWarnings: ['Review <alias>'],
+            rowDetails: details, choiceLists: choices,
+            geometry: {format: 1,
+                navigation: {mode: 'single', surface: 'ruled', actionField: 'heading', actionPosition: 'both', actionAlign: 'left'},
+                pages: [{items: [...Object.keys(details).map(value => ({kind: 'display', value})), ...items]}]}},
+        record: {heading: '-1', test: true, notes: '  Keep this\nLine 2  '}, images: {}, readOnly: false
+    };
+    const {page, submit, close} = await mount(browser, data);
+    const selection = page.locator('#sheet > .native-actions:first-child select[data-binding=heading]');
+    assert.equal(await selection.inputValue(), '-1');
+    assert.equal(await page.locator('#sheet select').count(), 1);
+    assert.equal(await page.locator('#warnings p').textContent(), 'Review <alias>');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {test: true, notes: data.record.notes});
+    await page.locator('#item-test').uncheck();
+    for (const {code, details} of choices.heading.slice(1)) {
+        await selection.selectOption(code);
+        const text = await page.locator('#native-page-1').textContent();
+        for (const value of Object.values(details)) assert(text.includes(value));
+    }
+    const patch = JSON.parse((await submit('#sheet > .native-actions:last-child [data-action=save]')).nativePatch);
+    assert.deepEqual(patch, {test: false, notes: data.record.notes, heading: 'prog_1'});
+    await close();
+
+    const old = structuredClone(data);
+    old.context.initialPatchKeys = [];
+    old.record.heading = 'former';
+    old.readOnly = true;
+    const reopened = await mount(browser, old);
+    assert(await reopened.page.locator('#item-heading').isDisabled());
+    assert.equal(await reopened.page.locator('#item-heading').inputValue(), 'former');
+    await reopened.close();
+}
+
+async function annualChecks(browser) {
+    const fields = {}, panels = [], pages = [];
+    for (const page of [1, 2]) {
+        const date = 'date' + page, notes = 'notes' + page;
+        fields[date] = {page, type: 'text', valueType: 'date', dateFormat: 'yyyy/mm/dd'};
+        fields[notes] = {page, type: 'textarea'};
+        const items = [date, notes].map(key => ({kind: 'field', key}));
+        panels.push({label: 'Exam ' + page, items});
+        pages.push({items: [...items, {kind: 'planner', value: 'Checklist'}, {kind: 'footer'}]});
+    }
+    pages[0].savedPrint = {label: 'Print Page', items: ['date1', 'notes1', 'legacy'].map(key =>
+        ({kind: 'saved', key, flag: false}))};
+    const payload = {
+        definition: {schema: 2, id: 'exam', edition: 'legacy', locale: 'en', profile: 'simple',
+            title: 'Annual review', license: 'LicenseRef-Clinical-Instrument-Review', fields,
+            pages: panels, actions: ['save', 'saveExit', 'exit', 'browserPrint']},
+        context: {...context, pageNumber: 1, reportAction: 'browser', savedDetails: {legacy: 'Extra Ω'},
+            variantWarning: 'Additional answers exist.', alternateUrl: '/alternate', plannerUrl: '/planner',
+            geometry: {format: 1, navigation: {mode: 'variant', surface: 'straw', calendar: 'text',
+                plannerLabel: 'Planner', actionPosition: 'both'}, pages}},
+        record: {date1: '', notes1: 'First\nSecond', notes2: 'Other branch'}, images: {}, readOnly: false
+    };
+    const {page, dialogs, submit, close} = await mount(browser, payload);
+    assert.equal(await page.locator('#pages button').count(), 0);
+    assert.equal(await page.locator('section.form-grid:visible').count(), 1);
+    await page.locator('#item-date1').fill('2023/02/29');
+    assert.equal(await submit('[data-action=browserPrint]'), undefined);
+    assert.match(dialogs.at(-1), /date/);
+    await page.locator('#item-date1').fill('2024/02/29');
+    await page.locator('#item-notes1').fill('Changed');
+    const [preview] = await Promise.all([page.waitForEvent('popup'),
+        page.getByRole('button', {name: 'Print Page'}).click()]);
+    assert.deepEqual(await preview.locator('.saved-value').allTextContents(), ['', 'First\nSecond', 'Extra Ω']);
+    await preview.close();
+    assert.equal(await page.evaluate(() => window.posts.length), 0);
+    const post = await submit('.alert-warning button');
+    assert.equal(post.nextPage, '2');
+    assert.deepEqual(JSON.parse(post.nativePatch), {date1: '2024/02/29', notes1: 'Changed'});
+    await close();
+    const malformed = structuredClone(payload);
+    malformed.context.pageUrls = ['/one', '/two'];
+    await (await mount(browser, malformed, {invalid: true})).close();
+}
+
 async function catalogueChecks(browser) {
     const fields = {};
     const catalogues = [], panels = [], pages = [];
@@ -413,6 +511,12 @@ async function documentReportChecks(browser) {
     for (const [action, response, expected] of [
         ['printall', {...pdf, headers: receipt}, /Saved revision 100.*Changes remain unsaved.*PDF ready/],
         ['preview', pdf, /Preview only.*PDF ready/],
+        ...Object.entries({
+            CONTENT_TOO_LONG: /Saved revision 100.*No PDF.*exceeds.*Other Tests/,
+            AMBIGUOUS_ORDER: /Saved revision 100.*No PDF.*selection.*Hematology/,
+            HISTORICAL_FIELDS: /Saved revision 100.*No PDF.*historical orders/
+        }).map(([code, expected]) => ['printall', {status: 422, contentType: 'text/plain', body: '',
+            headers: {...receipt, 'X-Native-Report-Issue': code}}, expected]),
         ['printall', {status: 500, contentType: 'text/plain', body: 'failed', headers: receipt}, /Saved revision 100.*unavailable/],
         ['printall', {...pdf, headers: {'X-Native-Form-Id': '100', 'X-Native-Reopen': '1'}}, /Saved revision 100.*Reopen.*PDF ready/],
         ['printall', pdf, /Save could not be confirmed.*unavailable/],
@@ -434,7 +538,7 @@ async function documentReportChecks(browser) {
                 node.dispatchEvent(new Event('input', {bubbles: true}));
             }
         }, concurrent);
-        await page.waitForFunction(() => /PDF ready|unavailable/.test(document.getElementById('status').textContent));
+        await page.waitForFunction(() => /PDF ready|unavailable|No PDF was generated/.test(document.getElementById('status').textContent));
         assert.equal(requests.length, 1, 'Duplicate report submission');
         const {url, body} = requests[0];
         assert.equal(url, 'http://fixture.invalid/form/formname');
@@ -1359,8 +1463,10 @@ async function nativeBrowserChecks(browser) {
     await geometryChecks(browser);
     await documentReportChecks(browser);
     await timingChecks(browser);
+    await annualChecks(browser);
     await catalogueChecks(browser);
     await labRowChecks(browser);
+    await orderChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
     await patchChecks(browser);
@@ -1386,6 +1492,7 @@ async function nativeBrowserChecks(browser) {
 }
 module.exports = nativeBrowserChecks;
 module.exports.mount = mount;
+module.exports.hostChoices = hostChoices;
 module.exports.projectGeometry = projectGeometry;
 module.exports.guideVariants = guideVariants;
 module.exports.guideContext = guideContext;
@@ -1394,7 +1501,11 @@ module.exports.syntheticRowDetails = Object.freeze({
     clientName: 'Synthetic client', clientAddress: 'Client address', clientDOB: '2010/01/31',
     providerName: 'Synthetic provider',
     clinicName: 'Synthetic clinic', clinicAddress: 'Clinic address', clinicCity: 'City',
-    clinicPhone: '123', clinicFax: '456'
+    clinicPhone: '123', clinicFax: '456', clinicPC: 'Postal code',
+    reqProvName: 'Ordering clinician', familyProvider: 'Family provider', familyTitle: 'Family Physician:',
+    practitionerNo: '123', healthNumber: '456', version: 'AB', province: 'ON', hcType: 'ON',
+    patientAddress: 'Patient address', patientCity: 'Patient city', patientPC: 'Patient postal',
+    phoneNumber: '123', patientChartNo: '42'
 });
 module.exports.iconPath = iconPath;
 module.exports.loadStyles = loadStyles;

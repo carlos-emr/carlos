@@ -669,6 +669,80 @@
       ],
       "required": true,
       "active": "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0"
+    },
+    {
+      "id": "annual",
+      "views": [
+        "formannual",
+        "formannualfemale",
+        "formannualmale"
+      ],
+      "formClass": "Annual",
+      "table": "formAnnual",
+      "family": "native-variant-row",
+      "manifests": [
+        "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e"
+      ],
+      "required": true,
+      "active": "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e"
+    },
+    {
+      "id": "annual-v2",
+      "views": [
+        "formannualV2",
+        "formannualfemaleV2",
+        "formannualmaleV2"
+      ],
+      "formClass": "AnnualV2",
+      "table": "formAnnualV2",
+      "family": "native-variant-row",
+      "manifests": [
+        "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d"
+      ],
+      "required": true,
+      "active": "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d"
+    },
+    {
+      "id": "lab-req",
+      "views": [
+        "formlabreq"
+      ],
+      "formClass": "LabReq",
+      "table": "formLabReq",
+      "family": "native-row",
+      "manifests": [
+        "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0"
+      ],
+      "required": true,
+      "active": "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0"
+    },
+    {
+      "id": "lab-req-2007",
+      "views": [
+        "formlabreq07"
+      ],
+      "formClass": "LabReq07",
+      "table": "formLabReq07",
+      "family": "native-row",
+      "manifests": [
+        "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0"
+      ],
+      "required": true,
+      "active": "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0"
+    },
+    {
+      "id": "lab-req-2010",
+      "views": [
+        "formlabreq10"
+      ],
+      "formClass": "LabReq10",
+      "table": "formLabReq10",
+      "family": "native-row",
+      "manifests": [
+        "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a"
+      ],
+      "required": true,
+      "active": "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a"
     }
   ]
 }

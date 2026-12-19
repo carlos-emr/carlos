@@ -6,8 +6,8 @@ The original applications and the release candidate ran on isolated synthetic ch
 |---|---:|---:|---|---|---|---|
 | ADFv2 | 1 | 1 | reopened | reopened | 68 GUI | update reopened (62 controls) |
 | ALPHA | 1 | 1 | reopened | reopened | 48 GUI | update reopened (42 controls) |
-| Annual | 2 | 2 | reopened | failed | 119 SQL | layout only |
-| Annual V2 | 2 | 2 | reopened | failed | 198 SQL | layout only |
+| Annual | 2 | 2 | reopened | failed | 119 SQL | candidate pending live verification |
+| Annual V2 | 2 | 2 | reopened | failed | 198 SQL | candidate pending live verification |
 | BC-AR | 3 | 3 | reopened | table absent | — | layout only |
 | BC-AR 2007 | 3 | 3 | reopened | table absent | — | layout only |
 | BC-AR 2012 | 3 | 3 | reopened | table absent | — | layout only |
@@ -32,9 +32,9 @@ The original applications and the release candidate ran on isolated synthetic ch
 | ImmunAllergies | 1 | 1 | reopened | reopened | 25 GUI | update reopened (18 controls) |
 | Intake Information | 5 | 5 | reopened | reopened | 156 GUI | update reopened (150 controls) |
 | Invoice | 1 | 1 | failed | table absent | — | layout only |
-| Lab Req | 1 | 1 | reopened | reopened | 70 GUI | layout only |
-| Lab Req 2007 | 1 | 1 | whitespace differs | whitespace differs | 121 GUI | layout only |
-| Lab Req 2010 | 1 | 1 | whitespace differs | whitespace differs | 137 GUI | layout only |
+| Lab Req | 1 | 1 | reopened | reopened | 70 GUI | candidate pending live verification |
+| Lab Req 2007 | 1 | 1 | whitespace differs | whitespace differs | 121 GUI | candidate pending live verification |
+| Lab Req 2010 | 1 | 1 | whitespace differs | whitespace differs | 137 GUI | candidate pending live verification |
 | Letterhead | 1 | 1 | failed | reopened | 26 GUI | update reopened (13 controls) |
 | Mental Health | 3 | 3 | reopened | reopened | 73 GUI | candidate pending live verification |
 | Mental Health Form1 | 1 | 1 | reopened | reopened | 40 GUI | update reopened (34 controls) |

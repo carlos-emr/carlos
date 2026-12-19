@@ -40,7 +40,15 @@ import java.util.Set;
 /** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
 record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                          Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
-                         Map<String, String> demographicSync, int page, NativeInrLabs labs) {
+                         Map<String, String> demographicSync, int page, NativeInrLabs labs,
+                         java.util.List<NativeLetterheads.Entry> letterheads) {
+    NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
+                      Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
+                      Map<String, String> demographicSync, int page, NativeInrLabs labs) {
+        this(form, patient, source, latest, raw, details, referralAccess, referralUnavailable, demographicSync,
+                page, labs, java.util.List.of());
+    }
+
     NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                       Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
                       Map<String, String> demographicSync, int page) {
@@ -77,6 +85,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         raw = Collections.unmodifiableMap(new HashMap<>(raw)); // SQL NULL is distinct from empty.
         details = Map.copyOf(details);
         demographicSync = Map.copyOf(demographicSync);
+        letterheads = java.util.List.copyOf(letterheads);
     }
 
     @Override public String toString() { return "NativeRowSnapshot[redacted]"; }
@@ -85,12 +94,13 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var metadata = new HashMap<>(details);
         metadata.put("table", form.table);
         if (form == NativeRowForm.BC_INR) labs.fingerprint(metadata);
-        if (form.paged()) metadata.put("page", Integer.toString(page));
+        if (form.paged() || form.annual()) metadata.put("page", Integer.toString(page));
         demographicSync.forEach((field, value) -> metadata.put("sync." + field, value));
         if (form == NativeRowForm.LETTERHEAD) {
             metadata.put("referralAccess", Boolean.toString(referralAccess));
             metadata.put("referralUnavailable", Boolean.toString(referralUnavailable));
         }
+        NativeLetterheads.fingerprint(metadata, letterheads);
         metadata.put("latest", Integer.toString(latest));
         metadata.put("source", Integer.toString(source));
         return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
@@ -126,7 +136,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             } else {
                 String shown = rawValue;
                 if ("date".equals(column.type()) && rawValue != null) {
-                    shown = displayDate(rawValue);
+                    shown = form.order() && source == 0 ? rawValue : displayDate(rawValue);
                 } else if (column.kind() == FormBindings.Kind.SELECT && rawValue != null) {
                     var choice = form.choices(key).stream().filter(rawValue::equalsIgnoreCase).findFirst();
                     if (choice.isPresent()) shown = choice.get();
@@ -146,13 +156,25 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
-        context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH ? Map.of() : details);
+        context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH || form.annual() ? Map.of() : details);
+        if (form.annual()) NativeAnnualWorkflow.project(context, this);
         if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.project(context, details);
         if (form == NativeRowForm.BC_INR) labs.project(context);
         if (form.newborn() || form.birth()) {
             context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER + "&demographic_no=" + patient);
         }
         if (form.newborn()) NativeNewbornWorkflow.project(context, form, demographicSync);
+        if (form.order() && !NativeOrderWorkflow.unmapped(form, raw).isEmpty()) {
+            context.put("launchWarnings", java.util.List.of(
+                    "Additional historical test fields have no place in this edition. Review the original before ordering. Printing is unavailable."));
+        }
+        if (!letterheads.isEmpty()) {
+            context.put("choiceLists", Map.of(NativeLetterheads.FIELD, letterheads));
+            var current = raw.get(NativeLetterheads.FIELD);
+            if (letterheads.stream().noneMatch(option -> option.code().equals(current))) {
+                issues.put(NativeLetterheads.FIELD, Issue.UNRECOGNIZED.code());
+            }
+        }
         if (form.birth()) {
             context.put("today", LocalDate.now().toString());
             context.put("timing", NativeBirthWorkflow.timing(form));
@@ -160,7 +182,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             context.put("syncTargets", NativeBirthWorkflow.SYNC_TARGETS);
             if (!demographicSync.isEmpty()) context.put("demographicSync", demographicSync);
         }
-        if (form == NativeRowForm.ADF_V2) {
+        if (form == NativeRowForm.ADF_V2 || form.annual()) {
             context.put("plannerUrl", "/decision/annualreview/annualreviewplanner?demographic_no=" + patient + "&formId=" + source);
         }
         if (form == NativeRowForm.LETTERHEAD) {
@@ -241,6 +263,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     && group.stream().filter(k -> "1".equals(candidate.get(k))).count() > 1) {
                 throw new IllegalArgumentException("Conflicting native choices");
             }
+        }
+        if (form == NativeRowForm.LAB_2010 && edits.containsKey(NativeLetterheads.FIELD)) {
+            NativeLetterheads.apply(candidate, letterheads, edits.get(NativeLetterheads.FIELD));
         }
         for (var column : form.insert) {
             String text = candidate.get(column.name());

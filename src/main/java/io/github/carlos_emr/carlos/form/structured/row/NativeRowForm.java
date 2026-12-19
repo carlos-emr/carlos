@@ -24,6 +24,8 @@ import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
 import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.form.FrmAnnualRecord;
+import io.github.carlos_emr.carlos.form.FrmAnnualV2Record;
 import io.github.carlos_emr.carlos.form.FrmBCINRRecord;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthRecord;
 import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
@@ -31,6 +33,9 @@ import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
 import io.github.carlos_emr.carlos.form.FrmImmunAllergyRecord;
+import io.github.carlos_emr.carlos.form.FrmLabReqRecord;
+import io.github.carlos_emr.carlos.form.FrmLabReq07Record;
+import io.github.carlos_emr.carlos.form.FrmLabReq10Record;
 import io.github.carlos_emr.carlos.form.FrmMMSERecord;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm1Record;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm14Record;
@@ -54,6 +59,119 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    ANNUAL("annual", "Annual", FrmAnnualRecord.class, "year-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(102)", true, Kind.TEXT,
+                        "pName", 1, 2),
+            group("varchar(32)", true, Kind.TEXT,
+                        "age", 1, 2),
+            group("date", true, Kind.TEXT,
+                        "formDate", 1, 2),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "currentConcerns physicalSigns assessment plan", 1, 2),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "currentConcernsNo currentConcernsYes headN headAbN respN respAbN cardioN cardioAbN giN"
+                        + " giAbN guN guAbN skinN skinAbN mskN mskAbN endocrinN endocrinAbN otherN otherAbN drugs"
+                        + " medSheet allergies frontSheet1 familyHistory frontSheet2 smokingNo smokingYes"
+                        + " sexualityNo sexualityYes alcoholNo alcoholYes occupationalNo occupationalYes otcNo"
+                        + " otcYes drivingNo drivingYes exerciseNo exerciseYes travelNo travelYes nutritionNo"
+                        + " nutritionYes otherNo otherYes dentalNo dentalYes relationshipNo relationshipYes", 1, 2),
+            group("varchar(30)", true, Kind.TEXT,
+                        "head resp cardio gi gu skin msk endocrin smoking sexuality alcohol occupational otc"
+                        + " driving exercise travel nutrition dental urine", 1, 2),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "noGtpalRevisions yesGtpalRevisions frontSheet papSmearsN papSmearsAbN"),
+            group("date", true, Kind.TEXT,
+                        "lmp"),
+            group("char(3)", true, Kind.TEXT,
+                        "menopause"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "papSmears"),
+            group("varchar(255)", true, Kind.TEXTAREA,
+                        "other otherLifestyle", 1, 2),
+            group("varchar(150)", true, Kind.TEXTAREA,
+                        "relationship", 1, 2),
+            group("tinyint(1)", true, null,
+                        "mammogram rectal breast maleCardiac pap maleImmunization femaleImmunization"
+                        + " maleOther1c precontraceptive maleOther2c femaleCardiac osteoporosis femaleOther1c"
+                        + " femaleOther2c"),
+            group("varchar(30)", true, null,
+                        "maleOther1 maleOther2 femaleOther1 femaleOther2"),
+            group("char(3)", true, Kind.TEXT,
+                        "bprTop bprBottom bplTop bplBottom", 1, 2),
+            group("varchar(10)", true, Kind.TEXT,
+                        "pulse rhythm", 1, 2),
+            group("varchar(4)", true, Kind.TEXT,
+                        "height weight", 1, 2),
+            group("varchar(60)", true, Kind.TEXT,
+                        "signature", 1, 2)),
+    ANNUAL_V2("annual-v2", "AnnualV2", FrmAnnualV2Record.class, "year-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(102)", true, Kind.TEXT,
+                        "pName", 1, 2),
+            group("varchar(32)", true, Kind.TEXT,
+                        "age", 1, 2),
+            group("date", true, Kind.TEXT,
+                        "formDate", 1, 2),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "pmhxPshxUpdated famHxUpdated socHxUpdated allergiesUpdated medicationsUpdated"
+                        + " smokingNo smokingYes etohNo etohYes caffineNo caffineYes otcNo otcYes exerciseNo"
+                        + " exerciseYes nutritionNo nutritionYes dentalNo dentalYes occupationalNo occupationalYes"
+                        + " travelNo travelYes sexualityNo sexualityYes generalN generalAbN headN headAbN chestN"
+                        + " chestAbN cvsN cvsAbN giN giAbN guN guAbN cnsN cnsAbN mskN mskAbN skinN skinAbN moodN"
+                        + " moodAbN otherN otherAbN eyesN eyesAbN earsN earsAbN oropharynxN oropharynxAbN thyroidN"
+                        + " thyroidAbN lnodesN lnodesAbN clearN clearAbN bilatN bilatAbN wheezesN wheezesAbN"
+                        + " cracklesN cracklesAbN s1s2N s1s2AbN murmurN murmurAbN periphPulseN periphPulseAbN"
+                        + " edemaN edemaAbN jvpN jvpAbN rhythmN rhythmAbN chestbpN chestbpAbN breastLeftN"
+                        + " breastLeftAbN breastRightN breastRightAbN softN softAbN tenderN tenderAbN bsN bsAbN"
+                        + " hepatomegN hepatomegAbN splenomegN splenomegAbN massesN massesAbN rectalN rectalAbN"
+                        + " exammskN exammskAbN examskinN examskinAbN examcnsN examcnsAbN immunizationtd"
+                        + " immunizationPneumovax immunizationFlu immunizationMenjugate", 1, 2),
+            group("varchar(4)", true, Kind.TEXT,
+                        "weight height waist", 1, 2),
+            group("date", true, Kind.TEXT,
+                        "lmp"),
+            group("varchar(7)", true, Kind.TEXT,
+                        "BP", 1, 2),
+            group("varchar(100)", true, Kind.TEXT,
+                        "smoking etoh caffine otc exercise nutrition dental occupational travel sexuality"
+                        + " general head chest cvs gi gu cns msk skin mood eyes ears oropharynx thyroid lnodes"
+                        + " clear bilat wheezes crackles chestOther s1s2 murmur periphPulse edema jvp rhythm"
+                        + " chestbp cvsOther breastLeft breastRight soft tender bs hepatomeg splenomeg masses"
+                        + " rectal exammsk examskin", 1, 2),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "other impressionPlan toDoSexualHealth toDoObesity toDoCholesterol toDoOsteoporosis"
+                        + " toDoColorectal toDoElderly toDoImmunization", 1, 2),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "cxN cxAbN bimanualN bimanualAbN adnexaN adnexaAbN papN papAbN"),
+            group("varchar(100)", true, Kind.TEXT,
+                        "cx bimanual adnexa pap"),
+            group("mediumtext", true, Kind.TEXT,
+                        "examcns", 1, 2),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "toDoPAPs toDoMammogram"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "signature", 1, 2),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "examGenitaliaN examGenitaliaAbN", 2),
+            group("varchar(100)", true, Kind.TEXT,
+                        "examGenitalia", 2),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "toDoProstateCancer", 2)),
     MENTAL_HEALTH("mental-health", "MentalHealth", FrmMentalHealthRecord.class, "year-first",
             group("int(10)", false, null,
                         "ID demographic_no"),
@@ -150,6 +268,184 @@ enum NativeRowForm {
             "day-first", NativeNewbornColumns.original()),
     NEWBORN_2008("bc-newborn-2008", "BCNewBorn2008", FrmBCNewBorn2008Record.class,
             NativeNewbornWorkflow.revisedDates(), NativeNewbornColumns.revised()),
+
+    LAB("lab-req", "LabReq", FrmLabReqRecord.class, "year-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated birthDate"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(60)", true, null,
+                        "provName reqProvName signature"),
+            group("varchar(30)", true, null,
+                        "clinicAddress"),
+            group("varchar(20)", true, null,
+                        "clinicCity patientAddress patientCity"),
+            group("varchar(7)", true, null,
+                        "clinicPC patientPC"),
+            group("varchar(14)", true, null,
+                        "practitionerNo"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "ohip thirdParty wcb b_glucose b_creatine b_uricAcid b_sodium b_potassium b_chloride"
+                        + " b_ast b_alkPhosphate b_bilirubin b_cholesterol b_triglyceride b_urinalysis"
+                        + " v_acuteHepatitis v_chronicHepatitis v_immune h_bloodFilmExam h_hemoglobin h_wcbCount"
+                        + " h_hematocrit h_prothrombTime h_otherC i_pregnancyTest i_heterophile i_rubella i_prenatal"
+                        + " i_repeatPrenatal i_prenatalHepatitisB i_vdrl i_otherC m_cervicalVaginal m_sputum"
+                        + " m_throat m_urine m_stoolCulture m_otherSwabs"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "aci otherTest"),
+            group("varchar(10)", true, null,
+                        "healthNumber"),
+            group("char(2)", true, null,
+                        "version"),
+            group("varchar(4)", true, Kind.TEXT,
+                        "paymentProgram"),
+            group("varchar(15)", true, null,
+                        "province"),
+            group("varchar(12)", true, Kind.TEXT,
+                        "orn"),
+            group("varchar(40)", true, null,
+                        "phoneNumber patientName"),
+            group("varchar(6)", true, null,
+                        "sex"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "v_hepA v_hepB h_other i_other m_other"),
+            group("date", true, Kind.TEXT,
+                        "formDate")),
+    LAB_2007("lab-req-2007", "LabReq07", FrmLabReq07Record.class, "year-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "b_glucose b_glucose_random b_glucose_fasting b_hba1c b_creatinine b_uricAcid b_sodium"
+                        + " b_potassium b_chloride b_ck b_alt b_alkPhosphatase ohip m_vaginalRectal m_vaginal"
+                        + " b_acRatioUrine b_tsh b_therapeuticDrugMonitoring i_rubella m_cervical b_vitaminB12"
+                        + " m_blank v_chronicHepatitis b_albumin b_urinalysis h_cbc i_pregnancyTest v_acuteHepatitis"
+                        + " m_otherSwabsPus m_throat m_sputum b_neonatalBilirubin m_urine m_stoolOvaParasites m_gc"
+                        + " i_prenatal h_prothrombinTime i_repeatPrenatalAntibodies b_ferritin wcb v_immuneStatus"
+                        + " m_stoolCulture i_mononucleosisScreen b_lipidAssessment m_wound thirdParty b_bilirubin"
+                        + " m_chlamydia v_immune_HepatitisC v_immune_HepatitisB v_immune_HepatitisA copy2clinician"
+                        + " psa_free psa_total psa_insured psa_uninsured fobt_nonCCC fobt_CCC"),
+            group("date", true, null,
+                        "formCreated birthDate"),
+            group("varchar(40)", true, null,
+                        "patientFirstName clinicCity patientCity phoneNumber patientLastName patientName"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "b_timeNextDose2 b_timeNextDose1 b_timeLastDose2 b_timeLastDose1 b_childsAgeDays"
+                        + " b_timeCollected2 b_timeCollected1 b_childsAgeHours"),
+            group("int(11)", true, null,
+                        "provider_no demographic_no"),
+            group("varchar(20)", true, null,
+                        "healthNumber province practitionerNo patientChartNo"),
+            group("varchar(40)", true, Kind.TEXT,
+                        "b_patientsTelNo clinicianContactUrgent oprn b_cliniciansTelNo"),
+            group("varchar(60)", true, null,
+                        "patientAddress reqProvName provName clinicName"),
+            group("varchar(6)", true, null,
+                        "version"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "aci copyAddress"),
+            group("varchar(10)", true, null,
+                        "patientPC patientBirthYear clinicPC"),
+            group("tinyint(1)", true, null,
+                        "form_class submit m_fecalOccultBlood"),
+            group("varchar(8)", true, null,
+                        "sex"),
+            group("varchar(25)", true, null,
+                        "patientBirthMth"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "m_otherSwabsSource m_gcSource m_chlamydiaSource m_woundSource"),
+            group("varchar(100)", true, null,
+                        "clinicAddress"),
+            group("varchar(100)", true, Kind.TEXT,
+                        "m_blankText b_nameDrug2 b_nameDrug1"),
+            group("varchar(30)", true, null,
+                        "patientBirthDay"),
+            group("varchar(15)", true, Kind.TEXT,
+                        "m_specimenCollectionTime"),
+            group("varchar(150)", true, null,
+                        "o_otherTests16 o_otherTests15 o_otherTests14 o_otherTests13 o_otherTests12"
+                        + " o_otherTests11"),
+            group("varchar(150)", true, Kind.TEXT,
+                        "o_otherTests10 o_otherTests9 o_otherTests8 o_otherTests7 o_otherTests6 o_otherTests5"
+                        + " o_otherTests4 o_otherTests3 o_otherTests2 o_otherTests1"),
+            group("date", true, Kind.TEXT,
+                        "o_specimenCollectionDate b_dateSigned"),
+            group("mediumtext", true, Kind.TEXT,
+                        "copyLname copyFname")),
+    LAB_2010("lab-req-2010", "LabReq10", FrmLabReq10Record.class, "year-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "b_glucose b_glucose_random b_glucose_fasting b_hba1c b_creatinine b_uricAcid b_sodium"
+                        + " b_potassium b_chloride b_ck b_alt b_alkPhosphatase ohip m_vaginalRectal m_vaginal"
+                        + " b_acRatioUrine b_tsh b_therapeuticDrugMonitoring i_rubella m_cervical b_vitaminB12"
+                        + " m_blank v_chronicHepatitis b_albumin b_urinalysis h_cbc i_pregnancyTest v_acuteHepatitis"
+                        + " m_otherSwabsPus m_throat m_sputum b_neonatalBilirubin m_urine m_stoolOvaParasites m_gc"
+                        + " i_prenatal h_prothrombinTime i_repeatPrenatalAntibodies b_ferritin wcb v_immuneStatus"
+                        + " m_stoolCulture i_mononucleosisScreen b_lipidAssessment m_wound thirdParty b_bilirubin"
+                        + " m_chlamydia v_immune_HepatitisC v_immune_HepatitisB v_immune_HepatitisA fobt_nonCCC"
+                        + " fobt_CCC psa_total psa_free psa_insured psa_uninsured copy2clinician vitd_uninsured"
+                        + " vitd_insured"),
+            group("date", true, null,
+                        "formCreated birthDate"),
+            group("varchar(40)", true, null,
+                        "patientFirstName clinicCity patientCity phoneNumber patientLastName patientName"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "b_timeNextDose2 b_timeNextDose1 b_timeLastDose2 b_timeLastDose1 b_childsAgeDays"
+                        + " b_timeCollected2 b_timeCollected1 b_childsAgeHours"),
+            group("int(11)", true, null,
+                        "provider_no demographic_no"),
+            group("varchar(20)", true, null,
+                        "healthNumber province practitionerNo patientChartNo"),
+            group("varchar(40)", true, Kind.TEXT,
+                        "b_patientsTelNo clinicianContactUrgent oprn b_cliniciansTelNo"),
+            group("varchar(60)", true, null,
+                        "patientAddress reqProvName provName clinicName"),
+            group("varchar(6)", true, null,
+                        "version"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "aci"),
+            group("varchar(10)", true, null,
+                        "patientPC patientBirthYear clinicPC"),
+            group("tinyint(1)", true, null,
+                        "form_class submit m_fecalOccultBlood male female"),
+            group("varchar(8)", true, null,
+                        "sex"),
+            group("varchar(25)", true, null,
+                        "patientBirthMth"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "m_otherSwabsSource m_gcSource m_chlamydiaSource m_woundSource"),
+            group("varchar(100)", true, null,
+                        "clinicAddress"),
+            group("varchar(100)", true, Kind.TEXT,
+                        "m_blankText b_nameDrug2 b_nameDrug1"),
+            group("varchar(30)", true, null,
+                        "patientBirthDay"),
+            group("varchar(15)", true, Kind.TEXT,
+                        "m_specimenCollectionTime"),
+            group("varchar(150)", true, null,
+                        "o_otherTests16 o_otherTests15 o_otherTests14 o_otherTests13 o_otherTests12"
+                        + " o_otherTests11 o_otherTests10"),
+            group("varchar(150)", true, Kind.TEXT,
+                        "o_otherTests9 o_otherTests8 o_otherTests7 o_otherTests6 o_otherTests5 o_otherTests4"
+                        + " o_otherTests3 o_otherTests2 o_otherTests1"),
+            group("date", true, Kind.TEXT,
+                        "o_specimenCollectionDate b_dateSigned"),
+            group("varchar(32)", true, Kind.TEXT,
+                        "copyLname copyFname"),
+            group("varchar(100)", true, Kind.TEXTAREA,
+                        "copyAddress"),
+            group("varchar(4)", true, null,
+                        "hcType"),
+            group("varchar(25)", true, Kind.TEXT,
+                        "letterhead")),
     BIRTH("bc-labourbirth", "BCBrithSumMo", FrmBCBrithSumMoRecord.class,
             NativeBirthWorkflow.dates(false),
             group("int(10)", false, null,
@@ -886,7 +1182,30 @@ enum NativeRowForm {
 
     boolean newborn() { return this == NEWBORN || this == NEWBORN_2008; }
 
+    enum Navigation {
+        SINGLE("native-row", "single", 1),
+        PAGER("native-paged-row", "pager", 3),
+        VARIANT("native-variant-row", "variant", 2);
+
+        final String family;
+        final String mode;
+        final int screens;
+
+        Navigation(String family, String mode, int screens) {
+            this.family = family;
+            this.mode = mode;
+            this.screens = screens;
+        }
+    }
+
+    boolean annual() { return this == ANNUAL || this == ANNUAL_V2; }
+
     boolean paged() { return newborn() || this == MENTAL_HEALTH; }
+
+    Navigation navigation() {
+        if (annual()) return Navigation.VARIANT;
+        return paged() ? Navigation.PAGER : Navigation.SINGLE;
+    }
 
     List<String> markers() {
         if (this == MENTAL_HEALTH) return List.of("referral", "assessment", "outcome");
@@ -894,18 +1213,24 @@ enum NativeRowForm {
     }
 
     List<String> pages() {
+        if (annual()) {
+            String suffix = this == ANNUAL_V2 ? "V2" : "";
+            return List.of("formannualfemale" + suffix, "formannualmale" + suffix);
+        }
         if (!paged()) return List.of(view());
         String prefix = this == MENTAL_HEALTH ? "formmh" : view();
         return markers().stream().map(prefix::concat).toList();
     }
 
     List<String> routes() {
-        if (!paged()) return pages();
+        if (navigation() == Navigation.SINGLE) return pages();
         var routes = new java.util.ArrayList<String>();
         routes.add(view());
         routes.addAll(pages());
         return List.copyOf(routes);
     }
+
+    boolean order() { return this == LAB || this == LAB_2007 || this == LAB_2010; }
 
     boolean birth() { return this == BIRTH || this == BIRTH_2008; }
 
@@ -915,7 +1240,7 @@ enum NativeRowForm {
 
     boolean browserPrint() {
         return switch (this) {
-            case ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> true;
+            case ANNUAL, ANNUAL_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> true;
             default -> false;
         };
     }
@@ -925,6 +1250,7 @@ enum NativeRowForm {
     }
 
     boolean readOnly(String key) {
+        if (annual()) return Set.of("pName", "age", "pName_2", "age_2").contains(key);
         if (this == MENTAL_HEALTH) {
             return key.startsWith("c_") && !Set.of("c_referralDate", "c_referredBy").contains(key);
         }
@@ -934,8 +1260,10 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, MENTAL_HEALTH ->
+            case LAB, LAB_2007, LAB_2010, ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, MENTAL_HEALTH ->
                     table.toLowerCase(java.util.Locale.ROOT);
+            case ANNUAL -> "formannual";
+            case ANNUAL_V2 -> "formannualV2";
             case LETTERHEAD -> "formConsultant";
             default -> table;
         };

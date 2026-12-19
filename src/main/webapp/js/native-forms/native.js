@@ -94,12 +94,13 @@
         }
         const patch = context.sparse ? hidden('nativePatch') : null;
         const mode = context.geometry?.navigation?.mode;
-        const confirmPage = mode === 'links' || mode === 'pager';
+        const variant = mode === 'variant';
+        const confirmPage = mode === 'links' || mode === 'pager' || variant;
         const extra = mode === 'links' ? context.geometry.navigation.secondary ?? [] : [];
         const guideReport = extra.includes('printAll');
         if (guideReport !== Boolean(context.introduction) || guideReport && context.reportAction !== 'preview')
             throw new Error('Incomplete guide reports');
-        const documentReport = (mode === 'single' || mode === 'pager' || guideReport) && actions.includes('browserPrint');
+        const documentReport = (mode === 'single' || mode === 'pager' || variant || guideReport) && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
                 !['printall', 'preview', 'browser', 'catalogue'].includes(context.reportAction))) throw new Error('Invalid report action');
         if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
@@ -123,6 +124,8 @@
             referral: () => tools.referral.open(),
             provider: () => tools.directory.open(),
             sync: () => tools.directory.sync(),
+            savedPrint: () => NativePreview.saved(changes, data.issues),
+            consult: () => tools.popup(context.consultationUrl, false, 'width=960,height=700,scrollbars=yes,resizable=yes'),
             planner: () => tools.popup(context.plannerUrl, false, 'width=950,height=700,scrollbars=yes,resizable=yes')
         });
         view.build(readOnly);
@@ -202,13 +205,14 @@
         }
         function navigate(page) {
             if (sending || autosaving || form.inert || context.pageNumber === page) return;
+            if (variant && !context.alternateUrl) return;
             if (changes.pending.size) {
                 if (window.confirm('Would you like to save the changes made on this page first?'))
                     return dispatch('save', page);
                 if (!window.confirm('Discard the unsaved changes on this page?')) return;
             }
             leaving = true;
-            location.assign(NativeTools.local(context.pageUrls[page - 1]));
+            location.assign(NativeTools.local(variant ? context.alternateUrl : context.pageUrls[page - 1]));
         }
         function prepare(action, auto = false) {
             const firstSave = header('formId').value === '0';
@@ -278,6 +282,19 @@
                     header('structuredEditor').value = reopen ? '' : editor;
                     changes.acknowledge(snapshot);
                 }
+                const issue=result.getResponseHeader('X-Native-Report-Issue');
+                if (issue && result.status === 422) {
+                    const guidance = {
+                        CONTENT_TOO_LONG: 'A field exceeds the available space on the PDF. Review long entries, including Other Tests. Use another approved requisition if all tests cannot fit.',
+                        AMBIGUOUS_ORDER: 'Check each selection and its test name, including the additional Hematology and Immunology lines. Confirm any historical values before printing.',
+                        HISTORICAL_FIELDS: 'This edition cannot print all historical orders. Review the original and use an approved requisition that includes every required test.'
+                    };
+                    if (Object.hasOwn(guidance,issue)) {
+                        report.close();
+                        notify('No PDF was generated. ' + guidance[issue], true);
+                        return;
+                    }
+                }
                 const blob = await NativeReport.pdf(result);
                 notify('PDF ready.', false);
                 report.present(blob);
@@ -300,6 +317,7 @@
                 }
                 if (report) return printDocument();
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
+                if (variant && !view.readOnly && !prepare(action)) return;
                 return view.printScreen();
             }
             if (action === 'exit') {

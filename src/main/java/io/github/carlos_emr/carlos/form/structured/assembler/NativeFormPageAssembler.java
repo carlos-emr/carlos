@@ -45,6 +45,7 @@ public final class NativeFormPageAssembler {
             context.remove("labSuggestions");
             context.remove("labWarning");
             context.remove("initialAnswers");
+            context.remove("consultationUrl");
         }
         return context;
     }

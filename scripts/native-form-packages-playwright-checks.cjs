@@ -24,7 +24,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {projectGeometry, guideVariants, guideContext, iconPath, loadStyles, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
+const {projectGeometry, guideVariants, guideContext, iconPath, loadStyles, hostChoices, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
 const runtime = path.resolve(__dirname, '../src/main/webapp/js/native-forms');
 
 function packages(roots) {
@@ -70,8 +70,12 @@ function packages(roots) {
                 if (workflow?.banner) assert(banner, 'Missing approved banner');
                 context.geometry = geometry;
                 context.layout = assets.get('assets/presentation.json')?.layout;
-                if (['single', 'pager'].includes(geometry.navigation.mode)) {
+                if (['single', 'pager', 'variant'].includes(geometry.navigation.mode)) {
                     context.rowDetails = syntheticRowDetails;
+                    if (geometry.navigation.actionField) {
+                        assert.equal(workflow.order?.directory, true);
+                        context.choiceLists = hostChoices(geometry.navigation.actionField);
+                    }
                     if (workflow.catalogues) context.catalogues = workflow.catalogues;
                     if (workflow.timing) {
                         context.timing = workflow.timing;
@@ -84,6 +88,11 @@ function packages(roots) {
                         context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
                     }
                     if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
+                    if (geometry.navigation.mode === 'variant') {
+                        context.pageNumber = 1;
+                        if (workflow.savedDetails) context.savedDetails = Object.fromEntries(workflow.savedDetails.map(k => [k, '']));
+                        if (geometry.navigation.consultationLabel) context.consultationUrl = '/consult';
+                    }
                 }
                 if (['rows', 'pager'].includes(geometry.navigation.mode)) {
                     assert.equal(workflow.pages.length, geometry.pages.length);
@@ -148,6 +157,10 @@ async function run() {
                         const values = Object.create(null);
                         const chosen = new Set();
                         for (const [key, field] of model.fields) {
+                            if (model.context.choiceLists?.[key]) {
+                                values[key] = model.context.choiceLists[key].at(-1).code;
+                                continue;
+                            }
                             switch (field.type) {
                                 case 'select': values[key] = field.options.at(-1)[0]; break;
                                 case 'radio':
@@ -178,7 +191,7 @@ async function run() {
                                 const bars = sheet.querySelectorAll('.native-actions');
                                 if (nav.mode === 'links') expected.push(...(nav.secondary ?? []));
                                 const groups = ['tabs', 'links'].includes(nav.mode) ? view.panels.length * 2 :
-                                    (['single', 'pager'].includes(nav.mode) && nav.actionPosition === 'both' ? 2 : 1);
+                                    (['single', 'pager', 'variant'].includes(nav.mode) && nav.actionPosition === 'both' ? 2 : 1);
                                 if (bars.length !== groups)
                                     throw new Error('Missing action group');
                                 for (const bar of bars) {
@@ -200,6 +213,10 @@ async function run() {
                                 }
                                 routes.length = 0;
                                 for (const [index, tab] of view.tabs.entries()) {
+                                    if (nav.mode === 'variant') {
+                                        if (tab.isConnected) throw new Error('Unexpected variant navigation');
+                                        continue;
+                                    }
                                     tab.click();
                                     if (['rows', 'pager', 'links'].includes(nav.mode)) {
                                         if (routes[index] !== index + 1) throw new Error('Wrong route');

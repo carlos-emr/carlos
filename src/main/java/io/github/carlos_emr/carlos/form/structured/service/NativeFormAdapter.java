@@ -45,6 +45,18 @@ public interface NativeFormAdapter {
         @Override public String toString() { return "Opening[redacted]"; }
     }
 
+    /** Approved request and draft keys for defaults on a new, authorized screen only. */
+    record Launch(String parameter, String sessionPrefix, String readOnlyParameter) {}
+
+    /** No request can select a data source or session attribute. Only trusted adapters may opt in. */
+    default Launch launch(String view) { return null; }
+
+    /** Interpret the permitted clinical answers on a detached draft without changing the session. */
+    default Opening initialize(Definition definition, Opening base, String preset,
+                               boolean handoff, java.util.Properties draft) {
+        throw new IllegalArgumentException("Unexpected native launch");
+    }
+
     /** @return trusted storage family identifier used by the host catalogue */
     String family();
     /** Platform operations this adapter can provide to declarative packages. */
@@ -114,6 +126,8 @@ public interface NativeFormAdapter {
 
     /** Older formname handlers have no editor token. Each family defines its safe transition. */
     default String legacyRoute(FrmRecord record) { return null; }
+    /** Pre-installation editor identity matched by the original single-record handler. */
+    default String legacyEditorRoute(String view) { return view; }
     /** Apply any family-specific exclusion to a legacy view or submission, including before installation. */
     default void authorizeLegacy(LoggedInInfo actor, String view) {}
     /** @return whether an authorized pre-installation editor may finish through the old handler */
@@ -123,6 +137,9 @@ public interface NativeFormAdapter {
 
     /** @return number of separately routed views, which may differ from the number of panels */
     default int screenCount() { return 1; }
+
+    /** Whether separately routed screens are adjacent pages rather than alternative views. */
+    default boolean hasPageLinks() { return screenCount() > 1; }
 
     /** Bind a compiled route group to its verified definition, without reading a patient. */
     default Definition bindViews(Definition definition) throws IOException { return definition; }

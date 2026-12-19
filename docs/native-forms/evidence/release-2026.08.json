@@ -165,8 +165,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e",
       "screens": [
         {
           "view": "annual",
@@ -237,8 +238,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d",
       "screens": [
         {
           "view": "annual-v2",
@@ -2363,8 +2365,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0",
       "screens": [
         {
           "view": "lab-req",
@@ -2416,8 +2419,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0",
       "screens": [
         {
           "view": "lab-req-2007",
@@ -2469,8 +2473,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a",
       "screens": [
         {
           "view": "lab-req-2010",

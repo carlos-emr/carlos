@@ -213,6 +213,8 @@ def geometry(payload, assets):
             'Invalid geometry workflow pages')
     if nav['mode'] == 'single':
         require(count == 1 and form['profile'] == 'simple' and len(actions) == 1, 'Invalid single-page geometry')
+    elif nav['mode'] == 'variant':
+        require(count == 2 == len(actions) and form['profile'] == 'simple', 'Invalid variant navigation')
     elif nav['mode'] == 'pager':
         require(len(nav['labels']) == len(nav['trailingLines']) == count == len(actions)
                 and form['profile'] == 'simple', 'Incomplete record navigation')
@@ -314,7 +316,23 @@ def geometry(payload, assets):
     clear_buttons = set()
     has_referral = False
     total = 0
+    variant = nav['mode'] == 'variant'
+    require(sum('savedPrint' in p for p in pages) == int('savedDetails' in workflow), 'Missing saved preview')
     for number, page in enumerate(pages, 1):
+        if variant:
+            expected[number, 'footer', None] += 1
+        if 'savedPrint' in page:
+            require(variant, 'Unexpected stored preview')
+            keys = Counter(key for key, f in fields.items() if f['page'] == number)
+            keys.update(workflow['savedDetails'])
+            shown = Counter()
+            for part in geometry_items(page['savedPrint']['items']):
+                if isinstance(part, str):
+                    continue
+                require(part['kind'] in ('saved', 'element'), 'Unexpected preview control')
+                if part['kind'] == 'saved':
+                    shown[part['key']] += 1
+            require(shown == keys and all(n == 1 for n in shown.values()), 'Incomplete stored preview')
         for node in geometry_items(page['items']):
             total += 1
             require(total <= 50_000, 'Too many geometry nodes')
@@ -325,7 +343,12 @@ def geometry(payload, assets):
             if target is not None:
                 require(target in fields and fields[target]['page'] == number,
                         f'Invalid geometry target {target} on page {number}')
-            if kind == 'display':
+            require(kind != 'saved', 'Unexpected stored field')
+            if kind == 'footer':
+                slots[number, 'footer', None] += 1
+            elif kind == 'planner':
+                require(variant, 'Unexpected planner')
+            elif kind == 'display':
                 record_detail = node['value'] not in ('age', 'sex')
                 require(record_detail == (nav['mode'] == 'single'), 'Incompatible display context')
             elif kind == 'field':

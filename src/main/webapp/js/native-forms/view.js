@@ -109,13 +109,16 @@ class FormView {
     sheet.classList.toggle('fluid',layout.fluidWidth===1);
     sheet.classList.toggle('inset',layout.inset===1);
     sheet.classList.toggle('paged',this.model.context?.pageNumber!==undefined &&
-      !['pager','links'].includes(this.model.context.geometry?.navigation.mode));
+      !['pager','links','variant'].includes(this.model.context.geometry?.navigation.mode));
   }
   // The canonical input is the single successful control for this field. Repeated views
   // share its value and access policy without adding duplicate request parameters.
   control(key,mirror=null,page=0) {
     const f=this.model.fields.get(key);
-    const node=element(['select','textarea'].includes(f.type)?f.type:'input');
+    const entries=this.model.context?.choiceLists?.[key];
+    if(entries && (!this.geometry || !Array.isArray(entries) || !entries.length || f.type!=='text' ||
+      this.geometry.layout.navigation.actionField!==key))throw new Error('Unbound host choices');
+    const node=element(entries?'select':['select','textarea'].includes(f.type)?f.type:'input');
     if(node.tagName==='INPUT')node.type=f.type;
     if(mirror) {
       node.id='mirror-'+page+'-'+key;
@@ -140,6 +143,18 @@ class FormView {
     node.disabled=this.readOnly;
     if (f.readOnly)node.readOnly=true;
     if(f.options)for(const [code,label] of f.options)node.add(new Option(label,code));
+    if(entries) {
+      const choices=new Map();
+      for(const entry of entries) {
+        if(typeof entry.code!=='string' || !entry.code || choices.has(entry.code) || typeof entry.label!=='string')
+          throw new Error('Invalid host selection');
+        choices.set(entry.code,entry.details);
+        node.add(new Option(entry.label,entry.code));
+      }
+      node.addEventListener('input',()=>{
+        if(!this.readOnly && !node.disabled) this.geometry.updateDetails(choices.get(node.value));
+      });
+    }
     // Activating a checked suggestion does not fire input. An explicit choice still matters.
     node.addEventListener(f.type==='radio'?'click':'input',()=>{
       const source=this.inputs.get(key);
@@ -373,7 +388,7 @@ class FormView {
     for(const action of actions) {
       if(this.readOnly && ['save','saveExit'].includes(action)) continue;
       const tone={save:'primary',exit:'danger'}[action]??'secondary';
-      const css=this.model.context?.pageNumber && !['pager','links'].includes(this.model.context.geometry?.navigation.mode)
+      const css=this.model.context?.pageNumber && !['pager','links','variant'].includes(this.model.context.geometry?.navigation.mode)
         ?'btn btn-'+tone:'native-button';
       const button=makeButton(labels[action],null,()=>this.events.action(action),css);
       button.dataset.action=action;
@@ -470,11 +485,11 @@ class FormView {
       else section.append(...page.items.map(n=>this.layout(n,index+1)));
       nodes.push(section);
     });
-    if(paged) {
+    if(paged && this.geometry?.layout.navigation.mode!=='variant') {
       for(let index=nodes.length;index<pageUrls.length;index++) {
         this.tabs.push(makeButton(pageLabels?.[index]??'Attachments',null,()=>this.events.navigate(index+1),'nav-link'));
       }
-    } else if(nodes.length>1)this.tabs.push(makeButton('All',null,()=>this.select(-1),'nav-link'));
+    } else if(!paged && nodes.length>1)this.tabs.push(makeButton('All',null,()=>this.select(-1),'nav-link'));
     this.panels=nodes;
     if(!tabs && nodes.length>1)throw new Error('Page navigation unavailable');
     if(tabs) {
@@ -492,7 +507,7 @@ class FormView {
       const label=this.labelText(input);
       if(label)for(const control of this.controls(key))control.setAttribute('aria-label',label);
     }
-    const single=['single','pager'].includes(this.geometry?.layout.navigation?.mode);
+    const single=['single','pager','variant'].includes(this.geometry?.layout.navigation?.mode);
     panels.classList.toggle('single-page',single);
     const linked=this.geometry?.layout.navigation?.mode==='links';
     panels.classList.toggle('guide-links',linked);
@@ -558,10 +573,11 @@ class FormView {
       const f=this.model.fields.get(key);
       const flag=['radio','checkbox'].includes(f.type);
       if(flag) node.checked=values[key]===true;
-      else if(f.options) {
+      else if(node instanceof HTMLSelectElement) {
+        const options=f.options??this.model.context.choiceLists[key].map(({code})=>[code]);
         node.querySelector('[data-retained]')?.remove();
-        const value=Object.hasOwn(values,key) ? values[key] : f.options[0][0];
-        if(!f.options.some(([code])=>code===value)) {
+        const value=Object.hasOwn(values,key) ? values[key] : options[0][0];
+        if(!options.some(([code])=>code===value)) {
           const retained=new Option(value===null?'No stored value':'Stored code: '+value,value??'');
           retained.disabled=true;
           retained.dataset.retained=value===null?'null':'raw';
@@ -577,16 +593,19 @@ class FormView {
       .map(label=>label.textContent.trim()).filter(Boolean).join(' ');
   }
   warnings(issues,unlocked) {
+    const notes=this.model.context?.launchWarnings??[];
+    if(!Array.isArray(notes) || notes.some(text=>typeof text!=='string' || !text.trim()))
+      throw new Error('Invalid form warnings');
     const summary=document.getElementById('warnings');
     if(!summary) {
-      if(issues.length)throw new Error('Historical warnings unavailable');
+      if(issues.length || notes.length)throw new Error('Historical warnings unavailable');
       return;
     }
     const missingReferral=this.model.context?.referralUnavailable===true;
     const missingBirthDate=this.model.context?.birthDateUnavailable===true;
     const identityMismatch=this.model.context?.identityMismatch===true;
-    summary.hidden=issues.length===0 && !missingBirthDate && !missingReferral && !identityMismatch;
-    summary.replaceChildren();
+    summary.hidden=issues.length===0 && !notes.length && !missingBirthDate && !missingReferral && !identityMismatch;
+    summary.replaceChildren(...notes.map(text=>element('p',null,text)));
     if(identityMismatch)summary.append(element('p',null,
       'The saved name or birth date differs from the current chart. Verify the patient before continuing. The saved identity is retained.'));
     if(missingReferral)summary.append(element('p',null,

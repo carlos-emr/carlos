@@ -23,7 +23,7 @@
 // creation and interaction is shared with the schema-2 renderer. No markup is parsed.
 class NativeGeometry {
     static tags = new Set('table thead tbody tfoot tr th td colgroup col caption div span p br hr b strong i em small sup sub u ul ol li label h1 h2 h3 h4 h5 h6'.split(' '));
-    static attributes = new Set('width height colspan rowspan cellpadding cellspacing border align valign nowrap start scope size rows cols title placeholder'.split(' '));
+    static attributes = new Set('width height colspan rowspan cellpadding cellspacing border align valign nowrap start scope size rows cols title placeholder tabindex'.split(' '));
     static properties = new Set(('overflow width height min-width max-width min-height max-height text-align vertical-align ' +
         'font-size font-style padding margin padding-top padding-bottom padding-left padding-right margin-left margin-right ' +
         'margin-bottom margin-top border border-bottom border-top border-left border-right border-collapse flex-wrap').split(' '));
@@ -34,10 +34,17 @@ class NativeGeometry {
         this.view = view;
         this.layout = layout;
         this.slots = new Map();
+        this.detailNodes = new Map();
         this.calendars = new Set();
         this.choices = new Map();
         this.keys = new Set();
         this.lists = [];
+    }
+    updateDetails(values) {
+        for (const [key, text] of Object.entries(values)) {
+            if (typeof text !== 'string' || !this.detailNodes.has(key)) throw new Error('Unknown display target');
+            for (const node of this.detailNodes.get(key)) node.data = text;
+        }
     }
     page(index, section) {
         const items = this.layout.pages[index].items;
@@ -157,6 +164,12 @@ class NativeGeometry {
                     this.lists.push(list);
                 }
                 break;
+            case 'footer':
+                el = element('span', 'variant-footer');
+                break;
+            case 'planner':
+                el = makeButton(n.value, null, view.events.planner, 'inline-planner');
+                break;
             case 'catalogue': {
                 const group = view.model.context.catalogues?.find(g => g.keys[0] === n.target);
                 if (group?.page !== page || !group.choices.includes(n.code) || !n.value?.trim())
@@ -200,8 +213,12 @@ class NativeGeometry {
                     const details = view.model.context.rowDetails;
                     if (this.layout.navigation.mode !== 'single' || !details || !Object.hasOwn(details, n.value)
                             || typeof details[n.value] !== 'string') throw new Error('Missing record detail');
-                    if (!n.classes && !n.attrs && !n.style) return document.createTextNode(details[n.value]);
-                    el = element('span', null, details[n.value]);
+                    const value = document.createTextNode(details[n.value]);
+                    if (!this.detailNodes.has(n.value)) this.detailNodes.set(n.value, []);
+                    this.detailNodes.get(n.value).push(value);
+                    if (!n.classes && !n.attrs && !n.style) return value;
+                    el = element('span');
+                    el.append(value);
                 } else if (n.value === 'age' && n.attrs?.size) {
                     el = element('input', 'age-unit');
                     el.type = 'text';

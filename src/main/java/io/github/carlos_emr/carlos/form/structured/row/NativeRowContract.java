@@ -39,7 +39,7 @@ final class NativeRowContract {
         require(form != null && form.id.equals(bindings.id()) && "legacy".equals(bindings.edition())
                 && bindings.schema() == 2 && d.views().equals(form.pages())
                 && form.formClass.equals(d.formClass()) && form.table.equals(d.table())
-                && (form.paged() ? "native-paged-row" : "native-row").equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
+                && form.navigation().family.equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
                 && bindings.resets().isEmpty() && bindings.mirrors().isEmpty(), "Unexpected native form identity");
         var expected = new HashSet<>(form.controls.keySet());
         for (var field : bindings.fields()) {
@@ -49,7 +49,7 @@ final class NativeRowContract {
                     && java.util.Objects.equals(form.group(field.key()), field.group())
                     && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
             if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())
-                    || form == NativeRowForm.MENTAL_HEALTH && !field.readOnly() && form.dates.containsKey(field.key())) {
+                    || (form == NativeRowForm.MENTAL_HEALTH || form.annual()) && !field.readOnly() && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
@@ -72,10 +72,12 @@ final class NativeRowContract {
         if (form != NativeRowForm.SELF_ASSESSMENT) actions.add(Action.BROWSER_PRINT);
         require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
         var geometry = d.asset("assets/geometry.json");
-        require(geometry != null && (form.paged() ? "pager" : "single").equals(geometry.at("/navigation/mode").asText())
-                && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2)
+        require(geometry != null && form.navigation().mode.equals(geometry.at("/navigation/mode").asText())
+                && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2 || form.annual())
                 && geometry.path("pages").size() == form.pages().size(), "Unexpected clinical screens");
+        NativeAnnualWorkflow.verifyGeometry(form, geometry);
         NativeReferenceLinks.verify(form, geometry);
+        NativeOrderWorkflow.verify(form, geometry, d.asset("assets/workflow.json"));
         NativeRowReferral.verify(geometry, form == NativeRowForm.LETTERHEAD);
         workflow(form, d.asset("assets/workflow.json"));
         storage(form, d.asset("assets/storage.json"));
@@ -83,7 +85,7 @@ final class NativeRowContract {
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
         var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
-                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "catalogues");
+                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "order", "catalogues", "savedDetails");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -94,6 +96,7 @@ final class NativeRowContract {
                         && page.path("label").isTextual() && !page.path("label").asText().isBlank())
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
+        NativeAnnualWorkflow.verifyWorkflow(form, workflow);
         NativeInrLabs.verify(workflow, form);
         NativeMentalHealth.verify(workflow, form);
         if (form.newborn()) NativeNewbornWorkflow.verify(workflow, form);
@@ -132,7 +135,7 @@ final class NativeRowContract {
         var bc = spec.at("/profiles/carlos-bc").path(form.table());
         require(switch (single) {
             case null -> on.isTextual() && on.equals(bc);
-            case POSITION_HAZARD -> on.isTextual() && bc.isNull();
+            case POSITION_HAZARD, LAB_2007, LAB_2010 -> on.isTextual() && bc.isNull();
             case BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, NEWBORN_2008 -> on.isNull() && bc.isTextual();
             default -> on.isTextual() && on.equals(bc);
         }, "Unexpected provincial storage");

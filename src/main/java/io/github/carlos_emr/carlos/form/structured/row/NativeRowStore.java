@@ -19,6 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.carlos.form.NativeFormArchive;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+
+import javax.xml.parsers.ParserConfigurationException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -149,13 +154,46 @@ record NativeRowStore(Connection connection, Schema form) {
         }
     }
 
+    private NativeFormArchive reserveArchive(int patient) throws SQLException {
+        if (!NativeFormArchive.enabled()) return null;
+        var now = NativeFormArchive.currentSecond();
+        var occupied = new java.util.ArrayList<java.util.Date>();
+        try (var query = connection.prepareStatement("SELECT formEdited FROM " + form.table
+                + " WHERE demographic_no=? AND formEdited>=? FOR UPDATE")) {
+            query.setInt(1, patient);
+            query.setTimestamp(2, now);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) occupied.add(rows.getTimestamp(1));
+            }
+        }
+        return NativeFormArchive.reserve(form.table, patient, now, occupied);
+    }
+
+    private void stageArchive(NativeFormArchive archive, int patient, int id) {
+        // Snapshot the exact inserted JDBC row, preserving column order and legacy XML spelling.
+        try (var query = connection.prepareStatement("SELECT * FROM " + form.table
+                + " WHERE demographic_no=? AND " + form.primary + "=?")) {
+            query.setInt(1, patient);
+            query.setInt(2, id);
+            try (var rows = query.executeQuery()) {
+                var snapshot = JDBCUtil.toDocument(rows);
+                if (snapshot.getElementsByTagName("Row").getLength() != 1) throw incompatible();
+                archive.afterCommit(snapshot);
+            }
+        } catch (SQLException | ParserConfigurationException | RuntimeException failure) {
+            MiscUtils.getLogger().error("Unable to stage native form XML ({}); continuing without XML copy",
+                    failure.getClass().getSimpleName());
+        }
+    }
+
     int append(int patient, int latest, Map<String, String> candidate) throws SQLException {
         if (connection.getAutoCommit() || connection.isReadOnly() || patient <= 0 || latest < 0
                 || !Integer.toString(patient).equals(candidate.get("demographic_no"))
                 || !form.columns.keySet().equals(candidate.keySet())) throw incompatible();
+        var archive = reserveArchive(patient);
         String columns = form.insert.stream().map(NativeRowForm.Column::quoted).collect(Collectors.joining(","));
         String sql = "INSERT INTO " + form.table + " (" + columns + ",formEdited) VALUES ("
-                + "?,".repeat(form.insert.size()) + "CURRENT_TIMESTAMP)";
+                + "?,".repeat(form.insert.size()) + (archive == null ? "CURRENT_TIMESTAMP)" : "?)");
         int id;
         try (var query = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             int i = 1;
@@ -164,6 +202,7 @@ record NativeRowStore(Connection connection, Schema form) {
                 if (value == null && !column.nullable()) throw incompatible();
                 query.setString(i++, value);
             }
+            if (archive != null) query.setTimestamp(i, archive.timestamp());
             if (query.executeUpdate() != 1) throw incompatible();
             try (var keys = query.getGeneratedKeys()) {
                 if (!keys.next() || (id = keys.getInt(1)) <= latest || keys.next()) throw incompatible();
@@ -177,6 +216,7 @@ record NativeRowStore(Connection connection, Schema form) {
                 throw new IllegalStateException("Native answer changed during storage");
             }
         }
+        if (archive != null) stageArchive(archive, patient, id);
         return id;
     }
 }

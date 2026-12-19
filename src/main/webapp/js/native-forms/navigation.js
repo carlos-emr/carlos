@@ -39,7 +39,8 @@ class NativeNavigation {
         sheet.classList.toggle('with-tabs', spec.mode === 'tabs');
         sheet.classList.toggle('with-rows', spec.mode === 'rows');
         if ((view.panels.length === 1) !== (spec.mode === 'single')) throw new Error('Invalid form page count');
-        if (spec.mode === 'pager') NativeNavigation.pager(view, sheet, tabs, spec);
+        if (spec.mode === 'variant') NativeNavigation.variant(view, sheet, tabs, spec);
+        else if (spec.mode === 'pager') NativeNavigation.pager(view, sheet, tabs, spec);
         else if (spec.mode === 'links') NativeNavigation.guideLinks(view, sheet, tabs, spec);
         else if (spec.mode === 'single') NativeNavigation.single(view, sheet, tabs, spec);
         else if (spec.mode === 'tabs') NativeNavigation.tabStrip(view, spec);
@@ -117,6 +118,48 @@ class NativeNavigation {
 
     // A routed record keeps a single page active. Both command bars use
     // the same host navigation event so edits are protected on every route.
+    // The host resolves one branch. There is no general tab switch to the other examination.
+    static variant(view, sheet, tabs, spec) {
+        const {pageNumber, pageUrls, plannerUrl, consultationUrl, alternateUrl, variantWarning} = view.model.context;
+        const pages = view.geometry.layout.pages;
+        if (pages.length !== 2 || ![1, 2].includes(pageNumber) || pageUrls !== undefined ||
+                spec.surface !== 'straw' || spec.calendar !== 'text' || !plannerUrl || Boolean(pages[pageNumber - 1].savedPrint) !== Boolean(view.model.context.savedDetails) ||
+                Boolean(alternateUrl) !== Boolean(variantWarning) || (consultationUrl && !spec.consultationLabel))
+            throw new Error('Invalid examination selection');
+        const current = pages[pageNumber - 1];
+        const anchors = view.panels[pageNumber - 1].querySelectorAll('.variant-footer');
+        if (anchors.length !== 1) throw new Error('Missing examination controls');
+        tabs.hidden = true;
+        tabs.replaceChildren();
+        sheet.dataset.surface = spec.surface;
+        const bar = top => {
+            const group = view.footer(view.model.definition.actions);
+            if (top && current.savedPrint)
+                group.append(makeButton(NativeNavigation.label(current.savedPrint.label), null,
+                    view.events.savedPrint, 'native-button'));
+            if (top && spec.consultationLabel && !view.readOnly) {
+                const button = makeButton(NativeNavigation.label(spec.consultationLabel), null,
+                    view.events.consult, 'native-button consultation');
+                if (!consultationUrl) {
+                    button.disabled = true;
+                    button.title = 'Consultation unavailable';
+                }
+                group.append(button);
+            }
+            group.append(makeButton(NativeNavigation.label(spec.plannerLabel), null, view.events.planner, 'planner'));
+            return group;
+        };
+        anchors[0].replaceWith(bar(false));
+        sheet.prepend(bar(true));
+        if (variantWarning) {
+            const warning = element('div', 'alert alert-warning', variantWarning + ' ');
+            warning.setAttribute('role', 'alert');
+            warning.append(makeButton('Review other examination', null,
+                () => view.events.navigate(3 - pageNumber), 'btn btn-link'));
+            sheet.prepend(warning);
+        }
+    }
+
     static pager(view, sheet, tabs, spec) {
         const {pageNumber, pageUrls} = view.model.context;
         const count = view.panels.length;
@@ -185,10 +228,10 @@ class NativeNavigation {
             throw new Error('Invalid trailing lines');
         if (planner !== Object.hasOwn(view.model.context, 'plannerUrl')) throw new Error('Unbound planner');
         if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
-                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'peach', 'cream', 'lavender', 'letter'].includes(spec.surface) ||
+                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'peach', 'cream', 'lavender', 'letter', 'ruled'].includes(spec.surface) ||
                 !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
                 !['left', 'center'].includes(spec.actionAlign) ||
-                Object.keys(spec).length !== 4 + Number(planner) + Number(review) + Number(trailing)) {
+                Object.keys(spec).length !== 4 + Number(planner) + Number(review) + Number(trailing) + Number(Object.hasOwn(spec, 'actionField'))) {
             throw new Error('Invalid single-page navigation');
         }
         tabs.hidden = true;
@@ -202,7 +245,15 @@ class NativeNavigation {
             }
             return bar;
         };
-        if (spec.actionPosition !== 'bottom') sheet.prepend(actions());
+        if (spec.actionPosition !== 'bottom') {
+            const top = actions();
+            if (Object.hasOwn(spec, 'actionField')) {
+                const control = view.inputs.get(spec.actionField);
+                if (!(control instanceof HTMLSelectElement)) throw new Error('Expected a toolbar selection');
+                top.append(control);
+            }
+            sheet.prepend(top);
+        }
         if (spec.actionPosition !== 'top') sheet.append(actions());
         if (trailing) sheet.style.paddingBottom = spec.trailingLines + 'lh';
     }

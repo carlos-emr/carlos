@@ -74,8 +74,8 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `treatment-preference` | 1 | 1/0/5/0 | global | – | study | print | 3, layout | Choose treatment, control, then either on successive versions. |
 | `adfv2` | 1 | 1/19/12/0 | global | – | – | index, popup, dialog, print | 62 | Toggle capacity and a linked control, enter a leap-day date, then use Save and Save and Exit. |
 | `alpha` | 1 | 1/3/8/0 | global | – | – | dialog, print | 42 | Enter sensitive multiline text using synthetic data, select multiple services, change one Other referral and verify wrapping and line endings after reopen. |
-| `annual` | 3 | 2/24/25/0 | global | – | – | popup, dialog, print | 184, exit only, 6 pending | Test both branches and page print. |
-| `annual-v2` | 3 | 2/26/24/0 | global | – | – | popup, dialog, print | 367, exit only, 6 pending | Exercise each variant, open and return from consultation, compare new-record defaults with V1 and verify no implicit reuse or conversion of earlier answers. |
+| `annual` | 3 | 2/24/25/0 | global | – | – | popup, dialog, print | 184 | Test both branches and page print. |
+| `annual-v2` | 3 | 2/26/24/0 | global | – | – | popup, dialog, print | 367 | Exercise each variant, open and return from consultation, compare new-record defaults with V1 and verify no implicit reuse or conversion of earlier answers. |
 | `chart-checklist` | 1 | 2/20/23/0 | global | dates, setup, locale | – | eval, popup, dialog, calculate, print | 325 | Open an empty checklist and compare every status. |
 | `chf` | 1 | 3/21/117/0 | global | dates, setup, English | – | index, popup, dialog, calculate, print | 181, exit only, 6 pending | Check all five corrected aliases, units, visit isolation and print. |
 | `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259, exit only, 6 pending | Change the last second-page medication and an Other vaccine date. |
@@ -104,9 +104,9 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59, exit only, 6 pending | Exercise each action under authorized and denied billing roles. |
 | `bpmh` | 1 | 1/4/0/3 | jQuery, compat | – | – | popup | 5, exit only, 6 pending | Add, edit and remove a reported medicine. |
 | `invoice` | 1 | 2/8/10/0 | global | dates, setup, locale | – | index, dialog, print | 16, exit only, 6 pending | Assert a visible unavailable result on the stock profiles. |
-| `lab-req` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 48, exit only, 6 pending | Test a new and existing order with different current provider settings, payer changes, custom tests, print configuration and failure after the order is saved. |
-| `lab-req-2007` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 94, exit only, 6 pending | Open every preset, save once and reopen through a different preset. |
-| `lab-req-2010` | 1 | 1/14/9/0 | global, jQuery | – | – | popup, dialog, print | 96, exit only, 6 pending | Run every alias, including a blocked letterhead and changed provider. |
+| `lab-req` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 48, layout | Test a new and existing order with different current provider settings, payer changes, custom tests, print configuration and failure after the order is saved. |
+| `lab-req-2007` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 94, layout | Open every preset, save once and reopen through a different preset. |
+| `lab-req-2010` | 1 | 1/14/9/0 | global, jQuery | – | – | popup, dialog, print | 96, layout | Run every alias, including a blocked letterhead and changed provider. |
 | `letterhead` | 1 | 3/13/7/0 | – | dates, setup, locale | – | eval, index, popup, dialog, print, timer | 13 | Check missing referral credentials, leading newlines and long wrapped text. |
 | `rh-immune-globulin` | 3 | 7/16/7/0 | global, Oscar, ajax | dates, setup, locale | study | popup, request | 96, exit only, 6 pending | Exercise competing workflows and a cross-chart injection ID. |
 | `vascular-tracker` | 1 | 1/20/42/0 | global | – | – | index, popup, dialog, print | 122, exit only, 6 pending | Test missing definitions, invalid values and denied chart access. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 17 |
-| `locale-parity` | 17 |
-| `native-actions` | 17 |
-| `print` | 17 |
-| `validation` | 17 |
-| `value-bindings` | 17 |
+| `conditional-rendering` | 12 |
+| `locale-parity` | 12 |
+| `native-actions` | 12 |
+| `print` | 12 |
+| `validation` | 12 |
+| `value-bindings` | 12 |
 
 ## Reproduce
 

@@ -51,7 +51,7 @@ public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
             List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
-                    NativeRowAdapter.paged(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide());
+                    NativeRowAdapter.paged(), NativeRowAdapter.variants(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);
@@ -164,6 +164,14 @@ public final class NativeFormRegistry {
         for (var adapter : ADAPTERS) {
             if (adapter.legacyView(view)) adapter.authorizeLegacy(actor, view);
         }
+    }
+
+    /** Direct subpages and routed entry pages share one pre-installation handler per legacy record class. */
+    public static String legacyEditorRoute(String view) {
+        for (var adapter : ADAPTERS) {
+            if (adapter.legacyView(view)) return adapter.legacyEditorRoute(view);
+        }
+        return view;
     }
 
     public static boolean supportsLegacy(String view) {
