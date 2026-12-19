@@ -69,6 +69,16 @@ class FamilyDoctorColumnUnitTest {
         assertThat(FamilyDoctorColumn.storedFamilyDoctorElement(element, REFERRAL)).isEqualTo(element);
     }
 
+    @Test
+    void shouldFit_whenTheValueHoldsNoMoreCharactersThanTheColumn() {
+        int max = Demographic.FAMILY_DOCTOR_MAX_LENGTH;
+
+        assertThat(FamilyDoctorColumn.fits("F".repeat(max))).isTrue();
+        assertThat(FamilyDoctorColumn.fits("F".repeat(max + 1))).isFalse();
+        // Two UTF-16 units each, one character each to the database.
+        assertThat(FamilyDoctorColumn.fits("\uD840\uDC0B".repeat(max))).isTrue();
+    }
+
     /** A {@code <family_doc>} element of exactly {@code length} characters. */
     private static String elementFilling(int length) {
         String open = "<family_doc>";

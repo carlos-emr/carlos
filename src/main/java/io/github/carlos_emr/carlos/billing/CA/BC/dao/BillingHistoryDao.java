@@ -146,6 +146,12 @@ public class BillingHistoryDao extends AbstractDaoImpl<BillingHistory> {
      * run in the caller's transaction, after the caller has locked the lines, which is the order
      * in which a payment locks them before writing its history (BcPrivatePaymentService).</p>
      *
+     * <p>Under REPEATABLE READ the read also locks the index gaps around these lines, so another
+     * transaction's history row for a nearby line waits until the caller commits. That wait cannot
+     * close a cycle while the caller only updates rows it has already locked, as the unbill does: a
+     * gap lock never waits for anything, so the caller must not insert history into those gaps
+     * after this read.</p>
+     *
      * @param billingMasterNos billing line IDs, already locked by the caller
      * @return both totals by billing line ID; lines without history are absent
      * @since 2026-12-19

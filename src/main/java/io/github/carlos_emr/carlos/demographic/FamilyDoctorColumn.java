@@ -45,7 +45,17 @@ public final class FamilyDoctorColumn {
             return "";
         }
         String kept = OPEN + SxmlMisc.getXmlContent(stored, FAMILY_DOC) + CLOSE;
-        String column = referralDoctor + kept;
-        return column.codePointCount(0, column.length()) <= Demographic.FAMILY_DOCTOR_MAX_LENGTH ? kept : "";
+        return fits(referralDoctor + kept) ? kept : "";
+    }
+
+    /**
+     * Whether a value fits the column, whose {@link Demographic#FAMILY_DOCTOR_MAX_LENGTH}
+     * characters the database counts as code points, not as Java's UTF-16 units.
+     *
+     * @param column the whole value to be written, not {@code null}
+     * @return {@code true} when the database will store it whole
+     */
+    public static boolean fits(String column) {
+        return column.codePointCount(0, column.length()) <= Demographic.FAMILY_DOCTOR_MAX_LENGTH;
     }
 }

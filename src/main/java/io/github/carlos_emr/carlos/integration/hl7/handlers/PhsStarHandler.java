@@ -237,8 +237,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
             }
         }
 
-        if (!getPrimaryPractitionerId().isEmpty()) {
-            demo.setFamilyDoctor(primaryPractitionerReferral());
+        String referralDoctor = primaryPractitionerReferral();
+        if (referralDoctor != null) {
+            demo.setFamilyDoctor(referralDoctor);
         }
         //save
         demographicDao.saveClient(demo);
@@ -296,8 +297,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
         // The message names the referral doctor only. Keep the family doctor the record already
         // holds beside it, while it fits (OSCAR 19 dropped it here, as its own TODO said).
-        if (!getPrimaryPractitionerId().isEmpty()) {
-            String referralDoctor = primaryPractitionerReferral();
+        String referralDoctor = primaryPractitionerReferral();
+        if (referralDoctor != null) {
             demo.setFamilyDoctor(referralDoctor
                     + FamilyDoctorColumn.storedFamilyDoctorElement(demo.getFamilyDoctor(), referralDoctor));
         }
@@ -1105,36 +1106,57 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     /**
      * A component of PD1-4, the patient's primary care provider, which the handler writes as the
-     * referral doctor. The PD1 in its standard place is read when it names a practitioner, and
-     * otherwise the one HAPI files under the INSURANCE group, where a PD1 sent after the insurance
-     * segments lands. All three components come from that one segment.
+     * referral doctor. It is read from the PD1 that HAPI files under the INSURANCE group, where a
+     * PD1 sent after the insurance segments lands, and all three components come from that one
+     * segment. OSCAR 19 read the names from the PD1 in its standard place, which such a message
+     * leaves empty, so the referral doctor's name was written as ", ".
      *
-     * <p>OSCAR 19's getters returned no number when PD1 was in its standard place, so an update
-     * never wrote the referral doctor, and read the names from the standard place even when the
-     * number came from the INSURANCE one, so the name was written as ", ".
+     * <p>A PD1 in its standard place has never been written: OSCAR 19's number getter found it and
+     * returned nothing, and this keeps that. Writing it would start replacing, on every update, the
+     * referral doctor that a clinic whose feed sends one there keeps by hand and bills referrals
+     * with, so it is a change of behaviour to decide on its own, not a repair.
      *
      * @param component 1 for the number, 2 for the family name, 3 for the given name
-     * @return the component, or {@code ""} when neither PD1 names a practitioner
+     * @return the component, or {@code ""} when the message names no practitioner this handler writes
      */
     private String primaryPractitioner(int component) {
-        for (String field : List.of("/PD1-4-", "/INSURANCE/PD1-4-")) {
-            try {
-                if (!extractOrEmpty(field + 1).isEmpty()) {
-                    return extractOrEmpty(field + component);
-                }
-            } catch (HL7Exception absent) {
-                // This message's structure has no PD1 at this place.
-            } catch (RuntimeException absent) {
-                Hl7Utils.rethrowUnlessHl7AccessFailure(absent);
-            }
+        if (!fieldOrEmpty("/PD1-4-1").isEmpty()) {
+            return "";
         }
-        return "";
+        return fieldOrEmpty("/INSURANCE/PD1-4-1").isEmpty() ? "" : fieldOrEmpty("/INSURANCE/PD1-4-" + component);
     }
 
-    /** The {@code <rdohip>} and {@code <rd>} elements of the family doctor column, from PD1-4. */
+    /** A field of the message, or {@code ""} when the message's structure has no such place. */
+    private String fieldOrEmpty(String path) {
+        try {
+            return extractOrEmpty(path);
+        } catch (HL7Exception absent) {
+            return "";
+        } catch (RuntimeException absent) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(absent);
+            return "";
+        }
+    }
+
+    /**
+     * The {@code <rdohip>} and {@code <rd>} elements of the family doctor column, from PD1-4, or
+     * {@code null} when there are none to write: the message names no practitioner this handler
+     * writes, or the practitioner does not fit the column. The column holds
+     * {@link Demographic#FAMILY_DOCTOR_MAX_LENGTH} characters and a longer value fails the whole
+     * patient save, so a practitioner who does not fit is left out, with a warning, and the rest of
+     * the patient's details are still saved.
+     */
     private String primaryPractitionerReferral() {
-        return "<rdohip>" + getPrimaryPractitionerId() + "</rdohip><rd>" + getPrimaryPractitionerLastName() + ", "
-                + getPrimaryPractitionerFirstName() + "</rd>";
+        if (getPrimaryPractitionerId().isEmpty()) {
+            return null;
+        }
+        String referralDoctor = "<rdohip>" + getPrimaryPractitionerId() + "</rdohip><rd>"
+                + getPrimaryPractitionerLastName() + ", " + getPrimaryPractitionerFirstName() + "</rd>";
+        if (!FamilyDoctorColumn.fits(referralDoctor)) {
+            logger.warn("PHS/STAR primary care provider does not fit the family doctor column; the referral doctor was not written");
+            return null;
+        }
+        return referralDoctor;
     }
 
     protected void logPatientMessage(LoggedInInfo actor, String ipAddress, String messageId,
