@@ -148,8 +148,11 @@ the CLI's P2 width checks, including lowercase and absent routing tables.
 Those checks precede table name normalization. OSCAR stable records the
 lab number in `EFormDocs` without the system that assigned it. A current
 patient route cannot establish the original system, so the copy keeps the
-number and leaves the source NULL. A fork's extra `lab_type` column is held
-for review. Startup counts unresolved links without rewriting them. See
+number and assigns the existing `UNRESOLVED` source to active lab links.
+This prevents the attachment DAO from interpreting the number as a native
+legacy link with a null source. A fork's extra `lab_type` column stays in
+the archive. Startup counts unresolved imported links without rewriting
+them. See
 [the operator guide](../../../docs/o19-import-deb.md#check-for-exceptions-before-cutover)
 for the aggregate counts logged at startup.
 

@@ -196,10 +196,11 @@ class TestStableTableImport(unittest.TestCase):
                                             "ON e.consultationRequestArchiveId = a.Id"), [["99", "Demo"]])
                 # Stable stores only the number, not the system that assigned it.
                 # The single current route for 77 does not prove it was the original.
-                self.assertEqual(self.query(f"SELECT id, document_no, lab_type IS NULL "
+                self.assertEqual(self.query(f"SELECT id, document_no, IFNULL(lab_type, '-') "
                                             f"FROM {dst}.EFormDocs ORDER BY id"),
-                                 [["9", "77", "1"], ["10", "77", "1"], ["11", "78", "1"],
-                                  ["12", "79", "1"], ["13", "77", "1"]])
+                                 [["9", "77", "-"], ["10", "77", "UNRESOLVED"],
+                                  ["11", "78", "UNRESOLVED"], ["12", "79", "UNRESOLVED"],
+                                  ["13", "77", "-"]])
                 if routing == "absent":
                     self.assertEqual(self.query(f"SELECT import_archived_lab_type FROM {dst}.EFormDocs "
                                                 "WHERE id = 10"), [["MDS"]])
@@ -227,7 +228,7 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(len(checked), len(copied))
                 self.assertFalse([line for line in checked if line.startswith(o19etl.UNCHECKED_PREFIX)])
                 self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
-                                            "WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL), "
+                                            "WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED'), "
                                             f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
                                             "WHERE LOWER(status) = 'pending')"),
                                  [["3", "1"]])

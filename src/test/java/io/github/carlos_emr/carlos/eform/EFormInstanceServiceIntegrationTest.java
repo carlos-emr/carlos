@@ -366,6 +366,20 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldKeepLegacySourceLookup_whenANativeLabHasOneCurrentRoute() {
+            var original = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
+            entityManager.persist(new EFormDocs(original.getId(), 9102, EFormDocs.DOCTYPE_LAB, PROVIDER_NO));
+            entityManager.persist(new PatientLabRouting(9102, "HL7", patient));
+            entityManager.flush();
+
+            var revised = service.revise(caller, original.getId(), null, Map.of("bp", "124/82"), CONTEXT);
+            entityManager.flush();
+            assertThat(eFormDocsDao.findByFdidIdDocType(revised.getId(), EFormDocs.DOCTYPE_LAB))
+                    .extracting(EFormDocs::getLabType)
+                    .containsExactly("HL7");
+        }
+
+        @Test
         @DisplayName("should copy routed lab attachments and repoint only current owning eForm and consultation links on revision")
         void shouldCarryAttachmentsAndRepointLinks_whenRevisingInstance() {
             EFormData created = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
@@ -676,8 +690,9 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                         entityManager.flush();
                         routing.setDemographicNo(fixtureIds[1]);
                     } else {
-                        // OSCAR imports preserve the bare lab number outside the
-                        // DAO when no unique patient route identifies its source.
+                        // The OSCAR copy marks the link explicitly. A later route
+                        // cannot qualify this result as a native legacy attachment.
+                        attachedLab.setLabType("UNRESOLVED");
                         entityManager.persist(attachedLab);
                         if (link != LabLink.IMPORTED_WITHOUT_ROUTE) {
                             entityManager.persist(new PatientLabRouting(labNo, "HL7", fixtureIds[0]));

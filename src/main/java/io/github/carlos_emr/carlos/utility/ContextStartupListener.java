@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
+import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -165,9 +166,10 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
     private static LinkCounts linkCounts(JdbcTemplate jdbc) {
         return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT (SELECT COUNT(*) FROM EFormDocs
-                        WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL),
+                        WHERE doctype = 'L' AND deleted IS NULL AND lab_type = ?),
                        (SELECT COUNT(*) FROM DHIRSubmissionLog WHERE LOWER(status) = 'pending')
-                """, (row, index) -> new LinkCounts(row.getLong(1), row.getLong(2))));
+                """, (row, index) -> new LinkCounts(row.getLong(1), row.getLong(2)),
+                LabAttachmentReference.UNRESOLVED));
     }
 
     private void requireClinicalAccessOpen() {

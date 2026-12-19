@@ -906,7 +906,7 @@ before changing versions on an imported database.
 
 ### Check for exceptions before cutover
 
-CARLOS automatically checks for unresolved eForm lab attachments and
+CARLOS automatically checks for unconfirmed imported eForm lab attachments and
 pending DHIR submissions at every clinical startup. The import operator
 can find both counts in the service journal after the post-import restart.
 
@@ -923,7 +923,7 @@ database gives the same counts.
 ```sql
 SELECT
     (SELECT COUNT(*) FROM EFormDocs
-     WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL) AS unresolved_lab_links,
+     WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED') AS unresolved_lab_links,
     (SELECT COUNT(*) FROM DHIRSubmissionLog
      WHERE LOWER(status) = 'pending') AS pending_dhir_submissions;
 ```
@@ -933,9 +933,10 @@ SELECT
   OSCAR stable saved the lab number without the source system. Two systems
   can use the same number for the same patient. Even a single remaining
   route can point to a different result if the original route disappeared.
-  CARLOS preserves the link and leaves its source unconfirmed. A clinic
-  fork's extra `lab_type` column is kept in `import_archived_lab_type` for
-  review. CARLOS never infers the source from later routing changes.
+  CARLOS keeps the original number and marks these imported links
+  `UNRESOLVED` until confirmed. The count excludes older native CARLOS links
+  with a null source, which retain their existing behavior. A clinic fork's
+  extra `lab_type` column stays in `import_archived_lab_type` for review.
   - The attachment screen flags the unavailable lab. Have the clinician
     compare the original result with the chart, select the confirmed lab
     and source, and remove the unresolved entry. If the original cannot be
