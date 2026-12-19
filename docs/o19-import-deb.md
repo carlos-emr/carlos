@@ -895,7 +895,17 @@ Before cutover, check two kinds of links.
   distinct supported source (HL7, MDS, CML or BCP) may match that lab number.
   Count links needing confirmation with
   `SELECT COUNT(*) FROM EFormDocs WHERE doctype='L' AND deleted IS NULL AND lab_type IS NULL`.
-  Review these in the eForm and reselect the correct lab before printing.
+  Reconcile these links in the chart before printing or revising a form through the API.
+  If the lab still has no unique source for that patient, the API rolls back the
+  **entire revision**, including unrelated edits. The previous form and its
+  attachments remain intact.
+  - If several sources match, have the clinician confirm the result and explicitly
+    select the correct source and lab in the chart.
+  - If the correct patient route is missing, reconcile it with the clinic's lab team
+    first. Reselecting the lab cannot restore a missing route. Never infer a source
+    from the lab number alone or route a result to another patient to clear the check.
+  - Reopen the current form, verify the attachment against the patient's chart and
+    confirm the intended changes before retrying an API revision.
 - CVC mappings retain the original clinic names. The prevention screens
   check current and retired names together (for example, `Inf` and `Flu`).
   A retired mapping can supply vaccine details but keeps the current history key.

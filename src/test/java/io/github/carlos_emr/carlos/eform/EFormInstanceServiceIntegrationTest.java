@@ -44,6 +44,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -634,9 +636,14 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             }
         }
 
-        @Test
-        @DisplayName("should roll back the revision, retirement, copied attachments and audit entry when an attached lab was re-matched")
-        void shouldRollBackRevisionAndAudit_whenAttachedLabRematchedToAnotherPatient() {
+        private enum LabLink {
+            REMATCHED, IMPORTED_WITHOUT_ROUTE, IMPORTED_WITH_MULTIPLE_SOURCES
+        }
+
+        @ParameterizedTest
+        @EnumSource(LabLink.class)
+        @DisplayName("should roll back the entire revision and audit when the attached lab cannot be verified")
+        void shouldRollBackRevisionAndAudit_whenLabCannotBeCarriedForward(LabLink link) {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             LoggedInInfo caller = buildCaller();
 
@@ -657,19 +664,26 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                         Map.of("bp", "120/80"), CONTEXT);
                 fixtureIds[3] = created.getId();
 
-                // Attach a routed lab and then re-match that lab to another patient in committed state.
                 tx.executeWithoutResult(status -> {
                     eFormDocsDao.persist(new EFormDocs(fixtureIds[3], fixtureIds[3], EFormDocs.DOCTYPE_DOC, PROVIDER_NO));
-                    PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
-                    entityManager.persist(routing);
-                    entityManager.flush();
-
                     EFormDocs attachedLab = new EFormDocs(fixtureIds[3], labNo, EFormDocs.DOCTYPE_LAB, PROVIDER_NO);
-                    attachedLab.setLabType("HL7");
-                    eFormDocsDao.persist(attachedLab);
-                    entityManager.flush();
-
-                    routing.setDemographicNo(fixtureIds[1]);
+                    if (link == LabLink.REMATCHED) {
+                        PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
+                        entityManager.persist(routing);
+                        entityManager.flush();
+                        attachedLab.setLabType("HL7");
+                        eFormDocsDao.persist(attachedLab);
+                        entityManager.flush();
+                        routing.setDemographicNo(fixtureIds[1]);
+                    } else {
+                        // OSCAR imports preserve the bare lab number outside the
+                        // DAO when no unique patient route identifies its source.
+                        entityManager.persist(attachedLab);
+                        if (link == LabLink.IMPORTED_WITH_MULTIPLE_SOURCES) {
+                            entityManager.persist(new PatientLabRouting(labNo, "HL7", fixtureIds[0]));
+                            entityManager.persist(new PatientLabRouting(labNo, "MDS", fixtureIds[0]));
+                        }
+                    }
                     entityManager.flush();
                 });
 
@@ -725,8 +739,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             } finally {
                 // Clean up committed rows so no state leaks to other tests sharing the H2 database.
                 tx.executeWithoutResult(status -> {
-                    entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo AND lab_type = 'HL7'")
-                            .setParameter("labNo", labNo).executeUpdate();
+                    entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo "
+                                    + "AND demographic_no IN (:owner, :other)")
+                            .setParameter("labNo", labNo).setParameter("owner", fixtureIds[0])
+                            .setParameter("other", fixtureIds[1]).executeUpdate();
                     removeCommittedForm(fixtureIds[0], fixtureIds[2]);
                     if (fixtureIds[1] > 0) {
                         entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")
