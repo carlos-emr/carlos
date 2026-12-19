@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
         EFormData owner = new EFormData();
         owner.setDemographicId(123);
         owner.setFormId(1);
+        owner.setCurrent(true);
         when(originals.lockForAttachmentSync(66)).thenReturn(owner);
         when(forms.findByFdid(user, 66)).thenReturn(owner);
     }
@@ -82,7 +84,7 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
 
     @Test
     void shouldAllowRestrictedCopy_whenNoActiveLabLinkExists() {
-        manager.requireCopyableLabs(user, new CopySource(66, false), 123, 1);
+        assertThat(manager.prepareLabCopy(user, new CopySource(66, Set.of()), 123, 1, new String[0])).isEmpty();
         var order = inOrder(originals, links);
         order.verify(originals).lockPatientForSave(123);
         order.verify(originals).lockForAttachmentSync(66);
@@ -96,23 +98,66 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
         when(security.hasPrivilege(user, "_lab", "r", 123)).thenReturn(allowed);
         when(links.findByFdidIdDocTypeForUpdate(66, DocumentType.LAB.getType()))
                 .thenReturn(List.of(new EFormDocs(66, 77, "L", "999998")));
-        assertThatThrownBy(() -> manager.requireCopyableLabs(user, new CopySource(66, shown), 123, 1))
+        var source = new CopySource(66, shown ? Set.of("UNRESOLVED:77") : Set.of());
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, source, 123, 1, new String[0]))
                 .isInstanceOf(SecurityException.class).hasMessageNotContaining("77");
     }
 
     @Test
-    void shouldPreserveNormalSelections_whenCreatingOrCopyingWithLabAccess() {
-        manager.requireCopyableLabs(user, null, 123, 1);
+    void shouldSkipCopyWork_whenCreatingANewForm() {
+        assertThat(manager.prepareLabCopy(user, null, 123, 1, new String[0])).isEmpty();
+        verifyNoInteractions(originals, links);
+    }
+
+    private CopySource shownLab(String storedType) {
         when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(true);
         when(security.hasPrivilege(user, "_lab", "r", 123)).thenReturn(true);
-        manager.requireCopyableLabs(user, new CopySource(66, true), 123, 1);
-        verifyNoInteractions(originals, links);
+        var link = new EFormDocs(66, 77, "L", "999998");
+        link.setId(5);
+        link.setLabType(storedType);
+        when(links.findByFdidIdDocTypeForUpdate(66, "L")).thenReturn(List.of(link));
+        return new CopySource(66, Set.of("UNRESOLVED:77"));
+    }
+
+    @Test
+    void shouldRejectChangedLabSource_whenNumberStillMatches() {
+        var source = shownLab("HL7");
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, source, 123, 1, new String[]{"UNRESOLVED:77"}))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectNativeOrInventedMarkers_whenClaimedAsImported() {
+        var nativeSource = shownLab(null);
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, nativeSource, 123, 1, new String[]{"UNRESOLVED:77"}))
+                .isInstanceOf(IllegalArgumentException.class);
+        var imported = shownLab("UNRESOLVED");
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, imported, 123, 1, new String[]{"UNRESOLVED:78"}))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectCopy_whenSourceHasRetired() {
+        var source = shownLab("UNRESOLVED");
+        originals.lockForAttachmentSync(66).setCurrent(false);
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, source, 123, 1, new String[0]))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRequireCurrentEformAndPatientAccess_whenRetainingMarkers(boolean locked) {
+        var source = shownLab("UNRESOLVED");
+        when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(!locked);
+        when(security.hasPrivilege(user, "_eform", "r", 123)).thenReturn(locked);
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, source, 123, 1, new String[0]))
+                .isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest
     @CsvSource({"67,123,1", "66,456,1", "66,123,2"})
     void shouldRefuseCopy_whenSourceIsMissingOrDoesNotMatch(int fdid, int patient, int template) {
-        assertThatThrownBy(() -> manager.requireCopyableLabs(user, new CopySource(fdid, false), patient, template))
+        assertThatThrownBy(() -> manager.prepareLabCopy(user, new CopySource(fdid, Set.of()), patient, template, new String[0]))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(links);
     }

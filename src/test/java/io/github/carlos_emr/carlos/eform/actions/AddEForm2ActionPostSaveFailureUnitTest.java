@@ -232,12 +232,12 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecheckTheOriginalOnRetry_whenBrowserOmitsRestrictedLabs() throws Exception {
-        var source = new EFormSubmissionGuard.CopySource(66, false);
+        var source = new EFormSubmissionGuard.CopySource(66, java.util.Set.of());
         String token = EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source);
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER, token);
         mockRequest.setParameter("fdid", "999");
-        doThrow(new SecurityException("Restricted attachment")).doNothing().when(mockDocumentAttachmentManager)
-                .requireCopyableLabs(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1));
+        when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any()))
+                .thenThrow(new SecurityException("Restricted attachment")).thenReturn(java.util.List.of());
         assertThat(action().execute()).isEqualTo("error");
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         verify(mockEformDataManager, times(0)).saveEformData(any(), any());
@@ -246,8 +246,27 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("faxEForm", "true");
         assertThat(action().execute()).isEqualTo("faxPreparation");
         verify(mockDocumentAttachmentManager, times(2))
-                .requireCopyableLabs(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1));
+                .prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any());
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
+    }
+
+    @Test
+    void shouldRetainImportedMarkersBeforeSelectionSync_whenCopyingASavedLetter() throws Exception {
+        var source = new EFormSubmissionGuard.CopySource(66, java.util.Set.of("UNRESOLVED:77"));
+        var marker = mock(DocumentAttachmentManager.RetainedLabMarker.class);
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
+                EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source));
+        mockRequest.setParameter("labNo", "UNRESOLVED:77");
+        mockRequest.setParameter("faxEForm", "true");
+        when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)),
+                eq(1), eq(new String[]{"UNRESOLVED:77"}))).thenReturn(java.util.List.of(marker));
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        var order = org.mockito.Mockito.inOrder(mockEformDataManager, marker, mockDocumentAttachmentManager);
+        order.verify(mockEformDataManager).saveEformData(any(), any());
+        order.verify(marker).copyTo(SAVED_FDID);
+        order.verify(mockDocumentAttachmentManager).attachToEForm(any(),
+                eq(io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.LAB),
+                eq(new String[]{"UNRESOLVED:77"}), any(), eq(SAVED_FDID), eq(Integer.valueOf(PATIENT)));
     }
 
     @Test

@@ -81,7 +81,8 @@ class EFormCopyLabAccessJspIntegrationTest {
         var tokens = html.select("input[name=" + EFormSubmissionGuard.PARAMETER + "]");
         assertThat(tokens).hasSize(1);
         try (var claim = EFormSubmissionGuard.attempt(session.get(), tokens.val(), "1", "123").claim()) {
-            assertThat(claim.copySource()).isEqualTo(new EFormSubmissionGuard.CopySource(66, visible));
+            assertThat(claim.copySource()).isEqualTo(new EFormSubmissionGuard.CopySource(66,
+                    visible ? java.util.Set.of("UNRESOLVED:77") : java.util.Set.of()));
         }
         assertThat(html.select("input[name=labNo]")).hasSize(visible ? 1 : 0);
         return html.select(".delegateAttachment").eachAttr("value");
