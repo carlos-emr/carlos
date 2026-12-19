@@ -12,12 +12,12 @@
  * record failed them with HTTP 500, as in OSCAR 19. The correction page parsed the invoice number itself,
  * so "Correct Another One" (which sends an empty number), no number, a number with spaces or too large
  * for an invoice, and text that is not a number failed it with HTTP 500 as well; and a bill saved without
- * a visit type failed it on its visit type list.
+ * a status or a visit type failed it on its bill type or visit type list.
  *
  * Asserts:
  *   1. the adjust page opens the claim of a patient with no date of birth on record, and shows no date;
- *   2. the correction page opens that claim's invoice (a bill with no visit type or clinic location),
- *      with its patient and no date of birth;
+ *   2. the correction page opens that claim's invoice (a bill with no status, visit type or clinic
+ *      location), with its patient, no date of birth and no bill type chosen;
  *   3. the correction page answers "Correct Another One", no number, a number with no invoice, a number
  *      too large for an invoice and text that is not a number with its empty lookup;
  *   4. last, an invoice number typed with spaces into that lookup and sent with Enter (a form post) opens
@@ -27,8 +27,8 @@
  * the "Correct Another One" button, which the correction submit page shows. Nothing is saved.
  *
  * Fixtures: the owned FAKE- patient made a BC patient with a FAKE PHN and its date of birth cleared, and
- * one owned open claim of it (lib/bc-billing-fixture.js). registerOwnedBcBillCleanup removes every
- * billing row of the patient and asserts none is left.
+ * one owned open claim of it (lib/bc-billing-fixture.js), its header's status then cleared.
+ * registerOwnedBcBillCleanup removes every billing row of the patient and asserts none is left.
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -40,7 +40,7 @@ const CORRECTION = '/billing/CA/BC/ViewBillingCorrection';
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
   adjust: 'the adjust page opens the claim of a patient with no date of birth on record, showing none',
-  correction: 'the correction page opens that claim\'s invoice with its patient and no date of birth',
+  correction: 'the correction page opens that claim\'s invoice with its patient, no date of birth and no bill type',
   lookup: 'the correction page answers "Correct Another One", no number, no invoice, too large a number and text with its empty lookup',
   enter: 'an invoice number typed with spaces into the empty lookup and sent with Enter opens the invoice',
 };
@@ -74,8 +74,10 @@ async function workflow(s) {
   h.assert(sql.value(`SELECT CONCAT(IFNULL(year_of_birth,''),IFNULL(month_of_birth,''),IFNULL(date_of_birth,''))
     FROM demographic WHERE demographic_no=${patient}`) === '', 'The owned patient still has a date of birth');
   const claim = seedOwnedBcBill(s, { status: 'O' });
-  h.assert(sql.value(`SELECT CONCAT(ISNULL(visittype), ISNULL(clinic_ref_code)) FROM billing
-    WHERE billing_no=${claim.billingNo}`) === '11', 'The owned bill was saved with a visit type or a clinic location');
+  // A header saved with no status; the adjust page reads the Teleplan line's own status instead.
+  sql.execute(`UPDATE billing SET status=NULL WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}`);
+  h.assert(sql.value(`SELECT CONCAT(ISNULL(status), ISNULL(visittype), ISNULL(clinic_ref_code)) FROM billing
+    WHERE billing_no=${claim.billingNo}`) === '111', 'The owned bill was saved with a status, a visit type or a clinic location');
   const patientName = `${marker},Workflow`;
   const page = await s.context.newPage();
 
@@ -95,6 +97,9 @@ async function workflow(s) {
       `The correction page shows invoice ${shown.invoice}, not ${claim.billingNo}`);
     h.assert(shown.patient === patientName, 'The correction page does not show the invoice\'s patient');
     h.assert(shown.dob === '', 'The correction page shows a date of birth for a patient with none on record');
+    h.assert(await page.locator('input[name="xml_status"]').inputValue() === ''
+      && await page.locator('select[name="status"]').inputValue() === '',
+    'The correction page chose a bill type for a bill saved with none');
   });
 
   await s.step(STEP.lookup, async () => {
