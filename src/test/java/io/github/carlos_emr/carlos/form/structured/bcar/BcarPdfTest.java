@@ -84,6 +84,38 @@ class BcarPdfTest {
         }
     }
 
+    @Test void importedReferralHospitalRemainsWholeAndLinkedToItsBoxOnPageTwo() throws Exception {
+        for (String hospital : List.of("          ", "WWWWWW", "Example Community Hospital")) {
+            byte[] pdf = BcarPdf.render(List.of(2), page -> {
+                var values = new Properties();
+                values.setProperty("t_patientSurname", "Synthetic");
+                values.setProperty("t_plannedBirthReferralHospital", hospital);
+                values.setProperty("t_plannedBirthAt20Wks", "First");
+                values.setProperty("t_plannedBirthAt36Wks", "Second");
+                return values;
+            });
+            try (var document = Loader.loadPDF(pdf)) {
+                assertThat(document.getNumberOfPages()).isOne();
+                String text = new PDFTextStripper().getText(document);
+                assertThat(text).contains("Synthetic", "First", "Second");
+                if (!hospital.isBlank()) assertThat(text).containsOnlyOnce(hospital);
+                if (!hospital.isBlank() && hospital.length() > 6) {
+                    assertThat(text).contains("Referral hospital: " + hospital, "See above");
+                } else {
+                    assertThat(text).doesNotContain("Referral hospital:", "See above");
+                }
+            }
+        }
+    }
+
+    @Test void anOverlongHospitalNameCannotShrinkBelowTheClinicalMinimum() {
+        assertThatThrownBy(() -> BcarPdf.render(List.of(2), page -> {
+            var values = new Properties();
+            values.setProperty("t_plannedBirthReferralHospital", "W".repeat(255));
+            return values;
+        })).isInstanceOf(RenderingFailure.class).hasMessage("TEXT_OVERFLOW");
+    }
+
     @Test void unsupportedGlyphOrClippedFixedFieldAbortsEntireExportWithoutRepeatingClinicalText() {
         for (String value : List.of("Subject 月", "lookback".repeat(24))) {
             assertThatThrownBy(() -> BcarPdf.render(List.of(1, 3), page -> {
