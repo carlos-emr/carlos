@@ -2733,7 +2733,11 @@
         "updatedControlsChecked": 13,
         "ledgerVerified": true,
         "nullsPreserved": 2,
-        "originalPreserved": true
+        "originalPreserved": true,
+        "newRows": 2,
+        "openingBuild": "efc93d84",
+        "installedScreensCompared": 8,
+        "installedPdfs": 1
       },
       "qualificationDigest": "deab2d8dc8ab299be91b18fb41b2afc8ca2f58c8fbbfdc4566a0005761c53c77",
       "screens": [
@@ -2754,12 +2758,13 @@
             "height": 960,
             "sha256": "fa150b8d6c3580393dbe5acbd9bb6ed828290a815eec28235dcfc8dfdf8ae670"
           },
-          "evidence": "final layout replay against live application data",
+          "evidence": "application",
           "carlosPixels": 0,
           "importedCarlosPixels": 0,
           "reopenedCarlosPixels": 0,
           "textareaStates": 40,
-          "oscarPixels": 4649
+          "oscarPixels": 4649,
+          "importedOscarPixels": 8653
         }
       ]
     },
