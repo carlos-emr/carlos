@@ -53,7 +53,7 @@ class NativeRowStorageUnitTest {
         return column.quoted() + " " + type + (column.nullable() ? "" : " NOT NULL");
     }
 
-    private static void install(Connection db, NativeRowForm form) throws SQLException {
+    static void install(Connection db, NativeRowForm form) throws SQLException {
         String schema = form.columns.values().stream().map(c -> definition(form, c)).collect(Collectors.joining(","));
         try (var q = db.createStatement()) {
             q.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
@@ -63,17 +63,17 @@ class NativeRowStorageUnitTest {
         db.setAutoCommit(false);
     }
 
-    private static Connection database() throws SQLException {
+    static Connection database() throws SQLException {
         return DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=false");
     }
 
-    private static FormBindings bindings(NativeRowForm form) {
+    static FormBindings bindings(NativeRowForm form) {
         var fields = form.controls.values().stream().map(c ->
                 new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), form.group(c.key()), form.choices(c.key()))).toList();
         return new FormBindings(form.id, "legacy", fields, form.groups());
     }
 
-    private static Map<String, String> imported(NativeRowForm form) {
+    static Map<String, String> imported(NativeRowForm form) {
         var row = new HashMap<String, String>();
         int index = 0;
         for (var c : form.columns.values()) {

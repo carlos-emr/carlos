@@ -200,7 +200,7 @@
     {
       "resource": "carlos-forms/bc-birth-sum-2008/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "0d61b87ef2410bda0d6b3c3d57a1b50545e261ad8bdb64fda9bfbabe14e2709d",
+      "sha256": "a3c8bee87b75921edbb8b8eff7ed097fea55cd102bd4e783e50758b3f61b89dc",
       "counts": {
         "information": 1,
         "warning": 2
@@ -209,7 +209,7 @@
     {
       "resource": "carlos-forms/bc-birth-sum-2008/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "0d61b87ef2410bda0d6b3c3d57a1b50545e261ad8bdb64fda9bfbabe14e2709d",
+      "sha256": "a3c8bee87b75921edbb8b8eff7ed097fea55cd102bd4e783e50758b3f61b89dc",
       "counts": {
         "information": 2,
         "warning": 2
@@ -236,7 +236,7 @@
     {
       "resource": "carlos-forms/bc-labourbirth/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "dfddb12419651bd499189b4e882045d821ea2aee0fa1915a7dc1c8fa513df4bb",
+      "sha256": "92657cb2c097fa3ff9e8e669a491e98096c4332e2c9fe956be3f4d07e4ea4a4c",
       "counts": {
         "information": 1,
         "warning": 2
@@ -245,7 +245,7 @@
     {
       "resource": "carlos-forms/bc-labourbirth/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "dfddb12419651bd499189b4e882045d821ea2aee0fa1915a7dc1c8fa513df4bb",
+      "sha256": "92657cb2c097fa3ff9e8e669a491e98096c4332e2c9fe956be3f4d07e4ea4a4c",
       "counts": {
         "information": 2,
         "warning": 2
@@ -722,7 +722,7 @@
     {
       "resource": "carlos-forms/letterhead/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "8ad9dcd506c51fb7bc0d708f3ef3c807826b2654241c54d74d548193304cb17f",
+      "sha256": "159bd2403f5050270f4f47b8e9c33fa2cd7a72c8754a2e31240fc61f20f8b582",
       "counts": {
         "information": 1,
         "warning": 2
@@ -731,7 +731,7 @@
     {
       "resource": "carlos-forms/letterhead/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "8ad9dcd506c51fb7bc0d708f3ef3c807826b2654241c54d74d548193304cb17f",
+      "sha256": "159bd2403f5050270f4f47b8e9c33fa2cd7a72c8754a2e31240fc61f20f8b582",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1046,7 +1046,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
       "profile": "core",
-      "sha256": "596c89e531e7abd38ccbd207f55bf01d514ace391a6c306a9bf3b997dbcdf2a5",
+      "sha256": "79b473c2cb1d7605b5c2e5217b41b1cf9d9c61a1827584e7866a4c5a1f9faa4c",
       "counts": {
         "information": 1,
         "warning": 2
@@ -1055,7 +1055,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
       "profile": "sdc",
-      "sha256": "596c89e531e7abd38ccbd207f55bf01d514ace391a6c306a9bf3b997dbcdf2a5",
+      "sha256": "79b473c2cb1d7605b5c2e5217b41b1cf9d9c61a1827584e7866a4c5a1f9faa4c",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1064,7 +1064,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "2bdff353c07dce57a65874d1528ad3d69d8d396b0e49ed58fcefda04f5db6e53",
+      "sha256": "393e6f0a6c8e5babf6d3746d1fd652c02be0f20cfdbdcc3da30bdf3976e3764e",
       "counts": {
         "information": 1,
         "warning": 2
@@ -1073,7 +1073,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "2bdff353c07dce57a65874d1528ad3d69d8d396b0e49ed58fcefda04f5db6e53",
+      "sha256": "393e6f0a6c8e5babf6d3746d1fd652c02be0f20cfdbdcc3da30bdf3976e3764e",
       "counts": {
         "information": 2,
         "warning": 2
