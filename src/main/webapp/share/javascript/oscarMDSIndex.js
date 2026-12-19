@@ -1049,7 +1049,13 @@ function un_bold(ele) {
 }
 
 function re_bold(id) {
-    /* Clean-Room v2 pending batch implementation */
+    if (!id) {
+        return;
+    }
+    const ele = document.getElementById(id);
+    if (ele) {
+        ele.style.fontWeight = 'bold';
+    }
 }
 
 function showPageNumber(page) {
@@ -1902,7 +1908,23 @@ function focusFirstDocLab() {
 }
 
 function updateGlobalDataAndSideNav(doclabid, patientId) {
-    /* Clean-Room v2 pending batch implementation */
+    const trimmedId = doclabid == null ? '' : String(doclabid).replace(/\s/g, '');
+    if (!trimmedId) {
+        return false;
+    }
+    if (typeof patientDocs !== 'undefined' && patientDocs) {
+        const unmatched = patientDocs['-1'];
+        if (Array.isArray(unmatched)) {
+            const idx = unmatched.indexOf(trimmedId);
+            if (idx !== -1) {
+                unmatched.splice(idx, 1);
+            }
+        }
+        if (patientId !== null && patientId !== undefined && typeof addIdToPatient === 'function') {
+            addIdToPatient(trimmedId, patientId);
+        }
+    }
+    return true;
 }
 
 function updatePatientDocLabNav(num, patientId) {
@@ -2398,7 +2420,83 @@ function refileDoc(id) {
         });
 }
 
-/* Clean-Room v2 pending batch implementation (Batch 6b inbox helper functions) */
+function addDocToList(provNo, provName, docId) {
+    const container = document.getElementById('providerList' + docId);
+    if (!container) {
+        return;
+    }
+    const row = document.createElement('div');
+    row.appendChild(document.createTextNode(String(provName == null ? '' : provName) + ' '));
+
+    const hiddenInput = document.createElement('input');
+    hiddenInput.type = 'hidden';
+    hiddenInput.name = 'flagproviders';
+    hiddenInput.value = String(provNo == null ? '' : provNo);
+    row.appendChild(hiddenInput);
+
+    const removeAnchor = document.createElement('a');
+    removeAnchor.href = '#';
+    removeAnchor.onclick = function (event) {
+        if (event && typeof event.preventDefault === 'function') {
+            event.preventDefault();
+        }
+        removeProv(this);
+        return false;
+    };
+    removeAnchor.appendChild(document.createTextNode('Remove'));
+    row.appendChild(removeAnchor);
+
+    container.appendChild(row);
+}
+
+function removeLink(docType, docId, providerNo, e) {
+    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function () {
+        updateDocLabData(docId);
+    });
+}
+
+function replaceQueryString(url, param, value) {
+    const source = String(url == null ? '' : url);
+    const escaped = String(param).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp('([?&])' + escaped + '=[^&#]*');
+    if (pattern.test(source)) {
+        return source.replace(pattern, function (_, sep) {
+            return sep + param + '=' + value;
+        });
+    }
+    const hashIndex = source.indexOf('#');
+    const base = hashIndex >= 0 ? source.slice(0, hashIndex) : source;
+    const hash = hashIndex >= 0 ? source.slice(hashIndex) : '';
+    return base + '&' + param + '=' + value + hash;
+}
+
+function refreshView() {
+    const summaryEl = document.getElementById('summaryView');
+    let isSummaryVisible = false;
+    if (summaryEl) {
+        const computed = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+            ? window.getComputedStyle(summaryEl)
+            : null;
+        const display = computed && computed.display ? computed.display : (summaryEl.style ? summaryEl.style.display : '');
+        isSummaryVisible = display !== 'none';
+    }
+    if (isSummaryVisible) {
+        location.reload();
+        return;
+    }
+    let category = null;
+    if (typeof window !== 'undefined' && window.carlosInboxState && window.carlosInboxState.category != null) {
+        category = window.carlosInboxState.category;
+    } else if (typeof URLSearchParams === 'function' && location && typeof location.search === 'string') {
+        category = new URLSearchParams(location.search).get('selectedCategory');
+    }
+    let nextUrl = String(location.href || '');
+    if (category !== null && category !== '') {
+        nextUrl = replaceQueryString(nextUrl, 'selectedCategory', category);
+    }
+    nextUrl = replaceQueryString(nextUrl, 'inPreview', '1');
+    location.href = nextUrl;
+}
 
 function getWidth() {
     let myWidth = 0;
