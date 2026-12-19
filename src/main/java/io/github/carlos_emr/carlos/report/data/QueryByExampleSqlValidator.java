@@ -208,12 +208,23 @@ public final class QueryByExampleSqlValidator {
         String syntax = stripQuotedSections(sql);
         rejectUnsafeTextOperations(syntax);
         var blocks = rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
-        sql = OscarReportProjection.expand(sql, blocks);
         try {
-            return template ? LegacyJdbcQuery.trustedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
+            // Template uploads run offline. Only a statement with an expanded star needs
+            // to resolve the actual granted columns when its reporting connection opens.
+            String preview = new OscarReportProjection(null).expand(sql, blocks);
+            var validated = trusted(preview, template);
+            if (preview.equals(sql)) return validated;
+            return validated.withReportProjection(connection ->
+                    trusted(new OscarReportProjection(connection).expand(sql, blocks), template));
+        } catch (QueryByExampleValidationException e) {
+            throw e;
         } catch (SQLException e) {
             throw new QueryByExampleValidationException(e.getMessage(), e);
         }
+    }
+
+    private static LegacyJdbcQuery.TrustedSql trusted(String sql, boolean template) throws SQLException {
+        return template ? LegacyJdbcQuery.trustedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
     }
 
     private static void validateSqlText(String sql) throws QueryByExampleValidationException {

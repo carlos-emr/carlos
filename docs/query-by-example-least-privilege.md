@@ -118,11 +118,16 @@ MariaDB block that rebuilds the account's privileges from that list:
    columns, it can report a missing grant for an `import_archived_` field. Verify
    that the field contains only archived data and keep it excluded from reports.
    Refreshing grants deliberately leaves those fields unreadable.
-   Query by Example and Report by Template expand `*` or `alias.*` into the
-   live columns in their original order on the 16 reportable tables copied
-   in both profiles and three more in BC. This includes `CVCMapping` and
-   `EFormDocs` even when only a clinic fork adds preserved fields. For an
-   ordinary join between tables, `*` keeps the tables in query order.
+   Query by Example, Report by Template and dashboard queries expand `*`
+   or `alias.*` on the 16 reportable tables copied in both profiles and
+   three more in BC. Offline validation uses the packaged schema. At run
+   time the reporting connection reads visible, granted columns in database
+   order, once per affected table in the statement. This includes a clinic’s
+   granted live columns on `CVCMapping` and `EFormDocs`, even without an
+   import. Invisible columns and `import_archived_*` fields stay out of the
+   wildcard. If metadata cannot be read or a required native column is
+   missing, the report stops. Check the schema and reporting grants before
+   retrying. For ordinary joins, `*` keeps the tables in query order.
    For `USING` or `NATURAL` joins, which combine same-named columns, name
    the desired output columns explicitly. Use qualified wildcards or name
    the columns in joins with derived tables. Direct SQL clients still

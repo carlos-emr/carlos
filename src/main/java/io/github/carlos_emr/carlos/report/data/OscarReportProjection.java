@@ -4,8 +4,11 @@ package io.github.carlos_emr.carlos.report.data;
 import static io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator.unquoteIdentifier;
 
 import com.google.common.base.Ascii;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -90,10 +93,26 @@ final class OscarReportProjection {
                 """),
             Map.entry("rbt_groups", "id tid group_name"));
 
-    private OscarReportProjection() {}
+    // Keep lookups on the audited reporting account. Invisible fields do not
+    // participate in a MariaDB wildcard, even when they have named grants.
+    private static final String REPORT_COLUMNS = """
+            SELECT COLUMN_NAME FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+               AND (@@lower_case_table_names <> 0 OR BINARY TABLE_NAME = BINARY ?)
+               AND EXTRA NOT LIKE '%INVISIBLE%'
+               AND FIND_IN_SET('select', PRIVILEGES) > 0
+             ORDER BY ORDINAL_POSITION
+            """;
+
+    private final Connection connection;
+    private final Map<String, String[]> resolved = new HashMap<>();
+
+    OscarReportProjection(Connection connection) {
+        this.connection = connection;
+    }
 
     /** Replace only parsed select-list stars, preserving literals, parameters and every other byte. */
-    static String expand(String sql, Set<PlainSelect> blocks) throws QueryByExampleValidationException {
+    String expand(String sql, Set<PlainSelect> blocks) throws SQLException {
         var replacements = new TreeMap<Integer, String>(Comparator.reverseOrder());
         // The validator already bounded the submitted SQL. Give generated column lists
         // their own allowance so a supported wildcard still works at the input limit.
@@ -164,8 +183,8 @@ final class OscarReportProjection {
         return matches.stream().filter(source -> reference(source).equals(name)).findFirst().orElse(null);
     }
 
-    private static String columns(Sources sources, AllColumns star, SelectItem<?> item, String sql)
-            throws QueryByExampleValidationException {
+    private String columns(Sources sources, AllColumns star, SelectItem<?> item, String sql)
+            throws SQLException {
         if (sources.aliasedGroup) {
             throw new QueryByExampleValidationException("Name the report columns for an aliased table group");
         }
@@ -188,7 +207,7 @@ final class OscarReportProjection {
                 "Qualify the wildcard or name the columns for " + first.getName() + " (" + names + ")");
     }
 
-    private static String joinedColumns(Sources sources, String guidance) throws QueryByExampleValidationException {
+    private String joinedColumns(Sources sources, String guidance) throws SQLException {
         // ON joins concatenate the physical tables in source order. USING and NATURAL
         // instead coalesce common columns, so expanding each source would change the result.
         if (sources.coalesces) {
@@ -207,8 +226,39 @@ final class OscarReportProjection {
         return projection.toString();
     }
 
-    private static String[] names(Table table) {
-        return NATIVE.get(key(table)).strip().split("\\s+");
+    private String[] names(Table table) throws SQLException {
+        String physical = table.getUnquotedName();
+        String[] cached = resolved.get(physical);
+        if (cached != null) return cached;
+        String[] stock = NATIVE.get(key(table)).strip().split("\\s+");
+        String[] fields = connection == null ? stock : liveColumns(physical, stock);
+        resolved.put(physical, fields);
+        return fields;
+    }
+
+    private String[] liveColumns(String table, String[] stock) throws SQLException {
+        var fields = new ArrayList<String>();
+        var missing = new HashSet<String>();
+        for (String name : stock) missing.add(Ascii.toLowerCase(name));
+        try (var statement = connection.prepareStatement(REPORT_COLUMNS)) {
+            statement.setQueryTimeout(RptByExampleData.QUERY_TIMEOUT_SECONDS);
+            statement.setString(1, table);
+            statement.setString(2, table);
+            try (var columns = statement.executeQuery()) {
+                while (columns.next()) {
+                    String name = columns.getString(1);
+                    String lower = Ascii.toLowerCase(name);
+                    if (lower.startsWith(ReportingGrantList.ARCHIVE_COLUMNS)) continue;
+                    missing.remove(lower);
+                    fields.add("`" + name.replace("`", "``") + "`");
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new QueryByExampleValidationException(
+                    "Incomplete reporting columns for " + table + ". Check the schema and reporting grants.");
+        }
+        return fields.toArray(String[]::new);
     }
 
     private static int starPosition(String sql, SelectItem<?> item) throws QueryByExampleValidationException {

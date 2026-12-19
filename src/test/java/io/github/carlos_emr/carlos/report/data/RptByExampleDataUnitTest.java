@@ -37,6 +37,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.StringReader;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -116,6 +117,59 @@ class RptByExampleDataUnitTest {
         verify(logger).info(
                 eq("Query-by-Example audit provider={} queryHash={} queryLength={} durationMs={} rowCount={} outcome={}"),
                 eq("999998"), anyString(), eq(38), anyLong(), eq(1), eq("success"));
+    }
+
+    @Test
+    void shouldPrepareTheLiveProjectionOnTheSameReadOnlyConnection_whenAClinicExtendsItsTable() throws SQLException {
+        var lookup = stubMappingColumns();
+        String projection = "SELECT `id`, `clinicType`, `oscarName`, `cvcSnomedId`, `preferCVC` FROM CVCMapping";
+        when(connection.prepareStatement(projection, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY))
+                .thenReturn(statement);
+        when(metadata.getColumnLabel(1)).thenReturn("clinicType");
+
+        var result = reportData.execute("SELECT * FROM CVCMapping", properties, "999998");
+        assertThat(result.html()).contains("clinicType", "42");
+        var order = inOrder(connection, lookup, statement);
+        order.verify(connection).setReadOnly(true);
+        order.verify(lookup).executeQuery();
+        order.verify(lookup).close();
+        order.verify(connection).prepareStatement(projection, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
+        order.verify(statement).executeQuery();
+        order.verify(connection).close();
+    }
+
+    @Test
+    void shouldBindTheOriginalParametersAfterResolvingColumns_whenStreamingATemplate() throws SQLException {
+        var lookup = stubMappingColumns();
+        var database = mock(DatabaseMetaData.class);
+        when(connection.getMetaData()).thenReturn(database);
+        when(database.getDatabaseProductName()).thenReturn("MariaDB");
+        var sql = QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT m.* FROM CVCMapping m WHERE m.id = ?", properties);
+        String projection = "SELECT m.`id`, m.`clinicType`, m.`oscarName`, m.`cvcSnomedId`, m.`preferCVC` "
+                + "FROM CVCMapping m WHERE m.id = ?";
+        when(connection.prepareStatement(projection, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY))
+                .thenReturn(statement);
+
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+        try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(connection, sql, 10, deadline, 42)) {
+            assertThat(rows.next()).isTrue();
+        }
+        var order = inOrder(lookup, statement);
+        order.verify(lookup).close();
+        order.verify(statement).setObject(1, 42);
+        order.verify(statement).executeQuery();
+        order.verify(statement).close();
+    }
+
+    private PreparedStatement stubMappingColumns() throws SQLException {
+        var lookup = mock(PreparedStatement.class);
+        var columns = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(lookup);
+        when(lookup.executeQuery()).thenReturn(columns);
+        when(columns.next()).thenReturn(true, true, true, true, true, false);
+        when(columns.getString(1)).thenReturn("id", "clinicType", "oscarName", "cvcSnomedId", "preferCVC");
+        return lookup;
     }
 
     @Test
