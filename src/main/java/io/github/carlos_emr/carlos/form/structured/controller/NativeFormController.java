@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.structured.assembler.NativeFormPageAssem
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
@@ -533,6 +534,9 @@ public final class NativeFormController {
             status = HttpServletResponse.SC_CONFLICT;
         } else if (failure instanceof IllegalArgumentException) {
             status = HttpServletResponse.SC_BAD_REQUEST;
+        } else if (failure instanceof ArchiveTimeMismatch) {
+            request.setAttribute("nativeFormArchiveTimeMismatch", Boolean.TRUE);
+            status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
         } else if (failure instanceof StorageUnavailable) {
             request.setAttribute("nativeFormStorageUnavailable", Boolean.TRUE);
             status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;

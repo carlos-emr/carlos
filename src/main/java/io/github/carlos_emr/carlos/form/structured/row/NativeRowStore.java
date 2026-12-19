@@ -24,15 +24,18 @@ import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import javax.xml.parsers.ParserConfigurationException;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -208,6 +211,30 @@ record NativeRowStore(Connection connection, Schema form) {
         }
     }
 
+    private static final DateTimeFormatter ARCHIVE_SECOND =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT);
+
+    /**
+     * Test the exact reserved second on the connection that will store it. A shifted instant
+     * can make the latest shortcut select the wrong revision. A shifted wall time breaks
+     * duplicate detection on XML restore, even when the instant itself is correct.
+     */
+    private void verifyArchiveTime(NativeFormArchive archive) throws SQLException {
+        var timestamp = archive.timestamp();
+        try (var query = connection.prepareStatement("SELECT UNIX_TIMESTAMP(?), CAST(? AS CHAR(19))")) {
+            query.setTimestamp(1, timestamp);
+            query.setTimestamp(2, timestamp);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next() || rows.getLong(1) != timestamp.toInstant().getEpochSecond()
+                        || !ARCHIVE_SECOND.format(timestamp.toLocalDateTime()).equals(rows.getString(2))) {
+                    MiscUtils.getLogger().error("Cannot store an unambiguous native form edit time. "
+                            + "Check CARLOS_TZ, the JDBC and MariaDB session time zones and daylight saving transitions.");
+                    throw new ArchiveTimeMismatch();
+                }
+            }
+        }
+    }
+
     private NativeFormArchive reserveArchive(int patient) throws SQLException {
         if (!NativeFormArchive.enabled()) return null;
         var now = NativeFormArchive.currentSecond();
@@ -219,7 +246,9 @@ record NativeRowStore(Connection connection, Schema form) {
                 while (rows.next()) occupied.add(rows.getTimestamp(1));
             }
         }
-        return NativeFormArchive.reserve(form.table, patient, now, occupied);
+        var archive = NativeFormArchive.reserve(form.table, patient, now, occupied);
+        verifyArchiveTime(archive);
+        return archive;
     }
 
     private void stageArchive(NativeFormArchive archive, int patient, int id) {

@@ -43,6 +43,16 @@ public interface NativeFormAdapter {
         }
     }
 
+    /** A whole edit second must identify the same instant in the database and the XML archive. */
+    final class ArchiveTimeMismatch extends IllegalStateException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        public ArchiveTimeMismatch() {
+            super("The database cannot represent the native form archive time unambiguously");
+        }
+    }
+
     /** Consistent chart values and display context. The fingerprint remains in the server-side editor. */
     record Opening(String created, String studyId, String fingerprint, LegacyFormValues values,
                    Set<String> extensionKeys, Map<String, Object> context, Map<String, String> issues,

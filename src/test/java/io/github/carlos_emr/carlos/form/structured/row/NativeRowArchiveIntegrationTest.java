@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +96,28 @@ class NativeRowArchiveIntegrationTest {
             return store.append(22, store.latest(22, true), row);
         } catch (SQLException failure) {
             throw new AssertionError(failure);
+        }
+    }
+
+    @Test
+    void aDifferentDatabaseWallClockCannotCommitAStaleRevisionOrArchive() throws Exception {
+        transactions.executeWithoutResult(_ -> append("first"));
+        var baseline = files();
+        assertEquals(1, baseline.size());
+        try (var statement = db.createStatement()) {
+            statement.execute(java.time.OffsetDateTime.now().getOffset().getTotalSeconds() >= 0
+                    ? "SET TIME ZONE '-11:00'" : "SET TIME ZONE '+12:00'");
+            assertThrows(ArchiveTimeMismatch.class, () ->
+                    transactions.executeWithoutResult(_ -> append("must not persist")));
+            assertEquals(baseline, files());
+            try (var rows = statement.executeQuery("SELECT faculty FROM formSelfAssessment")) {
+                assertTrue(rows.next());
+                assertEquals("first", rows.getString(1));
+                assertFalse(rows.next());
+            }
+            CarlosProperties.getInstance().setProperty("save_as_xml", "false");
+            transactions.executeWithoutResult(_ -> append("database timestamp"));
+            assertEquals(baseline, files());
         }
     }
 

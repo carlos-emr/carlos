@@ -59,6 +59,18 @@ class NativeFormControllerUnitTest {
     }
 
     @Test
+    void anAmbiguousArchiveTimestampIsAnExplicitFailedSave() {
+        var request = new MockHttpServletRequest();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reject(request, response,
+                new io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch());
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getErrorMessage()).isNull();
+        assertThat(request.getAttribute("nativeFormArchiveTimeMismatch")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("nativeFormStorageUnavailable")).isNull();
+    }
+
+    @Test
     void reportReceiptIdentifiesDurableSaveWithoutReusingAnExpiredEditor() {
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         NativeFormController.reportReceipt(response, 21, Map.of("structuredEditor", "rotated"));
