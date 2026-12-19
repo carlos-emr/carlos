@@ -26,7 +26,7 @@
 <html lang="${carlos:forHtmlAttribute(frame.language())}">
 <head>
     <meta charset="utf-8">
-    <title><c:out value="${frame.title()}"/></title>
+    <title><carlos:encode value="${frame.title()}"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css" integrity="sha384-RkASv+6KfBMW9eknReJIJ6b3UnjKOKC5bOUaNgIY778NFbQ8MtWq9Lr/khUgqtTt">
     <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
@@ -60,7 +60,7 @@
 </head>
 <body>
 <main class="container-fluid p-0" aria-labelledby="form-title">
-    <h1 class="visually-hidden" id="form-title"><c:out value="${frame.title()}"/></h1>
+    <h1 class="visually-hidden" id="form-title"><carlos:encode value="${frame.title()}"/></h1>
     <nav id="pages" class="nav" aria-label="Form pages" hidden></nav>
     <div id="brand" hidden></div>
     <aside id="warnings" class="alert alert-warning" aria-label="Stored answers" hidden></aside>

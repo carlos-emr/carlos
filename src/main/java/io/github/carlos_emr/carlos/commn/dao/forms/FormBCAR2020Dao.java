@@ -44,6 +44,12 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
      * The caller must include this copy in the revision transaction and propagate any failure
      * so that the insert and header are rolled back together.
      *
+     * @param patient int demographic number shared by the two headers
+     * @param source int original form revision ID
+     * @param destination int newly inserted revision ID, greater than the source ID
+     * @param page int legacy page number that qualifies the field name
+     * @param field String stored answer name on that page
+     * @param longText boolean selecting the long text table when true and the data table otherwise
      * @throws IllegalArgumentException when chart or revision identifiers are invalid
      * @throws IllegalStateException when the insert did not copy exactly one field
      */

@@ -63,3 +63,14 @@ test('modular forms use shared CARLOS assets and only reusable, non-executable d
         assert.doesNotMatch(source, /\b(?:formBCAR2020pg\d|rourke2017|formfalls|form2minwalk)\b/i, file);
     }
 });
+
+test('both hosts encode the window title and accessible heading as HTML content', () => {
+    const base = path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/form/structured');
+    for (const file of ['native.jsp', 'specialized.jsp']) {
+        const host = fs.readFileSync(path.join(base, file), 'utf8');
+        const title = '<carlos:encode value="${frame.title()}"/>';
+        assert.ok(host.includes('<title>' + title + '</title>'), file);
+        assert.ok(host.includes('id="form-title">' + title + '</h1>'), file);
+        assert.ok(host.includes('data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"'), file);
+    }
+});
