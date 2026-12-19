@@ -53,13 +53,13 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
     /**
      * Select the original, undated three-page guide.
      *
-     * @return the adapter for both its default and numeric page routes
+     * @return NativeVisitRowAdapter for both its default and numeric page routes
      */
     public static NativeVisitRowAdapter original() { return new NativeVisitRowAdapter(NativeVisitTable.ORIGINAL); }
     /**
      * Select the four-page 2006 guide.
      *
-     * @return the adapter for the guide and its individual page reports
+     * @return NativeVisitRowAdapter for the guide and its individual page reports
      */
     public static NativeVisitRowAdapter fourGuide() { return new NativeVisitRowAdapter(NativeVisitTable.FOUR_GUIDE); }
 
@@ -95,8 +95,8 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
      * Bind a verified guide to the selected family of routes. Numeric routes use the alternate
      * answer definitions and layout together, preserving the original clinical table and release.
      *
-     * @param d installed definition for the requested route
-     * @return a definition with ordered navigation targets for this route family only
+     * @param d Definition installed for the requested route
+     * @return Definition with ordered navigation targets for this route family only
      * @throws IOException if the routes differ from the registered order or alternate assets are unavailable
      */
     @Override public Definition bindViews(Definition d) throws IOException {
@@ -120,11 +120,11 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
      * Resolve the guide entry to its saved page or the first page of a new guide.
      * An explicit page route always takes precedence.
      *
-     * @param actor authenticated clinician
-     * @param d installed definition
-     * @param patient chart number
-     * @param source saved revision or zero for a new visit
-     * @return a registered clinical page
+     * @param actor LoggedInInfo authenticated clinician
+     * @param d Definition installed
+     * @param patient int chart number
+     * @param source int saved revision or zero for a new visit
+     * @return String naming a registered clinical page
      * @throws SecurityException if the saved visit or chart is inaccessible
      */
     @Override public String initialView(LoggedInInfo actor, Definition d, int patient, int source) {
@@ -137,7 +137,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
     /**
      * Check the field, navigation, report and physical storage contracts against the selected edition.
      *
-     * @param d definition bound to its ordered clinical pages
+     * @param d Definition bound to its ordered clinical pages
      * @throws IOException if a required contract does not match
      */
     @Override public void verify(Definition d) throws IOException {
@@ -168,12 +168,12 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
     /**
      * Open one mounted page against a consistent chart and record. Superseded revisions are read-only.
      *
-     * @param actor authenticated clinician
-     * @param d definition bound to the selected page
-     * @param patient chart number
-     * @param source saved revision or zero for a new visit
-     * @param view requested route, which must match the mounted definition
-     * @return the displayed values, contextual warnings and server-side editor version
+     * @param actor LoggedInInfo authenticated clinician
+     * @param d Definition bound to the selected page
+     * @param patient int chart number
+     * @param source int saved revision or zero for a new visit
+     * @param view String requested route, which must match the mounted definition
+     * @return Opening with the displayed values, contextual warnings and server-side editor version
      * @throws IOException if the route is not a mounted clinical page
      * @throws SecurityException if chart or record access is denied
      */
@@ -189,13 +189,14 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
      * Append the mounted page's authorized edits in the caller's ledger transaction.
      * If the source has been superseded or its opening no longer matches, reopen the latest visit.
      *
-     * @param actor authenticated clinician
-     * @param d definition bound to the selected page
-     * @param patient chart number
-     * @param source saved revision or zero for a new visit
-     * @param fingerprint server-held version from the opening
-     * @param posted submitted answer changes and allowed headers
-     * @return ID of the appended revision
+     * @param actor LoggedInInfo authenticated clinician
+     * @param d Definition bound to the selected page
+     * @param patient int chart number
+     * @param source int saved revision or zero for a new visit
+     * @param fingerprint String server-held version from the opening
+     * @param posted {@code Map<String, String>} submitted answer changes and allowed headers
+     * @return int ID of the appended revision
+     * @throws IllegalStateException if the caller has no active write transaction or storage is unavailable
      * @throws java.util.ConcurrentModificationException if the chart or current revision changed
      * @throws SecurityException if the chart is inaccessible or the actor may not write
      * @throws IllegalArgumentException if an answer is invalid or outside the selected page
@@ -217,6 +218,22 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
                 && ("preview".equals(submit) || "previewall".equals(submit));
     }
 
+    /**
+     * Apply unsaved edits to a checked snapshot to preview the selected page or all guides.
+     * This request does not append a revision.
+     *
+     * @param actor LoggedInInfo authenticated clinician
+     * @param d Definition bound to the requested page
+     * @param patient int chart number
+     * @param source int opened revision ID or zero for a new visit
+     * @param fingerprint String server-held version from the opening
+     * @param posted {@code Map<String, String>} of submitted edits and the preview command
+     * @return {@code byte[]} containing the preview PDF
+     * @throws IllegalArgumentException if the request or edits are invalid
+     * @throws java.util.ConcurrentModificationException if the opening has been superseded
+     * @throws SecurityException if chart or record access is denied
+     * @throws IOException if the report cannot be rendered
+     */
     @Override public byte[] preview(LoggedInInfo actor, Definition d, int patient, int source,
                                     String fingerprint, Map<String, String> posted) throws IOException {
         String command = posted.get("submit");
@@ -228,10 +245,35 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
         return NativeVisitPdf.render(d, staged, "previewall".equals(command));
     }
 
+    /**
+     * Render the mounted guide page from an existing revision.
+     *
+     * @param actor LoggedInInfo authenticated clinician
+     * @param d Definition bound to the requested page
+     * @param patient int chart number
+     * @param savedId int positive saved revision ID
+     * @return {@code byte[]} containing the saved report PDF
+     * @throws IllegalArgumentException if the revision ID or report selection is invalid
+     * @throws SecurityException if chart or record access is denied
+     * @throws IOException if the report cannot be rendered
+     */
     @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int savedId) throws IOException {
         return savedReport(actor, d, patient, savedId, false);
     }
 
+    /**
+     * Render the requested guide selection from an existing revision.
+     *
+     * @param actor LoggedInInfo authenticated clinician
+     * @param d Definition bound to the requested page
+     * @param patient int chart number
+     * @param savedId int positive saved revision ID
+     * @param all boolean selecting every guide when true or the mounted page when false
+     * @return {@code byte[]} containing the saved report PDF
+     * @throws IllegalArgumentException if the revision ID or report selection is invalid
+     * @throws SecurityException if chart or record access is denied
+     * @throws IOException if the report cannot be rendered
+     */
     @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int savedId, boolean all)
             throws IOException {
         if (savedId <= 0 || !supportsPrint(d.view(), all ? "previewall" : "preview")) {
