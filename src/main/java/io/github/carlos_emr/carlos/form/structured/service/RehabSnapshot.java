@@ -1,0 +1,126 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.service;
+
+import io.github.carlos_emr.carlos.form.RehabStudyFormType;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn.Checkbox;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn.Day;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn.Text;
+import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+
+/**
+ * A lossless read of one legacy questionnaire, before any HTML conversion. Never trim imported
+ * strings, turn SQL NULL into false, or silently standardize an unexpected tinyint on re-save.
+ */
+public record RehabSnapshot(int patient, int source, int latest, String created, String studyId,
+                            LegacyFormValues values, Map<String, Byte> nonstandard) {
+    private static final String DATE_FORMAT = "yyyy/MM/dd";
+
+    public RehabSnapshot {
+        Objects.requireNonNull(created);
+        Objects.requireNonNull(studyId);
+        nonstandard = Map.copyOf(nonstandard);
+    }
+
+    @Override public String toString() { return "RehabSnapshot[redacted]"; }
+
+    public static <E extends RehabStudyAssessment> RehabSnapshot initial(RehabStudyFormType<E> type,
+            int patient, int latest, Properties defaults) {
+        if (!Integer.toString(patient).equals(defaults.getProperty("demographic_no"))) {
+            throw new SecurityException("Missing or inconsistent patient record");
+        }
+        var text = new LinkedHashMap<String, String>();
+        var flags = new LinkedHashMap<String, Boolean>();
+        for (var column : type.columns()) {
+            switch (column) {
+                case Text<E> item -> text.put(item.name(), defaults.getProperty(item.name(), ""));
+                case Checkbox<E> item -> flags.put(item.name(), false);
+                case Day<E> _ -> throw new IllegalStateException("Unsupported day column");
+            }
+        }
+        return new RehabSnapshot(patient, 0, latest, defaults.getProperty("formCreated"),
+                defaults.getProperty("studyID"), new LegacyFormValues(text, flags, Map.of()), Map.of());
+    }
+
+    public static <E extends RehabStudyAssessment> RehabSnapshot saved(RehabStudyFormType<E> type,
+            int patient, int source, int latest, E form) {
+        if (!Integer.valueOf(patient).equals(form.getDemographicNo()) || !Integer.valueOf(source).equals(form.getId())) {
+            throw new SecurityException("Inconsistent source version");
+        }
+        var text = new LinkedHashMap<String, String>();
+        var flags = new LinkedHashMap<String, Boolean>();
+        var nonstandard = new HashMap<String, Byte>();
+        for (var column : type.columns()) {
+            switch (column) {
+                case Text<E> item -> text.put(item.name(), item.reader().apply(form));
+                case Checkbox<E> item -> {
+                    Byte value = item.reader().apply(form);
+                    if (value != null && value != 0 && value != 1) nonstandard.put(item.name(), value);
+                    flags.put(item.name(), value == null ? null : value == 1);
+                }
+                case Day<E> _ -> throw new IllegalStateException("Unsupported day column");
+            }
+        }
+        String created = form.getFormCreated() == null ? ""
+                : UtilDateUtilities.DateToString(form.getFormCreated(), DATE_FORMAT);
+        return new RehabSnapshot(patient, source, latest, created, form.getStudyId(),
+                new LegacyFormValues(text, flags, Map.of()), nonstandard);
+    }
+
+    /** The session holds only the fingerprint, never the raw answers or study identifier. */
+    public String fingerprint() {
+        var headers = new HashMap<String, String>();
+        headers.put("created", created);
+        headers.put("study", studyId);
+        headers.put("latest", Integer.toString(latest));
+        nonstandard.forEach((name, value) -> headers.put("raw." + name, value.toString()));
+        return SubmissionFingerprint.snapshot(new LegacyFormValues(values.columns(), values.flags(), headers));
+    }
+
+    /** Write an entirely new object. The JPA-managed source is never mutated. */
+    public <E extends RehabStudyAssessment> E version(RehabStudyFormType<E> type, LegacyFormValues candidate) {
+        E target = type.factory().get();
+        target.setStudyId(studyId);
+        target.setFormCreated(created.isEmpty() ? null : UtilDateUtilities.StringToDate(created, DATE_FORMAT));
+        for (var column : type.columns()) {
+            switch (column) {
+                case Text<E> item -> item.writer().accept(target, candidate.columns().get(item.name()));
+                case Checkbox<E> item -> {
+                    Boolean value = candidate.flags().get(item.name());
+                    Byte raw = nonstandard.get(item.name());
+                    if (raw == null || !Objects.equals(values.flags().get(item.name()), value)) {
+                        raw = value == null ? null : (byte) (value ? 1 : 0);
+                    }
+                    item.writer().accept(target, raw);
+                }
+                case Day<E> _ -> throw new IllegalStateException("Unsupported day column");
+            }
+        }
+        return target;
+    }
+}

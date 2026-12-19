@@ -9,6 +9,7 @@
     "test:http-policy-csp-playwright": "node scripts/http-policy-csp-playwright-checks.js",
     "test:ws-rest-auth-csrf-path-hardening": "node scripts/ws-rest-auth-csrf-path-hardening-playwright-checks.js",
     "test:xss-output-encoding-playwright": "node scripts/xss-output-encoding-playwright-checks.js",
+    "test:structured-forms-playwright": "node scripts/structured-forms-playwright-checks.js",
     "test:form-property-encoding-playwright": "node scripts/form-property-encoding-playwright-checks.js",
     "test:flowsheet-print-out-of-range-playwright": "node scripts/flowsheet-print-out-of-range-playwright-checks.js",
     "test:edoc-legacy-charset-playwright": "node scripts/edoc-legacy-charset-playwright-checks.js",

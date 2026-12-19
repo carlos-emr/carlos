@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -188,7 +189,7 @@
             } else if (document.getElementById('page5').style.display == 'block' && isFormCompleted(122, 155, 8, 2) == true) {
                 return true;
             } else {
-                if (isFormCompleted(11, 36, 5, 1) == true && isFormCompleted(37, 60, 3, 4) == true && isFormCompleted(61, 61, 0, 1) == true && isFormCompleted(62, 85, 8, 0) == true && isFormCompleted(86, 121, 9, 0) == true && isFormCompleted(122, 155, 8, 2) == true)
+                if (isFormCompleted(11, 36, 5, 1) == true && isFormCompleted(37, 60, 3, 4) == true && isFormCompleted(61, 61, 0, 1) == true && isFormCompleted(62, 85, 7, 0) == true && isFormCompleted(86, 121, 9, 0) == true && isFormCompleted(122, 155, 8, 2) == true)
                     return true;
             }
             return false;

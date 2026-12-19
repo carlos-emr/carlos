@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -80,7 +81,7 @@
 
     <script type="text/javascript" language="Javascript">
 
-        var choiceFormat = new Array(6, 7, 8, 9, 12, 13);
+        var choiceFormat = new Array(6, 7, 8, 9, 16, 17);
         var allNumericField = new Array(14, 15);
         var allMatch = null;
         var action = "/<%=project_home%>/form/formname";
@@ -103,9 +104,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "demographic_no", "0") %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "formCreated") %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -194,7 +195,7 @@
                                         <td width="95%"><input type="checkbox" class="checkbox"
                                                                name="internetOther"
                                                 <%= props.getProperty("internetOther", "") %> /> <fmt:message key="form.internetAccess.other"/>; <fmt:message key="form.internetAccess.specifyWhere"/> <input type="text" size="20" name="internetOtherTx"
-                                                          value='<%= props.getProperty("internetOtherTx", "") %>'/></td>
+                                                          value='<%= FormPropertyEncoder.propAttr(props, "internetOtherTx") %>'/></td>
                                     </tr>
 
                                     <tr>
@@ -206,7 +207,7 @@
                                         <td width="5%" align="right"></td>
                                         <td width="95%">a. Daily: <input type="text" size="10"
                                                                          name="timeDaily"
-                                                                         value='<%= props.getProperty("timeDaily", "") %>'/>
+                                                                         value='<%= FormPropertyEncoder.propAttr(props, "timeDaily") %>'/>
                                             <fmt:message key="form.internetAccess.hours"/>
                                         </td>
                                     </tr>
@@ -214,7 +215,7 @@
                                         <td width="5%" align="right"></td>
                                         <td width="95%">b. Weekly: <input type="text" size="10"
                                                                           name="timeWeekly"
-                                                                          value='<%= props.getProperty("timeWeekly", "") %>'/>
+                                                                          value='<%= FormPropertyEncoder.propAttr(props, "timeWeekly") %>'/>
                                             <fmt:message key="form.internetAccess.hours"/>
                                         </td>
                                     </tr>
@@ -260,9 +261,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right">Study ID: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right">Study ID: <%= FormPropertyEncoder.propHtml(props, "studyID", "N/A") %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= FormPropertyEncoder.propAttr(props, "studyID", "N/A") %>"/></td>
                         </tr>
                     </table>
                 </td>

@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -80,7 +81,7 @@
 
     <script type="text/javascript" language="Javascript">
 
-        var choiceFormat = new Array(7, 9);
+        var choiceFormat = new Array(6, 8);
         var allNumericField = null;
         var allMatch = null;
         var action = "/<%=project_home%>/form/formname";

@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -84,6 +85,17 @@ public class ViewForm2Action extends ActionSupport {
         // A typed form page's record refusal is answered here, before the page renders.
         String view = actionName.substring(actionName.lastIndexOf('/') + 1);
         versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
+
+        try {
+            if (NativeFormController.open(request, response, loggedInInfo, view, demographicNo)) {
+                internalView = NativeFormController.VIEW;
+            }
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (IOException | RuntimeException failure) {
+            NativeFormController.reject(response, failure);
+            return NONE;
+        }
 
         if (request.getDispatcherType() == DispatcherType.INCLUDE) {
             request.getRequestDispatcher(internalView).include(request, response);

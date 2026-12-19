@@ -338,7 +338,7 @@
 3	0	src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp
 3	0	src/main/webapp/WEB-INF/jsp/form/RhInjectionDisplay.jsp
 5	0	src/main/webapp/WEB-INF/jsp/form/addRhInjection.jsp
-26	0	src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp
+16	0	src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp
 22	6	src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
 172	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp
 91	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg2.jsp
@@ -358,7 +358,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/form/formGrowth0_36Print.jsp
 79	0	src/main/webapp/WEB-INF/jsp/form/formGrowthChart.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formGrowthChartPrint.jsp
-22	0	src/main/webapp/WEB-INF/jsp/form/formInternetAccess.jsp
+15	0	src/main/webapp/WEB-INF/jsp/form/formInternetAccess.jsp
 6	0	src/main/webapp/WEB-INF/jsp/form/formInvoice.jsp
 18	0	src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm1.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm14.jsp
@@ -410,7 +410,7 @@
 73	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg2.jsp
 73	0	src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg3.jsp
 57	0	src/main/webapp/WEB-INF/jsp/form/formcaregiver.jsp
-196	0	src/main/webapp/WEB-INF/jsp/form/formchf.jsp
+191	0	src/main/webapp/WEB-INF/jsp/form/formchf.jsp
 69	0	src/main/webapp/WEB-INF/jsp/form/formcostquestionnaire.jsp
 305	0	src/main/webapp/WEB-INF/jsp/form/formcounsellorassessment.jsp
 21	0	src/main/webapp/WEB-INF/jsp/form/formfalls.jsp

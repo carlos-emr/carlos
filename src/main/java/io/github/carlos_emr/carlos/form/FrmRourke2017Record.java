@@ -23,6 +23,7 @@
  
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
+ * Modifications by CARLOS Contributors, 2026.
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
@@ -30,47 +31,33 @@
 
 package io.github.carlos_emr.carlos.form;
 
-import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JasperCompileManager;
-import net.sf.jasperreports.engine.JasperFillManager;
-import net.sf.jasperreports.engine.JasperPrint;
-import net.sf.jasperreports.engine.JasperReport;
-import net.sf.jasperreports.pdf.JRPdfExporter;
-import net.sf.jasperreports.export.SimpleExporterInput;
-import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
+import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.net.URISyntaxException;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.GregorianCalendar;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPrint {
-    private final Logger logger = LoggerFactory.getLogger(FrmRourke2017Record.class);
-
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
     private static final String LENGTH_GRAPH = "LENGTH";
 
@@ -422,40 +409,12 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
     }
 
     @Override
-    public void PrintJasperPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo, Integer formId, List<Integer> pagesToPrint) {
-        final String RESOURCE_PATH = "/oscar/form/rourke2017/";
-        ClassLoader cl = getClass().getClassLoader();
-
-        Properties recordData = getFormRecord(loggedInInfo, demographicNo, formId);
-        String checkImage = RESOURCE_PATH + "check.png";
-        String crossImage = RESOURCE_PATH + "cross.png";
-        recordData.setProperty("check_image", cl.getResource(checkImage).toString());
-        recordData.setProperty("cross_image", cl.getResource(crossImage).toString());
-
-
+    public void PrintJasperPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo,
+                               Integer formId, List<Integer> pagesToPrint) {
         try {
-            List<JasperPrint> pages = new ArrayList<>();
-            for (Integer pageNumber : pagesToPrint) {
-                String pageImage = RESOURCE_PATH + "page" + pageNumber + ".png";
-                String reportUri = RESOURCE_PATH + "page" + pageNumber + ".jrxml";
-                recordData.setProperty("background_image", cl.getResource(pageImage).toString());
-                JasperReport report = JasperCompileManager.compileReport(cl.getResource(reportUri).toURI().getPath());
-                JasperPrint jasperPrint = JasperFillManager.fillReport(report, (Map) recordData, new JREmptyDataSource());
-
-                pages.add(jasperPrint);
-            }
-
-            JRPdfExporter exporter = new JRPdfExporter();
-            exporter.setExporterInput(SimpleExporterInput.getInstance(pages));
-            exporter.setExporterOutput(new SimpleOutputStreamExporterOutput(os));
-            exporter.exportReport();
-
-        } catch (URISyntaxException e) {
-            logger.error("Could not get URI of the rourke2017 pages for " + pagesToPrint.toString(), e);
-        } catch (NumberFormatException e) {
-            logger.error("Could not parse formId for " + 0);
+            Rourke2017PdfReport.write(os, getFormRecord(loggedInInfo, demographicNo, formId), pagesToPrint);
         } catch (JRException e) {
-            logger.error("Could not parse Report Template for the rourke2017 form", e);
+            throw new IllegalStateException("Could not print the Rourke 2017 form", e);
         }
     }
 

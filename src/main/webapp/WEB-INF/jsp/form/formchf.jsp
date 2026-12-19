@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -1068,12 +1069,12 @@
                                            value="<%= props.getProperty("ervisits1", "") %>"/> visits
                     </td>
                     <td width="24%"><input tabindex="166" type="text"
-                                           class="CHFTextarea" name="ervisits12" maxlength="20" size="4"
-                                           value="<%= props.getProperty("ervisits2", "") %>"/> visits
+                                           class="CHFTextarea" name="ervisits2" maxlength="20" size="4"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "ervisits2") %>"/> visits
                     </td>
                     <td width="25%"><input tabindex="266" type="text"
-                                           class="CHFTextarea" name="ervisits13" maxlength="20" size="4"
-                                           value="<%= props.getProperty("ervisits3", "") %>"/> visits
+                                           class="CHFTextarea" name="ervisits3" maxlength="20" size="4"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "ervisits3") %>"/> visits
                     </td>
                 </tr>
 
@@ -1191,14 +1192,14 @@
                     <td width="21%" colspan="2">Self Management <br>
                         <span class="fine">Indicate challenge &rarr;</span></td>
                     <td width="23%"><input tabindex="82" type="text"
-                                           class="CHFTextarea" name="challenge1" size="30" maxlength="60"
-                                           value="<%= props.getProperty("challenge1", "") %>"/></td>
+                                           class="CHFTextarea" name="challange1" size="30" maxlength="60"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "challange1") %>"/></td>
                     <td width="24%"><input tabindex="182" type="text"
-                                           class="CHFTextarea" name="challenge2" size="30" maxlength="60"
-                                           value="<%= props.getProperty("challenge2", "") %>"/></td>
+                                           class="CHFTextarea" name="challange2" size="30" maxlength="60"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "challange2") %>"/></td>
                     <td width="25%"><input tabindex="282" type="text"
-                                           class="CHFTextarea" name="challenge3" size="30" maxlength="60"
-                                           value="<%= props.getProperty("challenge3", "") %>"/></td>
+                                           class="CHFTextarea" name="challange3" size="30" maxlength="60"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "challange3") %>"/></td>
                 </tr>
 
                 <tr valign="top">

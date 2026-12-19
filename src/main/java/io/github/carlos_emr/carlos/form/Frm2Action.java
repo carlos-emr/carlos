@@ -22,6 +22,7 @@
  * Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -44,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -136,6 +138,16 @@ public final class Frm2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
+        OptionalInt nativeVersion;
+        try {
+            nativeVersion = NativeFormController.submit(request, loggedInInfo, rec);
+            if (nativeVersion.isPresent()) response.setHeader("Cache-Control", "no-store");
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (IOException | RuntimeException failure) {
+            NativeFormController.reject(response, failure);
+            return NONE;
+        }
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -175,28 +187,24 @@ public final class Frm2Action extends ActionSupport {
             //if we are printing all pages of form, grab info from db and merge with current page info
             else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
 
-                if (rec instanceof JasperReportPdfPrint) {
-                    boolean isRourkeForm2020 = true;
-                    List<Integer> pagesToPrint = new ArrayList<Integer>();
-                    List<String> cfgPages = Arrays.asList(request.getParameterValues("__cfgfile"));
-                    for (int i = 1; i <= 4; i++) {
-                        if (cfgPages.contains("rourke2017printCfgPg" + i)) {
-                            pagesToPrint.add(i);
-                            isRourkeForm2020 = false;
-                        } else {
-                            cfgPages.contains("rourke2020printCfgPg" + i);
-                            pagesToPrint.add(i);
+                if (rec instanceof JasperReportPdfPrint report) {
+                    List<Integer> pagesToPrint = jasperPages(formClassName, request.getParameterValues("__cfgfile"));
+                    if (pagesToPrint.isEmpty()) {
+                        try {
+                            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report page selection");
+                        } catch (IOException sendError) {
+                            log.error("Could not send invalid report selection response", sendError);
                         }
+                        return NONE;
                     }
-
                     response.setContentType("application/pdf");
-                    if (isRourkeForm2020) {
+                    if ("Rourke2020".equals(formClassName)) {
                         // Replace the print-progress popup with the PDF viewer.
                         response.setHeader("Content-Disposition", "inline; filename=\"Rourke2020_" + formId + ".pdf\"");
                     } else {
                         response.setHeader("Content-Disposition", "attachment; filename=\"Rourke2017_" + formId + ".pdf\"");
                     }
-                    writeJasperPdf((JasperReportPdfPrint) rec, loggedInInfo, demographicNo, formId, pagesToPrint);
+                    writeJasperPdf(report, loggedInInfo, demographicNo, formId, pagesToPrint);
                     return NONE;
                 } else {
                     props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter("demographic_no")), formId);
@@ -261,41 +269,45 @@ public final class Frm2Action extends ActionSupport {
 
                 return null;
             } else {
-                boolean bMulPage = request.getParameter("c_lastVisited") != null;
-                String name;
+                if (nativeVersion.isPresent()) {
+                    newID = nativeVersion.getAsInt();
+                } else {
+                    boolean bMulPage = request.getParameter("c_lastVisited") != null;
+                    String name;
 
-                if (bMulPage) {
-                    String curPageNum = request.getParameter("c_lastVisited");
-                    String commonField = request.getParameter("commonField") != null ? request.getParameter("commonField") : "&'";
-                    curPageNum = curPageNum.length() > 3 ? ("" + curPageNum.charAt(0)) : curPageNum;
+                    if (bMulPage) {
+                        String curPageNum = request.getParameter("c_lastVisited");
+                        String commonField = request.getParameter("commonField") != null ? request.getParameter("commonField") : "&'";
+                        curPageNum = curPageNum.length() > 3 ? ("" + curPageNum.charAt(0)) : curPageNum;
 
-                    //copy an old record
-                    props = rec.getFormRecord(loggedInInfo, demographicNo, formId);
+                        //copy an old record
+                        props = rec.getFormRecord(loggedInInfo, demographicNo, formId);
 
-                    //empty the current page
-                    Properties currentParam = new Properties();
-                    for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
-                        name = (String) varEnum.nextElement();
-                        currentParam.setProperty(name, "");
-                    }
-                    for (Enumeration varEnum = props.propertyNames(); varEnum.hasMoreElements(); ) {
-                        name = (String) varEnum.nextElement();
-                        // kick off the current page elements, commonField on the current page
-                        if (name.startsWith(curPageNum + "_")
-                                || (name.startsWith(commonField) && currentParam.containsKey(name))) {
-                            props.remove(name);
+                        //empty the current page
+                        Properties currentParam = new Properties();
+                        for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                            name = (String) varEnum.nextElement();
+                            currentParam.setProperty(name, "");
+                        }
+                        for (Enumeration varEnum = props.propertyNames(); varEnum.hasMoreElements(); ) {
+                            name = (String) varEnum.nextElement();
+                            // kick off the current page elements, commonField on the current page
+                            if (name.startsWith(curPageNum + "_")
+                                    || (name.startsWith(commonField) && currentParam.containsKey(name))) {
+                                props.remove(name);
+                            }
                         }
                     }
-                }
 
-                //update the current record
-                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
-                    name = (String) varEnum.nextElement();
-                    props.setProperty(name, request.getParameter(name));
-                }
+                    //update the current record
+                    for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                        name = (String) varEnum.nextElement();
+                        props.setProperty(name, request.getParameter(name));
+                    }
 
-                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(loggedInInfo, props);
+                    props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
+                    newID = rec.saveFormRecord(loggedInInfo, props);
+                }
 
                 if (newID > 0) {
                     log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -361,6 +373,27 @@ public final class Frm2Action extends ActionSupport {
         request.setAttribute("saveSuccess", saveSuccess);
 
         return actionForward;
+    }
+
+    /**
+     * Both native print-all links send four repeated configuration parameters. A subset must
+     * never print unrequested pages. Preserve document order and collapse repeated selections.
+     * The 2017 link uses a lower-case initial and the 2020 link uses an upper-case initial.
+     * An empty result rejects missing, unknown or mixed-edition selections before rendering.
+     */
+    private static List<Integer> jasperPages(String formClass, String[] configurations) {
+        if (configurations == null || !("Rourke2017".equals(formClass) || "Rourke2020".equals(formClass))) {
+            return List.of();
+        }
+        var remaining = new HashSet<>(Arrays.asList(configurations));
+        var pages = new ArrayList<Integer>(4);
+        String legacyPrefix = formClass.toLowerCase(Locale.ROOT) + "printCfgPg";
+        for (int page = 1; page <= 4; page++) {
+            boolean current = remaining.remove(formClass + "printCfgPg" + page);
+            boolean legacy = remaining.remove(legacyPrefix + page);
+            if (current || legacy) pages.add(page);
+        }
+        return remaining.isEmpty() ? List.copyOf(pages) : List.of();
     }
 
     private void writeJasperPdf(JasperReportPdfPrint report, LoggedInInfo loggedInInfo,

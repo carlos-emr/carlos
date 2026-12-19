@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+body{font:10pt Arial,sans-serif;color:#111;margin:3px}
+nav#pages {border:1px solid #ddd;background:#e9e9e9;padding:2px 2px 0;border-radius:4px;gap:3px;align-items:center}
+#pages .nav-link {border:1px solid #c5c5c5;background:#f6f6f6;color:#454545;border-radius:3px 3px 0 0;padding:7px 14px;font-size:10pt}
+#pages .nav-link.active {color:#fff;background:#007fff;border-color:#003eff}
+#brand {padding:10px 1.5% 3px}
+.banner{max-width:80%;height:auto}
+#status {font-weight:600}
+#sheet {margin:0 1.35%;overflow:auto}
+#sheet.all-visits{display:flex;align-items:stretch}
+#sheet.all-visits>.legacy{flex:0 0 100%}
+.legacy{min-width:1120px;line-height:normal;font:10pt Arial,sans-serif}
+.legacy table {border-spacing:0;border-collapse:separate;font:10pt Arial,sans-serif;line-height:normal;color:#111}
+.legacy td,.legacy th{padding:0;vertical-align:top}
+.legacy .ruled,.legacy .ruled>tr>td{border:1px solid #777}
+.legacy .cf-title,.legacy .cf-heading {color:white;background:#486ebd;text-align:center}
+.legacy .cf-title th {font-size:12pt;font-weight:bold}
+.cf-visit{width:22.5%;padding-block:5px!important}
+.cf-heading{width:15%}
+.legacy input:not([type=radio],[type=checkbox]),.legacy textarea,.legacy select,.mirror{
+ border:1px solid #0097cf;background:#f4ead7;border-radius:0;padding:1px 2px;font:10pt Arial,sans-serif;color:#111}
+.legacy input[type=checkbox],.legacy input[type=radio]{margin:3px 4px 3px 5px;vertical-align:middle}
+.legacy input[type=text], .mirror {box-sizing:content-box}
+.legacy textarea{resize:both;vertical-align:top}
+.legacy input.cf-wide,.legacy .cf-wide {width:100%;box-sizing:border-box!important}
+.legacy .date-tool {margin-inline:3px;color:#333;background:#f4f4f4;border:1px solid #999;height:20px;width:32px;border-radius:2px}
+.legacy .cf-bottom{vertical-align:bottom}
+.legacy .cf-compact{font-size:9pt}
+.legacy .cf-tiny,.legacy .cf-option{font-size:8pt;padding-inline:5pt}
+.legacy .cf-gap{padding-right:5pt}
+.legacy .cf-pad{padding:10px}
+.legacy .tick{font-size:11pt;line-height:1}
+.legacy .ref-link,.legacy .cf-measurement{font:inherit;cursor:pointer;text-decoration:underline;color:#486ebd;padding:0;border:none;background:transparent;text-align:inherit}
+.cf-heading .ref-link {color:white}
+.legacy p{margin:0 0 1em}
+.legacy .group-reset{all:revert}
+.legacy .group-reset.cf-delete{font-size:8pt}
+.legacy .cf-amber,.legacy .amber{background:#fdd017}
+.legacy .cf-red,.legacy .red{background:#c11b17;color:#fff}
+.legacy .red button {color:#fff}
+.legacy .cf-nowrap {white-space:nowrap}
+.legacy .cf-aligned{height:400px;text-align:left}
+.legacy .cf-aligned td{text-align:left}
+.legacy .context-label{padding-inline:3px}
+.legacy .cf-nowrap table{white-space:normal}
+.legacy table table td{text-align:left}
+.legacy table table td[style*="text-align: center"]{text-align:center}
+.legacy .cf-heading .ref-link{color:inherit}
+.legacy td.cf-visit{padding-block:4px!important}
+.legacy table.ruled>tr>td:has(>table)>table{margin:0}
+.legacy table.ruled>tr:has(>td>.cf-heading) {height:auto}
+.legacy table.ruled>tr>td:has(>table){padding-inline:1px}
+.legacy table.ruled>tr>td>table>tr>td:has(>input[type=radio]){padding-top:3px}
+.legacy table.ruled>tr>td>table>tr>td:has(>input[type=radio])~td {vertical-align:top}
+.legacy .cf-heading table{color:white}
+.legacy .mirror{display:inline-block;min-width:96px}
+.legacy .cf-visit, .legacy .cf-heading, .legacy .cf-title{line-height:1.15}
+.legacy .ruled td:not(.cf-heading):has(>.cf-wide){text-align:left}
+.legacy .ruled>tr>td:has(>.cf-wide[type=text]){vertical-align:middle}
+.legacy .ruled>tr>td:has(>textarea){vertical-align:bottom}
+dialog{max-width:90vw;border:1px solid #748395;border-radius:5px;padding:20px}
+dialog::backdrop{background:#142e4f88}
+#notes iframe{width:76vw;height:74vh;border:0;display:block}
+:focus-visible {outline:2px solid #0055ab;outline-offset:2px}
+#warnings{margin:4px 1.35%;padding:6px 10px;border:1px solid #daa145;background:#fff7e2;color:#582b0c}
+#warnings summary{font-weight:600}
+#warnings ul{margin-bottom:0;overflow-wrap:anywhere}
+#warnings .warning-edit{border:0;background:transparent;color:#004ba0;text-decoration:underline}
+.legacy .historical{outline:2px solid #bd640d;outline-offset:1px}
+.legacy .historical:focus-visible{outline-color:#0055ab}
+.legacy :disabled{opacity:1}
+body:has(#sheet.simple){margin:0}
+#sheet.simple{margin:0}
+#sheet.simple .legacy{min-width:0}
+.legacy .cf-assessment,.legacy .cf-paper{width:740px;color:#000;font:16px Arial,sans-serif}
+.legacy .cf-paper{height:620px}
+.legacy .cf-assessment th,.legacy .cf-assessment td{vertical-align:middle}
+.legacy .cf-assessment th{text-align:center}
+.legacy .cf-assessment li{list-style-position:inside}
+.legacy .cf-assessment .cf-subject{height:18px}
+#sheet[data-form="2minwalk"] .cf-subject{height:19px}
+.legacy .cf-assessment .cf-top{vertical-align:top}
+.legacy .cf-assessment input[type=checkbox]{margin:3px 3px 3px 4px;vertical-align:top}
+.legacy .cf-assessment td:has(>input[type=checkbox])+td{padding-top:1px}
+.legacy .cf-assessment input[type=text]{all:revert}
+.legacy .cf-assessment input.historical{outline:2px solid #bd640d;outline-offset:1px}
+.legacy .cf-assessment input:focus-visible{outline:2px solid #0055ab;outline-offset:2px}
+.native-actions{width:740px;margin:49px 3px 4px;display:flex;gap:4.45px;align-items:center}
+.native-actions .native-button{all:revert}
+.native-actions .study-id{font:16px Arial,sans-serif}
+.print-answer{display:none}
+@media print {
+  .legacy .group-reset,.legacy .print-overflow{display:none!important}
+  .legacy .print-answer{display:inline-block;max-width:100%;border:1px solid #555;padding:2px;
+    white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:middle;font:10pt Arial,sans-serif}
+  .legacy input[type=text]:disabled{color:#111!important;-webkit-text-fill-color:#111}
+  #calendar,#notes{display:none!important}
+  #pages,.native-button,.warning-edit{display:none!important}
+  #sheet{overflow:visible}
+}
+
+/* The legacy questionnaires reserve different portions of their 768px window for the header and actions. */
+#sheet[data-form="internet-access"]{--subject-height:33px;--answer-height:88.93vh}
+#sheet[data-form="treatment-preference"]{--subject-height:54px;--answer-height:84.9vh}
+#sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .cf-assessment table{font:16px Arial,sans-serif;color:#000}
+#sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .cf-subject{height:var(--subject-height)}
+#sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .cf-assessment input[type=checkbox]{vertical-align:baseline}
+#sheet[data-form="treatment-preference"] .cf-assessment table table{height:200px}
+@media screen {
+  #sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .legacy{min-height:var(--answer-height)}
+  #sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .native-actions{margin-top:0}
+  #sheet.simple .native-actions{color:#000;gap:4.46px}
+  /* Native buttons use a text space. The study identifier occupies the next cell with 4px spacing. */
+  #sheet.simple .native-actions .study-id{margin-left:-.46px}
+}
+@media screen {
+  #sheet[data-form="2minwalk"] .native-actions .study-id{position:relative;top:-1px}
+}
+@media print {
+  .legacy input[type=checkbox]:disabled:checked{filter:grayscale(1) contrast(4);print-color-adjust:exact}
+}
