@@ -18,6 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 body{font:10pt Arial,sans-serif;color:#111;margin:3px}
+nav#pages:not([hidden]){display:flex;flex-wrap:wrap}
 nav#pages {border:1px solid #ddd;background:#e9e9e9;padding:2px 2px 0;border-radius:4px;gap:3px;align-items:center}
 #pages .nav-link {border:1px solid #c5c5c5;background:#f6f6f6;color:#454545;border-radius:3px 3px 0 0;padding:7px 14px;font-size:10pt}
 #pages .nav-link.active {color:#fff;background:#007fff;border-color:#003eff}
@@ -95,8 +96,7 @@ body:has(#sheet.simple){margin:0}
 .legacy .cf-assessment th,.legacy .cf-assessment td{vertical-align:middle}
 .legacy .cf-assessment th{text-align:center}
 .legacy .cf-assessment li{list-style-position:inside}
-.legacy .cf-assessment .cf-subject{height:18px}
-#sheet[data-form="2minwalk"] .cf-subject{height:19px}
+.legacy .cf-assessment .cf-subject{height:var(--subject-height,18px)}
 .legacy .cf-assessment .cf-top{vertical-align:top}
 .legacy .cf-assessment input[type=checkbox]{margin:3px 3px 3px 4px;vertical-align:top}
 .legacy .cf-assessment td:has(>input[type=checkbox])+td{padding-top:1px}
@@ -118,21 +118,27 @@ body:has(#sheet.simple){margin:0}
 }
 
 /* The legacy questionnaires reserve different portions of their 768px window for the header and actions. */
-#sheet[data-form="internet-access"]{--subject-height:33px;--answer-height:88.93vh}
-#sheet[data-form="treatment-preference"]{--subject-height:54px;--answer-height:84.9vh}
-#sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .cf-assessment table{font:16px Arial,sans-serif;color:#000}
-#sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .cf-subject{height:var(--subject-height)}
-#sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .cf-assessment input[type=checkbox]{vertical-align:baseline}
-#sheet[data-form="treatment-preference"] .cf-assessment table table{height:200px}
+#sheet.fluid .cf-assessment {width:100%}
+#sheet.fluid .cf-assessment table {font:16px Verdana,helvetica,sans-serif;color:#000}
+#sheet.fluid .cf-assessment table:first-child {border-spacing:1px;font-family:Arial,sans-serif}
+#sheet.fluid .cf-assessment input[type=checkbox] {vertical-align:top}
+#sheet.fluid .cf-assessment td:has(>input[type=checkbox])+td{padding-top:0}
+#sheet.fluid .native-actions{margin-top:3px;width:auto}
+#sheet.fluid .study-id{font-family:Verdana,helvetica,sans-serif}
+#sheet.fluid .cf-assessment .cf-heading {line-height:normal}
+
+#sheet.questionnaire .cf-assessment table{font:16px Arial,sans-serif;color:#000}
+#sheet.questionnaire .cf-assessment input[type=checkbox]{vertical-align:baseline}
+#sheet.questionnaire .cf-assessment table table{height:var(--nested-height,auto)}
 @media screen {
-  #sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .legacy{min-height:var(--answer-height)}
-  #sheet:is([data-form="internet-access"],[data-form="treatment-preference"]) .native-actions{margin-top:0}
+  #sheet.questionnaire .legacy{min-height:var(--answer-height)}
+  #sheet.questionnaire .native-actions{margin-top:0}
   #sheet.simple .native-actions{color:#000;gap:4.46px}
   /* Native buttons use a text space. The study identifier occupies the next cell with 4px spacing. */
   #sheet.simple .native-actions .study-id{margin-left:-.46px}
 }
 @media screen {
-  #sheet[data-form="2minwalk"] .native-actions .study-id{position:relative;top:-1px}
+  #sheet.simple .native-actions .study-id{position:relative;top:var(--study-offset,0)}
 }
 @media print {
   /* Native disabled controls may lose the mark when printed without backgrounds.
@@ -158,5 +164,127 @@ body:has(#sheet.simple){margin:0}
     border:solid #000;
     border-width:0 2px 2px 0;
     transform:rotate(45deg);
+  }
+}
+
+/* Revision-scoped sheets use a separate route per page. Intrinsic input and
+   select widths must not force dense obstetric or charting grids off screen. */
+body:has(#sheet.paged){background:#bbccff}
+#sheet.paged{margin:0 10px 10px}
+#sheet.paged .legacy{min-width:1080px}
+#sheet.paged table{width:100%;border-collapse:collapse}
+#sheet.paged td{padding:2px;vertical-align:top}
+#sheet.paged td:has(>table){padding:1px}
+#sheet.paged td>table{border:1px solid #222}
+#sheet.paged table table table{border:0}
+#sheet.paged th{padding:3px 0;text-align:center;font-size:10pt}
+#sheet.paged th:only-child{text-align:left}
+#sheet.paged .legacy :is(textarea,select,input){all:revert;font:10pt Helvetica,Arial,Verdana,Tahoma,sans-serif}
+#sheet.paged .legacy :is(input[type=text],select,textarea){
+  width:4em;min-width:100%;max-width:100%;box-sizing:border-box;min-height:24px}
+#sheet.paged .legacy input[type=text]:has(+.date-tool){width:5.5em;min-width:calc(100% - 25px)}
+#sheet.paged .legacy .date-tool{width:22px;padding:0;margin:0 0 0 2px;font-size:9pt}
+#sheet.paged .legacy tr:has(>td:nth-child(12)) :is(th,td,input){font-size:8pt}
+#sheet.paged .legacy :is([readonly],:disabled){background:lightgrey}
+#sheet.paged .legacy .historical{outline:2px solid #bd640d}
+#sheet.paged .legacy :focus-visible{outline:2px solid #0055ab;outline-offset:2px}
+#sheet.paged .native-actions{width:auto;background:#bbb;margin:0;padding:10px;flex-wrap:wrap}
+#sheet.paged .native-actions>.btn{width:100px;padding:6px 5px;white-space:nowrap}
+#sheet.paged .native-actions button,#sheet.paged table{font:10pt Helvetica,Arial,Verdana,Tahoma,sans-serif}
+#sheet.paged #pages{margin-left:auto;gap:5px 0;border:0;padding:0;background:transparent}
+#sheet.paged #pages:not([hidden]){display:grid;grid-template-columns:repeat(3,auto)}
+#sheet.paged #pages .nav-link{width:auto;background:transparent;padding:0 6px;border:0;color:#004ba0;text-decoration:underline}
+#sheet.paged #pages .nav-link.active{font-weight:bold;text-decoration:none;color:#111}
+#sheet.paged #pages .nav-link:not(:nth-child(3n+1)){border-left:1px solid #222;border-radius:0}
+#sheet.paged .native-imports{display:flex;flex-wrap:wrap;gap:4px;margin-block:5px}
+
+/* A visit form keeps its two-row command area above and below the grid. */
+#sheet:not(.simple) .native-actions{display:grid;margin:0;padding:3px 0;width:100%;gap:1px 5px;
+  grid-template-columns:repeat(3,100px) 1fr}
+#sheet:not(.simple) .native-actions :is(.native-button,.about){
+  background:#f4ead7;border:1px solid #0097cf;text-align:center;box-sizing:border-box;cursor:pointer;padding:1px 4px}
+#sheet:not(.simple) .native-actions [data-action=browserPrint]{grid-column:1;grid-row:2}
+.native-actions .reports{margin-inline-start:auto;display:grid;grid-column:4;grid-row:1/3}
+.native-actions .reports button,#measurements .observation{background:transparent;border:0;text-decoration:underline;color:#486ebd;padding:0}
+.native-actions .about{all:revert;grid-column:2;grid-row:2}
+#sheet .age-unit{cursor:pointer;text-align:left}
+#sheet .legacy button:focus-visible,#sheet .native-actions button:focus-visible{outline:2px solid #0055ab;outline-offset:2px}
+.native-dialog{max-height:90vh}
+.native-dialog label{display:block;margin:4px 0}
+.native-dialog footer{display:flex;gap:6px;justify-content:flex-end;margin-top:1rem}
+.native-dialog .observations{max-height:50vh;overflow:auto}
+.native-dialog .observation{display:block;padding:6px}
+@media print {
+  body:has(#sheet.paged){background:white}
+  #sheet.paged .native-actions,#sheet:not(.simple) .native-actions,.native-dialog,.native-imports,.date-tool{display:none!important}
+}
+.native-steps {display:flex;justify-content:center;gap:4px}
+.native-steps .native-button {all:revert}
+.native-steps .native-button[hidden] {display:none}
+@media print {.native-steps{display:none}}
+#sheet.inset .cf-assessment>table:first-child {border-spacing:0}
+#sheet.inset .cf-assessment>table:nth-child(2), #sheet.inset .cf-assessment table table table:first-child {border-spacing:2px}
+#sheet.inset .cf-assessment>table:nth-child(2)>tr>td, #sheet.inset .cf-assessment table table table:first-child td {padding:1px}
+#sheet.inset .cf-assessment table table:first-child {border-spacing:0;font-family:Verdana,helvetica,sans-serif}
+#sheet.inset .cf-assessment table table table input[type=checkbox] {vertical-align:baseline}
+
+/* The sequential study sheets reserve space for the visible page and a single action bar. */
+#sheet .step-sheet, #sheet .step-sheet table {font:16px Verdana,helvetica,sans-serif;color:#000}
+#sheet .step-sheet {width:740px;height:var(--sheet-height,95vh)}
+#sheet .step-header>table {height:10%}
+#sheet .step-body, #sheet .step-footer {vertical-align:top}
+#sheet .step-body>table {height:85%}
+#sheet .legacy:not(:first-child) .step-body>table {display:block}
+#sheet .step-sheet textarea {all:revert;vertical-align:top}
+#sheet .step-sheet td:has(>input[type=checkbox])+td {padding-top:0}
+#sheet .step-sheet .has-text>input[type=checkbox] {vertical-align:baseline}
+#sheet .step-footer .native-actions{margin:0;width:auto;height:27px;padding-left:3px}
+#sheet .step-footer .study-id{font-family:Verdana,helvetica,sans-serif}
+#sheet .step-sheet .native-steps{display:flex;justify-content:space-between;width:740px}
+#sheet .step-sheet .native-steps button{all:unset;color:#0000ee;text-decoration:underline;cursor:pointer}
+#sheet .step-sheet .native-steps button:focus-visible{outline:2px solid #0055ab}
+#sheet .step-sheet .native-steps button[hidden]{display:none}
+#sheet .step-sheet .native-steps [data-step=next]{margin-left:auto}
+@media print {#sheet .step-sheet .native-steps{display:none}}
+#sheet .legacy [aria-invalid=true]{outline:2px solid var(--bs-danger,#b02a37);outline-offset:1px}
+#sheet.paged .legacy td:has(>input[type=text]~input[type=text])>input[type=text]{
+  width:auto;max-width:10em;min-width:2em;margin-inline:4px}
+/* In the legacy rating grids, the smaller captions set the line height for their cells. */
+#sheet .step-sheet :is(td,th):has(>span:is(.cf-compact,.cf-tiny)) {line-height:0}
+#sheet .step-sheet span:is(.cf-compact,.cf-tiny) {line-height:normal}
+#sheet .step-sheet span.cf-tiny {font-size:65%;padding:0}
+#sheet .step-sheet span.cf-compact {font-size:80%}
+#sheet .step-sheet .cf-section-title span.cf-compact {font-size:85%}
+#sheet .step-sheet .native-button.calculate {all:revert;margin-left:4.46px}
+#sheet .step-sheet .native-button.calculate:focus-visible {outline:2px solid #0055ab}
+@media print {#sheet .step-sheet .native-button.calculate{display:none}}
+#sheet.paged .legacy .inactive-answer{outline:2px solid #bd640d}
+#sheet.paged .native-bulk,#sheet.paged .native-multi{all:revert;font-size:9pt}
+#sheet.paged .native-bulk{display:block}
+#sheet.paged .native-multi{float:right}
+#sheet .score-warning:empty{display:none}
+@media print {#sheet.paged :is(.native-bulk,.native-multi),.calculate{display:none!important}}
+/* A proportionally sized form has three rows. The browser distributes available
+   height from their natural sizes, including when the popup is resized. */
+@media screen {
+  #sheet.simple:not(.fluid):has(> .native-actions):has(> .legacy > table.cf-assessment > tr > td > .cf-paper,
+                                > .legacy > div.cf-assessment > table > tr > th.cf-subject) {
+    display:table;
+    height:95vh;
+    width:740px;
+    border-collapse:separate;
+    border-spacing:0;
+    & > .legacy:not([hidden]), & div.cf-assessment {display:contents}
+    & table.cf-assessment, & div.cf-assessment > table {display:table-row-group}
+    & .cf-subject {height:auto}
+    & .cf-assessment > tr > td:has(> .cf-paper) {
+      display:flex;
+      height:85%;
+      width:100%;
+      align-items:safe center;
+    }
+    & .native-actions {display:table-cell;vertical-align:top;padding:3px;font:16px Arial,sans-serif}
+    & .native-button + .native-button {margin-left:4.46px}
+    & .native-actions .study-id {margin-left:4px;top:.5px}
   }
 }

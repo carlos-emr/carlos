@@ -57,7 +57,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Contract tests against the separate private package repository. Supply its absolute path
+ * Contract tests against the separate package repository. Supply its absolute path
  * with -Dcarlos.forms.test.root=... . The DAO boundary is mocked, not a database substitute.
  */
 @Tag("integration")
@@ -121,7 +121,7 @@ class NativeInstalledPackageIntegrationTest {
         }).when(dao).persist(any());
         int version = service.saveStructured(actor, release, 12, 0, new RehabSubmission(snapshot.fingerprint(), fields));
         assertThat(version).isEqualTo(10);
-        assertThat(written.get()).isInstanceOf(release.type().entity());
+        assertThat(written.get()).isInstanceOf(RehabAdapter.type(release).entity());
         assertThat(written.get().getDemographicNo()).isEqualTo(12);
         assertThat(written.get().getProviderNo()).isEqualTo(4001);
         assertThat(ReflectionTestUtils.getField(written.get(), answer.equals("Q1tried") ? "q1tried" : answer))

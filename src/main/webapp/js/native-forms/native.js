@@ -24,16 +24,33 @@
 (() => {
     const form = document.getElementById('native-form');
     const status = document.getElementById('status');
+    const header = name => form.elements.namedItem(name);
     let sending = false;
     let permitted = false;
-    function stop(message) {
+    let autosaving = false;
+    let leaving = false;
+    let timer;
+    function message(text, error = false) {
+        status.classList.toggle('alert-danger', error);
+        status.classList.toggle('alert-info', !error);
         status.hidden = false;
-        status.textContent = message;
+        status.textContent = text;
+    }
+    function stop(text) {
+        message(text, true);
         permitted = false;
         form.inert = true;
+        clearInterval(timer);
+    }
+    function hidden(name) {
+        const input = element('input');
+        input.type = 'hidden';
+        input.name = name;
+        form.append(input);
+        return input;
     }
     form.addEventListener('submit', event => {
-        if (!permitted || sending) {
+        if (!permitted || sending || autosaving || form.inert) {
             event.preventDefault();
             return;
         }
@@ -42,107 +59,222 @@
         queueMicrotask(() => {
             if (event.defaultPrevented) {
                 sending = false;
-                status.hidden = false;
-                status.textContent = 'Submission cancelled. Your changes have not been saved.';
+                message('Submission cancelled. Your changes have not been saved.', true);
             }
         });
     });
-    function decimal(value, field) {
-        if (field.integerDigits === undefined) {
-            return /^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(value.trim())
-                && Number.isFinite(Number(value));
-        }
-        const parts = value.split('.');
-        return parts.length === 2 && parts[0].length <= field.integerDigits
-            && parts[1].length === field.scale && parts.every(part => /^[0-9]+$/.test(part));
-    }
     try {
         const data = JSON.parse(document.getElementById('structured-data').dataset.payload);
-        const model = {...Definition.load(data.definition), context: data.context};
-        const {record, readOnly} = data;
-        if (typeof readOnly !== 'boolean' || model.historicalOnly || !record
-                || !model.definition.actions) {
+        const {record, context, readOnly, images, banner} = data;
+        const model = {...Definition.load(data.definition), context, images, banner};
+        const {actions} = model.definition;
+        if (typeof readOnly !== 'boolean' || model.historicalOnly || !actions || !record || !context ||
+                (context.sparse !== undefined && typeof context.sparse !== 'boolean') ||
+                (!context.sparse && (context.autosave || context.pageNumber)))
             throw new Error('Unsupported form');
-        }
-        // Only the approved text and checkbox workflow uses this native POST adapter.
         for (const [key, field] of model.fields) {
-            const actual = record[key];
-            const flag = field.type === 'checkbox';
-            if ((!flag && field.type !== 'text') || (!flag && field.valueType && field.valueType !== 'decimal')
-                    || (actual != null && typeof actual !== (flag ? 'boolean' : 'string'))) {
+            const value = record[key];
+            const flag = ['checkbox', 'radio'].includes(field.type);
+            if ((!context.sparse && !['checkbox', 'text', 'textarea'].includes(field.type)) ||
+                    (value != null && typeof value !== (flag ? 'boolean' : 'string')))
                 throw new Error('Unexpected binding');
-            }
         }
-        const view = new FormView(model, {change: () => {}, action: dispatch});
-        const read = key => view.read(key);
-        function validate() {
-            for (const [key, field] of model.fields) {
-                const value = read(key);
-                if (field.type === 'checkbox') {
-                    continue;
-                }
-                const changed = form.elements.namedItem('formId').value === '0' || value !== (record[key] ?? '');
-                if (changed && ((field.required && !value.trim())
-                        || (value && field.valueType === 'decimal' && !decimal(value, field))
-                        || (field.maxlength && value.length > field.maxlength))) {
-                    window.alert(field.invalidMessage || 'Check the value you entered.');
-                    view.focus(key);
-                    return false;
-                }
-            }
-            for (const members of model.groups.values()) {
-                const chosen = members.filter(read);
-                if (chosen.length > 1 && members.some(key => read(key) !== (record[key] === true))) {
-                    window.alert('Please select one item only for each question');
-                    view.focus(chosen[0]);
-                    return false;
-                }
-            }
-            const incomplete = !Definition.complete(model, Object.fromEntries(
-                [...model.fields.keys()].map(key => [key, read(key)])));
-            if (incomplete && !window.confirm('You have not filled in all the question(s). Are you sure you want to continue?')) {
-                return false;
-            }
-            form.elements.namedItem('confirmedIncomplete').value = incomplete ? 'true' : '';
-            return true;
+        for (const key of context.dateKeys ?? []) {
+            const field = model.fields.get(key);
+            if (field?.type !== 'text' || (field.valueType && field.valueType !== 'date'))
+                throw new Error('Invalid date field');
+            field.valueType = 'date';
         }
-        function dispatch(action) {
-            if (sending || !model.definition.actions.includes(action)) return;
-            if (action === 'browserPrint') return window.print();
-            if (action === 'exit') {
-                if (window.confirm('Are you sure you wish to exit without saving your changes?')) window.close();
-                return;
-            }
-            if (readOnly || !['save', 'saveExit'].includes(action) || !validate()) return;
-            const exit = action === 'saveExit';
-            if (!window.confirm(exit ? 'Are you sure you wish to save and close this window?'
-                : 'Are you sure you want to save this form?')) return;
-            form.elements.namedItem('submit').value = exit ? 'exit' : 'save';
-            permitted = true;
-            try {
-                form.requestSubmit();
-            } finally {
-                permitted = false;
-            }
+        NativeCalendar.restrict(model.fields, context.storageDateRange);
+        if (context.appointmentNo !== undefined) {
+            if (!Number.isSafeInteger(context.appointmentNo) || context.appointmentNo < 1)
+                throw new Error('Invalid appointment');
+            hidden('appointmentNo').value = String(context.appointmentNo);
         }
+        const patch = context.sparse ? hidden('nativePatch') : null;
+        const view = new FormView(model, {
+            action: dispatch, navigate, step,
+            change: key => changes.change(key),
+            reset: keys => changes.reset(keys),
+            calculate: key => changes.calculate(key),
+            date: (key, action) => tools.date(key, action),
+            help: node => tools.help(node),
+            age: () => tools.showAge(),
+            about: () => tools.popup(context.aboutUrl, true),
+            report: key => tools.report(key)
+        });
         view.build(readOnly);
         view.refresh(record);
         const warnings = Object.entries(data.issues ?? {}).filter(([, code]) => code !== 'null').map(([key, code]) => {
             if (!model.fields.has(key)) throw new Error('Unknown historical binding');
-            const flag = model.fields.get(key).type === 'checkbox';
+            const flag = ['checkbox', 'radio'].includes(model.fields.get(key).type);
             if (code === 'conflict') return {keys: [key], reason: 'Conflicting stored selections', editable: true};
             return {keys: [key], reason: flag
                 ? 'Unrecognized stored selection. Verify the original answer before replacing it'
                 : 'Stored text requires review (' + code + ')', editable: true};
         });
-        // Keep controls in the submission so an unchanged answer can be carried forward.
         view.warnings(warnings, new Set(warnings.map(issue => issue.keys[0])));
-        if (readOnly) {
-            for (const input of view.inputs.values()) {
-                if (input.type === 'checkbox') input.disabled = true;
-                else input.readOnly = true;
+        let idle = 0;
+        const accepted = new Set();
+        const changes = new NativeChanges(view, record, key => {
+            accepted.delete(model.fields.get(key).page);
+            idle = 0;
+            if (context.pageNumber) dirtyControls(true);
+        });
+        const tools = new NativeTools(form, changes, message);
+        if (context.pageNumber) dirtyControls(false);
+        for (const key of context.dateKeys ?? []) {
+            if (model.calendars.has(key)) continue;
+            const button = makeButton('', 'calendar-days', () => tools.date(key, 'calendar'), 'date-tool');
+            button.disabled = !changes.editable(key);
+            button.dataset.target = key;
+            button.setAttribute('aria-label', 'Set ' + key);
+            view.inputs.get(key).after(button);
+        }
+        const interactions = new NativeActions(changes);
+        function dirtyControls(dirty) {
+            for (const button of form.querySelectorAll('[data-action]')) {
+                const action = button.dataset.action;
+                if (['save', 'saveExit'].includes(action)) button.disabled = !dirty;
+                if (action === 'exit') button.disabled = dirty;
             }
         }
+        const confirmIncomplete = () => window.confirm('You have not filled in all the question(s). Are you sure you want to continue?');
+        function checkPage(page) {
+            if (view.readOnly || accepted.has(page) || !changes.incomplete(undefined, page)) return true;
+            view.select(page - 1);
+            if (!confirmIncomplete()) return false;
+            accepted.add(page);
+            return true;
+        }
+        function highlight(error) {
+            for (const key of error.keys ?? [error.key]) {
+                for (const input of view.controls(key)) input.setAttribute('aria-invalid', 'true');
+            }
+        }
+        function step(delta) {
+            const next = view.index + delta;
+            if (sending || form.inert || next < 0 || next >= view.panels.length) return;
+            if (delta > 0 && !view.readOnly) {
+                const error = changes.validationError(header('formId').value === '0', view.index + 1) ?? interactions.conflict(view.index + 1);
+                if (error) {
+                    highlight(error);
+                    window.alert(error.message);
+                    return view.focus(error.key);
+                }
+                if (!checkPage(view.index + 1)) return;
+            }
+            view.select(next);
+            window.scrollTo(0, 0);
+        }
+        function navigate(page) {
+            if (sending || autosaving || form.inert || context.pageNumber === page) return;
+            if (changes.pending.size) {
+                if (window.confirm('Would you like to save the changes made on this page first?'))
+                    return dispatch('save', page);
+                if (!window.confirm('Discard the unsaved changes on this page?')) return;
+            }
+            leaving = true;
+            location.assign(NativeTools.local(context.pageUrls[page - 1]));
+        }
+        function prepare(action, auto = false) {
+            const error = changes.validationError(header('formId').value === '0') ?? interactions.conflict();
+            if (error) {
+                highlight(error);
+                if (auto) message('Unable to autosave. ' + error.message, true);
+                else {
+                    window.alert(error.message);
+                    view.focus(error.key);
+                }
+                return false;
+            }
+            const incomplete = changes.incomplete(action);
+            if (incomplete && auto) {
+                message('This form requires confirmation. Use Save to review it.');
+                return false;
+            }
+            if (incomplete && context.layout?.sequential) {
+                const original = view.index;
+                for (let page = 1; page <= view.panels.length; page++) if (!checkPage(page)) return false;
+                view.select(original);
+                if (changes.incomplete(action, 0) && !confirmIncomplete()) return false;
+            } else if (incomplete && !confirmIncomplete()) return false;
+            header('confirmedIncomplete').value = incomplete ? 'true' : '';
+            header('submit').value = action === 'saveExit' ? 'exit' : 'save';
+            return true;
+        }
+        function dispatch(action, page) {
+            if (sending || form.inert || !actions.includes(action)) return;
+            if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
+            if (action === 'browserPrint') {
+                if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
+                return window.print();
+            }
+            if (action === 'exit') {
+                if (context.pageNumber || window.confirm('Are you sure you wish to exit without saving your changes?')) {
+                    leaving = true;
+                    window.close();
+                    leaving = false;
+                }
+                return;
+            }
+            if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
+            if (!context.pageNumber && !window.confirm(action === 'saveExit'
+                ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?')) return;
+            if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
+            if (page !== undefined) hidden('nextPage').value = page;
+            permitted = true;
+            try {
+                form.requestSubmit();
+            } catch {
+                sending = false;
+                message('Could not submit this form. Your changes are unsaved.', true);
+            } finally {
+                permitted = false;
+                header('nextPage')?.remove();
+            }
+        }
+        async function autosave() {
+            if (++idle < 2 || sending || autosaving || form.inert || !changes.pending.size ||
+                    document.querySelector('dialog[open]') || !prepare('save', true)) return;
+            autosaving = true;
+            const snapshot = changes.snapshot();
+            patch.value = JSON.stringify(snapshot.patch);
+            try {
+                const result = await NativeTools.post(form.getAttribute('action'), new FormData(form), true);
+                if (!Number.isSafeInteger(result.formId) || result.formId <= 0 ||
+                        typeof result.structuredEditor !== 'string' || !result.structuredEditor.trim())
+                    throw new Error('Invalid autosave receipt');
+                for (const key of tools.reportKeys) {
+                    if (result[key]) NativeTools.local(result[key]);
+                }
+                if (Object.hasOwn(result, 'printOmissions')) {
+                    NativeTools.validateOmissions(result.printOmissions);
+                    context.printOmissions = result.printOmissions;
+                } else if (Object.hasOwn(context, 'printOmissions')) {
+                    // The save is still confirmed, but never reuse stale print coverage.
+                    delete result.printUrl;
+                }
+                header('formId').value = String(result.formId);
+                header('structuredEditor').value = result.structuredEditor;
+                for (const key of tools.reportKeys) context[key] = result[key];
+                for (const footer of form.querySelectorAll('.native-actions')) footer.replaceWith(view.footer(actions));
+                changes.acknowledge(snapshot);
+                if (!form.inert) message('Autosaved at ' + new Date().toLocaleTimeString() +
+                    (changes.pending.size ? '. New changes are still unsaved.' : ''));
+            } catch {
+                clearInterval(timer);
+                message('Could not confirm autosave. Changes retained. Check the chart before saving again.', true);
+            } finally {
+                autosaving = false;
+            }
+        }
+        if (context.autosave && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
+        if (context.sparse) window.addEventListener('beforeunload', event => {
+            if (sending || leaving || !changes.pending.size) return;
+            event.preventDefault();
+            event.returnValue = true;
+        });
         form.addEventListener('keydown', event => {
             if (event.key === 'Enter' && !event.isComposing && event.target.type === 'text') {
                 event.preventDefault();

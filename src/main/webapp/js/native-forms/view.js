@@ -36,6 +36,15 @@ const makeButton=(text,icon,action,css='btn btn-sm btn-outline-secondary')=>{
   b.addEventListener('click',action);
   return b;
 };
+const makeDialog = (id, title) => {
+  const box = element('dialog', 'native-dialog rounded shadow');
+  box.id = id;
+  box.setAttribute('aria-label', title);
+  box.append(element('h2', 'h5', title));
+  box.addEventListener('close', () => box.remove(), {once: true});
+  document.body.append(box);
+  return box;
+};
 class FormView {
   constructor(model,events) {
     this.model=model;
@@ -44,7 +53,36 @@ class FormView {
     this.mirrors=new Map();
     this.resets=new Map();
     this.tabs=[];
+    this.staticText=new Map();
     this.panels=[];
+  }
+  // Host-provided presentation metrics are bounded integers. Packages cannot inject CSS.
+  presentation(sheet) {
+    const metrics={
+      subjectHeight:[10,120,'--subject-height','px'],
+      answerHeight:[3000,10000,'--answer-height','vh',100],
+      nestedHeight:[16,640,'--nested-height','px'],
+      studyOffset:[-4,4,'--study-offset','px'],
+      fluidWidth:[1,1],
+      staticText:[1,1],
+      sequential:[1,1],
+      stepTable:[1,1],
+      sheetHeight:[100,1200,'--sheet-height','px'],
+      inset:[1,1]
+    };
+    const layout=this.model.context?.layout??{};
+    if(typeof layout!=='object' || Array.isArray(layout))throw new Error('Invalid layout');
+    for(const [, ,css] of Object.values(metrics))if(css)sheet.style.removeProperty(css);
+    for(const [name,value] of Object.entries(layout)) {
+      if(!Object.hasOwn(metrics,name))throw new Error('Unknown layout parameter');
+      const [min,max,css,unit,scale=1]=metrics[name];
+      if(!Number.isSafeInteger(value) || value<min || value>max)throw new Error('Invalid layout size');
+      if(css)sheet.style.setProperty(css,(value/scale)+unit);
+    }
+    sheet.classList.toggle('questionnaire',layout.answerHeight!==undefined);
+    sheet.classList.toggle('fluid',layout.fluidWidth===1);
+    sheet.classList.toggle('inset',layout.inset===1);
+    sheet.classList.toggle('paged',this.model.context?.pageNumber!==undefined);
   }
   // The canonical input is the single successful control for this field. Repeated views
   // share its value and access policy without adding duplicate request parameters.
@@ -57,7 +95,10 @@ class FormView {
       if(!this.mirrors.has(key))this.mirrors.set(key,[]);
       this.mirrors.get(key).push(node);
     } else {
-      node.name=key;
+      // Sparse adapters send a single patch. Even implicit submission must never
+      // serialize visual hints, untouched defaults, or off-page historical values.
+      if(!this.model.context?.sparse)node.name=key;
+      else node.dataset.binding=key;
       node.id='item-'+key;
       this.inputs.set(key,node);
     }
@@ -72,7 +113,7 @@ class FormView {
     // Activating a checked suggestion does not fire input. An explicit choice still matters.
     node.addEventListener(f.type==='radio'?'click':'input',()=>{
       const source=this.inputs.get(key);
-      if(this.readOnly || node.disabled || source.disabled || f.readOnly)return;
+      if(this.readOnly || node.disabled || source.disabled || node.readOnly || f.readOnly)return;
       if(this.mirrors.has(key))this.setText(key,node.value);
       this.events.change(key);
     });
@@ -80,19 +121,62 @@ class FormView {
       if(event.key==='Enter' && !event.shiftKey && !event.isComposing) event.preventDefault();
     });
     if(f.doubleClick==='toggle-today') node.addEventListener('dblclick',()=>this.events.date(key,'toggle'));
+    if(this.model.context?.layout?.staticText===1 && !mirror && f.readOnly && f.type==='text') {
+      if(this.model.definition.profile!=='simple' || f.valueType==='date')throw new Error('Invalid static field');
+      node.type='hidden';
+      const label=element('span','static-text');
+      const text=document.createTextNode('');
+      label.append(node,text);
+      this.staticText.set(key,text);
+      return label;
+    }
     return node;
   }
   controls(key) {
     return [this.inputs.get(key),...(this.mirrors.get(key)??[])];
   }
   setText(key,value) {
+    if(this.staticText.has(key))this.staticText.get(key).data=value;
     for(const field of this.controls(key))if(field.value!==value)field.value=value;
+  }
+  image(source,alt,css) {
+    if(typeof source!=='string' || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(source)) {
+      throw new Error('Approved form image unavailable');
+    }
+    const el=element('img',css);
+    el.alt=alt;
+    el.addEventListener('error',()=>{
+      // A late error from a previously displayed form must not lock its replacement.
+      if(!el.isConnected)return;
+      const sheet=document.getElementById('sheet');
+      const host=sheet.closest('form')??sheet;
+      host.inert=true;
+      let notice=document.getElementById('status');
+      if(!notice || host.contains(notice)) {
+        notice=document.getElementById('form-image-error')??element('div','text-danger');
+        notice.id='form-image-error';
+        host.before(notice);
+      }
+      notice.setAttribute('role','alert');
+      notice.classList.remove('alert-info');
+      notice.classList.add('alert-danger','text-danger');
+      notice.hidden=false;
+      notice.textContent='Could not display an approved form image. Saving is blocked. Reopen the form or contact support.';
+    });
+    el.src=source;
+    return el;
   }
   layout(n,page) {
     if(typeof n==='string')return document.createTextNode(n);
     let el;
     if(n.kind==='field') el=this.control(n.key);
     else if(n.kind==='mirror')el=this.control(n.key,n,page);
+    else if(n.kind==='calculate') {
+      el=makeButton(this.scoring.label,null,()=>this.events.calculate(n.target),'native-button calculate');
+      el.dataset.target=n.target;
+      el.disabled=this.readOnly;
+      el.setAttribute('aria-controls','item-'+n.target);
+    }
     else if(n.kind==='reset') {
       if(!this.readOnly && !this.events.reset)throw new Error('Group reset unavailable');
       el=makeButton(n.value,null,()=>{
@@ -105,32 +189,16 @@ class FormView {
     } else if(n.kind==='image') {
       const images=this.model.images;
       const source=images && Object.hasOwn(images,n.asset) ? images[n.asset] : null;
-      if(typeof source!=='string' || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(source)) {
-        throw new Error('Approved form image unavailable');
-      }
-      el=element('img','form-asset');
-      el.alt=n.alt;
-      el.addEventListener('error',()=>{
-        // A late error from a previously displayed form must not lock its replacement.
-        if(!el.isConnected)return;
-        const sheet=document.getElementById('sheet');
-        const host=sheet.closest('form')??sheet;
-        host.inert=true;
-        let notice=document.getElementById('status');
-        if(!notice || host.contains(notice)) {
-          notice=document.getElementById('form-image-error')??element('div','text-danger');
-          notice.id='form-image-error';
-          host.before(notice);
-        }
-        notice.setAttribute('role','alert');
-        notice.classList.add('text-danger');
-        notice.hidden=false;
-        notice.textContent='Could not display an approved form image. Saving is blocked. Reopen the form or contact support.';
-      });
-      el.src=source;
+      el=this.image(source,n.alt,'form-asset');
     }
     else if(n.kind==='display') {
-      el=element('span',n.value==='sex'?'context-label':'mirror',this.model.context?.[n.value] ?? '—');
+      if(n.value==='age' && this.events.age) {
+        el=makeButton(this.model.context.age??'—',null,event=>{
+          if(event.detail===0)this.events.age();
+        },'mirror age-unit');
+        el.addEventListener('dblclick',this.events.age);
+        el.title='Change age units';
+      } else el=element('span',n.value==='sex'?'context-label':'mirror',this.model.context?.[n.value] ?? '—');
     } else if(n.kind==='icon') {
       if(n.icon==='check')el=element('span','tick','✓');
       else {
@@ -142,22 +210,79 @@ class FormView {
       }
     } else {
       el=element(Definition.tags[n.kind]);
+      // Preserve semantic header cells in clinical grids. Decorative layout
+      // grids should not be announced as separate tables by assistive tools.
+      if(n.kind==='grid' && !n.items?.some(row=>row.items?.some(cell=>cell.kind==='heading')))
+        el.setAttribute('role','presentation');
+      if(n.kind==='heading')el.scope='col';
       if(n.kind==='label')el.htmlFor='item-'+n.target;
       if(n.kind==='caption' && (n.notes||n.target)) {
         el=makeButton('',null,()=>this.events.help(n),'ref-link');
+        if(n.target)el.dataset.measurement=n.target;
+        if(n.notes)el.dataset.reference='notes';
       }
       if(n.hint)el.title=n.hint;
-      if(n.items)el.append(...n.items.map(child=>this.layout(child,page)));
+      // Adjacent translated and fixed text form a single run for spacing and kerning.
+      if(n.items)for(const child of n.items) {
+        if(typeof child==='string' && el.lastChild?.nodeType===Node.TEXT_NODE)el.lastChild.appendData(child);
+        else el.append(this.layout(child,page));
+      }
     }
     for(const token of n.styles||[]) el.classList.add('cf-'+token);
     if(n.align)el.style.textAlign=n.align;
     if(n.ruled)el.classList.add('ruled');
+    if(['cell','heading'].includes(n.kind) && n.items?.some(item=>typeof item==='string' && item.trim()))el.classList.add('has-text');
     if(n.percent)el.style.width=n.percent+'%';
+    if(n.height)el.style.height=n.height+'px';
+    if(n.spacing!==undefined)el.style.borderSpacing=n.spacing+'px';
+    if(n.padding!==undefined)for(const row of el.rows)for(const cell of row.cells)cell.style.padding=n.padding+'px';
     if(n.colspan)el.colSpan=n.colspan;
     if(n.rowspan)el.rowSpan=n.rowspan;
     return el;
   }
+  // The original questionnaire measures the heading, answer area, navigation and footer
+  // together. Move the single action bar between sheets without cloning any controls.
+  stepLayout(index) {
+    if(this.model.context?.layout?.stepTable!==1)return;
+    const page=this.panels[index];
+    const assessment=page.querySelector(':scope > .cf-assessment');
+    if(!assessment)throw new Error('Missing questionnaire');
+    if(!assessment.querySelector(':scope > .step-sheet')) {
+      const [header,body]=assessment.children;
+      if(assessment.children.length!==2 || header.tagName!=='TABLE' || body.tagName!=='TABLE') {
+        throw new Error('Invalid step table');
+      }
+      const table=element('table','step-sheet');
+      table.setAttribute('role','presentation');
+      const row=(name,node)=>{
+        const tr=element('tr');
+        const td=element('td',name);
+        if(node)td.append(node);
+        tr.append(td);
+        table.append(tr);
+      };
+      row('step-header',header);
+      row('step-body',body);
+      row('step-footer');
+      const nav=element('tr');
+      const cell=element('td','step-actions');
+      cell.colSpan=2;
+      nav.append(cell);
+      body.append(nav);
+      assessment.append(table);
+    }
+    if(assessment.querySelector('.native-steps'))return;
+    const sheet=document.getElementById('sheet');
+    assessment.querySelector('.step-actions').append(sheet.querySelector('.native-steps'));
+    assessment.querySelector('.step-footer').append(sheet.querySelector('.native-actions'));
+  }
   select(index) {
+    this.stepLayout(index);
+    this.index=index;
+    if(this.previous) {
+      this.previous.hidden=index===0;
+      this.next.hidden=index===this.panels.length-1;
+    }
     const sheet=document.getElementById('sheet');
     sheet.classList.toggle('all-visits',index===-1 && this.model.definition.profile==='visit-grid');
     this.panels.forEach((p,i)=>{p.hidden=index!==i && index!==-1;});
@@ -172,13 +297,24 @@ class FormView {
     const labels={save:'Save',saveExit:'Save and Exit',exit:'Exit',browserPrint:'Print',studyId:'Study ID',
       ...this.model.context?.labels};
     const footer=element('footer','native-actions');
+    footer.setAttribute('role','group');
+    footer.setAttribute('aria-label','Form actions');
     for(const action of actions) {
       if(this.readOnly && ['save','saveExit'].includes(action)) continue;
-      const button=makeButton(labels[action],null,()=>this.events.action(action),'native-button');
+      const tone={save:'primary',exit:'danger'}[action]??'secondary';
+      const css=this.model.context?.pageNumber?'btn btn-'+tone:'native-button';
+      const button=makeButton(labels[action],null,()=>this.events.action(action),css);
       button.dataset.action=action;
       footer.append(button);
     }
-    if(Object.hasOwn(this.model.context??{},'studyID')) {
+    const context=this.model.context??{};
+    if(context.aboutUrl)footer.append(makeButton(labels.about??'About',null,this.events.about,'about'));
+    const reports=element('div','reports');
+    for(const {label,urlKey} of context.graphs??[]) {
+      if(context[urlKey])reports.append(makeButton(label,null,()=>this.events.report(urlKey),'report'));
+    }
+    if(reports.childElementCount)footer.append(reports);
+    if(!context.sparse && Object.hasOwn(context,'studyID')) {
       const id=this.model.context.studyID;
       if(typeof id!=='string' || id.length>20)throw new Error('Invalid study identifier');
       footer.append(element('span','study-id',labels.studyId+': '+id));
@@ -205,43 +341,81 @@ class FormView {
   }
   build(readOnly=false) {
     const doc=this.model.definition;
+    this.scoring=Definition.scoring(this.model,this.model.context?.scoring);
     this.readOnly=readOnly || this.model.historicalOnly ||
       (!!doc.actions && !doc.actions.some(a=>a==='save' || a==='saveExit'));
     this.tabs=[];
     this.inputs.clear();
+    this.staticText.clear();
     this.mirrors.clear();
     this.resets.clear();
     const tabs=document.getElementById('pages');
     const panels=document.getElementById('sheet');
     const nodes=[];
+    const {pageNumber,pageUrls,pageLabels}=this.model.context??{};
+    const paged=pageNumber!==undefined;
+    const sequential=this.model.context?.layout?.sequential===1;
+    if(paged && sequential)throw new Error('Conflicting navigation');
+    if(this.model.context?.layout?.stepTable===1 && (!sequential || !doc.actions))throw new Error('Invalid step layout');
+    this.previous=null;
     doc.pages.forEach((page,index)=>{
-      this.tabs.push(makeButton(page.label,null,()=>this.select(index),'nav-link'));
+      this.tabs.push(makeButton(pageLabels?.[index]??page.label,null,()=>{
+        if(paged)this.events.navigate(index+1);
+        else this.select(index);
+      },'nav-link'));
       const section=element('section','legacy');
+      section.id='native-page-'+(index+1);
+      this.tabs.at(-1).setAttribute('aria-controls',section.id);
       section.setAttribute('aria-label',page.label);
       section.append(...page.items.map(n=>this.layout(n,index+1)));
       nodes.push(section);
     });
-    if(nodes.length>1)this.tabs.push(makeButton('All',null,()=>this.select(-1),'nav-link'));
+    if(paged) {
+      for(let index=nodes.length;index<pageUrls.length;index++) {
+        this.tabs.push(makeButton(pageLabels?.[index]??'Attachments',null,()=>this.events.navigate(index+1),'nav-link'));
+      }
+    } else if(nodes.length>1)this.tabs.push(makeButton('All',null,()=>this.select(-1),'nav-link'));
     this.panels=nodes;
     if(!tabs && nodes.length>1)throw new Error('Page navigation unavailable');
     if(tabs) {
       tabs.replaceChildren(...this.tabs);
-      tabs.hidden=nodes.length===1;
+      tabs.hidden=sequential || this.tabs.length===1;
     }
+    this.presentation(panels);
     panels.dataset.form=doc.id;
     panels.classList.toggle('simple',doc.profile==='simple');
     panels.replaceChildren(...nodes);
-    if(doc.actions)panels.append(this.footer(doc.actions));
+    if(sequential) {
+      const controls=element('nav','native-steps');
+      controls.setAttribute('aria-label','Form pages');
+      const labels=this.model.context.labels??{};
+      this.previous=makeButton(labels.previous??'Previous',null,()=>this.events.step(-1),'native-button');
+      this.next=makeButton(labels.next??'Next',null,()=>this.events.step(1),'native-button');
+      this.previous.dataset.step='previous';
+      this.next.dataset.step='next';
+      controls.append(this.previous,this.next);
+      panels.append(controls);
+    }
+    if(this.scoring) {
+      this.scoreWarning=element('span','text-danger score-warning');
+      this.scoreWarning.setAttribute('role','status');
+      this.inputs.get(this.scoring.output).after(this.scoreWarning);
+    }
+    if(doc.actions) {
+      if(paged || doc.profile==='visit-grid') {
+        const header=this.footer(doc.actions);
+        if(paged)header.append(tabs);
+        panels.prepend(header);
+      }
+      if(!paged)panels.append(this.footer(doc.actions));
+    }
     document.body.classList.toggle('printable',doc.actions?.includes('browserPrint')===true);
-    this.select(0);
+    this.select((pageNumber??1)-1);
     const brand=document.getElementById('brand');
     if(brand)brand.hidden=!this.model.banner;
     if(this.model.banner) {
       if(!brand)throw new Error('Form banner unavailable');
-      const img=element('img','banner');
-      img.alt=doc.title;
-      img.src=this.model.banner;
-      brand.replaceChildren(img);
+      brand.replaceChildren(this.image(this.model.banner,doc.title,'banner'));
     } else brand?.replaceChildren();
   }
   read(key) {

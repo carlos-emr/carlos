@@ -60,7 +60,7 @@ class CdsExportDataSummaryRegistryUnitTest {
         // 97 records of current features (including clinical_program_referral and the archived
         // consultation request versions and their extensions), 23 legacy tables of older releases
         // and admissions with a narrative.
-        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(121);
+        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(122);
         assertThat(catalogue.tables(Disposition.LISTED)).hasSize(37);
         assertThat(catalogue.required(Set.of(CdsCategory.REPORTS)))
                 .containsAll(catalogue.tables(Disposition.DOCUMENT));
@@ -102,6 +102,8 @@ class CdsExportDataSummaryRegistryUnitTest {
             if (CdsExportDataSummaryRegistry.rule(table).root())
                 assertThat(plan.numericIdentity()).as(table).isTrue();
         }
+        assertThat(CdsExportDataSummaryReadDao.plan("native_form_note").keys())
+                .containsExactly("form_class", "demographic_no", "form_id", "note_key");
         assertThat(CdsExportDataSummaryReadDao.plan("form_boolean_value").keys())
                 .containsExactly("form_name", "form_id", "field_name");
         assertThat(CdsExportDataSummaryReadDao.plan("formBCAR2020Data").keys())

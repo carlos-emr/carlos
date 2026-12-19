@@ -38,10 +38,10 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** Canonical retry identity. Never log commands or retain raw clinical edits in receipts. */
-final class SubmissionFingerprint {
+public final class SubmissionFingerprint {
     private SubmissionFingerprint() {}
 
-    static String snapshot(LegacyFormValues values) {
+    public static String snapshot(LegacyFormValues values) {
         return hash(out -> {
             text(out, "form-snapshot-1");
             fields(out, values.columns());

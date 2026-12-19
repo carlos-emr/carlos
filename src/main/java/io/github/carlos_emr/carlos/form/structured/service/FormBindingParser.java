@@ -71,7 +71,7 @@ public final class FormBindingParser {
             "integerDigits", "scale", "required", "invalidMessage");
     private static final Set<String> NODE = Set.of("kind", "items", "key", "target", "value", "icon",
             "keys", "asset", "alt", "rows", "cols", "size",
-            "hint", "notes", "align", "percent", "styles", "ruled", "rowspan", "colspan");
+            "hint", "notes", "align", "percent", "styles", "ruled", "rowspan", "colspan", "height", "spacing", "padding");
     private static final Set<String> CONTAINERS = Set.of("grid", "row", "cell", "heading", "small", "block",
             "paragraph", "caption", "italic", "bold", "label", "span", "underline", "sup", "bullet");
     private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
@@ -80,6 +80,26 @@ public final class FormBindingParser {
                     .maxNestingDepth(90).maxStringLength(8192).maxNameLength(128).maxNumberLength(16)
                     .maxTokenCount(300_000).build()).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    private static final ObjectMapper CHANGES = new ObjectMapper(JsonFactory.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(2).maxStringLength(65_535)
+                    .maxNameLength(128).maxNumberLength(16).maxTokenCount(20_002).build()).build())
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    /** Text columns can be longer than template labels. The storage adapter enforces byte widths. */
+    public static JsonNode parseChanges(String payload) {
+        require(payload.length() <= BYTE_LIMIT, "Change set too large");
+        var bytes = payload.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        require(bytes.length <= BYTE_LIMIT, "Change set too large");
+        try {
+            JsonNode root = CHANGES.readTree(bytes);
+            require(root != null && root.isObject(), "Expected a change set");
+            return root;
+        } catch (IOException _) {
+            throw new IllegalArgumentException("Invalid change set");
+        }
+    }
 
     public FormBindings load(InputStream input) throws IOException {
         byte[] bytes = input.readNBytes(BYTE_LIMIT + 1);
@@ -404,7 +424,7 @@ public final class FormBindingParser {
                 keys(node, NODE);
                 String kind = text(node.path("kind"));
                 require(CONTAINERS.contains(kind) || Set.of("field", "break", "icon", "display").contains(kind)
-                        || (schema == 2 && Set.of("mirror", "reset", "image").contains(kind)),
+                        || (schema == 2 && Set.of("mirror", "reset", "image", "calculate").contains(kind)),
                         "Unknown node");
                 presentation(node, kind);
                 require(node.has("key") == (kind.equals("field") || kind.equals("mirror"))
@@ -424,6 +444,9 @@ public final class FormBindingParser {
                 switch (kind) {
                     case "icon" -> icon(text(node.path("icon")), target);
                     case "label" -> require(target != null, "Missing label target");
+                    case "calculate" -> require(target != null && target.kind() == Kind.TEXT
+                            && !target.readOnly() && target.semantics().valueType() == ValueType.DECIMAL,
+                            "Invalid calculation target");
                     case "caption" -> require(target == null || (!node.path("notes").booleanValue()
                             && fields.get(target.key()).has("measurement")), "Invalid observation target");
                     default -> require(target == null, "Unexpected layout target");
@@ -516,6 +539,15 @@ public final class FormBindingParser {
             text(node.get("hint"));
         }
         if (node.has("percent")) number(node.get("percent"), 100);
+        if (node.has("height") || node.has("spacing") || node.has("padding")) {
+            require(kind.equals("grid"), "Misplaced grid dimensions");
+            if (node.has("height")) number(node.get("height"), 1200);
+            for (String key : List.of("spacing", "padding")) {
+                var value = node.get(key);
+                if (value != null) require(value.isInt() && value.intValue() >= 0 && value.intValue() <= 10,
+                        "Invalid grid spacing");
+            }
+        }
         if (node.has("rowspan") || node.has("colspan")) {
             require(kind.equals("cell") || kind.equals("heading"), "Unexpected span");
             if (node.has("rowspan")) number(node.get("rowspan"), 100);

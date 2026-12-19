@@ -143,4 +143,17 @@ class FormBindingParserUnitTest {
         reject(sample, d -> d.withArray("/fields/status/options").addArray().add("new").add(""));
         reject(sample, d -> d.withArray("/fields/status/options").addArray().add("done").add("Again"));
     }
+
+    @Test
+    void gridDimensionsAreBoundedAndCannotBeAppliedToInputs() throws IOException {
+        var sample = sample();
+        item(sample, 1, 7).put("height", 620).put("spacing", 2).put("padding", 0);
+        assertThat(PARSER.project(sample)).isEqualTo(bindings());
+        reject(sample, d -> item(d, 1, 7).put("height", 0));
+        reject(sample, d -> item(d, 1, 7).put("height", 1201));
+        reject(sample, d -> item(d, 1, 7).put("spacing", -1));
+        reject(sample, d -> item(d, 1, 7).put("padding", 11));
+        reject(sample, d -> item(d, 1, 7).put("padding", "12px"));
+        reject(sample, d -> item(d, 1, 0).put("height", 10));
+    }
 }

@@ -55,11 +55,13 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(520);
+        assertThat(catalogue.tables()).hasSize(522);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(467, 500);
+                .containsExactly(469, 502);
         assertThat(catalogue.tables())
+                .containsEntry("native_form_ledger", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
+                .containsEntry("native_form_note", CdsExportSourceCatalogue.Disposition.DOCUMENT)
                 .containsEntry("AppointmentSearch", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
                 .containsEntry("chartspace_layout", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
                 .containsEntry("phone_number_original", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
@@ -127,6 +129,8 @@ class CdsExportSourceCatalogueUnitTest {
         var catalogue = CdsExportSourceCatalogue.current();
         // Encounter forms are now exported as data summaries (decision 6) and keep their scope.
         assertThat(catalogue.patientScopes().get("form2MinWalk")).containsExactly("demographic_no");
+        assertThat(catalogue.patientScopes().get("native_form_note")).containsExactly("demographic_no");
+        assertThat(catalogue.patientScopes()).doesNotContainKey("native_form_ledger");
         assertThat(catalogue.tables().get("form2MinWalk"))
                 .isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
         // The Disease Registry is now exported as ProblemList; the legacy pre-prevention

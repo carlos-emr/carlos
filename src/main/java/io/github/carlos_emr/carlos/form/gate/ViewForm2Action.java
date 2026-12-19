@@ -88,6 +88,7 @@ public class ViewForm2Action extends ActionSupport {
 
         try {
             if (NativeFormController.open(request, response, loggedInInfo, view, demographicNo)) {
+                if (response.isCommitted()) return NONE;
                 internalView = NativeFormController.VIEW;
             }
         } catch (SecurityException denied) {

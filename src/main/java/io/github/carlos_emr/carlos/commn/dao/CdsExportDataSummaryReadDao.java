@@ -165,7 +165,11 @@ public class CdsExportDataSummaryReadDao {
         var binary = new java.util.HashSet<String>();
         var integers = new java.util.HashSet<String>();
         for (var column : schema.columns()) {
-            if (column.charset() != null && !column.charset().equals("utf8mb4")) throw invalid();
+            // Binary-collated ASCII identifiers have the same byte representation in UTF-8.
+            boolean nativeNoteKey = table.equals("native_form_note")
+                    && Set.of("form_class", "note_key").contains(column.name())
+                    && "ascii".equals(column.charset()) && "ascii_bin".equals(column.collation());
+            if (column.charset() != null && !column.charset().equals("utf8mb4") && !nativeNoteKey) throw invalid();
             columns.add(column.name());
             String type = column.type();
             if (type.matches("(?:tiny|medium|long)?blob|(?:var)?binary\\([0-9]+\\)"))

@@ -55,7 +55,7 @@ class NativeRehabDaoIntegrationTest extends CarlosTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         IntegrationTestSeedService.ensureDemographicExists(entityManager, patient);
         var definition = WalkFixture.definition();
-        var type = definition.type();
+        var type = RehabAdapter.type(definition);
         var original = new Properties();
         original.setProperty("studyID", "S-test");
         original.setProperty("formCreated", "2024/02/29");

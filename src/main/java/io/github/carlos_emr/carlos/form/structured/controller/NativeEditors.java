@@ -47,10 +47,10 @@ final class NativeEditors implements Serializable {
             if (user == null || user.getSecurityNo() == null || actor.getLoggedInProviderNo() == null) {
                 throw new SecurityException("Authenticated actor required");
             }
-            return new Scope(user.getSecurityNo(), actor.getLoggedInProviderNo(), definition.digest(), patient, source);
+            return new Scope(user.getSecurityNo(), actor.getLoggedInProviderNo(), definition.key(), patient, source);
         }
     }
-    private record Ticket(Scope scope, String fingerprint) implements Serializable {}
+    private record Ticket(Scope scope, String fingerprint, String appointment) implements Serializable {}
 
     static NativeEditors forSession(HttpSession session) {
         if (session == null) throw new SecurityException("Authenticated session required");
@@ -63,20 +63,63 @@ final class NativeEditors implements Serializable {
     }
 
     synchronized String issue(LoggedInInfo actor, Definition definition, RehabSnapshot source) {
+        return issue(actor, definition, source.patient(), source.source(), source.fingerprint());
+    }
+
+    synchronized String issue(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint) {
+        return issue(actor, d, patient, source, fingerprint, "");
+    }
+
+    synchronized String issue(LoggedInInfo actor, Definition d, int patient, int source,
+                              String fingerprint, String appointment) {
         String token = UUID.randomUUID().toString();
-        var scope = Scope.of(actor, definition, source.patient(), source.source());
+        var scope = Scope.of(actor, d, patient, source);
         if (tickets.size() >= CAPACITY) tickets.pollFirstEntry();
-        tickets.put(token, new Ticket(scope, source.fingerprint()));
+        tickets.put(token, new Ticket(scope, fingerprint, appointment));
         return token;
     }
 
-    synchronized String claim(String token, LoggedInInfo actor, Definition definition, int patient, int source) {
-        var stored = tickets.get(token);
-        if (stored == null) throw new RehabSubmission.Stale();
-        if (!stored.scope().equals(Scope.of(actor, definition, patient, source))) {
+    /** Reserve the immutable opening until commit. The ledger serializes concurrent requests. */
+    record Pending(String key, String fingerprint, String appointment) {
+        @Override public String toString() { return "Pending[redacted]"; }
+    }
+
+    synchronized Pending pending(String token, LoggedInInfo actor, int patient, int source) {
+        var ticket = tickets.get(token);
+        if (ticket == null) return null;
+        var user = actor.getLoggedInSecurity();
+        var scope = ticket.scope();
+        if (user == null || !Integer.valueOf(scope.account()).equals(user.getSecurityNo())
+                || !scope.provider().equals(actor.getLoggedInProviderNo())
+                || scope.patient() != patient || scope.source() != source) {
             throw new SecurityException("Inconsistent editor context");
         }
-        tickets.remove(token);
-        return stored.fingerprint();
+        return new Pending(scope.digest(), ticket.fingerprint(), ticket.appointment());
     }
+
+    synchronized void committed(String token) { tickets.remove(token); }
+
+    /** Original JSPs predate editor tokens. Retain their opening scope across a live installation. */
+    private final LinkedHashMap<String, Integer> legacy = new LinkedHashMap<>();
+
+    synchronized void legacy(LoggedInInfo actor, String view, int patient, int source, boolean consume) {
+        legacy(actor, view, patient, source, consume, true);
+    }
+
+    synchronized void legacy(LoggedInInfo actor, String view, int patient, int source, boolean consume, boolean required) {
+        String key = actor.getLoggedInSecurity().getSecurityNo() + "/" + actor.getLoggedInProviderNo()
+                + "/" + view + "/" + patient + "/" + source;
+        if (consume) {
+            Integer count = legacy.remove(key);
+            if (count == null) {
+                if (required) throw new RehabSubmission.Stale();
+                return;
+            }
+            if (count > 1) legacy.put(key, count - 1);
+        } else {
+            legacy.merge(key, 1, (a, b) -> Math.min(CAPACITY, a + b));
+            while (legacy.size() > CAPACITY) legacy.pollFirstEntry();
+        }
+    }
+
 }

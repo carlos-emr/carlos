@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.service;
 
 import io.github.carlos_emr.carlos.form.RehabStudyFormType;
+import io.github.carlos_emr.carlos.form.RehabStudyFormType.Prefill;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn.Checkbox;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn.Day;
@@ -27,7 +28,12 @@ import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn.Text;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +46,9 @@ import java.util.Properties;
 public record RehabSnapshot(int patient, int source, int latest, String created, String studyId,
                             LegacyFormValues values, Map<String, Byte> nonstandard) {
     private static final String DATE_FORMAT = "yyyy/MM/dd";
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuu/MM/dd", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
 
     public RehabSnapshot {
         Objects.requireNonNull(created);
@@ -60,7 +69,11 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
             switch (column) {
                 case Text<E> item -> text.put(item.name(), defaults.getProperty(item.name(), ""));
                 case Checkbox<E> item -> flags.put(item.name(), false);
-                case Day<E> _ -> throw new IllegalStateException("Unsupported day column");
+                case Day<E> item -> {
+                    String day = defaults.getProperty(item.name(), "");
+                    parseDay(day);
+                    text.put(item.name(), day);
+                }
             }
         }
         return new RehabSnapshot(patient, 0, latest, defaults.getProperty("formCreated"),
@@ -83,13 +96,53 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
                     if (value != null && value != 0 && value != 1) nonstandard.put(item.name(), value);
                     flags.put(item.name(), value == null ? null : value == 1);
                 }
-                case Day<E> _ -> throw new IllegalStateException("Unsupported day column");
+                case Day<E> item -> {
+                    var day = item.reader().apply(form);
+                    text.put(item.name(), day == null ? null : UtilDateUtilities.DateToString(day, DATE_FORMAT));
+                }
             }
         }
         String created = form.getFormCreated() == null ? ""
                 : UtilDateUtilities.DateToString(form.getFormCreated(), DATE_FORMAT);
         return new RehabSnapshot(patient, source, latest, created, form.getStudyId(),
                 new LegacyFormValues(text, flags, Map.of()), nonstandard);
+    }
+
+    /** Clinical demographic copies come from the server snapshot, including on historical append. */
+    static boolean immutable(RehabStudyFormType<?> type, String column) {
+        return switch (column) {
+            case "sex" -> type.prefill().contains(Prefill.SEX);
+            case "dob" -> type.prefill().contains(Prefill.BIRTH_DATE);
+            case "phone" -> type.prefill().contains(Prefill.PHONE);
+            default -> false;
+        };
+    }
+
+    /** Assemble a new immutable copy only from a complete, valid calendar date. */
+    public static String birthDate(String year, String month, String day) {
+        if (year.isEmpty() || month.isEmpty() || day.isEmpty()) return "";
+        try {
+            int y = Integer.parseInt(year);
+            if (y < 1 || y > 9999) throw new IllegalArgumentException("Invalid demographic birth year");
+            return LocalDate.of(y, Integer.parseInt(month), Integer.parseInt(day)).format(DAY);
+        } catch (DateTimeException | NumberFormatException _) {
+            throw new IllegalArgumentException("Invalid demographic birth date");
+        }
+    }
+
+    private static java.sql.Date parseDay(String day) {
+        if (day == null || day.isEmpty()) return null;
+        try {
+            var date = LocalDate.parse(day, DAY);
+            var sqlDate = java.sql.Date.valueOf(date);
+            if (date.getYear() < 1 || date.getYear() > 9999 || !date.equals(sqlDate.toLocalDate())) {
+                throw new IllegalArgumentException("Unsupported questionnaire date");
+            }
+            return sqlDate;
+        } catch (DateTimeException _) {
+            // Parser diagnostics may contain the patient's birth date.
+            throw new IllegalArgumentException("Invalid questionnaire date");
+        }
     }
 
     /** The session holds only the fingerprint, never the raw answers or study identifier. */
@@ -106,8 +159,12 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
     public <E extends RehabStudyAssessment> E version(RehabStudyFormType<E> type, LegacyFormValues candidate) {
         E target = type.factory().get();
         target.setStudyId(studyId);
-        target.setFormCreated(created.isEmpty() ? null : UtilDateUtilities.StringToDate(created, DATE_FORMAT));
+        target.setFormCreated(parseDay(created));
         for (var column : type.columns()) {
+            if (immutable(type, column.name()) && (!candidate.columns().containsKey(column.name())
+                    || !Objects.equals(values.columns().get(column.name()), candidate.columns().get(column.name())))) {
+                throw new IllegalArgumentException("Changed questionnaire demographic copy");
+            }
             switch (column) {
                 case Text<E> item -> item.writer().accept(target, candidate.columns().get(item.name()));
                 case Checkbox<E> item -> {
@@ -118,7 +175,7 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
                     }
                     item.writer().accept(target, raw);
                 }
-                case Day<E> _ -> throw new IllegalStateException("Unsupported day column");
+                case Day<E> item -> item.writer().accept(target, parseDay(values.columns().get(item.name())));
             }
         }
         return target;

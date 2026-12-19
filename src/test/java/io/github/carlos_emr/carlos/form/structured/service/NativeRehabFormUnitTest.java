@@ -194,8 +194,8 @@ class NativeRehabFormUnitTest {
         Files.createDirectory(root.resolve("2minwalk"));
         assertThatThrownBy(() -> registry.lookup("form2minwalk", root.toString())).isInstanceOf(IOException.class);
         assertThat(registry.lookup("other", root.toString())).isEmpty();
-        NativeFormRegistry.verifyColumns(TYPE, definition().bindings());
-        assertThatThrownBy(() -> NativeFormRegistry.verifyColumns(TYPE,
+        RehabAdapter.verifyColumns(TYPE, definition().bindings());
+        assertThatThrownBy(() -> RehabAdapter.verifyColumns(TYPE,
                 new FormBindings("2minwalk", "legacy", List.of(), List.of()))).isInstanceOf(IOException.class);
     }
 }

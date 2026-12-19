@@ -75,11 +75,12 @@ public final class Frm2Action extends ActionSupport {
     @SuppressWarnings("rawtypes")
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
+        String submitType = request.getParameter("submit");
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
+                "_form", isReadOnlySubmit(submitType) ? "r" : "w", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
 
-        String submitType = request.getParameter("submit");
         // Every save comes as the form page's POST. Only the read-only graph and print-all views
         // open by GET. Refuse before the record class is constructed or any identifier is parsed.
         if (!"POST".equals(request.getMethod()) && !isReadOnlySubmit(submitType)) {
@@ -94,6 +95,30 @@ public final class Frm2Action extends ActionSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         int newID = -1;
+        if (request.getParameter("structuredEditor") != null || request.getParameter("nativePatch") != null) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, request.getParameter("demographic_no"),
+                    "_form", "w");
+            try {
+                var saved = NativeFormController.submit(request, response, loggedInInfo);
+                if (saved.appended()) {
+                    LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD,
+                            request.getParameter("form_class"), Integer.toString(saved.id()),
+                            request.getRemoteAddr(), Integer.toString(saved.patient()));
+                }
+                if (saved.autosave()) return NONE;
+                if (saved.exit()) {
+                    request.setAttribute("saveSuccess", true);
+                    return "exit";
+                }
+                sendForwardNameRedirect(forwardNameRedirectUrl(request.getContextPath(), saved.link(),
+                        "save?demographic_no=" + saved.patient() + "&formId=" + saved.id() + saved.appointmentQuery()));
+            } catch (SecurityException denied) {
+                throw denied;
+            } catch (IOException | RuntimeException failure) {
+                NativeFormController.reject(response, failure);
+            }
+            return NONE;
+        }
         FrmRecord rec = null;
 
         /* submission of this form is a failure by default */
@@ -138,10 +163,8 @@ public final class Frm2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
-        OptionalInt nativeVersion;
         try {
-            nativeVersion = NativeFormController.submit(request, loggedInInfo, rec);
-            if (nativeVersion.isPresent()) response.setHeader("Cache-Control", "no-store");
+            NativeFormController.checkLegacy(request, loggedInInfo, rec);
         } catch (SecurityException denied) {
             throw denied;
         } catch (IOException | RuntimeException failure) {
@@ -269,45 +292,41 @@ public final class Frm2Action extends ActionSupport {
 
                 return null;
             } else {
-                if (nativeVersion.isPresent()) {
-                    newID = nativeVersion.getAsInt();
-                } else {
-                    boolean bMulPage = request.getParameter("c_lastVisited") != null;
-                    String name;
+                boolean bMulPage = request.getParameter("c_lastVisited") != null;
+                String name;
 
-                    if (bMulPage) {
-                        String curPageNum = request.getParameter("c_lastVisited");
-                        String commonField = request.getParameter("commonField") != null ? request.getParameter("commonField") : "&'";
-                        curPageNum = curPageNum.length() > 3 ? ("" + curPageNum.charAt(0)) : curPageNum;
+                if (bMulPage) {
+                    String curPageNum = request.getParameter("c_lastVisited");
+                    String commonField = request.getParameter("commonField") != null ? request.getParameter("commonField") : "&'";
+                    curPageNum = curPageNum.length() > 3 ? ("" + curPageNum.charAt(0)) : curPageNum;
 
-                        //copy an old record
-                        props = rec.getFormRecord(loggedInInfo, demographicNo, formId);
+                    //copy an old record
+                    props = rec.getFormRecord(loggedInInfo, demographicNo, formId);
 
-                        //empty the current page
-                        Properties currentParam = new Properties();
-                        for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
-                            name = (String) varEnum.nextElement();
-                            currentParam.setProperty(name, "");
-                        }
-                        for (Enumeration varEnum = props.propertyNames(); varEnum.hasMoreElements(); ) {
-                            name = (String) varEnum.nextElement();
-                            // kick off the current page elements, commonField on the current page
-                            if (name.startsWith(curPageNum + "_")
-                                    || (name.startsWith(commonField) && currentParam.containsKey(name))) {
-                                props.remove(name);
-                            }
-                        }
-                    }
-
-                    //update the current record
+                    //empty the current page
+                    Properties currentParam = new Properties();
                     for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
                         name = (String) varEnum.nextElement();
-                        props.setProperty(name, request.getParameter(name));
+                        currentParam.setProperty(name, "");
                     }
-
-                    props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                    newID = rec.saveFormRecord(loggedInInfo, props);
+                    for (Enumeration varEnum = props.propertyNames(); varEnum.hasMoreElements(); ) {
+                        name = (String) varEnum.nextElement();
+                        // kick off the current page elements, commonField on the current page
+                        if (name.startsWith(curPageNum + "_")
+                                || (name.startsWith(commonField) && currentParam.containsKey(name))) {
+                            props.remove(name);
+                        }
+                    }
                 }
+
+                //update the current record
+                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                    name = (String) varEnum.nextElement();
+                    props.setProperty(name, request.getParameter(name));
+                }
+
+                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
+                newID = rec.saveFormRecord(loggedInInfo, props);
 
                 if (newID > 0) {
                     log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe

@@ -142,7 +142,7 @@ public final class InstalledFormService {
     }
 
     /** Both projections originate from the same bytes verified against the manifest. */
-    record Verified(InstalledForm form, JsonNode definition) {}
+    record Verified(InstalledForm form, JsonNode definition, String manifestDigest, Map<String,String> assets) {}
 
     /** Resolve just the trusted route's package, independent of unrelated staged definitions. */
     Verified load(Path root, String id) throws IOException {
@@ -160,7 +160,10 @@ public final class InstalledFormService {
     }
 
     private Verified readPackage(Path dir, String id) throws IOException {
-        var manifest = FormBindingParser.parse(read(dir.resolve("manifest.json"), MAX_MANIFEST_BYTES));
+        byte[] raw = read(dir.resolve("manifest.json"), MAX_MANIFEST_BYTES);
+        String manifestDigest = HexFormat.of().formatHex(sha256().digest(raw));
+        var manifest = FormBindingParser.parse(raw);
+        var assets = new HashMap<String,String>();
         require(manifest.isObject() && manifest.size() == MANIFEST_KEYS.size()
                 && manifest.propertyStream().allMatch(e -> MANIFEST_KEYS.contains(e.getKey())),
                 "Unexpected manifest schema");
@@ -194,10 +197,19 @@ public final class InstalledFormService {
             String actual = HexFormat.of().formatHex(digest.digest(bytes));
             require(actual.equals(expected), "Digest mismatch for " + name);
             verified.put(name, actual);
-            if (name.endsWith(".png") && pngHeader(bytes)) images.add(name);
+            if (name.endsWith(".png") && pngHeader(bytes)) {
+                images.add(name);
+                assets.put(name, "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(bytes));
+            }
+            if (name.equals("assets/notes.pdf")) {
+                require(bytes.length >= 5 && new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)
+                        .equals("%PDF-"), "Invalid reference document");
+                assets.put(name, java.util.Base64.getEncoder().encodeToString(bytes));
+            }
             if (name.endsWith(".json")) {
                 var data = FormBindingParser.parse(bytes);
                 if (name.equals("form.json")) definition = data;
+                else assets.put(name, data.toString());
             }
         }
         require(definition != null && id.equals(definition.path("id").textValue())
@@ -207,7 +219,7 @@ public final class InstalledFormService {
         var bindings = loader.project(definition);
         require(images.containsAll(bindings.imageKeys()), "Missing or invalid form image");
         return new Verified(new InstalledForm(id, edition, release, language, region, bindings,
-                license, verified), definition);
+                license, verified), definition, manifestDigest, Map.copyOf(assets));
     }
 
     // Bound the decoded dimensions of declared PNG images before supplying verified bytes to the browser.
@@ -251,7 +263,7 @@ public final class InstalledFormService {
         return Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
     }
 
-    private static byte[] read(Path path, int limit) throws IOException {
+    static byte[] read(Path path, int limit) throws IOException {
         var attributes = attributes(path);
         require(attributes.isRegularFile() && attributes.size() > 0 && attributes.size() <= limit,
                 "Expected a nonempty regular file within limits: " + path.getFileName());

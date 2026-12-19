@@ -21,10 +21,11 @@ package io.github.carlos_emr.carlos.form.structured.assembler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSnapshot;
 import io.github.carlos_emr.carlos.form.structured.viewmodel.NativeFormPage;
-import io.github.carlos_emr.carlos.form.structured.viewmodel.StructuredFormViewModel.Issue;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -32,32 +33,48 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 
-/** Project only reviewed fields and the study ID. Editor keys stay outside the renderer. */
+/** Project only fields authorized by the typed adapter. Never expose storage or package inventories. */
 public final class NativeFormPageAssembler {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public NativeFormPage assemble(Definition definition, RehabSnapshot source, String editor, Locale locale)
             throws IOException {
-        var readable = new HashSet<>(source.values().columns().keySet());
-        readable.addAll(source.values().flags().keySet());
-        var model = new StructuredFormViewModelAssembler().assemble(definition.bindings(), source.values(), readable);
-        // A blank required field in a new form is validated on submission. Only an
-        // existing record can contain answers that need a historical-value warning.
+        return assemble(definition, RehabAdapter.opening(source), source.patient(), source.source(),
+                editor, locale, Map.of());
+    }
+
+    public NativeFormPage assemble(Definition d, Opening source, int patient, int version, String editor,
+                                   Locale locale, Map<String,Object> links) throws IOException {
+        var readable = new HashSet<String>();
+        d.bindings().fields().forEach(field -> readable.add(field.key()));
+        var model = new StructuredFormViewModelAssembler().assemble(d.bindings(), source.values(), readable,
+                source.extensionKeys());
         var issues = new HashMap<String, String>();
-        if (source.source() > 0) issues.putAll(model.issues());
-        source.nonstandard().keySet().forEach(key -> issues.put(key, Issue.UNRECOGNIZED.code()));
+        if (version > 0) issues.putAll(model.issues());
+        issues.putAll(source.issues());
         var labels = new NativeFormLabels(locale);
-        var display = (ObjectNode) JSON.readTree(definition.json());
-        labels.localize(display);
-        var payload = Map.of("definition", display,
-                "context", Map.of("studyID", source.studyId(), "labels", labels.buttons(definition.bindings().id())),
-                "record", model.record(),
+        var display = (ObjectNode) JSON.readTree(d.json());
+        var presentation = d.asset("assets/presentation.json");
+        labels.localize(display, presentation);
+        var context = new HashMap<String,Object>(source.context());
+        context.putAll(links);
+        context.put("studyID", source.studyId());
+        context.put("labels", labels.buttons(presentation));
+        context.put("layout", NativeFormLabels.layout(presentation));
+        var scoring = d.asset("assets/scoring.json");
+        if (scoring != null) context.put("scoring", scoring);
+        var rules = d.asset("assets/rules.json");
+        if (rules == null) context.put("completionActions", d.completionActions());
+        else context.put("rules", rules);
+        context.put("sparse", d.adapter().sparse());
+        var images = new HashMap<String,String>();
+        for (String key : d.bindings().imageKeys()) images.put(key, d.assets().get(key));
+        var payload = Map.of("definition", display, "context", context, "images", images,
+                "banner", d.assets().getOrDefault("assets/banner.png", ""), "record", model.record(),
                 "readOnly", editor.isEmpty(), "issues", issues);
-        // Keep JSON independent of its output context. The JSP also encodes the HTML attribute.
         String data = JSON.writeValueAsString(payload).replace("<", "\\u003c").replace(">", "\\u003e")
                 .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
         return new NativeFormPage(display.required("title").textValue(), labels.language(),
-                definition.type().formClass(), definition.type().view() + ".jsp",
-                source.patient(), source.source(), source.created(), source.studyId(), editor, data);
+                d.formClass(), d.view() + ".jsp", patient, version, source.created(), source.studyId(), editor, data);
     }
 }

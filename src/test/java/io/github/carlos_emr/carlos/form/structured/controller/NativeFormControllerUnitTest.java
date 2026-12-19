@@ -28,7 +28,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import java.util.Map;
+import java.util.List;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -84,18 +86,51 @@ class NativeFormControllerUnitTest {
         when(actor.getLoggedInProviderNo()).thenReturn("125");
         var editors = NativeEditors.forSession(new MockHttpSession());
         String token = editors.issue(actor, definition(), blank());
-        assertThatThrownBy(() -> NativeEditors.forSession(new MockHttpSession())
-                .claim(token, actor, definition(), 12, 0)).isInstanceOf(RehabSubmission.Stale.class);
-        assertThatThrownBy(() -> editors.claim(token, actor, definition(), 11, 0)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> editors.claim(token, actor, definition(), 12, 8)).isInstanceOf(SecurityException.class);
+        assertThat(NativeEditors.forSession(new MockHttpSession()).pending(token, actor, 12, 0)).isNull();
+        assertThatThrownBy(() -> editors.pending(token, actor, 11, 0)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> editors.pending(token, actor, 12, 8)).isInstanceOf(SecurityException.class);
         user.setSecurityNo(79);
-        assertThatThrownBy(() -> editors.claim(token, actor, definition(), 12, 0)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> editors.pending(token, actor, 12, 0)).isInstanceOf(SecurityException.class);
         user.setSecurityNo(78);
         when(actor.getLoggedInProviderNo()).thenReturn("126");
-        assertThatThrownBy(() -> editors.claim(token, actor, definition(), 12, 0)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> editors.pending(token, actor, 12, 0)).isInstanceOf(SecurityException.class);
         when(actor.getLoggedInProviderNo()).thenReturn("125");
-        assertThat(editors.claim(token, actor, definition(), 12, 0)).isEqualTo(blank().fingerprint());
-        assertThatThrownBy(() -> editors.claim(token, actor, definition(), 12, 0))
-                .isInstanceOf(RehabSubmission.Stale.class);
+        var opening = editors.pending(token, actor, 12, 0);
+        assertThat(opening.fingerprint()).isEqualTo(blank().fingerprint());
+        assertThat(opening.key()).isEqualTo(definition().key());
+        assertThat(editors.pending(token, actor, 12, 0)).isEqualTo(opening);
+        editors.committed(token);
+        assertThat(editors.pending(token, actor, 12, 0)).isNull();
+    }
+
+    @Test
+    void sparsePatchPreservesOmissionAndMapsActualBooleansOnly() {
+        var d = new Definition("page-value-service", "formBCAR2020pg1", "BCAR2020", "formBCAR2020",
+                definition().bindings(), "test", "Sample", "{}", Map.of(), null,
+                List.of("formBCAR2020pg1", "formBCAR2020pg2"));
+        var request = new MockHttpServletRequest("POST", "/form/formname");
+        for (var key : List.of("formCreated", "studyID", "formId", "demographic_no", "structuredEditor",
+                "confirmedIncomplete")) request.setParameter(key, "");
+        request.setParameter("form_class", d.formClass());
+        request.setParameter("form_link", d.view() + ".jsp");
+        request.setParameter("submit", "save");
+        request.setParameter("nextPage", "2");
+        request.setParameter("nativePatch", """
+                {"Q1tried":true,"Q1FullTandem10":false,"distance":"1.5"}
+                """);
+        assertThat(NativeFormController.parameters(request, d)).containsEntry("Q1tried", "on")
+                .containsEntry("Q1FullTandem10", "").containsEntry("distance", "1.5")
+                .doesNotContainKeys("Q1Cmt", "nextPage", "nativePatch");
+        for (var bad : List.of("\"Q1tried\":\"on\"", "\"distance\":true", "\"distance\":null",
+                "\"alien\":false", "\"Q1tried\":false,\"Q1tried\":true")) {
+            request.setParameter("nativePatch", "{" + bad + "}");
+            assertThatThrownBy(() -> NativeFormController.parameters(request, d))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        request.setParameter("nativePatch", "{\"distance\":\"" + "a".repeat(9000) + "\"}");
+        assertThat(NativeFormController.parameters(request, d).get("distance")).hasSize(9000);
+        request.setParameter("nextPage", "3");
+        assertThatThrownBy(() -> NativeFormController.parameters(request, d))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

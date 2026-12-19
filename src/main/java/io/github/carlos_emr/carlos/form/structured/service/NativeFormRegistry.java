@@ -19,91 +19,274 @@
  */
 package io.github.carlos_emr.carlos.form.structured.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.form.RehabStudyFormType;
-import io.github.carlos_emr.carlos.form.RehabStudyForms;
-import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.FrmRecord;
+import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.form.structured.assembler.NativeFormLabels;
+import io.github.carlos_emr.carlos.form.structured.bcar.BcarAdapter;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Release;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The host selects the trusted edition, persistence adapter and operations. A package cannot
- * register a route, a class or an arbitrary column by supplying its own metadata or checksums.
- */
+/** Host catalogue and exact edition selection. Only compiled adapters can touch clinical storage. */
 public final class NativeFormRegistry {
-    private record Release(String id, String version, String digest) {}
-
-    private static final Map<String, Release> REHAB = Map.of(
-            "form2minwalk", new Release("2minwalk", "1.0.0",
-                    "64a3795b4e72228df09374ce6ff61d942993ad56ebbb46f696de7e1b258bf99f"),
-            "formInternetAccess", new Release("internet-access", "1.0.0",
-                    "b599698cbcdd0c40434d9bb6a4eb89afd55e30392227b380afa6bbf7e01c9a95"),
-            "formtreatmentpref", new Release("treatment-preference", "1.0.0",
-                    "06775bfa338422130f655636547c2ce14b5000a472b74a55bca7c7d01b012deb"));
-
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
+    private static final List<NativeFormAdapter> ADAPTERS =
+            List.of(new RehabAdapter(), new RourkeAdapter(), new BcarAdapter());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
+    private final LinkedHashMap<String,Definition> pinned = new LinkedHashMap<>(64, .75f, true);
 
-    /** JSON is immutable and has already passed strict parsing and the release check. */
-    public record Definition(RehabStudyFormType<?> type, FormBindings bindings, String digest,
-                             String title, String json) {}
+    public record Definition(String family, String view, String formClass, String table, FormBindings bindings,
+                             String digest, String title, String json, Map<String,String> assets, String unmarked, List<String> views) {
+        public Definition { assets = Map.copyOf(assets); views = List.copyOf(views); }
 
-    /** Legacy routes stay in place until their reviewed package is present. */
-    public static Optional<Definition> resolve(String view) throws IOException {
-        if (!REHAB.containsKey(view)) return Optional.empty();
-        String configured = System.getProperty("carlos.forms.root");
-        if (configured == null && CarlosProperties.getInstance() != null) {
-            configured = CarlosProperties.getInstance().getProperty("structured_forms_root");
+        public JsonNode asset(String name) {
+            if (!name.endsWith(".json")) throw new IllegalArgumentException("Expected JSON");
+            String value = assets.get(name);
+            return value == null ? null : FormBindingParser.parse(value.getBytes(StandardCharsets.UTF_8));
         }
-        return INSTANCE.lookup(view, configured);
+
+        public Set<String> completionActions() {
+            var workflow = asset("assets/workflow.json");
+            if (workflow == null || !workflow.has("completionActions")) return Set.of("save", "saveExit");
+            var actions = workflow.get("completionActions");
+            if (!actions.isArray()) throw new IllegalArgumentException("Invalid completion policy");
+            var result = new LinkedHashSet<String>();
+            for (var action : actions) {
+                if (!action.isTextual() || !Set.of("save", "saveExit").contains(action.textValue())
+                        || !result.add(action.textValue())) throw new IllegalArgumentException("Invalid completion action");
+            }
+            return Set.copyOf(result);
+        }
+
+        public boolean requiresCompletion(String action, LegacyFormValues values) {
+            var rules = asset("assets/rules.json");
+            return rules == null ? completionActions().contains(action)
+                    : NativeFormRules.compile(rules, bindings).applies(action, values);
+        }
+
+        public NativeFormAdapter adapter() {
+            return ADAPTERS.stream().filter(a -> a.family().equals(family) && a.supports(view, formClass, table))
+                    .findFirst().orElseThrow(() -> new IllegalArgumentException("Unsupported storage adapter"));
+        }
+
+        /** Page targets come exclusively from the ordered host-approved routes. */
+        public String pageLink(String number) {
+            if (views.size() < 2 || !number.matches("[1-9][0-9]{0,2}")) {
+                throw new IllegalArgumentException("Invalid page");
+            }
+            int target = Integer.parseInt(number);
+            if (target > views.size()) throw new IllegalArgumentException("Missing page");
+            return views.get(target - 1) + ".jsp";
+        }
+
+        public Release release() { return new Release(bindings.id(), bindings.edition(), digest); }
+        public String key() { return view + "/" + digest + "/" + bindings.id() + "/" + bindings.edition()
+                + "/" + family + "/" + table + "/" + String.join(",", views); }
+        @Override public String toString() { return "Definition[" + key() + "]"; }
+    }
+
+    private static String config(String property, String key) {
+        var value = System.getProperty(property);
+        if (value == null && CarlosProperties.getInstance() != null) {
+            value = CarlosProperties.getInstance().getProperty(key);
+        }
+        return value;
+    }
+
+    /**
+     * Installer entry point. Validate all staged routes and every declared historical layout
+     * against the actual host adapters, without a servlet, database or logged-in user.
+     */
+    public static int preflight(Path stage, Path catalog) throws IOException {
+        var routes = NativeFormCatalog.read(stage, catalog.toString());
+        var registry = new NativeFormRegistry();
+        var ids = new java.util.HashSet<String>();
+        int count = 0;
+        for (var entry : routes.entrySet()) {
+            var installed = registry.lookup(entry.getKey(), stage.toString(), catalog.toString(), null);
+            if (installed.isEmpty()) continue;
+            Definition current = installed.get();
+            ids.add(entry.getValue().id());
+            var workflow = current.asset("assets/workflow.json");
+            if (workflow != null && workflow.has("sourceSpecificHistory")) {
+                var variants = workflow.get("sourceSpecificHistory");
+                if (!variants.isObject() || variants.isEmpty()) throw new IOException("Invalid historical inventory");
+                var editions = new java.util.HashSet<Release>();
+                editions.add(current.release());
+                for (var variant : variants.properties()) {
+                    var data = current.asset(variant.getValue().asText());
+                    if (data == null) throw new IOException("Missing historical layout");
+                    var release = new Release(data.path("id").asText(), data.path("edition").asText(), current.digest());
+                    if (!editions.add(release)) throw new IOException("Ambiguous historical release");
+                    registry.select(current, release);
+                }
+                if (current.unmarked() != null) registry.select(current, null);
+            }
+            count++;
+        }
+        var actual = registry.packages.discover(stage).keySet();
+        if (!ids.equals(actual)) throw new IOException("Unexpected or missing native packages");
+        return count;
+    }
+
+    public static Optional<Definition> legacy(FrmRecord record) throws IOException {
+        return resolve(previousView(record));
+    }
+
+    public static String previousView(FrmRecord record) {
+        for (var adapter : ADAPTERS) {
+            var view = adapter.legacyRoute(record);
+            if (view != null) return view;
+        }
+        return null;
+    }
+
+    public static boolean supportsLegacy(String view) {
+        return ADAPTERS.stream().anyMatch(adapter -> adapter.legacyView(view));
+    }
+
+    public static Optional<Definition> resolve(String view) throws IOException {
+        // An unavailable deployment must not take unrelated native handlers offline.
+        if (view == null || !supportsLegacy(view)) return Optional.empty();
+        var selected = INSTANCE.lookup(view, config("carlos.forms.root", "structured_forms_root"),
+                config("carlos.forms.catalog", "structured_forms_catalog"), null);
+        if (selected.isEmpty()) {
+            // A removed catalogue must not make an existing implementation appear uninstalled on restart.
+            var ledger = SpringUtils.getBean(NativeFormLedger.class);
+            for (var adapter : ADAPTERS) {
+                String table = adapter.legacyTable(view);
+                if (table != null && ledger.hasReferences(table)) {
+                    throw new IOException("Referenced native form unavailable");
+                }
+            }
+        }
+        return selected;
+    }
+
+    public static Definition historical(Definition current, Optional<Release> origin) throws IOException {
+        if (origin.isPresent() && !current.digest().equals(origin.get().digest())) {
+            return INSTANCE.lookup(current.view(), config("carlos.forms.root", "structured_forms_root"),
+                    config("carlos.forms.catalog", "structured_forms_catalog"), origin.get())
+                    .orElseThrow(() -> new IOException("Historical native release missing"));
+        }
+        return INSTANCE.select(current, origin.orElse(null));
+    }
+
+    public static Definition pinned(String key) {
+        synchronized (INSTANCE.pinned) {
+            var d = INSTANCE.pinned.get(key);
+            if (d == null) throw new RehabSubmission.Stale();
+            return d;
+        }
     }
 
     Optional<Definition> lookup(String view, String root) throws IOException {
-        Release release = REHAB.get(view);
-        if (release == null) return Optional.empty();
+        return lookup(view, root, null, null);
+    }
+
+    Optional<Definition> lookup(String view, String root, String catalog, Release historical) throws IOException {
         try {
-            var verified = root == null ? null : packages.load(Path.of(root), release.id());
+            Path base = root == null ? null : Path.of(root);
+            var route = NativeFormCatalog.read(base, catalog).get(view);
+            if (route != null && historical != null) {
+                if (!route.manifests().contains(historical.digest()) || base == null) {
+                    throw new IOException("Unreviewed historical release");
+                }
+                base = base.resolveSibling(base.getFileName() + ".archive").resolve(historical.digest());
+            }
+            var verified = route == null || base == null ? null : packages.load(base, route.id());
             if (verified == null) {
-                if (installed.contains(view)) throw new IOException("Installed package removed");
+                if (installed.contains(view) || (route != null && route.required()) || historical != null) {
+                    throw new IOException("Required native release missing");
+                }
                 return Optional.empty();
             }
-            var form = verified.form();
-            if (!release.digest().equals(form.sha256().get("form.json"))
-                    || !release.version().equals(form.release()) || !"CA".equals(form.region())) {
+            if (!route.manifests().contains(verified.manifestDigest())) {
                 throw new IOException("Unreviewed native form release");
             }
-            var type = RehabStudyForms.forView(view).orElseThrow();
-            verifyColumns(type, form.bindings());
+            var form = verified.form();
+            var current = new Definition(route.family(), view, route.formClass(), route.table(), form.bindings(),
+                    verified.manifestDigest(), verified.definition().required("title").textValue(),
+                    verified.definition().toString(), verified.assets(), route.unmarked(), route.views());
+            verify(current);
             installed.add(view);
-            return Optional.of(new Definition(type, form.bindings(), release.digest(),
-                    verified.definition().required("title").textValue(), verified.definition().toString()));
+            return Optional.of(historical == null ? current : select(current, historical));
         } catch (IllegalArgumentException ex) {
             throw new IOException("Invalid native form configuration", ex);
         }
     }
 
-    /** Reject both missing columns and extra columns before projecting any patient values. */
-    static void verifyColumns(RehabStudyFormType<?> type, FormBindings bindings) throws IOException {
-        var remaining = new HashMap<String, FormBindings.Kind>();
-        for (var column : type.columns()) {
-            var kind = switch (column) {
-                case RehabStudyColumn.Checkbox<?> _ -> FormBindings.Kind.CHECKBOX;
-                case RehabStudyColumn.Text<?> _ -> FormBindings.Kind.TEXT;
-                case RehabStudyColumn.Day<?> _ -> throw new IOException("Unsupported day column");
-            };
-            if (remaining.put(column.name(), kind) != null) throw new IOException("Repeated native column");
+    private Definition select(Definition current, Release origin) throws IOException {
+        if (current.release().equals(origin)) return current;
+        var workflow = current.asset("assets/workflow.json");
+        var variants = workflow == null ? null : workflow.get("sourceSpecificHistory");
+        if (origin == null && (variants == null || "current".equals(current.unmarked()))) return current;
+        if (variants != null && variants.isObject()) {
+            for (var entry : variants.properties()) {
+                if (origin == null && !entry.getKey().equals(current.unmarked())) continue;
+                String name = entry.getValue().textValue();
+                if (name == null || !name.matches("assets/history-[A-Za-z0-9_-]+[.]json")) {
+                    throw new IOException("Invalid historical release");
+                }
+                var data = current.asset(name);
+                if (data == null) throw new IOException("Missing historical release");
+                var bindings = new FormBindingParser().project(data);
+                var assets = new HashMap<>(current.assets());
+                String presentation = assets.get(name.replace("history-", "presentation-"));
+                if (presentation == null) assets.remove("assets/presentation.json");
+                else assets.put("assets/presentation.json", presentation);
+                var candidate = new Definition(current.family(), current.view(), current.formClass(), current.table(),
+                        bindings, current.digest(), data.required("title").textValue(), data.toString(), assets, null, current.views());
+                if (origin == null || candidate.release().equals(origin)) {
+                    verify(candidate);
+                    return candidate;
+                }
+            }
         }
-        for (var field : bindings.fields()) {
-            if (remaining.remove(field.key()) != field.kind()) throw new IOException("Invalid native binding");
-        }
-        if (!remaining.isEmpty()) throw new IOException("Incomplete native binding");
+        throw new IOException("Missing verified source or edition");
     }
+
+    private void verify(Definition d) throws IOException {
+        var adapter = d.adapter();
+        if (d.views().size() != adapter.screenCount()) throw new IOException("Invalid number of routes");
+        for (var view : d.views()) {
+            if (!adapter.supports(view, d.formClass(), d.table())) throw new IOException("Unapproved page");
+        }
+        d.adapter().verify(d);
+        d.completionActions();
+        var rules = d.asset("assets/rules.json");
+        if (rules != null) {
+            var workflow = d.asset("assets/workflow.json");
+            if (!d.adapter().supportsCompletionRules() || (workflow != null && workflow.has("completionActions"))) {
+                throw new IOException("Unsupported or conflicting completion policy");
+            }
+            NativeFormRules.compile(rules, d.bindings());
+        }
+        if (!d.assets().keySet().containsAll(d.bindings().imageKeys())) throw new IOException("Missing image");
+        NativeFormLabels.validate((ObjectNode) FormBindingParser.parse(d.json().getBytes(StandardCharsets.UTF_8)),
+                d.asset("assets/presentation.json"));
+        synchronized (pinned) {
+            pinned.put(d.key(), d);
+            while (pinned.size() > 128) pinned.pollFirstEntry();
+        }
+    }
+
 }

@@ -61,7 +61,8 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
         if (pages.length > 0) request.setParameter("__cfgfile", pages);
         var actor = mock(LoggedInInfo.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(eq(actor), eq("_form"), eq("w"), isNull())).thenReturn(true);
+        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
+        when(security.hasPrivilege(eq(actor), eq("_form"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(actor, "_form", "r", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
         var record = mock(FrmRecord.class, withSettings().extraInterfaces(JasperReportPdfPrint.class));

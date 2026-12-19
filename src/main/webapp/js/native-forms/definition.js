@@ -147,19 +147,22 @@ const Definition = (() => {
       }
     }
     // Layout copies and buttons can refer to existing fields. They cannot add storage bindings.
-    const mirrors=new Set(), resets=new Set(), images=new Set();
+    const mirrors=new Set(), resets=new Set(), images=new Set(), calculations=new Set();
     let count=0;
     function visit(items,page,depth) {
       requireTrue(Array.isArray(items) && depth<=40,'Invalid layout tree');
       for(const n of items) {
         requireTrue(++count<=100000,'Oversized layout');
         if(literal(n)) continue;
-        keys(n,['kind','items','key','keys','asset','alt','rows','cols','size','target','value','icon','hint','notes','align','percent','styles','ruled','rowspan','colspan']);
+        keys(n,['kind','items','key','keys','asset','alt','rows','cols','size','target','value','icon','hint','notes','align','percent','styles','ruled','rowspan','colspan','height','spacing','padding']);
         requireTrue(typeof n.kind==='string' && (Object.hasOwn(tags,n.kind) ||
-          ['field','display','icon'].includes(n.kind) || (current && ['mirror','reset','image'].includes(n.kind))),
+          ['field','display','icon'].includes(n.kind) || (current && ['mirror','reset','image','calculate'].includes(n.kind))),
           'Unsupported layout item');
         if('styles' in n) requireTrue(Array.isArray(n.styles) && n.styles.every(v=>styles.includes(v)),'Unsupported style');
         for (const k of ['colspan','rowspan','percent']) if(k in n) requireTrue(positive(n[k],100),'Invalid grid');
+        if ('height' in n) requireTrue(n.kind==='grid' && positive(n.height,1200),'Invalid grid height');
+        for(const key of ['spacing','padding'])if(key in n)requireTrue(n.kind==='grid' &&
+            Number.isSafeInteger(n[key]) && n[key]>=0 && n[key]<=10,'Invalid grid spacing');
         if ('align' in n) requireTrue(['left','center','right'].includes(n.align),'Invalid alignment');
         if ('hint' in n) requireTrue(text(n.hint) && Object.hasOwn(tags,n.kind) && n.kind!=='break','Invalid hint');
         for (const k of ['ruled','notes']) if(k in n) requireTrue(typeof n[k] === 'boolean','Invalid flag');
@@ -174,8 +177,12 @@ const Definition = (() => {
         if('value' in n) requireTrue(['display','reset'].includes(n.kind),'Misplaced display value');
         const target=fields.get(n.target);
         if('target' in n) {
-          requireTrue(['label','caption','icon'].includes(n.kind) && target?.page===page,'Unresolved or misplaced target');
+          requireTrue(['label','caption','icon','calculate'].includes(n.kind) && target?.page===page,'Unresolved or misplaced target');
           if(n.kind==='caption') requireTrue(target.measurement && !n.notes,'Invalid measurement caption');
+        }
+        if(n.kind==='calculate') {
+          requireTrue(target?.type==='text' && !target.readOnly && !calculations.size,'Invalid score target');
+          calculations.add(n.target);
         }
         if(n.kind==='label')requireTrue(target,'Missing label target');
         if(n.kind==='field') {
@@ -238,10 +245,11 @@ const Definition = (() => {
         'Missing input method for protected date');
     }
     // Earlier definitions can be viewed, but cannot authorize edits by inferring types from UI elements.
-    return {definition:d,fields,groups,visitDates,dateKeys,calendars,mirrors,resets,imageKeys:images,historicalOnly:!current};
+    return {definition:d,fields,groups,visitDates,dateKeys,calendars,mirrors,resets,calculations,imageKeys:images,historicalOnly:!current};
   }
   // A mirrored control is never a second answer. A complete exclusive group counts once.
-  function complete(model,values) {
+  // Scope 0 checks only form-wide rules, 1..N checks a single page.
+  function complete(model,values,scope) {
     function enough(rule,page) {
       if(!rule)return true;
       if(rule.expectedTextKeys?.some(key=>!values[key]?.trim()))return false;
@@ -256,6 +264,11 @@ const Definition = (() => {
         if(group.filter(k=>values[k]===true).length===1)checks++;
       }
       return checks>=rule.minimumChecks && texts>=rule.minimumTexts;
+    }
+    if(scope===0)return enough(model.definition.completion);
+    if(scope!==undefined) {
+      requireTrue(positive(scope,model.definition.pages.length),'Unknown completion page');
+      return enough(model.definition.pages[scope-1].completion,scope);
     }
     return enough(model.definition.completion) &&
       model.definition.pages.every((page,index)=>enough(page.completion,index+1));
@@ -277,6 +290,35 @@ const Definition = (() => {
     const parts=iso.split('-');
     return (field.dateFormat==='yyyy/mm/dd'?parts:parts.reverse()).join('/');
   }
-  return {load,tags,complete,calendarDate,formatDate};
+  // The calculation is declarative and has an explicit output. Never compute
+  // or overwrite historical results on load. The server verifies submitted scores.
+  function scoring(model,config) {
+    if(config===undefined && !model.calculations.size)return null;
+    keys(config,['format','operation','output','inputs','weights','label']);
+    const {inputs,weights,output,label}=config;
+    requireTrue(config.format===1 && config.operation==='weightedSum' &&
+      text(label) && label.length<=100 && !/[\u0000-\u001f\u007f-\u009f]/.test(label) && model.calculations.has(output) &&
+      Array.isArray(inputs) && positive(inputs.length,512) && new Set(inputs).size===inputs.length &&
+      Array.isArray(weights) && inputs.length===weights.length &&
+      weights.every(n=>Number.isSafeInteger(n) && n>=0 && n<=1000),'Invalid scoring definition');
+    const field=model.fields.get(output);
+    requireTrue(field.valueType==='decimal' && field.integerDigits===undefined && !field.required,
+      'Invalid scoring output');
+    const factors=new Map(inputs.map((key,i)=>[key,weights[i]]));
+    const groups=new Set();
+    for(const key of inputs) {
+      const field=model.fields.get(key);
+      requireTrue(field?.type==='checkbox' && field.group,'Invalid scoring input');
+      groups.add(model.groups.get(field.group));
+    }
+    let upperBound=0;
+    for(const group of groups) {
+      requireTrue(group.every(key=>factors.has(key)),'Partial scoring group');
+      upperBound+=Math.max(...group.map(key=>factors.get(key)));
+    }
+    requireTrue(!field.maxlength || String(upperBound).length<=field.maxlength,'Score exceeds field capacity');
+    return {output,label,factors,groups};
+  }
+  return {load,tags,complete,calendarDate,formatDate,scoring};
 })();
 if (typeof module !== 'undefined') module.exports=Definition;

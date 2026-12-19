@@ -37,6 +37,7 @@ function packages(roots) {
             assert(!result.has(entry.name), 'Duplicate package');
             const layouts = [];
             const pictures = {};
+            let scoring;
             for (const [name, hash] of Object.entries(manifest.sha256)) {
                 assert(/^(LICENSE\.md|form\.json|assets\/[A-Za-z0-9][A-Za-z0-9_.-]*\.(json|png|pdf))$/.test(name));
                 const file = path.join(dir, name);
@@ -46,10 +47,11 @@ function packages(roots) {
                 if (name.endsWith('.png')) pictures[name] = 'data:image/png;base64,' + bytes.toString('base64');
                 if (!name.endsWith('.json')) continue;
                 const doc = JSON.parse(bytes);
+                if (name === 'assets/scoring.json') scoring = doc;
                 if (doc.fields && doc.pages && doc.profile) layouts.push({name, doc});
             }
             assert(layouts.some(layout => layout.name === 'form.json' && layout.doc.id === manifest.id));
-            result.set(entry.name, {layouts, pictures});
+            result.set(entry.name, {layouts, pictures, scoring});
         }
     }
     assert(result.size, 'Supply one or more installed package directories');
@@ -68,11 +70,11 @@ async function run() {
             '<aside id="warnings"></aside><main id="sheet"></main></body></html>');
         await page.addStyleTag({path: path.join(runtime, '../../css/native-forms/screen.css')});
         for (const file of ['definition.js', 'view.js']) await page.addScriptTag({path: path.join(runtime, file)});
-        for (const [id, {layouts, pictures}] of inputs) {
+        for (const [id, {layouts, pictures, scoring}] of inputs) {
             for (const {name, doc} of layouts) {
                 try {
-                    const result = await page.evaluate(async ({definition, images}) => {
-                        const model = {...Definition.load(definition), images, context: {name: 'Synthetic case', age: '2'}};
+                    const result = await page.evaluate(async ({definition, images, scoring}) => {
+                        const model = {...Definition.load(definition), images, context: {name: 'Synthetic case', age: '2', scoring}};
                         const view = new FormView(model, {
                             reset(keys) {
                                 if (!model.resets.has(keys)) throw new Error('Unknown reset');
@@ -118,7 +120,7 @@ async function run() {
                             view.afterPrint();
                         }
                         return {pages: view.panels.length, fields: view.inputs.size, readOnly: view.readOnly};
-                    }, {definition: doc, images: pictures});
+                    }, {definition: doc, images: pictures, scoring});
                     console.log(JSON.stringify({id, name, ...result}));
                 } catch (error) {
                     errors.push(id + '/' + name + ' ' + error.message.slice(0, 240));

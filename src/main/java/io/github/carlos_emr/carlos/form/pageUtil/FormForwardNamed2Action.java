@@ -83,9 +83,12 @@ public class FormForwardNamed2Action extends ActionSupport {
             }
             // The successful POST redirects here. Refresh its own chart before redisplaying
             // the saved record, without another POST or a full chart reload that loses drafts.
+            String appointment = request.getParameter("appointmentNo");
+            String context = appointment != null && appointment.matches("[1-9][0-9]{0,8}")
+                    ? "&appointmentNo=" + appointment : "";
             request.setAttribute("savedFormUrl", request.getContextPath() + "/form/forwardname?form_link="
                     + URLEncoder.encode(formLink, StandardCharsets.UTF_8)
-                    + "&demographic_no=" + demographicNo + "&formId=" + formId);
+                    + "&demographic_no=" + demographicNo + "&formId=" + formId + context);
             request.getRequestDispatcher("/WEB-INF/jsp/form/formSaved.jsp").forward(request, response);
             return NONE;
         }
@@ -106,6 +109,7 @@ public class FormForwardNamed2Action extends ActionSupport {
             if (nativeView) {
                 // Keep the chart-refresh interstitial and the FORWARD CSRFGuard filters. The
                 // original request already has the patient parameter, so do not duplicate it.
+                if (response.isCommitted()) return NONE;
                 request.getRequestDispatcher(NativeFormController.VIEW).forward(request, response);
                 return NONE;
             }

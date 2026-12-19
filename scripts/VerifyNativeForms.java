@@ -19,6 +19,8 @@
  */
 import io.github.carlos_emr.carlos.form.structured.service.InstalledFormService;
 
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
+
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.TreeSet;
@@ -31,6 +33,11 @@ public final class VerifyNativeForms {
     private VerifyNativeForms() {}
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 3 && "--catalog".equals(args[0])) {
+            int count = NativeFormRegistry.preflight(Path.of(args[1]), Path.of(args[2]));
+            System.out.println("Verified " + count + " host-approved native routes");
+            return;
+        }
         if (args.length < 2) {
             throw new IllegalArgumentException("Usage: VerifyNativeForms /absolute/path id [id ...]");
         }

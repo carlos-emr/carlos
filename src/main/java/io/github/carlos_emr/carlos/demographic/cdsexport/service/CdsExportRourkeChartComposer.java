@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
@@ -52,15 +54,15 @@ import org.springframework.stereotype.Service;
 
 /**
  * Prints the current revision of a Rourke Baby Record 2017 or 2020 (the latest saved row of the
- * form for the patient) as CARLOS EMR prints it, through the form's fixed Jasper pages
+ * form for the patient) through the installed 2017 report or the form's fixed Jasper pages
  * ({@link Rourke2017PdfReport}, {@link Rourke2020PdfReport}: bundled DejaVu fonts only), beside
  * the revision's data summary. Earlier revisions stay data summaries only.
  *
  * <p>The form's values are the captured revision row and its captured checkbox rows ({@code
  * form_boolean_value}), read into the form's own entity so {@code toProperties()} fills the pages
- * exactly as the clinician's print does; nothing is read from the form table again. As the chart
- * does, the child's name, date of birth, postal area (FSA) and gestational age come from the
- * patient's captured demographic row. Text with no stored value prints blank. A value the pages
+ * exactly as the clinician's print does. The installed 2017 edition uses the stored name, date
+ * of birth, FSA and both captured revision notes. Nothing is read from the form table again.
+ * Text with no stored value prints blank. A value the pages
  * cannot print completely (a character DejaVu lacks, text that would be clipped) refuses the
  * printed chart with its category; the data summary still carries every value exactly.
  *
@@ -103,15 +105,25 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         // prints one is never adopted by a resumed export (CdsExportChartInputs).
         CdsExportChartInputs.uncaptured();
         var root = group.rows().getFirst();
-        Properties props = properties(group, plan.demographic());
         var output = new ByteArrayOutputStream();
         try {
-            if (FormRourke2017.FORM_TABLE.equals(group.table()))
-                Rourke2017PdfReport.write(output, props, PAGES);
-            else Rourke2020PdfReport.write(output, props, PAGES);
+            if (FormRourke2017.FORM_TABLE.equals(group.table())) {
+                var installed = NativeFormRegistry.resolve("formrourke2017complete");
+                if (installed.isPresent()) {
+                    var props = properties(group, plan.demographic(), true);
+                    RourkeReport.write(output, installed.get(), props, PAGES);
+                } else {
+                    if (group.rows().stream().anyMatch(row -> "native_form_note".equals(row.table()))) {
+                        throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+                    }
+                    Rourke2017PdfReport.write(output, properties(group, plan.demographic()), PAGES);
+                }
+            } else Rourke2020PdfReport.write(output, properties(group, plan.demographic()), PAGES);
         } catch (Rourke2020PdfReport.RenderingException refused) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(refused.reason().name());
-        } catch (JRException failed) {
+        } catch (CdsExportDataSummaryOccurrenceService.PrintRefusal refused) {
+            throw refused;
+        } catch (JRException | IOException failed) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
                     CdsExportDataSummaryOccurrenceService.RENDER_FAILED);
         }
@@ -133,6 +145,13 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
      */
     static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
+        return properties(group, demographic, false);
+    }
+
+    /** A mounted release prints the captured revision exactly, including the two note extensions. */
+    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic,
+                                 boolean mounted)
+            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
         var root = group.rows().getFirst();
         var booleans = new HashMap<String, FormBooleanValue>();
@@ -141,7 +160,11 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             String value = row.text("value");
             // A checkbox with no stored value prints as an empty box (the form's own properties
             // cannot hold it); the data summary still shows it as SQL NULL.
-            if (value == null) continue;
+            if (value == null || (mounted && "0".equals(value))) continue;
+            if (mounted && (!"1".equals(value) || !group.id().equals(row.text("form_id"))
+                    || !group.table().equals(row.text("form_name")))) {
+                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+            }
             booleans.put(
                     row.text("field_name"),
                     new FormBooleanValue(
@@ -157,6 +180,30 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             form.setBooleanValueMap(booleans);
             props = form.toProperties();
             startOfGestation = form.getStartOfGestation();
+            if (mounted) {
+                if (!group.id().equals(root.text("ID")) || demographic.get("demographic_no") == null
+                        || !demographic.get("demographic_no").equals(root.text("demographic_no"))) {
+                    throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+                }
+                for (var row : group.rows()) {
+                    if (!"native_form_note".equals(row.table())) continue;
+                    String key = row.text("note_key");
+                    String value = row.text("note_text");
+                    if (!"Rourke2017".equals(row.text("form_class")) || !group.id().equals(row.text("form_id"))
+                            || !root.text("demographic_no").equals(row.text("demographic_no"))
+                            || !("p3_immunization".equals(key) || "p4_immunization".equals(key))
+                            || value == null || props.putIfAbsent(key, value) != null) {
+                        throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+                    }
+                }
+                Date birth = form.getC_birthDate();
+                if (startOfGestation != null && birth != null && birth.before(startOfGestation)) {
+                    throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+                }
+                props.setProperty("c_gestationalAge", startOfGestation == null || birth == null ? ""
+                        : FrmRourke2017Record.gestationalAgeInWeeks(startOfGestation, birth) + " weeks");
+                return props;
+            }
         } else {
             var form = entity(FormRourke2020.class, root);
             form.setBooleanValueMap(booleans);

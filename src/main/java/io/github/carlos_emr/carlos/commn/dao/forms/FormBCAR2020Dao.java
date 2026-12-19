@@ -31,23 +31,16 @@ package io.github.carlos_emr.carlos.commn.dao.forms;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 
-import jakarta.persistence.Query;
-
 public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
     public FormBCAR2020Dao() {
         super(FormBCAR2020.class);
     }
 
+    /** BC-AR stores one immutable header per version. Neither native schema has an active column. */
     public Integer getLatestActiveFormIdByDemographic(Integer demographicNo) {
-        Integer latestFormId = null;
-        String sql = "select max(frm.formId) from FormBCAR2020 frm WHERE frm.demographicNo = ?1 and frm.active = true";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicNo);
-        Object result = query.getSingleResult();
-        if (result instanceof Integer) {
-            latestFormId = (Integer) result;
-        }
-
-        return latestFormId;
+        return entityManager.createQuery(
+                "select max(frm.formId) from FormBCAR2020 frm where frm.demographicNo = ?1", Integer.class)
+                .setParameter(1, demographicNo)
+                .getSingleResult();
     }
 }

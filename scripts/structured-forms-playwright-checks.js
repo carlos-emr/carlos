@@ -214,6 +214,7 @@ async function main() {
   try {
     await viewChecks(browser);
     await printMarkChecks(browser);
+    await require('./lib/native-form-browser-checks.cjs')(browser);
   } finally {
     await browser.close();
   }

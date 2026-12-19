@@ -5,7 +5,10 @@ import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormType.Prefill;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormScore;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSnapshot;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -80,10 +83,16 @@ public class RehabStudyFormService {
             values.setProperty("formCreated",
                     UtilDateUtilities.DateToString(new Date(), RehabStudyFormValues.DATE_FORMAT));
             if (type.prefill().contains(Prefill.BIRTH_DATE)) {
-                Date birth = UtilDateUtilities.calcDate(StringUtils.trimToEmpty(demographic.getYearOfBirth()),
-                        StringUtils.trimToEmpty(demographic.getMonthOfBirth()),
-                        StringUtils.trimToEmpty(demographic.getDateOfBirth()));
-                values.setProperty("dob", UtilDateUtilities.DateToString(birth, RehabStudyFormValues.DATE_FORMAT));
+                String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
+                String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
+                String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
+                // A calendar must not silently roll an impossible date into a different copied birth date.
+                if (type.columns().stream().anyMatch(RehabStudyColumn.Day.class::isInstance)) {
+                    values.setProperty("dob", RehabSnapshot.birthDate(year, month, day));
+                } else {
+                    Date birth = UtilDateUtilities.calcDate(year, month, day);
+                    values.setProperty("dob", UtilDateUtilities.DateToString(birth, RehabStudyFormValues.DATE_FORMAT));
+                }
             }
             if (type.prefill().contains(Prefill.SEX)) {
                 values.setProperty("sex", StringUtils.trimToEmpty(demographic.getSex()));
@@ -138,7 +147,7 @@ public class RehabStudyFormService {
     /** Load a reviewed native definition without the legacy HTML formatting or loss of SQL NULL. */
     @Transactional
     public RehabSnapshot openStructured(LoggedInInfo actor, Definition definition, int patient, int source) {
-        return snapshot(actor, definition.type(), patient, source);
+        return snapshot(actor, RehabAdapter.type(definition), patient, source);
     }
 
     private <E extends RehabStudyAssessment> RehabSnapshot snapshot(LoggedInInfo actor, RehabStudyFormType<E> type,
@@ -158,12 +167,15 @@ public class RehabStudyFormService {
     public int saveStructured(LoggedInInfo actor, Definition definition, int patient, int source,
             RehabSubmission submission) {
         require(actor, patient, "w");
-        var type = definition.type();
+        var type = RehabAdapter.type(definition);
         Date now = FormXmlArchive.currentSecond();
         Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
                 forms.lockAndFindEditsSince(type.entity(), patient, now));
         var baseline = snapshot(actor, type, patient, source);
-        var candidate = submission.validate(baseline, definition.bindings());
+        var candidate = submission.validate(baseline, definition.bindings(),
+                values -> definition.requiresCompletion("exit".equals(submission.posted().get("submit"))
+                        ? "saveExit" : "save", values));
+        NativeFormScore.configured(definition).ifPresent(score -> score.validate(baseline, candidate));
         var form = baseline.version(type, candidate);
         form.setFormEdited(edited);
         return persist(actor, type, patient, form, edited);

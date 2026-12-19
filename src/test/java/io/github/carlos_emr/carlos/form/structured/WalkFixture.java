@@ -51,7 +51,14 @@ public final class WalkFixture {
         String display = """
                 {"id":"2minwalk","title":"Sample","fields":{"distance":{}},"pages":[{"items":["Balance"]}]}
                 """;
-        return new Definition(TYPE, bindings, "test-digest", "Sample", display);
+        String presentation = """
+                {"format":1,"layout":{"subjectHeight":19,"studyOffset":-1},
+                 "labels":{"/title":["form.2MinWalk.title"],"/pages/0/items/0":["form.2MinWalk.balance"]},
+                 "buttons":{"studyId":"form.common.studyId"}}
+                """;
+        return new Definition("rehab", TYPE.view(), TYPE.formClass(), TYPE.table(), bindings,
+                "test-digest", "Sample", display, Map.of("assets/presentation.json", presentation),
+                null, List.of(TYPE.view()));
     }
 
     public static RehabSnapshot blank() {

@@ -19,32 +19,34 @@
  */
 package io.github.carlos_emr.carlos.form.structured.assembler;
 
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
- * Compatibility with the labels used by the old fmt:message tags. Only the host chooses
- * resource keys. Localize display text in a per-request copy, never bindings, tokens, raw
- * patient values, hard-coded clinical prompts, or the reviewed release bytes.
+ * Resolves the package's explicit label locations against the existing CARLOS bundles.
+ * Locations address display text only. They cannot rewrite a binding, stored answer,
+ * control type, operation, or route. Only the per-request display copy is translated.
  */
-final class NativeFormLabels {
-    private static final String INTERNET = "form.internetAccess.";
-    private static final List<String> INTERNET_ITEMS = List.of("title", "q1", "q2", "q3", "q4", "q5", "home", "work", "hours");
-    private static final String WALK = "form.2MinWalk.";
-    private static final List<String> WALK_ITEMS = List.of("heading", "section.walk", "distance", "unitMeter",
-            "section.lowerExtremityFunctionTest", "balance", "triedButUnable", "fullTandem3To9Secs",
-            "sideBySide10Secs", "fullTandem10Secs", "semiTandem10Secs", "comments", "walkPrompt",
-            "beginTiming", "recordSeconds", "standPrompt", "recordUnsafe", "unableToStand");
-    private static final ResourceBundle ENGLISH = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
-
+public final class NativeFormLabels {
+    private static final String BUNDLE = "oscarResources";
+    private static final ResourceBundle ENGLISH = ResourceBundle.getBundle(BUNDLE, Locale.ENGLISH);
+    private static final Set<String> PROPERTIES = Set.of("format", "layout", "labels", "buttons");
+    private static final String INDEX = "(?:0|[1-9][0-9]{0,4})";
+    private static final Pattern LOCATION = Pattern.compile("/title|/fields/[A-Za-z0-9_.-]{1,128}/invalidMessage"
+            + "|/pages/" + INDEX + "(?:/label|(?:/items/" + INDEX + "){1,48})");
+    private static final Pattern RESOURCE = Pattern.compile("(?:global\\.(?:yes|no|na)|form\\.[A-Za-z0-9_.-]{1,128})");
+    private static final Pattern PUNCTUATION = Pattern.compile("[ :;,.!?()<>-]{1,16}");
     private final ResourceBundle resources;
 
     NativeFormLabels(Locale locale) {
@@ -54,7 +56,7 @@ final class NativeFormLabels {
     private static ResourceBundle bundle(Locale locale) {
         if (locale == null) return ENGLISH;
         try {
-            return ResourceBundle.getBundle("oscarResources", locale,
+            return ResourceBundle.getBundle(BUNDLE, locale,
                     ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
         } catch (MissingResourceException unsupportedLocale) {
             return ENGLISH;
@@ -69,62 +71,144 @@ final class NativeFormLabels {
         return resources.getLocale().toLanguageTag();
     }
 
-    Map<String, String> buttons(String packageId) {
-        return Map.of("save", message("global.save"), "saveExit", message("global.saveExit"),
+    /** Check a release before activating its routes, without modifying the verified definition. */
+    public static void validate(ObjectNode display, JsonNode presentation) {
+        if (presentation == null) return;
+        var labels = new NativeFormLabels(Locale.ENGLISH);
+        labels.localize(display.deepCopy(), presentation);
+        labels.buttons(presentation);
+        layout(presentation);
+    }
+
+    Map<String, String> buttons(JsonNode presentation) {
+        // Action semantics and captions are host-owned. Only navigation and the study heading vary.
+        var result = new HashMap<>(Map.of("save", message("global.save"), "saveExit", message("global.saveExit"),
                 "exit", message("global.btnExit"), "browserPrint", message("global.btnPrint"),
-                "studyId", "2minwalk".equals(packageId) ? message("form.common.studyId") : "Study ID");
-    }
-
-    void localize(ObjectNode display) {
-        switch (display.required("id").textValue()) {
-            case "2minwalk" -> localizeWalk(display);
-            case "internet-access" -> localizeInternet(display);
-            case "treatment-preference" -> { /* Only footer actions used resource keys. */ }
-            default -> throw new IllegalArgumentException("Unsupported form localization");
+                "studyId", ENGLISH.getString("form.common.studyId")));
+        if (presentation != null) {
+            var buttons = presentation.required("buttons");
+            boolean sequential = presentation.path("layout").has("sequential");
+            if (!buttons.isObject() || buttons.has("previous") != sequential || buttons.has("next") != sequential) {
+                throw new IllegalArgumentException("Missing or unexpected native form navigation");
+            }
+            buttons.properties().forEach(entry -> {
+                String name = entry.getKey();
+                var value = entry.getValue();
+                switch (name) {
+                    case "studyId" -> {
+                        String key = value.textValue();
+                        if (key == null || !RESOURCE.matcher(key).matches() || !key.endsWith(".studyId")
+                                || !ENGLISH.containsKey(key)) {
+                            throw new IllegalArgumentException("Invalid native form study label");
+                        }
+                        // The footer supplies the colon for all editions.
+                        String label = message(key);
+                        result.put(name, label.endsWith(":") ? label.substring(0, label.length() - 1) : label);
+                    }
+                    case "previous", "next" -> result.put(name, navigation(name, value));
+                    default -> throw new IllegalArgumentException("Unsupported native form button");
+                }
+            });
         }
+        return Map.copyOf(result);
     }
 
-    private void localizeInternet(ObjectNode display) {
-        String title = message(INTERNET + "title");
-        display.put("title", title);
-        ((ObjectNode) display.requiredAt("/pages/0")).put("label", title);
-        var translations = new HashMap<String, String>();
-        for (String suffix : INTERNET_ITEMS) {
-            String key = INTERNET + suffix;
-            translations.put(ENGLISH.getString(key), message(key));
-        }
-        translations.put(ENGLISH.getString("global.yes"), message("global.yes"));
-        translations.put(ENGLISH.getString("global.no"), message("global.no"));
-        translations.put(ENGLISH.getString(INTERNET + "other") + "; " + ENGLISH.getString(INTERNET + "specifyWhere"),
-                message(INTERNET + "other") + "; " + message(INTERNET + "specifyWhere"));
-        translateItems(display.requiredAt("/pages/0"), translations);
-    }
-
-    private void localizeWalk(ObjectNode display) {
-        display.put("title", message(WALK + "title"));
-        ((ObjectNode) display.requiredAt("/pages/0")).put("label", message(WALK + "heading"));
-        ((ObjectNode) display.requiredAt("/fields/distance")).put("invalidMessage", message(WALK + "msgDistanceFormat"));
-        var translations = new HashMap<String, String>();
-        for (String suffix : WALK_ITEMS) {
-            String key = WALK + suffix;
-            translations.put(ENGLISH.getString(key), message(key));
-        }
-        translateItems(display.requiredAt("/pages/0"), translations);
-    }
-
-    private static void translateItems(JsonNode parent, Map<String, String> translations) {
-        if (!(parent.path("items") instanceof ArrayNode items)) return;
-        for (int index = 0; index < items.size(); index++) {
-            var item = items.get(index);
-            if (item.isTextual()) {
-                String original = item.textValue();
-                String label = original.strip();
-                if (label.endsWith(":")) label = label.substring(0, label.length() - 1);
-                String translated = translations.get(label);
-                if (translated != null) items.set(index, original.replace(label, translated));
-            } else {
-                translateItems(item, translations);
+    private String navigation(String name, JsonNode value) {
+        if (value.isObject() && value.size() == 1 && value.path("text").isTextual()) {
+            String text = value.get("text").textValue();
+            if (!text.isBlank() && text.length() <= 100 && text.chars().noneMatch(Character::isISOControl)) {
+                return text;
             }
         }
+        if (value.isArray() && value.size() <= 3) {
+            for (var item : value) {
+                if (!item.isTextual() || (!PUNCTUATION.matcher(item.textValue()).matches()
+                        && !item.textValue().endsWith("." + name + "Page"))) {
+                    throw new IllegalArgumentException("Invalid native form navigation token");
+                }
+            }
+            return translate(value);
+        }
+        throw new IllegalArgumentException("Invalid native form navigation label");
+    }
+
+    /** Only bounded integer hints can reach the host stylesheet. */
+    static Map<String, Integer> layout(JsonNode presentation) {
+        if (presentation == null) return Map.of();
+        JsonNode layout = presentation.required("layout");
+        if (!layout.isObject()) throw new IllegalArgumentException("Expected native form layout object");
+        var result = new HashMap<String, Integer>();
+        layout.properties().forEach(entry -> {
+            String name = entry.getKey();
+            JsonNode value = entry.getValue();
+            if (!value.isIntegralNumber() || !value.canConvertToInt()) {
+                throw new IllegalArgumentException("Expected integer native form layout hint");
+            }
+            int n = value.intValue();
+            boolean supported = switch (name) {
+                case "sheetHeight" -> n >= 100 && n <= 1200; // px
+                case "subjectHeight" -> n >= 10 && n <= 120;   // px
+                case "answerHeight" -> n >= 3000 && n <= 10000; // hundredths of vh
+                case "nestedHeight" -> n >= 16 && n <= 640;   // px
+                case "studyOffset" -> n >= -4 && n <= 4;      // px
+                case "fluidWidth", "staticText", "inset", "sequential", "stepTable" -> n == 1;
+                default -> false;
+            };
+            if (!supported) throw new IllegalArgumentException("Invalid native form layout hint");
+            result.put(name, n);
+        });
+        if (result.containsKey("stepTable") && !result.containsKey("sequential")) {
+            throw new IllegalArgumentException("Step table requires sequential navigation");
+        }
+        return Map.copyOf(result);
+    }
+
+    void localize(ObjectNode display, JsonNode presentation) {
+        if (presentation == null) return;
+        if (!presentation.isObject() || presentation.size() != PROPERTIES.size()
+                || !PROPERTIES.stream().allMatch(presentation::has) || !presentation.get("format").isInt()
+                || presentation.get("format").intValue() != 1 || !presentation.get("labels").isObject()) {
+            throw new IllegalArgumentException("Malformed native form presentation");
+        }
+        presentation.get("labels").properties().forEach(entry -> {
+            var location = entry.getKey();
+            if (!LOCATION.matcher(location).matches()) {
+                throw new IllegalArgumentException("Invalid native form label target");
+            }
+            var pointer = JsonPointer.compile(location);
+            if (!display.at(pointer).isTextual()) {
+                throw new IllegalArgumentException("Missing native form label target");
+            }
+            var text = translate(entry.getValue());
+            var parent = display.at(pointer.head());
+            switch (parent) {
+                case ObjectNode object -> object.put(pointer.last().getMatchingProperty(), text);
+                case ArrayNode array -> array.set(pointer.last().getMatchingIndex(), TextNode.valueOf(text));
+                default -> throw new IllegalArgumentException("Invalid native form label container");
+            }
+        });
+    }
+
+    private String translate(JsonNode tokens) {
+        if (!tokens.isArray() || tokens.isEmpty() || tokens.size() > 16) {
+            throw new IllegalArgumentException("Expected a bounded list of label tokens");
+        }
+        var translated = new StringBuilder();
+        boolean hasKey = false;
+        for (var token : tokens) {
+            if (!token.isTextual()) throw new IllegalArgumentException("Expected a native form label token");
+            String value = token.textValue();
+            if (PUNCTUATION.matcher(value).matches()) {
+                translated.append(value);
+            } else {
+                if (!RESOURCE.matcher(value).matches() || !ENGLISH.containsKey(value)) {
+                    throw new IllegalArgumentException("Unknown native form message key");
+                }
+                hasKey = true;
+                translated.append(message(value));
+            }
+        }
+        if (!hasKey || translated.toString().isBlank()) throw new IllegalArgumentException("Missing native form message");
+        return translated.toString();
     }
 }

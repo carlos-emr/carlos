@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -151,6 +153,51 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         new MeasurementData2Action().execute();
 
         verify(measurements).persist(any(Measurement.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2024-02-29", "2024-03-10", "2024-11-03"})
+    @DisplayName("should preserve the observed calendar day in the server time zone")
+    void shouldSaveTheExactObservedDay_whenPostedByEitherDialog(String observed) throws Exception {
+        patientRequest("saveMeasurement", "1373");
+        request.setParameter("dateObserved", observed);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        var saved = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurements).persist(saved.capture());
+        assertThat(saved.getValue().getDateObserved().toInstant())
+                .isEqualTo(LocalDate.parse(observed).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+    }
+
+    static Stream<Arguments> invalidObservationDays() {
+        return Stream.of(List.<String>of(), List.of(""), List.of("2023-02-29"), List.of("2024-04-31"),
+                List.of("2024-13-01"), List.of("0000-00-00"), List.of("0999-01-01"), List.of("29/02/2024"),
+                List.of("2024-02-29T01:10:00Z"), List.of("2024-02-29", "2024-03-01")).map(Arguments::of);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidObservationDays")
+    @DisplayName("should reject missing, invalid and ambiguous observation dates without writing or echoing input")
+    void shouldRejectInvalidObservationDay_beforePersisting(List<String> dates) throws Exception {
+        patientRequest("saveMeasurement", "1373");
+        request.removeParameter("dateObserved");
+        dates.forEach(date -> request.addParameter("dateObserved", date));
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isNull();
+
+        verifyNoInteractions(measurements);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).startsWith("application/json");
+        String body = response.getContentAsString();
+        assertThat(body).contains("\"success\":false", "\"invalidKeys\":[\"dateObserved\"]");
+        for (String date : dates) {
+            if (!date.isEmpty()) assertThat(body).doesNotContain(date);
+        }
     }
 
     @Test

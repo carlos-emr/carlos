@@ -118,6 +118,7 @@ migration/
            V1.0.59.81__fix_hibernate_schema_drift.sql
            V1.0.59.82__account_mfa_attempts.sql
            V1.0.59.83__appointment_search.sql
+           V1.0.59.85__native_form_ledger.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -143,7 +144,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `bc/V1.0.59.84`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.85`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) and #6264
 (patient alerts) must renumber any unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -187,7 +188,10 @@ and aligns the provider IDs in `billing_preferences` and `program_functional_use
 `common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.84`. Account-level MFA attempt tracking
 uses `common/V1.0.59.82`. The idempotent booking configuration migration at
 `common/V1.0.59.83` leaves the existing `AppointmentSearch` table intact.
-The next available version is `V1.0.59.85`.
+`common/V1.0.59.85` adds the native form ledger and supplemental note tables. Run
+`sudo carlos-ctl db-migrate` before enabling the new routes. The migration performs
+no data copy. Keep these tables with the chart during backup, restore and rollback.
+The next available version is `V1.0.59.86`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros

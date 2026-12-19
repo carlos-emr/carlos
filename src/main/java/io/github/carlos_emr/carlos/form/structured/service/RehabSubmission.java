@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /** Strict, full-page native submission. Only unchecked checkboxes may be omitted. */
 public record RehabSubmission(String fingerprint, Map<String, String> posted) {
@@ -40,6 +41,15 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
     }
 
     public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings) {
+        return validate(snapshot, bindings, true);
+    }
+
+    public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings, boolean checkCompletion) {
+        return validate(snapshot, bindings, _ -> checkCompletion);
+    }
+
+    public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings,
+                                     java.util.function.Predicate<LegacyFormValues> completion) {
         if (!snapshot.fingerprint().equals(fingerprint)) throw new Stale();
         if (!snapshot.created().equals(posted.get("formCreated"))
                 || !snapshot.studyId().equals(posted.get("studyID"))) {
@@ -58,20 +68,36 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
             boolean checked = value != null;
             if (checked != Boolean.TRUE.equals(flags.get(key))) flags.put(key, checked);
         }
+        var multiline = bindings.fields().stream().filter(field -> field.kind() == FormBindings.Kind.TEXTAREA)
+                .map(FormBindings.Field::key).collect(Collectors.toUnmodifiableSet());
         for (String key : text.keySet()) {
             String value = posted.get(key);
-            if (value == null || value.codePointCount(0, value.length()) > 255 || value.indexOf(0) >= 0
-                    || value.contains("\n") || value.contains("\r")) {
-                throw new IllegalArgumentException("Invalid single-line input");
-            }
-            // A browser projects NULL to empty and strips line breaks in single-line controls.
+            if (value == null || value.indexOf(0) >= 0) throw new IllegalArgumentException("Invalid text input");
+            // Browsers submit a textarea with CRLF. Compare its rendered lines without rewriting
+            // untouched imported text, including mixed endings, single-line projections and SQL NULL.
             String stored = text.get(key);
-            String displayed = stored == null ? "" : stored.replace("\r", "").replace("\n", "");
-            if (!value.equals(displayed)) text.put(key, value);
+            String displayed = stored == null ? "" : stored;
+            if (multiline.contains(key)) {
+                value = lines(value);
+                displayed = lines(displayed);
+            } else {
+                if (value.contains("\n") || value.contains("\r")) {
+                    throw new IllegalArgumentException("Invalid single-line input");
+                }
+                displayed = displayed.replace("\r", "").replace("\n", "");
+            }
+            if (!value.equals(displayed)) {
+                if (value.codePointCount(0, value.length()) > 255) throw new IllegalArgumentException("Text too long");
+                text.put(key, value);
+            }
         }
         var candidate = new LegacyFormValues(text, flags, Map.of());
         FormSubmissionValidator.validate(bindings, previous, candidate, snapshot.source() == 0,
-                "true".equals(acknowledgement));
+                !completion.test(candidate) || "true".equals(acknowledgement));
         return candidate;
+    }
+
+    private static String lines(String value) {
+        return value.replace("\r\n", "\n").replace('\r', '\n');
     }
 }
