@@ -1381,10 +1381,18 @@ class NativeObservations {
     estimate({input, output, method, unit}) {
         if (method !== 'mdrd-186' || unit !== 'umol/L') throw new Error('Unsupported estimate');
         this.field(output, 'text');
-        // Undoing an edit before changing the result must preserve any original manual eGFR.
+        // Preserve the clinician's answer for the original creatinine, even after a blur
+        // calculated a different estimate or an invalid value temporarily blocked saving.
+        let original;
         this.field(input, 'text').addEventListener('input', event => {
-            if (event.target.value === (this.changes.record[input] ?? '') && !this.changes.pending.has(output)) {
-                this.changes.pending.delete(input);
+            if (this.tools.form.inert || !this.changes.editable(input)
+                || event.target.value !== (this.changes.record[input] ?? '')) return;
+            this.changes.pending.delete(input);
+            if (original) {
+                this.view.setText(output, original.value);
+                if (original.edited) this.changes.mark(output);
+                else this.changes.pending.delete(output);
+                original = undefined;
             }
         });
         this.on(input, 'text', source => {
@@ -1397,6 +1405,7 @@ class NativeObservations {
             }
             const {clientSex, clientDOB} = this.tools.context.rowDetails;
             const result = NativeObservations.mdrd(raw, clientSex, clientDOB, this.tools.clinicDay());
+            original ??= {value: this.view.read(output), edited: this.changes.pending.has(output)};
             this.changes.setText(output, result);
             if (raw && !result) this.tools.message('No estimate available. Review creatinine, age and recorded sex.', true);
         });

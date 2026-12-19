@@ -272,6 +272,18 @@ async function observationChecks(browser) {
     await input('middle').uncheck();
     assert(!await input('middle').isChecked());
     await page.clock.setFixedTime(new Date('2026-01-01T04:59:59Z'));
+    await change(input('creatinine'), '150');
+    await change(input('creatinine'), '156');
+    assert.equal(await input('estimate').inputValue(), '73');
+    const restored = JSON.parse((await submit()).nativePatch);
+    assert(!Object.hasOwn(restored, 'creatinine') && !Object.hasOwn(restored, 'estimate'));
+    await change(input('estimate'), '62');
+    await change(input('creatinine'), '152');
+    await change(input('creatinine'), '156');
+    assert.equal(await input('estimate').inputValue(), '62');
+    const manualUndo = JSON.parse((await submit()).nativePatch);
+    assert(!Object.hasOwn(manualUndo, 'creatinine'));
+    assert.equal(manualUndo.estimate, '62');
     await change(input('creatinine'), '151');
     assert.equal(await input('estimate').inputValue(), '');
     await page.clock.setFixedTime(new Date('2026-01-01T05:00:00Z'));
