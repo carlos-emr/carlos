@@ -1487,3 +1487,11 @@ tests, with no failures, errors or skips. It leaves no line or branch this PR
 changed unexecuted. Both sources keep 100% on all three metrics, now bound to
 the changed sources. No floor was lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/218921b4f8ac4e1250510950f34e704d5ce0f0ea6126dcfeefe130ac2b3ee3f0.json)
+
+`811959cb1` adds `@Override` to `MessagingManagerImpl`'s two public send
+methods, which moves its lines. The same 24 test classes, run at that commit,
+passed 644 tests, with no failures, errors or skips, and leave no line or
+branch this PR changed unexecuted. `MessagingManagerImpl` keeps 100% on all
+three metrics, now bound to the moved source. No floor was lowered and no
+waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/ac595a48c833b88e43b27bee584a2e29d3c392181747c5d65fe95e7d727324c2.json)
