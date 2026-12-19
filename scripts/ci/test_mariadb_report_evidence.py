@@ -223,6 +223,43 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_bc_teleplan_requires_both_wcb_handoffs_in_the_physical_lane(self):
+        family = 'TeleplanExportMariaDbIntegrationTest'
+        suite = MODULE.BOUND_FAMILIES[family]
+        handoffs = {
+            'shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage',
+            'shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage',
+        }
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        h2, bc = checks['java-all'], checks['java-native-bc-flyway']
+        route = h2['routedSkips'][suite]
+        self.assertEqual(route['check'], bc['id'])
+        self.assertEqual(len(route['cases']), 36)
+        self.assertEqual(h2['requiredFamilies'][family], len(route['cases']))
+        destinations = {case['name'] for template in route['cases']
+                        for case in template.get('destinations', [template])}
+        self.assertEqual(len(destinations), 51)
+        self.assertEqual(bc['requiredFamilies'][family], len(destinations))
+        self.assertEqual(MODULE.REQUIRED['bc-flyway'][family], len(destinations))
+        self.assertTrue(handoffs <= MODULE.REQUIRED_CASES[family] <= destinations)
+        workflow = (root / '.github/workflows/maven-project.yml').read_text()
+        block = next(step for step in workflow.split('      - name: ')
+                     if step.startswith('Verify BC billing, encounter and day-sheet transactions against the Flyway schema\n'))
+        self.assertIn(family, re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(','))
+        self.assertIn(family, next(arg[7:] for arg in bc['command'] if arg.startswith('-Dtest=')).split(','))
+
+        self.seed()
+        report = self.reports / f'TEST-{suite}-bc-flyway.xml'
+        original = report.read_text()
+        for name in sorted(handoffs):
+            with self.subTest(case=name):
+                self.assertIn({'name': name, 'container': ''}, route['cases'])
+                # A passing replacement keeps the total at 51 but loses one clinical outcome.
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                self.assert_refused(self.invoke(), f'Required MariaDB bc-flyway cases missing: {family}: {name}')
+
     def test_prescribing_cases_and_native_counts_match_the_release_plan(self):
         family = 'RxPrescribeMariaDbIntegrationTest'
         suite = 'io.github.carlos_emr.carlos.managers.' + family

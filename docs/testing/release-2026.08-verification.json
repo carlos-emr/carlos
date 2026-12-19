@@ -1791,6 +1791,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
+        "TeleplanExportMariaDbIntegrationTest": 36,
         "CdsExportDataSummaryMariaDbIntegrationTest": 4,
         "BcarAdapterTest": 14,
         "RourkeStorageIntegrationTest": 4,
@@ -3319,6 +3320,14 @@
             },
             {
               "name": "shouldLeaveTheWholeInvoiceOpen_whenTheSecondClaimHasInvalidUnits",
+              "container": ""
+            },
+            {
+              "name": "shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage",
               "container": ""
             }
           ]
@@ -6520,7 +6529,7 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 332,
+      "minimumCases": 334,
       "requiredFamilies": {
         "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
@@ -6542,7 +6551,7 @@
         "RehabStudyFormDaoIntegrationTest": 69,
         "FixedJasperReportDaoIntegrationTest": 2,
         "PatientEndYearStatementTransactionIntegrationTest": 2,
-        "TeleplanExportMariaDbIntegrationTest": 49,
+        "TeleplanExportMariaDbIntegrationTest": 51,
         "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
         "SoapTokenHousekeepingDaoIntegrationTest": 8,
         "DemographicIdentifierPreservationMariaDbIntegrationTest": 5,
