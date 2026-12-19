@@ -8,7 +8,7 @@
     "Missing values mean unavailable evidence. A successful HTTP status alone does not qualify an operation.",
     "Selected-field trials compare a single field per original workflow. Null POST status can mean an unrecorded browser response.",
     "SQL supplemental rows test migration only. No application save is inferred from those fixtures.",
-    "Screens marked layout only have no proven writer. Pixel counts cover initial screens, excluding subsequent edited states.",
+    "Pixel counts cover initial screens, excluding subsequent edited states. Rourke 2009 used a separate application with nonclinical pilot storage.",
     "The current qualification digest may supersede a tested release. Preserve old manifests and earlier releases when repeating the test."
   ],
   "workflows": [
@@ -319,7 +319,16 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "synthetic BC history",
+        "updatedControlsChecked": 844,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 8,
+        "recheckedCells": 6255,
+        "reportResponses": 8,
+        "recheckedCreates": 2,
+        "reportBuild": "78e55746",
+        "openingBuild": "f5beb36b"
       },
       "qualificationDigest": "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2",
       "screens": [
@@ -337,10 +346,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 2622,
-            "sha256": "deb25bf35ac8bb70e9935e8a4ec6ed473225077329c80b6238a0767cdb61970a"
+            "height": 1793,
+            "sha256": "1f39a1e1b92a840a175bd0643877088ded5851356a41ea4a3c6a45e35ba940fb"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 1317
         },
         {
           "view": "bc-ar--p2",
@@ -356,10 +367,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1822,
-            "sha256": "4df5bfc3f40a3d04a796a069631516735c20d8f4fbca6c68c5cee1d22a94cf14"
+            "height": 1559,
+            "sha256": "38587404a68b9bf829cb6582b983e3bcf06978ae603f99c39baa9292cdbf5512"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 636
         },
         {
           "view": "bc-ar--p3",
@@ -375,10 +388,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1822,
-            "sha256": "23e8a45267d1203ae29184c43f0a68d61a97b181c46e3ae135e9c437449e5531"
+            "height": 1559,
+            "sha256": "48df407b9fa3fcab9e5b2ac26b37f4238c08e14e60fba0fb797070e80b86049e"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 636
         }
       ]
     },
@@ -401,7 +416,16 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "synthetic BC history",
+        "updatedControlsChecked": 930,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 8,
+        "recheckedCells": 7335,
+        "reportResponses": 22,
+        "recheckedCreates": 2,
+        "reportBuild": "78e55746",
+        "openingBuild": "f5beb36b"
       },
       "qualificationDigest": "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210",
       "screens": [
@@ -419,10 +443,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 2775,
-            "sha256": "478ceaf36f027a30134c86ad971e103412ca2855540f91535c1b781210a81ad9"
+            "height": 1716,
+            "sha256": "de5238dc04858b82ef3c92a1a937ed4b8fe9becfdb23ff81a3d4c922a4385f36"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         },
         {
           "view": "bc-ar-2007--p2",
@@ -438,10 +464,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 2802,
-            "sha256": "dc4cdcd1eabb6804ee140eda8a3954931a217dca92c072e9f158c95c30830f2b"
+            "height": 2413,
+            "sha256": "582016df8a1caca859ed80d914e6942f5f8e06d584a743ffee6f23964d6e6999"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         },
         {
           "view": "bc-ar-2007--p3",
@@ -457,10 +485,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1678,
-            "sha256": "28ea1dc3fe7ce6c27d2f48c01a204f701efb43cd33cfeda7753e4b6b2dac4db1"
+            "height": 1282,
+            "sha256": "ab7fcb9b8718bdb9e9d10f184e3a75d164723bd20c02f0dea9e0c192b19a5d29"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         }
       ]
     },
@@ -483,7 +513,16 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "synthetic BC history",
+        "updatedControlsChecked": 959,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 8,
+        "recheckedCells": 7560,
+        "reportResponses": 22,
+        "recheckedCreates": 2,
+        "reportBuild": "78e55746",
+        "openingBuild": "f5beb36b"
       },
       "qualificationDigest": "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446",
       "screens": [
@@ -501,10 +540,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 2820,
-            "sha256": "c0a9c526e8da0ddfc513d1018d75a21a694899ea495e5a68047452cd0657270c"
+            "height": 1716,
+            "sha256": "732ebdcef24f1805e3a97d2816ca9ab7d43babbe83b880105a8ba76f766acfd0"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         },
         {
           "view": "bc-ar-2012--p2",
@@ -520,10 +561,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 2804,
-            "sha256": "417cd515953a9e2505cc4fc573864c8052b6e0b8834070e03d638350d177abba"
+            "height": 2463,
+            "sha256": "a42cb381ea4ca4e0c5993d9e327f1c73ab10846595c244dd06b18095612bacbd"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         },
         {
           "view": "bc-ar-2012--p3",
@@ -539,10 +582,13 @@
           },
           "render": {
             "width": 1280,
-            "height": 1680,
-            "sha256": "1a9d0048643119b96df2966b3cc1ff36977e81c953de4b8268e2fec188dd3758"
+            "height": 1294,
+            "sha256": "a8583cb3b1a281bf35e31e65de733df2ed79eec94ee1102b39ca0fe11bb8b37f"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 648,
+          "oscarPixels": null,
+          "correction": "Restore the three missing ultrasound calendar controls."
         }
       ]
     },
@@ -1024,8 +1070,24 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "update reopened",
+        "updatedControlsChecked": 59,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "operations": [
+          "save",
+          "saveAndClose",
+          "saveandbill"
+        ],
+        "claimAnswersReused": 11,
+        "verifiedLookups": 5,
+        "printedNoteLines": 50,
+        "simulatedBillingOpener": true,
+        "billingLinesCreated": 0,
+        "openingBuild": "78e55746"
       },
+      "qualificationDigest": "c04fdacdc5b98ae3275baf4b43ca1072d5221985fea9d0e7700df6dd2db92afe",
       "screens": [
         {
           "view": "bc-wcb",
@@ -1041,10 +1103,13 @@
           },
           "render": {
             "width": 1280,
-            "height": 1147,
-            "sha256": "c0f81afa4b0b51148a9650cccd5383eca26455038534bad7e36f7da180ae1ec7"
+            "height": 960,
+            "sha256": "275a0e8d63012ce92b3aec5e936e6f5f5afbd33bd66ca22096db4b3942a9d9d4"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 813,
+          "carlosViewportPixels": 0
         }
       ]
     },
@@ -1077,8 +1142,17 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "historical read and new saves",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 2,
+        "staleAllergyDraft": 409,
+        "installedPdfs": 3,
+        "printedPages": 5,
+        "trialChecks": 43,
+        "openingBuild": "f5beb36b"
       },
+      "qualificationDigest": "a2f0e38c586f109c1a77243f97ade6b961e8bc381b2cf73429f3fc176a244af3",
       "screens": [
         {
           "view": "bpmh",
@@ -1095,9 +1169,10 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "8b0b1d41ad0b5a7daaf0e4530887b331c44fd5d9372e6d8857fced0b642a1b09"
+            "sha256": "e057c68b8cbd0c2d9c8b2308ca2be271a6737d27c773c64ee2aa0242035da1fd"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0
         }
       ]
     },
@@ -1298,7 +1373,22 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "updatedControlsChecked": 181,
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "newRows": 3,
+        "edits": [
+          5,
+          84,
+          84
+        ],
+        "installedPdfs": 5,
+        "calendars": 8,
+        "correctedCreatinineUnits": true,
+        "manualDoseConflict": true,
+        "tipsRetested": true,
+        "openingBuild": "cb20767d"
       },
       "qualificationDigest": "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce",
       "screens": [
@@ -1316,10 +1406,13 @@
           },
           "render": {
             "width": 1280,
-            "height": 1340,
-            "sha256": "c2f1e534076459600d0125dd406ad0fe710411419c8c7bdd55fed572edd67a7b"
+            "height": 1551,
+            "sha256": "60fbd12344295074a9a373a1e499fc95d0ba1ee7d71cddfd42dc050a573356de"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 927,
+          "oscarPixels": 927,
+          "correction": "Three creatinine labels show micromoles per litre."
         }
       ]
     },
@@ -3250,8 +3343,17 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 4,
+        "injections": 2,
+        "retired": 1,
+        "eventExtensions": 10,
+        "workflows": 2,
+        "openingBuild": "f5beb36b"
       },
+      "qualificationDigest": "ba6ecdfac8a5f0ec4ca8c5c35f8f65daeffa7eb9821b7350dbb056fe3ba64dda",
       "screens": [
         {
           "view": "rh-immune-globulin",
@@ -3267,10 +3369,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 960,
-            "sha256": "5d2ef5e25837b2dfc151d35c62cf180e86c37d32fa1b7542307155d8e1829c2f"
+            "height": 1151,
+            "sha256": "0c0fa9b8c2c0bbf8842ec986e9cb5dcc5c5abb5a3a4f2ec794902c614d28ac15"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
         },
         {
           "view": "rh-immune-globulin--p2",
@@ -3287,9 +3391,11 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "6dc3ed6e510e101bbfba5c9375723d7d95d80f6bd6e9c18e58892c906882cb83"
+            "sha256": "e5e98fe97f1db319f0188ff513797a505e41e26f67bef16f69bd676310f8893c"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 12936
         },
         {
           "view": "rh-immune-globulin--p3",
@@ -3306,9 +3412,11 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "1a763c515ba5be1261edc7413a91fc1bc8e69924778f81f1abcf5498ee223b64"
+            "sha256": "3881d2dea6a11ce90e3ad0055d2473214305eb5a45db07bc70f20a5c7a102a0e"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
         }
       ]
     },
@@ -3572,7 +3680,19 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "isolated Ontario pilot",
+        "updatedControlsChecked": 1217,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "rawCells": 4908,
+        "stale": 409,
+        "wrongSource": 403,
+        "unavailableStorage": 503,
+        "printedReports": 11,
+        "openingBuild": "762b28d5",
+        "testedManifest": "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0",
+        "productionReady": false
       },
       "screens": [
         {
@@ -3592,8 +3712,9 @@
             "height": 960,
             "sha256": "55bc5a6c24ed09048df1e55c33ed6f2b749518ea395b60dffd17b0788a470c7a"
           },
-          "evidence": "FHIR browser replay only",
-          "carlosPixels": 0
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
         },
         {
           "view": "rourke-2009--p2",
@@ -3612,8 +3733,9 @@
             "height": 960,
             "sha256": "c8659d46f4e94e7c9be9ff5460fa4d17f64289256daae5d19d04497ef7e1ded8"
           },
-          "evidence": "FHIR browser replay only",
-          "carlosPixels": 0
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
         },
         {
           "view": "rourke-2009--p3",
@@ -3632,8 +3754,9 @@
             "height": 960,
             "sha256": "f19c20dcd50ba11a497d64727be3c5a0032174e4e75d64571989ba720663cd66"
           },
-          "evidence": "FHIR browser replay only",
-          "carlosPixels": 0
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
         },
         {
           "view": "rourke-2009--p4",
@@ -3652,8 +3775,9 @@
             "height": 960,
             "sha256": "708da703f060f630570f54c370a8ab33f694b2e6f8ec304c5d07078c083abe07"
           },
-          "evidence": "FHIR browser replay only",
-          "carlosPixels": 0
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "viewport"
         },
         {
           "view": "rourke-2009--all",
@@ -3668,8 +3792,9 @@
             "height": 2725,
             "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
           },
-          "evidence": "FHIR browser replay only",
-          "carlosPixels": 0
+          "evidence": "isolated Ontario application pilot",
+          "carlosPixels": 0,
+          "captureMode": "full"
         }
       ]
     },
@@ -4253,8 +4378,17 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 2,
+        "typedMeasurements": 7,
+        "stale": 409,
+        "printPages": 2,
+        "openingBuild": "f5beb36b",
+        "expandedSpacingRetested": "browser replay"
       },
+      "qualificationDigest": "92074bf7328c4f97e1892ef4b3c591da0b4f48f4fa2789bebe92513099ab2461",
       "screens": [
         {
           "view": "vascular-tracker",
@@ -4270,10 +4404,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 1579,
-            "sha256": "6211471ccb895674e9faf4604e36659e4761dc628c5812a0ea8c0d01193f7384"
+            "height": 960,
+            "sha256": "e5c545eab8452cb484f12270402dc273d339a7183b7a99832ca5ed12dc6c33e2"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0
         }
       ]
     }

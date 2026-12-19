@@ -8,19 +8,19 @@ The original applications and the release candidate ran on isolated synthetic ch
 | ALPHA | 1 | 1 | reopened | reopened | 48 GUI | update reopened (42 controls) |
 | Annual | 2 | 2 | reopened | failed | 119 SQL | update reopened |
 | Annual V2 | 2 | 2 | reopened | failed | 198 SQL | update reopened |
-| BC-AR | 3 | 3 | reopened | table absent | — | candidate pending live verification |
-| BC-AR 2007 | 3 | 3 | reopened | table absent | — | candidate pending live verification |
-| BC-AR 2012 | 3 | 3 | reopened | table absent | — | candidate pending live verification |
+| BC-AR | 3 | 3 | reopened | table absent | — | synthetic BC history (844 controls) |
+| BC-AR 2007 | 3 | 3 | reopened | table absent | — | synthetic BC history (930 controls) |
+| BC-AR 2012 | 3 | 3 | reopened | table absent | — | synthetic BC history (959 controls) |
 | BC Birth Sum 2008 | 1 | 1 | reopened | reopened | 218 GUI | update reopened (213 controls) |
 | BC-INR | 1 | 1 | reopened | reopened | 168 GUI | update reopened (157 controls) |
 | BC-LabourBirth | 1 | 1 | reopened | reopened | 210 GUI | update reopened (205 controls) |
 | BC-NewBorn | 3 | 3 | reopened | reopened | 353 GUI | update reopened (456 controls) |
 | BC-NewBorn 2008 | 3 | 3 | reopened | reopened | 649 GUI | update reopened (516 controls) |
-| BC-WCB | 1 | 1 | reopened | reopened | 54 GUI | layout only |
-| BPMH | 1 | 1 | reopened | reopened | 11 GUI | layout only |
+| BC-WCB | 1 | 1 | reopened | reopened | 54 GUI | update reopened (59 controls) |
+| BPMH | 1 | 1 | reopened | reopened | 11 GUI | historical read and new saves |
 | Caregiver | 3 | 3 | reopened | reopened | 53 GUI | update reopened (47 controls) |
 | Chart Checklist | 1 | 1 | reopened | reopened | 333 GUI | update reopened (325 controls) |
-| CHF | 1 | 1 | reopened | reopened | 189 GUI | candidate pending live verification |
+| CHF | 1 | 1 | reopened | reopened | 189 GUI | update reopened (181 controls) |
 | Cost Questionnaire | 3 | 3 | reopened | reopened | 65 GUI | update reopened (59 controls) |
 | Counseling | 1 | 1 | reopened | reopened | 26 GUI | update reopened (8 controls) |
 | FDI Disability | 6 | 6 | reopened | lost checks | 332 GUI | update reopened (160 controls) |
@@ -44,14 +44,14 @@ The original applications and the release candidate ran on isolated synthetic ch
 | Pall. Care | 1 | 1 | reopened | reopened | 95 GUI | update reopened (89 controls) |
 | PeriMenopausal | 1 | 1 | reopened | failed | 216 SQL | update reopened (208 controls) |
 | Position Hazard | 1 | 1 | reopened | reopened | 97 GUI | update reopened (91 controls) |
-| Rh Immune Globulin | 3 | 3 | reopened | failed | 81 SQL | layout only |
+| Rh Immune Globulin | 3 | 3 | reopened | failed | 81 SQL | update reopened |
 | Rourke | 3 | 3 | reopened | reopened | 425 GUI | update reopened |
 | Rourke2006 | 4 | 4 | reopened | reopened | 627 GUI | update reopened (618 controls) |
-| Rourke2009 | 4 | 5 | reopened | reopened | 1227 GUI | layout only |
+| Rourke2009 | 4 | 5 | reopened | reopened | 1227 GUI | isolated Ontario pilot (1217 controls) |
 | Rourke2020 | 5 | 0 | reopened | route absent | — | CARLOS only |
 | Self Assessment | 1 | 1 | reopened | reopened | 98 GUI | update reopened (93 controls) |
 | Self Efficacy | 8 | 8 | reopened | reopened | 49 GUI | update reopened (43 controls) |
 | Self Management | 6 | 6 | reopened | reopened | 55 GUI | update reopened (49 controls) |
-| Vascular Tracker | 1 | 1 | reopened | failed | 160 SQL | layout only |
+| Vascular Tracker | 1 | 1 | reopened | failed | 160 SQL | update reopened |
 
 See [qualification limits and release decisions](release-2026.08.md). The earlier [12-workflow trial](qualification.md) has its own scope and reference builds.

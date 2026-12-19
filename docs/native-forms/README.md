@@ -1,6 +1,6 @@
 # Configurable native forms in CARLOS
 
-**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 56 candidate workflows. The other 5 still use their original implementations. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
+**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The [Rourke 2009 Ontario pilot](../../scripts/native-forms-pilot/README.md) runs in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
 
 See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and two historical variants. None is cleared for retirement.
 
@@ -13,8 +13,8 @@ The [earlier qualification report](qualification.md) covers the first twelve for
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms 4750338](https://github.com/carlos-emr/carlos-forms/tree/4750338fc2902d5023c3bcb341e1088fb611dba9) | 56 non-Rourke package directories |
-| [carlos-forms-rourke c2896fb](https://github.com/carlos-emr/carlos-forms-rourke/tree/c2896fb79d09fc8f77aee373f16a282028299149) | Five separately licensed Rourke packages |
+| [carlos-forms d42959e](https://github.com/carlos-emr/carlos-forms/tree/d42959ebe8cdf809842b95364a7967777157be53) | 56 non-Rourke package directories |
+| [carlos-forms-rourke bd8438e](https://github.com/carlos-emr/carlos-forms-rourke/tree/bd8438e865f7b558d73fee9023902ff31d3b9cb0) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 
 The two provincial registries have 150 entries before grouping. There are 55 destinations with a native target and one unresolved BC ECARES registration. The 55 laboratory presets share existing destinations. Add the six direct workflows Internet Access, Satisfaction Scale, Invoice, Counseling, Self Assessment and Rh Immune Globulin. Include suppressed entries when checking a clinic's saved records. Resolve site-defined shortcuts and unmatched registrations during preflight. Keep a historical reader for any local removed form still in use.
@@ -41,7 +41,7 @@ Use the existing session and the [CARLOS MVC standard](../architecture/mvc.md), 
 | 1. Original installation | Walk, Internet Access and Treatment Preference. Verify the OSCAR Walk edition, historical continuations, quotes, Study ID, conflict checks, source wording and print. |
 | 2. Three extensibility proofs | Configure Falls History with the same writer. Use Rourke 2017 for sparse flags, visits and supplemental notes. Use BC-AR 2020 for page-specific and global values, large text, repeated visits and chart imports. |
 | 3. Six more questionnaires | Risk Assessment, Satisfaction Scale, HOME FAST, SF-36, Caregiver SF-36 and CES-D exercise immutable demographics, sequential navigation, textareas, page prompts and explicit scoring. |
-| 4. Additional workflows | Added 21 qualification candidates across rehabilitation, Rourke and single-screen forms. Verify all interactions, calculations, historical bindings, report destinations and rollback. |
+| 4. Additional workflows | Installed 48 more candidates and exercised the remaining Rourke edition in an isolated pilot. Verify all interactions, calculations, historical bindings, report destinations and rollback. |
 | 5. Per-form retirement | Rehearse deployment, history and rollback with all earlier steps green. Remove the replaced implementation only after coverage is complete. Repeat tests with its old entry code absent. |
 
 Review-only layouts can support inspection before clinical writes are implemented. Confirm the original handlers, dependencies, hidden controls, conditional blocks and data model of every form individually. Verify all laboratory presets and all six direct workflows even when multiple variants share a writer.

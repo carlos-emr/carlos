@@ -2,7 +2,7 @@
 
 **Scope.** Retain the CARLOS chart, existing session, chart permissions, patient and appointment context, names, bookmarks, print destinations and history. The two public form repositories contain separately versioned data. No patient record goes in either repository. No package can install controller code, supply an executable expression or specify a SQL query. eForms are excluded.
 
-The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 56 forms and 95 route names. The other 5 still need a reader, a writer or additional capabilities. No removal has passed the full clinical acceptance process.
+The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 60 forms and 99 route names. The [Rourke 2009 Ontario pilot](../../scripts/native-forms-pilot/README.md) uses a separate application build and database. No removal has passed the full clinical acceptance process.
 
 ## Release 2026.08
 
@@ -106,17 +106,18 @@ PY
 lib=$(echo target/carlos-*/WEB-INF/lib)
 java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java --catalog "$stage" "$policy"
 node --test scripts/native-form-integrity.test.cjs scripts/native-form-rules.test.cjs
-node scripts/native-form-screen-checks.cjs "$stage"/*
+node scripts/native-form-screen-checks.cjs "$stage"/* "$ROURKE/rourke-2009"
+node scripts/native-form-packages-playwright-checks.cjs "$FORMS" "$ROURKE"
 python3 scripts/native-form-questionnaire.py --forms "$FORMS" --rourke "$ROURKE"
 python3 scripts/native-form-specifications.py --forms "$FORMS" --rourke "$ROURKE" --check
 python3 scripts/native-form-dependencies.py --forms "$FORMS" --rourke "$ROURKE" --check
 ```
 
-Preflight must reject a staged directory that is missing, unapproved, duplicated or extra. Keep all other forms on the existing routes. The current 38 routes include six BC-AR screens and represent 33 distinct workflows. See the [release trials](release-2026.08.md) before selecting data for a particular province.
+Preflight must reject a staged directory that is missing, unapproved, duplicated or extra. Keep all other forms on the existing routes. The 99 routes cover 60 workflows, including current and historical BC-AR editions. BPMH, Vascular Tracker, Rh Immune Globulin and BC WCB use dedicated adapters for chart operations. Their data packages still define the controls and presentation. See the [release trials](release-2026.08.md) before selecting data for a particular province.
 
 ## Remaining migration order
 
 1. Recheck all existing candidates against the release build after any renderer, database, workflow or package change. Keep the approved release for every historical pin. Inspect stored selections separately from visible suggestions. Record page-level screenshot differences, clinical rule oracles, complete side effects and all native report destinations.
 2. Qualify the older Rourke editions by source layout, including both historical layouts in the original unnumbered form. Keep its directory name `rourke-2000` and label **Rourke**. Do not substitute a current visit grid for unknown or older flag layouts. Rourke 2020 has no native OSCAR 19.5036 source route.
-3. Group the remaining forms by storage and interaction requirements. Use the [individual acceptance checks](capabilities.md) for obstetric and newborn records, general assessments, growth charts, chart lookups, lab presets, letters and billing. Preserve the different provincial layouts. Missing tables, unsupported column widths, ambiguous terminology and absent third-party actions need specific evidence before use.
+3. Complete clinical verification by storage and interaction requirements. Use the [individual acceptance checks](capabilities.md) for obstetric and newborn records, general assessments, growth charts, chart lookups, lab presets, letters and billing. Preserve the different provincial layouts. Missing tables, unsupported column widths, ambiguous terminology and absent third-party actions need specific evidence before use.
 4. Repeat the original CARLOS, supported OSCAR and candidate journeys per form, including actual button order, popups, keyboard interaction, printing, history, data changes and recovery. Require actual database comparisons, independent clinical acceptance, backup and rollback tests. Retire only the superseded implementation once all consumers have passed with its old code removed. Preserve the route, historical assets, data reader, migration tests and auditability.

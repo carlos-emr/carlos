@@ -254,10 +254,16 @@ async function inspect(page, index, data) {
         for (const kind of ['reset', 'calculate']) {
             assert.equal(nodes.filter(n => n.kind === kind).length, original.filter(n => n.kind === kind).length, kind);
         }
-        // A historical help caption can point to a distinct approved document. Both
-        // kinds must remain reachable, and a measurement caption is checked separately.
-        assert.equal(nodes.filter(n => n.notes || n.reference).length,
-            original.filter(n => n.notes || n.reference).length);
+        // Some guides redirect a notes caption to a distinct approved reference.
+        // Other templates store historical URLs as plain text. For those screens
+        // verify notes here and every geometry link against the rendered DOM below.
+        const help = node => node.notes || node.reference;
+        const expectedHelp = original.filter(help);
+        if (expectedHelp.length > 0) {
+            assert.equal(nodes.filter(help).length, expectedHelp.length, 'Missing or extra help caption');
+        } else {
+            assert.equal(nodes.filter(n => n.notes).length, 0, 'Unexpected guide notes');
+        }
         assert.deepEqual(nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort(),
             original.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort());
         assert.deepEqual(nodes.filter(n => n.kind === 'bulk').map(n => n.target).sort(),
