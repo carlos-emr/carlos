@@ -1531,3 +1531,15 @@ stay at 100% on all three metrics, now bound to these sources;
 `BillingShortcutPg2Service` has 195 changed executable lines. No floor was
 lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/9c8aed0bcc5bf1c787130166210f48369455fa43a85890b34e18493736b68805.json)
+
+`f6dd6462e`, a follow-up to #7415, fixes one more Ontario hospital billing
+fault older than #7415. In Cal.% mode Only Above, the mode page 1 opens in, a
+percentage code ticked in page 1's code list had no typed codes above it to
+take its percentage of, so it was priced at 0.00 and saved worth nothing; the
+review now names it and refuses the save. The fix changes
+`BillingShortcutPg2Service`. The same 67 test classes, run at `f6dd6462e`,
+passed 1,282 tests, with no failures, errors or skips, and leave none of its
+changed lines or branches unexecuted. Its floor stays at 100% on all three
+metrics, now bound to this source, which has 202 changed executable lines. No
+floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/7c4b747c556c05b9ea071910036b12e4c6fef5731178d8531a7198351db05ba4.json)
