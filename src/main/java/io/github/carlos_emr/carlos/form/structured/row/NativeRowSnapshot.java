@@ -177,8 +177,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         if (form.antenatal()) NativeAntenatalWorkflow.project(context, this);
         context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH || form == NativeRowForm.HEALTH_PASSPORT
                 || form.growth() || form.annual() ? Map.of() : details);
-        if (form == NativeRowForm.HEALTH_PASSPORT && !details.isEmpty()) {
-            context.put("launchWarnings", details.values().stream().sorted().toList());
+        if (form == NativeRowForm.HEALTH_PASSPORT) {
+            // The original TEXT columns can hold longer chart directions than the manual entry boxes.
+            context.put("preservePrefilledText", true);
+            if (!details.isEmpty()) context.put("launchWarnings", details.values().stream().sorted().toList());
         }
         if (form.annual()) NativeAnnualWorkflow.project(context, this);
         if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.project(context, details);
@@ -191,10 +193,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             // The verified workflow permits both yyyy-M-d and yyyy/M/d in these text controls.
             context.put("yearFirstDates", Map.of("fields", form.dates.keySet().stream().sorted().toList(),
                     "minYear", 1900, "maxYear", form.maxYear()));
-        }
-        if (form.order() && !NativeOrderWorkflow.unmapped(form, raw).isEmpty()) {
-            context.put("launchWarnings", java.util.List.of(
-                    "Additional historical test fields have no place in this edition. Review the original before ordering. Printing is unavailable."));
+            var warnings = NativeOrderWorkflow.warnings(form, raw);
+            if (!warnings.isEmpty()) context.put("launchWarnings", warnings);
         }
         if (!letterheads.isEmpty()) {
             context.put("choiceLists", Map.of(NativeLetterheads.FIELD, letterheads));

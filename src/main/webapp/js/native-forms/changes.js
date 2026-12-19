@@ -255,8 +255,12 @@ class NativeChanges {
             if (field.required && !value?.trim())
                 return {key, message: field.invalidMessage || 'A required value is missing.'};
             if (!value) continue;
-            if (field.maxlength && value.length > field.maxlength)
-                return {key, message: 'The value is too long.'};
+            if (field.maxlength && value.length > field.maxlength) {
+                // Only the exact, untouched server value is retained. Never submit it as a new edit.
+                const retained = firstSave && !this.pending.has(key) && !this.initialPatchKeys.has(key) &&
+                    value === this.record[key] && this.view.longPrefill(key, value);
+                if (!retained) return {key, message: 'The value is too long.'};
+            }
             if (this.yearFirstDates.has(key)) {
                 // Validate a temporary copy. Neither the screen nor the sparse write changes spelling.
                 const date = value.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');

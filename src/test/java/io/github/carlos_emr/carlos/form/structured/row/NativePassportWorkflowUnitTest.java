@@ -20,8 +20,8 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
@@ -57,12 +57,31 @@ class NativePassportWorkflowUnitTest {
                 "prevention_date_asDate", Date.valueOf(LocalDate.of(2024, 1, day)));
     }
 
-    private static Prescription drug(int index) {
-        var prescription = new Prescription(index, "500", 12);
+    private static Map<String, String> catalogue(String code) {
+        return switch (code) {
+            case "FOBT", "PAP", "Tuberculosis", "Smoking" -> Map.of("headingName", "Screenings",
+                    "layout", switch (code) {
+                        case "Tuberculosis" -> "injection";
+                        case "Smoking" -> "history";
+                        default -> "PAPMAM";
+                    });
+            case "OtherA", "OtherB" -> Map.of("name", code, "headingName", "Other",
+                    "layout", "OtherA".equals(code) ? "injection" : "PAPMAM");
+            case "unknown" -> null;
+            case "ambiguous" -> Map.of("headingName", "Screenings", "layout", "injection", "healthCanadaType", "X");
+            case "generic" -> Map.of("layout", "injection");
+            case "H1N1" -> Map.of("healthCanadaType", "Inf", "layout", "h1n1");
+            default -> Map.of("healthCanadaType", code, "layout", "injection");
+        };
+    }
+
+    private static Drug drug(int index) {
+        var prescription = new Drug();
+        prescription.setDemographicId(12);
         prescription.setBrandName(index == 15 ? "null" : "Dose" + index);
         prescription.setCustomName("Custom" + index);
         prescription.setCdsDoseText("0.5");
-        prescription.setFrequencyCode("BID");
+        prescription.setFreqCode("BID");
         prescription.setRxDate(Date.valueOf("2024-02-01"));
         return prescription;
     }
@@ -74,9 +93,9 @@ class NativePassportWorkflowUnitTest {
         doctor.setLastName("Smith");
         doctor.setOhipNo("550055");
         NativePassportWorkflow.physician(draft, doctor);
-        var drugs = IntStream.rangeClosed(1, 28).mapToObj(NativePassportWorkflowUnitTest::drug).toArray(Prescription[]::new);
-        drugs[0].setFrequencyCode(null);
-        assertTrue(NativePassportWorkflow.populate(draft, 12, true, true, () -> drugs, List::of).isEmpty());
+        var drugs = IntStream.rangeClosed(1, 28).mapToObj(NativePassportWorkflowUnitTest::drug).toList();
+        drugs.get(0).setFreqCode(null);
+        assertTrue(NativePassportWorkflow.populate(draft, 12, true, true, () -> drugs, List::of, NativePassportWorkflowUnitTest::catalogue).isEmpty());
         assertEquals("", draft.get("pg1_howOften1"));
         assertEquals("Example, Ada", draft.get("pg1_patientName"));
         assertEquals("1234567890", draft.get("pg1_phn"));
@@ -87,7 +106,7 @@ class NativePassportWorkflowUnitTest {
         assertEquals("Custom15", draft.get("pg2_medName1"));
         assertEquals("Dose28", draft.get("pg2_medName14"));
         assertEquals("0.5", draft.get("pg2_dose14"));
-        assertEquals(drugs[27].getFullFrequency(), draft.get("pg2_howOften14"));
+        assertEquals("BID", draft.get("pg2_howOften14"));
         var edited = open(draft, 2, Map.of()).apply(bindings(FORM), Map.of("pg2_reason14", "Review"), "500");
         assertEquals("Review", edited.get("pg2_reason14"));
         assertEquals("Dose28", edited.get("pg2_medName14"));
@@ -109,11 +128,11 @@ class NativePassportWorkflowUnitTest {
         events.add(event("HepB", "0", 11));
         events.add(event("Td", "0", 12));
         events.add(event("Pneu-C", "0", 13));
-        for (var code : List.of("OtherA", "OtherA", "OtherB", "OtherC", "OtherD", "OtherE")) {
+        for (var code : List.of("OtherA", "OtherA", "MMR", "Rab", "VZ", "H1N1")) {
             events.add(event(code, "0", 14));
         }
-        for (int day = 15; day <= 21; day++) events.add(event("OtherF", "0", day));
-        assertTrue(NativePassportWorkflow.populate(draft, 12, true, true, () -> new Prescription[0], () -> events).isEmpty());
+        for (int day = 15; day <= 21; day++) events.add(event("IPV", "0", day));
+        assertTrue(NativePassportWorkflow.populate(draft, 12, true, true, List::of, () -> events, NativePassportWorkflowUnitTest::catalogue).isEmpty());
         assertEquals("2024-01-01", draft.get("pg1_fluDate1"));
         assertEquals("2024-01-07", draft.get("pg1_fluDate7"));
         assertEquals("2024-01-08", draft.get("pg2_fluDate1"));
@@ -124,36 +143,122 @@ class NativePassportWorkflowUnitTest {
         assertEquals("2024-01-12", draft.get("pg1_tdDate1"));
         assertEquals("2024-01-13", draft.get("pg1_pneumoVaccDate1"));
         assertEquals("OtherA", draft.get("pg1_otherVac"));
-        assertEquals("OtherB", draft.get("pg2_otherVac1"));
-        assertEquals("OtherF", draft.get("pg2_otherVac5"));
+        assertEquals("MMR", draft.get("pg2_otherVac1"));
+        assertEquals("IPV", draft.get("pg2_otherVac5"));
         assertEquals("2024-01-21", draft.get("pg2_other5Date7"));
         assertEquals(FORM.columns.keySet(), draft.keySet());
+    }
+
+    @Test
+    void screeningsDoNotConsumeVaccineSlotsAndUnclassifiedRecordsRequireReview() {
+        var draft = fresh();
+        var events = new ArrayList<Map<String, Object>>();
+        for (var code : List.of("FOBT", "PAP", "Tuberculosis", "Smoking", "OtherB")) {
+            events.add(event(code, "0", 14));
+            events.add(event(code, "3", 15));
+        }
+        events.add(event("HPV Vaccine", "3", 16));
+        events.add(event("HPV", "0", 17));
+        var notices = NativePassportWorkflow.populate(draft, 12, true, true, List::of,
+                () -> events, NativePassportWorkflowUnitTest::catalogue);
+        assertTrue(notices.isEmpty());
+        assertEquals("HPV", draft.get("pg1_otherVac"));
+        assertEquals("2024-01-16", draft.get("pg1_otherDate1"));
+        assertEquals("2024-01-17", draft.get("pg1_otherDate2"));
+        assertEquals("", draft.get("pg2_otherVac1"));
+        for (var type : List.of("unknown", "ambiguous", "generic")) {
+            var uncertain = fresh();
+            var warning = NativePassportWorkflow.populate(uncertain, 12, true, true, List::of,
+                    () -> List.of(event(type, "0", 14)), NativePassportWorkflowUnitTest::catalogue);
+            assertTrue(warning.containsKey("unclassified"));
+            assertEquals("", uncertain.get("pg1_otherVac"));
+            assertNull(uncertain.get("pg1_otherDate1"));
+        }
+        var oldCodes = fresh();
+        assertTrue(NativePassportWorkflow.populate(oldCodes, 12, true, true, List::of,
+                () -> List.of(event("Flu", "0", 18)), code -> "Flu".equals(code) ? catalogue(code) : null).isEmpty());
+        assertEquals("2024-01-18", oldCodes.get("pg1_fluDate1"));
+    }
+
+    @Test
+    void preservesAsNeededDirectionsWithOrWithoutFrequencyOnBothPages() throws IOException {
+        var draft = fresh();
+        var drugs = IntStream.rangeClosed(1, 15).mapToObj(NativePassportWorkflowUnitTest::drug).toList();
+        drugs.get(0).setPrn(true);
+        drugs.get(0).setTakeMin(1);
+        drugs.get(0).setTakeMax(2);
+        drugs.get(1).setPrn(true);
+        drugs.get(1).setFreqCode("BID prn");
+        drugs.get(2).setPrn(true);
+        drugs.get(2).setFreqCode(null);
+        drugs.get(2).setTakeMin(1);
+        drugs.get(2).setTakeMax(1);
+        drugs.get(14).setPrn(true);
+        drugs.get(14).setFreqCode(null);
+        assertTrue(NativePassportWorkflow.populate(draft, 12, true, true, () -> drugs, List::of,
+                NativePassportWorkflowUnitTest::catalogue).isEmpty());
+        assertEquals("1-2 BID PRN", draft.get("pg1_howOften1"));
+        assertEquals("BID prn", draft.get("pg1_howOften2"));
+        assertEquals("1 PRN", draft.get("pg1_howOften3"));
+        assertEquals("BID", draft.get("pg1_howOften4"));
+        assertEquals("PRN", draft.get("pg2_howOften1"));
+        var snapshot = open(draft, 1, Map.of());
+        try (var pdf = Loader.loadPDF(NativeRowPdf.render(snapshot))) {
+            var text = new PDFTextStripper();
+            for (int page : List.of(1, 2)) {
+                text.setStartPage(page);
+                text.setEndPage(page);
+                assertTrue(text.getText(pdf).contains("PRN"));
+            }
+        }
+    }
+
+    @Test
+    void missingDoseDoesNotBecomeAnExplicitZero() {
+        var missing = drug(1);
+        missing.setCdsDoseText(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(missing, "takeMin", null);
+        org.springframework.test.util.ReflectionTestUtils.setField(missing, "takeMax", null);
+        var zero = drug(2);
+        zero.setCdsDoseText(null);
+        zero.setTakeMin(0);
+        zero.setTakeMax(0);
+        var draft = fresh();
+        var notices = NativePassportWorkflow.populate(draft, 12, true, true,
+                () -> List.of(missing, zero), List::of, NativePassportWorkflowUnitTest::catalogue);
+        assertTrue(notices.containsKey("dose"));
+        assertEquals("", draft.get("pg1_dose1"));
+        assertEquals("BID", draft.get("pg1_howOften1"));
+        assertEquals("0", draft.get("pg1_dose2"));
+        assertEquals("0 BID", draft.get("pg1_howOften2"));
     }
 
     @Test
     void incompleteOrUnavailableSourcesAreNeverReportedAsEmptySuccessfulReads() {
         var draft = fresh();
         var failed = NativePassportWorkflow.populate(draft, 12, true, true,
-                () -> new Prescription[]{drug(1), null}, () -> { throw new IllegalStateException("Unavailable"); });
+                () -> java.util.Arrays.asList(drug(1), null), () -> { throw new IllegalStateException("Unavailable"); }, NativePassportWorkflowUnitTest::catalogue);
         assertEquals("", draft.get("pg1_medName1"));
         assertEquals(2, failed.size());
         var snapshot = open(draft, 1, failed);
         assertTrue(snapshot.opening().context().containsKey("launchWarnings"));
         assertNotEquals(snapshot.fingerprint(), open(draft, 1, Map.of()).fingerprint());
         var denied = NativePassportWorkflow.populate(draft, 12, false, false, () -> fail("Rx queried"),
-                () -> fail("Vaccines queried"));
+                () -> fail("Vaccines queried"), code -> fail("Catalogue queried"));
         assertEquals(2, denied.size());
         var partial = NativePassportWorkflow.populate(draft, 12, true, true,
-                () -> IntStream.rangeClosed(1, 29).mapToObj(NativePassportWorkflowUnitTest::drug).toArray(Prescription[]::new),
+                () -> IntStream.rangeClosed(1, 29).mapToObj(NativePassportWorkflowUnitTest::drug).toList(),
                 () -> List.of(Map.of("type", "Td", "refused", "0", "prevention_date_no_time", "2024"),
-                        event("HepA", "unknown", 20)));
+                        event("HepA", "unknown", 20)), NativePassportWorkflowUnitTest::catalogue);
         assertEquals(2, partial.size());
         assertNull(draft.get("pg1_tdDate1"));
         assertNull(draft.get("pg1_hepaDate1"));
+        var foreign = drug(1);
+        foreign.setDemographicId(33);
         assertThrows(SecurityException.class, () -> NativePassportWorkflow.populate(draft, 12, true, true,
-                () -> new Prescription[]{new Prescription(1, "500", 33)}, List::of));
+                () -> List.of(foreign), List::of, NativePassportWorkflowUnitTest::catalogue));
         assertThrows(SecurityException.class, () -> NativePassportWorkflow.populate(draft, 33, false, false,
-                () -> new Prescription[0], List::of));
+                List::of, List::of, NativePassportWorkflowUnitTest::catalogue));
     }
 
     @Test

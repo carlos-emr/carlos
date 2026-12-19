@@ -591,6 +591,11 @@ class FormView {
     return Array.from(input.labels??[]).filter(label=>!label.hidden)
       .map(label=>label.textContent.trim()).filter(Boolean).join(' ');
   }
+  longPrefill(key, value) {
+    const field=this.model.fields.get(key);
+    return this.model.context?.preservePrefilledText===true && this.model.context.sparse===true &&
+      field?.type==='text' && !field.valueType && !field.required && field.maxlength && value?.length>field.maxlength;
+  }
   warnings(issues,unlocked) {
     const notes=this.model.context?.launchWarnings??[];
     if(!Array.isArray(notes) || notes.some(text=>typeof text!=='string' || !text.trim()))
@@ -600,11 +605,15 @@ class FormView {
       if(issues.length || notes.length)throw new Error('Historical warnings unavailable');
       return;
     }
+    const longText=this.model.context?.preservePrefilledText===true &&
+      [...this.inputs.keys()].some(key=>this.longPrefill(key,this.read(key)));
     const missingReferral=this.model.context?.referralUnavailable===true;
     const missingBirthDate=this.model.context?.birthDateUnavailable===true;
     const identityMismatch=this.model.context?.identityMismatch===true;
-    summary.hidden=issues.length===0 && !notes.length && !missingBirthDate && !missingReferral && !identityMismatch;
+    summary.hidden=issues.length===0 && !notes.length && !missingBirthDate && !missingReferral && !identityMismatch && !longText;
     summary.replaceChildren(...notes.map(text=>element('p',null,text)));
+    if(longText)summary.append(element('p',null,
+      'Some chart entries exceed the original input length. Review the full text before signing. Unedited entries are preserved.'));
     if(identityMismatch)summary.append(element('p',null,
       'The saved name or birth date differs from the current chart. Verify the patient before continuing. The saved identity is retained.'));
     if(missingReferral)summary.append(element('p',null,

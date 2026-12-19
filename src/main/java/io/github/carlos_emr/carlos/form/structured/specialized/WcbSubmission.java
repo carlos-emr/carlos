@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.specialized;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
@@ -85,10 +86,7 @@ public final class WcbSubmission {
         if (chart == null || !patient.equals(chart.getDemographicNo().toString())) {
             throw new SecurityException("WCB chart unavailable");
         }
-        if (!values.get("w_dob").equals(chart.getYearOfBirth() + "-" + chart.getMonthOfBirth() + "-" + chart.getDateOfBirth())
-                || !values.get("w_gender").equals(Objects.toString(chart.getSex(), ""))) {
-            throw new RehabSubmission.Stale();
-        }
+        requireCurrentChart(values, chart);
         var provider = SpringUtils.getBean(ProviderDao.class).getProvider(values.get("providerview"));
         if (provider == null || !values.get("w_pracno").equals(Objects.toString(provider.getOhipNo(), ""))
                 || !values.get("w_payeeno").equals(Objects.toString(provider.getBillingNo(), ""))) {
@@ -96,6 +94,15 @@ public final class WcbSubmission {
         }
         check(new BillingFormData().getInjuryLocationList().stream()
                 .anyMatch(choice -> values.get("w_side").equals(choice.getSidetype())));
+    }
+
+    static void requireCurrentChart(Map<String, String> values, Demographic chart) {
+        String rawDate = String.join("-", chart.getYearOfBirth(), chart.getMonthOfBirth(), chart.getDateOfBirth());
+        String dob = WcbProjection.chartBirthDate(rawDate);
+        if (dob.isEmpty() || !dob.equals(values.get("w_dob"))
+                || !Objects.toString(chart.getSex(), "").equals(values.get("w_gender"))) {
+            throw new RehabSubmission.Stale();
+        }
     }
 
     static String operation(HttpServletRequest request) {

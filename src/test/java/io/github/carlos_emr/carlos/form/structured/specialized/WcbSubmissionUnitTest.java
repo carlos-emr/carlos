@@ -21,7 +21,9 @@ package io.github.carlos_emr.carlos.form.structured.specialized;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,6 +75,56 @@ class WcbSubmissionUnitTest {
 
     private static WCB parse(MockHttpServletRequest request) {
         return WcbSubmission.report(WcbSubmission.submitted(request));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1984,4,7,1984-04-07", "1984,4,07,1984-04-07", "1984,04,7,1984-04-07",
+            "1984,04,07,1984-04-07", "2000,2,29,2000-02-29"})
+    void shouldMatchTheChartAndStoreAnIsoBirthDate_whenBirthComponentsHaveDifferentWidths(
+            String year, String month, String day, String expected) {
+        var chart = new Demographic();
+        chart.setYearOfBirth(year);
+        chart.setMonthOfBirth(month);
+        chart.setDateOfBirth(day);
+        var form = new WCBForm();
+        form.setW_dob(String.join("-", year, month, day));
+        var values = WcbProjection.answers(form, false).columns();
+        assertThat(values).containsEntry("w_dob", expected);
+        var request = request();
+        request.setParameter("w_dob", values.get("w_dob"));
+        var submitted = WcbSubmission.submitted(request);
+        WcbSubmission.requireCurrentChart(submitted, chart);
+        assertThat(WcbSubmission.report(submitted).getW_dob()).isEqualTo(Date.valueOf(expected));
+
+        chart.setSex("F");
+        assertThatThrownBy(() -> WcbSubmission.requireCurrentChart(submitted, chart))
+                .isInstanceOf(RehabSubmission.Stale.class);
+        chart.setSex(null);
+        chart.setDateOfBirth("8");
+        assertThatThrownBy(() -> WcbSubmission.requireCurrentChart(submitted, chart))
+                .isInstanceOf(RehabSubmission.Stale.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2001-2-29", "1999-04-31", "0000-00-00", "2000-null-03", "2000-003-1",
+            "1899-12-31", "3101-01-01"})
+    void shouldLeaveInvalidBirthDatesUnanswered_withoutReinterpretingHistory(String raw) {
+        var form = new WCBForm();
+        form.setW_dob(raw);
+        assertThat(WcbProjection.answers(form, true).columns()).containsEntry("w_dob", raw);
+        var values = WcbProjection.answers(form, false).columns();
+        assertThat(values).containsEntry("w_dob", "");
+        var request = request();
+        request.setParameter("w_dob", values.get("w_dob"));
+        assertThatThrownBy(() -> parse(request)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectMissingBirthDate_whenChartBecameIncomplete() {
+        var chart = new Demographic();
+        var submitted = WcbSubmission.submitted(request());
+        assertThatThrownBy(() -> WcbSubmission.requireCurrentChart(submitted, chart))
+                .isInstanceOf(RehabSubmission.Stale.class);
     }
 
     @ParameterizedTest

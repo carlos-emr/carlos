@@ -125,11 +125,27 @@ final class NativeObservationWorkflow {
     /** Never rewrite conflicting historical flags when editing an unrelated field. */
     static void checkRevisions(Map<String, String> edits, Map<String, String> candidate) {
         for (int visit = 1; visit <= VISITS; visit++) {
+            checkCreatinine(visit, edits, candidate);
             exclusive(numbered(FUNCTION, visit), edits, candidate);
             for (String field : FINDINGS) exclusive(List.of(field + "yes" + visit, field + "no" + visit), edits, candidate);
             for (String field : MEDICATIONS) {
                 exclusive(List.of(field + "targetY" + visit, field + "targetN" + visit), edits, candidate);
             }
+        }
+    }
+
+    /** A changed creatinine must not silently inherit an estimate from the previous result. */
+    private static void checkCreatinine(int visit, Map<String, String> edits, Map<String, String> candidate) {
+        String value = edits.get("creat" + visit);
+        if (value == null) return;
+        if (!value.isEmpty() && (!value.matches("[0-9]{2,3}") || Integer.parseInt(value) == 0)) {
+            throw new IllegalArgumentException("Invalid serum creatinine");
+        }
+        // Calculated, manually entered and cleared estimates are all deliberate answers.
+        String output = "eGFR" + visit;
+        String estimate = candidate.get(output);
+        if (!edits.containsKey(output) && estimate != null && !estimate.isEmpty()) {
+            throw new IllegalArgumentException("Review eGFR after changing creatinine");
         }
     }
 

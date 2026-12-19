@@ -20,13 +20,15 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
+import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -37,10 +39,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /** Chart defaults for a new passport only. Never infer a new record from a partially filled second page. */
 final class NativePassportWorkflow {
+    private static final Pattern AS_NEEDED = Pattern.compile("\\bPRN\\b", Pattern.CASE_INSENSITIVE);
     private static final int MEDICATION_ROWS = 14;
     private static final int DATE_COLUMNS = 7;
     private static final Map<String, String> VACCINES = Map.of(
@@ -67,14 +72,16 @@ final class NativePassportWorkflow {
         boolean prescriptions = security.hasPrivilege(actor, "_rx", SecurityInfoManager.READ, owner);
         boolean preventions = security.hasPrivilege(actor, "_prevention", SecurityInfoManager.READ, owner);
         return populate(row, patient, prescriptions, preventions,
-                () -> new RxPrescriptionData().getPrescriptionsByPatient(patient),
-                () -> PreventionData.getPreventionData(actor, patient));
+                () -> SpringUtils.getBean(DrugDao.class).findByDemographicIdOrderByPosition(patient, false),
+                () -> PreventionData.getPreventionData(actor, patient),
+                code -> PreventionDisplayConfig.getInstance().getPrevention(code));
     }
 
     /** Publish each complete source atomically. Include any warning in the draft fingerprint. */
     static Map<String, String> populate(Map<String, String> row, int patient, boolean prescriptions,
-                                       boolean preventions, Supplier<Prescription[]> drugs,
-                                       Supplier<List<Map<String, Object>>> immunizations) {
+                                       boolean preventions, Supplier<List<Drug>> drugs,
+                                       Supplier<List<Map<String, Object>>> immunizations,
+                                       Function<String, Map<String, String>> catalogue) {
         if (!Integer.toString(patient).equals(row.get("demographic_no"))) {
             throw new SecurityException("Passport patient mismatch");
         }
@@ -99,7 +106,7 @@ final class NativePassportWorkflow {
         } else {
             var values = new HashMap<String, String>();
             try {
-                vaccines(values, immunizations.get(), notices);
+                vaccines(values, immunizations.get(), notices, catalogue);
                 row.putAll(values);
             } catch (SecurityException denied) {
                 throw denied;
@@ -112,14 +119,14 @@ final class NativePassportWorkflow {
         return Map.copyOf(notices);
     }
 
-    private static void medications(Map<String, String> values, int patient, Prescription[] drugs,
+    private static void medications(Map<String, String> values, int patient, List<Drug> drugs,
                                     Map<String, String> notices) {
-        if (drugs.length > 2 * MEDICATION_ROWS) {
+        if (drugs.size() > 2 * MEDICATION_ROWS) {
             notices.put("moreDrugs", "The passport holds 28 medications. Review additional prescriptions in the chart.");
         }
-        for (int index = 0; index < Math.min(drugs.length, 2 * MEDICATION_ROWS); index++) {
-            var drug = drugs[index];
-            if (drug.getDemographicNo() != patient) throw new SecurityException("Medication patient mismatch");
+        for (int index = 0; index < Math.min(drugs.size(), 2 * MEDICATION_ROWS); index++) {
+            var drug = drugs.get(index);
+            if (!Objects.equals(drug.getDemographicId(), patient)) throw new SecurityException("Medication patient mismatch");
             var prefix = index < MEDICATION_ROWS ? "pg1_" : "pg2_";
             var line = index % MEDICATION_ROWS + 1;
             var brand = text(drug.getBrandName());
@@ -127,15 +134,56 @@ final class NativePassportWorkflow {
             if (name.isBlank()) notices.put("unnamed", "A prescription is missing its name. Check the chart.");
             values.put(prefix + "medName" + line, name);
             values.put(prefix + "date" + line, date(drug.getRxDate()));
-            values.put(prefix + "dose" + line, text(drug.getDosageDisplay()));
-            // The legacy frequency formatter concatenates the literal "null" when the code is absent.
-            values.put(prefix + "howOften" + line, text(drug.getFrequencyCode()).isBlank()
-                    ? "" : text(drug.getFullFrequency()));
+            // Drug's primitive getters and the old Prescription projection turn SQL NULL into zero.
+            var low = drug.recordedTakeMin();
+            var high = drug.recordedTakeMax();
+            String range = low == null || high == null ? "" : DoseText.range(low, high);
+            String dose = Objects.requireNonNullElse(drug.getCdsDoseText(), range);
+            if (dose.isBlank()) {
+                notices.put("dose", "A medication dose is missing or incomplete. Verify the original prescription.");
+            }
+            values.put(prefix + "dose" + line, dose);
+            values.put(prefix + "howOften" + line, frequency(drug, range));
         }
     }
 
+    private static String frequency(Drug drug, String range) {
+        // Keep the recorded PRN flag even if there is no schedule. Never prefix an imported
+        // textual dose with a placeholder zero from its legacy numeric columns.
+        String code = text(drug.getFreqCode()).strip();
+        String directions = code;
+        if (!range.isEmpty() && !("0".equals(range) && (code.isEmpty() || drug.getCdsDoseText() != null))) {
+            directions = code.isEmpty() ? range : range + " " + code;
+        }
+        if (!drug.isPrn() || AS_NEEDED.matcher(directions).find()) return directions;
+        return directions.isEmpty() ? "PRN" : directions + " PRN";
+    }
+
+    private enum Category { VACCINE, SCREENING, REVIEW }
+
+    /** Follow the prevention catalogue. Injection layout alone also covers screening skin tests. */
+    private static Category category(Map<String, String> item) {
+        if (item == null) return Category.REVIEW;
+        String heading = item.get("headingName");
+        String layout = item.get("layout");
+        String name = item.get("name");
+        boolean injection = "injection".equals(layout) || "h1n1".equals(layout);
+        boolean screening = "Screenings".equals(heading);
+        if (!text(item.get("healthCanadaType")).isBlank()) {
+            return injection && !screening ? Category.VACCINE : Category.REVIEW;
+        }
+        if (screening && (injection || "PAPMAM".equals(layout) || "history".equals(layout))) {
+            return Category.SCREENING;
+        }
+        if ("Other".equals(heading)) {
+            if ("OtherA".equals(name) && "injection".equals(layout)) return Category.VACCINE;
+            if ("OtherB".equals(name) && "PAPMAM".equals(layout)) return Category.SCREENING;
+        }
+        return Category.REVIEW;
+    }
+
     private static void vaccines(Map<String, String> values, List<Map<String, Object>> events,
-                                 Map<String, String> notices) {
+                                 Map<String, String> notices, Function<String, Map<String, String>> catalogue) {
         var dates = new HashMap<String, Integer>();
         var others = new HashMap<String, Integer>();
         for (var event : events) {
@@ -143,8 +191,17 @@ final class NativePassportWorkflow {
             // The clinical source reports refused (1) and ineligible (2) alongside performed
             // (0) and completed externally (3). Only performed vaccinations have administration dates.
             if ("1".equals(status) || "2".equals(status)) continue;
-            var code = PreventionTypeAliases.current((String) event.get("type"));
-            if (!("0".equals(status) || "3".equals(status)) || code == null || code.isBlank()
+            var original = (String) event.get("type");
+            var code = PreventionTypeAliases.current(original);
+            var item = code == null || code.isBlank() ? null : catalogue.apply(code);
+            if (item == null && !Objects.equals(code, original)) item = catalogue.apply(original);
+            var kind = category(item);
+            if (kind == Category.SCREENING) continue;
+            if (kind == Category.REVIEW) {
+                notices.put("unclassified", "Some prevention types could not be classified. Verify vaccinations in the chart.");
+                continue;
+            }
+            if (!("0".equals(status) || "3".equals(status))
                     || !(event.get("prevention_date_asDate") instanceof Date administered)) {
                 notices.put("uncertain", "Some immunization records have incomplete details. Review the original chart.");
                 continue;

@@ -49,12 +49,12 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-z/U1sYq5jxkxN4UspLSfoalcQ4kQ3BIfKxYNscG1NJMZWbOd3o1U27hqRPg3s9PG"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-5DYqJlTMYBBF+qarrsyQDaGc2CL2FQYqj/QEXcCrUdJv89ffzXsKYw5up1HVzNDb"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-V7z5jT2WnoW2jbQUrog1M2H4NtfWLj94OCXjdlVSIoG0OOOBSyHkDGTaIT6DMjMW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-qzTvVUP5Odqy2MstJ44LxJ08uiC/GoaPluSZ3qJgfFFywmr8iydrX97FCoB81yA2"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-xtYJNNaGC+QDaWYXm6CRRTzJ766vpwJxB6ckQukMQVQVJEJSBMSWX9ltHLy/hJ9M"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-KjolAAAWccW3HqQ9MoIu8EyaHcFMapbhLitPkNuJR34oCTTsZKKXKzIUK3Ivu2gk"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-sH2PusKOwuxxOuWK2J1LTr54x78x+OKsgIXb9i0md+Nx2yB31zluddr7OdFS4CwW"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-S1bo3jAGK6m3Sa6c3uWA4XkClfG2tCi0uiQYzklegIIgLNEgE8EQOWwpug8LpOml"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-rXYb54Ix3MRRRLxKZq5gPjykVJLpfa3uN8A40Blx7W7JuH6FDxwriiRYgscQABP2"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-7wprO2OFsQ93thEwQomF09WgjZ1oru9lhpkrBgbGfHPtq/iQhsyjqzzeHlV0iGtA"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-Ph46LT247DmfgC3NtdApE6GCfGG6irPDMCMLAN9s24NvZCkORovb+oZ6TPn7KVG9"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-IjtK7aLUB7yUuujrqPz8xqt3634MYf9b0/biJUSqlflkVDfBvT+d/HYAJiwH9WUh"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-PbNH5nPUwklDzTj77sCObdDKGRZ+lit7fiVp4SphL7AZ+J34bPdw8XUgoDfWj61I"></script>
     <c:if test="${frame.formClass() eq 'BPMH'}">

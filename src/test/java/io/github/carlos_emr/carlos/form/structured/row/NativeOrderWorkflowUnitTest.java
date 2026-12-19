@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.openpdf.text.pdf.PdfReader;
 
@@ -53,6 +54,129 @@ class NativeOrderWorkflowUnitTest {
     private static NativeRowSnapshot row(NativeRowForm form, Map<String, String> values) {
         values.put(form.primary, "8");
         return new NativeRowSnapshot(form, 11, 8, 8, values, Map.of("familyTitle", "Family Physician:"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"LAB_2007", "LAB_2010"})
+    void contradictoryBirthDateComponentsWarnAndRefuseToPrintTheWrongDate(NativeRowForm form) {
+        for (var change : Map.of("patientBirthYear", "1980", "patientBirthMth", "05", "patientBirthDay", "04").entrySet()) {
+            var raw = order(form);
+            raw.put(change.getKey(), change.getValue());
+            var saved = row(form, raw);
+            var original = new HashMap<>(raw);
+            assertEquals("2020/04/03", NativeOrderWorkflow.details(form, raw, "Clinic", "ON", false, "").get("clientDOB"));
+            assertTrue(saved.opening().context().get("launchWarnings").toString().contains("birth date"));
+            assertEquals(NativeReportIssue.Reason.AMBIGUOUS_ORDER,
+                    assertThrows(NativeReportIssue.class, () -> NativeRowPdf.render(saved)).reason());
+            assertEquals(original, saved.raw());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"LAB_2007", "LAB_2010"})
+    void printFillsOnlyAbsentComponentsAndDoesNotRewriteStoredBirthDates(NativeRowForm form) throws Exception {
+        var raw = order(form);
+        raw.put("patientBirthYear", null);
+        raw.put("patientBirthMth", "4");
+        raw.put("patientBirthDay", " ");
+        var saved = row(form, raw);
+        var original = new HashMap<>(raw);
+        assertFalse(saved.opening().context().containsKey("launchWarnings"));
+        var answers = NativeOrderPdf.answers(saved);
+        assertEquals("2020", answers.get("patientBirthYear"));
+        assertEquals("4", answers.get("patientBirthMth"));
+        assertEquals("03", answers.get("patientBirthDay"));
+        assertEquals(original, saved.raw());
+        try (var reader = new PdfReader(NativeRowPdf.render(saved))) {
+            assertEquals(1, reader.getNumberOfPages());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"LAB_2007", "LAB_2010"})
+    void historicalSplitBirthDateCanStandAloneButMustBeACalendarDate(NativeRowForm form) throws Exception {
+        var raw = order(form);
+        raw.put("birthDate", null);
+        raw.put("patientBirthMth", "02");
+        raw.put("patientBirthDay", "29");
+        var saved = row(form, raw);
+        assertFalse(saved.opening().context().containsKey("launchWarnings"));
+        assertEquals("29", NativeOrderPdf.answers(saved).get("patientBirthDay"));
+        raw.put("patientBirthYear", "2019");
+        var invalid = row(form, raw);
+        assertTrue(invalid.opening().context().get("launchWarnings").toString().contains("birth date"));
+        assertThrows(NativeReportIssue.class, () -> NativeRowPdf.render(invalid));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"M,1,", "m,1,", "Male,1,", "F,,1", "f,,1", "Female,,1", "X,,", "U,,", "F-other,,", "'',,", ",,"})
+    void new2010OrderUsesOnlyRecognizedChartCodesForThePrintedBoxes(String sex, String male, String female)
+            throws Exception {
+        var chart = new Properties();
+        chart.setProperty("demographic_no", "11");
+        if (sex != null) chart.setProperty("sex", sex);
+        chart.setProperty("male", "on");
+        chart.setProperty("female", "on");
+        var form = NativeRowForm.LAB_2010;
+        var raw = NativeOrderWorkflow.materialize(form, chart, LocalDate.of(2026, 1, 31), null);
+        assertEquals(sex, raw.get("sex"));
+        assertEquals(sex == null ? "" : sex,
+                NativeOrderWorkflow.details(form, raw, "Clinic", "ON", false, "").get("clientSex"));
+        var saved = row(form, raw);
+        assertFalse(saved.opening().context().containsKey("launchWarnings"));
+        var answers = NativeOrderPdf.answers(saved);
+        assertEquals(male, answers.get("male"));
+        assertEquals(female, answers.get("female"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"F,1,0", "M,0,1", "X,1,1", ",1,1"})
+    void conflicting2010MarkersWarnAndStopPrintingWithoutChangingHistory(String sex, String male, String female) {
+        var form = NativeRowForm.LAB_2010;
+        var raw = order(form);
+        raw.put("sex", sex);
+        raw.put("male", male);
+        raw.put("female", female);
+        var saved = row(form, raw);
+        var original = new HashMap<>(raw);
+        assertTrue(saved.opening().context().get("launchWarnings").toString().contains("Printing is unavailable"));
+        assertEquals(NativeReportIssue.Reason.AMBIGUOUS_ORDER,
+                assertThrows(NativeReportIssue.class, () -> NativeRowPdf.render(saved)).reason());
+        assertEquals(original, saved.raw());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"X,1,", "U,0,1", ",1,0"})
+    void unconfirmed2010MarkerRemainsPrintableWithReviewWarning(String sex, String male, String female)
+            throws Exception {
+        var form = NativeRowForm.LAB_2010;
+        var raw = order(form);
+        raw.put("sex", sex);
+        raw.put("male", male);
+        raw.put("female", female);
+        var saved = row(form, raw);
+        var original = new HashMap<>(raw);
+        assertTrue(saved.opening().context().get("launchWarnings").toString().contains("cannot be verified"));
+        var answers = NativeOrderPdf.answers(saved);
+        assertEquals(male, answers.get("male"));
+        assertEquals(female, answers.get("female"));
+        try (var reader = new PdfReader(NativeRowPdf.render(saved))) {
+            assertEquals(1, reader.getNumberOfPages());
+        }
+        assertEquals(original, saved.raw());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"LAB", "LAB_2007", "LAB_2010"})
+    void savedOrderNeverInfersMissingMarkersFromText(NativeRowForm form) throws Exception {
+        var raw = order(form);
+        raw.put("sex", form == NativeRowForm.LAB_2010 ? "M" : "X");
+        var saved = row(form, raw);
+        assertFalse(saved.opening().context().containsKey("launchWarnings"));
+        var answers = NativeOrderPdf.answers(saved);
+        assertEquals(raw.get("sex"), answers.get("sex"));
+        assertNull(answers.get("male"));
+        assertNull(answers.get("female"));
     }
 
     @ParameterizedTest

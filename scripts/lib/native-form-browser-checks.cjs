@@ -277,8 +277,17 @@ async function observationChecks(browser) {
     await page.clock.setFixedTime(new Date('2026-01-01T05:00:00Z'));
     await change(input('creatinine'), '150');
     assert.equal(await input('estimate').inputValue(), '56');
-    await change(input('creatinine'), 'bad');
-    assert.equal(await input('estimate').inputValue(), '56');
+    for (const raw of ['bad', '00', '000', '2', '2x']) {
+        await change(input('creatinine'), raw);
+        assert.equal(await input('estimate').inputValue(), '56');
+        assert.equal(await submit(), undefined);
+        assert.match(dialogs.at(-1), /positive creatinine/);
+        assert.equal(await input('creatinine').getAttribute('aria-invalid'), 'true');
+    }
+    assert.equal(await submit('[data-action=saveExit]'), undefined);
+    await page.evaluate(() => { window.print = () => { window.printed = true; }; });
+    await page.locator('[data-action=browserPrint]').click();
+    assert.equal(await page.evaluate(() => Boolean(window.printed)), false);
     await change(input('creatinine'), '');
     assert.equal(await input('estimate').inputValue(), '');
     const results = await page.evaluate(() => {
@@ -292,6 +301,15 @@ async function observationChecks(browser) {
     const patch = JSON.parse((await submit()).nativePatch);
     assert.equal(patch.dose, 'B');
     assert.equal(patch.mass, '45.4');
+    assert.equal(patch.creatinine, '');
+    assert.equal(patch.estimate, '');
+    await change(input('estimate'), '37');
+    assert.equal(JSON.parse((await submit()).nativePatch).estimate, '37');
+    await change(input('creatinine'), '180');
+    await change(input('estimate'), '40');
+    const manual = JSON.parse((await submit()).nativePatch);
+    assert.equal(manual.creatinine, '180');
+    assert.equal(manual.estimate, '40');
     assert(Object.keys(patch).every(key => Object.hasOwn(fields, key)));
     await page.evaluate(() => {
         window.links = [];
@@ -303,6 +321,20 @@ async function observationChecks(browser) {
     await page.locator('[data-action=browserPrint]').click();
     assert(await page.evaluate(() => window.printed));
     await close();
+    const imported = await mount(browser, {...payload, record: {...payload.record, creatinine: 'old'}});
+    await imported.page.locator('#item-dose').fill('D');
+    assert.deepEqual(JSON.parse((await imported.submit()).nativePatch), {dose: 'D'});
+    // A keyboard action can precede blur. Never accept the estimate from the previous input.
+    await imported.page.locator('#item-creatinine').evaluate(node => {
+        node.value = '170';
+        node.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    assert.equal(await imported.submit(), undefined);
+    assert.match(imported.dialogs.at(-1), /Review or clear eGFR/);
+    await imported.page.locator('#item-creatinine').fill('old');
+    assert.deepEqual(JSON.parse((await imported.submit()).nativePatch), {dose: 'D'});
+    assert.equal(await imported.page.locator('#item-estimate').inputValue(), '73');
+    await imported.close();
     const historical = await mount(browser, {...payload, readOnly: true});
     for (const selector of ['[data-conversion]', '[data-picker]', '.observation-link:last-child']) {
         assert(await historical.page.locator(selector).isDisabled());
@@ -521,6 +553,23 @@ async function antenatalChecks(browser) {
     assert.deepEqual(JSON.parse((await submit()).nativePatch), {...patch, start: '29/02/2024', count: '3',
         flag: 'Yes', score: '3', none: false, some: false, choiceScore: ''});
     await close();
+    const chart = structuredClone(payload);
+    chart.context.preservePrefilledText = true;
+    chart.definition.fields.status.maxlength = 10;
+    chart.record.status = '0.5 BID PRN';
+    const draft = await mount(browser, chart);
+    await draft.page.locator('[name=formId]').evaluate(input => { input.value = '0'; });
+    assert.match(await draft.page.locator('#warnings').innerText(), /Unedited entries are preserved/);
+    assert.equal(await draft.page.locator('#item-status').inputValue(), '0.5 BID PRN');
+    await draft.page.locator('#item-mass').fill('4');
+    assert.deepEqual(JSON.parse((await draft.submit()).nativePatch), {mass: '4'});
+    await draft.page.locator('#item-status').evaluate(input => {
+        input.value = '0.5 TID PRN';
+        input.dispatchEvent(new Event('input'));
+    });
+    assert.equal(await draft.submit(), undefined);
+    assert.match(draft.dialogs.at(-1), /too long/);
+    await draft.close();
     payload.record.none = true;
     payload.record.choiceScore = '0';
     payload.readOnly = true;

@@ -60,6 +60,36 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
+    void dateReviewAcceptsTheJspDateFormatAndLeavesConflictingHistoryIntact() {
+        for (String form : List.of("LabReq07", "LabReq10")) {
+            var history = new Properties();
+            history.setProperty("birthDate", "2020/04/03");
+            history.setProperty("patientBirthMth", "4");
+            assertThat(new LegacyLabOrder(form, 3, history, false, false, "ignored", dao).warnings()).isEmpty();
+            history.setProperty("patientBirthYear", "1980");
+            var saved = new LegacyLabOrder(form, 3, history, false, false, "ignored", dao);
+            assertThat(saved.warnings()).singleElement().asString().contains("birth date");
+            assertThat(saved.values()).isEqualTo(history);
+        }
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void historical2010SexDiscrepanciesWarnWithoutApplyingPresetsOrReplacingTheMarker() {
+        var history = new Properties();
+        history.setProperty("sex", "F");
+        history.setProperty("male", "checked='checked'");
+        var saved = new LegacyLabOrder("LabReq10", 3, history, false, false, "ignored", dao);
+        assertThat(saved.warnings()).singleElement().asString().contains("sex fields", "conflict");
+        assertThat(saved.values()).isEqualTo(history);
+        history.setProperty("sex", "X");
+        var unconfirmed = new LegacyLabOrder("LabReq10", 3, history, false, false, "ignored", dao);
+        assertThat(unconfirmed.warnings()).singleElement().asString().contains("cannot be verified");
+        assertThat(unconfirmed.values()).isEqualTo(history);
+        verifyNoInteractions(dao);
+    }
+
+    @Test
     void vitaminDCoverageIsAPatientDecisionEvenWhenAClinicPresetSpecifiesIt() {
         for (String field : List.of("vitd_insured", "vitd_uninsured")) {
             when(dao.findActiveByLabType(field)).thenReturn(List.of(

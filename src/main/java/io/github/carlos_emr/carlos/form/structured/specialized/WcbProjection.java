@@ -31,6 +31,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -42,6 +45,9 @@ import java.util.Set;
 
 /** Convert the existing BC billing view model to bound answers. Never expose entities in the browser context. */
 public final class WcbProjection {
+    private static final DateTimeFormatter CHART_DATE = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
+
     private WcbProjection() {}
 
     public static NativeFormPage project(Binding binding, WCBForm form, String user, boolean fromBilling,
@@ -101,6 +107,17 @@ public final class WcbProjection {
         return Objects.requireNonNullElse(value, "");
     }
 
+    /** Chart month and day columns permit single digits. A missing or invalid DOB must still block submission. */
+    static String chartBirthDate(String input) {
+        if (!text(input).matches("[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}")) return "";
+        try {
+            var date = LocalDate.parse(input, CHART_DATE);
+            return date.getYear() >= 1900 && date.getYear() <= 3100 ? date.toString() : "";
+        } catch (DateTimeParseException invalid) {
+            return "";
+        }
+    }
+
     static LegacyFormValues answers(WCBForm form, boolean history) {
         var columns = new LinkedHashMap<String, String>();
         var flags = new LinkedHashMap<String, Boolean>();
@@ -115,7 +132,7 @@ public final class WcbProjection {
         columns.put("w_lname", text(form.getW_lname()));
         columns.put("w_fname", text(form.getW_fname()));
         columns.put("w_mname", text(form.getW_mname()));
-        columns.put("w_dob", text(form.getW_dob()));
+        columns.put("w_dob", history ? text(form.getW_dob()) : chartBirthDate(form.getW_dob()));
         columns.put("w_gender", text(form.getW_gender()));
         columns.put("w_phn", text(form.getW_phn()));
         columns.put("w_area", text(form.getW_area()));

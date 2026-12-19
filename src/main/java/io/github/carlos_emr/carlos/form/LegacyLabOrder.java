@@ -23,14 +23,20 @@ import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 
 /** Temporary bridge for the three original lab JSPs. A stored order always wins over launch parameters. */
 public final class LegacyLabOrder {
+    public static final String BIRTH_DATE_WARNING =
+            "The saved birth date fields on this requisition conflict or are invalid. Verify the original before ordering.";
+
     private final Properties values;
     private final List<String> warnings = new ArrayList<>();
 
@@ -41,7 +47,18 @@ public final class LegacyLabOrder {
     public LegacyLabOrder(String formClass, int source, Properties original, boolean handoff, boolean draftFound,
                           String preset, FrmLabReqPreSetDao dao) {
         values = (Properties) original.clone();
-        if (source != 0) return;
+        if (source != 0) {
+            if ("LabReq10".equals(formClass)) {
+                var review = reviewSex(values.getProperty("sex"), values.getProperty("male"), values.getProperty("female"));
+                if (review != SexReview.NONE) warnings.add(review.message());
+            }
+            if (("LabReq07".equals(formClass) || "LabReq10".equals(formClass))
+                    && birthDateForPrint(values.getProperty("birthDate"), values.getProperty("patientBirthYear"),
+                    values.getProperty("patientBirthMth"), values.getProperty("patientBirthDay")).isEmpty()) {
+                warnings.add(BIRTH_DATE_WARNING);
+            }
+            return;
+        }
         var controls = controls(formClass);
         if (handoff) {
             if (!draftFound) warnings.add("The prenatal order could not be loaded. Select the required tests manually.");
@@ -67,6 +84,66 @@ public final class LegacyLabOrder {
 
     public Properties values() { return values; }
     public List<String> warnings() { return List.copyOf(warnings); }
+
+    /** The 2010 report has only two boxes. An unrecognized chart code cannot select either. */
+    public static String sexMarker(String sex) {
+        return switch (sex == null ? "" : sex.strip().toUpperCase(java.util.Locale.ROOT)) {
+            case "F", "FEMALE" -> "female";
+            case "M", "MALE" -> "male";
+            default -> null;
+        };
+    }
+
+    public enum SexReview {
+        NONE(""),
+        UNCONFIRMED("The saved sex marker cannot be verified from this requisition. Review the original before ordering."),
+        CONFLICT("The saved sex fields on this requisition conflict. Verify the original before ordering.");
+
+        private final String message;
+        SexReview(String message) { this.message = message; }
+        public String message() { return message; }
+    }
+
+    /** Compare only values from the same saved revision, never the current chart. */
+    public static SexReview reviewSex(String sex, String male, String female) {
+        var m = male == null ? Boolean.FALSE : LabOrderPresets.flag(male);
+        var f = female == null ? Boolean.FALSE : LabOrderPresets.flag(female);
+        if (m == null || f == null || m && f) return SexReview.CONFLICT;
+        if (!m && !f) return SexReview.NONE;
+        String expected = sexMarker(sex);
+        if (expected == null) return SexReview.UNCONFIRMED;
+        return expected.equals(m ? "male" : "female") ? SexReview.NONE : SexReview.CONFLICT;
+    }
+
+    /**
+     * Only project a single revision's date fields. Missing print components may come from its
+     * own date, but a contradiction cannot be resolved by choosing either value automatically.
+     */
+    public static Optional<Map<String, String>> birthDateForPrint(String birth, String year, String month, String day) {
+        String y = year == null ? "" : year.strip();
+        String m = month == null ? "" : month.strip();
+        String d = day == null ? "" : day.strip();
+        if (birth != null && !birth.isBlank()) {
+            if (!birth.matches("[0-9]{4}(-[0-9]{2}-|/[0-9]{2}/)[0-9]{2}")) return Optional.empty();
+            if (y.isEmpty()) y = birth.substring(0, 4);
+            if (m.isEmpty()) m = birth.substring(5, 7);
+            if (d.isEmpty()) d = birth.substring(8);
+        }
+        if (!y.isEmpty() && (!y.matches("[0-9]{4}") || y.equals("0000"))
+                || !m.isEmpty() && !m.matches("0?[1-9]|1[0-2]")
+                || !d.isEmpty() && !d.matches("0?[1-9]|[12][0-9]|3[01]")) return Optional.empty();
+        try {
+            if (!y.isEmpty() && !m.isEmpty() && !d.isEmpty()) {
+                var split = LocalDate.of(Integer.parseInt(y), Integer.parseInt(m), Integer.parseInt(d));
+                if (birth != null && !birth.isBlank() && !split.toString().equals(birth.replace('/', '-'))) {
+                    return Optional.empty();
+                }
+            }
+            return Optional.of(Map.of("patientBirthYear", y, "patientBirthMth", m, "patientBirthDay", d));
+        } catch (DateTimeException invalid) {
+            return Optional.empty();
+        }
+    }
 
     private void setFlag(String key, boolean value) {
         values.setProperty(key, value ? "checked='checked'" : "");

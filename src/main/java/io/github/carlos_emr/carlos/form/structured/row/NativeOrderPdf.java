@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.form.LegacyLabOrder;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue.Reason;
 import org.openpdf.text.Font;
@@ -148,6 +149,9 @@ final class NativeOrderPdf {
         if (!NativeOrderWorkflow.unmapped(row.form(), row.raw()).isEmpty()) {
             throw new NativeReportIssue(Reason.HISTORICAL_FIELDS);
         }
+        if (NativeOrderWorkflow.sexReview(row.form(), row.raw()) == LegacyLabOrder.SexReview.CONFLICT) {
+            throw new NativeReportIssue(Reason.AMBIGUOUS_ORDER);
+        }
         var values = new HashMap<>(row.raw());
         for (var key : row.form().dates.keySet()) values.put(key, row.displayDate(values.get(key)));
         values.put("__familyTitle", row.details().get("familyTitle"));
@@ -157,15 +161,8 @@ final class NativeOrderPdf {
         var name = NativeOrderWorkflow.text(values.get("patientName")).split(",", 2);
         values.putIfAbsent("patientLastName", name[0].strip());
         values.putIfAbsent("patientFirstName", name.length == 2 ? name[1].strip() : "");
-        var birth = values.get("birthDate");
-        if (birth != null && birth.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
-            values.putIfAbsent("patientBirthYear", birth.substring(0, 4));
-            values.putIfAbsent("patientBirthMth", birth.substring(5, 7));
-            values.putIfAbsent("patientBirthDay", birth.substring(8));
-        } else if (birth != null && !birth.isBlank()) {
-            throw new NativeReportIssue(Reason.AMBIGUOUS_ORDER);
-        }
-        for (String key : List.of("patientBirthYear", "patientBirthMth", "patientBirthDay")) values.putIfAbsent(key, "");
+        values.putAll(NativeOrderWorkflow.birthDateForPrint(row.raw())
+                .orElseThrow(() -> new NativeReportIssue(Reason.AMBIGUOUS_ORDER)));
         if (row.form() == NativeRowForm.LAB) values.put("otherTest", otherTests(values));
         return values;
     }

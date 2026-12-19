@@ -89,11 +89,8 @@ public class FrmLabReq10Record extends FrmRecord {
                 props.setProperty("patientPC", StringUtils.trimToEmpty(demographic.getPostal()));
                 props.setProperty("province", StringUtils.trimToEmpty(demographic.getProvince()));
                 String sex = StringUtils.trimToEmpty(demographic.getSex());
-                if (sex.startsWith("F")) {
-                    props.setProperty("female", "on");
-                } else {
-                    props.setProperty("male", "on");
-                }
+                String marker = LegacyLabOrder.sexMarker(sex);
+                if (marker != null) props.setProperty(marker, "on");
                 props.setProperty("sex", sex);
                 props.setProperty("demoProvider", StringUtils.trimToEmpty(demographic.getProviderNo()));
                 props.setProperty("patientChartNo", StringUtils.trimToEmpty(demographic.getChartNo()));

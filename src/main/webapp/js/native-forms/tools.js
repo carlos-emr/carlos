@@ -31,7 +31,7 @@ class NativeTools {
         this.uncertainMeasurements = new Map();
         this.calendar = new NativeCalendar(this.context.today, message);
         const ctx = this.context;
-        if (ctx.observations) new NativeObservations(this);
+        if (ctx.observations) this.observations = new NativeObservations(this);
         this.reportKeys = new Set(['printUrl']);
         if (ctx.fullReportUrl) this.reportKeys.add('fullReportUrl');
         if (Object.hasOwn(ctx, 'printOmissions')) NativeTools.validateOmissions(ctx.printOmissions);
@@ -1216,9 +1216,12 @@ class NativeObservations {
         for (const item of spec.pickers) this.picker(item, spec.menus[item.menu]);
         for (const keys of spec.opposites) this.opposites(keys);
         for (const {levels, outputs} of spec.priorities) this.priority(levels, outputs);
+        const estimateInputs = new Set(spec.estimates.map(rule => rule.input));
         for (const {keys, format} of spec.formats) {
             if (!Object.hasOwn(NativeObservations.formats, format)) throw new Error('Invalid visit format');
-            for (const key of keys) this.on(key, 'text', () => this.check(key, format));
+            for (const key of keys) {
+                if (!estimateInputs.has(key)) this.on(key, 'text', () => this.check(key, format));
+            }
         }
         for (const rule of spec.estimates) this.estimate(rule);
     }
@@ -1330,10 +1333,29 @@ class NativeObservations {
         });
         this.view.geometry.slot('picker', key, picker);
     }
+    static validCreatinine(value) {
+        return NativeObservations.formats.whole[0].test(value) && Number(value) > 0;
+    }
+    static creatinineHint = 'Enter two or three digits for a positive creatinine in µmol/L, or clear it.';
+    validate() {
+        for (const {input, output} of this.tools.context.observations.estimates) {
+            const change = this.changes.pending.get(input);
+            if (!change) continue;
+            const raw = this.view.read(input);
+            if (raw && !NativeObservations.validCreatinine(raw)) {
+                return {key: input, message: NativeObservations.creatinineHint};
+            }
+            // A form action can run before blur. Never pair new input with an older estimate.
+            if (this.view.read(output) && (this.changes.pending.get(output) ?? 0) < change) {
+                return {key: output, message: 'Review or clear eGFR after changing creatinine.'};
+            }
+        }
+        return null;
+    }
     // This is the legacy 186 MDRD estimate. Its approved input is serum
     // creatinine in µmol/L. Use the clinic's calendar year at the edit.
     static mdrd(creatinine, sex, dob, day) {
-        if (!/^\d{2,3}$/.test(creatinine) || Number(creatinine) <= 0) return '';
+        if (!NativeObservations.validCreatinine(creatinine)) return '';
         const birth = Definition.calendarDate((dob ?? '').replaceAll('/', '-'));
         const age = Number(day.slice(0, 4)) - Number(birth.slice(0, 4));
         const code = sex?.trim().toUpperCase();
@@ -1344,9 +1366,20 @@ class NativeObservations {
     estimate({input, output, method, unit}) {
         if (method !== 'mdrd-186' || unit !== 'umol/L') throw new Error('Unsupported estimate');
         this.field(output, 'text');
+        // Undoing an edit before changing the result must preserve any original manual eGFR.
+        this.field(input, 'text').addEventListener('input', event => {
+            if (event.target.value === (this.changes.record[input] ?? '') && !this.changes.pending.has(output)) {
+                this.changes.pending.delete(input);
+            }
+        });
         this.on(input, 'text', source => {
+            if (!this.changes.pending.has(input)) return;
             const raw = source.value;
-            if (raw && !NativeObservations.formats.whole[0].test(raw)) return;
+            if (raw && !NativeObservations.validCreatinine(raw)) {
+                window.alert(NativeObservations.creatinineHint + ' The previous eGFR has not been recalculated.');
+                this.view.focus(input);
+                return;
+            }
             const {clientSex, clientDOB} = this.tools.context.rowDetails;
             const result = NativeObservations.mdrd(raw, clientSex, clientDOB, this.tools.clinicDay());
             this.changes.setText(output, result);

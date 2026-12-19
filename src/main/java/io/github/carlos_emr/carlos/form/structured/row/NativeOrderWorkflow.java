@@ -44,6 +44,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
@@ -157,10 +158,14 @@ final class NativeOrderWorkflow {
 
     static Map<String, String> materialize(NativeRowForm form, Properties props, LocalDate today, String clinicCode) {
         var values = new HashMap<String, String>();
+        String marker = LegacyLabOrder.sexMarker(props.getProperty("sex"));
         for (var column : form.columns.values()) {
             var key = column.name();
             String value = props.getProperty(key);
-            if ("date".equals(column.type())) {
+            if (form == NativeRowForm.LAB_2010 && ("male".equals(key) || "female".equals(key))) {
+                // A new requisition must never inherit an old helper's default or a draft's marker.
+                value = key.equals(marker) ? "1" : null;
+            } else if ("date".equals(column.type())) {
                 if (value == null || value.isBlank()) value = null;
                 else value = LocalDate.parse(value.replace('/', '-')).toString();
             } else if ("tinyint(1)".equals(column.type())) {
@@ -189,6 +194,32 @@ final class NativeOrderWorkflow {
         }
         if (!values.keySet().equals(form.columns.keySet())) throw new IllegalStateException("Unexpected order column");
         return values;
+    }
+
+    static LegacyLabOrder.SexReview sexReview(NativeRowForm form, Map<String, String> raw) {
+        return form == NativeRowForm.LAB_2010
+                ? LegacyLabOrder.reviewSex(raw.get("sex"), raw.get("male"), raw.get("female"))
+                : LegacyLabOrder.SexReview.NONE;
+    }
+
+    static Optional<Map<String, String>> birthDateForPrint(Map<String, String> raw) {
+        return LegacyLabOrder.birthDateForPrint(raw.get("birthDate"), raw.get("patientBirthYear"),
+                raw.get("patientBirthMth"), raw.get("patientBirthDay"));
+    }
+
+    static List<String> warnings(NativeRowForm form, Map<String, String> raw) {
+        var warnings = new java.util.ArrayList<String>();
+        if (!unmapped(form, raw).isEmpty()) {
+            warnings.add("Additional historical test fields have no place in this edition. Review the original before ordering. Printing is unavailable.");
+        }
+        var review = sexReview(form, raw);
+        if (review != LegacyLabOrder.SexReview.NONE) {
+            warnings.add(review.message() + (review == LegacyLabOrder.SexReview.CONFLICT ? " Printing is unavailable." : ""));
+        }
+        if (birthDateForPrint(raw).isEmpty()) {
+            warnings.add(LegacyLabOrder.BIRTH_DATE_WARNING + " Printing is unavailable.");
+        }
+        return List.copyOf(warnings);
     }
 
     static Set<String> unmapped(NativeRowForm form, Map<String, String> raw) {

@@ -96,6 +96,41 @@ class NativeObservationWorkflowUnitTest {
     }
 
     @Test
+    void editedCreatinineMustBePositiveAndCannotInheritAnUnreviewedEstimate() {
+        var raw = new HashMap<String, String>();
+        FORM.columns.keySet().forEach(key -> raw.put(key, null));
+        raw.putAll(Map.of("ID", "7", "demographic_no", "22", "creat1", "150", "eGFR1", "44",
+                "creat2", "old", "eGFR2", "31", "eGFR3", ""));
+        var snapshot = new NativeRowSnapshot(FORM, 22, 7, 7, raw, NativeRowPrefill.details(FORM, raw));
+        var fields = bindings(FORM);
+        for (String input : new String[]{"10X", "2x", "00", "000", "7", "1.2", " 10", "1234"}) {
+            for (int visit = 1; visit <= 3; visit++) {
+                var edit = Map.of("creat" + visit, input, "eGFR" + visit, "36");
+                assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, edit, "123"));
+            }
+        }
+        for (String input : new String[]{"", "180"}) {
+            var stale = Map.of("creat1", input, "eGFR3", "36");
+            assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, stale, "123"));
+        }
+        var cleared = snapshot.apply(fields, Map.of("creat1", "", "eGFR1", ""), "123");
+        assertEquals("", cleared.get("creat1"));
+        assertEquals("", cleared.get("eGFR1"));
+        var manual = snapshot.apply(fields, Map.of("creat1", "", "eGFR1", "29"), "123");
+        assertEquals("29", manual.get("eGFR1"));
+        var fresh = snapshot.apply(fields, Map.of("creat1", "180", "eGFR1", "37", "creat3", "50"), "123");
+        assertEquals("180", fresh.get("creat1"));
+        assertEquals("37", fresh.get("eGFR1"));
+        assertEquals("old", fresh.get("creat2"));
+        assertEquals("31", fresh.get("eGFR2"));
+        assertEquals("50", fresh.get("creat3"));
+        assertEquals("", fresh.get("eGFR3"));
+        raw.put("eGFR3", null);
+        var unrecorded = new NativeRowSnapshot(FORM, 22, 7, 7, raw, NativeRowPrefill.details(FORM, raw));
+        assertNull(unrecorded.apply(fields, Map.of("creat3", "50"), "123").get("eGFR3"));
+    }
+
+    @Test
     void requiredWorkflowRejectsCrossVisitMappingsUnknownUnitsAndAmbiguousDosePolicies() throws IOException {
         var workflow = new ObjectMapper().createObjectNode();
         NativeObservationWorkflow.verify(NativeRowForm.LAB, workflow);

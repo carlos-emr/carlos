@@ -232,7 +232,7 @@
         function prepare(action, auto = false) {
             const firstSave = header('formId').value === '0';
             const error = rehab?.validate() ?? catalogues?.validate(firstSave) ?? growth?.validate(firstSave)
-                ?? commands?.validate(firstSave) ?? changes.validationError(firstSave)
+                ?? commands?.validate(firstSave) ?? tools.observations?.validate() ?? changes.validationError(firstSave)
                 ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
             if (error) {
                 highlight(error);
@@ -361,7 +361,7 @@
                 if (growth) return;
                 if (report) return printDocument(spread);
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
-                if (variant && !view.readOnly && !prepare(action)) return;
+                if ((variant || tools.observations) && !view.readOnly && !prepare(action)) return;
                 return view.printScreen();
             }
             if (action === 'exit') {
