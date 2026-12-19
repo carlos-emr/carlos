@@ -47,7 +47,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "date-normalization",
                 "date-picker", "date-shortcut",
                 "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
-                "historical-defaults", "provider-prefill", "provider-signature", "repeat-groups", "repeating-rows",
+                "historical-defaults", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
                 "save-and-print", "shared-grid", "signature-text", "static-fields", "template-print", "visit-grid");
     }
 
@@ -81,6 +81,10 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return transact(actor, d, patient, source, true, (store, snapshot) -> {
             if (!snapshot.fingerprint().equals(fingerprint)) {
                 throw new ConcurrentModificationException("Native history or chart changed");
+            }
+            if (snapshot.form() == NativeRowForm.LETTERHEAD && posted.containsKey(NativeRowReferral.KEY)) {
+                NativeRowReferral.validateSelection(posted.get(NativeRowReferral.KEY), snapshot.referralAccess(),
+                        NativeRowReferral::matches);
             }
             var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
             return store.append(patient, snapshot.latest(), candidate);
@@ -156,8 +160,12 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                 var store = new NativeRowStore(connection, form);
                 store.verify();
                 int latest = store.latest(patient, writing);
-                var raw = source == 0 ? NativeRowPrefill.load(form, actor, patient) : store.read(patient, source, writing);
-                var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw, NativeRowPrefill.details(form, raw));
+                boolean referralAccess = form == NativeRowForm.LETTERHEAD
+                        && security.hasPrivilege(actor, "_billing", "r", null);
+                var initial = source == 0 ? NativeRowPrefill.load(form, actor, patient, referralAccess) : null;
+                var raw = initial == null ? store.read(patient, source, writing) : initial.values();
+                var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
+                        NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable());
                 return operation.run(store, snapshot);
             } catch (SQLException failure) {
                 // Driver diagnostics may contain the contents of a clinical row.

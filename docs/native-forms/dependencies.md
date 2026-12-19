@@ -1,6 +1,6 @@
 # Native form JavaScript dependency review
 
-The review covers **61 workflows** from the [capability review](capabilities.md), including 55 registered and 6 direct. It inspects 108 distinct original JSP files and 15,108 declared fields in the primary package definitions. The field count excludes alternate historical layouts. The audit checked package file inventories, manifest digests, allowed file extensions and common script markers in JSON. It found no executable script files in the packages.
+The review covers **61 workflows** from the [capability review](capabilities.md), including 55 registered and 6 direct. It inspects 108 distinct original JSP files and 15,109 declared fields in the primary package definitions. The field count excludes alternate historical layouts. The audit checked package file inventories, manifest digests, allowed file extensions and common script markers in JSON. It found no executable script files in the packages.
 
 ## What to keep in CARLOS
 
@@ -107,7 +107,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `lab-req` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 48, exit only, 6 pending | Test a new and existing order with different current provider settings, payer changes, custom tests, print configuration and failure after the order is saved. |
 | `lab-req-2007` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 94, exit only, 6 pending | Open every preset, save once and reopen through a different preset. |
 | `lab-req-2010` | 1 | 1/14/9/0 | global, jQuery | – | – | popup, dialog, print | 96, exit only, 6 pending | Run every alias, including a blocked letterhead and changed provider. |
-| `letterhead` | 1 | 3/13/7/0 | – | dates, setup, locale | – | eval, index, popup, dialog, print, timer | 12, exit only, 6 pending | Check missing referral credentials, leading newlines and long wrapped text. |
+| `letterhead` | 1 | 3/13/7/0 | – | dates, setup, locale | – | eval, index, popup, dialog, print, timer | 13 | Check missing referral credentials, leading newlines and long wrapped text. |
 | `rh-immune-globulin` | 3 | 7/16/7/0 | global, Oscar, ajax | dates, setup, locale | study | popup, request | 96, exit only, 6 pending | Exercise competing workflows and a cross-chart injection ID. |
 | `vascular-tracker` | 1 | 1/20/42/0 | global | – | – | index, popup, dialog, print | 122, exit only, 6 pending | Test missing definitions, invalid values and denied chart access. |
 | `mental-health` | 4 | 3/33/56/0 | global | – | – | popup, dialog, print | 81, exit only, 6 pending | Compare rostered and ineligible referrals. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 25 |
-| `locale-parity` | 25 |
-| `native-actions` | 25 |
-| `print` | 25 |
-| `validation` | 25 |
-| `value-bindings` | 25 |
+| `conditional-rendering` | 24 |
+| `locale-parity` | 24 |
+| `native-actions` | 24 |
+| `print` | 24 |
+| `validation` | 24 |
+| `value-bindings` | 24 |
 
 ## Reproduce
 

@@ -2,7 +2,7 @@
 
 **Scope.** Retain the CARLOS chart, existing session, chart permissions, patient and appointment context, names, bookmarks, print destinations and history. The two public form repositories contain separately versioned data. No patient record goes in either repository. No package can install controller code, supply an executable expression or specify a SQL query. eForms are excluded.
 
-The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 33 forms and 38 route names. The other 28 still need a reader, a writer or additional capabilities. No removal has passed the full clinical acceptance process.
+The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 34 forms and 39 route names. The other 27 still need a reader, a writer or additional capabilities. No removal has passed the full clinical acceptance process.
 
 ## Release 2026.08
 

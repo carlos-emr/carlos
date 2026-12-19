@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.form.FrmAdfV2Record;
 import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
 import io.github.carlos_emr.carlos.form.FrmImmunAllergyRecord;
 import io.github.carlos_emr.carlos.form.FrmMMSERecord;
@@ -46,6 +47,40 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    LETTERHEAD("letterhead", "Consultant", FrmConsultantRecord.class,
+            "year-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("varchar(60)", true, null,
+                        "doc_name cl_name t_name2"),
+            group("varchar(170)", true, null,
+                        "cl_address1 cl_address2 t_address2"),
+            group("varchar(40)", true, null,
+                        "cl_phone cl_fax"),
+            group("int(10)", true, Kind.TEXT,
+                        "billingreferral_no"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "t_name p_name"),
+            group("varchar(170)", true, Kind.TEXTAREA,
+                        "t_address1"),
+            group("varchar(40)", true, Kind.TEXT,
+                        "t_phone t_fax p_phone"),
+            group("varchar(170)", true, Kind.TEXT,
+                        "p_address1 p_address2"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "p_birthdate"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "p_healthcard"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "comments"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("date", true, Kind.TEXT,
+                        "consultTime")),
     CHART_CHECKLIST("chart-checklist", "BCClientChartChecklist", FrmBCClientChartChecklistRecord.class,
             "day-first",
             group("int(10)", false, null,
@@ -474,7 +509,7 @@ enum NativeRowForm {
         this.id = id;
         this.formClass = formClass;
         this.legacy = legacy;
-        this.table = "form" + formClass;
+        this.table = legacy == FrmConsultantRecord.class ? "formConsult" : "form" + formClass;
         this.dates = dates;
         var all = new LinkedHashMap<String, Column>();
         var visible = new LinkedHashMap<String, Column>();
@@ -504,6 +539,19 @@ enum NativeRowForm {
         String key() { return "formCreated".equals(name) ? "visitCreated" : name; }
         boolean flag() { return kind != null && kind.flag(); }
         String quoted() { return "`" + name + "`"; }
+
+        boolean fits(String value) {
+            if (value == null) return nullable;
+            if (type.startsWith("varchar(") || type.startsWith("char(")) {
+                int limit = Integer.parseInt(type.substring(type.indexOf('(') + 1, type.length() - 1));
+                return value.codePointCount(0, value.length()) <= limit;
+            }
+            return switch (type) {
+                case "text" -> value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 65535;
+                case "mediumtext" -> value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 16777215;
+                default -> true;
+            };
+        }
     }
 
     List<Set<String>> groups() {
@@ -535,7 +583,7 @@ enum NativeRowForm {
 
     boolean browserPrint() {
         return switch (this) {
-            case ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST -> true;
+            case ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST, LETTERHEAD -> true;
             default -> false;
         };
     }
@@ -553,6 +601,7 @@ enum NativeRowForm {
         return switch (this) {
             case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST ->
                     table.toLowerCase(java.util.Locale.ROOT);
+            case LETTERHEAD -> "formConsultant";
             default -> table;
         };
     }

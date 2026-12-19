@@ -380,6 +380,31 @@ class FormView {
   }
   // A text input prints only its visible portion. Expand overflowing answers for print
   // without changing the source value, focus, screen layout or keyboard handling.
+  printScreen() {
+    const prompt=this.geometry?.layout.navigation.reviewPrompt;
+    window.print();
+    if(!prompt || this.readOnly)return;
+    const edit=window.confirm(prompt);
+    this.review?.remove();
+    this.review=null;
+    const panel=this.panels[0];
+    panel.classList.remove('reviewing');
+    if(edit)return;
+    const body=panel.querySelector('textarea.gl-ruled');
+    if(!body)return;
+    const review=element('div','print-review');
+    const returnToEditor=makeButton('Edit',null,()=>{
+      review.remove();
+      this.review=null;
+      panel.classList.remove('reviewing');
+      body.focus();
+    },'native-button');
+    review.append(element('div',null,body.value),returnToEditor);
+    body.after(review);
+    panel.classList.add('reviewing');
+    this.review=review;
+    returnToEditor.focus();
+  }
   beforePrint() {
     if(!this.model.definition.actions?.includes('browserPrint'))return;
     this.afterPrint();
@@ -539,9 +564,12 @@ class FormView {
       if(issues.length)throw new Error('Historical warnings unavailable');
       return;
     }
+    const missingReferral=this.model.context?.referralUnavailable===true;
     const missingBirthDate=this.model.context?.birthDateUnavailable===true;
-    summary.hidden=issues.length===0 && !missingBirthDate;
+    summary.hidden=issues.length===0 && !missingBirthDate && !missingReferral;
     summary.replaceChildren();
+    if(missingReferral)summary.append(element('p',null,
+      'The chart referral could not be filled. Review the recipient before saving.'));
     if(missingBirthDate)summary.append(element('p',null,
       'The chart birth date is missing or invalid. Correct the date in the chart and reopen this form to include it.'));
     const locked=new Set();
@@ -573,7 +601,8 @@ class FormView {
       summary.append(details);
     }
     for(const key of this.inputs.keys())for(const node of this.controls(key)) {
-      node.disabled=this.readOnly || locked.has(key);
+      node.disabled=this.readOnly || locked.has(key) ||
+        (key===this.geometry?.referral?.key && !this.model.context.referralUrl);
       if(node.selectedOptions?.[0] && !node.selectedOptions[0].dataset.retained)
         node.querySelector('[data-retained]')?.remove();
       node.classList.remove('historical');

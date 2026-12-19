@@ -47,11 +47,13 @@ class NativeNavigation {
 
     static single(view, sheet, tabs, spec) {
         const planner = Object.hasOwn(spec, 'plannerLabel');
+        const review = Object.hasOwn(spec, 'reviewPrompt');
+        if (review) NativeNavigation.label(spec.reviewPrompt);
         if (planner !== Object.hasOwn(view.model.context, 'plannerUrl')) throw new Error('Unbound planner');
         if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
-                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'cream', 'lavender'].includes(spec.surface) ||
+                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'cream', 'lavender', 'letter'].includes(spec.surface) ||
                 !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
-                !['left', 'center'].includes(spec.actionAlign) || Object.keys(spec).length !== (planner ? 5 : 4)) {
+                !['left', 'center'].includes(spec.actionAlign) || Object.keys(spec).length !== 4 + Number(planner) + Number(review)) {
             throw new Error('Invalid single-page navigation');
         }
         tabs.hidden = true;

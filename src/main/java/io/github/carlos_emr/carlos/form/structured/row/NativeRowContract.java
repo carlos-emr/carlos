@@ -49,6 +49,12 @@ final class NativeRowContract {
                     && field.page() == 1 && field.readOnly() == form.readOnly(field.key())
                     && java.util.Objects.equals(form.group(field.key()), field.group())
                     && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
+            if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())) {
+                var policy = field.semantics();
+                require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
+                        && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
+                        "Invalid consultation date");
+            }
             if (form == NativeRowForm.CHART_CHECKLIST && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
@@ -65,6 +71,7 @@ final class NativeRowContract {
         require(geometry != null && "single".equals(geometry.at("/navigation/mode").asText())
                 && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2)
                 && geometry.path("pages").size() == 1, "Expected one clinical screen");
+        NativeRowReferral.verify(geometry, form == NativeRowForm.LETTERHEAD);
         workflow(form, d.asset("assets/workflow.json"));
         storage(form, d.asset("assets/storage.json"));
     }

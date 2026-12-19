@@ -144,6 +144,7 @@ function load(dir) {
     if (geometry?.navigation.mode === 'single') {
         context.rowDetails = syntheticRowDetails;
         if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
+        if (geometry.pages.flatMap(components).some(node => node.referral)) context.referralUrl = '/referral';
         context.sparse = true;
         if (definition.actions.includes('browserPrint')) {
             const features = assets.get('assets/capabilities.json').requires;
@@ -211,6 +212,7 @@ async function inspect(page, index, data) {
     }
     const mirrors = nodes.filter(node => node.kind === 'mirror').map(node => node.key);
     const {geometry, ...controls} = context;
+    controls.referrals = nodes.filter(node => node.referral).map(node => node.key);
     const result = await page.evaluate(async ({index, expected, context, navigation, pageCount, mirrors, assets, banner}) => {
         const root = document.getElementById('native-page-' + (index + 1));
         const errors = [];
@@ -273,10 +275,13 @@ async function inspect(page, index, data) {
             if (!rendered.getClientRects().length || getComputedStyle(rendered).visibility === 'hidden') errors.push('Hidden ' + key);
             if ((context.sparse ? node.dataset.binding : node.name) !== key) errors.push('Wrong binding ' + key);
             const kind = node.tagName === 'INPUT' ? node.type : node.localName;
-            if (kind !== field.type && !(field.readOnly && kind === 'hidden' && rendered !== node)) errors.push('Type ' + key);
+            const referral = context.referrals.includes(key);
+            if (referral && (kind !== 'button' || node.disabled || !node.classList.contains('referral')))
+                errors.push('Missing referral lookup ' + key);
+            if (!referral && kind !== field.type && !(field.readOnly && kind === 'hidden' && rendered !== node)) errors.push('Type ' + key);
             checkAids(node, key);
             if (field.readOnly && !node.readOnly) errors.push('Editable protected field ' + key);
-            if (!field.readOnly && !window.listens(node, field.type === 'radio' ? 'click' : 'input')) errors.push('No edit handler ' + key);
+            if (!field.readOnly && !window.listens(node, referral || field.type === 'radio' ? 'click' : 'input')) errors.push('No edit handler ' + key);
             if (field.enter && !window.listens(node, 'keydown')) errors.push('No keyboard handler ' + key);
             if ((shortcuts.has(key) || field.doubleClick || field.measurement) && !window.listens(node, 'dblclick'))
                 errors.push('No shortcut ' + key);
@@ -349,7 +354,9 @@ async function inspect(page, index, data) {
                 options: Array.from(input.list.options, option => [option.value, option.label])
             })),
             checks: all('img.tick').map(img => new URL(img.src).pathname),
-            calendars: all('.date-tool > img[src="../images/cal.gif"]').map(img => img.parentElement.dataset.target),
+            calendars: all('.date-tool > img[src="../images/cal.gif"]').map(img => img.parentElement.dataset.target)
+                .concat(all('button.date-tool.date-label').map(button => button.dataset.target)),
+            dateLabels: all('button.date-tool.date-label').map(button => [button.dataset.target, button.textContent]),
             dates: all('.date-tool').map(n => n.dataset.target), notes: all('[data-reference="notes"]').length,
             measurements: all('[data-measurement]').map(n => n.dataset.measurement),
             imports: all('[data-import]').map(n => n.dataset.import),
@@ -402,6 +409,7 @@ async function inspect(page, index, data) {
         assert.deepEqual(result.checks, nodes.filter(n => n.kind === 'icon' && n.icon === 'check').map(n =>
             n.classes?.includes('light') ? '/form/graphics/Checkmark_Lwhite.gif' : '/form/graphics/Checkmark_L.gif'));
         assert.deepEqual(result.calendars.sort(), [...icons.filter(n => n.icon === 'calendar').map(n => n.target), ...extra].sort());
+        assert.deepEqual(result.dateLabels, nodes.filter(n => n.kind === 'icon' && n.value).map(n => [n.target, n.value]));
         assert.equal(new Set(result.calendars).size, result.calendars.length, 'Duplicate calendar control');
     }
     assert.equal(result.notes, nodes.filter(n => n.notes).length);

@@ -39,7 +39,12 @@ import java.util.Set;
 
 /** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
 record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
-                         Map<String, String> details) {
+                         Map<String, String> details, boolean referralAccess, boolean referralUnavailable) {
+    NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
+                      Map<String, String> details) {
+        this(form, patient, source, latest, raw, details, false, false);
+    }
+
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
 
     NativeRowSnapshot {
@@ -58,6 +63,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     String fingerprint() {
         var metadata = new HashMap<>(details);
         metadata.put("table", form.table);
+        if (form == NativeRowForm.LETTERHEAD) {
+            metadata.put("referralAccess", Boolean.toString(referralAccess));
+            metadata.put("referralUnavailable", Boolean.toString(referralUnavailable));
+        }
         metadata.put("latest", Integer.toString(latest));
         metadata.put("source", Integer.toString(source));
         return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
@@ -111,6 +120,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         if (form == NativeRowForm.ADF_V2) {
             context.put("plannerUrl", "/decision/annualreview/annualreviewplanner?demographic_no=" + patient + "&formId=" + source);
         }
+        if (form == NativeRowForm.LETTERHEAD) {
+            if (referralAccess) context.put("referralUrl", NativeRowReferral.URL);
+            if (referralUnavailable) context.put("referralUnavailable", true);
+        }
         String report = form.browserPrint() ? "browser" : NativeRowPdf.action(form);
         if (report != null) context.put("reportAction", report);
         return new Opening(created(), "", fingerprint(), new LegacyFormValues(values, flags, Map.of()), Set.of(),
@@ -122,7 +135,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             throw new IllegalArgumentException("Missing native author");
         }
         var candidate = new HashMap<>(raw);
-        if (form.columns.containsKey("provider_no")) {
+        // The letter's signatory is part of the historical heading. The ledger records the editing actor.
+        if (form.columns.containsKey("provider_no") && (form != NativeRowForm.LETTERHEAD || source == 0)) {
             if (!provider.matches("[0-9]{1,6}")) throw new IllegalArgumentException("Numeric provider required");
             candidate.put("provider_no", Integer.toString(Integer.parseInt(provider)));
         }
@@ -148,6 +162,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                         || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
                     throw new IllegalArgumentException("Invalid native text");
                 }
+                if (form == NativeRowForm.LETTERHEAD && NativeRowReferral.KEY.equals(key)) {
+                    if (!referralAccess) throw new SecurityException("Referral picker unavailable");
+                    value = NativeRowReferral.number(value);
+                }
                 String rule = form.dates.get(key);
                 if (rule != null) {
                     // The browser date control can also post ISO. FieldValueRules has already
@@ -170,12 +188,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         for (var column : form.insert) {
             String text = candidate.get(column.name());
-            if (text == null) continue;
-            String type = column.type();
-            if ((type.startsWith("varchar(") || type.startsWith("char(")) && text.codePointCount(0, text.length()) >
-                    Integer.parseInt(type.substring(type.indexOf('(') + 1, type.length() - 1))
-                    || "text".equals(type) && text.getBytes(StandardCharsets.UTF_8).length > 65535
-                    || "mediumtext".equals(type) && text.getBytes(StandardCharsets.UTF_8).length > 16777215) {
+            if (!column.fits(text)) {
                 throw new IllegalArgumentException("Value exceeds native storage");
             }
         }

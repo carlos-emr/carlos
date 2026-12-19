@@ -37,14 +37,27 @@ import java.util.Objects;
 final class NativeRowPrefill {
     private NativeRowPrefill() {}
 
-    static Map<String, String> load(NativeRowForm form, LoggedInInfo actor, int patient) {
+    record Initial(Map<String, String> values, boolean referralUnavailable) {
+        @Override public String toString() { return "Initial[redacted]"; }
+    }
+
+    static Initial load(NativeRowForm form, LoggedInInfo actor, int patient, boolean referralAccess) {
         var chart = SpringUtils.getBean(DemographicManager.class).getDemographic(actor, patient);
         if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
             throw new SecurityException("Chart not available");
         }
         var clinic = form == NativeRowForm.COUNSELING || form == NativeRowForm.CHART_CHECKLIST
+                || form == NativeRowForm.LETTERHEAD
                 ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
-        return fresh(form, chart, clinic, LocalDate.now());
+        var values = fresh(form, chart, clinic, LocalDate.now());
+        if (form == NativeRowForm.LETTERHEAD) {
+            var provider = Objects.requireNonNull(actor.getLoggedInProvider(), "Letter author unavailable");
+            values.put("doc_name", "Dr. " + text(provider.getFirstName()) + " " + text(provider.getLastName()));
+            boolean filled = NativeRowReferral.prefill(values, chart.getFamilyDoctorNumber(), referralAccess,
+                    NativeRowReferral::matches);
+            return new Initial(values, !filled);
+        }
+        return new Initial(values, false);
     }
 
     static Map<String, String> fresh(NativeRowForm form, Demographic chart, Clinic clinic, LocalDate today) {
@@ -64,6 +77,23 @@ final class NativeRowPrefill {
                     values.put("formDate", today.toString());
                     values.put("sex", text(chart.getSex()));
                 }
+            }
+            case LETTERHEAD -> {
+                if (clinic == null) throw new IllegalStateException("Clinic data unavailable");
+                values.put("cl_name", text(clinic.getClinicName()));
+                values.put("cl_address1", text(clinic.getClinicAddress()));
+                values.put("cl_address2", text(clinic.getClinicCity()) + ", " + text(clinic.getClinicProvince())
+                        + ", " + text(clinic.getClinicPostal()));
+                values.put("cl_phone", text(clinic.getClinicPhone()));
+                values.put("cl_fax", text(clinic.getClinicFax()));
+                values.put("consultTime", today.toString());
+                values.put("p_name", patientName(chart));
+                values.put("p_address1", text(chart.getAddress()));
+                values.put("p_address2", text(chart.getCity()) + ", " + text(chart.getProvince()) + " " + text(chart.getPostal()));
+                values.put("p_phone", text(chart.getPhone()));
+                values.put("p_birthdate", birth(chart, "/"));
+                values.put("p_healthcard", (text(chart.getHin()) + " " + text(chart.getVer())).strip());
+                values.put(NativeRowReferral.KEY, null);
             }
             case CHART_CHECKLIST -> {
                 if (clinic == null) throw new IllegalStateException("Clinic data unavailable");
@@ -145,6 +175,10 @@ final class NativeRowPrefill {
     static Map<String, String> details(NativeRowForm form, Map<String, String> row) {
         return switch (form) {
             case ADF_V2 -> Map.of("clientName", text(row.get("c_patientname")));
+            case LETTERHEAD -> Map.of("providerName", text(row.get("doc_name")),
+                    "clinicName", text(row.get("cl_name")), "clinicAddress", text(row.get("cl_address1")),
+                    "clinicCity", text(row.get("cl_address2")), "clinicPhone", text(row.get("cl_phone")),
+                    "clinicFax", text(row.get("cl_fax")));
             case CHART_CHECKLIST -> Map.of("clinicName", text(row.get("c_clinicName")));
             case IMMUN_ALLERGY -> Map.of("clientName", text(row.get("c_surname")) + ", " + text(row.get("c_givenName")));
             case MMSE -> Map.of("clientName", text(row.get("pName")), "clientAge", text(row.get("age")),

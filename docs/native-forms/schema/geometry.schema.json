@@ -32,9 +32,10 @@
       "required": ["mode", "surface", "actionPosition", "actionAlign"],
       "properties": {
         "mode": {"const": "single"},
-        "surface": {"enum": ["paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender"]},
+        "surface": {"enum": ["paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender", "letter"]},
         "actionPosition": {"enum": ["top", "bottom", "both"]},
         "actionAlign": {"enum": ["left", "center"]},
+        "reviewPrompt": {"$ref": "#/$defs/label"},
         "plannerLabel": {"$ref": "#/$defs/label"}
       }
     },
@@ -207,6 +208,18 @@
         "key": {"$ref": "#/$defs/id"},
         "target": {"$ref": "#/$defs/id"},
         "value": {"$ref": "#/$defs/text"},
+        "referral": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "name", "address", "phone", "fax"],
+          "properties": {
+            "label": {"$ref": "#/$defs/label"},
+            "name": {"$ref": "#/$defs/id"},
+            "address": {"$ref": "#/$defs/id"},
+            "phone": {"$ref": "#/$defs/id"},
+            "fax": {"$ref": "#/$defs/id"}
+          }
+        },
         "suggestions": {
           "type": "array",
           "minItems": 1,
@@ -222,7 +235,7 @@
       "anyOf": [
         {"properties": {"kind": {"const": "element"}}, "required": ["tag", "items"]},
         {"properties": {"kind": {"enum": ["field", "mirror"]}}, "required": ["key"]},
-        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex", "clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
+        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex", "clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate", "providerName",
           "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax"]}}, "required": ["value"]},
         {"properties": {"kind": {"const": "notice"}}, "required": ["value"]},
         {"properties": {"kind": {"const": "caption"}}, "required": ["items"]},
@@ -249,12 +262,13 @@
           "properties": {"kind": {"enum": ["element", "caption", "icon", "imports", "bulk", "multi"]}, "tag": {"const": "label"}, "notes": {"const": false}}
         },
         "value": {
-          "properties": {"kind": {"enum": ["display", "notice", "bulk", "multi"]}},
+          "properties": {"kind": {"enum": ["display", "notice", "bulk", "multi", "icon"]}, "icon": {"const": "calendar"}},
           "if": {"properties": {"kind": {"const": "notice"}}},
           "else": {"properties": {"value": {"maxLength": 128}}}
         },
         "asset": {"properties": {"kind": {"const": "image"}}},
         "alt": {"properties": {"kind": {"const": "image"}}},
+        "referral": {"properties": {"kind": {"const": "field"}}, "not": {"required": ["suggestions"]}},
         "suggestions": {"properties": {"kind": {"const": "field"}}},
         "notes": {"properties": {"kind": {"const": "caption"}}},
         "hint": {"properties": {"kind": {"const": "caption"}}},

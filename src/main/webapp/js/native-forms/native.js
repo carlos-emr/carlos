@@ -110,6 +110,7 @@
             age: () => tools.showAge(),
             about: () => tools.popup(context.aboutUrl, true),
             report: key => tools.report(key),
+            referral: () => tools.referral.open(),
             planner: () => tools.popup(context.plannerUrl, false, 'width=950,height=700,scrollbars=yes,resizable=yes')
         });
         view.build(readOnly);
@@ -274,7 +275,7 @@
             if (action === 'browserPrint') {
                 if (report) return printDocument();
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
-                return window.print();
+                return view.printScreen();
             }
             if (action === 'exit') {
                 if (context.pageNumber || window.confirm('Are you sure you wish to exit without saving your changes?')) {

@@ -72,6 +72,10 @@ class NativeTools {
         this.showAge();
         this.shortcuts();
         this.imports();
+        if (ctx.referralUrl) {
+            if (!this.view.geometry?.referral) throw new Error('Unbound referral service');
+            if (!this.view.readOnly) this.referral = new NativeReferral(this, this.view.geometry.referral);
+        }
     }
     static local(path) {
         if (typeof path !== 'string' || !/^\/(?!\/)/.test(path) || /[\\\s]/.test(path) ||
@@ -570,5 +574,56 @@ class NativeReport {
             }
         }
         if (!opened) this.status.append(' The viewer could not open. Use the download link.');
+    }
+}
+
+// The picker receives a host path and the current recipient search text.
+// Only its active, same-origin result window can return a complete selection.
+class NativeReferral {
+    constructor(tools, spec) {
+        this.tools = tools;
+        this.spec = spec;
+        this.keys = [spec.key, spec.name, spec.address, spec.phone, spec.fax];
+        this.url = NativeTools.local(tools.context.referralUrl);
+        if (tools.context.autosave || !tools.context.sparse || /[?#]/.test(this.url))
+            throw new Error('Invalid recipient lookup');
+        Object.defineProperty(window, 'receiveNativeReferral', {
+            value: (source, selection) => this.receive(source, selection)
+        });
+    }
+
+    ready() {
+        return !this.tools.form.inert && this.keys.every(key => this.tools.changes.editable(key));
+    }
+
+    open() {
+        if (!this.ready()) return window.alert('The recipient cannot be edited on this form.');
+        const url = new URL(this.url, location.origin);
+        url.searchParams.set('nativeReferral', '1');
+        url.searchParams.set('submit', 'Search');
+        url.searchParams.set('keyword', this.tools.view.read(this.spec.name));
+        if (this.popup && !this.popup.closed) this.popup.close();
+        this.snapshot = this.keys.map(key => this.tools.view.read(key));
+        this.popup = window.open(url.href, '_blank', 'width=600,height=600,scrollbars=yes,resizable=yes');
+        if (!this.popup) window.alert('The window was blocked. Allow pop-ups for this site and try again.');
+    }
+
+    receive(source, selection) {
+        if (!this.popup || source !== this.popup || source.closed || !this.ready()) return false;
+        const url = new URL(source.location.href);
+        if (url.origin !== location.origin || url.pathname !== this.url ||
+                url.searchParams.get('nativeReferral') !== '1') return false;
+        if (!Array.isArray(selection) || selection.length !== this.keys.length) return false;
+        const [number, name, address, phone, fax] = selection;
+        const values = [number, name, address, phone, fax];
+        const limits = [10, 60, 170, 40, 40];
+        if (values.some((value, index) => typeof value !== 'string' || value.length > limits[index] ||
+                value.includes('\0') || (index !== 2 && /[\r\n]/.test(value))) ||
+                (number && (!/^[0-9]+$/.test(number) || Number(number) < 1 || Number(number) > 2147483647)))
+            return false;
+        if (this.keys.some((key, index) => this.snapshot[index] !== this.tools.view.read(key))) return false;
+        this.popup = null;
+        this.keys.forEach((key, index) => this.tools.changes.setText(key, values[index]));
+        return true;
     }
 }

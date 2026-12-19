@@ -1,12 +1,12 @@
 # Native form specifications
 
-The [inventory](matrix.md) covers **61 workflows**. The packages declare **95 features**, **227 acceptance scenarios** and **44 open findings**. Scenarios describe expected behavior. See [verification](verification.md) for actual test results and [the source review](capabilities.md) for legacy behavior.
+The [inventory](matrix.md) covers **61 workflows**. The packages declare **95 features**, **227 acceptance scenarios** and **43 open findings**. Scenarios describe expected behavior. See [verification](verification.md) for actual test results and [the source review](capabilities.md) for legacy behavior.
 
 Each link opens the package requirements on the working branch. The feature list describes what the workflow needs, including operations that CARLOS may still need to implement. An empty findings list leaves the shared clinical, historical data, licensing and release checks in place.
 
 The [bootstrap catalog](../../src/main/resources/native-forms/catalog.json) allows specific releases for `2minwalk`, `internet-access`, `treatment-preference`. The [qualification catalog](qualification-catalog.json) pins a manifest for each candidate. A catalog entry alone establishes neither a deployed installation nor approval to retire the legacy workflow.
 
-## Candidate adapters (33)
+## Candidate adapters (34)
 
 | Form | Scenarios | Required features | Open findings |
 |---|---:|---|---|
@@ -28,6 +28,7 @@ The [bootstrap catalog](../../src/main/resources/native-forms/catalog.json) allo
 | [ImmunAllergies](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/immunallergies/assets/capabilities.json) | 3 | browser-print, choice-group, date-normalization, demographic-prefill | None listed. |
 | [Intake Information](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/intake-information/assets/capabilities.json) | 4 | action-completion, browser-print, choice-group, completion-prompt, demographic-prefill, exclusive-choice, multi-page, multi-select, numeric-precision, page-completion, range-validation, sequential-pages, shared-grid, static-fields, study-enrolment | None listed. |
 | [Internet Access](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/internet-access/assets/capabilities.json) | 3 | browser-print, choice-group, demographic-prefill, exclusive-choice, multi-select, numeric-precision, shared-grid, study-enrolment | None listed. |
+| [Letterhead](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/letterhead/assets/capabilities.json) | 3 | browser-print, date-picker, demographic-prefill, provider-prefill, provider-signature, referral-lookup | None listed. |
 | [Mental Health Form1](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/mental-health-form1/assets/capabilities.json) | 4 | choice-group, date-normalization, demographic-prefill, edition-layout, provider-signature, save-and-print, static-fields, template-print | None listed. |
 | [Mental Health Form14](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/mental-health-form14/assets/capabilities.json) | 3 | date-normalization, demographic-prefill, edition-layout, save-and-print, signature-text, static-fields, template-print | None listed. |
 | [Mental Health Form42](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/mental-health-form42/assets/capabilities.json) | 4 | choice-group, date-normalization, edition-layout, provider-signature, repeat-groups, save-and-print, template-print | None listed. |
@@ -44,7 +45,7 @@ The [bootstrap catalog](../../src/main/resources/native-forms/catalog.json) allo
 | [SF36](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/sf36/assets/capabilities.json) | 3 | action-completion, browser-print, choice-group, completion-prompt, demographic-prefill, exclusive-choice, multi-page, page-completion, sequential-pages, shared-grid, study-enrolment, variant-storage | None listed. |
 | [Treatment Preference](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/treatment-preference/assets/capabilities.json) | 2 | browser-print, choice-group, demographic-prefill, exclusive-choice, shared-grid, study-enrolment | None listed. |
 
-## Review only (28)
+## Review only (27)
 
 | Form | Scenarios | Required features | Open findings |
 |---|---:|---|---|
@@ -68,7 +69,6 @@ The [bootstrap catalog](../../src/main/resources/native-forms/catalog.json) allo
 | [Lab Req](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/lab-req/assets/capabilities.json) | 3 | date-normalization, demographic-prefill, lab-presets, provider-prefill, save-and-print, template-print, variant-storage | Resolve both historical print handlers and the saved row ID used for output. Confirm which clinics use the alternate print path and check both provincial launch routes. |
 | [Lab Req 2007](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/lab-req-2007/assets/capabilities.json) | 3 | date-normalization, demographic-prefill, lab-presets, provider-prefill, repeating-rows, save-and-print, template-print, variant-storage | Check the 2007 session draft and return paths, the optional client reference generated from a saved ID and all 28 new-order presets. |
 | [Lab Req 2010](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/lab-req-2010/assets/capabilities.json) | 3 | conditional-layout, date-normalization, demographic-prefill, lab-presets, program-context, provider-prefill, repeating-rows, save-and-print, template-print, variant-storage | The provider and program letterhead switch updates visible text and hidden address data. Validate each source and the program configuration before substitution. |
-| [Letterhead](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/letterhead/assets/capabilities.json) | 3 | browser-print, date-picker, demographic-prefill, provider-prefill, provider-signature, referral-lookup | The visible destination fields omit the hidden billing referral number. Bind it to the selected specialist and verify fallback behavior for missing referral details. |
 | [Mental Health](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/mental-health/assets/capabilities.json) | 5 | browser-print, catalogue-slots, date-normalization, demographic-prefill, mirrored-fields, multi-page, print-selection, provider-prefill, resume-stage, roster-warning, tab-navigation, unsaved-navigation | The 81 displayed controls include 14 suffixed mirrors of seven shared database fields. The hidden c_lastVisited value also needs a typed binding. Model the specific access rule, roster warning and thirteen stage-specific code lists with their three ordered slots and independent other text. Preserve all three preview routes and the distinct no-write preview and save actions. |
 | [Pall. Care](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/pall-care/assets/capabilities.json) | 3 | browser-print, contextual-help, date-normalization, demographic-prefill, visit-grid | The source has four independent symptom columns and seven contextual help destinations. Bind those references through a reviewed host service. |
 | [Rh Immune Globulin](https://github.com/carlos-emr/carlos-forms/blob/feature/configurable-native-forms/rh-immune-globulin/assets/capabilities.json) | 3 | choice-group, date-picker, demographic-prefill, dependent-fields, immunization-write, multi-page, parent-children, provider-prefill, workflow-state | The parent pregnancy form, prevention entry dialog and injection history have separate handlers. Preserve the trusted workflow ID, prevention ID and type across these operations. |

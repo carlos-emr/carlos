@@ -1,6 +1,6 @@
 # Configurable native forms in CARLOS
 
-**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 33 candidate workflows. The other 28 still use their original implementations. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
+**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 34 candidate workflows. The other 27 still use their original implementations. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
 
 See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and two historical variants. None is cleared for retirement.
 
@@ -13,7 +13,7 @@ The [earlier qualification report](qualification.md) covers the first twelve for
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms b1ce786](https://github.com/carlos-emr/carlos-forms/tree/b1ce78617a7d4c1b615fc118a15e55e6f8e12b06) | 56 non-Rourke package directories |
+| [carlos-forms d0fa9ab](https://github.com/carlos-emr/carlos-forms/tree/d0fa9aba50615dd6b941555d39d1d38b161b1178) | 56 non-Rourke package directories |
 | [carlos-forms-rourke da6f293](https://github.com/carlos-emr/carlos-forms-rourke/tree/da6f29303c3213f3e71791cc2d302d935aecdad2) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 

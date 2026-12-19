@@ -19,7 +19,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | BC-WCB | 1 | 1 | reopened | reopened | 54 GUI | layout only |
 | BPMH | 1 | 1 | reopened | reopened | 11 GUI | layout only |
 | Caregiver | 3 | 3 | reopened | reopened | 53 GUI | update reopened (47 controls) |
-| Chart Checklist | 1 | 1 | reopened | reopened | 333 GUI | candidate pending live verification |
+| Chart Checklist | 1 | 1 | reopened | reopened | 333 GUI | update reopened (325 controls) |
 | CHF | 1 | 1 | reopened | reopened | 189 GUI | layout only |
 | Cost Questionnaire | 3 | 3 | reopened | reopened | 65 GUI | update reopened (59 controls) |
 | Counseling | 1 | 1 | reopened | reopened | 26 GUI | update reopened (8 controls) |
@@ -35,7 +35,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | Lab Req | 1 | 1 | reopened | reopened | 70 GUI | layout only |
 | Lab Req 2007 | 1 | 1 | whitespace differs | whitespace differs | 121 GUI | layout only |
 | Lab Req 2010 | 1 | 1 | whitespace differs | whitespace differs | 137 GUI | layout only |
-| Letterhead | 1 | 1 | failed | reopened | 26 GUI | layout only |
+| Letterhead | 1 | 1 | failed | reopened | 26 GUI | candidate pending live verification |
 | Mental Health | 3 | 3 | reopened | reopened | 73 GUI | layout only |
 | Mental Health Form1 | 1 | 1 | reopened | reopened | 40 GUI | update reopened (34 controls) |
 | Mental Health Form14 | 1 | 1 | reopened | reopened | 14 GUI | update reopened (8 controls) |

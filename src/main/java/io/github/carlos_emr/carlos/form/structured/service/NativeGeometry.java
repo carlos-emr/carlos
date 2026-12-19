@@ -46,14 +46,15 @@ final class NativeGeometry {
             "bold", "monospace", "sans", "screen-only", "underlined",
             "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before");
     private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
+            "providerName",
             "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax");
     private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
     private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
             Map.entry("element", Set.of("items", "tag", "group", "target")),
             Map.entry("caption", Set.of("items", "target", "hint", "notes")),
-            Map.entry("field", Set.of("key", "suggestions")), Map.entry("mirror", Set.of("key")),
+            Map.entry("field", Set.of("key", "suggestions", "referral")), Map.entry("mirror", Set.of("key")),
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
-            Map.entry("icon", Set.of("target", "icon")), Map.entry("image", Set.of("asset", "alt")),
+            Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
             Map.entry("imports", Set.of("target")));
     private static final Pattern DIMENSION = Pattern.compile("(?:[1-9][0-9]{0,2}|[12][0-9]{3})(?:px)?|(?:[1-9][0-9]?|100)%");
@@ -70,6 +71,7 @@ final class NativeGeometry {
     private final Set<String> clearButtons = new HashSet<>();
     private final Set<String> expected = new HashSet<>();
     private int nodes;
+    private boolean hasReferral;
 
     private NativeGeometry(JsonNode fields, Set<String> images, boolean referenceNotes, boolean single) {
         this.single = single;
@@ -110,9 +112,11 @@ final class NativeGeometry {
     private static boolean validateNavigation(JsonNode nav, int count) throws IOException {
         if (count == 1) {
             if (nav.has("plannerLabel")) text(nav.path("plannerLabel"), 128);
-            check(nav.isObject() && nav.size() == (nav.has("plannerLabel") ? 5 : 4)
+            if (nav.has("reviewPrompt")) text(nav.path("reviewPrompt"), 128);
+            int size = 4 + (nav.has("plannerLabel") ? 1 : 0) + (nav.has("reviewPrompt") ? 1 : 0);
+            check(nav.isObject() && nav.size() == size
                     && "single".equals(nav.path("mode").textValue())
-                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender")
+                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender", "letter")
                     .contains(text(nav.path("surface"), 16))
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
@@ -222,6 +226,10 @@ final class NativeGeometry {
                     text(node.path("alt"), 1024);
                 }
                 case "icon" -> {
+                    if (node.has("value")) {
+                        check("calendar".equals(node.path("icon").textValue()), "Unexpected icon label");
+                        text(node.path("value"), 128);
+                    }
                     switch (node.path("icon").asText("")) {
                         case "check" -> check(!node.has("target"), "Unexpected check target");
                         case "calendar", "clear" -> {
@@ -269,6 +277,23 @@ final class NativeGeometry {
                     && Set.of("text", "textarea").contains(field.path("type").asText("")), "Invalid mirror");
         } else {
             check(field.path("page").intValue() == page && placed.add(key), "Unknown, duplicate or displaced field");
+            if (node.has("referral")) {
+                check(single && !hasReferral && !node.has("suggestions"), "Invalid referral selection");
+                var selection = node.path("referral");
+                check(selection.isObject() && selection.size() == 5, "Invalid referral mapping");
+                text(selection.path("label"), 128);
+                var roles = new HashSet<String>();
+                for (String role : Set.of("number", "name", "address", "phone", "fax")) {
+                    var destination = role.equals("number") ? key : text(selection.path(role), 128);
+                    var target = fields.path(destination);
+                    check(roles.add(destination) && target.path("page").intValue() == page
+                            && !target.path("readOnly").booleanValue() && !target.has("valueType")
+                            && !target.has("measurement") && ("text".equals(target.path("type").textValue())
+                            || (role.equals("address") && "textarea".equals(target.path("type").textValue()))),
+                            "Invalid referral destination");
+                }
+                hasReferral = true;
+            }
             if (node.has("suggestions")) {
                 var options = node.get("suggestions");
                 check(options.isArray() && !options.isEmpty() && options.size() <= 128

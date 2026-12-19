@@ -45,11 +45,13 @@ class NativeGeometry {
     }
     verify(panels) {
         if (this.keys.size !== this.view.model.fields.size) throw new Error('Layout omitted an answer');
-        for (const button of panels.querySelectorAll('.date-tool[data-target]:has(> img)')) {
+        for (const button of panels.querySelectorAll('.date-tool[data-target]')) {
             const input = this.view.inputs.get(button.dataset.target);
             const name = input?.getAttribute('aria-label');
             if (!name) throw new Error('Calendar without a labelled field');
-            const label = (button.dataset.dateAction === 'clear' ? 'Clear ' : 'Set ') + name;
+            const action = button.classList.contains('date-label') ? button.textContent :
+                button.dataset.dateAction === 'clear' ? 'Clear' : 'Set';
+            const label = action + ' ' + name;
             button.title = label;
             button.setAttribute('aria-label', label);
         }
@@ -110,7 +112,25 @@ class NativeGeometry {
             case 'field':
                 if (view.model.fields.get(n.key)?.page !== page || this.keys.has(n.key)) throw new Error('Invalid control placement');
                 this.keys.add(n.key);
-                el = view.control(n.key);
+                if (n.referral) {
+                    const spec = n.referral;
+                    const keys = [n.key, spec.name, spec.address, spec.phone, spec.fax];
+                    if (this.layout.navigation.mode !== 'single' || this.referral || n.suggestions ||
+                            !spec.label?.trim() || new Set(keys).size !== 5 ||
+                            keys.some(key => {
+                                const field = view.model.fields.get(key);
+                                return field?.page !== page || field.readOnly || field.valueType || field.measurement ||
+                                    (field.type !== 'text' && !(key === spec.address && field.type === 'textarea'));
+                            })) throw new Error('Invalid referral mapping');
+                    this.referral = {...spec, key: n.key};
+                    el = makeButton(spec.label, null, () => view.events.referral(), 'referral');
+                    el.id = 'item-' + n.key;
+                    el.dataset.binding = n.key;
+                    el.disabled = view.readOnly || !view.model.context.referralUrl;
+                    el.setAttribute('aria-label', view.model.context.accessibleNames?.[n.key] ?? spec.label);
+                    if (!view.model.context.referralUrl) el.title = 'Referral lookup unavailable';
+                    view.inputs.set(n.key, el);
+                } else el = view.control(n.key);
                 if (el instanceof HTMLTextAreaElement && el.hasAttribute('cols') && n.classes?.includes('monospace'))
                     el.style.setProperty('--native-columns', String(el.cols));
                 if (n.attrs?.title && !view.model.context.accessibleNames?.[n.key] && !el.readOnly) {
@@ -198,10 +218,16 @@ class NativeGeometry {
                     const clear = n.icon === 'clear';
                     if ((!clear && n.icon !== 'calendar') || view.model.fields.get(n.target)?.valueType !== 'date')
                         throw new Error('Invalid date action');
-                    const icon = element('img');
-                    icon.alt = '';
-                    icon.src = clear ? '../images/clear.png' : '../images/cal.gif';
-                    el.replaceChildren(icon);
+                    if (n.value) {
+                        if (clear || !n.value.trim()) throw new Error('Invalid date label');
+                        el.classList.add('date-label');
+                        el.textContent = n.value;
+                    } else {
+                        const icon = element('img');
+                        icon.alt = '';
+                        icon.src = clear ? '../images/clear.png' : '../images/cal.gif';
+                        el.replaceChildren(icon);
+                    }
                     if (clear) {
                         el.dataset.dateAction = 'clear';
                     } else {

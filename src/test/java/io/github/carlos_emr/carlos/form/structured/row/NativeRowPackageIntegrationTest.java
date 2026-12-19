@@ -58,6 +58,16 @@ class NativeRowPackageIntegrationTest {
             assertEquals(form.table, route.required("table").textValue());
             assertEquals(form.formClass, route.required("formClass").textValue());
             assertEquals(form.controls.size(), bindings.fields().size());
+            if (form == NativeRowForm.LETTERHEAD) {
+                var geometry = real.asset("assets/geometry.json");
+                var referral = (com.fasterxml.jackson.databind.node.ObjectNode) geometry.findValue("referral");
+                referral.put("address", "comments");
+                var modified = new HashMap<>(assets);
+                modified.put("assets/geometry.json", geometry.toString());
+                var swapped = new Definition(real.family(), real.view(), real.formClass(), real.table(), bindings,
+                        real.digest(), real.title(), real.json(), modified, null, real.views());
+                assertThrows(IOException.class, () -> adapter.verify(swapped));
+            }
             if (form == NativeRowForm.CHART_CHECKLIST) {
                 var row = new HashMap<String, String>();
                 form.columns.keySet().forEach(k -> row.put(k, null));

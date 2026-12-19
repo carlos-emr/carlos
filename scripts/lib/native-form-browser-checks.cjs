@@ -241,6 +241,61 @@ async function documentReportChecks(browser) {
     assert.equal(await local.page.evaluate(() => window.opened), browserOnly.context.plannerUrl);
     assert.deepEqual(JSON.parse((await local.submit()).nativePatch), {note: 'Not yet saved'});
     await local.close();
+    const referral = payload('browser');
+    referral.context.referralUrl = '/billing/CA/ON/ViewSearchRefDoc';
+    referral.context.geometry.navigation.reviewPrompt = 'Review changes?';
+    const destinations = {name: 'to', address: 'address', phone: 'phone', fax: 'fax'};
+    const targets = ['number', ...Object.values(destinations)];
+    const items = referral.context.geometry.pages[0].items;
+    for (const key of targets) {
+        referral.definition.fields[key] = {type: key === 'address' ? 'textarea' : 'text', page: 1};
+        referral.definition.pages[0].items.push({kind: 'field', key});
+        const row = {kind: 'field', key};
+        if (key === 'number') row.referral = {label: 'Search', ...destinations};
+        items.push(row);
+    }
+    referral.definition.fields.note.type = 'textarea';
+    items[0] = {...items[0], classes: ['ruled']};
+    const recipient = await mount(browser, referral, {dismiss: text => text === 'Review changes?'});
+    const lookup = recipient.page.locator('#item-number');
+    await recipient.page.evaluate(() => {
+        window.print = () => { window.printed = true; };
+        window.open = url => {
+            const popup = {location: {href: url}, close() { this.closed = true; }};
+            window.picker = popup;
+            return popup;
+        };
+    });
+    const select = data => recipient.page.evaluate(data => window.receiveNativeReferral(window.picker, data), data);
+    const selected = ['00072', 'Example & Test', 'Street\nCity', '555', '556'];
+    await recipient.page.locator('#item-to').fill('A & B');
+    await lookup.click();
+    assert.equal(await recipient.page.evaluate(() => new URL(picker.location.href).searchParams.get('keyword')), 'A & B');
+    assert(!await recipient.page.evaluate(data => window.receiveNativeReferral(window, data), selected));
+    await recipient.page.locator('#item-address').fill('Manual');
+    assert(!await select(selected), 'An intervening edit must not be overwritten');
+    await lookup.click();
+    assert(!await select([...selected.slice(0, 4), 'x'.repeat(41)]));
+    assert(!await select(['2147483648', ...selected.slice(1)]));
+    assert.equal(await recipient.page.locator('#item-address').inputValue(), 'Manual');
+    assert(await select(selected));
+    assert(!await select(selected), 'Selection consumed');
+    const note = '\n\nFirst line\n<&>';
+    await recipient.page.locator('#item-note').fill(note);
+    await recipient.page.locator('[data-action=browserPrint]').last().click();
+    assert(await recipient.page.evaluate(() => window.printed && posts.length === 0));
+    assert.equal(await recipient.page.locator('.print-review div').textContent(), note);
+    await recipient.page.locator('.print-review button').click();
+    assert.equal(await recipient.page.locator('#item-note').inputValue(), note);
+    const answers = JSON.parse((await recipient.submit()).nativePatch);
+    assert.deepEqual(answers, {note, ...Object.fromEntries(targets.map((key, i) => [key, selected[i]]))});
+    await recipient.close();
+    delete referral.context.referralUrl;
+    referral.context.referralUnavailable = true;
+    const noLookup = await mount(browser, referral);
+    assert(await noLookup.page.locator('#item-number').isDisabled());
+    assert.match(await noLookup.page.locator('#warnings').textContent(), /referral could not be filled/);
+    await noLookup.close();
     const invalid = await mount(browser, payload('other'), {invalid: true});
     await invalid.close();
 }
@@ -1074,6 +1129,7 @@ module.exports.projectGeometry = projectGeometry;
 module.exports.syntheticRowDetails = Object.freeze({
     clientAge: '25 years', clientSex: 'F', formDate: '2026/03/01',
     clientName: 'Synthetic client', clientAddress: 'Client address', clientDOB: '2010/01/31',
+    providerName: 'Synthetic provider',
     clinicName: 'Synthetic clinic', clinicAddress: 'Clinic address', clinicCity: 'City',
     clinicPhone: '123', clinicFax: '456'
 });

@@ -241,6 +241,7 @@ def geometry(payload, assets):
     mirrors = set()
     slots = Counter()
     clear_buttons = set()
+    has_referral = False
     total = 0
     for number, page in enumerate(pages, 1):
         for node in geometry_items(page['items']):
@@ -260,6 +261,19 @@ def geometry(payload, assets):
                 key = node['key']
                 require(key in fields and fields[key]['page'] == number and key not in placed,
                         f'Unknown, duplicate or displaced field {key} on page {number}')
+                if 'referral' in node:
+                    mapping = node['referral']
+                    require(nav['mode'] == 'single' and not has_referral, 'Invalid referral selection')
+                    roles = {role: mapping[role] for role in ('name', 'address', 'phone', 'fax')}
+                    roles['number'] = key
+                    require(len(set(roles.values())) == len(roles), 'Duplicate referral destination')
+                    for role, destination in roles.items():
+                        field = fields.get(destination, {})
+                        require(field.get('page') == number and not field.get('readOnly') and
+                                'valueType' not in field and 'measurement' not in field and
+                                (field.get('type') == 'text' or (role == 'address' and field.get('type') == 'textarea')),
+                                'Invalid referral destination')
+                    has_referral = True
                 if 'suggestions' in node:
                     options = node['suggestions']
                     values = {item if isinstance(item, str) else item['value'] for item in options}

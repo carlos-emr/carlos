@@ -1102,7 +1102,12 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 325,
+        "updatedControlsChecked": 325,
+        "ledgerVerified": true,
+        "nullsPreserved": 109,
+        "originalPreserved": true
       },
       "qualificationDigest": "87fb337a136b59542c871cf7f7b594c3d5780b533a3d6ceb86cf4b7208e1b3fc",
       "screens": [
@@ -1123,8 +1128,13 @@
             "height": 3323,
             "sha256": "e0440b3236a742e91ce2ba9235eac66ed6d3f8ac5c13a4c2d0a4f8e4d2bb909d"
           },
-          "evidence": "browser fixture",
-          "carlosPixels": 0
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 1231,
+          "carlosViewportPixels": 1,
+          "importedOscarPixels": 0,
+          "calendarTriggers": 107,
+          "printPages": 3
         }
       ]
     },
@@ -2417,8 +2427,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "c6eed6664e5c085dc688bf3f55664c39010ff346571c1812384c263571a97e3e",
       "screens": [
         {
           "view": "letterhead",

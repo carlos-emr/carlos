@@ -106,7 +106,7 @@ class NativeRowStorageUnitTest {
             assertThrows(SecurityException.class, () -> store.latest(999, true));
             var snapshot = new NativeRowSnapshot(form, 22, old, old, original, NativeRowPrefill.details(form, original));
             var edit = form.controls.values().stream().filter(c -> !c.flag() && !form.readOnly(c.key())
-                    && !form.dates.containsKey(c.key())).findFirst().orElseThrow();
+                    && !NativeRowReferral.KEY.equals(c.key()) && !form.dates.containsKey(c.key())).findFirst().orElseThrow();
             var changed = snapshot.apply(bindings(form), Map.of(edit.key(), "Z"), "123");
             int next = store.append(22, store.latest(22, true), changed);
             assertTrue(next > old);
@@ -116,7 +116,7 @@ class NativeRowStorageUnitTest {
             assertEquals("Z", actual.get(edit.name()));
             for (var c : form.insert) {
                 String expected = c.name().equals(edit.name()) ? "Z"
-                        : "provider_no".equals(c.name()) ? "123" : original.get(c.name());
+                        : "provider_no".equals(c.name()) && form != NativeRowForm.LETTERHEAD ? "123" : original.get(c.name());
                 assertEquals(expected, actual.get(c.name()), c.name());
             }
             assertEquals(original, store.read(22, old, false));
