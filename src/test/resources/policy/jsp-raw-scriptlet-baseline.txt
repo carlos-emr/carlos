@@ -342,7 +342,7 @@
 3	0	src/main/webapp/WEB-INF/jsp/form/RhInjectionDisplay.jsp
 6	0	src/main/webapp/WEB-INF/jsp/form/addRhInjection.jsp
 17	0	src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp
-23	6	src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
+22	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
 173	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp
 92	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg2.jsp
 61	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg3.jsp

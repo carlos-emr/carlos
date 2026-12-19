@@ -215,6 +215,51 @@ async function printMarkChecks(browser) {
   console.log('PASS printed checked and blank answers in editable and historical modes');
 }
 
+// Exercise the original attachment window when a site still uses the legacy route.
+async function legacyImportChecks(browser) {
+  const web = resolve(root, '../..');
+  const original = require('node:fs').readFileSync(join(web, 'WEB-INF/jsp/form/formBCAR2020Attachments.jsp'), 'utf8');
+  assert.doesNotMatch(original, /listNotes\(|request\.getParameter\("provider_no"\)/);
+  const imports = original.match(/function getClinicalData\([\s\S]*?(?=<\/script>)/)[0]
+    .replace(/\$\{\s*pageContext\.request\.contextPath\s*}/, '');
+  const sections = [...original.matchAll(/importFromEnct\('([A-Za-z]+)',document\.forms\[0\]/g)].map(m => m[1]);
+  assert.equal(sections.length, 6);
+  const page = await browser.newPage();
+  const alerts = [], requests = [];
+  page.on('dialog', async d => { alerts.push(d.message()); await d.accept(); });
+  await page.route('**/*', async route => {
+    if (route.request().url() === 'http://fixture.invalid/form') return route.fulfill({contentType: 'text/html',
+      body: '<!doctype html><form><input id="demographicNo" value="42" data-single-line="true"><textarea>Original</textarea></form>'});
+    assert.equal(route.request().url(), 'http://fixture.invalid/oscarConsultationRequest/consultationClinicalData');
+    const params = new URLSearchParams(route.request().postData());
+    assert.equal(params.get('demographicNo'), '42');
+    assert.equal(params.get('method'), 'fetchIssueNote');
+    const type = params.get('issueType');
+    requests.push(type);
+    if (requests.length === 7) return route.fulfill({status: 403});
+    const note = requests.length === 8 ? 'é'.repeat(32768) : type + '\r\n  Detail';
+    return route.fulfill({json: {noteType: type, note}});
+  });
+  await page.goto('http://fixture.invalid/form');
+  await page.addScriptTag({path: join(web, 'library/jquery/jquery-3.7.1.min.js')});
+  await page.addScriptTag({content: imports});
+  const invoke = async section => {
+    await page.evaluate(name => importFromEnct(name, document.querySelector('textarea')), section);
+    await page.waitForFunction(() => window.jQuery.active === 0);
+  };
+  for (const section of sections) await invoke(section);
+  assert.deepEqual(requests, ['OMEDS', 'SOCHISTORY', 'FAMHISTORY', 'MEDHISTORY', 'CONCERNS', 'REMINDERS']);
+  const expected = ['Original', ...requests.map(type => type + ' Detail')].join('\n');
+  assert.equal(await page.locator('textarea').inputValue(), expected);
+  await invoke(sections[0]);
+  await invoke(sections[1]);
+  assert.equal(await page.locator('textarea').inputValue(), expected);
+  assert.match(alerts[0], /could not be imported/);
+  assert.match(alerts[1], /exceed the field size/);
+  await page.close();
+  console.log('PASS legacy attachment imports check the selected section and preserve earlier notes on errors');
+}
+
 if (require.main === module) {
   let browser;
   runCheck({
@@ -223,7 +268,7 @@ if (require.main === module) {
       parserChecks();
       throwIfCancelled();
       browser = await launchBrowser({chromePath: process.env.CHROME_PATH});
-      for (const check of [viewChecks, printMarkChecks, require('./lib/native-form-browser-checks.cjs')]) {
+      for (const check of [viewChecks, printMarkChecks, legacyImportChecks, require('./lib/native-form-browser-checks.cjs')]) {
         throwIfCancelled();
         await check(browser);
       }
