@@ -76,6 +76,7 @@ class FormView {
       fluidWidth:[1,1],
       staticText:[1,1],
       sequential:[1,1],
+      directSave:[1,1],
       stepTable:[1,1],
       sheetHeight:[100,1200,'--sheet-height','px'],
       inset:[1,1]

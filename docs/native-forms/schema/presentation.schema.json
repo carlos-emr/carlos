@@ -29,6 +29,7 @@
         "staticText": {"const": 1},
         "inset": {"const": 1},
         "sequential": {"const": 1},
+        "directSave": {"const": 1, "description": "Skip the routine Save dialog. Clinical warnings and Save and Exit still require confirmation."},
         "stepTable": {"const": 1}
       },
       "dependentSchemas": {
@@ -53,6 +54,7 @@
       "additionalProperties": false,
       "properties": {
         "studyId": {"$ref": "#/$defs/resource", "pattern": "[.]studyId(?![\\s\\S])"},
+        "browserPrint": {"enum": ["Print Pdf", "Print PDF"]},
         "previous": {
           "anyOf": [
             {"$ref": "#/$defs/literal"},

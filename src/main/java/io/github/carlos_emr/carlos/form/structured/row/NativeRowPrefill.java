@@ -78,6 +78,7 @@ final class NativeRowPrefill {
             case MENTAL_42, SELF_ASSESSMENT, POSITION_HAZARD -> {
                 // The originals show blank editable prompts, including the signature controls.
             }
+            default -> throw new IllegalArgumentException("Unknown native prefill policy");
         }
         return values;
     }

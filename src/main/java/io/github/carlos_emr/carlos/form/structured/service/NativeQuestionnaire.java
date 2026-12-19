@@ -124,7 +124,7 @@ final class NativeQuestionnaire {
         var names = screen.get("accessibleNames") instanceof Map<?, ?> map ? map : Map.of();
         // SDC sdc-base-2. A legacy pre-geometry resource can omit systems only throughout
         // the entire Questionnaire. Never accept a foreign or partially specified code set.
-        boolean withSystems = layout.has("geometry") || !form.path("item").findValues("system").isEmpty();
+        boolean withSystems = form.path("extension").size() == 2 || !form.path("item").findValues("system").isEmpty();
         bindPages(display, form.path("item"), names, withSystems);
         require(display.equals(compatibility), "Questionnaire and legacy projection differ");
         return display;
@@ -229,9 +229,10 @@ final class NativeQuestionnaire {
         return item.has("answerOption") ? "choice" : "string";
     }
 
-    /** Extensions have no order significance. SDC geometry releases declare semantic versioning. */
+    /** Extensions have no order significance. Accept approved pre-SDC packages only for historical use. */
     private static JsonNode readLayout(JsonNode extensions, String release, boolean geometry) throws IOException {
-        require(extensions.isArray() && extensions.size() == (geometry ? 2 : 1),
+        boolean historical = !geometry && Set.of("1.0", "0.1.0", "0.2.0", "1.0.0", "1.1.0", "1.2.0").contains(release);
+        require(extensions.isArray() && (extensions.size() == 2 || historical && extensions.size() == 1),
                 "Missing or extra Questionnaire extensions");
         JsonNode attachment = null;
         boolean versioned = false;
@@ -240,7 +241,7 @@ final class NativeQuestionnaire {
             if (LAYOUT.equals(url) && attachment == null) {
                 exact(extension, "url", "valueAttachment");
                 attachment = extension.get("valueAttachment");
-            } else if (geometry && VERSION_ALGORITHM.equals(url) && !versioned) {
+            } else if (VERSION_ALGORITHM.equals(url) && !versioned) {
                 exact(extension, "url", "valueCoding");
                 var algorithm = extension.get("valueCoding");
                 exact(algorithm, "system", "code");
@@ -253,7 +254,7 @@ final class NativeQuestionnaire {
                 throw new IOException("Unsupported or duplicate Questionnaire extension");
             }
         }
-        require(attachment != null && geometry == versioned, "Incomplete Questionnaire extensions");
+        require(attachment != null && (historical || versioned), "Incomplete Questionnaire extensions");
         return inline(attachment);
     }
 

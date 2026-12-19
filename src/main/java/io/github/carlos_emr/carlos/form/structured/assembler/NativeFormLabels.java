@@ -81,7 +81,7 @@ public final class NativeFormLabels {
     }
 
     Map<String, String> buttons(JsonNode presentation) {
-        // Action semantics and captions are host-owned. Only navigation and the study heading vary.
+        // Keep action semantics host-owned. PDF buttons may use either of the historical captions.
         var result = new HashMap<>(Map.of("save", message("global.save"), "saveExit", message("global.saveExit"),
                 "exit", message("global.btnExit"), "browserPrint", message("global.btnPrint"),
                 "studyId", ENGLISH.getString("form.common.studyId")));
@@ -95,6 +95,12 @@ public final class NativeFormLabels {
                 String name = entry.getKey();
                 var value = entry.getValue();
                 switch (name) {
+                    case "browserPrint" -> {
+                        if (!value.isTextual() || !Set.of("Print Pdf", "Print PDF").contains(value.textValue())) {
+                            throw new IllegalArgumentException("Invalid native report caption");
+                        }
+                        result.put(name, value.textValue());
+                    }
                     case "studyId" -> {
                         String key = value.textValue();
                         if (key == null || !RESOURCE.matcher(key).matches() || !key.endsWith(".studyId")
@@ -167,7 +173,7 @@ public final class NativeFormLabels {
                 case "answerHeight" -> n >= 3000 && n <= 10000; // hundredths of vh
                 case "nestedHeight" -> n >= 16 && n <= 640;   // px
                 case "studyOffset" -> n >= -4 && n <= 4;      // px
-                case "fluidWidth", "staticText", "inset", "sequential", "stepTable" -> n == 1;
+                case "fluidWidth", "staticText", "inset", "sequential", "stepTable", "directSave" -> n == 1;
                 default -> false;
             };
             if (!supported) throw new IllegalArgumentException("Invalid native form layout hint");

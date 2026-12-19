@@ -110,12 +110,11 @@ def compile_form(directory, filename, suffix, release, rourke):
     data = json.dumps(extension, ensure_ascii=False, separators=(',', ':')).encode()
     attachment = {'contentType': 'application/json', 'data': base64.b64encode(data).decode('ascii')}
     extensions = [{'url': LAYOUT, 'valueAttachment': attachment}]
-    if 'geometry' in extension:
-        # SDC sdc-2 and sdc-3. Package releases use plain major.minor.patch versions.
-        if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', release):
-            raise ValueError(f'Expected a numeric semantic version for {directory.name}')
-        extensions.append({'url': VERSION_ALGORITHM,
-                           'valueCoding': {'system': ALGORITHM_SYSTEM, 'code': 'semver'}})
+    # SDC sdc-2 and sdc-3. Package releases use plain major.minor.patch versions.
+    if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', release):
+        raise ValueError(f'Expected a numeric semantic version for {directory.name}')
+    extensions.append({'url': VERSION_ALGORITHM,
+                       'valueCoding': {'system': ALGORITHM_SYSTEM, 'code': 'semver'}})
     return {'resourceType': 'Questionnaire', 'implicitRules': CRITICAL, 'language': language,
             'extension': extensions,
             'modifierExtension': [{'url': CRITICAL, 'valueCanonical': LAYOUT}],
@@ -124,20 +123,10 @@ def compile_form(directory, filename, suffix, release, rourke):
             'copyright': ROURKE if rourke else RIGHTS, 'item': groups}
 
 
-def verify_resource(output, resource, directory):
+def verify_resource(output, resource):
     installed = read(output)
     if installed == resource:
         return
-    if not (directory / 'assets' / 'geometry.json').exists():
-        # Old R4-only releases were authored before SDC sdc-base-2. Accept only an exact
-        # pre-upgrade projection, never an unknown system or a mixture of both formats.
-        archived = copy.deepcopy(resource)
-        for group in archived['item']:
-            for item in group.get('item', []):
-                for option in item.get('answerOption', []):
-                    del option['valueCoding']['system']
-        if installed == archived:
-            return
     raise ValueError(f'Questionnaire differs from the reviewed source in {output}')
 
 
@@ -166,7 +155,7 @@ def main():
                 if args.write:
                     output.write_text(json.dumps(resource, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
                 else:
-                    verify_resource(output, resource, directory)
+                    verify_resource(output, resource)
                 count += 1
                 total += sum(len(page.get('item', [])) for page in resource['item'])
     print(f'{count} FHIR Questionnaires, {total} answer bindings')

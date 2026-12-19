@@ -80,20 +80,17 @@ function checkLayout(resource) {
     check(bytes.toString('base64') === attachment.data, 'Invalid base64 layout data');
     const layout = JSON.parse(decoder.decode(bytes));
     check(layout?.format === 1, 'Unsupported native layout format');
-    const geometry = Object.hasOwn(layout, 'geometry');
-    check(resource.extension.length === (geometry ? 2 : 1), 'Unexpected Questionnaire extensions');
-    if (geometry) {
-        const algorithm = resource.extension.find(entry => entry.url === VERSION_ALGORITHM);
-        check(algorithm && simpleValue(algorithm, 'valueCoding') && algorithm.valueCoding?.system === ALGORITHM_SYSTEM
-            && algorithm.valueCoding.code === 'semver' && /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/.test(resource.version),
-            'Expected a version algorithm (SDC sdc-2) using the CARLOS semver convention (SDC sdc-3)');
-        for (const page of resource.item) for (const item of page.item ?? []) {
-            const system = BASE + 'CodeSystem/' + layout.template.id + '/' + item.linkId;
-            for (const option of item.answerOption ?? []) {
-                const coding = option.valueCoding;
-                check(coding?.code && coding.system === system && coding.display,
-                    'Expected a local coded option with system and display (SDC sdc-base-1, sdc-base-2)');
-            }
+    check(resource.extension.length === 2, 'Unexpected Questionnaire extensions');
+    const algorithm = resource.extension.find(entry => entry.url === VERSION_ALGORITHM);
+    check(algorithm && simpleValue(algorithm, 'valueCoding') && algorithm.valueCoding?.system === ALGORITHM_SYSTEM
+        && algorithm.valueCoding.code === 'semver' && /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/.test(resource.version),
+        'Expected a version algorithm (SDC sdc-2) using the CARLOS semver convention (SDC sdc-3)');
+    for (const page of resource.item) for (const item of page.item ?? []) {
+        const system = BASE + 'CodeSystem/' + layout.template.id + '/' + item.linkId;
+        for (const option of item.answerOption ?? []) {
+            const coding = option.valueCoding;
+            check(coding?.code && coding.system === system && coding.display,
+                'Expected a local coded option with system and display (SDC sdc-base-1, sdc-base-2)');
         }
     }
     check(Array.isArray(layout.template?.pages) && layout.template.pages.length > 0, 'Missing layout pages');

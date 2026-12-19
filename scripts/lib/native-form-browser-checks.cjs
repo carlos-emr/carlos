@@ -608,6 +608,15 @@ async function rehabChecks(browser) {
     assert.match(onSave.dialogs.at(-1), /question/);
     assert(await onSave.page.locator('#item-note').isVisible());
     await onSave.close();
+    data.context.layout.directSave = 1;
+    delete data.context.rules;
+    data.context.completionActions = [];
+    const direct = await mount(browser, data);
+    assert.equal((await direct.submit()).submit, 'save');
+    assert.equal(direct.dialogs.length, 0);
+    assert.equal((await direct.submit('[data-action="saveExit"]')).submit, 'exit');
+    assert.equal(direct.dialogs.length, 1);
+    await direct.close();
     console.log('PASS ordinary posts, action-scoped completion, sequential page acknowledgement and revalidation');
 }
 

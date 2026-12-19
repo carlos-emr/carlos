@@ -99,6 +99,24 @@ class NativeFormQuestionnaireUnitTest {
     }
 
     @Test
+    void currentSimpleLayoutRequiresVersionAlgorithmAndAnswerSystems() throws Exception {
+        var form = resource(TEMPLATE).put("version", "1.2.1");
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form))))
+                .isInstanceOf(IOException.class).hasMessageContaining("extensions");
+        var marker = form.withArray("extension").addObject();
+        marker.put("url", "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm");
+        marker.putObject("valueCoding").put("system", "http://hl7.org/fhir/version-algorithm").put("code", "semver");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isInstanceOf(IOException.class);
+        ((ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding"))
+                .put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
+        assertThat(NativeQuestionnaire.project("sample", "1.2.1", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isEqualTo(JSON.readTree(LEGACY));
+    }
+
+    @Test
     void geometricLayoutRequiresSdcCodeSystemEvenWhenLegacyCodesMatch() throws Exception {
         var form = resource(TEMPLATE.replace("\"format\":1", "\"format\":1,\"geometry\":{}"));
         form.put("version", "1.0.0");

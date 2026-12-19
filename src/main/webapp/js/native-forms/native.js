@@ -284,7 +284,8 @@
                 return;
             }
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
-            if (!context.pageNumber && !window.confirm(action === 'saveExit'
+            const direct = action === 'save' && context.layout?.directSave === 1;
+            if (!context.pageNumber && !direct && !window.confirm(action === 'saveExit'
                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?')) return;
             if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
             if (page !== undefined) hidden('nextPage').value = page;

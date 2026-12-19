@@ -74,6 +74,26 @@ class NativeFormLabelsUnitTest {
     }
 
     @Test
+    void acceptsOnlyKnownPdfCaptionsAndTheExplicitSavePolicy() throws IOException {
+        var presentation = presentation();
+        var buttons = (ObjectNode) presentation.get("buttons");
+        var layout = (ObjectNode) presentation.get("layout");
+        layout.put("directSave", 1);
+        for (String caption : new String[]{"Print Pdf", "Print PDF"}) {
+            buttons.put("browserPrint", caption);
+            NativeFormLabels.validate(display(), presentation);
+            assertThat(new NativeFormLabels(Locale.ENGLISH).buttons(presentation))
+                    .containsEntry("browserPrint", caption);
+        }
+        buttons.put("browserPrint", "Save");
+        assertThatThrownBy(() -> NativeFormLabels.validate(display(), presentation))
+                .isInstanceOf(IllegalArgumentException.class);
+        layout.put("directSave", 2);
+        assertThatThrownBy(() -> NativeFormLabels.layout(presentation))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void defaultLabelsAndUnsupportedLocalesAreDeterministic() throws IOException {
         var display = display();
         var french = new NativeFormLabels(Locale.FRENCH);
