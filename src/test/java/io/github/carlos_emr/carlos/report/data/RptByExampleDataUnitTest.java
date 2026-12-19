@@ -154,6 +154,8 @@ class RptByExampleDataUnitTest {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
         try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(connection, sql, 10, deadline, 42)) {
             assertThat(rows.next()).isTrue();
+            // Closing an unconsumed stream intentionally aborts and releases it asynchronously.
+            assertThat(rows.next()).isFalse();
         }
         var order = inOrder(lookup, statement);
         order.verify(lookup).close();
