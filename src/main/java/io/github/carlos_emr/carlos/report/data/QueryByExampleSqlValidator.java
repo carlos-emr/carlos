@@ -24,13 +24,16 @@ package io.github.carlos_emr.carlos.report.data;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
@@ -55,7 +58,9 @@ import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.SelectVisitor;
 import net.sf.jsqlparser.statement.select.SetOperationList;
+import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
@@ -66,6 +71,11 @@ import net.sf.jsqlparser.util.TablesNamesFinder;
  * Comments, stacked statements, write/control keywords and prohibited database functions are
  * rejected. Report by Template supports set operations for existing template definitions and
  * checks every referenced table and hidden column against the reporting grants.</p>
+ *
+ * <p>A {@code SELECT} may begin with a {@code WITH} clause. A name that the clause defines is read
+ * as that common table expression, not as a table, only where the database reads it so: unqualified,
+ * spelled exactly as defined, and in the clause's scope. The query of each common table expression is
+ * checked like any other, so a table it reads is checked where it is read (#6942).</p>
  *
  * @since 2026-08-06
  */
@@ -209,7 +219,9 @@ public final class QueryByExampleSqlValidator {
         rejectUnsafeTextOperations(syntax);
         rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
         try {
-            return template ? LegacyJdbcQuery.trustedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
+            // Only a template may begin with WITH: the checks above parsed it as one SELECT, and every
+            // common table expression in it as a SELECT checked like the rest of the statement.
+            return template ? LegacyJdbcQuery.trustedParsedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
         } catch (SQLException e) {
             throw new QueryByExampleValidationException(e.getMessage(), e);
         }
@@ -275,6 +287,9 @@ public final class QueryByExampleSqlValidator {
         }
         if (visitor.outputOperation) {
             throw new QueryByExampleValidationException("SELECT output operations are not allowed");
+        }
+        if (visitor.nonSelectCommonTableExpression) {
+            throw new QueryByExampleValidationException("Only SELECT statements are allowed");
         }
         if (visitor.lockingOperation) {
             throw new QueryByExampleValidationException("Locking SELECT statements are not allowed");
@@ -391,19 +406,93 @@ public final class QueryByExampleSqlValidator {
         private final Set<PlainSelect> queryBlocks = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Set<String> tableReferences = new HashSet<>();
         private final Set<String> columns = new HashSet<>();
+        /** The common table expression names in scope where the visit is: one set per WITH clause. */
+        private final Deque<Set<String>> commonTableExpressions = new ArrayDeque<>();
         private boolean disallowedFunction;
         private boolean wildcard;
         private boolean variables;
         private boolean outputOperation;
         private boolean lockingOperation;
         private boolean setOperation;
+        private boolean nonSelectCommonTableExpression;
 
         @Override
         public <S> Void visit(Table table, S context) {
             // The base finder removes names matching derived-table aliases globally.
             // Security checks must include physical references even when a name is reused.
-            tableReferences.add(table.getFullyQualifiedName());
+            // A common table expression is not a table: its query is checked where it is defined.
+            if (!namesCommonTableExpressionInScope(table)) {
+                tableReferences.add(table.getFullyQualifiedName());
+            }
             return super.visit(table, context);
+        }
+
+        @Override
+        public <S> Void visit(WithItem<?> withItem, S context) {
+            // withClause visits each common table expression's query with only the names that query
+            // can see. The base finder would visit it with every name of the clause in scope.
+            return null;
+        }
+
+        /**
+         * Visits a query that may begin with a WITH clause: first each common table expression's
+         * query, with the names it can see in scope (those defined before it, and under WITH
+         * RECURSIVE its own), then the rest of the query through {@code body}, with every name the
+         * clause defines in scope. These are the names MariaDB and MySQL resolve to a common table
+         * expression there; a name outside them is read as a table and checked as one, which can only
+         * refuse a query the database would run, never pass a table it would read.
+         */
+        private <S> Void withClause(Select select, S context, Supplier<Void> body) {
+            List<WithItem<?>> items = select.getWithItemsList();
+            if (items == null || items.isEmpty()) {
+                return body.get();
+            }
+            // RECURSIVE is written once, after WITH, and lets each expression of the clause read itself.
+            boolean recursive = items.stream().anyMatch(WithItem::isRecursive);
+            Set<String> inScope = new HashSet<>();
+            commonTableExpressions.push(inScope);
+            try {
+                for (WithItem<?> item : items) {
+                    String name = identifierName(item.getAliasName());
+                    if (name == null || !(item.getParenthesedStatement() instanceof ParenthesedSelect query)) {
+                        nonSelectCommonTableExpression = true;
+                        continue;
+                    }
+                    if (recursive) {
+                        inScope.add(name);
+                    }
+                    query.accept((SelectVisitor<Void>) this, context);
+                    inScope.add(name);
+                }
+                return body.get();
+            } finally {
+                commonTableExpressions.pop();
+            }
+        }
+
+        /**
+         * Whether {@code table} names a common table expression in scope. Only an unqualified name
+         * can (a qualified one is always a table), and only spelled as the WITH clause defines it: a
+         * name in other letter case is read as a table, and refused unless it is one.
+         */
+        private boolean namesCommonTableExpressionInScope(Table table) {
+            String name = table.getName();
+            if (name == null || !name.equals(table.getFullyQualifiedName())) {
+                return false;
+            }
+            String unquoted = identifierName(name);
+            return commonTableExpressions.stream().anyMatch(names -> names.contains(unquoted));
+        }
+
+        /** An identifier without the one pair of quotes around it, if it has them; nothing else changes. */
+        private static String identifierName(String identifier) {
+            if (identifier != null && identifier.length() >= 2) {
+                char quote = identifier.charAt(0);
+                if ((quote == '`' || quote == '"') && identifier.charAt(identifier.length() - 1) == quote) {
+                    return identifier.substring(1, identifier.length() - 1);
+                }
+            }
+            return identifier;
         }
 
         @Override
@@ -481,39 +570,45 @@ public final class QueryByExampleSqlValidator {
                     || select.getIntoTempTable() != null) {
                 outputOperation = true;
             }
-            visitSelectTail(select, context);
-            GroupByElement groupBy = select.getGroupBy();
-            if (groupBy != null) {
-                visitExpression(groupBy.getGroupByExpressionList(), context);
-                if (groupBy.getGroupingSets() != null) {
-                    groupBy.getGroupingSets().forEach(group -> visitExpression(group, context));
-                }
-            }
-            if (select.getWindowDefinitions() != null) {
-                select.getWindowDefinitions().forEach(window -> visitWindow(window, context));
-            }
-            if (select.getJoins() != null) {
-                select.getJoins().forEach(join -> {
-                    if (join.getUsingColumns() != null) {
-                        join.getUsingColumns().forEach(column -> visit(column, context));
+            return withClause(select, context, () -> {
+                visitSelectTail(select, context);
+                GroupByElement groupBy = select.getGroupBy();
+                if (groupBy != null) {
+                    visitExpression(groupBy.getGroupByExpressionList(), context);
+                    if (groupBy.getGroupingSets() != null) {
+                        groupBy.getGroupingSets().forEach(group -> visitExpression(group, context));
                     }
-                });
-            }
-            visitExpression(select.getQualify(), context);
-            return super.visit(select, context);
+                }
+                if (select.getWindowDefinitions() != null) {
+                    select.getWindowDefinitions().forEach(window -> visitWindow(window, context));
+                }
+                if (select.getJoins() != null) {
+                    select.getJoins().forEach(join -> {
+                        if (join.getUsingColumns() != null) {
+                            join.getUsingColumns().forEach(column -> visit(column, context));
+                        }
+                    });
+                }
+                visitExpression(select.getQualify(), context);
+                return super.visit(select, context);
+            });
         }
 
         @Override
         public <S> Void visit(SetOperationList operations, S context) {
             setOperation = true;
-            visitSelectTail(operations, context);
-            return super.visit(operations, context);
+            return withClause(operations, context, () -> {
+                visitSelectTail(operations, context);
+                return super.visit(operations, context);
+            });
         }
 
         @Override
         public <S> Void visit(ParenthesedSelect select, S context) {
-            visitSelectTail(select, context);
-            return super.visit(select, context);
+            return withClause(select, context, () -> {
+                visitSelectTail(select, context);
+                return super.visit(select, context);
+            });
         }
 
         private <S> void visitSelectTail(Select select, S context) {

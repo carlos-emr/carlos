@@ -16,7 +16,9 @@
 // database are unchanged and the typed XML stays in the textarea), a write statement already stored
 // in a template is refused at run time and writes nothing, and the confirm()-gated delete removes
 // the row; a quoted value holding two placeholders ('{byear}-{bmonth}') is filled whole before it
-// is bound (#6942: it was bound after its first placeholder only and found nothing).
+// is bound (#6942: it was bound after its first placeholder only and found nothing); a template that
+// begins with WITH runs, and a typed comma-separated list keeps the spaces inside its values (#6942:
+// WITH was refused as not a SELECT, and "M 1975" was looked for as "M1975").
 // Limits (#5849): a report over the row, cell or page-size limit returns to the configuration
 // with a message naming that limit, saying which carlos.properties setting an administrator can raise, and no export; a report whose CSV is over 5 MB is still shown, with a
 // note (naming report_by_template.max_csv_mb, which can now be raised) and no CSV/XLSX download; in a sequence only the large query's downloads are held back, the note
@@ -556,6 +558,35 @@ async function workflow(s) {
       `The shared quoted value did not find the patient born in 1975-03: ${JSON.stringify(rows)}`);
     await backToConfiguration('Back (shared value)');
     await deleteFromConfiguration(id, sharedTitle);
+  });
+
+  await s.step('a template that begins with WITH runs, and a typed list keeps the spaces inside its values (#6942)', async () => {
+    // Every template that began with WITH was refused as not a SELECT, and a comma-separated list lost
+    // every space it held, so "M 1975" was looked for as "M1975" and found nothing.
+    const cteTitle = `${s.marker} RBT common table expression`;
+    const cteQuery = 'WITH owned AS (SELECT demographic_no, last_name, first_name, sex, year_of_birth FROM demographic'
+      + ' WHERE last_name = \'{who}\') SELECT demographic_no, last_name, first_name FROM owned'
+      + ' WHERE CONCAT(sex, \' \', year_of_birth) IN ({tags}) ORDER BY demographic_no';
+    const cteParams = '<param id="who" type="text" description="Surname"></param>'
+      + '<param id="tags" type="textlist" description="Sex and birth year"></param>';
+    const id = await uploadTemplate(templateXml(cteTitle, `${s.marker} common table expression probe`, cteQuery, cteParams),
+      cteTitle);
+    await openFromLibrary(cteTitle, id);
+    await frame.locator('input#who').fill(s.marker);
+    await frame.locator('input#tags').fill(' M 1975 , X 1900 ');
+    await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Common table expression result');
+    await frame.locator('table#report2').waitFor();
+    const rows = [];
+    for (const tr of await frame.locator('table#report2 tbody tr').all()) {
+      rows.push((await tr.locator('td').allInnerTexts()).map(t => t.trim()));
+    }
+    const expected = s.sql.rows(`SELECT demographic_no, last_name, first_name FROM demographic
+      WHERE last_name=${h.sqlString(s.marker)} AND CONCAT(sex,' ',year_of_birth) IN ('M 1975','X 1900') ORDER BY demographic_no`);
+    h.assert(expected.length === 1 && expected[0][0] === second.id, 'SQL fixture for the second owned patient is missing');
+    h.assert(JSON.stringify(rows) === JSON.stringify(expected),
+      `The WITH template with the typed list did not find the patient born in 1975: ${JSON.stringify(rows)}`);
+    await backToConfiguration('Back (common table expression)');
+    await deleteFromConfiguration(id, cteTitle);
   });
 
   for (const [budget, sql, text, setting] of [

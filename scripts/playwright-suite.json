@@ -5738,7 +5738,7 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "notes": "#6942: a quoted value holding two placeholders ('{byear}-{bmonth}') is filled whole before it is bound (it was bound after its first placeholder only and found nothing).",
+      "notes": "#6942: a quoted value holding two placeholders ('{byear}-{bmonth}') is filled whole before it is bound (it was bound after its first placeholder only and found nothing); a template that begins with WITH runs (it was refused as not a SELECT), and a typed comma-separated list keeps the spaces inside its values (they were all removed).",
       "fixtures": "Owns the runWorkflow patient plus a second FAKE patient (same marker surname) and marker-titled reportTemplates rows; cleanup deletes only marker rows and asserts they are gone."
     },
     {
