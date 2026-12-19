@@ -24,6 +24,8 @@ import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
 import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
+import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
 import io.github.carlos_emr.carlos.form.FrmImmunAllergyRecord;
@@ -49,6 +51,10 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    NEWBORN("bc-newborn", "BCNewBorn", FrmBCNewBornRecord.class,
+            "day-first", NativeNewbornColumns.original()),
+    NEWBORN_2008("bc-newborn-2008", "BCNewBorn2008", FrmBCNewBorn2008Record.class,
+            NativeNewbornWorkflow.revisedDates(), NativeNewbornColumns.revised()),
     BIRTH("bc-labourbirth", "BCBrithSumMo", FrmBCBrithSumMoRecord.class,
             NativeBirthWorkflow.dates(false),
             group("int(10)", false, null,
@@ -636,6 +642,7 @@ enum NativeRowForm {
     final Map<String, String> dates;
     final Map<String, Column> columns;
     final Map<String, Column> controls;
+    final Map<String, Integer> controlPages;
     final List<Column> insert;
 
     NativeRowForm(String id, String formClass, Class<? extends FrmRecord> legacy, String order, Group... groups) {
@@ -646,7 +653,11 @@ enum NativeRowForm {
         var dates = new LinkedHashMap<String, String>();
         for (var group : groups) {
             if (group.kind != null && "date".equals(group.type)) {
-                for (String key : group.names.split(" ")) dates.put(key, order);
+                for (String name : group.names.split(" ")) {
+                    for (int index = 0; index < group.pages.size(); index++) {
+                        dates.put(controlKey(name, index), order);
+                    }
+                }
             }
         }
         return Map.copyOf(dates);
@@ -663,32 +674,50 @@ enum NativeRowForm {
             default -> "form" + formClass;
         };
         this.dates = dates;
+        var placements = new LinkedHashMap<String, Integer>();
         var all = new LinkedHashMap<String, Column>();
         var visible = new LinkedHashMap<String, Column>();
         for (var group : groups) {
             for (String name : group.names.split(" ")) {
                 var column = new Column(name, group.type, group.nullable, group.kind);
                 if (all.put(name, column) != null) throw new IllegalStateException("Repeated native column");
-                if (group.kind != null) visible.put(column.key(), column);
+                if (group.kind == null) continue;
+                for (int index = 0; index < group.pages.size(); index++) {
+                    String key = controlKey(name, index);
+                    if (visible.put(key, column) != null) throw new IllegalStateException("Repeated native binding");
+                    placements.put(key, group.pages.get(index));
+                }
             }
         }
         primary = all.firstEntry().getKey();
-        if (!"ID".equalsIgnoreCase(primary) || !visible.keySet().containsAll(dates.keySet())) {
+        if (!"ID".equalsIgnoreCase(primary) || !visible.keySet().containsAll(this.dates.keySet())) {
             throw new IllegalStateException("Inconsistent native column contract");
         }
         columns = Collections.unmodifiableMap(all);
         controls = Collections.unmodifiableMap(visible);
+        controlPages = Map.copyOf(placements);
         insert = all.values().stream().filter(c -> !c.name.equals(primary) && !"formEdited".equals(c.name)).toList();
     }
 
-    private record Group(String type, boolean nullable, Kind kind, String names) {}
+    /** The same physical answer can appear on more than one approved page. */
+    record Group(String type, boolean nullable, Kind kind, String names, List<Integer> pages) {}
 
-    private static Group group(String type, boolean nullable, Kind kind, String names) {
-        return new Group(type, nullable, kind, names);
+    static Group group(String type, boolean nullable, Kind kind, String names, Integer... pages) {
+        return new Group(type, nullable, kind, names, pages.length == 0 ? List.of(1) : List.of(pages));
+    }
+
+    private static String controlKey(String name, int occurrence) {
+        String key = switch (name) {
+            case "formCreated" -> "visitCreated";
+            case "Section8DATE" -> "Section8Date";
+            case "Section8SIGNATURE" -> "Section8Signature";
+            default -> name;
+        };
+        return occurrence == 0 ? key : key + "_" + (occurrence + 1);
     }
 
     record Column(String name, String type, boolean nullable, Kind kind) {
-        String key() { return "formCreated".equals(name) ? "visitCreated" : name; }
+        String key() { return controlKey(name, 0); }
         boolean flag() { return kind != null && kind.flag(); }
         String quoted() { return "`" + name + "`"; }
 
@@ -716,6 +745,7 @@ enum NativeRowForm {
 
     /** Codes are specific to their row. Displaying a recognized old spelling never rewrites its stored value. */
     List<String> choices(String key) {
+        if (newborn()) return NativeNewbornWorkflow.options(key);
         if (this != CHART_CHECKLIST || !controls.containsKey(key) || controls.get(key).kind != Kind.SELECT) {
             return List.of();
         }
@@ -729,10 +759,25 @@ enum NativeRowForm {
         };
     }
 
+    boolean newborn() { return this == NEWBORN || this == NEWBORN_2008; }
+
+    List<String> pages() {
+        String entry = view();
+        return newborn() ? List.of(entry + "pg1", entry + "pg2", entry + "pg3") : List.of(entry);
+    }
+
+    List<String> routes() {
+        if (!newborn()) return pages();
+        var routes = new java.util.ArrayList<String>();
+        routes.add(view());
+        routes.addAll(pages());
+        return List.copyOf(routes);
+    }
+
     boolean birth() { return this == BIRTH || this == BIRTH_2008; }
 
     boolean dayFirst() {
-        return birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
+        return newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
     }
 
     boolean browserPrint() {
@@ -743,7 +788,7 @@ enum NativeRowForm {
     }
 
     int maxYear() {
-        return birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
+        return newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
     }
 
     boolean readOnly(String key) {
@@ -753,15 +798,18 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST, BIRTH, BIRTH_2008 ->
+            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case LETTERHEAD -> "formConsultant";
             default -> table;
         };
     }
 
+    private static final Map<String, NativeRowForm> REGISTERED = java.util.Arrays.stream(values())
+            .flatMap(form -> form.routes().stream().map(view -> Map.entry(view, form)))
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+
     static NativeRowForm find(String view) {
-        for (var form : values()) if (form.view().equals(view)) return form;
-        return null;
+        return view == null ? null : REGISTERED.get(view);
     }
 }

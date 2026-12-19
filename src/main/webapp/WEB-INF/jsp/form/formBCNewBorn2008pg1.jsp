@@ -1501,13 +1501,13 @@
                             <td><fmt:message key='form.bcnewborn.signature'/></td>
                         </tr>
                         <tr>
-                            <td><input type="text" name="Section8Date" id="Section8Date"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8Date", props.getProperty("Section8DATE", ""))) %>" @oscar.formDB/><img
+                            <td><input type="text" name="Section8DATE" id="Section8Date"
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8DATE", props.getProperty("Section8Date", ""))) %>" @oscar.formDB/><img
                                     src="<%= request.getContextPath() %>/images/cal.gif" id="Section8Date_cal"></td>
                             <td><input type="text" name="Section8TIME"
                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8TIME", "")) %>" @oscar.formDB/></td>
-                            <td><input type="text" name="Section8Signature"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8Signature", props.getProperty("Section8SIGNATURE", ""))) %>" @oscar.formDB/></td>
+                            <td><input type="text" name="Section8SIGNATURE"
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section8SIGNATURE", props.getProperty("Section8Signature", ""))) %>" @oscar.formDB/></td>
                         </tr>
                     </table>
 

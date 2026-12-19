@@ -91,8 +91,8 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `bc-ar-2020` | 6 | 7/2/123/12 | global, jQuery, compat, Bootstrap | multi, UI, dates, setup, locale, modal | antenatal, dirty | request, dialog, calculate, print | 1144, layout | Check first and last pages, long text, duplicate coordinates, other-patient attachments, stale saves and failed child inserts. |
 | `bc-labourbirth` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 205 | Cross midnight and a month boundary for rupture, birth and discharge. |
 | `bc-birth-sum-2008` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 213 | Exercise multiple analgesia choices, delivery method, missing times, out-of-order dates and a twin reference. |
-| `bc-newborn` | 3 | 9/72/28/0 | global | dates, setup, locale | – | index, popup, dialog, print | 456, exit only, 6 pending | Reopen an abnormal exam with comments and later results. |
-| `bc-newborn-2008` | 3 | 9/72/18/0 | global | dates, setup, locale | – | index, popup, dialog, print | 516, exit only, 6 pending | Exercise passed versus referred screening, a resolved problem and an empty follow-up. |
+| `bc-newborn` | 3 | 9/72/28/0 | global | dates, setup, locale | – | index, popup, dialog, print | 456 | Reopen an abnormal exam with comments and later results. |
+| `bc-newborn-2008` | 3 | 9/72/18/0 | global | dates, setup, locale | – | index, popup, dialog, print | 516 | Exercise passed versus referred screening, a resolved problem and an empty follow-up. |
 | `growth-0-36m` | 1 | 2/18/21/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 126, exit only, 6 pending | Test birth, corrected age and end-of-range dates, mixed units, sparse rows and a changed live birth date. |
 | `growth-charts` | 1 | 2/22/43/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 256, exit only, 6 pending | Check first and last rows, a missing height, zero and a rounding boundary. |
 | `rourke-2000` | 7 | 6/72/133/0 | global | – | – | popup, dialog, print | 400 | Open both historical URL families for the same row. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 22 |
-| `locale-parity` | 22 |
-| `native-actions` | 22 |
-| `print` | 22 |
-| `validation` | 22 |
-| `value-bindings` | 22 |
+| `conditional-rendering` | 20 |
+| `locale-parity` | 20 |
+| `native-actions` | 20 |
+| `print` | 20 |
+| `validation` | 20 |
+| `value-bindings` | 20 |
 
 ## Reproduce
 

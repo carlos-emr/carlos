@@ -51,7 +51,7 @@ public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
             List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
-                    NativeVisitRowAdapter.original());
+                    NativeRowAdapter.paged(), NativeVisitRowAdapter.original());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);

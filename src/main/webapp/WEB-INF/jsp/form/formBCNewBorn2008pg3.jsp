@@ -1058,7 +1058,7 @@
                                     src="<%= request.getContextPath() %>/images/cal.gif" id="DatePg3_cal"><br><fmt:message key='ddmmyyyy'/>
                         </td>
                         <td><fmt:message key='form.bcnewborn.signature'/><br><input type="text" name="SIGNATUREPg3" id="SIGNATUREPg3"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SIGNATURE", "")) %>" @oscar.formDB/><br>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SIGNATUREPg3", "")) %>" @oscar.formDB/><br>
                             <fmt:message key='form.bcnewborn.mdRm'/>
                         </td>
                     </tr>

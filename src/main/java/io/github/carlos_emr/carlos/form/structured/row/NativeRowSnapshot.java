@@ -40,7 +40,13 @@ import java.util.Set;
 /** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
 record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                          Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
-                         Map<String, String> demographicSync) {
+                         Map<String, String> demographicSync, int page) {
+    NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
+                      Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
+                      Map<String, String> demographicSync) {
+        this(form, patient, source, latest, raw, details, referralAccess, referralUnavailable, demographicSync, 1);
+    }
+
     NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                       Map<String, String> details, boolean referralAccess, boolean referralUnavailable) {
         this(form, patient, source, latest, raw, details, referralAccess, referralUnavailable, Map.of());
@@ -54,7 +60,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
 
     NativeRowSnapshot {
-        if (patient <= 0 || source < 0 || source > latest || !raw.keySet().equals(form.columns.keySet())
+        if (page < 0 || page > form.pages().size() || page == 0 && !form.newborn()
+                || patient <= 0 || source < 0 || source > latest || !raw.keySet().equals(form.columns.keySet())
                 || !Integer.toString(patient).equals(raw.get("demographic_no"))
                 || (source == 0 ? raw.get(form.primary) != null
                     : !Integer.toString(source).equals(raw.get(form.primary)))) {
@@ -70,6 +77,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     String fingerprint() {
         var metadata = new HashMap<>(details);
         metadata.put("table", form.table);
+        if (form.newborn()) metadata.put("page", Integer.toString(page));
         demographicSync.forEach((field, value) -> metadata.put("sync." + field, value));
         if (form == NativeRowForm.LETTERHEAD) {
             metadata.put("referralAccess", Boolean.toString(referralAccess));
@@ -98,8 +106,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var values = new HashMap<String, String>();
         var flags = new HashMap<String, Boolean>();
         var issues = new HashMap<String, String>();
-        for (var column : form.controls.values()) {
-            String key = column.key();
+        for (var control : form.controls.entrySet()) {
+            var column = control.getValue();
+            String key = control.getKey();
             String rawValue = raw.get(column.name());
             if (column.flag()) {
                 flags.put(key, rawValue == null ? null : "1".equals(rawValue));
@@ -116,7 +125,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     else issues.put(key, Issue.UNRECOGNIZED.code());
                 }
                 values.put(key, shown);
-                if (form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
+                if ("time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
+                        || form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
                 }
                 if (form.dates.containsKey(key) && shown != null && !shown.isEmpty()
@@ -128,6 +138,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         context.put("rowDetails", details);
+        if (form.newborn()) NativeNewbornWorkflow.project(context, form, demographicSync);
         if (form.birth()) {
             context.put("today", LocalDate.now().toString());
             context.put("timing", NativeBirthWorkflow.timing(form));
@@ -154,6 +165,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             throw new IllegalArgumentException("Missing native author");
         }
         var candidate = new HashMap<>(raw);
+        if (form.newborn()) {
+            if (page == 0) throw new IllegalArgumentException("Select an approved newborn page");
+            candidate.put("c_lastVisited", "pg" + page);
+        }
         // The letter's signatory is part of the historical heading. The ledger records the editing actor.
         if (form.columns.containsKey("provider_no") && (form != NativeRowForm.LETTERHEAD || source == 0)) {
             if (!provider.matches("[0-9]{1,6}")) throw new IllegalArgumentException("Numeric provider required");
@@ -169,6 +184,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             var field = fields.get(key);
             String value = entry.getValue();
             if (column == null || field == null || column.kind() != field.kind() || value == null
+                    || field.page() != page || form.controlPages.get(key) != page
                     || field.readOnly() || form.readOnly(key)) throw new IllegalArgumentException("Unexpected native edit");
             if (column.flag()) {
                 value = switch (value) {
@@ -188,6 +204,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     if (!referralAccess) throw new SecurityException("Referral picker unavailable");
                     value = NativeRowReferral.number(value);
                 }
+                if ("time".equals(column.type())) value = NativeNewbornWorkflow.time(value);
                 String rule = form.dates.get(key);
                 if (rule != null) {
                     // The browser date control can also post ISO. FieldValueRules has already

@@ -73,7 +73,7 @@ class NativeTools {
         this.shortcuts();
         this.imports();
         if (ctx.timing) this.timing = new NativeTiming(this, ctx.timing);
-        if (ctx.providerTarget || ctx.providerLookupUrl || ctx.syncTargets || ctx.demographicSync)
+        if (ctx.providerTarget || ctx.providerLookupUrl || ctx.syncTargets || ctx.syncTargetsByPage || ctx.demographicSync)
             this.directory = new NativeDirectory(this);
         if (ctx.referralUrl) {
             if (!this.view.geometry?.referral) throw new Error('Unbound referral service');
@@ -641,7 +641,7 @@ class NativeReferral {
 class NativeTiming {
     static bounds = {minYear: 1900, maxYear: 9900};
 
-    constructor(tools, {times, dateTimes, elapsed}) {
+    constructor(tools, {times, dateTimes, elapsed, withSeconds = false}) {
         this.tools = tools;
         const {view, context} = tools;
         const plain = key => {
@@ -658,6 +658,9 @@ class NativeTiming {
             timeZone: context.clinicTimeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
             year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'
         });
+        if (typeof withSeconds !== 'boolean' || (withSeconds && (dateTimes.length || elapsed.length)))
+            throw new Error('Invalid clock precision');
+        this.withSeconds = withSeconds;
         this.times = new Set(times);
         this.dateTimes = new Set(dateTimes);
         const endpoint = keys => Array.isArray(keys) && (keys.length === 1 ? this.dateTimes.has(keys[0]) :
@@ -701,13 +704,17 @@ class NativeTiming {
 
     validationError(firstSave) {
         for (const key of [...this.times, ...this.dateTimes]) {
-            if (!firstSave && !this.tools.changes.pending.has(key)) continue;
+            if (!this.tools.changes.active(key) || (!firstSave && !this.tools.changes.pending.has(key))) continue;
             const value = this.tools.view.read(key);
             if (!value) continue;
             if (this.dateTimes.has(key)) {
                 const {day, clock} = NativeTiming.split(value);
                 if (!day || !clock) return {key, message: 'Enter a valid date and time (dd/mm/yyyy HH:mm).'};
-            } else if (!NativeTiming.clock(value)) return {key, message: 'Enter a valid time on the 24-hour clock (HH:mm).'};
+            } else if (!NativeTiming.clock(value)) {
+                if (this.withSeconds && /^(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value)) continue;
+                return {key, message: this.withSeconds ? 'Enter a valid time (HH:mm or HH:mm:ss).' :
+                    'Enter a valid time on the 24-hour clock (HH:mm).'};
+            }
         }
     }
 
@@ -757,10 +764,17 @@ class NativeTiming {
 class NativeDirectory {
     constructor(tools) {
         this.tools = tools;
-        const {providerTarget, providerLookupUrl, syncTargets, demographicSync, sparse, autosave} = tools.context;
+        const {providerTarget, providerLookupUrl, syncTargetsByPage, demographicSync, sparse, autosave} = tools.context;
         const geometry = tools.view.geometry;
-        const targets = [...(syncTargets ?? []), ...(providerTarget ? [providerTarget] : [])];
-        if (!sparse || autosave || geometry?.provider !== providerTarget || Boolean(geometry?.sync) !== Boolean(syncTargets) ||
+        const groups = syncTargetsByPage ?? (tools.context.syncTargets ? [tools.context.syncTargets] : []);
+        if (!Array.isArray(groups) || (groups.length && groups.length !== tools.view.panels.length) ||
+                groups.length !== (geometry?.sync?.size ?? 0) || groups.some((keys, index) => !Array.isArray(keys) ||
+                    !keys.length || keys.some(key => tools.view.model.fields.get(key)?.page !== index + 1)))
+            throw new Error('Invalid demographic pages');
+        this.syncTargets = groups[(tools.context.pageNumber ?? 1) - 1];
+        const syncTargets = groups.flat();
+        const targets = [...syncTargets, ...(providerTarget ? [providerTarget] : [])];
+        if (!sparse || autosave || geometry?.provider !== providerTarget ||
                 !targets.length || new Set(targets).size !== targets.length || targets.some(key => {
                     const field = tools.view.model.fields.get(key);
                     return field?.type !== 'text' || field.readOnly || field.valueType || field.measurement;
@@ -785,7 +799,8 @@ class NativeDirectory {
     }
 
     sync() {
-        const {context: {syncTargets, demographicSync}, view, changes} = this.tools;
+        const {context: {demographicSync}, view, changes} = this.tools;
+        const {syncTargets} = this;
         if (!syncTargets.every(key => this.accepts(key, demographicSync[key])))
             return window.alert('Chart details do not fit this form. Review and enter them manually. No fields were changed.');
         const updates = syncTargets.filter(key => view.read(key) !== demographicSync[key]);

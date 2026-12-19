@@ -195,9 +195,12 @@ class NativeGeometry {
                 if (!view.model.context.providerLookupUrl) el.title = 'Provider lookup unavailable';
                 break;
             case 'sync':
-                if (this.sync || !Array.isArray(view.model.context.syncTargets)) throw new Error('Invalid demographic action');
-                this.sync = true;
-                if (view.readOnly || !view.model.context.demographicSync) return document.createTextNode('');
+                this.sync ??= new Set();
+                if (this.sync.has(page) || !Array.isArray(view.model.context.syncTargetsByPage?.[page - 1]
+                        ?? view.model.context.syncTargets)) throw new Error('Invalid demographic action');
+                this.sync.add(page);
+                if (view.readOnly || !view.model.context.demographicSync ||
+                        page !== (view.model.context.pageNumber ?? 1)) return document.createTextNode('');
                 el = makeButton(n.value, null, () => view.events.sync(), 'demographic-sync');
                 break;
             case 'notice':

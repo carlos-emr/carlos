@@ -85,6 +85,18 @@ final class NativeRowPrefill {
                     values.put("sex", text(chart.getSex()));
                 }
             }
+            case NEWBORN, NEWBORN_2008 -> {
+                values.putAll(NativeNewbornWorkflow.demographic(chart));
+                if (form == NativeRowForm.NEWBORN) {
+                    values.put("c_motherName", text(chart.getFirstName()) + " " + text(chart.getLastName()));
+                    for (int page = 1; page <= 3; page++) values.put("pg" + page + "_formDate", today.toString());
+                } else {
+                    values.put("MothersName", patientName(chart));
+                    values.put("MothersAge", age(chart, today));
+                    values.put("pg1_formDate", java.time.format.DateTimeFormatter
+                            .ofPattern("dd/MM/uuuu", java.util.Locale.ROOT).format(today));
+                }
+            }
             case BIRTH, BIRTH_2008 -> {
                 values.putAll(NativeBirthWorkflow.demographic(chart));
                 values.put("pg1_formDate", today.toString());

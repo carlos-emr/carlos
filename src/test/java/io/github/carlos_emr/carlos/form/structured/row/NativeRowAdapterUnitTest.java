@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageUnitTest.bindings;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("form")
@@ -54,16 +55,10 @@ class NativeRowAdapterUnitTest {
         return new NativeRowSnapshot(form, 12, 0, 0, row, NativeRowPrefill.details(form, row));
     }
 
-    private static FormBindings bindings(NativeRowForm form) {
-        var fields = form.controls.values().stream().map(c ->
-                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), form.group(c.key()), form.choices(c.key()))).toList();
-        return new FormBindings(form.id, "legacy", fields, form.groups());
-    }
-
     @ParameterizedTest
     @EnumSource(NativeRowForm.class)
-    void oneApprovedRouteAndPrintCommandPerForm(NativeRowForm form) {
-        var adapter = new NativeRowAdapter();
+    void approvedRoutesAndPrintCommandPerForm(NativeRowForm form) {
+        var adapter = form.newborn() ? NativeRowAdapter.paged() : new NativeRowAdapter();
         var draft = fresh(form);
         for (var column : form.controls.values()) {
             if ("date".equals(column.type()) || "time".equals(column.type())) {
@@ -78,9 +73,15 @@ class NativeRowAdapterUnitTest {
         assertFalse(adapter.supportsPrint(form.view(), "customReport"));
         assertFalse(adapter.autosave());
         assertTrue(adapter.sparse());
-        assertEquals(form.birth() || form == NativeRowForm.POSITION_HAZARD, adapter.supportsPrint(form.view(), "preview"));
-        assertEquals(!form.birth() && !form.browserPrint() && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
-                adapter.supportsPrint(form.view(), "printall"));
+        assertEquals(form.pages().size(), adapter.screenCount());
+        for (String page : form.pages()) {
+            assertTrue(adapter.supports(page, form.formClass, form.table));
+            assertEquals(form.newborn() || form.birth() || form == NativeRowForm.POSITION_HAZARD,
+                    adapter.supportsPrint(page, "preview"));
+            assertEquals(!form.newborn() && !form.birth() && !form.browserPrint()
+                    && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
+                    adapter.supportsPrint(page, "printall"));
+        }
         assertEquals(form.browserPrint() ? "browser" : NativeRowPdf.action(form), opening.context().get("reportAction"));
         assertEquals(form == NativeRowForm.ADF_V2, opening.context().containsKey("plannerUrl"));
         if (form.browserPrint()) assertFalse(adapter.supportsPrint(form.view(), "browser"));

@@ -62,17 +62,18 @@ function packages(roots) {
                 if (workflow?.banner) assert(banner, 'Missing approved banner');
                 context.geometry = geometry;
                 context.layout = assets.get('assets/presentation.json')?.layout;
-                if (geometry.navigation.mode === 'single') {
+                if (['single', 'pager'].includes(geometry.navigation.mode)) {
                     context.rowDetails = syntheticRowDetails;
                     if (workflow.timing) Object.assign(context, {timing: workflow.timing, clinicTimeZone: 'America/Vancouver'});
                     if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
+                    if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
                     if (workflow.providerTarget) {
                         context.providerTarget = workflow.providerTarget;
                         context.providerLookupUrl = '/provider?nativeProvider=1&fieldname=' + workflow.providerTarget;
                     }
                     if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
                 }
-                if (geometry.navigation.mode === 'rows') {
+                if (['rows', 'pager'].includes(geometry.navigation.mode)) {
                     assert.equal(workflow.pages.length, geometry.pages.length);
                     context.pageNumber = 1;
                     context.pageUrls = workflow.pages.map((_, index) => '/page/' + (index + 1));
@@ -164,7 +165,7 @@ async function run() {
                                     !view.readOnly || !['save', 'saveExit'].includes(name));
                                 const bars = sheet.querySelectorAll('.native-actions');
                                 const groups = nav.mode === 'tabs' ? view.panels.length * 2 :
-                                    (nav.mode === 'single' && nav.actionPosition === 'both' ? 2 : 1);
+                                    (['single', 'pager'].includes(nav.mode) && nav.actionPosition === 'both' ? 2 : 1);
                                 if (bars.length !== groups)
                                     throw new Error('Missing action group');
                                 for (const bar of bars) {
@@ -175,7 +176,7 @@ async function run() {
                                 routes.length = 0;
                                 for (const [index, tab] of view.tabs.entries()) {
                                     tab.click();
-                                    if (nav.mode === 'rows') {
+                                    if (['rows', 'pager'].includes(nav.mode)) {
                                         if (routes[index] !== index + 1) throw new Error('Wrong route');
                                     } else if (view.index !== (index === view.panels.length ? -1 : index))
                                         throw new Error('Wrong tab');

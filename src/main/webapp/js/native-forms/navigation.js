@@ -39,7 +39,8 @@ class NativeNavigation {
         sheet.classList.toggle('with-tabs', spec.mode === 'tabs');
         sheet.classList.toggle('with-rows', spec.mode === 'rows');
         if ((view.panels.length === 1) !== (spec.mode === 'single')) throw new Error('Invalid form page count');
-        if (spec.mode === 'links') NativeNavigation.guideLinks(view, sheet, tabs, spec);
+        if (spec.mode === 'pager') NativeNavigation.pager(view, sheet, tabs, spec);
+        else if (spec.mode === 'links') NativeNavigation.guideLinks(view, sheet, tabs, spec);
         else if (spec.mode === 'single') NativeNavigation.single(view, sheet, tabs, spec);
         else if (spec.mode === 'tabs') NativeNavigation.tabStrip(view, spec);
         else if (spec.mode === 'rows') NativeNavigation.linkRows(view, sheet, tabs, spec);
@@ -112,6 +113,57 @@ class NativeNavigation {
             panel.insertBefore(controls(page, 'bottom'), panel.childNodes[trailing] ?? null);
             panel.prepend(controls(page, 'top'));
         }
+    }
+
+    // A routed record keeps a single page active. Both command bars use
+    // the same host navigation event so edits are protected on every route.
+    static pager(view, sheet, tabs, spec) {
+        const {pageNumber, pageUrls} = view.model.context;
+        const count = view.panels.length;
+        if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > count ||
+                pageUrls?.length !== count || view.model.definition.profile !== 'simple' ||
+                !Array.isArray(spec.labels) || spec.labels.length !== count ||
+                !Array.isArray(spec.trailingLines) || spec.trailingLines.length !== count ||
+                spec.trailingLines.some(n => !Number.isInteger(n) || n < 0 || n > 16) ||
+                !['top', 'both'].includes(spec.actionPosition) || spec.surface !== 'lavender')
+            throw new Error('Invalid record navigation');
+        tabs.hidden = true;
+        if (typeof spec.inset !== 'boolean') throw new Error('Invalid page inset');
+        sheet.classList.toggle('record-inset', spec.inset);
+        sheet.dataset.surface = spec.surface;
+        sheet.style.paddingBottom = spec.trailingLines[pageNumber - 1] + 'lh';
+        const actions = () => {
+            const bar = view.footer(view.model.definition.actions);
+            const nav = element('nav', 'record-pages');
+            nav.setAttribute('aria-label', 'Form pages');
+            nav.append(element('b', null, NativeNavigation.label(spec.label)));
+            for (const [i, label] of spec.labels.entries()) {
+                const current = pageNumber === i + 1;
+                const title = NativeNavigation.label(label.title);
+                const item = current ? element('span', null, title) : element('a', 'record-link', title);
+                if (current) item.setAttribute('aria-current', 'page');
+                else {
+                    const path = pageUrls[i];
+                    if (typeof path !== 'string' || !path.startsWith('/') ||
+                            path.startsWith('//') || /[\\\s]/.test(path))
+                        throw new Error('Invalid record page route');
+                    item.href = path;
+                    item.setAttribute('aria-controls', view.panels[i].id);
+                    item.addEventListener('click', event => {
+                        event.preventDefault();
+                        view.events.navigate(i + 1);
+                    });
+                }
+                if (label.detail !== undefined) item.append(' ', element('small', null, NativeNavigation.label(label.detail)));
+                if (i || !current) nav.append(' ');
+                nav.append(item, ' |');
+            }
+            nav.normalize();
+            bar.append(nav);
+            return bar;
+        };
+        sheet.prepend(actions());
+        if (spec.actionPosition === 'both') sheet.append(actions());
     }
 
     static single(view, sheet, tabs, spec) {

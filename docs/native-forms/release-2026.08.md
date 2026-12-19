@@ -1,6 +1,6 @@
 # Native forms on release/2026.08
 
-**Draft for review.** The [test catalogue](qualification-catalog.json) covers 37 workflows and 48 routes. Of these, 25 are from the 49 in this round. The other 24 lack one or more necessary capabilities. No original workflow has been retired. The qualification catalogue is for an isolated synthetic installation. It must never be substituted for a clinic's deployment policy.
+**Draft for review.** The [test catalogue](qualification-catalog.json) covers 39 workflows and 56 routes. Of these, 27 are from the 49 in this round. The other 22 lack one or more necessary capabilities. No original workflow has been retired. The qualification catalogue is for an isolated synthetic installation. It must never be substituted for a clinic's deployment policy.
 
 Use the [49-form results](release-trials.md) to distinguish baseline tests, migrations and candidate writes. The [screen and storage checks](evidence/release-2026.08.json) contain synthetic evidence only. The [earlier report](qualification.md) covers the original twelve candidates. See the [implementation and test procedure](implementation.md) for the installation layout.
 
@@ -8,7 +8,7 @@ Use the [49-form results](release-trials.md) to distinguish baseline tests, migr
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
 
-The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/5ada7ca581f8c651b7d973915e745363345c1de7) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/d6cbdc197a443d8a24116f5688bd9b80ff67abf9) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
+The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/a619f0cdbeb0fb196b100b15cfdcb273492c47f8) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/d6cbdc197a443d8a24116f5688bd9b80ff67abf9) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
 
 ### What the original applications did
 
@@ -35,6 +35,7 @@ These comparisons do not establish full-clinic compatibility. Complete a restore
 | Letterhead | All 13 controls reopened. The original returned HTTP 500 for an empty referral. The candidate saved SQL NULL, applied a selected specialist and preserved the original 26 cells. The corrected line sizing matched 40 input states and eight CARLOS images, including a multiline update. | The print and SQL tests used the prior build. The corrected layout used a replay of the live application payload. Repeat both on the packaged build. |
 | Rourke | The three regular full-height pages and viewports matched CARLOS. Both the 400-field and the 419-field numeric layout opened the unchanged 425-cell OSCAR revision. Seven edits retained previous revisions, 19 numeric-only values and the edition ledger. A stale edit returned 409. | The numeric routes restore broken translations and stylesheet references. Confirm these differences and the availability of historical guidance. The clinical label remains Rourke. |
 | BC Labour and Birth, both editions | The two browser fixtures match the CARLOS opening views. All 418 bindings, six elapsed-time actions, ambiguous or nonexistent times, programmatic provider selection and explicit synchronization have fixture checks. | Test each report, new record and OSCAR update on the installed build. Confirm the server time zone matches clinic configuration. |
+| BC Newborn, both editions | The six pages contain 972 bindings and 104 calendar controls. Browser fixtures exercise synchronization on the selected page, timestamp validation, signature separation and save with navigation. | These are fixture results. The corrected repeated headings, clearer page labels, different signature bindings and corrected PDF fields require review. The six unmodified CARLOS images are the reference for visual differences. |
 
 All figures refer to the builds actually exercised. A successful screen comparison does not establish print accuracy, side effects, accessibility, alternate languages or complete clinical equivalence. Compare all reachable states and buttons on the final immutable release. Confirm that an ambiguous or stale submission cannot create a duplicate revision.
 

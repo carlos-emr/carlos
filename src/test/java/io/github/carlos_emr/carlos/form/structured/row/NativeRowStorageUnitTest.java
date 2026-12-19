@@ -68,8 +68,11 @@ class NativeRowStorageUnitTest {
     }
 
     static FormBindings bindings(NativeRowForm form) {
-        var fields = form.controls.values().stream().map(c ->
-                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), form.group(c.key()), form.choices(c.key()))).toList();
+        var fields = form.controls.entrySet().stream().map(entry -> {
+            String key = entry.getKey();
+            return new FormBindings.Field(key, entry.getValue().kind(), form.controlPages.get(key),
+                    form.readOnly(key), form.group(key), form.choices(key));
+        }).toList();
         return new FormBindings(form.id, "legacy", fields, form.groups());
     }
 
@@ -81,6 +84,7 @@ class NativeRowStorageUnitTest {
                 case "tinyint(1)" -> switch (index++ % 4) { case 0 -> null; case 1 -> "2"; case 2 -> "1"; default -> "0"; };
                 case "int(10)", "int(11)", "bigint(11)" -> "5";
                 case "date" -> "2019-02-24";
+                case "time" -> "19:01:47";
                 case "timestamp" -> null;
                 case "varchar(1)", "char(1)", "char(2)" -> "X";
                 default -> c.fits("café") ? "café" : "X";
@@ -106,7 +110,7 @@ class NativeRowStorageUnitTest {
             assertThrows(SecurityException.class, () -> store.read(23, old, false));
             assertThrows(SecurityException.class, () -> store.latest(999, true));
             var snapshot = new NativeRowSnapshot(form, 22, old, old, original, NativeRowPrefill.details(form, original));
-            var edit = form.controls.values().stream().filter(c -> !c.flag() && !form.readOnly(c.key())
+            var edit = form.controls.values().stream().filter(c -> form.controlPages.get(c.key()) == 1 && !c.flag() && !form.readOnly(c.key())
                     && !NativeRowReferral.KEY.equals(c.key()) && !form.dates.containsKey(c.key())).findFirst().orElseThrow();
             var changed = snapshot.apply(bindings(form), Map.of(edit.key(), "Z"), "123");
             int next = store.append(22, store.latest(22, true), changed);
@@ -117,6 +121,7 @@ class NativeRowStorageUnitTest {
             assertEquals("Z", actual.get(edit.name()));
             for (var c : form.insert) {
                 String expected = c.name().equals(edit.name()) ? "Z"
+                        : "c_lastVisited".equals(c.name()) && form.newborn() ? "pg1"
                         : "provider_no".equals(c.name()) && form != NativeRowForm.LETTERHEAD ? "123" : original.get(c.name());
                 assertEquals(expected, actual.get(c.name()), c.name());
             }

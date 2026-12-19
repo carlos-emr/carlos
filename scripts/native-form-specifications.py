@@ -213,6 +213,9 @@ def geometry(payload, assets):
             'Invalid geometry workflow pages')
     if nav['mode'] == 'single':
         require(count == 1 and form['profile'] == 'simple' and len(actions) == 1, 'Invalid single-page geometry')
+    elif nav['mode'] == 'pager':
+        require(len(nav['labels']) == len(nav['trailingLines']) == count == len(actions)
+                and form['profile'] == 'simple', 'Incomplete record navigation')
     elif nav['mode'] == 'links':
         require(len(nav['labels']) == count and all(nav['trailingNodes'] <= len(p['items']) for p in pages),
                 'Incomplete guide navigation')
@@ -249,22 +252,32 @@ def geometry(payload, assets):
     for number, panel in enumerate(form['pages'], 1):
         for node in resets(panel['items']):
             expected[number, 'reset', (tuple(node['keys']), node['value'])] += 1
-    def writable_text(key):
+
+    def writable_text(key, page=1):
         field = fields.get(key, {})
-        require(count == 1 and field.get('type') == 'text' and not field.get('readOnly')
+        require(nav['mode'] in ('single', 'pager') and field.get('page') == page
+                and field.get('type') == 'text' and not field.get('readOnly')
                 and 'valueType' not in field and 'measurement' not in field, 'Invalid workflow field')
         return key
 
     if 'providerTarget' in workflow:
         expected[1, 'provider', writable_text(workflow['providerTarget'])] += 1
+    def expect_sync(targets, number):
+        require(isinstance(targets, list) and targets and
+                len({writable_text(key, number) for key in targets}) == len(targets), 'Invalid demographic fields')
+        expected[number, 'sync', None] += 1
+
     if 'syncTargets' in workflow:
-        targets = workflow['syncTargets']
-        require(isinstance(targets, list) and targets and len(set(map(writable_text, targets))) == len(targets),
-                'Invalid demographic fields')
-        expected[1, 'sync', None] += 1
+        require(count == 1, 'Unexpected demographic copy')
+        expect_sync(workflow['syncTargets'], 1)
+    if 'syncTargetsByPage' in workflow:
+        groups = workflow['syncTargetsByPage']
+        require(nav['mode'] == 'pager' and isinstance(groups, list) and len(groups) == count, 'Invalid demographic groups')
+        for number, targets in enumerate(groups, 1):
+            expect_sync(targets, number)
     if 'timing' in workflow:
         date_times = workflow['timing']['dateTimes']
-        require(isinstance(date_times, list), 'Invalid date and time fields')
+        require(isinstance(date_times, list) and (not date_times or count == 1), 'Invalid date and time fields')
         for key in date_times:
             expected[1, 'calendar', writable_text(key)] += 1
     for number, action in enumerate(actions, 1):

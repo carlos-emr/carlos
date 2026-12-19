@@ -572,6 +572,40 @@
       ],
       "required": true,
       "active": "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4"
+    },
+    {
+      "id": "bc-newborn",
+      "views": [
+        "formbcnewborn",
+        "formbcnewbornpg1",
+        "formbcnewbornpg2",
+        "formbcnewbornpg3"
+      ],
+      "formClass": "BCNewBorn",
+      "table": "formBCNewBorn",
+      "family": "native-paged-row",
+      "manifests": [
+        "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5"
+      ],
+      "required": true,
+      "active": "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5"
+    },
+    {
+      "id": "bc-newborn-2008",
+      "views": [
+        "formBCNewBorn2008",
+        "formBCNewBorn2008pg1",
+        "formBCNewBorn2008pg2",
+        "formBCNewBorn2008pg3"
+      ],
+      "formClass": "BCNewBorn2008",
+      "table": "formBCNewBorn2008",
+      "family": "native-paged-row",
+      "manifests": [
+        "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
+      ],
+      "required": true,
+      "active": "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
     }
   ]
 }

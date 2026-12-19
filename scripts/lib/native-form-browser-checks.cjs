@@ -177,6 +177,8 @@ async function timingChecks(browser) {
     assert.equal(await field('start').inputValue(), '31/01/2024 23:58');
     await field('end').fill('01/02/2024 1:03');
     await field('full').press('Alt+Enter');
+    assert.equal(dialogs.length, 0, 'Calculation shortcut must not ask to save');
+    assert.equal(await page.evaluate(() => window.posts.length), 0, 'Calculation shortcut must not submit');
     await field('total').dblclick();
     assert.equal(await field('full').inputValue(), '1:05');
     assert.equal(await field('total').inputValue(), '1');

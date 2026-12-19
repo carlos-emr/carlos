@@ -360,10 +360,18 @@ body:has(#sheet.single-page[data-surface=cream]) {background: #fff8dc}
 }
 
 body:has(#sheet.single-page[data-surface=lavender]) {margin-inline: 1px; background: #bbccff}
+body:has(#sheet.single-page.record-inset[data-surface=lavender]) {margin: 8px}
 #sheet.single-page[data-surface=lavender] {
+    & .form-grid [valign=bottom] {vertical-align: bottom}
     & .form-grid table {font: 10pt Helvetica, Arial, Verdana, Tahoma, sans-serif}
     & .form-grid select {all: revert}
     & .form-grid .gl-calculated {background-color: #ccf}
+    & .form-grid .gl-red {color: red}
+    & .form-grid table[cellspacing="1"] {border-spacing: 1px}
+    & .record-pages {margin-inline-start: auto; text-align: right; font: 12pt Helvetica, Arial, Verdana, Tahoma, sans-serif}
+    & .record-pages small {font-size: x-small}
+    & .record-link {all: unset; color: #0000ee; text-decoration: underline; cursor: pointer}
+    & .record-link:focus-visible {outline: 2px solid currentColor}
     & .form-grid :is(.provider, .demographic-sync) {
         all: unset;
         color: #0000ee;

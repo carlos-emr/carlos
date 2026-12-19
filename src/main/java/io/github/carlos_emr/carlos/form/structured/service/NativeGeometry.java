@@ -89,10 +89,11 @@ final class NativeGeometry {
                 && layout.path("format").intValue() == 1 && pages.isArray() && !pages.isEmpty() && pages.size() <= 64
                 && pages.size() == definition.path("pages").size(), "Invalid native page count or layout version");
         boolean single = pages.size() == 1;
-        check(!single || "simple".equals(definition.path("profile").textValue()), "Invalid single-page profile");
+        boolean pager = "pager".equals(layout.path("navigation").path("mode").textValue());
+        check(!(single || pager) || "simple".equals(definition.path("profile").textValue()), "Invalid record profile");
         var validator = new NativeGeometry(definition.path("fields"), images,
                 "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
-        validator.expectWorkflow(workflow);
+        validator.expectWorkflow(workflow, pager, pages.size());
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
         boolean manualDates = "links".equals(navigation.path("mode").textValue())
@@ -117,32 +118,44 @@ final class NativeGeometry {
         check(validator.expected.equals(validator.slots), "Layout and workflow actions differ");
     }
 
-    private void expectWorkflow(JsonNode workflow) throws IOException {
+    private void expectWorkflow(JsonNode workflow, boolean pager, int pages) throws IOException {
         if (workflow.has("providerTarget")) {
-            expected.add("provider:" + writableText(workflow.path("providerTarget")));
+            check(single || pager, "Unexpected provider lookup");
+            expected.add("provider:" + writableText(workflow.path("providerTarget"), 1));
         }
         if (workflow.has("syncTargets")) {
-            var targets = workflow.path("syncTargets");
-            var distinct = new HashSet<String>();
-            check(targets.isArray() && !targets.isEmpty(), "Invalid demographic fields");
-            for (var target : targets) check(distinct.add(writableText(target)), "Duplicate demographic field");
-            expected.add("sync");
+            check(single, "Unexpected demographic copy");
+            expectSync(workflow.path("syncTargets"), 1);
+        }
+        if (workflow.has("syncTargetsByPage")) {
+            var groups = workflow.path("syncTargetsByPage");
+            check(pager && groups.isArray() && groups.size() == pages, "Invalid demographic groups");
+            for (int i = 0; i < pages; i++) expectSync(groups.path(i), i + 1);
         }
         if (workflow.has("timing")) {
             var entries = workflow.path("timing").path("dateTimes");
             check(entries.isArray(), "Invalid date and time fields");
             for (var field : entries) {
-                String key = writableText(field);
+                check(single, "Unexpected timestamp");
+                String key = writableText(field, 1);
                 check(dateTimes.add(key), "Duplicate date and time field");
                 expected.add("calendar:" + key);
             }
         }
     }
 
-    private String writableText(JsonNode target) throws IOException {
+    private void expectSync(JsonNode targets, int page) throws IOException {
+        var distinct = new HashSet<String>();
+        check(targets.isArray() && !targets.isEmpty(), "Invalid demographic fields");
+        for (var target : targets) check(distinct.add(writableText(target, page)), "Duplicate demographic field");
+        expected.add("sync:" + page);
+    }
+
+    private String writableText(JsonNode target, int page) throws IOException {
         String key = text(target, 128);
         var field = fields.path(key);
-        check(single && "text".equals(field.path("type").textValue()) && !field.has("valueType")
+        check(field.path("page").intValue() == page && "text".equals(field.path("type").textValue())
+                && !field.has("valueType")
                 && !field.has("measurement") && !field.path("readOnly").booleanValue(), "Invalid workflow field");
         return key;
     }
@@ -163,6 +176,24 @@ final class NativeGeometry {
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
                     "Invalid single-page navigation");
+            return true;
+        }
+        if ("pager".equals(nav.path("mode").textValue())) {
+            var labels = nav.path("labels");
+            var lines = nav.path("trailingLines");
+            check(nav.isObject() && nav.size() == 7 && nav.path("inset").isBoolean()
+                    && "lavender".equals(nav.path("surface").textValue())
+                    && Set.of("top", "both").contains(text(nav.path("actionPosition"), 8))
+                    && labels.isArray() && labels.size() == count && lines.isArray() && lines.size() == count,
+                    "Invalid page navigation");
+            text(nav.path("label"), 128);
+            for (var label : labels) {
+                check(label.isObject() && label.size() == (label.has("detail") ? 2 : 1), "Unexpected label attribute");
+                text(label.path("title"), 128);
+                if (label.has("detail")) text(label.path("detail"), 128);
+            }
+            for (var line : lines) check(line.isInt() && line.intValue() >= 0 && line.intValue() <= 16,
+                    "Invalid trailing lines");
             return true;
         }
         if ("tabs".equals(nav.path("mode").textValue())) {
@@ -380,7 +411,7 @@ final class NativeGeometry {
                 }
                 case "provider", "sync" -> {
                     text(node.path("value"), 128);
-                    if ("sync".equals(kind)) check(slots.add(kind), "Duplicate demographic action");
+                    if ("sync".equals(kind)) check(slots.add(kind + ":" + page), "Duplicate demographic action");
                     else addSlot(node, kind);
                 }
                 case "notice" -> text(node.path("value"), 8192);

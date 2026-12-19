@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
+import io.github.carlos_emr.carlos.form.LastVisitedPageResolver;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -30,11 +31,23 @@ import java.util.ConcurrentModificationException;
 import java.util.Map;
 import java.util.Set;
 
-/** Single-screen native tables with one patient owner and one immutable revision per save. */
+/** Single-table native forms with one patient owner and one immutable revision per save. */
 public final class NativeRowAdapter implements NativeFormAdapter {
-    @Override public String family() { return "native-row"; }
+    private final boolean paged;
+
+    public NativeRowAdapter() { this(false); }
+    private NativeRowAdapter(boolean paged) { this.paged = paged; }
+    public static NativeRowAdapter paged() { return new NativeRowAdapter(true); }
+
+    @Override public String family() { return paged ? "native-paged-row" : "native-row"; }
+    @Override public int screenCount() { return paged ? 3 : 1; }
     @Override public boolean canFinishLegacyWindow() { return true; }
     @Override public Set<String> capabilities() {
+        if (paged) {
+            return Set.of("choice-group", "date-normalization", "date-picker", "demographic-prefill", "mirrored-fields",
+                    "multi-page", "provider-signature", "repeating-rows", "shared-grid", "tab-navigation", "template-print",
+                    "time-entry", "unsaved-navigation", "variant-storage");
+        }
         return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "date-normalization",
                 "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
                 "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
@@ -43,27 +56,49 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     }
 
     @Override public String legacyRoute(FrmRecord record) {
-        for (var form : NativeRowForm.values()) if (form.legacy.isInstance(record)) return form.view();
+        for (var form : NativeRowForm.values()) {
+            if (form.newborn() == paged && form.legacy.isInstance(record)) return form.view();
+        }
         return null;
     }
 
-    @Override public String legacyTable(String view) {
+    private NativeRowForm find(String view) {
         var form = NativeRowForm.find(view);
+        return form != null && form.newborn() == paged ? form : null;
+    }
+
+    @Override public String legacyTable(String view) {
+        var form = find(view);
         return form == null ? null : form.table;
     }
 
     @Override public boolean supports(String view, String formClass, String table) {
-        var form = NativeRowForm.find(view);
+        var form = find(view);
         return form != null && form.table.equals(table) && form.formClass.equals(formClass);
     }
 
     @Override public void verify(Definition definition) throws IOException {
-        NativeRowContract.verify(NativeRowForm.find(definition.view()), definition);
+        NativeRowContract.verify(find(definition.view()), definition);
+    }
+
+    @Override public Definition bindViews(Definition d) throws IOException {
+        var form = find(d.view());
+        if (form == null || !form.routes().equals(d.views())) throw new IOException("Incomplete native page set");
+        if (!paged) return d;
+        return new Definition(d.family(), d.view(), d.formClass(), d.table(), d.bindings(), d.digest(),
+                d.title(), d.json(), d.assets(), d.unmarked(), form.pages());
+    }
+
+    @Override public String initialView(LoggedInInfo actor, Definition d, int patient, int source) {
+        if (!paged || d.views().contains(d.view())) return d.view();
+        if (source == 0) return d.views().getFirst();
+        return transact(actor, d, patient, source, false, (_, snapshot) ->
+                d.view() + LastVisitedPageResolver.resolve(snapshot.raw().get("c_lastVisited"), "pg1", "pg2", "pg3"));
     }
 
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view)
             throws IOException {
-        if (!d.view().equals(view)) throw new IOException("Unexpected native screen");
+        if (!d.view().equals(view) || !d.views().contains(view)) throw new IOException("Unexpected native screen");
         return transact(actor, d, patient, source, false, (_, snapshot) -> snapshot.opening());
     }
 
@@ -96,8 +131,8 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     }
 
     @Override public boolean supportsPrint(String view, String submit) {
-        var form = NativeRowForm.find(view);
-        return form != null && submit != null && submit.equals(NativeRowPdf.action(form));
+        var form = find(view);
+        return form != null && form.pages().contains(view) && submit != null && submit.equals(NativeRowPdf.action(form));
     }
 
     @Override public byte[] preview(LoggedInInfo actor, Definition d, int patient, int source,
@@ -108,7 +143,8 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                 throw new ConcurrentModificationException("Native history or chart changed");
             }
             var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
-            return new NativeRowSnapshot(snapshot.form(), patient, source, snapshot.latest(), candidate, snapshot.details());
+            return new NativeRowSnapshot(snapshot.form(), patient, source, snapshot.latest(), candidate,
+                    snapshot.details(), false, false, Map.of(), snapshot.page());
         });
         return NativeRowPdf.render(staged);
     }
@@ -139,10 +175,11 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     && security.hasPrivilege(actor, "_billing", "r", null);
             var initial = source == 0 ? NativeRowPrefill.load(form, actor, patient, referralAccess) : null;
             var raw = initial == null ? store.read(patient, source, writing) : initial.values();
-            var sync = form.birth() && source > 0
+            var sync = (form.birth() || form.newborn()) && source > 0
                     ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
             var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
-                    NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable(), sync);
+                    NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable(),
+                    sync, form.pages().indexOf(d.view()) + 1);
             return operation.run(store, snapshot);
         });
     }

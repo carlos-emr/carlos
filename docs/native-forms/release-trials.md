@@ -14,8 +14,8 @@ The original applications and the release candidate ran on isolated synthetic ch
 | BC Birth Sum 2008 | 1 | 1 | reopened | reopened | 218 GUI | candidate pending live verification |
 | BC-INR | 1 | 1 | reopened | reopened | 168 GUI | layout only |
 | BC-LabourBirth | 1 | 1 | reopened | reopened | 210 GUI | candidate pending live verification |
-| BC-NewBorn | 3 | 3 | reopened | reopened | 353 GUI | layout only |
-| BC-NewBorn 2008 | 3 | 3 | reopened | reopened | 649 GUI | layout only |
+| BC-NewBorn | 3 | 3 | reopened | reopened | 353 GUI | candidate pending live verification |
+| BC-NewBorn 2008 | 3 | 3 | reopened | reopened | 649 GUI | candidate pending live verification |
 | BC-WCB | 1 | 1 | reopened | reopened | 54 GUI | layout only |
 | BPMH | 1 | 1 | reopened | reopened | 11 GUI | layout only |
 | Caregiver | 3 | 3 | reopened | reopened | 53 GUI | update reopened (47 controls) |

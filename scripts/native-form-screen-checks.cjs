@@ -126,7 +126,11 @@ function load(dir) {
     const keys = new Set(model.imageKeys);
     if (geometry) {
         assert.equal(geometry.pages.length, definition.pages.length);
-        assert.equal(geometry.navigation.mode, geometry.pages.length === 1 ? 'single' : paged ? 'rows' : 'tabs');
+        if (geometry.navigation.mode === 'pager') {
+            assert.equal(definition.profile, 'simple');
+            assert.equal(workflow.pages.length, geometry.pages.length);
+            assert(geometry.pages.length > 1);
+        } else assert.equal(geometry.navigation.mode, geometry.pages.length === 1 ? 'single' : paged ? 'rows' : 'tabs');
         for (const node of geometry.pages.flatMap(components)) if (node.kind === 'image') keys.add(node.asset);
     }
     const images = Object.fromEntries([...keys].map(key => {
@@ -141,10 +145,11 @@ function load(dir) {
         completionActions: workflow?.completionActions,
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
     };
-    if (geometry?.navigation.mode === 'single') {
+    if (['single', 'pager'].includes(geometry?.navigation.mode)) {
         context.rowDetails = syntheticRowDetails;
         if (workflow.timing) Object.assign(context, {timing: workflow.timing, clinicTimeZone: 'America/Vancouver'});
         if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
+        if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
         if (workflow.providerTarget) {
             context.providerTarget = workflow.providerTarget;
             context.providerLookupUrl = '/provider?nativeProvider=1&fieldname=' + workflow.providerTarget;
@@ -171,6 +176,10 @@ function load(dir) {
     if (workflow?.banner) assert(assets.has(workflow.banner), 'Missing approved banner');
     for (const graph of context.graphs ?? []) context[graph.urlKey] = '/report';
     const opening = {definition, context, record: {}, images, readOnly: false, banner: assets.get(workflow?.banner)};
+    if (geometry?.navigation.mode === 'pager') {
+        const pageUrls = workflow.pages.map((_, i) => '/screen/' + (i + 1));
+        return workflow.pages.map((_, i) => ({...opening, context: {...context, pageNumber: i + 1, pageUrls}}));
+    }
     if (!paged) {
         if (geometry) context.bulkChoices = (workflow.pages ?? []).flatMap(page => page.bulkChoices ?? []);
         return [opening];
@@ -303,7 +312,8 @@ async function inspect(page, index, data) {
             Array.from(document.querySelectorAll('.native-actions'));
         if (navigation) {
             const single = navigation.mode === 'single';
-            const bars = navigation.mode === 'tabs' || (single && navigation.actionPosition === 'both') ? 2 : 1;
+            const pager = navigation.mode === 'pager';
+            const bars = navigation.mode === 'tabs' || ((single || pager) && navigation.actionPosition === 'both') ? 2 : 1;
             if (actions.length !== bars || !actions.every(visible))
                 errors.push('Missing or hidden form actions');
             if (single && navigation.plannerLabel) {
@@ -315,9 +325,23 @@ async function inspect(page, index, data) {
             }
             const links = Array.from(document.querySelectorAll('#pages button.nav-link'));
             if (single && (pageCount !== 1 || links.some(visible))) errors.push('Unexpected page navigation');
-            if (!single && links.some(link => !visible(link))) errors.push('Hidden page link');
+            if (pager) {
+                for (const bar of actions) {
+                    const destinations = bar.querySelectorAll('.record-pages > :is(.record-link, [aria-current=page])');
+                    if (destinations.length !== pageCount) errors.push('Wrong record page count');
+                    for (const [i, item] of destinations.entries()) {
+                        const expected = navigation.labels[i];
+                        if (item.textContent !== [expected.title, expected.detail].filter(Boolean).join(' ') || !visible(item))
+                            errors.push('Missing record page title');
+                        if (i === index ? item.getAttribute('aria-current') !== 'page' :
+                                !window.listens(item, 'click') || item.getAttribute('aria-controls') !== 'native-page-' + (i + 1))
+                            errors.push('Wrong record page target');
+                    }
+                }
+            }
+            if (!single && !pager && links.some(link => !visible(link))) errors.push('Hidden page link');
             const selected = links.filter(link => link.getAttribute('aria-pressed') === 'true');
-            if (!single && (selected.length !== 1 || selected[0].getAttribute('aria-controls') !== root.id))
+            if (!single && !pager && (selected.length !== 1 || selected[0].getAttribute('aria-controls') !== root.id))
                 errors.push('Wrong active page');
             if (navigation.mode === 'rows') {
                 const rows = Array.from(document.querySelectorAll('#pages .native-link-cell'), cell =>
@@ -328,7 +352,7 @@ async function inspect(page, index, data) {
                     const number = Number(link.getAttribute('aria-controls').split('-').at(-1));
                     if (link.textContent !== navigation.labels[number - 1]) errors.push('Wrong page link label');
                 }
-            } else if (!single) {
+            } else if (!single && !pager) {
                 if (links.length !== pageCount + 1 || links.at(-1).textContent !== navigation.allLabel)
                     errors.push('Wrong tab count or All label');
                 if (banner && all('img.native-banner').filter(img => img.src === banner && visible(img)).length !== 1)

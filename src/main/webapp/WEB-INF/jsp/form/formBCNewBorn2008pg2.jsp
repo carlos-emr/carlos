@@ -1028,8 +1028,8 @@
                             <input type="text" name="Date" id="Date" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Date", "")) %>"
                                    @oscar.formDB dbType="date"/><img src="<%= request.getContextPath() %>/images/cal.gif" id="Date_cal"><br>dd/mm/yyyy
                         </td>
-                        <td><fmt:message key='form.bcnewborn.signature'/><br><input type="text" name="Section9Signature"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section9Signature", "")) %>" @oscar.formDB/><br>
+                        <td><fmt:message key='form.bcnewborn.signature'/><br><input type="text" name="SIGNATURE"
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SIGNATURE", "")) %>" @oscar.formDB/><br>
                             <fmt:message key='form.bcnewborn.mdRm'/>
                         </td>
                     </tr>

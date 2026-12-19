@@ -93,8 +93,9 @@
             hidden('appointmentNo').value = String(context.appointmentNo);
         }
         const patch = context.sparse ? hidden('nativePatch') : null;
-        const guideLinks = context.geometry?.navigation?.mode === 'links';
-        const documentReport = context.geometry?.navigation?.mode === 'single' && actions.includes('browserPrint');
+        const mode = context.geometry?.navigation?.mode;
+        const confirmPage = mode === 'links' || mode === 'pager';
+        const documentReport = (mode === 'single' || mode === 'pager') && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
                 !['printall', 'preview', 'browser'].includes(context.reportAction))) throw new Error('Invalid report action');
         if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
@@ -150,7 +151,7 @@
         const rehab = context.rehab ? new NativeRehab(changes, context.rehab) : null;
         view.geometry?.verifyActions();
         function dirtyControls(dirty) {
-            if (guideLinks) return;
+            if (confirmPage) return;
             for (const button of form.querySelectorAll('[data-action]')) {
                 const action = button.dataset.action;
                 if (['save', 'saveExit'].includes(action)) button.disabled = !dirty;
@@ -284,7 +285,7 @@
                 return view.printScreen();
             }
             if (action === 'exit') {
-                if ((context.pageNumber && !guideLinks) || window.confirm('Are you sure you wish to exit without saving your changes?')) {
+                if ((context.pageNumber && !confirmPage) || window.confirm('Are you sure you wish to exit without saving your changes?')) {
                     leaving = true;
                     window.close();
                     leaving = false;
@@ -293,7 +294,7 @@
             }
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
             const direct = action === 'save' && context.layout?.directSave === 1;
-            if ((!context.pageNumber || guideLinks) && !direct && !window.confirm(action === 'saveExit'
+            if ((!context.pageNumber || confirmPage) && !direct && !window.confirm(action === 'saveExit'
                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?')) return;
             if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
             if (page !== undefined) hidden('nextPage').value = page;
@@ -358,7 +359,7 @@
             event.returnValue = true;
         });
         form.addEventListener('keydown', event => {
-            if (event.key === 'Enter' && !event.isComposing && event.target.type === 'text') {
+            if (!event.defaultPrevented && event.key === 'Enter' && !event.isComposing && event.target.type === 'text') {
                 event.preventDefault();
                 dispatch('save');
             }

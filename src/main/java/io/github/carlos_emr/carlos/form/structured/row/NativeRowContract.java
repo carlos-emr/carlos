@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.De
 
 import java.io.IOException;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /** Match the complete screen and inventory to a compiled contract before any patient is loaded. */
@@ -38,15 +37,15 @@ final class NativeRowContract {
     static void verify(NativeRowForm form, Definition d) throws IOException {
         var bindings = d.bindings();
         require(form != null && form.id.equals(bindings.id()) && "legacy".equals(bindings.edition())
-                && bindings.schema() == 2 && d.views().equals(List.of(form.view()))
+                && bindings.schema() == 2 && d.views().equals(form.pages())
                 && form.formClass.equals(d.formClass()) && form.table.equals(d.table())
-                && "native-row".equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
+                && (form.newborn() ? "native-paged-row" : "native-row").equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
                 && bindings.resets().isEmpty() && bindings.mirrors().isEmpty(), "Unexpected native form identity");
         var expected = new HashSet<>(form.controls.keySet());
         for (var field : bindings.fields()) {
             var column = form.controls.get(field.key());
             require(column != null && expected.remove(field.key()) && column.kind() == field.kind()
-                    && field.page() == 1 && field.readOnly() == form.readOnly(field.key())
+                    && field.page() == form.controlPages.get(field.key()) && field.readOnly() == form.readOnly(field.key())
                     && java.util.Objects.equals(form.group(field.key()), field.group())
                     && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
             if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())) {
@@ -55,9 +54,9 @@ final class NativeRowContract {
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
                         "Invalid consultation date");
             }
-            if ((form.birth() || form == NativeRowForm.CHART_CHECKLIST) && form.dates.containsKey(field.key())) {
+            if ((form.newborn() || form.birth() || form == NativeRowForm.CHART_CHECKLIST) && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
-                var shortcut = form.birth() ? DoubleClick.DEFAULT : DoubleClick.SET_TODAY;
+                var shortcut = form == NativeRowForm.CHART_CHECKLIST ? DoubleClick.SET_TODAY : DoubleClick.DEFAULT;
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear()
                         && policy.doubleClick() == shortcut && !policy.required(),
@@ -69,9 +68,9 @@ final class NativeRowContract {
         if (form != NativeRowForm.SELF_ASSESSMENT) actions.add(Action.BROWSER_PRINT);
         require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
         var geometry = d.asset("assets/geometry.json");
-        require(geometry != null && "single".equals(geometry.at("/navigation/mode").asText())
+        require(geometry != null && (form.newborn() ? "pager" : "single").equals(geometry.at("/navigation/mode").asText())
                 && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2)
-                && geometry.path("pages").size() == 1, "Expected one clinical screen");
+                && geometry.path("pages").size() == form.pages().size(), "Unexpected clinical screens");
         NativeRowReferral.verify(geometry, form == NativeRowForm.LETTERHEAD);
         workflow(form, d.asset("assets/workflow.json"));
         storage(form, d.asset("assets/storage.json"));
@@ -79,18 +78,22 @@ final class NativeRowContract {
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
         var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
-                "timing", "providerTarget", "syncTargets");
+                "timing", "providerTarget", "syncTargets", "syncTargetsByPage");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
                 && form.id.equals(workflow.path("form").asText())
                 && "legacy".equals(workflow.path("edition").asText())
-                && workflow.path("pages").isArray() && workflow.path("pages").size() == 1
-                && workflow.at("/pages/0").size() == 1 && workflow.at("/pages/0/label").isTextual()
-                && !workflow.at("/pages/0/label").asText().isBlank()
+                && workflow.path("pages").isArray() && workflow.path("pages").size() == form.pages().size()
+                && workflow.path("pages").valueStream().allMatch(page -> page.size() == 1
+                        && page.path("label").isTextual() && !page.path("label").asText().isBlank())
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
-        NativeBirthWorkflow.verify(workflow, form);
+        if (form.newborn()) NativeNewbornWorkflow.verify(workflow, form);
+        else {
+            require(!workflow.has("syncTargetsByPage"), "Unexpected multi-page chart copy");
+            NativeBirthWorkflow.verify(workflow, form);
+        }
         var max = workflow.path("dateMaxYear");
         require(max.isMissingNode() ? form.maxYear() == 3100 : max.isInt() && max.intValue() == form.maxYear(),
                 "Unexpected native calendar range");
@@ -123,7 +126,7 @@ final class NativeRowContract {
         require(switch (single) {
             case null -> on.isTextual() && on.equals(bc);
             case POSITION_HAZARD -> on.isTextual() && bc.isNull();
-            case CHART_CHECKLIST, BIRTH, BIRTH_2008 -> on.isNull() && bc.isTextual();
+            case CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, NEWBORN_2008 -> on.isNull() && bc.isTextual();
             default -> on.isTextual() && on.equals(bc);
         }, "Unexpected provincial storage");
         var variant = spec.path("variants").path((on.isTextual() ? on : bc).textValue());
