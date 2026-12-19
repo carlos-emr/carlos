@@ -25,13 +25,20 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.openpdf.text.Document;
+import org.openpdf.text.PageSize;
+import org.openpdf.text.pdf.PdfWriter;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.bindings;
 import static org.junit.jupiter.api.Assertions.*;
@@ -320,6 +327,44 @@ class NativeAntenatalWorkflowUnitTest {
                     assertTrue(new PDFTextStripper().getText(pdf).contains("Additional visit"));
                 }
             }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            left,40                                      | Invalid antenatal stamp
+            left,40,60,0,BaseFont.HELVETICA,8,_,100       | Invalid antenatal stamp
+            right,40,60,0,BaseFont.HELVETICA,8            | Unknown antenatal alignment
+            left,40,60,1,BaseFont.HELVETICA,8             | Invalid antenatal stamp
+            left,0,60,0,BaseFont.HELVETICA,8              | Invalid antenatal stamp
+            center,612,60,0,BaseFont.HELVETICA,8          | Invalid antenatal stamp
+            left,40,0,0,BaseFont.HELVETICA,8              | Invalid antenatal stamp
+            left,40,792,0,BaseFont.HELVETICA,8            | Invalid antenatal stamp
+            left,NaN,60,0,BaseFont.HELVETICA,8            | Invalid antenatal coordinate
+            left,40,60,0,BaseFont.HELVETICA,3.9           | Invalid antenatal stamp
+            left,40,60,0,BaseFont.HELVETICA,12.1          | Invalid antenatal stamp
+            left,40,60,0,BaseFont.UNKNOWN,8               | Unknown antenatal font
+            left,40,60,0,BaseFont.HELVETICA,8,_,40,90,10  | Invalid antenatal paragraph
+            left,40,60,0,BaseFont.HELVETICA,8,_,120,90,0  | Invalid antenatal paragraph
+            """)
+    void malformedStampCannotPrintOrDivertAnAnswer(String coordinate, String reason) throws Exception {
+        var row = sample(LATEST, 1, Map.of("pg1_moName", "Example, Ada"));
+        var properties = new Properties();
+        properties.setProperty("pg1_moName", coordinate);
+        var notes = new NativeReportContinuation();
+        var document = new Document(PageSize.LETTER);
+        var writer = PdfWriter.getInstance(document, new ByteArrayOutputStream());
+        document.open();
+        try {
+            writer.setPageEmpty(false);
+            var canvas = writer.getDirectContent();
+            var failure = assertThrows(IOException.class,
+                    () -> NativeAntenatalStamps.draw(canvas, row, properties, new HashSet<>(), notes));
+            assertEquals(reason, failure.getMessage());
+            assertEquals(0, canvas.getInternalBuffer().size());
+            assertTrue(notes.isEmpty());
+        } finally {
+            document.close();
         }
     }
 

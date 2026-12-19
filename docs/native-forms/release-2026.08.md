@@ -4,6 +4,8 @@
 
 Use the [49-form results](release-trials.md) to distinguish baseline tests, migrations and candidate writes. The [screen and storage checks](evidence/release-2026.08.json) contain synthetic evidence only. The [earlier report](qualification.md) covers the original twelve candidates. See the [implementation and test procedure](implementation.md) for the installation layout.
 
+See the [repeated installation and recovery checks](replay-and-recovery.md) for the 47 imported workflows, clock alignment, latest shortcuts and XML registration limits.
+
 ## Reference builds and scope
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
