@@ -22,7 +22,10 @@
 package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -173,6 +176,57 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         verify(notes).filterNotes(eq(login), eq("999998"), eq(List.of(note)), any());
         assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
                 .contains("RiskFactors").doesNotContain("synthetic excluded text");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fetchRiskFactors", "fetchIssueNote"})
+    void shouldExcludeLockedAndArchivedNotes_whenCopyingVisibleClinicalSections(String method) {
+        request.setParameter("method", method);
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issueType", "MEDHISTORY");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var issue = new Issue();
+        issue.setId(18L);
+        issue.setCode("fetchRiskFactors".equals(method) ? "RiskFactors" : "MedHistory");
+        when(notes.getIssueByCode("RiskFactors")).thenReturn(issue);
+        when(notes.getIssueByCode(CaseManagementManager.IssueType.MEDHISTORY)).thenReturn(issue);
+        var locked = new CaseManagementNote();
+        locked.setNote("locked note");
+        locked.setLocked(true);
+        var archived = new CaseManagementNote();
+        archived.setNote("archived note");
+        archived.setArchived(true);
+        var current = new CaseManagementNote();
+        current.setNote("current note");
+        var visible = List.of(locked, archived, current);
+        when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(visible);
+        when(notes.filterNotes(eq(login), eq("999998"), eq(visible), any())).thenReturn(visible);
+        try (var gate = mockStatic(CaseManagementView2Action.class)) {
+            gate.when(() -> CaseManagementView2Action.canReadIssueCode(security, login, "101", issue.getCode()))
+                    .thenReturn(true);
+            new ConsultationClinicalData2Action().execute();
+        }
+        assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
+                .contains("current note").doesNotContain("locked note", "archived note");
+    }
+
+    @Test
+    void shouldDenyTheClinicalCopy_whenTheIssueSectionIsUnavailable() {
+        request.setParameter("method", "fetchIssueNote");
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issueType", "MEDHISTORY");
+        when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var issue = new Issue();
+        issue.setId(18L);
+        issue.setCode("MedHistory");
+        when(notes.getIssueByCode(CaseManagementManager.IssueType.MEDHISTORY)).thenReturn(issue);
+        try (var gate = mockStatic(CaseManagementView2Action.class)) {
+            gate.when(() -> CaseManagementView2Action.canReadIssueCode(security, login, "101", "MedHistory"))
+                    .thenReturn(false);
+            assertThatThrownBy(() -> new ConsultationClinicalData2Action().execute()).isInstanceOf(SecurityException.class);
+        }
+        verify(notes, never()).getActiveNotes(any(), anyString(), any(String[].class));
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
