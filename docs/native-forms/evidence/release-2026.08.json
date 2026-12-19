@@ -552,7 +552,16 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 213,
+        "updatedControlsChecked": 213,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "elapsedRules": 6,
+        "elapsedOutputs": 9,
+        "providerSelected": true,
+        "unchangedChartFields": 8
       },
       "qualificationDigest": "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4",
       "screens": [
@@ -571,9 +580,15 @@
           "render": {
             "width": 1280,
             "height": 1463,
-            "sha256": "1e7b387b80c33bd7a5f2901c789781c095e40515171abfc0c772a9cabb5ffd32"
+            "sha256": "7c0cb8589acfe9c4da6201ab39935a74d6583c7f5d2254769811545ab84e3f43"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 111152,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "importedCarlosPixels": 0,
+          "importedOscarPixels": 111975
         }
       ]
     },
@@ -606,8 +621,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad",
       "screens": [
         {
           "view": "bc-inr",
@@ -659,7 +675,16 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 205,
+        "updatedControlsChecked": 205,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "elapsedRules": 6,
+        "elapsedOutputs": 9,
+        "providerSelected": true,
+        "unchangedChartFields": 8
       },
       "qualificationDigest": "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5",
       "screens": [
@@ -677,10 +702,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1361,
-            "sha256": "bf94048b3f6c6424bc22936198857fae75cac5cdd450fcd2a96c6c4baf8f0bd8"
+            "height": 1393,
+            "sha256": "35cab4201ec7017e6d9de44d0a4188a334e0ef0d0a7ff937a158a302d5b6d0fb"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 298419,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "importedCarlosPixels": 0,
+          "importedOscarPixels": 299351
         }
       ]
     },
@@ -713,7 +744,19 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 456,
+        "updatedControlsChecked": 456,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "editedAnswersByPage": [
+          4,
+          3,
+          3
+        ],
+        "aliases": 109,
+        "pages": 3
       },
       "qualificationDigest": "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5",
       "screens": [
@@ -731,10 +774,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1255,
-            "sha256": "4ed5a8d9a40c05a8b4cc36a5c3bc457d2695eae2e5dd304dc9574d0fb935eb0b"
+            "height": 1351,
+            "sha256": "76f882cb5546a602cb446513191d24540dabde6df85822dd7ec6a071aa030eee"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 3353,
+          "oscarPixels": 2090,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
         },
         {
           "view": "bc-newborn--p2",
@@ -750,10 +799,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1094,
-            "sha256": "1f99adcef0434243d2224285d55f4a58ae07b075cec81bbf204b978302cc4e62"
+            "height": 1089,
+            "sha256": "ace02a2c970f244838f779184b507f4ff3c2fd303431da8c1d32421320c43655"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 6321,
+          "oscarPixels": 3740,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": true
         },
         {
           "view": "bc-newborn--p3",
@@ -769,10 +824,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1094,
-            "sha256": "42aa9e83f05c460e274179cd8971c73f2714e986f4c35013d9796ce3cb4e9dc9"
+            "height": 1089,
+            "sha256": "4e36f3235ed02a07d9d33007231d0110fc10b1f90409615d1857de68e3b744de"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 6125,
+          "oscarPixels": 2552,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": true
         }
       ]
     },
@@ -805,7 +866,19 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 516,
+        "updatedControlsChecked": 516,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "editedAnswersByPage": [
+          3,
+          3,
+          3
+        ],
+        "aliases": 20,
+        "pages": 3
       },
       "qualificationDigest": "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55",
       "screens": [
@@ -823,10 +896,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1362,
-            "sha256": "b5d63d6e354bdec13a5eb77131128081d20c350741197b04a80e36564c83d9e6"
+            "height": 1555,
+            "sha256": "fb53643a0f94797a37e01eb9d4e140e13ba3cc3d8d24dbcb66de830ef9ab0348"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 2617,
+          "oscarPixels": 203667,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
         },
         {
           "view": "bc-newborn-2008--p2",
@@ -842,10 +921,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1293,
-            "sha256": "908bc44fd401153eed6906b0a7b7cfd94dca07d0582e21fa3ccdc1f2f3071df5"
+            "height": 1215,
+            "sha256": "c4475c2c7547439f7cce7f049094213b2f3c42dce981229fef420957428a8098"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 2153,
+          "oscarPixels": 250529,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
         },
         {
           "view": "bc-newborn-2008--p3",
@@ -861,10 +946,16 @@
           },
           "render": {
             "width": 1280,
-            "height": 1293,
-            "sha256": "bbb48209da606b6536abdb0696e623f6dc855062c08af355390a0a56a413edaf"
+            "height": 1213,
+            "sha256": "fe7dc921235c173fe57d7ccdb8bdd8429d32c98e235ed0639e518d6e64a2d61e"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 1404,
+          "oscarPixels": 252874,
+          "printPages": 1,
+          "printReadOnlyTextMatched": true,
+          "correctedReplayPixels": 0,
+          "testedTemplateWarning": false
         }
       ]
     },
@@ -2495,8 +2586,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0",
       "screens": [
         {
           "view": "mental-health",
@@ -3204,8 +3296,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127",
       "screens": [
         {
           "view": "rourke-2006",
