@@ -8,10 +8,10 @@ import json
 import unittest
 from unittest.mock import patch
 
-from fixture import CONTRACT, schema, synthetic
+from fixture import CONTRACT, fixture, partitions, schema, synthetic
 from prepare import (KIT, PATCH, PILOT, VIEW_JSP, VIEW_SCRIPT, copy_build_inputs, digest, integrity,
                      new_tree, pinned_data, regular, update_integrity, verify_inventory)
-from profiles import BC_CONTRACT, BC_SCHEMA, PROFILES, rehearsal
+from profiles import BC_CONTRACT, BC_SCHEMA, PROFILES, rehearsal, source_rows
 
 
 class PilotPreparationTest(unittest.TestCase):
@@ -147,6 +147,17 @@ class PilotPreparationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unreviewed physical inventory"):
             verify_inventory(json.dumps({"id": "rourke-2009", "authorizesWrites": True}))
 
+    def test_latest_bc_revision_reproduces_the_four_state_oscar_save_regression(self):
+        logical = schema(regular(KIT / "overlay" / CONTRACT))
+        source = PROFILES["oscar-bc"].columns(KIT / "overlay")
+        last = list(source_rows(source, logical))[-1]
+        self.assertIn("`ID` = '734017'", last)
+        extra = sorted(source.keys() - logical.keys())
+        self.assertEqual(288, len(extra))
+        for index, key in enumerate(extra):
+            value = ("NULL", "'0'", "'1'", "'7'")[index % 4]
+            self.assertIn(f"`{key}` = {value},", last)
+
     def test_rehearsal_scripts_refuse_unknown_sources_before_rename(self):
         build = self.temp / "application"
         for contract in (CONTRACT, BC_CONTRACT):
@@ -188,6 +199,37 @@ class PilotPreparationTest(unittest.TestCase):
         self.assertIsNone(fixture["c_famHistory"])
         self.assertEqual("", fixture["p1_pConcern1w"])
         self.assertEqual("1", fixture["p1_breastFeeding1wNotDiscussed"])
+
+    def test_sequence_is_checked_before_rename_and_preserved_before_publishing(self):
+        build = self.temp / "application"
+        for contract in (CONTRACT, BC_CONTRACT):
+            (build / contract).parent.mkdir(parents=True, exist_ok=True)
+            (build / contract).write_bytes(regular(KIT / "overlay" / contract))
+        fixture(self.temp, PILOT)
+        rehearsal(self.temp, "oscar-bc", PILOT)
+        boundaries = {"fixture": 734002, "install-captured": 3, "install-history": 734018, "install-empty": 1}
+        for name, floor in boundaries.items():
+            with self.subTest(script=name):
+                sql = (self.temp / (name + ".sql")).read_text()
+                before, after = sql.split("RENAME TABLE formRourke2009 TO formRourke2009_archive;")
+                self.assertIn("SET @pilot_source_next", before)
+                self.assertIn("@pilot_source_next IS NULL", before)
+                self.assertIn("@pilot_source_next NOT BETWEEN 1 AND 2147483647", before)
+                self.assertIn("@pilot_source_next <= (SELECT COALESCE(MAX(ID),0)", before)
+                self.assertIn("COALESCE(MAX(ID),0), COUNT(*), 'PREPARING'", after)
+                self.assertIn(f"GREATEST(@pilot_source_next, {floor})", after)
+                self.assertIn("ALTER TABLE native_rourke2009 AUTO_INCREMENT=", after)
+                self.assertLess(after.index("Revision sequence was not preserved"), after.index("SET phase='READY'"))
+                if name == "install-empty":
+                    self.assertIn("(SELECT COUNT(*) FROM formRourke2009) <> 0", before)
+                    self.assertIn("archive_max=0 AND archive_rows=0", after)
+                    self.assertNotIn("INSERT INTO formRourke2009 SET", sql)
+
+    def test_invalid_partition_boundary_is_refused(self):
+        for boundary in (None, 0, -1, True, 2147483648, "3"):
+            with self.subTest(boundary=boundary):
+                with self.assertRaisesRegex(ValueError, "Invalid revision boundary"):
+                    partitions({}, {}, boundary)
 
 
 if __name__ == "__main__":

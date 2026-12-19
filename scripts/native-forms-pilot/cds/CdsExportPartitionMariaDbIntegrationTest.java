@@ -73,8 +73,11 @@ final class CdsExportPartitionMariaDbIntegrationTest {
         }
         if (historical.getFirst().values().containsKey("p1_stoolUrine1wNo")) {
             assertThat(historical).allMatch(row -> row.values().size() == 813);
-            assertThat(historical).extracting(row -> row.text("p1_stoolUrine1wNo")).containsExactly(null, "1");
-            assertThat(historical).extracting(row -> row.text("p1_stoolUrine2wNo")).containsExactly("0", null);
+            var latest = historical.getLast();
+            assertThat(latest.text("p1_hemoScreen1w")).isNull();
+            assertThat(latest.text("p1_hepatitisVaccine1m")).isEqualTo("0");
+            assertThat(latest.text("p1_hepatitisVaccine1w")).isEqualTo("1");
+            assertThat(latest.text("p2_tb6m")).isEqualTo("7");
         } else {
             assertThat(historical).allMatch(row -> row.values().size() == 1227);
         }

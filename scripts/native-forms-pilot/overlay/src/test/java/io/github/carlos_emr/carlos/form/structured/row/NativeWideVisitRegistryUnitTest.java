@@ -23,18 +23,25 @@ import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,47 +55,129 @@ class NativeWideVisitRegistryUnitTest {
     private static final String CATALOG = "carlos.forms.catalog";
     private static final String VIEW = "formrourke2009complete";
     private static final String DIGEST = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0";
+    // No topic may be inferred for these original flags from a similarly named group.
+    private static final Set<String> ORIGINAL_KEYS_ONLY = Set.of(
+            "p1_pkuThyroid1w", "p1_hemoScreen1w", "p1_hepatitisVaccine1w", "p1_hepatitisVaccine1m",
+            "p2_tb6m", "p2_hepatitisVaccine6m", "p3_antiHB9m", "p3_hemoglobin9m", "p3_hemoglobin12m");
 
-    @Test
-    void mountsOnlyThePinnedPilotAndProhibitsFallbackToTheOldWriter() throws IOException {
-        Path base = Path.of("..").toRealPath();
+    private String oldRoot;
+    private String oldCatalog;
+    private Path base;
+    private NativeFormRegistry.Definition current;
+
+    @BeforeEach
+    void loadPinnedPilot() throws IOException {
+        oldRoot = System.getProperty(ROOT);
+        oldCatalog = System.getProperty(CATALOG);
+        base = Path.of("..").toRealPath();
         Path stage = base.resolve("stage");
         Path catalog = base.resolve("catalog.json");
         assertThat(NativeFormRegistry.preflight(stage, catalog)).isEqualTo(1);
-        String oldRoot = System.getProperty(ROOT);
-        String oldCatalog = System.getProperty(CATALOG);
-        try {
-            System.setProperty(ROOT, stage.toString());
-            System.setProperty(CATALOG, catalog.toString());
-            var current = NativeFormRegistry.resolve(VIEW, 555005, 734001).orElseThrow();
-            assertThat(current.adapter()).isInstanceOf(NativeWideVisitAdapter.class);
-            assertThat(current.digest()).isEqualTo(DIGEST);
-            assertThat(current.bindings().fields()).hasSize(1217);
-            assertThirdGuide(current);
-            assertThat(NativeFormRegistry.historical(current, Optional.of(current.release())).digest())
-                    .isEqualTo(DIGEST);
-            assertThat(current.adapter().childTables()).containsExactlyInAnyOrder("native_rourke2009",
-                    "native_rourke2009_p1", "native_rourke2009_p2", "native_rourke2009_p3", "native_rourke2009_p4");
-            for (String page : List.of("p1", "p2", "p3", "p4")) {
-                String alias = "formrourke2009" + page;
-                assertThat(NativeFormRegistry.supportsLegacy(alias)).isTrue();
-                var resolved = NativeFormRegistry.resolve(alias, 555005, 734001).orElseThrow();
-                assertThat(resolved.view()).isEqualTo(VIEW);
-                assertThat(resolved.digest()).isEqualTo(DIGEST);
+        System.setProperty(ROOT, stage.toString());
+        System.setProperty(CATALOG, catalog.toString());
+        current = NativeFormRegistry.resolve(VIEW, 555005, 734001).orElseThrow();
+    }
+
+    @AfterEach
+    void restoreProperties() {
+        restore(ROOT, oldRoot);
+        restore(CATALOG, oldCatalog);
+    }
+
+    @Test
+    void mountsOnlyThePinnedPilotAndProhibitsFallbackToTheOldWriter() throws IOException {
+        assertThat(current.adapter()).isInstanceOf(NativeWideVisitAdapter.class);
+        assertThat(current.digest()).isEqualTo(DIGEST);
+        assertThat(current.bindings().fields()).hasSize(1217);
+        assertThirdGuide();
+        assertThat(NativeFormRegistry.historical(current, Optional.of(current.release())).digest())
+                .isEqualTo(DIGEST);
+        assertThat(current.adapter().childTables()).containsExactlyInAnyOrder("native_rourke2009",
+                "native_rourke2009_p1", "native_rourke2009_p2", "native_rourke2009_p3", "native_rourke2009_p4");
+        for (String page : List.of("p1", "p2", "p3", "p4")) {
+            String alias = "formrourke2009" + page;
+            assertThat(NativeFormRegistry.supportsLegacy(alias)).isTrue();
+            var resolved = NativeFormRegistry.resolve(alias, 555005, 734001).orElseThrow();
+            assertThat(resolved.view()).isEqualTo(VIEW);
+            assertThat(resolved.digest()).isEqualTo(DIGEST);
+        }
+        System.setProperty(ROOT, base.resolve("missing-stage").toString());
+        for (String route : List.of(VIEW, "formrourke2009p1", "formrourke2009p2", "formrourke2009p3", "formrourke2009p4")) {
+            assertThatThrownBy(() -> NativeFormRegistry.resolve(route, 555005, 734001))
+                    .isInstanceOf(IOException.class);
+        }
+    }
+
+    @Test
+    void accountsForEveryScreenFieldAcrossTheFourGuidesAndContinuations() {
+        var print = current.asset("assets/print.json");
+        var labels = current.asset(NativeWideVisitPdf.LEGEND);
+        var counts = List.of(176, 192, 214, 242);
+        var remaining = new HashSet<String>();
+        current.bindings().fields().forEach(field -> remaining.add(field.key()));
+        assertThat(print.path("pages").size()).isEqualTo(counts.size());
+        for (int index = 0; index < counts.size(); index++) {
+            var placements = print.path("pages").path(index).path("placements");
+            assertThat(placements.size()).isEqualTo(counts.get(index));
+            placements.forEach(item -> remaining.remove(item.path("field").textValue()));
+        }
+        assertThat(remaining).hasSize(414).contains("p1_fontanelles1wNo");
+        for (var key : print.path("withoutPlacement")) {
+            assertThat(remaining.remove(key.textValue())).isTrue();
+            assertThat(labels.path(key.textValue()).textValue()).isNotBlank();
+        }
+        assertThat(remaining).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({", No recorded value", "0, Not selected (0)", "1, Selected (1)", "7, Unrecognized stored value (7)"})
+    void displaysEveryBcFlagWithoutAssigningMeaningToUnmatchedKeys(String raw, String expected) throws IOException {
+        var contract = NativeWideVisitAdapter.CONTRACT;
+        var physical = NativeWideArchive.OSCAR_BC.columns(contract);
+        var flags = new LinkedHashMap<String, String>();
+        for (String key : physical.keySet()) {
+            if (!contract.columns().containsKey(key)) flags.put(key, raw);
+        }
+        assertThat(flags).hasSize(288);
+        var labels = current.asset(NativeWideVisitPdf.LEGEND);
+        var supplement = new NativeWideArchive.Supplement(17, flags);
+        var entries = supplement.entries(labels);
+        assertThat(entries).extracting(entry -> entry.get("key")).containsExactlyElementsOf(flags.keySet());
+        for (var entry : entries) {
+            String key = entry.get("key");
+            assertThat(entry).containsEntry("value", expected);
+            if (ORIGINAL_KEYS_ONLY.contains(key)) {
+                assertThat(entry).containsEntry("topic", "");
+            } else {
+                assertThat(key).endsWith("No");
+                String stem = key.substring(0, key.length() - 2);
+                assertThat(physical).containsKey(stem + "Ok");
+                assertThat(contract.columns()).containsKey(stem + "Ok");
+                assertThat(entry).containsEntry("topic", labels.path(stem + "NotDiscussed").textValue());
             }
-            System.setProperty(ROOT, base.resolve("missing-stage").toString());
-            for (String route : List.of(VIEW, "formrourke2009p1", "formrourke2009p2", "formrourke2009p3", "formrourke2009p4")) {
-                assertThatThrownBy(() -> NativeFormRegistry.resolve(route, 555005, 734001))
-                        .isInstanceOf(IOException.class);
+        }
+        assertThat(entries).filteredOn(entry -> entry.get("topic").isBlank())
+                .extracting(entry -> entry.get("key")).containsExactlyInAnyOrderElementsOf(ORIGINAL_KEYS_ONLY);
+        assertFlagsPrinted(supplement, expected);
+    }
+
+    private void assertFlagsPrinted(NativeWideArchive.Supplement supplement, String expected) throws IOException {
+        var blank = new HashMap<String, String>();
+        NativeWideVisitAdapter.CONTRACT.columns().keySet().forEach(key -> blank.put(key, null));
+        blank.put("demographic_no", "555005");
+        var bytes = NativeWideVisitPdf.render(current, blank, "Unknown", true, supplement);
+        try (var report = Loader.loadPDF(bytes)) {
+            var reader = new PDFTextStripper();
+            reader.setStartPage(5);
+            String text = reader.getText(report);
+            for (String key : supplement.values().keySet()) {
+                assertThat(text).containsOnlyOnce(key + " — " + expected);
             }
-        } finally {
-            restore(ROOT, oldRoot);
-            restore(CATALOG, oldCatalog);
         }
     }
 
     /** Use the installed edition without storing a copy of its content or a patient in this test. */
-    private static void assertThirdGuide(NativeFormRegistry.Definition current) throws IOException {
+    private void assertThirdGuide() throws IOException {
         var decoder = Base64.getDecoder();
         var raw = new HashMap<String, String>();
         NativeWideVisitAdapter.CONTRACT.columns().keySet().forEach(key -> raw.put(key, null));

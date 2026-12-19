@@ -36,7 +36,7 @@ The preparer has no database connection. It refuses an existing target, a change
 | Ordered SQL contract | `22e129ae8cf9562382509ec5b2a7d9db364380509b2f6e6d64debb8cb079b68a` |
 | BC OSCAR 19 physical contract | `2c4e10915db3370d58b84a536bb091133d58ffacd5f9b5cd4dda55715a164a84` |
 
-Expect thirteen JUnit cases. The registry test uses the sibling staging directory, loads exactly one route, checks 1,217 field bindings, pins the historical release and refuses superseded writers. The remaining cases cover snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
+Expect 18 JUnit cases. The registry tests use the sibling staging directory, load exactly one route, check 1,217 field bindings, pin the historical release and refuse superseded writers. They compare the 176, 192, 214 and 242 placements on the four guides, account for all 414 bindings without direct placements and exercise each BC-only flag with a null, zero, one and an unrecognized value. The remaining cases cover snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
 
 ## Guide III in historical reports
 
@@ -53,15 +53,31 @@ Use a new external target and a different disposable MariaDB 11.8 instance for e
 | `carlos-on` | `CARLOS_ON` | Ontario Aria, utf8mb4_general_ci | 1,227 |
 | `carlos-bc` | `CARLOS_BC` | BC MyISAM, utf8mb4_general_ci | 1,227 |
 | `oscar-on` | `OSCAR_ON` | OSCAR 19 Ontario MyISAM, latin1_general_ci | 1,227 |
-| `oscar-bc` | `OSCAR_BC` | OSCAR 19.5040 BC MyISAM, latin1_swedish_ci | 813 |
+| `oscar-bc` | `OSCAR_BC` | OSCAR 19 with 5040 BC schema, MyISAM, latin1_swedish_ci | 813 |
 
 The table must match the original engine, ordered type, nullability, collation, primary key, auto-increment and update-time metadata. Ontario OSCAR uses 75 text fields for which CARLOS has mediumtext capacity. On the BC OSCAR profile, 525 keys have direct counterparts. The canonical projection supplies SQL nulls for the 702 missing keys on archived rows. No original column is changed or dropped.
 
 The other 288 BC flags stay on the immutable source row. Their original identifiers and tri-state values appear on the historical screen and PDF and follow descendants through the chart-bound source links. A new record with source zero has no inherited answers. The shared `Ok` companions identify 279 topics with existing package headings. Nine flags have no matching topic and retain their original keys. A historical `No` never populates a newer “Concerns” or “Not discussed” choice. The disclosure preserves unrecognized values explicitly and cannot be posted as an answer. Clinical review of all BC wording and the nine remaining labels is required before a release.
 
+The following identifiers must remain unlabelled in the rehearsal. A Boolean item with the same identifier in the 2006 Questionnaire does not establish clinical meaning for this edition. Verify the original BC source, age, intended meaning and printed wording independently before proposing any label.
+
+| Guide | Original BC identifiers |
+| --- | --- |
+| I | `p1_pkuThyroid1w`, `p1_hemoScreen1w`, `p1_hepatitisVaccine1w`, `p1_hepatitisVaccine1m` |
+| II | `p2_tb6m`, `p2_hepatitisVaccine6m` |
+| III | `p3_antiHB9m`, `p3_hemoglobin9m`, `p3_hemoglobin12m` |
+
+### Confirmed OSCAR BC save regression
+
+In a disposable OSCAR 19.5036 installation using the 5040 BC schema, we seeded the 288 source-only fields on one synthetic revision. In ascending identifier order the values cycled through SQL `NULL`, `0`, `1` and `7`, with 72 of each. We changed only the birth remarks in the original browser form. The save returned HTTP 200 and preserved the parent, but all 288 fields on the new revision became zero. This changed 216 answers without a warning. The original editor exposed none of these fields.
+
+The rehearsal repeats this exact value pattern on the latest generated BC revision. A remarks-only save must preserve every flag through its same-chart ancestor. Check the raw state, the historical disclosure and the PDF before and after the save. The value `7` must stay visible as unrecognized. A new record must start without inherited flags. The rehearsal cannot reconstruct answers lost to earlier saves in the source application.
+
+### Two-chart procedure
+
 1. Create the two-chart target with the setup below. For the isolated CDS option, see [CDS.md](CDS.md).
 2. Provision a fresh, isolated `carlos_rourke_rehearsal` database with the physical source table from the chosen profile, an empty CARLOS V86 ledger, InnoDB demographic table and a single positive security number for provider `999998`. Set up exactly two synthetic charts `555005` and `555006` named Sam DEMO. Run all SQL with the application stopped, no concurrent writers and batch abort on the first error. Discard the disposable database after any error because DDL commits implicitly.
-3. For generated history, the source must be empty. Seed three synthetic revisions, then install the read projection and five transactional tables. Expect `READY`, `734017`, `3`. Verify the current release pin on each chart. The seed includes accented text, a quoted apostrophe, null, blank and whitespace values. The BC fixture also exercises 96 unrecorded, 96 zero and 96 selected source-only flags per revision.
+3. For generated history, the source must be empty. Seed three synthetic revisions, then install the read projection and five transactional tables. Expect `READY`, `734017`, `3`. Verify the current release pin on each chart. The seed includes accented text, a quoted apostrophe, null, blank and whitespace values. The first two BC rows have 96 each of unrecorded, zero and selected source-only flags. The latest BC row carries the four-state regression case above.
 
 ```sh
 HISTORY=/tmp/carlos-2009-bc-history
@@ -77,9 +93,24 @@ For a separate OSCAR replay, start from a new database with the same two demo ch
 
 Each installer checks the owner, row count, timestamps, expected empty destinations and physical schema before renaming the source. It compares all 1,227 projected values per revision to the archive with null-safe binary comparisons. It commits release receipts and the transition from `PREPARING` to `READY` together after those checks. An interrupted installation requires a fresh trial. The original archive is never updated.
 
+### Verify revision numbering
+
+Run each generated file in one connection with writers stopped. Before renaming the source, the installer reads the next ID from MariaDB and checks it against the largest stored ID and the signed integer range. It preserves gaps left by deleted revisions and verifies the new header's actual sequence. A missing, exhausted or inconsistent sequence stops preparation. The boundary for identifying archived rows remains the largest stored ID, or zero for an empty archive.
+
+Repeat these cases on each profile in separate disposable instances. The application must remain stopped during setup.
+
+| Before installing | File to run | Expected result |
+| --- | --- | --- |
+| Run `seed-history.sql`, then `ALTER TABLE formRourke2009 AUTO_INCREMENT=799990` | `install-history.sql` | Three archived rows through 734017. First new revision starts at 799990. |
+| Empty source with `AUTO_INCREMENT=799990` and both demo charts | `install-empty.sql` only | `READY`, zero archived rows, zero receipts and next ID 799990. |
+| Empty source with a fresh sequence | `install-empty.sql` only | Same zero counts and next ID 1. |
+| Populated source supplied to the empty installer or empty source supplied to the history installer | Mismatched installer | Refusal before rename. The original physical table remains intact. |
+
+Inspect `information_schema.TABLES.AUTO_INCREMENT` for `native_rourke2009` before the first insert. A rolled-back trial can advance the next ID. Use only the populated cases for the history JUnit test.
+
 ### Check storage and the read-only disclosure
 
-Provide the disposable test account name in `PILOT_DB_USER` and its password in `PILOT_DB_PASSWORD`. Permit metadata reads, test transactions and simulated receipt failures on this isolated instance only. The JDBC test targets the loopback server at port 13658. An optional `-Dpilot.socket=/absolute/path/mysql.sock` selects a local Unix socket with the MariaDB JNA dependency. Run the opt-in JUnit test explicitly. The standalone Playwright check loads the detached browser component under both host pages’ integrity hashes and exercises 288 synthetic entries, invalid entries, literal text and the unchanged no-history case. Set `CHROMIUM` to an installed executable when using a system browser.
+Provide the disposable test account name in `PILOT_DB_USER` and its password in `PILOT_DB_PASSWORD`. Permit metadata reads, test transactions and simulated receipt failures on this isolated instance only. The JDBC test targets the loopback server at port 13658. An optional `-Dpilot.socket=/absolute/path/mysql.sock` selects a local Unix socket with the MariaDB JNA dependency. Run the opt-in JUnit test explicitly. It reads every physical archive cell independently of the compatibility view and checks the generated IDs against both sequences. The standalone Playwright check loads the detached browser component under both host pages’ integrity hashes. It derives the original 288 identifiers and 279 topics from the staged package, rotates four synthetic states through every position and verifies that the nine unresolved topics remain empty. It also checks invalid entries, literal text and the unchanged no-history case. Set `CHROMIUM` to an installed executable when using a system browser.
 
 ```sh
 (

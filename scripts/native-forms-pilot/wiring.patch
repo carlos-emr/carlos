@@ -3,16 +3,16 @@
 
 --- a/src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java
-@@ -251,5 +251,8 @@
-         int source = Integer.parseInt(request.getParameter("formId"));
+@@ -275,5 +275,8 @@
+         int source = Integer.parseInt(request.getParameter(FORM_ID));
          if (chart > 0 && source > 0
--                && adapter.legacyReports().contains(request.getParameter("submit"))) return;
-+                && adapter.legacyReports().contains(request.getParameter("submit"))) {
+-                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) return;
++                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) {
 +            adapter.authorizeLegacyReport(actor, installed.get(), chart, source);
 +            return;
 +        }
          // A pre-installation visit-grid writer cannot persist the two supplemental notes.
-         if (!adapter.canFinishLegacyWindow() || request.getParameter("nativePatch") != null) {
+         if (!adapter.canFinishLegacyWindow() || request.getParameter(NATIVE_PATCH) != null) {
 --- a/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
 @@ -242,6 +242,5 @@

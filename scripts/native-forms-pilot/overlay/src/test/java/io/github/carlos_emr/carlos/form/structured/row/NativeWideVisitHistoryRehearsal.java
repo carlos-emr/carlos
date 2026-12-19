@@ -37,6 +37,7 @@ import java.sql.SQLException;
 import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 
@@ -139,6 +140,8 @@ class NativeWideVisitHistoryRehearsal {
         assertEquals(0, store.latest(555006, false, high));
         var created = store.read(PATIENT, 1, high);
         var updated = store.read(PATIENT, 2, high);
+        compareArchive(c, created);
+        compareArchive(c, updated);
         assertTrue(created.oscar() && updated.oscar());
         assertEquals("Routine delivery", created.raw().get("c_birthRemarks"));
         assertEquals("Review and update", updated.raw().get("c_birthRemarks"));
@@ -172,17 +175,19 @@ class NativeWideVisitHistoryRehearsal {
         var original = store.read(PATIENT, LAST, high);
         assertEquals(archive.oscarOnly(), original.oscar());
         assertNull(first.raw().get("p1_pConcern1w"));
-        assertEquals("", store.read(555006, OTHER, high).raw().get("p1_pConcern1w"));
+        var secondChart = store.read(555006, OTHER, high);
+        compareArchive(c, first);
+        compareArchive(c, secondChart);
+        compareArchive(c, original);
+        assertEquals("", secondChart.raw().get("p1_pConcern1w"));
         assertEquals(" ", original.raw().get("p1_pConcern1w"));
         assertEquals("Suivi de l'enfant à jour 2", original.raw().get("c_birthRemarks"));
         assertEquals(1227, original.raw().size());
+        int parent = LAST;
         if (archive == NativeWideArchive.OSCAR_BC) {
             var extra = original.supplement();
             assertEquals(LAST, extra.ancestor());
-            assertEquals(288, extra.values().size());
-            assertEquals(96, Collections.frequency(extra.values().values(), null));
-            assertEquals(96, Collections.frequency(extra.values().values(), "0"));
-            assertEquals(96, Collections.frequency(extra.values().values(), "1"));
+            assertFourStates(extra);
             assertNotEquals(first.supplement().values(), extra.values());
             var physical = archive.columns(contract).keySet();
             int missing = 0;
@@ -193,9 +198,15 @@ class NativeWideVisitHistoryRehearsal {
             }
             assertEquals(702, missing);
             checkPdf(d, original);
+            // A remarks-only edit in OSCAR 19.5036 with BC 5040 SQL zeroed 216 of these 288 flags.
+            parent = append(c, store, d, LAST, Map.of("c_birthRemarks", "Amended synthetic BC-only trial"));
+            var edited = store.read(PATIENT, parent, high);
+            assertFourStates(edited.supplement());
+            checkPdf(d, edited);
+            compareArchive(c, original);
         } else assertEquals(NativeWideArchive.Supplement.NONE, original.supplement());
 
-        int changed = append(c, store, d, LAST, Map.of("p1_pConcern1w", "Premier suivi",
+        int changed = append(c, store, d, parent, Map.of("p1_pConcern1w", "Premier suivi",
                 "p2_pConcern2m", "Deuxième", "p3_pConcern9m", "Troisième", "p4_pConcern24m", "Quatrième"));
         int latest = append(c, store, d, changed, Map.of("p1_pConcern1w", "", "p4_pConcern48m", "Dernier suivi"));
         var reopened = store.read(PATIENT, latest, high);
@@ -235,6 +246,41 @@ class NativeWideVisitHistoryRehearsal {
         }
     }
 
+    private static void assertFourStates(NativeWideArchive.Supplement history) {
+        var keys = history.values().keySet().stream().sorted().toList();
+        assertEquals(288, keys.size());
+        String[] expected = {null, "0", "1", "7"};
+        for (int index = 0; index < keys.size(); index++) {
+            String key = keys.get(index);
+            assertEquals(expected[index % expected.length], history.values().get(key), key);
+        }
+        assertTrue(history.disclosure().contains("72 selected, 72 unrecognized."));
+    }
+
+    /** Read the actual archive independently of the view, including all source-only fields. */
+    private static void compareArchive(Connection c, NativePartitionedStore.Source saved) throws SQLException {
+        var extras = saved.supplement().values();
+        var unseen = new HashSet<>(extras.keySet());
+        try (var query = c.prepareStatement(
+                "SELECT * FROM formRourke2009_archive WHERE ID=? AND demographic_no=?")) {
+            query.setInt(1, Integer.parseInt(saved.raw().get("ID")));
+            query.setInt(2, Integer.parseInt(saved.raw().get("demographic_no")));
+            try (var rows = query.executeQuery()) {
+                assertTrue(rows.next());
+                var metadata = rows.getMetaData();
+                assertEquals(extras.isEmpty() ? 1227 : 813, metadata.getColumnCount());
+                for (int column = 1; column <= metadata.getColumnCount(); column++) {
+                    String key = metadata.getColumnName(column);
+                    var values = unseen.remove(key) ? extras : saved.raw();
+                    assertTrue(values.containsKey(key), key);
+                    assertTrue(Objects.equals(rows.getString(column), values.get(key)), key);
+                }
+                assertTrue(unseen.isEmpty());
+                assertFalse(rows.next());
+            }
+        }
+    }
+
     private static int append(Connection c, NativePartitionedStore store, Definition d, int source,
                               Map<String, String> patch) throws SQLException {
         assertEquals(source, store.latest(PATIENT, true, LAST));
@@ -243,12 +289,15 @@ class NativeWideVisitHistoryRehearsal {
         var opening = state.opening(d.bindings(), new HashMap<>());
         if (prior.supplement().ancestor() > 0) {
             String protectedField = prior.supplement().values().keySet().iterator().next();
-            assertThrows(IllegalArgumentException.class,
-                    () -> state.apply(d.bindings(), opening.fingerprint(), "999998", Map.of(protectedField, "on")));
+            var bindings = d.bindings();
+            var fingerprint = opening.fingerprint();
+            var attempt = Map.of(protectedField, "on");
+            assertThrows(IllegalArgumentException.class, () -> state.apply(bindings, fingerprint, "999998", attempt));
         }
         var update = state.apply(d.bindings(), opening.fingerprint(), "999998", patch);
+        long firstAvailable = nextRevision(c);
         int id = store.append(PATIENT, source, update);
-        assertTrue(id > source);
+        assertTrue(id > source && id >= firstAvailable);
         // A physical row is invisible to a clinical reader until the normal outer ledger step completes.
         assertThrows(StorageUnavailable.class, () -> store.latest(PATIENT, false, LAST));
         try (var receipt = c.prepareStatement("""
@@ -277,6 +326,23 @@ class NativeWideVisitHistoryRehearsal {
         return id;
     }
 
+    /** A sequence gap can represent deleted history. Never recycle an earlier identifier. */
+    private static long nextRevision(Connection c) throws SQLException {
+        try (var stmt = c.createStatement(); var rows = stmt.executeQuery("""
+                SELECT a.AUTO_INCREMENT, h.AUTO_INCREMENT
+                FROM information_schema.TABLES a JOIN information_schema.TABLES h
+                  ON h.TABLE_SCHEMA = a.TABLE_SCHEMA AND h.TABLE_NAME = 'native_rourke2009'
+                WHERE a.TABLE_SCHEMA = DATABASE() AND a.TABLE_NAME = 'formRourke2009_archive'
+                """)) {
+            assertTrue(rows.next());
+            long archivedNext = rows.getLong(1);
+            long headerNext = rows.getLong(2);
+            assertTrue(archivedNext > 0 && headerNext >= archivedNext);
+            assertFalse(rows.next());
+            return headerNext;
+        }
+    }
+
     private static void checkPdf(Definition d, NativePartitionedStore.Source source) throws Exception {
         var flags = source.supplement().entries(d.asset(NativeWideVisitPdf.LEGEND));
         assertEquals(288, flags.size());
@@ -289,7 +355,15 @@ class NativeWideVisitHistoryRehearsal {
             assertTrue(text.contains("BC source revision " + LAST));
             for (var flag : flags) {
                 String key = flag.get("key");
-                assertTrue(text.contains(key + " — " + flag.get("value")), key);
+                String expected = switch (source.supplement().values().get(key)) {
+                    case null -> "No recorded value";
+                    case "0" -> "Not selected (0)";
+                    case "1" -> "Selected (1)";
+                    case "7" -> "Unrecognized stored value (7)";
+                    default -> throw new AssertionError("Unexpected synthetic BC state");
+                };
+                assertEquals(expected, flag.get("value"), key);
+                assertTrue(text.contains(key + " — " + expected), key);
             }
         }
     }

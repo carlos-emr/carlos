@@ -7,7 +7,8 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
-from fixture import ARCHIVE, CONTRACT, SCHEMA, VIEW, partitions, schema, synthetic
+from fixture import (ARCHIVE, CAPTURE_SEQUENCE, CONTRACT, INVALID_SEQUENCE, SCHEMA, VIEW,
+                     partitions, schema, synthetic)
 
 BC_CONTRACT = CONTRACT.with_name("rourke2009-bc-source.tsv")
 BC_SCHEMA = "2c4e10915db3370d58b84a536bb091133d58ffacd5f9b5cd4dda55715a164a84"
@@ -79,6 +80,7 @@ def preflight(profile, fields, populated, *, captured=False):
     else:
         rows = "(SELECT COUNT(*) FROM formRourke2009) <> 0"
     return f"""{NOTICE}
+{CAPTURE_SEQUENCE}
 
 DELIMITER //
 BEGIN NOT ATOMIC
@@ -106,6 +108,7 @@ BEGIN NOT ATOMIC
                 <=> '{profile.digest(fields)}')
       OR (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
             AND TABLE_NAME='formRourke2009') <> {len(fields)}
+      OR {INVALID_SEQUENCE}
       OR {rows} THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Source differs from the pinned two-chart rehearsal';
   END IF;
@@ -123,8 +126,13 @@ def source_rows(source, canonical):
                    formCreated="2025-03-01", formEdited=f"2025-04-0{i+1} 16:30:0{i}",
                    c_birthDate="2025-01-15", c_birthRemarks=f"Suivi de l'enfant à jour {i}",
                    p1_pConcern1w=[None, "", " "][i])
-        for j, k in enumerate(extra):
-            row[k] = [None, "0", "1"][(j + i) % 3]
+        if revision == 734017:
+            # Reproduce the four-state pattern used to expose the stock OSCAR BC save defect.
+            for j, key in enumerate(sorted(extra)):
+                row[key] = (None, "0", "1", "7")[j % 4]
+        else:
+            for j, key in enumerate(extra):
+                row[key] = (None, "0", "1")[(j + i) % 3]
         assignments = []
         for k, value in row.items():
             literal = "NULL" if value is None else "'" + value.replace("'", "''") + "'"
@@ -133,7 +141,7 @@ def source_rows(source, canonical):
 
 
 def final_checks(profile, source, fields, release, *, high, count):
-    if (high, count) not in ((734017, 3), (2, 2)):
+    if (high, count) not in ((734017, 3), (2, 2), (0, 0)):
         raise ValueError("Invalid seeded history")
     if not re.fullmatch("[0-9a-f]{64}", release):
         raise ValueError("Invalid rehearsal release")
@@ -189,12 +197,13 @@ def rehearsal(target: Path, profile_name: str, release: str):
     seed = [preflight(profile, source, False), *source_rows(source, fields)]
 
     def install(high, count, *, captured=False):
-        return [preflight(profile, source, True, captured=captured),
+        return [preflight(profile, source, count > 0, captured=captured),
                 f"RENAME TABLE {VIEW} TO {ARCHIVE};",
                 *partitions(fields, source, high + 1),
                 final_checks(profile, source, fields, release, high=high, count=count)]
 
-    scripts = {"seed-history": seed, "install-history": install(734017, 3)}
+    scripts = {"seed-history": seed, "install-history": install(734017, 3),
+               "install-empty": install(0, 0)}
     if profile.origin == "OSCAR19":
         # Alternative to the generated fixture for two records saved through the original OSCAR UI.
         scripts["install-captured"] = install(2, 2, captured=True)

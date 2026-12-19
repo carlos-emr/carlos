@@ -47,17 +47,17 @@
                                          .contains(rulings.get(table)))) invalid();
 --- a/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java
-@@ -235,7 +235,8 @@
+@@ -237,7 +237,8 @@
                      "formRhImmuneGlobulin",
                      "formRourke",
                      "formRourke2006",
 -                    "formRourke2009",
 +                    "formRourke2009_archive",
 +                    "native_rourke2009",
-                     "formRourke2017",
+                     ROURKE_2017_TABLE,
                      "formRourke2020",
                      "formSatisfactionScale",
-@@ -292,6 +293,9 @@
+@@ -294,6 +295,9 @@
          for (String form : FORMS)
              root(rules, form, Kind.ENCOUNTER_FORM, true, new Event("formCreated", null), Map.of());
          // Children of encounter-form revisions.

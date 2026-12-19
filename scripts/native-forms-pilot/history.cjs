@@ -27,13 +27,74 @@ const {chromium} = require('playwright');
 
 // Chromium loads the actual detached script under SRI enforcement, with no route to a chart or network.
 assert.equal(process.argv.length, 3, 'Pass the detached rehearsal directory');
-const app = path.join(fs.realpathSync(process.argv[2]), 'application/src/main/webapp');
+const run = fs.realpathSync(process.argv[2]);
+const app = path.join(run, 'application/src/main/webapp');
 const js = '/js/native-forms/view.js';
 const source = fs.readFileSync(path.join(app, js));
 const expected = 'sha384-' + createHash('sha384').update(source).digest('base64');
 for (const name of ['native.jsp', 'specialized.jsp']) {
   const jsp = fs.readFileSync(path.join(app, 'WEB-INF/jsp/form/structured', name), 'utf8');
   assert(jsp.includes(js + '" integrity="' + expected + '"'));
+}
+
+// Derive the historical order independently from the licensed inventory. Never copy its wording into CARLOS.
+function bcFlags() {
+  const folder = path.join(run, 'stage/rourke-2009');
+  const manifest = fs.readFileSync(path.join(folder, 'manifest.json'));
+  const catalog = JSON.parse(fs.readFileSync(path.join(run, 'catalog.json')));
+  assert.equal(createHash('sha256').update(manifest).digest('hex'), catalog.releases[0].active);
+  const hashes = JSON.parse(manifest).sha256;
+  function asset(name) {
+    const bytes = fs.readFileSync(path.join(folder, name));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), hashes[name]);
+    return JSON.parse(bytes);
+  }
+  const storage = asset('assets/storage.json');
+  const headings = asset('assets/continuation-labels.json');
+  const fields = profile => storage.variants[storage.profiles[profile].formRourke2009].columns.map(row => row[0]);
+  const current = new Set(fields('carlos-on'));
+  const original = fields('oscar19-5040-bc');
+  const fieldsOnlyInBc = original.filter(key => !current.has(key));
+  assert.equal(current.size, 1227);
+  assert.equal(original.length, 813);
+  assert.equal(fieldsOnlyInBc.length, 288);
+  const entries = fieldsOnlyInBc.map(key => {
+    if (!key.endsWith('No')) return {key, topic: ''};
+    const stem = key.slice(0, -2);
+    assert(current.has(stem + 'Ok') && original.includes(stem + 'Ok'));
+    const topic = headings[stem + 'NotDiscussed'];
+    assert(typeof topic === 'string' && topic.trim());
+    return {key, topic};
+  });
+  assert.equal(entries.filter(entry => !entry.topic).length, 9);
+  return entries;
+}
+
+async function checkBcDisclosure(page) {
+  const intact = await page.evaluate(entries => {
+    const model = {context: {}};
+    const view = new FormView(model, {});
+    const panel = document.getElementById('warnings');
+    const states = ['No recorded value', 'Not selected (0)', 'Selected (1)', 'Unrecognized stored value (7)'];
+    const positions = new Map(entries.map(row => row.key).sort().map((key, i) => [key, i]));
+    for (let shift = 0; shift < states.length; ++shift) {
+      const rows = entries.map(entry => ({...entry, value: states[(positions.get(entry.key) + shift) % states.length]}));
+      model.context.historicalAnswers = rows;
+      view.warnings([], new Set());
+      const headers = panel.querySelectorAll('dt');
+      const values = panel.querySelectorAll('dd');
+      if (headers.length !== rows.length || values.length !== rows.length ||
+          panel.querySelector('input, textarea, select, button, [contenteditable]')) return false;
+      if (!rows.every((entry, i) => headers[i].textContent === entry.topic + entry.key &&
+          headers[i].querySelector('code')?.textContent === entry.key && values[i].textContent === entry.value)) {
+        return false;
+      }
+    }
+    delete model.context.historicalAnswers;
+    view.warnings([], new Set());
+    return panel.hidden && !panel.childElementCount;
+  }, bcFlags());
+  assert(intact, 'Mismatch between source-only keys, topics, or read-only states');
 }
 
 async function main() {
@@ -100,8 +161,9 @@ async function main() {
       return {hidden, visible, expanded, intact, literal, refused, reset: panel.hidden && !panel.childElementCount};
     });
     assert.deepEqual(result, {hidden: true, visible: true, expanded: true, intact: true, literal: true, refused: 4, reset: true});
+    await checkBcDisclosure(page);
     assert.deepEqual(failures, []);
-    console.log('Passed detached history disclosure, 288 read-only flags, four refusal cases and both host integrity checks.');
+    console.log('Passed 288 BC flags in four states, nine unresolved topics, four refusal cases and both host integrity checks.');
   } finally {
     await browser.close();
   }
