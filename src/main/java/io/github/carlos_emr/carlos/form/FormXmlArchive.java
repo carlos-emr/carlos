@@ -140,7 +140,8 @@ final class FormXmlArchive {
      * @param document the committed row as the legacy {@code <Results><Row>} document
      * @return the archive written
      * @throws FileAlreadyExistsException if the version's archive name is already taken
-     * @throws IOException if the archive directory cannot be written or lacks atomic no-replace support
+     * @throws IOException if the snapshot has no unique row or the directory lacks atomic no-replace support
+     *                     or cannot be written
      * @throws TransformerException if the document cannot be written as XML
      */
     static Path write(String table, int patient, Date edited, Document document)
@@ -150,6 +151,10 @@ final class FormXmlArchive {
 
     static Path write(String table, int patient, Date edited, Document document, Writer writer)
             throws IOException, TransformerException {
+        // Growth and Rehab read after commit. A missing version must never claim an archive name.
+        if (document.getElementsByTagName("Row").getLength() != 1) {
+            throw new IOException("A native form archive requires exactly one row");
+        }
         Path path = archivePath(table, patient, wholeSecond(edited.getTime()));
         if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             throw new FileAlreadyExistsException(path.toString());

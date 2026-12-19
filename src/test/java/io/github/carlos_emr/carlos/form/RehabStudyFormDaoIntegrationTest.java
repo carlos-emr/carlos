@@ -1011,8 +1011,8 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
         var columns = document.getElementsByTagName("Row").item(0).getChildNodes();
         for (int index = 0; index < columns.getLength(); index++) {
             var column = columns.item(index);
-            if (column.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
-                result.put(column.getNodeName(), column.getTextContent());
+            if (column instanceof org.w3c.dom.Element field) {
+                result.put(field.getTagName(), "true".equals(field.getAttribute("sqlNull")) ? null : field.getTextContent());
             }
         }
         return result;
