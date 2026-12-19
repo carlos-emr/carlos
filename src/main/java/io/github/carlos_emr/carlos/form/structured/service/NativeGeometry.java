@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  */
 final class NativeGeometry {
     private static final String PAGES = "pages";
-    private static final String NAVIGATION = "navigation";
+    private static final String NAVIGATION_KEY = "navigation";
     private static final String SURFACE = "surface";
     private static final String WORKSHEET = "worksheet";
     private static final String OBSERVATIONS = "observations";
@@ -106,15 +106,15 @@ final class NativeGeometry {
 
     static final String ASSET = "assets/geometry.json";
     private static final Set<String> TAGS = Set.of("table", "thead", "tbody", "tfoot", "tr", "th", "td",
-            "colgroup", "col", "caption", "div", "span", "p", "br", "hr", "b", "strong", "i", "em",
-            "small", "sup", "sub", "u", "ul", "ol", "li", "label", "h1", "h2", "h3", "h4", "h5", "h6");
+            "colgroup", "col", CAPTION, "div", "span", "p", "br", "hr", "b", "strong", "i", "em",
+            "small", "sup", "sub", "u", "ul", "ol", "li", LABEL, "h1", "h2", "h3", "h4", "h5", "h6");
     private static final Set<String> TOKENS = Set.of("compact-end", "record-toolbar", "compact-lines",
             "answer", "boxed", "offset-column", "below", "offset",
             "alert-label", "amber", "balance", "body", "calculated",
-            "center", "column", "dark", "double", "fill", "fine-heading", "first-pad", "first-shaded", "framed",
+            CENTER, "column", "dark", "double", "fill", "fine-heading", "first-pad", "first-shaded", "framed",
             "full", "hint", "ink", "inline", "inverse-heading", "left", "light", "link", "no-horizontal-rules",
-            "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
-            "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
+            "option", "pad-bottom", "quad", "red", REFERENCE, RIGHT, "right-rule", "row", "row-rules",
+            "ruled", "shaded-heading", "spaced", SPREAD, "stack", "subtitle", TITLE, "title-column", "top", "usual",
             "vertical-rules", "visit", "visits", "wide", "wide-title-column",
             "bold", "monospace", "sans", "screen-only", "underlined",
             "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before",
@@ -187,16 +187,16 @@ final class NativeGeometry {
                 && layout.path("format").intValue() == 1 && pages.isArray() && !pages.isEmpty() && pages.size() <= 64
                 && pages.size() == definition.path(PAGES).size(), "Invalid native page count or layout version");
         boolean single = pages.size() == 1;
-        boolean embedded = "routed".equals(layout.path(NAVIGATION).path("mode").textValue());
-        boolean pager = embedded || "pager".equals(layout.path(NAVIGATION).path("mode").textValue());
-        boolean variant = "variant".equals(layout.path(NAVIGATION).path("mode").textValue());
+        boolean embedded = "routed".equals(layout.path(NAVIGATION_KEY).path("mode").textValue());
+        boolean pager = embedded || "pager".equals(layout.path(NAVIGATION_KEY).path("mode").textValue());
+        boolean variant = "variant".equals(layout.path(NAVIGATION_KEY).path("mode").textValue());
         check(!(single || pager || variant) || "simple".equals(definition.path("profile").textValue()), "Invalid record profile");
         var validator = new NativeGeometry(definition.path("fields"), images,
                 "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
         if (embedded) validator.routedPages = pages.size();
         validator.expectWorkflow(workflow, pager, pages.size());
         var typedDates = validator.manualDateFields(workflow, embedded);
-        var navigation = layout.path(NAVIGATION);
+        var navigation = layout.path(NAVIGATION_KEY);
         validator.expectObservations(workflow, navigation);
         boolean routed = validateNavigation(navigation, pages.size());
         validator.verifySurface(navigation, definition, workflow);

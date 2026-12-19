@@ -116,7 +116,8 @@ final class NativePassportPdf {
     private static String[] placement(String setting, NativeRowForm.Column column) throws IOException {
         var spec = Arrays.stream(setting.split(",")).map(String::strip).toArray(String[]::new);
         require(spec.length == (column.flag() ? 7 : 6) && "left".equals(spec[0]) && "0".equals(spec[3])
-                && "BaseFont.HELVETICA".equals(spec[4]) && (!column.flag() || "X".equals(spec[6])));
+                && "BaseFont.HELVETICA".equals(spec[4]));
+        if (spec.length == 7) require("X".equals(spec[6]));
         return spec;
     }
 

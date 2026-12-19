@@ -311,12 +311,11 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     private record Revision(int page, int source, int latest) {}
 
     private static Map<String, String> details(NativeRowForm form, LoggedInInfo actor, SecurityInfoManager security,
-                                                int patient, Map<String, String> raw, boolean fresh, Revision revision)
-            throws SQLException {
+                                                int patient, Map<String, String> raw, boolean fresh, Revision revision) {
         return switch (form) {
             case GROWTH, GROWTH_INFANT -> NativeGrowthWorkflow.details(NativeRowPrefill.chart(actor, patient));
-            case HEALTH_PASSPORT -> !fresh ? Map.<String, String>of()
-                    : NativePassportWorkflow.populate(raw, actor, security, patient);
+            case HEALTH_PASSPORT -> fresh ? NativePassportWorkflow.populate(raw, actor, security, patient)
+                    : Map.of();
             case MENTAL_HEALTH -> NativeMentalHealth.details(revision.page(),
                     revision.page() == 1 ? NativeRowPrefill.chart(actor, patient).getRosterStatus() : null,
                     raw, revision.source(), revision.latest(), java.time.LocalDate.now());

@@ -305,7 +305,7 @@ public final class PregnancyRecord {
     }
 
     private static void updateWorkflow(Snapshot snapshot, Map<String, String> values, JsonNode edits,
-                                       String provider, int patient) throws SQLException {
+                                       String provider, int patient) {
         String id = snapshot.active().id();
         String state = values.get(STATE_FIELD);
         String end = values.get("edd");

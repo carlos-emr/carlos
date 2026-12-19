@@ -203,12 +203,7 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
         for (var edit : posted.entrySet()) {
             String key = edit.getKey();
             if (FormBindingParser.SUBMISSION_HEADERS.contains(key)) continue;
-            var field = mapped.get(key);
-            String text = edit.getValue();
-            if (field == null || !table.editable(key, page, numeric) || text == null) {
-                throw new IllegalArgumentException("Unapproved visit answer");
-            }
-            candidate.put(key, storedAnswer(field, key, text, after));
+            candidate.put(key, storedAnswer(mapped.get(key), key, edit.getValue(), page, numeric, after));
         }
         VisitValidator.validate(bindings, before, after);
         for (var group : bindings.groups()) {
@@ -222,7 +217,11 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
         return candidate;
     }
 
-    private String storedAnswer(FormBindings.Field field, String key, String text, Map<String, String> after) {
+    private String storedAnswer(FormBindings.Field field, String key, String text, int page, boolean numeric,
+                                Map<String, String> after) {
+        if (field == null || !table.editable(key, page, numeric) || text == null) {
+            throw new IllegalArgumentException("Unapproved visit answer");
+        }
         if (field.kind().flag()) {
             return switch (text) {
                 case "on" -> "1";

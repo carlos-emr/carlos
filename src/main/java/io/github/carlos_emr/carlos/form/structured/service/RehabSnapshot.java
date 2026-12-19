@@ -226,6 +226,6 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         Byte raw = nonstandard.get(column);
         if (raw != null && Objects.equals(values.flags().get(column), value)) return raw;
         if (value == null) return null;
-        return (byte) (value ? 1 : 0);
+        return (byte) (Boolean.TRUE.equals(value) ? 1 : 0);
     }
 }

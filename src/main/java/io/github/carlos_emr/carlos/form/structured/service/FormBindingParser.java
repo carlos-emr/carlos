@@ -114,7 +114,7 @@ public final class FormBindingParser {
     private static final Set<String> RESERVED = Set.of("constructor", "hasOwnProperty", "isPrototypeOf",
             "propertyIsEnumerable", "toString", "valueOf", "toLocaleString");
     private static final Set<String> STYLES = Set.of("nowrap", "aligned", "option", "wide", "limit", "bottom",
-            "gap", "mark", "heading", "measurement", "visit", "compact", "title", "choice", "pad", "tiny",
+            "gap", "mark", HEADING, MEASUREMENT, "visit", "compact", TITLE, "choice", "pad", "tiny",
             "fixed", "division", "data", "delete",
             "assessment", "subject", "question", "section-title", "paper", "top", "red", "amber");
     private static final Set<String> FIELD = Set.of("type", "page", GROUP, READ_ONLY, OPTIONS,
@@ -387,9 +387,9 @@ public final class FormBindingParser {
                 default -> throw new IllegalArgumentException("Unknown field value type");
             };
         }
-        if (node.has(DATE_FORMAT)) {
-            require(valueType == ValueType.DATE && "yyyy/mm/dd".equals(text(node.get(DATE_FORMAT))),
-                    "Invalid date format");
+        if (node.has(DATE_FORMAT)
+                && (valueType != ValueType.DATE || !"yyyy/mm/dd".equals(text(node.get(DATE_FORMAT))))) {
+            throw new IllegalArgumentException("Invalid date format");
         }
         return valueType;
     }

@@ -55,7 +55,7 @@ final class RehabWorkflow {
     private static final String PREVIOUS = "previous";
     private static final String RESULT_PAGE = "resultPage";
     private static final String SECTIONS = "sections";
-    private static final String FIELDS = "fields";
+    private static final String RANGE_FIELDS = "fields";
     private static final String TRANSIENT_FIELDS = "transient";
     private static final String RANGES = "ranges";
     private static final String CONFIRMATION = "confirmation";
@@ -186,11 +186,11 @@ final class RehabWorkflow {
     private void verifyRanges() {
         var ranged = new HashSet<String>();
         for (var range : workflow.path(RANGES)) {
-            keys(range, MINIMUM, MAXIMUM, FIELDS, TRIGGER, CONFIRMATION);
+            keys(range, MINIMUM, MAXIMUM, RANGE_FIELDS, TRIGGER, CONFIRMATION);
             require(integer(range, MINIMUM) <= integer(range, MAXIMUM));
             if (range.has(TRIGGER)) require("forward".equals(range.path(TRIGGER).textValue()));
             if (range.has(CONFIRMATION)) label(range, CONFIRMATION);
-            for (String key : names(range, FIELDS)) {
+            for (String key : names(range, RANGE_FIELDS)) {
                 require(ranged.add(key) && numeric(key));
                 if (range.has(CONFIRMATION)) require(!fields.get(key).readOnly());
             }
@@ -382,7 +382,7 @@ final class RehabWorkflow {
     private void validateRanges(LegacyFormValues candidate, Set<String> changed, String acknowledgement) {
         var confirmations = new TreeSet<String>();
         for (var range : workflow.path(RANGES)) {
-            for (var name : range.path(FIELDS)) {
+            for (var name : range.path(RANGE_FIELDS)) {
                 String key = name.textValue();
                 var raw = candidate.columns().get(key);
                 if (!changed.contains(key) || blank(raw)) continue;
