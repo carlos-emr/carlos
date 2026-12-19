@@ -1,37 +1,52 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*,io.github.carlos_emr.carlos.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
+<%@ page import="java.util.List" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
     PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     Provider provider = loggedInInfo.getLoggedInProvider();
     BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    BcPayeeAndClinicDisplayResolver payeeAndClinicResolver = SpringUtils.getBean(BcPayeeAndClinicDisplayResolver.class);
     BillingPreference billingPreference = billingPreferencesDAO.getUserBillingPreference(provider.getProviderNo());
     boolean autoPopulateRefer = propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.auto_populate_refer, provider.getProviderNo());
-    // Displayed under the payee unless the provider has turned it off (no row means on).
-    boolean invoicePayeeDisplayClinicInfo = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_display_clinic, provider.getProviderNo()).isEmpty()
-            || propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.invoice_payee_display_clinic, provider.getProviderNo());
-
+    String examplePayeeInfo = payeeAndClinicResolver.resolvePayeeInfo(billingPreference, provider.getProviderNo(), false);
+    boolean invoicePayeeDisplayClinicInfo = payeeAndClinicResolver.shouldDisplayClinicInfo(provider.getProviderNo());
+    BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock clinicBlock =
+            invoicePayeeDisplayClinicInfo ? payeeAndClinicResolver.resolveClinicDisplay(new ClinicData()) : null;
 %>
 <!DOCTYPE HTML>
 <html>
@@ -51,6 +66,9 @@
                 width: 100%;
             }
 
+            .payee-preline {
+                white-space: pre-line;
+            }
         </style>
     </head>
     <body class="BodyStyle">
@@ -179,7 +197,34 @@
                             invoices)
                         </div>
                         <table class="table-sm" style="border:thin solid grey;">
-                                                        <%-- Clean-Room v2 pending batch implementation --%>
+                            <tr class="table-light">
+                                <th scope="col">Please Make Cheque Payable To:</th>
+                            </tr>
+                            <% if (examplePayeeInfo != null && !examplePayeeInfo.isEmpty()) { %>
+                            <tr>
+                                <td class="payee-preline"><carlos:encode value='<%= examplePayeeInfo %>' context="html"/></td>
+                            </tr>
+                            <% } %>
+                            <% if (invoicePayeeDisplayClinicInfo && clinicBlock != null) { %>
+                                <% if (clinicBlock.custom()) { %>
+                            <tr>
+                                <td class="payee-preline"><carlos:encode value='<%= clinicBlock.customText() %>' context="html"/></td>
+                            </tr>
+                                <% } else { %>
+                            <tr>
+                                <td><carlos:encode value='<%= clinicBlock.clinicName() %>' context="html"/></td>
+                            </tr>
+                            <tr>
+                                <td><carlos:encode value='<%= clinicBlock.addressLine() %>' context="html"/></td>
+                            </tr>
+                            <tr>
+                                <td>Telephone: <carlos:encode value='<%= clinicBlock.phone() %>' context="html"/></td>
+                            </tr>
+                            <tr>
+                                <td>Fax: <carlos:encode value='<%= clinicBlock.fax() %>' context="html"/></td>
+                            </tr>
+                                <% } %>
+                            <% } %>
                         </table>
                     </td>
                 </tr>
