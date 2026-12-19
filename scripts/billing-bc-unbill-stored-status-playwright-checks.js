@@ -16,10 +16,13 @@
  *
  * Asserts:
  *   1. a GET is refused with 405 (Allow: POST) and changes nothing;
- *   2. a claim whose line is submitted (B) or settled (S), and one whose header and line are both
- *      submitted, are refused with the cannot-delete page for every billCode a post could carry
- *      (their own status, not submitted, deleted, empty and absent) and keep the statuses of their
- *      header and line;
+ *   2. a claim whose line is submitted (B) or settled (S), one whose header and line are both
+ *      submitted, and one whose line carries each status MSP's remittance or a private payment
+ *      leaves on it (held Z, paid with an explanation E, changed by the data centre C, paid private
+ *      A on a private bill) are refused with the cannot-delete page for every billCode a post could
+ *      carry (their own status, not submitted, deleted, empty and absent) and keep the statuses of
+ *      their header and line (before #6880's fix only B and S were refused, so a held or paid claim
+ *      could be deleted);
  *   3. an unknown claim number is answered with the error page and changes nothing;
  *   4. last, a claim not yet submitted (O) is deleted when posted as the link posts it: its header
  *      and its line become D.
@@ -31,7 +34,7 @@
  * their empty table (they failed with HTTP 500 on the missing dates).
  *
  * Fixtures: the owned FAKE- patient made a BC patient with a FAKE PHN (lib/bc-billing-fixture.js),
- * and four owned claims of it, one header and one Teleplan line each, on a service day picked for
+ * and eight owned claims of it, one header and one Teleplan line each, on a service day picked for
  * this run in 1990-1999. registerOwnedBcBillCleanup removes every billing row of the patient and
  * asserts none is left.
  */
@@ -59,6 +62,12 @@ async function workflow(s) {
   // Submitted as Teleplan submission leaves a claim: its header and its line are both B.
   const sent = seedOwnedBcBill(s, { status: 'B', amount: '34.00', serviceDate: day });
   s.sql.execute(`UPDATE billing SET status='B' WHERE billing_no=${sent.billingNo} AND demographic_no=${s.patient}`);
+  // What the remittance leaves on a line (held, paid with an explanation, changed by the data
+  // centre), and a private bill paid in full (its header stays P, its line becomes A).
+  const held = seedOwnedBcBill(s, { status: 'Z', amount: '35.00', serviceDate: day });
+  const explained = seedOwnedBcBill(s, { status: 'E', amount: '36.00', serviceDate: day });
+  const changed = seedOwnedBcBill(s, { status: 'C', amount: '37.00', serviceDate: day });
+  const paidPrivate = seedOwnedBcBill(s, { billingtype: 'Pri', status: 'A', amount: '38.00', serviceDate: day });
   // Markup-like characters are ordinary name text; a correct page prints them.
   const patientName = `${s.marker},O'Neil & <b>Fixture</b>`;
   s.sql.execute(`UPDATE billing SET demographic_name=${h.sqlString(patientName)}
@@ -69,8 +78,10 @@ async function workflow(s) {
   const state = claim => s.sql.value(`SELECT CONCAT_WS('|',
       (SELECT status FROM billing WHERE billing_no=${claim.billingNo}),
       (SELECT GROUP_CONCAT(billingstatus ORDER BY billingmaster_no) FROM billingmaster WHERE billing_no=${claim.billingNo}))`);
-  const all = () => [open, submitted, settled, sent].map(state).join(';');
-  h.assert(all() === 'O|O;O|B;O|S;B|B', `The owned claims are not in their seeded statuses: ${all()}`);
+  const claims = [open, submitted, settled, sent, held, explained, changed, paidPrivate];
+  const all = () => claims.map(state).join(';');
+  const seeded = 'O|O;O|B;O|S;B|B;O|Z;O|E;O|C;P|A';
+  h.assert(all() === seeded, `The owned claims are not in their seeded statuses: ${all()}`);
   const report = params => authenticatedProbe(s, h.appUrl(s.config.baseUrl, REPORT_ROUTE), { params });
   const post = form => authenticatedProbe(s, h.appUrl(s.config.baseUrl, ROUTE), {
     method: 'POST', allowPost: true, mutatingPost: true, form: { hotclick: '0', ...form },
@@ -118,9 +129,10 @@ async function workflow(s) {
     }
   });
 
-  await s.step('submitted and settled claims are refused for every billCode and keep their statuses', async () => {
+  await s.step('submitted, settled, held and paid claims are refused for every billCode and keep their statuses', async () => {
     for (const [label, claim, stored] of [['submitted', submitted, 'B'], ['settled', settled, 'S'],
-      ['submitted (header and line)', sent, 'B']]) {
+      ['submitted (header and line)', sent, 'B'], ['held by MSP', held, 'Z'], ['paid with an explanation', explained, 'E'],
+      ['changed by the data centre', changed, 'C'], ['paid private', paidPrivate, 'A']]) {
       for (const billCode of [stored, 'O', 'D', '', undefined]) {
         const before = all();
         const posted = billCode === undefined ? 'no billCode' : `billCode=${billCode || '(empty)'}`;
@@ -149,8 +161,7 @@ async function workflow(s) {
     h.assert(response.status() === 200 && (await response.text()).includes(DELETED),
       'Deleting the claim not yet submitted did not answer with the deletion page');
     h.assert(state(open) === 'D|D', `The claim not yet submitted was not deleted: ${state(open)}`);
-    h.assert(state(submitted) === 'O|B' && state(settled) === 'O|S' && state(sent) === 'B|B',
-      'Deleting one claim changed another');
+    h.assert(all() === seeded.replace(/^O\|O;/, 'D|D;'), `Deleting one claim changed another: ${all()}`);
   });
 }
 

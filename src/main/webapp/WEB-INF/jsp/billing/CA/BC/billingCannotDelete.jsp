@@ -9,7 +9,8 @@
 <%--
     billingCannotDelete.jsp (view) - BC billing cannot-delete response.
     Rendered by BillingDeleteWithoutNo2Action and BillingDeleteNoAppt2Action (BC) when
-    the billing record has already been submitted to Teleplan/MSP.
+    the billing record, or one of its Teleplan lines, was already sent to MSP or paid
+    (BcClaimStatus), and, without the cannotDelete attribute, when there was nothing to delete.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

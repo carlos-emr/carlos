@@ -27,34 +27,30 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.commn.model.BillingStatus;
-import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-import java.util.List;
-
 /**
  * Struts 2Action for BC billing deletion by billing number (no appointment).
- * Soft-deletes both the billing record and the associated Teleplan Billingmaster record.
+ * Soft-deletes both the billing record and the associated Teleplan Billingmaster records.
  *
  * <p>Whether a claim may still be deleted is decided from the statuses <em>stored</em> on the
- * claim and on each of its Teleplan lines, never from the request: a claim that is submitted to
- * MSP (B) or settled (S) is refused with the {@code cannotDelete} result. The flu billing report
+ * claim and on each of its Teleplan lines, never from the request: a claim that was sent to MSP
+ * or paid ({@link BcClaimStatus}: submitted, held, settled, paid with explanation, data centre
+ * changed, paid private) is refused with the {@code cannotDelete} result. The flu billing report
  * posts the claim's status as {@code billCode}, and OSCAR 19 refused only when that posted value
  * began with B, so a hand-built POST, or a stale page, could delete a submitted or settled claim
- * (#6880). This action ignores {@code billCode}, as its Ontario twin does (#4538).</p>
+ * (#6880). This action ignores {@code billCode}, as its Ontario twin does (#4538). The check and
+ * the delete run in one transaction under row locks ({@link BcClaimUnbillService}).</p>
  *
  * <p>Migrated from {@code billing/CA/BC/billingDeleteNoAppt.jsp}.
  *
@@ -62,15 +58,28 @@ import java.util.List;
  */
 public final class BillingDeleteNoAppt2Action extends ActionSupport {
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
+    private static final String CANNOT_DELETE = "cannotDelete";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
-    private BillingmasterDAO billingMasterDao = SpringUtils.getBean(BillingmasterDAO.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BcClaimUnbillService unbillService;
+
+    /**
+     * Creates the action with its collaborators.
+     *
+     * @param securityInfoManager the privilege check
+     * @param unbillService the locked, transactional unbill
+     */
+    public BillingDeleteNoAppt2Action(SecurityInfoManager securityInfoManager,
+                                      BcClaimUnbillService unbillService) {
+        this.securityInfoManager = securityInfoManager;
+        this.unbillService = unbillService;
+    }
 
     @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -90,38 +99,13 @@ public final class BillingDeleteNoAppt2Action extends ActionSupport {
             return ERROR;
         }
 
-        Billing b = billingDao.find(billingNo);
-        List<Billingmaster> lines = billingMasterDao.getBillingmasterByBillingNo(billingNo);
-        if (b == null && lines.isEmpty()) {
-            return ERROR;
-        }
-
-        // Every stored status is read before anything changes: a claim whose header or any line
-        // MSP already has must keep all of them.
-        if (b != null && BillingStatus.isSubmittedOrSettled(b.getStatus())) {
-            return refuse();
-        }
-        for (Billingmaster m : lines) {
-            if (BillingStatus.isSubmittedOrSettled(m.getBillingstatus())) {
-                return refuse();
+        return switch (unbillService.unbillInvoice(billingNo)) {
+            case DELETED -> SUCCESS;
+            case REFUSED_SUBMITTED_OR_SETTLED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                yield CANNOT_DELETE;
             }
-        }
-
-        if (b != null) {
-            b.setStatus("D");
-            billingDao.merge(b);
-        }
-        for (Billingmaster m : lines) {
-            m.setBillingstatus("D");
-            billingMasterDao.update(m);
-        }
-
-        return SUCCESS;
-    }
-
-    /** The cannot-delete result, with the attribute its page reads to say why. */
-    private String refuse() {
-        request.setAttribute("cannotDelete", Boolean.TRUE);
-        return "cannotDelete";
+            case NOT_FOUND -> ERROR;
+        };
     }
 }
