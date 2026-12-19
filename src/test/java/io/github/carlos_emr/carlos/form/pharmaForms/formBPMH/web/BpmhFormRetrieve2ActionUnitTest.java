@@ -1129,6 +1129,36 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * A chart review redisplays an unsaved draft, which the page offers only for a new form (id 0). A review
+     * posted for a saved history is refused before the chart or the history is read.
+     */
+    @Test
+    void shouldRefuseAChartReview_forASavedHistory() {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("review");
+        BpmhForm2Bean saved = new BpmhForm2Bean();
+        saved.setDemographicNo("1001");
+        saved.setFormId("7");
+        action.setForm(saved);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
+
+    /** Opening a form needs 0 for a new form or a saved history's id; any other history number is refused. */
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "invalid"})
+    void shouldRefuseOpeningAForm_withAnInvalidHistoryNumber(String formId) {
+        when(request.getParameter("demographic_no")).thenReturn("1001");
+        when(request.getParameter("formId")).thenReturn(formId);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
+
+    /**
      * The re-check that guards a redisplayed draft names the privilege it found missing. It named
      * {@code _demographic} for both, so a user refused for want of form read was sent to get a right they had.
      */
