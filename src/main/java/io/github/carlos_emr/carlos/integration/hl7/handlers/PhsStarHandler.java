@@ -67,8 +67,10 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.FamilyDoctorColumn;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.integration.hl7.model.StaffId;
+import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import io.github.carlos_emr.carlos.utility.Hl7XmlMessageValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -235,8 +237,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
             }
         }
 
-        if (this.getPrimaryPractitionerId() != null && this.getPrimaryPractitionerId().length() > 0) {
-            demo.setFamilyDoctor("<rdohip>" + getPrimaryPractitionerId() + "</rdohip><rd>" + this.getPrimaryPractitionerLastName() + ", " + this.getPrimaryPractitionerFirstName() + "</rd>");
+        if (!getPrimaryPractitionerId().isEmpty()) {
+            demo.setFamilyDoctor(primaryPractitionerReferral());
         }
         //save
         demographicDao.saveClient(demo);
@@ -292,9 +294,12 @@ public class PhsStarHandler extends BasePhsStarHandler {
         demo.setProvince(getProvince());
         demo.setSex(getSex());
 
-        //TODO: will this overwrite other values? should probably parse the XML and add if missing
-        if (this.getPrimaryPractitionerId() != null && this.getPrimaryPractitionerId().length() > 0) {
-            demo.setFamilyDoctor("<rdohip>" + getPrimaryPractitionerId() + "</rdohip><rd>" + this.getPrimaryPractitionerLastName() + ", " + this.getPrimaryPractitionerFirstName() + "</rd>");
+        // The message names the referral doctor only. Keep the family doctor the record already
+        // holds beside it, while it fits (OSCAR 19 dropped it here, as its own TODO said).
+        if (!getPrimaryPractitionerId().isEmpty()) {
+            String referralDoctor = primaryPractitionerReferral();
+            demo.setFamilyDoctor(referralDoctor
+                    + FamilyDoctorColumn.storedFamilyDoctorElement(demo.getFamilyDoctor(), referralDoctor));
         }
 
         //set MRN
@@ -1083,45 +1088,53 @@ public class PhsStarHandler extends BasePhsStarHandler {
     }
 
 
+    /** The PD1-4 (primary care provider) number, or {@code ""}; see {@link #primaryPractitioner}. */
     public String getPrimaryPractitionerId() {
-        String var = null;
-        try {
-            var = this.extractOrEmpty("/PD1-4-1");
-        } catch (Exception e) {/*swallow exception*/}
-        if (var == null || var.equals("")) {
-            try {
-                var = this.extractOrEmpty("/INSURANCE/PD1-4-1");
-                return var;
-            } catch (Exception ee) {/*swallow exception*/}
-        }
-        return new String();
-
+        return primaryPractitioner(1);
     }
 
+    /** The PD1-4 family name, from the PD1 that gave the number; see {@link #primaryPractitioner}. */
     public String getPrimaryPractitionerLastName() {
-        try {
-            String var = this.extractOrEmpty("/PD1-4-2");
-            return var;
-        } catch (Exception e) {/*swallow exception*/}
-        try {
-            String var = this.extractOrEmpty("/INSURANCE/PD1-4-2");
-            return var;
-        } catch (Exception ee) {/*swallow exception*/}
-        return new String();
-
+        return primaryPractitioner(2);
     }
 
+    /** The PD1-4 given name, from the PD1 that gave the number; see {@link #primaryPractitioner}. */
     public String getPrimaryPractitionerFirstName() {
-        try {
-            String var = this.extractOrEmpty("/PD1-4-3");
-            return var;
-        } catch (Exception e) {/*swallow exception*/}
-        try {
-            String var = this.extractOrEmpty("/INSURANCE/PD1-4-3");
-            return var;
-        } catch (Exception ee) {/*swallow exception*/}
-        return new String();
+        return primaryPractitioner(3);
+    }
 
+    /**
+     * A component of PD1-4, the patient's primary care provider, which the handler writes as the
+     * referral doctor. The PD1 in its standard place is read when it names a practitioner, and
+     * otherwise the one HAPI files under the INSURANCE group, where a PD1 sent after the insurance
+     * segments lands. All three components come from that one segment.
+     *
+     * <p>OSCAR 19's getters returned no number when PD1 was in its standard place, so an update
+     * never wrote the referral doctor, and read the names from the standard place even when the
+     * number came from the INSURANCE one, so the name was written as ", ".
+     *
+     * @param component 1 for the number, 2 for the family name, 3 for the given name
+     * @return the component, or {@code ""} when neither PD1 names a practitioner
+     */
+    private String primaryPractitioner(int component) {
+        for (String field : List.of("/PD1-4-", "/INSURANCE/PD1-4-")) {
+            try {
+                if (!extractOrEmpty(field + 1).isEmpty()) {
+                    return extractOrEmpty(field + component);
+                }
+            } catch (HL7Exception absent) {
+                // This message's structure has no PD1 at this place.
+            } catch (RuntimeException absent) {
+                Hl7Utils.rethrowUnlessHl7AccessFailure(absent);
+            }
+        }
+        return "";
+    }
+
+    /** The {@code <rdohip>} and {@code <rd>} elements of the family doctor column, from PD1-4. */
+    private String primaryPractitionerReferral() {
+        return "<rdohip>" + getPrimaryPractitionerId() + "</rdohip><rd>" + getPrimaryPractitionerLastName() + ", "
+                + getPrimaryPractitionerFirstName() + "</rd>";
     }
 
     protected void logPatientMessage(LoggedInInfo actor, String ipAddress, String messageId,

@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import io.github.carlos_emr.carlos.demographic.DemographicCustomFieldSelect;
+import io.github.carlos_emr.carlos.demographic.FamilyDoctorColumn;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -656,10 +657,9 @@ public class DemographicUpdate2Action extends ActionSupport {
      * post alone dropped a family doctor that the REST API, a CDS import or the old data had
      * recorded on the next save of the patient, and the chart and the labels then showed none.
      *
-     * <p>The column holds {@link Demographic#FAMILY_DOCTOR_MAX_LENGTH} characters. A stored element
-     * that no longer fits beside the referral doctor being saved is left out, as every save left it
-     * out before, rather than refusing the save over a value the form neither shows nor can change.
-     * A posted element is written as posted, and the length check refuses a column it overfills.
+     * <p>A stored element that no longer fits beside the referral doctor being saved is left out
+     * ({@link FamilyDoctorColumn#storedFamilyDoctorElement}). A posted element is written as
+     * posted, and the length check refuses a column it overfills.
      *
      * @param stored the column as stored, or {@code null}
      * @param referralDoctor the {@code <rdohip>} and {@code <rd>} elements being written
@@ -671,12 +671,7 @@ public class DemographicUpdate2Action extends ActionSupport {
         if (posted != null) {
             return "<family_doc>" + posted + "</family_doc>";
         }
-        if (stored == null || !stored.contains("<family_doc>")) {
-            return "";
-        }
-        String kept = "<family_doc>" + SxmlMisc.getXmlContent(stored, "family_doc") + "</family_doc>";
-        String column = referralDoctor + kept;
-        return column.codePointCount(0, column.length()) <= Demographic.FAMILY_DOCTOR_MAX_LENGTH ? kept : "";
+        return FamilyDoctorColumn.storedFamilyDoctorElement(stored, referralDoctor);
     }
 
     /** Records the consent choices the form posted (the new patient consent module). */
