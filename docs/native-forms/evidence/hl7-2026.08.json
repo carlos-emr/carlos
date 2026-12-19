@@ -722,7 +722,7 @@
     {
       "resource": "carlos-forms/letterhead/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "370ef5c8feb51247fe77a3b6290f25b8459b76d8134c2d5fb56fb3c8c88ffb45",
+      "sha256": "8ad9dcd506c51fb7bc0d708f3ef3c807826b2654241c54d74d548193304cb17f",
       "counts": {
         "information": 1,
         "warning": 2
@@ -731,7 +731,7 @@
     {
       "resource": "carlos-forms/letterhead/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "370ef5c8feb51247fe77a3b6290f25b8459b76d8134c2d5fb56fb3c8c88ffb45",
+      "sha256": "8ad9dcd506c51fb7bc0d708f3ef3c807826b2654241c54d74d548193304cb17f",
       "counts": {
         "information": 2,
         "warning": 2
