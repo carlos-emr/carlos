@@ -547,7 +547,6 @@
     <bean id="allergyDao" class="io.github.carlos_emr.carlos.commn.dao.AllergyDaoImpl" autowire="byName" />
     <bean id="drugDao" class="io.github.carlos_emr.carlos.commn.dao.DrugDaoImpl" autowire="byName" />
     <bean id="preventionDao" class="io.github.carlos_emr.carlos.commn.dao.PreventionDaoImpl" autowire="byName" />
-    <bean id="inboxResultsDao" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingInboxResultsDao" autowire="byName" />
     <!-- PopulationReportDaoImpl was migrated to AbstractJpaDao (#1559 Task 2);
          it no longer exposes a setSessionFactory setter. Autowire by name uses the
          shared EntityManager like the other JPA-migrated DAOs. -->

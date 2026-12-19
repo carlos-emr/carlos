@@ -34,11 +34,15 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,6 +57,8 @@ import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo2;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.CarlosProperties;
 
@@ -219,8 +225,26 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<Hl7TextMessageInfo> getMatchingLabs(String hl7msg) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        if (hl7msg == null) {
+            return Collections.emptyList();
+        }
+        String encoded = Base64.getEncoder().encodeToString(hl7msg.getBytes(StandardCharsets.UTF_8));
+        String sql = "SELECT a.lab_no AS id, m2.message AS message, "
+                + "a.lab_no AS lab_no_A, b.lab_no AS lab_no_B, "
+                + "a.obr_date AS labDate_A, b.obr_date AS labDate_B "
+                + "FROM hl7TextInfo a "
+                + "JOIN hl7TextInfo b ON a.accessionNum = b.accessionNum "
+                + "JOIN hl7TextMessage m1 ON m1.lab_id = b.lab_no "
+                + "JOIN hl7TextMessage m2 ON m2.lab_id = a.lab_no "
+                + "WHERE m1.message = :encodedMessage "
+                + "AND a.accessionNum IS NOT NULL AND a.accessionNum <> '' "
+                + "AND COALESCE(m2.type, '') <> 'ExcellerisON' "
+                + "ORDER BY a.obr_date ASC, a.lab_no ASC";
+        Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo.class);
+        query.setParameter("encodedMessage", encoded);
+        return query.getResultList();
     }
 
     @Override
@@ -279,12 +303,17 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus() {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        return entityManager.createQuery("SELECT h FROM Hl7TextInfo h", Hl7TextInfo.class)
+                .getResultList();
     }
 
     @Override
     public void updateResultStatusByLabId(String resultStatus, int labNumber) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        entityManager.createQuery(
+                "UPDATE Hl7TextInfo h SET h.resultStatus = :resultStatus WHERE h.labNumber = :labNumber")
+                .setParameter("resultStatus", resultStatus)
+                .setParameter("labNumber", labNumber)
+                .executeUpdate();
     }
 
     @Override
@@ -402,7 +431,147 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     @NativeSql({"hl7TextInfo", "providerLabRouting", "ctl_document", "demographic"})
     @Override
     public List<Object[]> findLabAndDocsViaMagic(String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String status, boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal, boolean searchProvider, boolean patientSearch, Date startDate, Date endDate, Date acknowledgedSince) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        SystemPreferencesDao prefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
+        SystemPreferences datePref = prefsDao != null
+                ? prefsDao.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType)
+                : null;
+        boolean useReceivedCreated = datePref != null && "receivedCreated".equals(datePref.getValue());
+        String activeDateCol = useReceivedCreated ? "msg.created" : "info.obr_date";
+
+        String trimmedDemo = demographicNo == null ? null : demographicNo.trim();
+        if (trimmedDemo != null && trimmedDemo.isEmpty()) {
+            trimmedDemo = null;
+        }
+        boolean unmatchedMode = "0".equals(trimmedDemo);
+        Integer singlePatientId = null;
+        if (trimmedDemo != null && !unmatchedMode) {
+            singlePatientId = parsePositiveDemographicId(trimmedDemo);
+            if (singlePatientId == null) {
+                return Collections.emptyList();
+            }
+        }
+
+        if (isPaged) {
+            int safePage = page == null ? 0 : page;
+            int safePageSize = pageSize == null ? 20 : pageSize;
+            if (safePage < 0 || safePageSize < 0) {
+                throw new IllegalArgumentException("Invalid pagination parameters");
+            }
+            if (safePageSize == 0) {
+                return Collections.emptyList();
+            }
+        }
+
+        StringBuilder sql = new StringBuilder(
+                "SELECT MAX(info.label), info.lab_no, MAX(info.sex), MAX(info.health_no), "
+                        + "MAX(info.result_status), MAX(").append(activeDateCol).append("), "
+                + "MAX(info.priority), MAX(info.requesting_client), MAX(info.discipline), "
+                + "MAX(info.last_name), MAX(info.first_name), MAX(info.report_status), "
+                + "MAX(info.accessionNum), MAX(info.final_result_count), MAX(plr.status) "
+                + "FROM hl7TextInfo info "
+                + "JOIN providerLabRouting plr ON plr.lab_no = info.lab_no AND plr.lab_type = 'HL7' ");
+
+        if (useReceivedCreated) {
+            sql.append("JOIN hl7TextMessage msg ON msg.lab_id = info.lab_no ");
+        }
+
+        Map<String, Object> params = new LinkedHashMap<>();
+
+        if (unmatchedMode) {
+            sql.append("LEFT JOIN patientLabRouting pat ON pat.lab_no = info.lab_no AND pat.lab_type = 'HL7' ");
+        } else if (singlePatientId != null) {
+            sql.append("JOIN patientLabRouting pat ON pat.lab_no = info.lab_no AND pat.lab_type = 'HL7' ");
+        } else if (patientSearch) {
+            sql.append("LEFT JOIN patientLabRouting pat "
+                    + "ON pat.lab_no = info.lab_no AND pat.lab_type = 'HL7' AND pat.demographic_no <> 0 "
+                    + "LEFT JOIN demographic d ON d.demographic_no = pat.demographic_no ");
+        }
+
+        sql.append("WHERE 1 = 1");
+
+        if (searchProvider) {
+            sql.append(" AND plr.provider_no = :providerNo");
+            params.put("providerNo", providerNo == null ? "" : providerNo);
+        }
+
+        if (status != null && !status.isEmpty()) {
+            sql.append(" AND plr.status = :status");
+            params.put("status", status);
+        } else {
+            sql.append(" AND plr.status IS NOT NULL");
+        }
+
+        sql.append(abnormalFilterSql(isAbnormal));
+
+        if (unmatchedMode) {
+            sql.append(" AND (pat.demographic_no IS NULL OR pat.demographic_no = 0)");
+        } else if (singlePatientId != null) {
+            sql.append(" AND pat.demographic_no = :demographicNo");
+            params.put("demographicNo", singlePatientId);
+        } else if (patientSearch) {
+            String firstPattern = "%" + (patientFirstName == null ? "" : patientFirstName.toLowerCase(Locale.ROOT)) + "%";
+            String lastPattern = "%" + (patientLastName == null ? "" : patientLastName.toLowerCase(Locale.ROOT)) + "%";
+            String hinPattern = "%" + (patientHealthNumber == null ? "" : patientHealthNumber.toLowerCase(Locale.ROOT)) + "%";
+            sql.append(" AND ("
+                    + "(d.demographic_no IS NOT NULL "
+                    + "AND LOWER(COALESCE(d.first_name, '')) LIKE :patientFirstName "
+                    + "AND LOWER(COALESCE(d.last_name, '')) LIKE :patientLastName "
+                    + "AND LOWER(COALESCE(d.hin, '')) LIKE :patientHealthNumber) "
+                    + "OR "
+                    + "(pat.demographic_no IS NULL "
+                    + "AND LOWER(COALESCE(info.first_name, '')) LIKE :patientFirstName "
+                    + "AND LOWER(COALESCE(info.last_name, '')) LIKE :patientLastName "
+                    + "AND LOWER(COALESCE(info.health_no, '')) LIKE :patientHealthNumber)"
+                    + ")");
+            params.put("patientFirstName", firstPattern);
+            params.put("patientLastName", lastPattern);
+            params.put("patientHealthNumber", hinPattern);
+        }
+
+        if (startDate != null) {
+            LocalDate startLocal = inboxCalendarDate(startDate);
+            sql.append(" AND ").append(activeDateCol).append(" >= :startDate");
+            params.put("startDate", useReceivedCreated
+                    ? Timestamp.valueOf(startLocal.atStartOfDay())
+                    : startLocal.toString());
+        }
+        if (endDate != null) {
+            LocalDate endExclusiveLocal = inboxCalendarDate(endDate).plusDays(1);
+            sql.append(" AND ").append(activeDateCol).append(" < :endDate");
+            params.put("endDate", useReceivedCreated
+                    ? Timestamp.valueOf(endExclusiveLocal.atStartOfDay())
+                    : endExclusiveLocal.toString());
+        }
+        if (acknowledgedSince != null) {
+            sql.append(" AND plr.timestamp >= :acknowledgedSince");
+            params.put("acknowledgedSince", new Timestamp(acknowledgedSince.getTime()));
+        }
+
+        sql.append(" GROUP BY info.lab_no ORDER BY MAX(")
+                .append(activeDateCol)
+                .append(") DESC, info.lab_no DESC");
+
+        Query query = entityManager.createNativeQuery(sql.toString());
+        params.forEach(query::setParameter);
+        if (isPaged) {
+            int safePage = page == null ? 0 : page;
+            int safePageSize = pageSize == null ? 20 : pageSize;
+            query.setFirstResult(safePage * safePageSize);
+            query.setMaxResults(safePageSize);
+        }
+        return query.getResultList();
+    }
+
+    private static Integer parsePositiveDemographicId(String raw) {
+        if (raw == null || !raw.matches("\\d{1,10}")) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(raw);
+            return value > 0 ? value : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
     }
 
     /**
