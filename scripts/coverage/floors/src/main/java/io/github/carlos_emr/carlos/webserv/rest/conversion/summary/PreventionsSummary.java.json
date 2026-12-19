@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/PreventionsSummary.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.29729729729729,
+    "branches": 66.66666666666667,
+    "missedLines": [],
+    "missedBranchLines": [
+      96
+    ],
+    "executableLines": 18,
+    "sourceBlob": "8223f855a54c4ca4192d4c9aca150d203049cdfb"
+  },
+  "evidenceSha256": "3cf3647bd6df17996e4706bfb17b1947892f316c415efe8ce084fcff02f7491e"
+}
