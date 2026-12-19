@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.bcar;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarLayout.Binding;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarLayout.Coordinate;
 import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
@@ -43,6 +44,8 @@ import java.util.Set;
 /** The open snapshot includes every page and both child tables, including unrendered imported fields. */
 record BcarSnapshot(int patient, int source, int latest, String created, String author, Map<Key, Stored> raw,
                     LegacyFormValues values, Map<String, String> issues) {
+    private static final int TEXT_BYTES = 65_535;
+    private static final int SHORT_CHARACTERS = 255;
     private static final Set<String> HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
             "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
     private static final DateTimeFormatter DOB = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT)
@@ -155,6 +158,16 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
 
     Opening opening(BcarLayout layout, int page) {
         var context = new HashMap<>(layout.context(page));
+        // Use the existing row's table even when an imported attachment used the short table.
+        var limits = new HashMap<String, Map<String, Integer>>();
+        layout.bindings().forEach((key, binding) -> {
+            var field = binding.field();
+            if (field.page() == page && !field.readOnly() && (field.kind() == Kind.TEXTAREA || field.kind() == Kind.TEXT)) {
+                limits.put(key, storageKey(raw, binding).longText()
+                        ? Map.of("bytes", TEXT_BYTES) : Map.of("characters", SHORT_CHARACTERS));
+            }
+        });
+        context.put("textLimits", Map.copyOf(limits));
         if (page == 1) {
             context.put("demographicNo", patient);
             context.put("measurementsUrl", "/encounter/MeasurementData");
@@ -216,16 +229,20 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         return Map.copyOf(candidate);
     }
 
-    private static void change(Map<Key, Stored> candidate, Binding binding, String value, String provider) {
+    private static Key storageKey(Map<Key, Stored> candidate, Binding binding) {
         var shortKey = new Key(binding.coordinate(), false);
         var longKey = new Key(binding.coordinate(), true);
-        if (candidate.containsKey(shortKey) && candidate.containsKey(longKey)) {
-            throw new IllegalStateException("BC-AR field is stored twice");
-        }
+        return candidate.containsKey(longKey) || !candidate.containsKey(shortKey)
+                && binding.longText() ? longKey : shortKey;
+    }
+
+    private static void change(Map<Key, Stored> candidate, Binding binding, String value, String provider) {
         // Retain a lone historical row in its original table. A split coordinate stays flagged
         // and read-only until reconciled, without preventing edits to unrelated fields.
-        var key = candidate.containsKey(longKey) || !candidate.containsKey(shortKey)
-                && binding.longText() ? longKey : shortKey;
+        var key = storageKey(candidate, binding);
+        if (candidate.containsKey(new Key(binding.coordinate(), !key.longText()))) {
+            throw new IllegalStateException("BC-AR field is stored twice");
+        }
         var prior = candidate.get(key);
         if (prior != null && prior.text().equals(value)) return;
         // Both native writers keep a cleared existing page-zero row as an
@@ -234,8 +251,8 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
             candidate.remove(key);
         } else {
             if (value.contains("\0") || !StandardCharsets.UTF_8.newEncoder().canEncode(value)
-                    || (key.longText() ? value.getBytes(StandardCharsets.UTF_8).length > 65535
-                                       : value.codePointCount(0, value.length()) > 255)) {
+                    || (key.longText() ? value.getBytes(StandardCharsets.UTF_8).length > TEXT_BYTES
+                                       : value.codePointCount(0, value.length()) > SHORT_CHARACTERS)) {
                 throw new IllegalArgumentException("BC-AR field exceeds native storage");
             }
             candidate.put(key, new Stored(provider, null, value));

@@ -51,6 +51,19 @@ class NativeChanges {
                 this.yearFirstDates.add(key);
             }
         }
+        this.textLimits = new Map();
+        const limits = this.model.context.textLimits;
+        if (limits !== undefined) {
+            if (!limits || typeof limits !== 'object' || Array.isArray(limits)) throw new Error('Invalid text limits');
+            for (const [key, limit] of Object.entries(limits)) {
+                const unit = limit && Object.keys(limit)[0];
+                if (!['text', 'textarea'].includes(this.model.fields.get(key)?.type) ||
+                        !['bytes', 'characters'].includes(unit) || Object.keys(limit).length !== 1 ||
+                        !Number.isSafeInteger(limit[unit]) || limit[unit] < 1)
+                    throw new Error('Invalid field storage limit');
+                this.textLimits.set(key, limit);
+            }
+        }
         this.revision = 0;
         this.exclusive = new Map();
         this.dependents = new Map(Object.entries(this.model.context.dependentFields ?? {}));
@@ -243,6 +256,12 @@ class NativeChanges {
             return {key, message: 'The score differs from the answers. Recalculate or clear it before saving.'};
         return null;
     }
+    exceedsTextLimit(key, value) {
+        const limit = this.textLimits.get(key);
+        if (!limit) return false;
+        return limit.bytes ? new TextEncoder().encode(value).length > limit.bytes
+            : Array.from(value).length > limit.characters;
+    }
     validationError(firstSave, page) {
         const read = key => this.view.read(key);
         const changed = key => this.active(key) && (firstSave || this.pending.has(key)) &&
@@ -261,6 +280,8 @@ class NativeChanges {
                     value === this.record[key] && this.view.longPrefill(key, value);
                 if (!retained) return {key, message: 'The value is too long.'};
             }
+            if (this.exceedsTextLimit(key, value))
+                return {key, message: 'The value is too long for this field. Shorten it before saving.'};
             if (this.yearFirstDates.has(key)) {
                 // Validate a temporary copy. Neither the screen nor the sparse write changes spelling.
                 const date = value.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');

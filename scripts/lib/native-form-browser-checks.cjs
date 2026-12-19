@@ -1650,6 +1650,85 @@ async function measurementChecks(browser) {
     console.log('PASS measured-value import without duplicate write, server calendar date, failed write recovery and conversion');
 }
 
+async function chartImportChecks(browser) {
+    const data = synthetic();
+    data.definition.fields.note.maxlength = 65535;
+    Object.assign(data.context, {demographicNo: 42, importUrl: '/imports', textLimits: {note: {bytes: 65535}},
+        imports: {note: [
+            {label: 'History', method: 'fetchIssueNote', issueType: 'MEDHISTORY', singleLine: true},
+            {label: 'Reminders', method: 'fetchIssueNote', issueType: 'REMINDERS', singleLine: false},
+            {label: 'Allergies', method: 'fetchAllergies', noteType: 'Allergies'}
+        ]}});
+    const responses = [
+        {json: {noteType: 'MEDHISTORY', note: '  History\r\n  of <br>   42'}},
+        {json: {noteType: 'REMINDERS', note: 'A\r\nB\rC\n'}},
+        {json: {noteType: 'Allergies', note: 'Allergies'}},
+        {json: {noteType: 'MEDHISTORY', note: '   '}}, {status: 403}, {status: 503}, null,
+        {json: {noteType: 'REMINDERS', note: 'Wrong section'}},
+        {json: {noteType: 'Medications', note: 'Wrong section'}},
+        {json: {noteType: 'MEDHISTORY'}},
+        {json: {noteType: 'MEDHISTORY', note: 'é'}},
+        {json: {noteType: 'MEDHISTORY', note: 'é'}}
+    ];
+    const requests = [];
+    const {page, submit, close} = await mount(browser, data, {
+        xhr: route => {
+            const params = new URLSearchParams(route.request().postData());
+            requests.push([params.get('method'), params.get('issueType'), params.get('demographicNo')]);
+            const response = responses.shift();
+            return response ? route.fulfill(response) : route.abort();
+        }
+    });
+    const note = page.locator('#item-note');
+    const append = async i => {
+        await page.locator('[data-import]').nth(i).click();
+        await page.locator('#importing[open]').waitFor({state: 'hidden'});
+    };
+    assert.deepEqual(requests, []);
+    for (const i of [0, 1, 2]) await append(i);
+    assert.deepEqual(requests, [['fetchIssueNote', 'MEDHISTORY', '42'], ['fetchIssueNote', 'REMINDERS', '42'],
+        ['fetchAllergies', null, '42']]);
+    const expected = 'Initial\nHistory of <br> 42\nA\nB\nC\nAllergies';
+    assert.equal(await note.inputValue(), expected);
+    await append(0);
+    assert.match(await page.locator('#status').textContent(), /No matching chart/);
+    for (const i of [0, 0, 0, 0, 2, 0]) {
+        await append(i);
+        assert.match(await page.locator('#status.alert-danger').textContent(), /could not be imported/);
+        assert.equal(await note.inputValue(), expected);
+    }
+    const boundary = 'é'.repeat(32766);
+    await note.fill(boundary + '!');
+    await append(0);
+    assert.match(await page.locator('#status.alert-danger').textContent(), /exceed the field size/);
+    assert.equal(await note.inputValue(), boundary + '!');
+    await note.fill(boundary + 'éé');
+    assert.equal(await submit(), undefined);
+    assert.equal(await note.inputValue(), boundary + 'éé');
+    await note.fill(boundary);
+    await append(0);
+    assert.equal(JSON.parse((await submit()).nativePatch).note, boundary + '\né');
+    assert.deepEqual(responses, []);
+    await close();
+
+    data.context.textLimits.note = {characters: 255};
+    const imported = await mount(browser, data);
+    const old = imported.page.locator('#item-note');
+    const maximum = 'é'.repeat(254) + '𝄞';
+    await old.fill(maximum + '!');
+    assert.equal(await imported.submit(), undefined);
+    await old.fill(maximum);
+    assert.equal(JSON.parse((await imported.submit()).nativePatch).note, maximum);
+    await imported.close();
+    for (const limits of [null, [], {missing: {bytes: 5}}, {note: {}}, {note: {bytes: 1, characters: 2}},
+        {note: {characters: -1}}, {note: {bytes: 1.5}}]) {
+        data.context.textLimits = limits;
+        const invalid = await mount(browser, data, {invalid: true});
+        await invalid.close();
+    }
+    console.log('PASS chart section identity, preference, denied/failed reads, exact byte and character limits');
+}
+
 async function delayedChartChecks(browser) {
     const data = synthetic();
     data.definition.fields.weight.measurement = 'WT';
@@ -1878,6 +1957,7 @@ async function nativeBrowserChecks(browser) {
     await rehabChecks(browser);
     await autosaveChecks(browser);
     await measurementChecks(browser);
+    await chartImportChecks(browser);
     await delayedChartChecks(browser);
     await calculationChecks(browser);
     await scoreChecks(browser);

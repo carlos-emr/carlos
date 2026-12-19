@@ -331,6 +331,21 @@ class BcarAdapterTest {
         assertThatThrownBy(() -> source.apply(layout, 6,
                 Map.of("mt_attMedications", "ä".repeat(32_768)), "999998"))
                 .isInstanceOf(IllegalArgumentException.class);
+        var key = "mt_attMedications";
+        var limit = (Map<?, ?>) source.opening(layout, 6).context().get("textLimits");
+        assertThat(limit.get(key)).isEqualTo(Map.of("bytes", 65_535));
+        var boundary = "ä".repeat(32_767) + "!";
+        var at = new Coordinate(6, key);
+        assertThat(source.apply(layout, 6, Map.of(key, boundary), "999998").get(new Key(at, true)).text())
+                .isEqualTo(boundary);
+        var shortKey = new Key(at, false);
+        var imported = BcarSnapshot.project(layout, 9, 42, 42, "", "888888",
+                Map.of(shortKey, new Stored("888888", null, "Old")), chart());
+        var shortLimit = (Map<?, ?>) imported.opening(layout, 6).context().get("textLimits");
+        assertThat(shortLimit.get(key)).isEqualTo(Map.of("characters", 255));
+        assertThat(imported.apply(layout, 6, Map.of(key, "ä".repeat(255)), "999998")).containsOnlyKeys(shortKey);
+        assertThatThrownBy(() -> imported.apply(layout, 6, Map.of(key, "ä".repeat(256)), "999998"))
+                .isInstanceOf(IllegalArgumentException.class);
         var accepted = source.apply(layout, 1, Map.of("d_LMP", "29/02/2024"), "999998");
         assertThat(accepted.get(new Key(new Coordinate(0, "t_patientSurname"), false)).text())
                 .isEqualTo("Synthetic");

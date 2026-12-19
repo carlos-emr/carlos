@@ -332,14 +332,29 @@ class NativeTools {
         box.append(target, footer);
         box.showModal();
     }
+    async chartText({method, note, issueType, singleLine, noteType = issueType}) {
+        if (!method) return note;
+        const {importUrl, demographicNo} = this.context;
+        const params = {method, demographicNo};
+        if (issueType) params.issueType = issueType;
+        const result = await NativeTools.post(importUrl, params);
+        if (typeof result.note !== 'string' || (noteType && result.noteType !== noteType))
+            throw new Error('Invalid chart section');
+        // Match CARLOS' single-line consultation paste preference without evaluating note content.
+        return singleLine ? result.note.replace(/[ \r\n]+/g, ' ').replace(/^ /, '') : result.note;
+    }
     imports() {
-        const {imports = {}, importUrl, demographicNo} = this.context;
+        const {imports = {}, importUrl} = this.context;
         for (const [key, options] of Object.entries(imports)) {
             if (this.view.model.fields.get(key)?.type !== 'textarea' || !Array.isArray(options))
                 throw new Error('Invalid import destination');
             const actions = element('div', 'native-imports');
-            for (const {label, note, method} of options) {
-                if (!label || (method && !importUrl) || (Boolean(method) === (typeof note === 'string')))
+            for (const option of options) {
+                const {label, note, method, issueType, singleLine, noteType} = option;
+                if (!label || (method && !importUrl) || (Boolean(method) === (typeof note === 'string')) ||
+                        (issueType !== undefined && (!method || typeof issueType !== 'string' || !issueType)) ||
+                        (noteType !== undefined && (!method || issueType || typeof noteType !== 'string' || !noteType)) ||
+                        (singleLine !== undefined && typeof singleLine !== 'boolean'))
                     throw new Error('Invalid import option');
                 const button = makeButton(label, null, async () => {
                     if (!this.changes.editable(key) || this.form.inert) return;
@@ -347,21 +362,21 @@ class NativeTools {
                     box.append(element('p', null, 'Retrieving chart information…'));
                     box.showModal();
                     try {
-                        const text = method ? (await NativeTools.post(importUrl, {method, demographicNo})).note : note;
+                        const text = await this.chartText(option);
                         if (!box.open) return;
                         if (this.form.inert || !this.changes.editable(key))
                             return this.message('The form is no longer editable. No changes were made.', true);
-                        if (typeof text !== 'string') throw new Error('Invalid note');
                         if (!text.trim()) return this.message('No matching chart information was found.');
                         const prior = this.view.read(key);
                         const separator = prior && !prior.endsWith('\n') ? '\n' : '';
-                        const result = prior + separator + text;
+                        const result = prior + separator + text.replace(/\r\n?/g, '\n');
                         const limit = this.view.model.fields.get(key).maxlength;
-                        if (limit && result.length > limit)
-                            return this.message('The chart text would exceed the field size. No changes were made.');
+                        // Check the complete value before assigning. Sparse JSON patches use LF.
+                        if ((limit && result.length > limit) || this.changes.exceedsTextLimit(key, result))
+                            return this.message('The chart text would exceed the field size. No changes were made.', true);
                         this.changes.setText(key, result);
                     } catch {
-                        this.message('Chart information could not be imported. Check your access and try again.');
+                        this.message('Chart information could not be imported. Check your access and try again.', true);
                     } finally {
                         box.close();
                     }

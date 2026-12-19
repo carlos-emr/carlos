@@ -53,8 +53,8 @@ class BcarImportsUnitTest {
             new LegacyFormValues(Map.of("note", "saved"), Map.of(), Map.of()), Set.of("extension"),
             Map.of("page", 6), Map.of("field", "warning"), true);
     private final BcarWorkflow workflow = new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(),
-            Map.of("notes", List.of(new BcarWorkflow.Import("History", "history", ""),
-                    new BcarWorkflow.Import("Allergies", "", "allergies"))));
+            Map.of("notes", List.of(new BcarWorkflow.Import("History", "MedHistory", ""),
+                    new BcarWorkflow.Import("Allergies", "", "fetchAllergies"))));
 
     private Opening include() {
         try (var spring = mockStatic(SpringUtils.class)) {
@@ -81,35 +81,36 @@ class BcarImportsUnitTest {
         var preference = new UserProperty();
         preference.setValue(mode);
         when(preferences.getProp(PROVIDER, UserProperty.CONSULTATION_REQ_PASTE_FMT)).thenReturn(preference);
-        assertImports("multiple".equals(mode) ? "one\r\n two" : "one two");
+        assertImports(!"multiple".equals(mode));
     }
 
     @Test
     void defaultsToOneLineWhenThereIsNoPreference() {
-        assertImports("one two");
+        assertImports(true);
     }
 
-    private void assertImports(String expected) {
+    private void assertImports(boolean single) {
         when(security.hasPrivilege(actor, "_eChart", "r", PATIENT)).thenReturn(true);
         when(actor.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        when(manager.listNotes("history", PROVIDER, "42")).thenReturn("one\r\n two");
         var result = include();
-        verify(manager).listNotes("history", PROVIDER, "42");
-        verifyNoMoreInteractions(manager);
+        verifyNoInteractions(manager);
         assertEquals(Map.of("page", 6, "demographicNo", PATIENT,
                 "importUrl", "/oscarConsultationRequest/consultationClinicalData",
-                "imports", Map.of("notes", List.of(Map.of("label", "History", "note", expected),
-                        Map.of("label", "Allergies", "method", "allergies")))), result.context());
+                "imports", Map.of("notes", List.of(Map.of("label", "History", "method", "fetchIssueNote",
+                                "issueType", "MEDHISTORY", "singleLine", single),
+                        Map.of("label", "Allergies", "method", "fetchAllergies",
+                                "noteType", "Allergies")))), result.context());
         assertPreserved(result);
     }
 
     @Test
-    void propagatesLookupFailureInsteadOfPresentingAnEmptyHistory() {
+    void shouldRefuseUnavailablePreferences_withoutReadingAnyPatientNotes() {
         when(security.hasPrivilege(actor, "_eChart", "r", PATIENT)).thenReturn(true);
         when(actor.getLoggedInProviderNo()).thenReturn(PROVIDER);
         var failure = new IllegalStateException("unavailable");
-        when(manager.listNotes("history", PROVIDER, "42")).thenThrow(failure);
+        when(preferences.getProp(PROVIDER, UserProperty.CONSULTATION_REQ_PASTE_FMT)).thenThrow(failure);
         assertSame(failure, assertThrows(IllegalStateException.class, this::include));
+        verifyNoInteractions(manager);
         assertEquals(Map.of("page", 6), original.context());
     }
 

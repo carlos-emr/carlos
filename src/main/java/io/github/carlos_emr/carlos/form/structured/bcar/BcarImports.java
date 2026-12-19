@@ -19,21 +19,24 @@
  */
 package io.github.carlos_emr.carlos.form.structured.bcar;
 
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.IssueType;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
-/** Existing attachment import actions. Only the authorized attachments screen receives encounter notes. */
+/**
+ * The opening contains commands only. Fetch each section through the consultation endpoint at click time
+ * so current chart, program, issue and note visibility checks apply before the chart data leaves CARLOS.
+ */
 final class BcarImports {
     private BcarImports() {}
 
@@ -51,16 +54,17 @@ final class BcarImports {
                 .getProp(provider, UserProperty.CONSULTATION_REQ_PASTE_FMT);
         boolean single = preference == null || preference.getValue() == null
                 || "single".equalsIgnoreCase(preference.getValue());
-        var manager = SpringUtils.getBean(CaseManagementManager.class);
-        var imports = new HashMap<String, List<Map<String, String>>>();
+        var imports = new HashMap<String, List<Map<String, Object>>>();
         for (var entry : workflow.imports().entrySet()) {
-            var actions = new ArrayList<Map<String, String>>();
+            var actions = new ArrayList<Map<String, Object>>();
             for (var button : entry.getValue()) {
                 if (!button.code().isEmpty()) {
-                    String note = manager.listNotes(button.code(), provider, Integer.toString(patient));
-                    actions.add(Map.of("label", button.label(), "note", single ? StringUtils.lineBreaks(note) : note));
+                    String issue = IssueType.valueOf(button.code().toUpperCase(Locale.ROOT)).name();
+                    actions.add(Map.of("label", button.label(), "method", "fetchIssueNote",
+                            "issueType", issue, "singleLine", single));
                 } else {
-                    actions.add(Map.of("label", button.label(), "method", button.method()));
+                    actions.add(Map.of("label", button.label(), "method", button.method(),
+                            "noteType", button.method().substring("fetch".length())));
                 }
             }
             imports.put(entry.getKey(), List.copyOf(actions));

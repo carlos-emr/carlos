@@ -199,14 +199,19 @@ function screensForLayout(manifest, assets) {
     }
     return workflow.pages.map((screen, index) => {
         const imports = Object.fromEntries(Object.entries(screen.imports ?? {}).map(([key, options]) =>
-            [key, options.map(button => button.code ? {label: button.label, note: 'Synthetic'} : button)]));
+            [key, options.map(button => button.code ? {label: button.label, method: 'fetchIssueNote',
+                issueType: button.code.toUpperCase(), singleLine: true}
+                : {...button, noteType: button.method.slice('fetch'.length)})]));
+        const textLimits = Object.fromEntries(screen.controls.filter(({type, key}) =>
+            ['text', 'textarea'].includes(type) && !definition.fields[key].readOnly).map(({key, name}) =>
+            [key, name.startsWith('mt_') ? {bytes: 65535} : {characters: 255}]));
         return {...opening, context: {...context,
             pageNumber: index + 1, pageUrls: workflow.pages.map((_, i) => '/screen/' + i), pageLabels: workflow.pageLabels,
             printUrl: '/report', printPages: true, printDialog: {...workflow.printDialog,
                 submitMethod: 'print', pageKeys: workflow.pages.map((_, i) => 'page' + i)},
             exclusiveGroups: screen.exclusiveGroups, copyFields: screen.copyFields, measurements: screen.measurements,
             dateKeys: screen.controls.filter(binding => definition.fields[binding.key].valueType === 'date').map(item => item.key),
-            dependentFields: screen.dependentFields, imports, importUrl: '/imports', toKilograms: screen.toKilograms,
+            dependentFields: screen.dependentFields, imports, textLimits, importUrl: '/imports', toKilograms: screen.toKilograms,
             dependencies: screen.dependencies, calculations: screen.calculations, bulkChoices: screen.bulkChoices, multiSelect: screen.multiSelect
         }};
     });
