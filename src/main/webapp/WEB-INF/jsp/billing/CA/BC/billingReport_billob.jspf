@@ -55,7 +55,9 @@ int rCount = 0;
   boolean bodd=false;
   nItems=0;
   String apptDoctorNo="", apptNo="", demoNo = "", demoName="", userno="", apptDate="", apptTime="", reason="",  note="", total="";
-  if(bs.size()==0) {
+  // An empty list is a report with no OB bills: it gets the table and its "No unbill items" row
+  // below, as the sibling reports do; OSCAR 19 printed "failed!!!" for it.
+  if(bs==null) {
     out.println("failed!!!"); 
   } else {
   %>
