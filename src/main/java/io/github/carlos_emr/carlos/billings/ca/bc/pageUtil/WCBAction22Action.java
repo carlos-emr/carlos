@@ -65,6 +65,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.specialized.WcbSubmission;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class WCBAction22Action extends ActionSupport {
@@ -111,23 +113,26 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
-        // The web context holds two beans of this type (the scanned billingmasterDAO and
-        // applicationContext.xml's), so a lookup by type there fails; SpringUtils resolves the one the
-        // rest of BC billing uses (#4864).
-        BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
-
-        //save new wcb form
-        WCB wcb = this.getWCB();
-        wcb.setProvider_no((String) request.getSession().getAttribute("user"));
-        if (wcb.getFormCreated() == null) {
-            wcb.setFormCreated(new Date());
+        final WCB wcb;
+        try {
+            var bound = WcbSubmission.save(request, loggedInInfo, Integer.parseInt(demographic_no));
+            if (bound.isPresent()) {
+                wcb = bound.get();
+            } else {
+                // Keep the established uninstalled form path, including its DAO's legacy defaults.
+                wcb = getWCB();
+                wcb.setProvider_no((String) request.getSession().getAttribute("user"));
+                if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
+                if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
+                wcb.setStatus("W");
+                SpringUtils.getBean(BillingmasterDAO.class).save(wcb);
+            }
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (Exception failed) {
+            NativeFormController.reject(request, response, failed);
+            return NONE;
         }
-        if (wcb.getFormEdited() == null) {
-            wcb.setFormEdited(new Date());
-        }
-        wcb.setStatus("W");
-        billingmasterDAO.save(wcb);
-
 
         if (request.getParameter("saveAndClose") != null) {
             MiscUtils.getLogger().debug("QUITINN");

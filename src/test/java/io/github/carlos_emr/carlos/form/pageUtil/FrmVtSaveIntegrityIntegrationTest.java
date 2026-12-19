@@ -20,6 +20,7 @@
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,6 +31,10 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Optional;
+import java.util.function.IntSupplier;
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.sql.DataSource;
@@ -162,6 +167,8 @@ class FrmVtSaveIntegrityIntegrationTest {
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        var ledger = mock(NativeFormLedger.class);
+        spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
         spring.when(() -> SpringUtils.getBean(EncounterFormDao.class)).thenReturn(forms);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
@@ -234,6 +241,46 @@ class FrmVtSaveIntegrityIntegrationTest {
 
     private int measurementRows() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM measurements", Integer.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"save,0,0", "exit,0,2", "exit,2,0"})
+    void installedWorksheetUsesOneTransactionForTheFormAndSelectedMeasurements(String mode, int failWrite,
+                                                                              int expectedMeasurements)
+            throws Exception {
+        var binding = mock(SpecializedForms.Binding.class);
+        when(binding.patient()).thenReturn(101);
+        when(binding.source()).thenReturn(0);
+        when(binding.save(any(), any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return call.getArgument(1, IntSupplier.class).getAsInt();
+        });
+        request.setParameter("structuredEditor", UUID.randomUUID().toString());
+        request.setParameter("nativeRevision", "0");
+        request.setParameter("value(BPValue)", "invalid legacy carrier");
+        request.setParameter("nativePatch", """
+                {"value_visitCod_":"2026-10-15","value_BPValue_":"112/80","value_WTValue_":"76.6",
+                 "value_BPComments_":"Observed\\u0020"}
+                """);
+        failMeasurementWrite.set(failWrite);
+        try (var host = mockStatic(SpecializedForms.class)) {
+            host.when(() -> SpecializedForms.select(eq(request), any(), eq("formVTForm"), eq(101), eq(0),
+                    eq(mode), anyString())).thenReturn(Optional.of(binding));
+            submit(mode);
+        }
+        verify(binding).save(any(), any());
+        assertThat(measurementRows()).isEqualTo(expectedMeasurements);
+        if (failWrite != 0) {
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(formRows()).isZero();
+        } else {
+            assertThat(formRows()).isOne();
+            assertThat(jdbc.queryForObject("SELECT BPValue FROM formVTForm", String.class)).isEqualTo("112/80");
+            assertThat(jdbc.queryForObject("SELECT BPComments FROM formVTForm", String.class)).isEqualTo("Observed ");
+            assertThat(jdbc.queryForObject("SELECT WTValue FROM formVTForm", String.class)).isEqualTo("76.6");
+            if ("save".equals(mode)) assertThat(response.getRedirectedUrl()).contains("SetupForm?formName=VTForm");
+            else assertThat(response.getForwardedUrl()).endsWith("formSaveAndExit.jsp");
+        }
     }
 
     @ParameterizedTest

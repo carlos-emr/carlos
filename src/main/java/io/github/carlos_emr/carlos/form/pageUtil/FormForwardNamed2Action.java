@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -99,6 +101,10 @@ public class FormForwardNamed2Action extends ActionSupport {
             versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
             boolean nativeView;
             try {
+                if (RhForm.open(request, response, loggedInInfo, view, demographicNo)) {
+                    if (!response.isCommitted()) request.getRequestDispatcher(SpecializedForms.VIEW).forward(request, response);
+                    return NONE;
+                }
                 nativeView = NativeFormController.open(request, response, loggedInInfo, view, demographicNo);
             } catch (SecurityException denied) {
                 throw denied;

@@ -1,0 +1,95 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/* Isolate the approved WCB measurements from host-wide Bootstrap defaults. */
+body:has(#sheet[data-form="bc-wcb"]), body:has(#sheet[data-form="bc-wcb"]) main,
+body:has(#sheet[data-form="bc-wcb"]) #native-form, #sheet[data-form="bc-wcb"] {
+    margin: 0;
+    padding: 0;
+    background: white;
+    color: black;
+    width: 100%;
+    max-width: none;
+    font: 16px/normal Verdana;
+}
+#sheet[data-form="bc-wcb"] {
+    & :where(table, tbody, tr, td, p, label, input, textarea, select, small, span, b, img, button) {
+        all: revert;
+    }
+    & [hidden], & .wcb-print-answer {display: none}
+    & table {width: 100%; border-spacing: 0; margin: 0; padding: 0; font-family: Verdana}
+    & td[width="10%"] {width: 10%}
+    & td[width="90%"] {width: 90%}
+    & td[width="100%"] {width: 100%}
+    & td[height="40"] {height: 40px}
+    & td[height="25"] {height: 25px}
+    & td[valign="top"] {vertical-align: top}
+    & td[align="center"] {text-align: center}
+    & td[align="left"] {text-align: left}
+    & td table {font-size: 16px}
+    & td {box-sizing: border-box}
+    & td:has(> small) {line-height: 12px}
+    & td:has(> small) > label {line-height: normal}
+    & td table tr:first-child:not(.wc-shaded-heading) td:not(.wc-small-text) {line-height: 15px}
+    & td {padding: 0 0 1px; border-left: 1px solid #d4d4d4; border-bottom: 1px solid #d4d4d4}
+    & input, & textarea, & select {font: 11px/normal Verdana; color: black}
+    & textarea {vertical-align: top; width: 100%; height: 50px; box-sizing: border-box}
+    & textarea.wc-larger {height: 80px}
+    & .wc-inverse-heading {background: black; color: white}
+    & .wc-title {font: bold 18px Arial, Helvetica, sans-serif}
+    & p {margin: 0}
+    & .wc-shaded-heading {background: #ccf}
+    & table + br + table {font-size: smaller}
+    & .wc-small-text {font-size: smaller}
+    & .wc-hint {position: absolute; left: -10000px}
+    & .wcb-date, & .wcb-lookup {
+        font: inherit;
+        color: #0000cd;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+        border: 0;
+    }
+    & .wcb-date[data-target="w_estimatedate"] {margin-left: 0.25em}
+    & .wcb-date img {vertical-align: baseline}
+    & .wcb-lookup:hover {text-decoration: underline}
+    & .wcb-counter {display: block; font-size: 11px}
+    & .wcb-counter[hidden] {display: none}
+    & :disabled {color: black; opacity: 1; cursor: default}
+}
+.wcb-choices {max-width: min(90vw, 35rem); max-height: 80vh; border: 1px solid #666}
+.wcb-choices h2 {font-size: 1.125rem}
+@media print {
+    #sheet[data-form="bc-wcb"] :is([data-action], .wcb-date, .wcb-counter) {display: none}
+    #sheet[data-form="bc-wcb"] :is(textarea, input):has(+ .wcb-print-answer) {display: none}
+    #sheet[data-form="bc-wcb"] .wcb-print-answer {
+        display: inline;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font: 11px/normal Verdana;
+    }
+    #sheet[data-form="bc-wcb"] textarea + .wcb-print-answer {
+        display: block;
+        min-height: 50px;
+        border: 1px solid #777;
+        padding: 2px;
+    }
+    .wcb-choices {display: none}
+}

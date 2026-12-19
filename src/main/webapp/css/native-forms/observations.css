@@ -1,0 +1,47 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+#sheet.single-page[data-surface=observations] {
+    font: 16px Verdana, Tahoma, Arial, sans-serif;
+    & .native-actions {gap: 2.79px; margin: 0; padding: 0}
+    & .native-actions:last-child {margin: 3px}
+    & .form-grid table {font: x-small Verdana, Tahoma, Arial, sans-serif; text-align: start}
+    & .form-grid th {font-size: small}
+    & .form-grid th.gl-column-label {font-size: inherit; font-weight: normal; text-align: left}
+    & .form-grid :is(input, textarea) {box-sizing: border-box}
+    & .form-grid .gl-reader {position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0}
+    & .form-grid .gl-small-note {font-size: 80%}
+    & .form-grid .gl-section-label {font-size: small}
+    & .form-grid :is(.section-toggle, .clear-choice) {
+        all: unset;
+        color: #0000ee;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+    & .form-grid .clear-label {text-decoration: underline; color: #0000ee}
+    & .form-grid .clear-choice {color: blue}
+    & .form-grid :is(.section-toggle, .clear-choice):focus-visible {outline: 2px solid blue}
+    & .form-grid [data-region][hidden] {display: none !important}
+    & .form-grid [data-region]:not([hidden]) {display: block}
+    & .form-grid table[data-region]:is([data-region=history], [data-region=vital], [data-region=labs], [data-region=showDetailTitle]) {display: table}
+}
+@media print {
+    #sheet.single-page[data-surface=observations] :is(.native-actions, .clear-choice) {display: none}
+}

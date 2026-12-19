@@ -56,6 +56,18 @@ class NativeAntenatalWorkflowUnitTest {
     void aPageEditPreservesOtherPagesAndUsesTheCorrectPhysicalColumn(NativeRowForm form) {
         var original = sample(form, 1, Map.of("pg3_comment1", "Prior"));
         var context = original.opening().context();
+        assertTrue(original.opening().issues().isEmpty());
+        if (form.screening()) {
+            for (int i = 1; i <= 5; i++) assertEquals("kg", original.raw().get("pg1_birthWeitUnits" + i));
+        } else {
+            assertEquals("nothing", original.raw().get("pg1_contrMethod"));
+        }
+        String select = form.screening() ? "pg1_birthWeitUnits1" : "pg1_contrMethod";
+        var imported = new HashMap<>(original.raw());
+        imported.put("ID", "10");
+        imported.put(select, "");
+        var prior = new NativeRowSnapshot(form, 22, 10, 10, imported, Map.of());
+        assertEquals("", prior.apply(bindings(form), Map.of("pg1_priCare", "New provider"), "123").get(select));
         assertEquals("29/02/1992", original.opening().values().columns().get("pg1_dateOfBirth"));
         assertEquals("Example", original.opening().values().columns().get("c_surname_3"));
         assertTrue(context.get("providerLookupUrl").toString().contains("fieldname=pg1_priCare"));

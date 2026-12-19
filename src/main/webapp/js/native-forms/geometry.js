@@ -94,6 +94,8 @@ class NativeGeometry {
             if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name)) throw new Error('Invalid layout token');
             el.classList.add('gl-' + name);
         }
+        if (n.region) el.dataset.region = n.region;
+        if (n.whenFact) el.hidden = !this.view.model.context.worksheet.facts[n.whenFact].length;
         if (n.group) el.dataset.heightGroup = n.group;
         for (const [key, value] of Object.entries(n.attrs ?? {})) {
             if (!NativeGeometry.attributes.has(key) || typeof value !== 'string') throw new Error('Invalid layout attribute');
@@ -167,6 +169,32 @@ class NativeGeometry {
                     }
                     el.setAttribute('list', list.id);
                     this.lists.push(list);
+                }
+                break;
+            case 'fact': {
+                const observations = view.model.context.worksheet;
+                const lines = observations.facts[n.name];
+                if (!Array.isArray(lines) || lines.some(line => typeof line !== 'string')) throw new Error('Invalid observation');
+                el = element('span');
+                if (lines.length === 0) el.textContent = observations.empty[n.name] ?? '';
+                else lines.forEach((line, i) => {
+                    if (i) el.append(element('br'));
+                    el.append(line);
+                });
+                break;
+            }
+            case 'toggle':
+                el = makeButton(n.value, null, () => view.events.toggle(n.section), 'section-toggle');
+                break;
+            case 'clearChoice':
+                el = makeButton(n.value, null, () => view.events.clearChoice(n.target), 'clear-choice');
+                el.disabled = view.readOnly;
+                el.title = 'clear all';
+                el.setAttribute('aria-label', 'Clear ' + (view.model.context.worksheet.captions[n.target] ?? 'choice'));
+                {
+                    const wrapper = element('span', 'clear-label', '\u00a0 ');
+                    wrapper.append(el);
+                    el = wrapper;
                 }
                 break;
             case 'footer':

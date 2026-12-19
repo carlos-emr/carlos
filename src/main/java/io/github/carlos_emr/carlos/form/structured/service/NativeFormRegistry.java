@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.structured.service;
 
+import io.github.carlos_emr.carlos.form.structured.specialized.ObservationForms;
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.specialized.WcbFormAdapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
@@ -33,6 +36,8 @@ import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.row.NativeRowAdapter;
 import io.github.carlos_emr.carlos.form.structured.row.NativeVisitRowAdapter;
+
+import io.github.carlos_emr.carlos.form.structured.specialized.MedicationReview;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +56,8 @@ public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
             List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
-                    NativeRowAdapter.paged(), NativeRowAdapter.variants(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide());
+                    NativeRowAdapter.paged(), NativeRowAdapter.variants(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide(),
+                    MedicationReview.adapter(), ObservationForms.vascularTracker(), RhForm.adapter(), WcbFormAdapter.adapter());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);

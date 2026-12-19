@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -72,7 +74,10 @@ public class ViewForm2Action extends ActionSupport {
         versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
 
         try {
-            if (NativeFormController.open(request, response, loggedInInfo, view, demographicNo)) {
+            if (RhForm.open(request, response, loggedInInfo, view, demographicNo)) {
+                if (response.isCommitted()) return NONE;
+                internalView = SpecializedForms.VIEW;
+            } else if (NativeFormController.open(request, response, loggedInInfo, view, demographicNo)) {
                 if (response.isCommitted()) return NONE;
                 internalView = NativeFormController.VIEW;
             }

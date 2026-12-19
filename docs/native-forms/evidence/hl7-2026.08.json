@@ -290,16 +290,16 @@
     {
       "resource": "carlos-forms/bc-wcb/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "e0f9f76f52ff770f42544edb40393030e2332d9f584cebedd88f6b962a4dd7a2",
+      "sha256": "0556f5e5d7ea1c28e4b22ea09f68ba23317671c19023a9b992c4478057a80521",
       "counts": {
-        "information": 1,
+        "information": 5,
         "warning": 2
       }
     },
     {
       "resource": "carlos-forms/bc-wcb/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "e0f9f76f52ff770f42544edb40393030e2332d9f584cebedd88f6b962a4dd7a2",
+      "sha256": "0556f5e5d7ea1c28e4b22ea09f68ba23317671c19023a9b992c4478057a80521",
       "counts": {
         "information": 2,
         "warning": 2
@@ -308,7 +308,7 @@
     {
       "resource": "carlos-forms/bpmh/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "ad5dadd9d2546c1cfcf97e52db4a0749326d6a6b43ca83e56044fff517a16779",
+      "sha256": "26ae16c0074062c61cc42fc9f1784c2f189ac40844e92132f3e0c4e671f6ec04",
       "counts": {
         "information": 1,
         "warning": 2
@@ -317,7 +317,7 @@
     {
       "resource": "carlos-forms/bpmh/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "ad5dadd9d2546c1cfcf97e52db4a0749326d6a6b43ca83e56044fff517a16779",
+      "sha256": "26ae16c0074062c61cc42fc9f1784c2f189ac40844e92132f3e0c4e671f6ec04",
       "counts": {
         "information": 2,
         "warning": 2
@@ -884,16 +884,16 @@
     {
       "resource": "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "b27cb5bc94d5252491091d9046d41a0969035081c2819194b62da8609fd9fc14",
+      "sha256": "8f0b79e0e6dc8a3afc76d3389d99faa8f67ec18a1cefc9c88586b98097cb7bc7",
       "counts": {
-        "information": 22,
+        "information": 28,
         "warning": 2
       }
     },
     {
       "resource": "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "b27cb5bc94d5252491091d9046d41a0969035081c2819194b62da8609fd9fc14",
+      "sha256": "8f0b79e0e6dc8a3afc76d3389d99faa8f67ec18a1cefc9c88586b98097cb7bc7",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1028,7 +1028,7 @@
     {
       "resource": "carlos-forms/vascular-tracker/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "fc7a499fe4e762e4122853476508549a57ec083899872d39a34236e3a3e0691b",
+      "sha256": "992c0afdbec7beb4e4b1d83dc2d4b8f4f4458fd7b7bf0e53eeb58ae7c637622f",
       "counts": {
         "information": 1,
         "warning": 2
@@ -1037,7 +1037,7 @@
     {
       "resource": "carlos-forms/vascular-tracker/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "fc7a499fe4e762e4122853476508549a57ec083899872d39a34236e3a3e0691b",
+      "sha256": "992c0afdbec7beb4e4b1d83dc2d4b8f4f4458fd7b7bf0e53eeb58ae7c637622f",
       "counts": {
         "information": 2,
         "warning": 2

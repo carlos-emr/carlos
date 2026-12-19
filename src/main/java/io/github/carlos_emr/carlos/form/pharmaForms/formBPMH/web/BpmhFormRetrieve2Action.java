@@ -28,6 +28,10 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.structured.specialized.MedicationReview;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Claim;
@@ -74,9 +78,25 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     private static final String BPMH_PDF_TEMPLATE = "/WEB-INF/classes/oscar/form/prop/bpmh_template_marked.pdf";
     private BpmhForm2Handler bpmhFormHandler;
 
+    private SpecializedForms.Binding installed;
+
     public String execute() {
         try {
-            return executeForPatient();
+            installed = null;
+            String result = executeForPatient();
+            if (installed != null && SUCCESS.equals(result) && request.getAttribute("bpmh") instanceof BpmhForm2Bean review) {
+                response.setHeader("Cache-Control", "no-store");
+                request.setAttribute("nativePage", MedicationReview.page(installed, request, review));
+                return "specialized";
+            }
+            return result;
+        } catch (RehabSubmission.Stale | NativeFormLedger.Conflict expired) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return "submissionRefused";
+        } catch (IOException unavailable) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            logger.error("BPMH release unavailable ({})", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(unavailable));
+            return "submissionRefused";
         } catch (BpmhForm2Handler.UnreadableMedicationHistory unreadable) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             request.setAttribute("bpmhUnreadableHistory", true);
@@ -87,7 +107,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
         }
     }
 
-    private String executeForPatient() {
+    private String executeForPatient() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patientText = org.apache.commons.lang3.StringUtils.firstNonBlank(request.getParameter("demographic_no"),
                 form == null ? null : form.getDemographicNo());
@@ -126,6 +146,13 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
+            int source = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1);
+            if (source < 0) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            installed = SpecializedForms.select(request, loggedInInfo, MedicationReview.VIEW,
+                    requestedPatient, source, method).orElse(null);
             if (reload) {
                 if (!"0".equals(form.getFormId())) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -164,6 +191,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 return SUCCESS;
             } catch (SecurityException | PatientDirectiveException | BpmhForm2Handler.UnreadableMedicationHistory refusal) {
                 throw refusal;
+            } catch (NativeFormLedger.Conflict conflicting) {
+                throw conflicting;
             } catch (IOException | RuntimeException error) {
                 if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
                     return redisplayDraft(loggedInInfo, requestedPatient, false);
@@ -179,6 +208,11 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 }
                 return NONE;
             }
+        }
+        int source = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("formId"), -1);
+        if (source >= 0) {
+            installed = SpecializedForms.select(request, loggedInInfo, MedicationReview.VIEW,
+                    requestedPatient, source, "open").orElse(null);
         }
         return fetch(loggedInInfo);
     }
@@ -471,16 +505,20 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 requirePatientRead(loggedInInfo, patient);
                 return formId;
             }
-            // Re-read the chart under the write transaction. On print, persist exactly what was rendered.
-            BpmhForm2Handler current = prepareForm(loggedInInfo, patient, 0);
-            requireFormWrite(loggedInInfo, patient);
-            var writer = captured == null ? current : captured;
-            var snapshot = captured == null ? current.prepareHistory() : printHistory;
-            stage[0] = "save";
-            claim.storageStarted();
-            Integer savedId = writer.savePreparedHistory(snapshot);
-            if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
-            return savedId;
+            java.util.function.IntSupplier append = () -> {
+                // Re-read the chart under the write transaction. On print, persist exactly what was rendered.
+                BpmhForm2Handler current = prepareForm(loggedInInfo, patient, 0);
+                requireFormWrite(loggedInInfo, patient);
+                var writer = captured == null ? current : captured;
+                var snapshot = captured == null ? current.prepareHistory() : printHistory;
+                stage[0] = "save";
+                claim.storageStarted();
+                Integer savedId = writer.savePreparedHistory(snapshot);
+                if (savedId == null || savedId <= 0) throw new IllegalStateException("BPMH history was not saved");
+                return savedId;
+            };
+            return installed == null ? append.getAsInt()
+                    : installed.save(java.util.Map.of("review", submittedDigest), append);
         });
         if (claim != null) claim.saved(historyId + "/" + submittedDigest);
         if (pdf == null) {

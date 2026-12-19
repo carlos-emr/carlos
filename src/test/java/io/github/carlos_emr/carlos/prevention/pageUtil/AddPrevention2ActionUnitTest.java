@@ -26,6 +26,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     private PreventionManager manager;
 
     @BeforeEach void setUpPrevention() {
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class,
+                mock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class));
         allowPrivilege("_prevention", "w");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(true);

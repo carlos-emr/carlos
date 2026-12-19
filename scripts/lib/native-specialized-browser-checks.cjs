@@ -1,0 +1,256 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+// Render the same inert frame and integrity-pinned assets as the specialized clinical controllers.
+// All records, permissions and browser postbacks are synthetic. No database or external traffic.
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const {readFileSync, writeFileSync} = require('node:fs');
+const {join} = require('node:path');
+const {iconPath} = require('./native-form-browser-checks.cjs');
+const root = join(__dirname, '../../src/main/webapp');
+
+function frame(formClass, action) {
+    const code = readFileSync(join(root, 'WEB-INF/jsp/form/structured/specialized.jsp'), 'utf8')
+        .replace(/<c:if test="([^"]*)">([\s\S]*?)<\/c:if>/g,
+            (_, test, html) => test.includes("frame.formClass() eq '" + formClass + "'") ? html : '');
+    const body = code.slice(code.indexOf('<body>'), code.indexOf('</body>'))
+        .replace(/\$\{[^}]+}/g, '').replace('action="/"', 'action="/' + action + '"');
+    assert(body.includes('structuredEditor') && body.includes('id="native-form"'));
+    const shared = readFileSync(join(root, 'WEB-INF/jsp/includes/global-head.jspf'), 'utf8');
+    const sharedStyles = [...shared.matchAll(/href="[^"]*?\}\/([^"]+\.css)"/g)].map(m => m[1]);
+    const headers = [...code.matchAll(/(href|src)="[^"]*?\}\/([^"]+)" integrity="([^"]+)"/g)];
+    const assets = new Map();
+    const lines = sharedStyles.map(file => {
+        assets.set('/' + file, join(root, file));
+        return '<link rel="stylesheet" href="/' + file + '">';
+    });
+    for (const [, attribute, file, expected] of headers) {
+        const path = join(root, file);
+        const actual = 'sha384-' + createHash('sha384').update(readFileSync(path)).digest('base64');
+        assert.equal(actual, expected, 'Stale clinical asset ' + file);
+        assets.set('/' + file, path);
+        lines.push(attribute === 'href' ? '<link rel="stylesheet" href="/' + file + '">' :
+            '<script defer src="/' + file + '"></script>');
+    }
+    assert(assets.has('/js/native-forms/specialized.js'));
+    return {assets, html: '<!doctype html><html lang="en"><head><meta charset="UTF-8">' +
+            lines.join('\n') + '</head>' + body + '</body></html>'};
+}
+
+async function mountSpecialized(browser, formClass, action, payload) {
+    const {assets, html} = frame(formClass, action);
+    const page = await browser.newPage({viewport: {width: 1280, height: 960}, locale: 'en-CA',
+        timezoneId: 'America/Toronto', deviceScaleFactor: 1});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(15000);
+    await page.addInitScript(data => {
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('structured-data').dataset.payload = data;
+            const form = document.getElementById('native-form');
+            form.elements.namedItem('structuredEditor').value = 'synthetic';
+            window.posts = [];
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                window.posts.push([...new FormData(form, event.submitter)]);
+            });
+        }, {once: true});
+    }, JSON.stringify(payload));
+    await page.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (request.method() === 'GET' && url.origin === 'http://fixture.invalid') {
+            if (url.pathname === '/form/launch') return route.fulfill({contentType: 'text/html', body: html});
+            const file = assets.get(url.pathname) ?? iconPath(request);
+            if (file) return route.fulfill({path: file});
+        }
+        errors.push('Unapproved clinical request ' + request.resourceType());
+        return route.abort();
+    });
+    await page.goto('http://fixture.invalid/form/launch');
+    await page.evaluate(() => document.fonts.ready);
+    const close = async () => {
+        await page.close();
+        assert.deepEqual(errors, []);
+    };
+    if (await page.locator('#native-form').evaluate(node => node.inert)) {
+        const message = await page.locator('#status').textContent();
+        await close();
+        throw new Error(message);
+    }
+    return {page, close};
+}
+
+function medicationFixture(workflow) {
+    return {layout: workflow.review, name: 'Demo, Synthetic', provider: 'Example, Pharmacist',
+        editProvider: true, allergies: 'NKDA', warnings: [], removed: [], review: 'synthetic',
+        submission: 'fixture', rows: [{id: '9', version: 'one', what: 'SYNTHETIC', how: 'Check display',
+            instruction: 'First\nSecond', use: 'Use', unconfirmedUnit: true, writtenQuantity: '5',
+            chartQuantity: '10', writtenRepeats: '1', repeat: '2'}]};
+}
+
+async function checkMedicationReview(page) {
+    await page.locator('#bpmhAddReportedMedication').click();
+    const inserted = page.locator('#bpmhMedicationRows tr').last();
+    const name = inserted.locator('[name=bpmhReportedMedication]');
+    await name.fill('  ');
+    assert.equal(await name.evaluate(input => input.validity.valid), false);
+    await name.fill('Example medication');
+    await inserted.locator('[name=bpmhReportedUse]').fill('Reported use');
+    await inserted.locator('[name=bpmhInstruction]').fill('Reported instructions');
+    assert.equal(await page.locator('#bpmhMedicationRows [role=note]').count(), 3);
+    await page.locator('#bpmhNote').fill('Review <not markup>');
+    await page.locator('#confirm').check();
+    await page.locator('button[value=save]').click();
+    const posts = await page.evaluate(() => window.posts);
+    assert.equal(posts.length, 1);
+    const values = new URLSearchParams(posts[0]);
+    assert.deepEqual(values.getAll('bpmhMedicationId'), ['9', '']);
+    assert.deepEqual(values.getAll('bpmhReviewedVersion'), ['one', '']);
+    assert.deepEqual(values.getAll('bpmhReportedMedication'), ['', 'Example medication']);
+    assert.deepEqual(values.getAll('bpmhReportedUse'), ['Use', 'Reported use']);
+    assert.deepEqual(values.getAll('bpmhInstruction'), ['First\nSecond', 'Reported instructions']);
+    assert.equal(values.get('method'), 'save');
+    assert.equal(values.get('form.note'), 'Review <not markup>');
+    assert.equal(values.get('form.confirm'), 'true');
+    assert.equal(values.get('structuredEditor'), 'synthetic');
+    await inserted.locator('[data-remove-reported-medication]').click();
+    assert.equal(await page.locator('#bpmhMedicationRows tr').count(), 1);
+    await page.evaluate(() => {
+        const button = document.getElementById('bpmhAddReportedMedication');
+        for (let i = 0; i < 257; i++) button.click();
+    });
+    assert.equal(await page.locator('#bpmhMedicationRows tr').count(), 257);
+    assert.equal(await page.locator('#bpmhAddReportedMedication').isDisabled(), true);
+    await page.locator('[data-remove-reported-medication]').last().click();
+    assert.equal(await page.locator('#bpmhAddReportedMedication').isEnabled(), true);
+}
+
+module.exports = {mountSpecialized, medicationFixture, checkMedicationReview};
+
+function cases(workflow) {
+    const stamp = {patient: 555005, source: 0, controller: workflow.controller, today: '2026-01-14'};
+    switch (workflow.form) {
+        case 'bpmh': {
+            const medication = medicationFixture(workflow);
+            const context = {...stamp, component: 'native-medication-review', medication};
+            return [
+                {formClass: 'BPMH', path: 'formBPMH', context, index: 1},
+                {formClass: 'BPMH', path: 'formBPMH', context: {...context, source: 51}, index: 1, saved: true}
+            ];
+        }
+        case 'vascular-tracker': {
+            const worksheet = {...workflow.worksheet,
+                facts: Object.fromEntries(workflow.worksheet.facts.map(key => [key, []]))};
+            const context = {...stamp, component: 'vascular-tracker', sparse: true, source: 1, revision: 1, worksheet,
+                layout: {directSave: 1}, labels: {save: worksheet.updateLabel}, reportAction: 'browser'};
+            return [{formClass: 'VTForm', path: 'form/SubmitForm', context, index: 1}];
+        }
+        case 'bc-wcb': {
+            const context = {...stamp, component: 'bc-wcb', wcb: {layout: workflow.wcb,
+                locations: [{code: 'A', label: 'Clinic'}], claims: [], employers: [], provider: '999998',
+                user: '999998', fromBilling: false, hideToBill: false, serviceLocation: '', today: stamp.today}};
+            return [
+                {formClass: 'WCB', path: 'billing/CA/BC/formwcb', context, index: 1},
+                {formClass: 'WCB', path: 'billing/CA/BC/formwcb', context: {...context, source: 51}, index: 1, saved: true}
+            ];
+        }
+        case 'rh-immune-globulin': {
+            const shared = {...stamp, component: 'pregnancy-prevention', root: '', program: workflow, submissionToken: 'fixture', baseline: 'a'.repeat(64),
+                providers: [['', ''], ['999998', 'Smith, Pat'], ['-1', 'Other']], injections: []};
+            const pregnancy = {id: '51', state: '1', edd: '2026-08-02', weeks: '10'};
+            const event = {id: '13', date: '2026-01-15', weeks: 10, refused: false, provider: 'Smith, Pat',
+                location: 'Clinic', lot: 'EXAMPLE', product: 'TEST', dosage: '0', reason: 'Synthetic'};
+            return [
+                {formClass: 'RhImmuneGlobulin', path: 'form/RHPrevention', index: 1,
+                    context: {...shared, screen: 'parent', pregnancy}},
+                {formClass: 'RhImmuneGlobulin', path: 'prevention/AddPrevention', index: 2,
+                    context: {...shared, screen: 'injection', pregnancy}, record: {provider: '999998', given: true, reason_check: true, prevDate: '2026-01-01'}},
+                {formClass: 'RhImmuneGlobulin', path: 'prevention/AddPrevention', index: 3,
+                    context: {...shared, screen: 'history', pregnancy, injections: [event]}}
+            ];
+        }
+        default: throw new Error('Missing clinical controller test fixture');
+    }
+}
+
+async function checkSpecialized(browser, data, workflow, {preview, artifact} = {}) {
+    const {definition} = data;
+    assert.equal(workflow.form, definition.id);
+    const checks = [];
+    for (const {formClass, path, context, record, index, saved} of cases(workflow)) {
+        const open = {...data, readOnly: Boolean(saved), record: {...data.record, ...record},
+            context: {...data.context, ...context}};
+        const {page, close} = await mountSpecialized(browser, formClass, path, open);
+        try {
+            const text = await page.locator('#sheet').innerText();
+            assert(text.trim().length > 0, 'Empty clinical screen');
+            if (artifact) assert.doesNotMatch(text, artifact);
+            if (saved) {
+                assert.equal(await page.locator('#sheet :is(input,textarea,select):enabled:not([readonly],[type=hidden],[type=button])').count(), 0);
+                assert.equal(await page.locator('button[value=save]').count(), 0);
+                if (formClass === 'BPMH') {
+                    assert.match(text, /SYNTHETIC/);
+                    await page.locator('button[value=print]').click();
+                    assert.equal(await page.evaluate(() => window.posts[0].find(([k]) => k === 'method')[1]), 'print');
+                }
+                continue;
+            }
+            if (preview) {
+                assert(/^[a-z0-9][a-z0-9-]*$/.test(definition.id));
+                const suffix = index === 1 ? '' : '--p' + index;
+                writeFileSync(join(preview, definition.id + suffix + '.png'),
+                    await page.screenshot({fullPage: true, animations: 'disabled'}), {flag: 'wx'});
+            }
+            if (formClass === 'BPMH') await page.locator('#bpmhAddReportedMedication').click();
+            if (formClass === 'RhImmuneGlobulin' && index === 3) assert.match(text, /EXAMPLE/);
+            const keys = Object.keys(definition.fields).filter(key => definition.fields[key].page === index);
+            const controls = await page.evaluate(keys => {
+                const fields = [...document.querySelectorAll('#sheet input:not([type=hidden]), #sheet select, #sheet textarea')];
+                return keys.map(key => {
+                    const input = fields.find(node => node.id === 'item-' + key || node.dataset.binding === key || node.name === key);
+                    if (!input) return [key, null];
+                    const type = input.tagName === 'INPUT' ? input.type : input.localName;
+                    return [key, type, Boolean(input.getAttribute('aria-label') || input.getAttribute('aria-labelledby') ||
+                        input.labels?.length)];
+                });
+            }, keys);
+            for (const [key, type, labelled] of controls) {
+                assert.equal(type, definition.fields[key].type, 'Missing or incorrect clinical field ' + key);
+                assert(labelled, 'Missing clinical label ' + key);
+            }
+            if (formClass === 'BPMH') {
+                await page.locator('[data-remove-reported-medication]').click();
+                await checkMedicationReview(page);
+            }
+            const count = map => keys.filter(key => Object.hasOwn(map ?? {}, key)).length;
+            checks.push({page: index, controls: controls.length, accessibleNames: count(data.context.accessibleNames),
+                textCounters: count(data.context.textCounters)});
+        } finally {
+            await close();
+        }
+    }
+    assert.equal(checks.length, definition.pages.length);
+    assert.equal(checks.reduce((n, row) => n + row.controls, 0), Object.keys(definition.fields).length);
+    return checks;
+}
+module.exports.checkSpecialized = checkSpecialized;

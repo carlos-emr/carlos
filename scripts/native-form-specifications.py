@@ -338,6 +338,15 @@ def geometry(payload, assets):
             expected[number, 'imports', key] += 1
     require(all(total == 1 for total in expected.values()), 'Repeated workflow action')
 
+    observations = workflow.get("worksheet", {})
+    require((nav.get('surface') == 'observations') == bool(observations), 'Invalid observation surface')
+    for group in ('facts', 'regions', 'clear'):
+        keys = observations.get(group, [])
+        require(not observations or (isinstance(keys, list) and keys and len(set(keys)) == len(keys)),
+                'Invalid observation bindings')
+        for key in keys:
+            expected[1, group, key] += 1
+
     placed = set()
     mirrors = set()
     slots = Counter()
@@ -376,7 +385,19 @@ def geometry(payload, assets):
             require(kind != 'saved', 'Unexpected stored field')
             if kind in ('page', 'action', 'report', 'hint') or 'command' in node:
                 require(nav['mode'] == 'routed', 'Unexpected record control')
-            if kind == 'page':
+            if 'region' in node:
+                slots[number, 'regions', node['region']] += 1
+            if 'whenFact' in node:
+                require(node['whenFact'] in observations.get('facts', []), 'Invalid fact condition')
+            if kind == 'fact':
+                slots[number, 'facts', node['name']] = 1
+            elif kind == 'toggle':
+                require(observations and set(node['section']) <= {'details', *observations['regions']},
+                        'Invalid region toggle')
+            elif kind == 'clearChoice':
+                require(fields[target]['type'] == 'radio', 'Invalid choice target')
+                slots[number, 'clear', target] += 1
+            elif kind == 'page':
                 require(number != node['page'] <= count, 'Invalid linked page')
                 if not node.get('view'):
                     navigation.add(node['page'])

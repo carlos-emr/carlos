@@ -53,7 +53,7 @@ class NativeObservationWorkflowUnitTest {
         assertEquals(8, FORM.dates.size());
         assertEquals("browser", opening.context().get("reportAction"));
         assertEquals(details, opening.context().get("rowDetails"));
-        assertEquals("/form/chf", opening.context().get("referenceUrl"));
+        assertEquals("/form/chf?demographic_no=22", opening.context().get("referenceUrl"));
         assertEquals("/form/formlabreq07?demographic_no=22&formId=0&labType=CHF", opening.context().get("orderUrl"));
         assertNotNull(opening.context().get("today"));
         assertEquals("", opening.values().columns().get("eGFR1"));

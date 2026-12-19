@@ -80,6 +80,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
         request.setContextPath("/carlos");
         MockHttpSession session = new MockHttpSession();

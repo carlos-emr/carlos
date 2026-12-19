@@ -169,7 +169,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         if (form == NativeRowForm.CHF) {
-            context.put("referenceUrl", "/form/chf");
+            context.put("referenceUrl", "/form/chf?demographic_no=" + patient);
             context.put("orderUrl", "/form/formlabreq07?demographic_no=" + patient + "&formId=0&labType=CHF");
             context.put("today", LocalDate.now().toString());
         }

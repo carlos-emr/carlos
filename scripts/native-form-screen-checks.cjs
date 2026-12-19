@@ -18,6 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 'use strict';
+const {checkSpecialized} = require('./lib/native-specialized-browser-checks.cjs');
 
 // Pass one or more package directories. Exercise the installed browser scripts
 // against synthetic authorized contexts without accessing clinical data or a
@@ -200,6 +201,7 @@ function screensForLayout(manifest, assets) {
     if (workflow?.banner) assert(assets.has(workflow.banner), 'Missing approved banner');
     for (const graph of context.graphs ?? []) context[graph.urlKey] = '/report';
     const opening = {definition, context, record: {}, images, readOnly: false, banner: assets.get(workflow?.banner)};
+    if (workflow?.controller) return [{...opening, specialized: workflow}];
     for (const [field, entries] of Object.entries(context.choiceLists ?? {})) opening.record[field] = entries[0].code;
     if (geometry?.navigation.mode === 'links') {
         return geometry.pages.map((_, i) => ({...opening, context: {...context, pageNumber: i + 1}}));
@@ -645,6 +647,11 @@ async function run(dirs) {
     try {
         for (const dir of dirs) for (const screens of load(dir)) {
             const {definition} = screens[0];
+            if (screens[0].specialized) {
+                const checks = await checkSpecialized(browser, screens[0], screens[0].specialized, {artifact});
+                console.log(JSON.stringify({id: definition.id, checks}));
+                continue;
+            }
             const checks = [];
             for (const data of screens) {
                 const nav = data.context.geometry?.navigation;

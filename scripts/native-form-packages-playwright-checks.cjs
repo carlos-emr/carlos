@@ -18,6 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 'use strict';
+const {checkSpecialized} = require('./lib/native-specialized-browser-checks.cjs');
 /** Offline conformance test for inert installed layouts, including alternate history layouts. */
 const { chromium } = require('playwright');
 const { createHash } = require('node:crypto');
@@ -108,7 +109,17 @@ function packages(roots) {
                     context.pageUrls = workflow.pages.map((_, index) => '/page/' + (index + 1));
                 }
             }
-            result.set(entry.name, {layouts, pictures, context, banner});
+            const workflow = assets.get('assets/workflow.json');
+            const specialized = workflow?.controller ? workflow : undefined;
+            if (specialized) {
+                const screen = assets.get('assets/screen.json');
+                const definition = assets.get('form.json');
+                context.accessibleNames = Object.fromEntries(Object.entries(screen?.accessibleNames ?? {}).map(
+                    ([key, paths]) => [key, paths.map(pointer => pointer.split('/').slice(1).reduce(
+                        (node, name) => node[name], definition)).join(' ')]));
+                context.textCounters = screen?.textCounters;
+            }
+            result.set(entry.name, {layouts, pictures, context, banner, specialized});
         }
     }
     assert(result.size, 'Supply one or more installed package directories');
@@ -139,9 +150,16 @@ async function run() {
         await loadStyles(page, [...inputs.values()].some(input => input.context.geometry));
         for (const file of ['definition.js', 'view.js', 'geometry.js', 'navigation.js'])
             await page.addScriptTag({path: path.join(runtime, file)});
-        for (const [id, {layouts, pictures, context, banner}] of inputs) {
+        for (const [id, {layouts, pictures, context, banner, specialized}] of inputs) {
             for (const {name, doc, guide} of layouts) {
                 try {
+                    if (specialized && name === 'form.json') {
+                        const checks = await checkSpecialized(browser, {definition: doc, context, record: {},
+                            images: pictures, banner}, specialized, {preview});
+                        console.log(JSON.stringify({id, name, pages: checks.length, fields: Object.keys(doc.fields).length,
+                            readOnly: false}));
+                        continue;
+                    }
                     composed = Boolean(guide || name === 'form.json' && context.geometry);
                     const result = await page.evaluate(async ({definition, images, context, banner}) => {
                         // A paged renderer moves the navigation into its own toolbar.

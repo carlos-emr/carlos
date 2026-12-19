@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
@@ -108,6 +109,14 @@ final class NativeAntenatalWorkflow {
 
     static void fresh(NativeRowForm form, Map<String, String> values, Demographic patient, LocalDate today) {
         values.putAll(chart(form, patient));
+        // These selects have no blank option. A new native HTML form displayed and submitted
+        // their first option. Apply this only when creating a draft, never when reading an old row.
+        for (var entry : form.controls.entrySet()) {
+            if (entry.getValue().kind() == Kind.SELECT) {
+                var options = form.choices(entry.getKey());
+                if (!options.contains("")) values.put(entry.getValue().name(), options.getFirst());
+            }
+        }
         var birth = NativeRowPrefill.birth(patient, "-");
         values.put("pg1_dateOfBirth", birth.isBlank() ? null : LocalDate.parse(birth).toString());
         String family = patient.getFamilyDoctor();

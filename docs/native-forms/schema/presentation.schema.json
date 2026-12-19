@@ -75,7 +75,7 @@
   "else": {"properties": {"buttons": {"not": {"anyOf": [{"required": ["previous"]}, {"required": ["next"]}]}}}},
   "$defs": {
     "width": {"type": "integer", "minimum": 240, "maximum": 2400},
-    "resource": {"type": "string", "pattern": "^(?:global[.](?:yes|no|na)|form[.][A-Za-z0-9_.-]{1,128})(?![\\s\\S])"},
+    "resource": {"type": "string", "pattern": "^(?:global[.](?:yes|no|na)|(?:colcamex[.]formBPMH|form)[.][A-Za-z0-9_.-]{1,128})(?![\\s\\S])"},
     "punctuation": {"type": "string", "pattern": "^[ :;,.!?()<>-]{1,16}(?![\\s\\S])"},
     "navigation": {
       "type": "array",

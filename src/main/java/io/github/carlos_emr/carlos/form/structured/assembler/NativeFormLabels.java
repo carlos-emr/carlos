@@ -45,7 +45,7 @@ public final class NativeFormLabels {
     private static final String INDEX = "(?:0|[1-9][0-9]{0,4})";
     private static final Pattern LOCATION = Pattern.compile("/title|/fields/[A-Za-z0-9_.-]{1,128}/invalidMessage"
             + "|/pages/" + INDEX + "(?:/label|(?:/items/" + INDEX + "){1,48})");
-    private static final Pattern RESOURCE = Pattern.compile("(?:global\\.(?:yes|no|na)|form\\.[A-Za-z0-9_.-]{1,128})");
+    private static final Pattern RESOURCE = Pattern.compile("(?:global\\.(?:yes|no|na)|(?:colcamex\\.formBPMH|form)\\.[A-Za-z0-9_.-]{1,128})");
     private static final Pattern PUNCTUATION = Pattern.compile("[ :;,.!?()<>-]{1,16}");
     private final ResourceBundle resources;
 
@@ -230,7 +230,13 @@ public final class NativeFormLabels {
                     throw new IllegalArgumentException("Unknown native form message key");
                 }
                 hasKey = true;
-                translated.append(message(value));
+                // Legacy translations may carry only the date hint's small-text wrapper. The
+                // host recreates the hint as an element and never emits translation markup.
+                var text = message(value);
+                if ("colcamex.formBPMH.patient.dob".equals(value)) {
+                    text = text.replace("<span class=\"smallText\">", "").replace("</span>", "");
+                }
+                translated.append(text);
             }
         }
         if (!hasKey || translated.toString().isBlank()) throw new IllegalArgumentException("Missing native form message");

@@ -101,15 +101,15 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, layout, report | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
 | `rourke-2020` | 5 | 7/32/1175/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1551, layout, report | Change one field after bulk selection and verify unrelated visits, saved units and date resets. |
 | `bc-inr` | 1 | 2/24/11/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 157 | Try missing, duplicate and another patient's results. |
-| `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59, exit only, 6 pending | Exercise each action under authorized and denied billing roles. |
-| `bpmh` | 1 | 1/4/0/3 | jQuery, compat | – | – | popup | 5, exit only, 6 pending | Add, edit and remove a reported medicine. |
+| `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59 | Exercise each action under authorized and denied billing roles. |
+| `bpmh` | 1 | 1/4/0/3 | jQuery, compat | – | – | popup | 5, layout | Add, edit and remove a reported medicine. |
 | `invoice` | 1 | 2/8/10/0 | global | dates, setup, locale | – | index, dialog, print | 16 | Assert a visible unavailable result on the stock profiles. |
 | `lab-req` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 48, layout | Test a new and existing order with different current provider settings, payer changes, custom tests, print configuration and failure after the order is saved. |
 | `lab-req-2007` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 94, layout | Open every preset, save once and reopen through a different preset. |
 | `lab-req-2010` | 1 | 1/14/9/0 | global, jQuery | – | – | popup, dialog, print | 96, layout | Run every alias, including a blocked letterhead and changed provider. |
 | `letterhead` | 1 | 3/13/7/0 | – | dates, setup, locale | – | eval, index, popup, dialog, print, timer | 13 | Check missing referral credentials, leading newlines and long wrapped text. |
-| `rh-immune-globulin` | 3 | 7/16/7/0 | global, Oscar, ajax | dates, setup, locale | study | popup, request | 96, exit only, 6 pending | Exercise competing workflows and a cross-chart injection ID. |
-| `vascular-tracker` | 1 | 1/20/42/0 | global | – | – | index, popup, dialog, print | 122, exit only, 6 pending | Test missing definitions, invalid values and denied chart access. |
+| `rh-immune-globulin` | 3 | 7/16/7/0 | global, Oscar, ajax | dates, setup, locale | study | popup, request | 96 | Exercise competing workflows and a cross-chart injection ID. |
+| `vascular-tracker` | 1 | 1/20/42/0 | global | – | – | index, popup, dialog, print | 122 | Test missing definitions, invalid values and denied chart access. |
 | `mental-health` | 4 | 3/33/56/0 | global | – | – | popup, dialog, print | 81 | Compare rostered and ineligible referrals. |
 | `mental-health-form1` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 34, layout | Exercise each branch and a partially filled history. |
 | `mental-health-form14` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 8, layout | Use different witness and signer names, a long facility name and an invalid date. |
@@ -120,12 +120,6 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 4 |
-| `locale-parity` | 4 |
-| `native-actions` | 4 |
-| `print` | 4 |
-| `validation` | 4 |
-| `value-bindings` | 4 |
 
 ## Reproduce
 

@@ -52,7 +52,8 @@ final class NativeGeometry {
             "optional", "condition", "frame", "corner", "horizontal", "rails", "outer", "fluid", "partition", "divider",
             "indent", "compact-label", "box", "band", "code", "rose", "rose-header", "teal", "small-print",
             "summary", "subtle", "float-right", "regular", "collapsed", "no-border-top", "no-border-bottom",
-            "small-text", "dashed", "corner-rule", "natural-box", "sky-blue", "initial");
+            "small-text", "dashed", "corner-rule", "natural-box", "sky-blue", "initial",
+            "reader", "column-label", "small-note", "smaller-note", "section-label");
     private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
             "providerName",
             "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax", "clinicPC",
@@ -60,12 +61,14 @@ final class NativeGeometry {
             "patientAddress", "patientChartNo", "province", "version", "hcType", "healthNumber", "phoneNumber");
     private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
     private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
-            Map.entry("element", Set.of("items", "tag", "group", "target")),
+            Map.entry("element", Set.of("items", "tag", "group", "target", "region", "whenFact")),
+            Map.entry("fact", Set.of("name")), Map.entry("toggle", Set.of("section", "value")),
+            Map.entry("clearChoice", Set.of("target", "value")),
             Map.entry("caption", Set.of("items", "target", "hint", "notes", "reference")),
             Map.entry("reset", Set.of("keys", "value")),
             Map.entry("action", Set.of("action", "value")), Map.entry("report", Set.of("selection", "value")),
             Map.entry("page", Set.of("page", "items", "view")), Map.entry("hint", Set.of("hint", "value")),
-            Map.entry("field", Set.of("key", "command", "suggestions", "referral", "rowSizing")), Map.entry("mirror", Set.of("key")),
+            Map.entry("field", Set.of("key", "command", "suggestions", "referral", "rowSizing", "region")), Map.entry("mirror", Set.of("key")),
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("convert", Set.of("target")), Map.entry("picker", Set.of("target")),
@@ -128,6 +131,20 @@ final class NativeGeometry {
             }
         }
         var navigation = layout.path("navigation");
+        check("observations".equals(navigation.path("surface").textValue()) == workflow.has("worksheet"),
+                "Invalid observation surface");
+        if (workflow.has("worksheet")) {
+            var model = workflow.path("worksheet");
+            for (String group : List.of("facts", "regions", "clear")) {
+                var keys = model.path(group);
+                check(single && keys.isArray() && !keys.isEmpty(), "Invalid observation bindings");
+                for (var key : keys) {
+                    String name = text(key, 128);
+                    check(name.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+                                    && validator.expected.add(group + ":" + name), "Invalid observation key");
+                }
+            }
+        }
         boolean routed = validateNavigation(navigation, pages.size());
         if ("spread".equals(navigation.path("mode").textValue())) {
             check("visit-grid".equals(definition.path("profile").textValue()) && !workflow.has("pages")
@@ -346,7 +363,7 @@ final class NativeGeometry {
                     + (nav.has("trailingLines") ? 1 : 0);
             check(nav.isObject() && nav.size() == size
                     && "single".equals(nav.path("mode").textValue())
-                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter", "ruled", "slate")
+                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter", "ruled", "slate", "observations")
                     .contains(text(nav.path("surface"), 16))
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
@@ -561,6 +578,9 @@ final class NativeGeometry {
                     || allowed.contains(e.getKey())), "Unexpected layout component");
             check(!inline || "element".equals(kind), "Nested interactive caption");
             decorate(node);
+            if (node.has("region")) check(slots.add("regions:" + text(node.get("region"), 128)), "Duplicate region");
+            if (node.has("whenFact")) check(expected.contains("facts:" + text(node.get("whenFact"), 128)),
+                    "Unknown observation condition");
             if (node.has("target")) {
                 String target = text(node.get("target"), 128);
                 check(fields.path(target).path("page").intValue() == page, "Invalid control target");
@@ -598,6 +618,25 @@ final class NativeGeometry {
                     check(routedPages > 0, "Unexpected instruction");
                     text(node.path("value"), 128);
                     text(node.path("hint"), 1024);
+                }
+                case "fact" -> slots.add("facts:" + text(node.path("name"), 128));
+                case "toggle" -> {
+                    var sections = node.path("section");
+                    check(sections.isArray() && !sections.isEmpty() && sections.size() <= 8
+                            && expected.stream().anyMatch(k -> k.startsWith("regions:")), "Invalid region toggle");
+                    var seen = new HashSet<String>();
+                    for (var section : sections) {
+                        String name = text(section, 128);
+                        check(seen.add(name) && ("details".equals(name) || expected.contains("regions:" + name)),
+                                "Invalid toggle target");
+                    }
+                    text(node.path("value"), 128);
+                }
+                case "clearChoice" -> {
+                    String key = text(node.path("target"), 128);
+                    check("radio".equals(fields.path(key).path("type").textValue()) && slots.add("clear:" + key),
+                            "Invalid choice to clear");
+                    text(node.path("value"), 128);
                 }
                 case "footer" -> check(node.size() == 1 && slots.add("footer:" + page), "Repeated footer");
                 case "planner" -> {

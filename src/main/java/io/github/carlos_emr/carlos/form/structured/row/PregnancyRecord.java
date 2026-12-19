@@ -1,0 +1,294 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.FrmRhImmuneGlobulinRecord;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.workflow.WorkFlowState;
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ConcurrentModificationException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Patient-bound native form and pregnancy workflow. Both writes join the ledger transaction. */
+public final class PregnancyRecord {
+    private static final Set<String> STATES = Set.of("1", "2", "3", "4", "5", "C");
+    private static final NativeRowStore.Schema SCHEMA = schema();
+
+    private PregnancyRecord() {}
+
+    private static NativeRowStore.Schema schema() {
+        var columns = new LinkedHashMap<String, NativeRowForm.Column>();
+        fields(columns, "int(10)", false, null,
+                "ID demographic_no");
+        fields(columns, "int(10)", true, null,
+                "provider_no workflowId");
+        fields(columns, "date", true, null,
+                "formCreated");
+        fields(columns, "timestamp", false, null,
+                "formEdited");
+        fields(columns, "char(1)", true, Kind.SELECT,
+                "state");
+        fields(columns, "datetime", true, Kind.TEXT,
+                "dateOfReferral edd");
+        fields(columns, "varchar(30)", true, Kind.TEXT,
+                "motherSurname motherFirstname motherVC refPhySurname refPhyFirstname famPhySurname");
+        fields(columns, "varchar(30)", true, Kind.TEXT,
+                "famPhyFirstname");
+        fields(columns, "date", true, Kind.TEXT,
+                "dob");
+        fields(columns, "varchar(20)", true, Kind.TEXT,
+                "motherHIN refPhyPhone refPhyFax famPhyPhone famPhyFax");
+        fields(columns, "varchar(60)", true, Kind.TEXT,
+                "motherAddress motherCity motherProvince refPhyAddress refPhyCity refPhyProvince");
+        fields(columns, "varchar(60)", true, Kind.TEXT,
+                "famPhyAddress famPhyCity famPhyProvince");
+        fields(columns, "varchar(10)", true, Kind.TEXT,
+                "motherPostalCode refPhyPostalCode obsHisG obsHisP obsHisT obsHisA obsHisL");
+        fields(columns, "varchar(10)", true, Kind.TEXT,
+                "famPhyPostalCode");
+        fields(columns, "char(3)", true, Kind.SELECT,
+                "motherABO fatherABO");
+        fields(columns, "varchar(4)", true, Kind.SELECT,
+                "motherRHtype motherAntibodies fatherRHtype");
+        fields(columns, "varchar(255)", true, Kind.TEXT,
+                "hospitalForDelivery");
+        fields(columns, "mediumtext", true, Kind.TEXTAREA,
+                "comments");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "obsHisTubMolPregYes obsHisTubMolPregNo obsHisMisAbortionYes obsHisMisAbortionNo");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "obsHisReceiveAntiDYes obsHisReceiveAntiDNo pmHisBlClDisordersYes pmHisBlClDisordersNo");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "pmHisBlPlTransfusYes pmHisBlPlTransfusNo allReactionsYes allReactionsNo");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "curPregDueDateChangeYes curPregDueDateChangeNo curPregProceduresYes");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "curPregProceduresNo curPregBleedingYes curPregBleedingNo curPregBleedingContYes");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "curPregBleedingContNo curPregTraumaYes curPregTraumaNo curPregAntiDYes curPregAntiDNo");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "curPregAntiDReactionYes curPregAntiDReactionNo curPregBloodDrawnYes");
+        fields(columns, "tinyint(1)", true, Kind.CHECKBOX,
+                "curPregBloodDrawnNo");
+        fields(columns, "mediumtext", true, Kind.TEXT,
+                "pmHisBlClDisordersComment pmHisBlPlTransfusComment allReactionsComment");
+        fields(columns, "mediumtext", true, Kind.TEXT,
+                "curPregProceduresComment curPregBleedingComment curPregAntiDComment");
+        fields(columns, "mediumtext", true, Kind.TEXT,
+                "curPregDueDateChangeComment");
+
+        var insert = columns.values().stream().filter(c -> !Set.of("ID", "formEdited").contains(c.name())).toList();
+        return new NativeRowStore.Schema("formRhImmuneGlobulin", "ID", columns, insert);
+    }
+
+    private static void fields(Map<String, NativeRowForm.Column> columns, String type,
+                               boolean nullable, Kind kind, String keys) {
+        for (var key : keys.split(" ")) {
+            if (columns.put(key, new NativeRowForm.Column(key, type, nullable, kind)) != null) {
+                throw new IllegalStateException("Duplicate pregnancy column");
+            }
+        }
+    }
+
+    public static void verify(Definition d) throws IOException {
+        var expected = new HashSet<String>();
+        SCHEMA.columns().forEach((key, col) -> { if (col.kind() != null) expected.add(key); });
+        for (var field : d.bindings().fields()) {
+            if (field.page() != 1) continue;
+            if (!expected.remove(field.key()) || field.readOnly() || SCHEMA.columns().get(field.key()).kind() != field.kind()) {
+                throw new IOException("Invalid pregnancy field");
+            }
+        }
+        if (!expected.isEmpty()) throw new IOException("Missing pregnancy fields");
+    }
+
+    public record Active(String id, String state, String edd, String weeks) {
+        public boolean present() { return !id.isEmpty(); }
+        public boolean closed() { return "C".equals(state); }
+        @Override public String toString() { return "Active[redacted]"; }
+    }
+
+    public record Snapshot(Map<String, String> raw, Active active, String baseline) {
+        @Override public String toString() { return "PregnancySnapshot[redacted]"; }
+    }
+
+    public static Snapshot load(LoggedInInfo actor, int patient, int source, String requested) {
+        return NativeRowTransaction.authorized(actor, patient, false, (connection, _) -> {
+            var store = new NativeRowStore(connection, SCHEMA);
+            store.verify();
+            return read(store, actor, patient, source, requested, store.latest(patient, false), false);
+        });
+    }
+
+    private static Snapshot read(NativeRowStore store, LoggedInInfo actor, int patient, int source,
+                                 String requested, int latest, boolean lock) throws SQLException {
+        var values = source == 0 ? fresh(actor, patient) : store.read(patient, source, lock);
+        String stored = values.get("workflowId");
+        if ("0".equals(stored) || "-1".equals(stored)) stored = null;
+        if (stored != null && requested != null && !stored.equals(requested)) {
+            throw new SecurityException("Unrelated pregnancy");
+        }
+        // An imported unlinked form must never acquire a later pregnancy when reopened.
+        if (source > 0 && stored == null && requested != null) throw new SecurityException("Unlinked form");
+        var selected = source > 0 && stored == null ? new Active("", "", "", "")
+                : active(store.connection(), patient, stored != null ? stored : requested, lock, source > 0);
+        var meta = new HashMap<String, String>();
+        meta.put("workflowId", selected.id());
+        meta.put("currentState", selected.state());
+        meta.put("completionDate", selected.edd());
+        meta.put("latest", Integer.toString(latest));
+        String fingerprint = SubmissionFingerprint.snapshot(new LegacyFormValues(values, Map.of(), meta));
+        return new Snapshot(java.util.Collections.unmodifiableMap(values), selected, fingerprint);
+    }
+
+    private static Map<String, String> fresh(LoggedInInfo actor, int patient) throws SQLException {
+        var props = new FrmRhImmuneGlobulinRecord().getFormRecord(actor, patient, 0);
+        if (!Integer.toString(patient).equals(props.getProperty("demographic_no"))) throw new SecurityException("Missing patient");
+        var row = new HashMap<String, String>();
+        SCHEMA.columns().forEach((key, col) -> row.put(key, props.getProperty(key)));
+        for (var key : List.of("motherABO", "motherRHtype", "motherAntibodies", "fatherABO", "fatherRHtype")) {
+            if (row.get(key) != null && row.get(key).isBlank()) row.put(key, null);
+        }
+        if ("O".equalsIgnoreCase(row.get("motherABO"))) row.put("motherABO", "o");
+        return row;
+    }
+
+    private static Active active(Connection connection, int patient, String id, boolean lock, boolean history)
+            throws SQLException {
+        String sql = "SELECT ID, current_state, completion_date FROM workflow WHERE workflow_type='RH' AND demographic_no=?"
+                + (id != null ? " AND ID=?" : " AND current_state <> 'C' ORDER BY ID LIMIT 2")
+                + (lock ? " FOR UPDATE" : "");
+        try (var query = connection.prepareStatement(sql)) {
+            query.setString(1, Integer.toString(patient));
+            if (id != null) query.setInt(2, Integer.parseInt(id));
+            try (var result = query.executeQuery()) {
+                if (result.next()) {
+                    var due = result.getDate(3);
+                    String state = result.getString(2);
+                    if (!STATES.contains(state) || "C".equals(state) && !history) throw new ConcurrentModificationException();
+                    var current = new Active(result.getString(1), state, due == null ? "" : due.toString(),
+                            due == null ? "" : String.valueOf(UtilDateUtilities.calculateGestationAge(new java.util.Date(), due)));
+                    if (result.next()) throw new ConcurrentModificationException("Select the matching pregnancy");
+                    return current;
+                }
+            }
+        }
+        if (id != null) throw new SecurityException("Unavailable pregnancy");
+        return new Active("", "", "", "");
+    }
+
+    public static int append(LoggedInInfo actor, int patient, int source, String requested, String baseline,
+                             Definition d, JsonNode edits) {
+        return NativeRowTransaction.authorized(actor, patient, true, (connection, _) -> {
+            var store = new NativeRowStore(connection, SCHEMA);
+            store.verify();
+            int latest = store.latest(patient, true);
+            var snapshot = read(store, actor, patient, source, requested, latest, true);
+            if (!baseline.equals(snapshot.baseline()) || snapshot.active().closed()) {
+                throw new ConcurrentModificationException("Pregnancy workflow changed");
+            }
+            String provider = actor.getLoggedInProviderNo();
+            if (provider == null || !provider.matches("[0-9]{1,6}")) throw new IllegalArgumentException("Numeric author required");
+            var values = apply(snapshot, d.bindings(), edits);
+            values.put("provider_no", Integer.toString(Integer.parseInt(provider)));
+            String id = snapshot.active().id();
+            String state = values.get("state");
+            String end = values.get("edd");
+            java.sql.Date due = end == null || end.isBlank() ? null : java.sql.Date.valueOf(end.substring(0, 10));
+            if (!snapshot.active().present()) {
+                int created = new WorkFlowState().addToWorkFlow("RH", provider, Integer.toString(patient), due, state);
+                if (created <= 0) throw new IllegalStateException("Missing pregnancy");
+                id = Integer.toString(created);
+            } else if (edits.has("edd") || edits.has("state")) {
+                var workflow = new WorkFlowState();
+                if (edits.has("edd")) workflow.updateWorkFlowState(id, state, due);
+                else workflow.updateWorkFlowState(id, state);
+            }
+            values.put("workflowId", id);
+            return store.append(patient, latest, values);
+        });
+    }
+
+    static Map<String, String> apply(Snapshot snapshot, FormBindings bindings, JsonNode edits) {
+        var row = new HashMap<>(snapshot.raw());
+        row.put("state", snapshot.active().present() ? snapshot.active().state() : WorkFlowState.INIT_STATE);
+        if (!edits.isObject()) throw new IllegalArgumentException("Invalid pregnancy submission");
+        var permitted = new HashMap<String, FormBindings.Field>();
+        bindings.fields().stream().filter(f -> f.page() == 1 && !f.readOnly()).forEach(f -> permitted.put(f.key(), f));
+        for (var entry : edits.properties()) {
+            String key = entry.getKey();
+            var field = permitted.get(key);
+            var col = SCHEMA.columns().get(key);
+            var value = entry.getValue();
+            if (field == null || col == null || col.kind() != field.kind()
+                    || (col.flag() ? !value.isBoolean() : !value.isTextual())) {
+                throw new IllegalArgumentException("Invalid pregnancy edit");
+            }
+            String answer = col.flag() ? (value.booleanValue() ? "1" : "0") : value.textValue();
+            // The visible placeholder is longer than the legacy three-character blood group.
+            if (field.kind() == Kind.SELECT && !"state".equals(key) && "Not Set".equals(answer)) {
+                row.put(key, null);
+                continue;
+            }
+            if ("state".equals(key) && (!snapshot.active().present() || !STATES.contains(answer))
+                    || field.kind() == Kind.SELECT && !field.optionValues().contains(answer)
+                    || !col.fits(answer) || answer.indexOf(0) >= 0 || !java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(answer)) {
+                throw new IllegalArgumentException("Invalid pregnancy answer");
+            }
+            if (col.type().startsWith("date")) answer = date(answer, "datetime".equals(col.type()));
+            row.put(key, answer);
+        }
+        for (var key : permitted.keySet()) {
+            if (!key.endsWith("Yes")) continue;
+            var opposite = key.substring(0, key.length() - 3) + "No";
+            if ((edits.has(key) || edits.has(opposite)) && "1".equals(row.get(key)) && "1".equals(row.get(opposite))) {
+                throw new IllegalArgumentException("Conflicting pregnancy answers");
+            }
+        }
+        return row;
+    }
+
+    public static String date(String value, boolean timed) {
+        if (value.isEmpty()) return null;
+        try {
+            var parsed = LocalDate.parse(value);
+            if (parsed.getYear() >= 1900 && parsed.getYear() <= 3100) return parsed + (timed ? " 00:00:00" : "");
+        } catch (DateTimeParseException invalid) {
+            // Do not propagate the date or the driver's error to the caller.
+        }
+        throw new IllegalArgumentException("Invalid pregnancy date");
+    }
+}

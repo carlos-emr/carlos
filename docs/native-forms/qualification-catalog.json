@@ -866,6 +866,62 @@
       ],
       "required": true,
       "active": "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446"
+    },
+    {
+      "id": "bpmh",
+      "views": [
+        "formBPMH"
+      ],
+      "formClass": "BPMH",
+      "table": "formBPMH",
+      "family": "native-medication-review",
+      "manifests": [
+        "a2f0e38c586f109c1a77243f97ade6b961e8bc381b2cf73429f3fc176a244af3"
+      ],
+      "required": true,
+      "active": "a2f0e38c586f109c1a77243f97ade6b961e8bc381b2cf73429f3fc176a244af3"
+    },
+    {
+      "id": "vascular-tracker",
+      "views": [
+        "formVTForm"
+      ],
+      "formClass": "VTForm",
+      "table": "formVTForm",
+      "family": "vascular-tracker",
+      "manifests": [
+        "92074bf7328c4f97e1892ef4b3c591da0b4f48f4fa2789bebe92513099ab2461"
+      ],
+      "required": true,
+      "active": "92074bf7328c4f97e1892ef4b3c591da0b4f48f4fa2789bebe92513099ab2461"
+    },
+    {
+      "id": "rh-immune-globulin",
+      "views": [
+        "formRhImmuneGlobulin"
+      ],
+      "formClass": "RhImmuneGlobulin",
+      "table": "formRhImmuneGlobulin",
+      "family": "pregnancy-prevention",
+      "manifests": [
+        "ba6ecdfac8a5f0ec4ca8c5c35f8f65daeffa7eb9821b7350dbb056fe3ba64dda"
+      ],
+      "required": true,
+      "active": "ba6ecdfac8a5f0ec4ca8c5c35f8f65daeffa7eb9821b7350dbb056fe3ba64dda"
+    },
+    {
+      "id": "bc-wcb",
+      "views": [
+        "viewformwcb"
+      ],
+      "formClass": "WCB",
+      "table": "wcb",
+      "family": "bc-wcb",
+      "manifests": [
+        "c04fdacdc5b98ae3275baf4b43ca1072d5221985fea9d0e7700df6dd2db92afe"
+      ],
+      "required": true,
+      "active": "c04fdacdc5b98ae3275baf4b43ca1072d5221985fea9d0e7700df6dd2db92afe"
     }
   ]
 }

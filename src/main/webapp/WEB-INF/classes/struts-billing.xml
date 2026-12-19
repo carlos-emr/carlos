@@ -91,6 +91,7 @@
 
         <action name="billing/CA/BC/viewformwcb" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewWCB2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/formwcb.jsp</result>
+            <result name="specialized">/WEB-INF/jsp/form/structured/specialized.jsp</result>
         </action>
 
         <action name="billing/CA/BC/billingTeleplanCorrectionWCB" class="io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2Action">

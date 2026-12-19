@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
@@ -131,7 +133,14 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
             Integer formId = transaction.execute(status -> {
                 try {
+                    var installed = RhForm.save(request, info, Integer.parseInt(patient));
+                    if (installed.isPresent()) {
+                        request.setAttribute("nativeRhSave", Boolean.TRUE);
+                        return installed.get();
+                    }
                     return saveInTransaction(patient, info.getLoggedInProviderNo());
+                } catch (java.io.IOException unavailable) {
+                    throw new java.io.UncheckedIOException(unavailable);
                 } catch (SQLException failure) {
                     throw new IllegalStateException("Unable to save RH form", failure);
                 }
@@ -142,11 +151,28 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
                     String.valueOf(formId), request.getRemoteAddr());
             LogAction.addLog(info.getLoggedInProviderNo(), LogConst.UPDATE, "WF_RH",
                     (String) request.getAttribute("savedRhState"), request.getRemoteAddr());
+            if (Boolean.TRUE.equals(request.getAttribute("nativeRhSave"))) {
+                response.sendRedirect(request.getContextPath() + "/form/" + RhForm.VIEW
+                        + "?demographic_no=" + Integer.parseInt(patient) + "&formId=" + formId);
+                return NONE;
+            }
             return SUCCESS;
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        } catch (java.io.UncheckedIOException unavailable) {
+            NativeFormController.reject(request, response, unavailable.getCause());
+            return NONE;
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (IllegalArgumentException invalid) {
             RhFormRequestGuard.rejectInvalidWorkflow(response);
             return NONE;
         } catch (RuntimeException failure) {
+            if (request.getParameter("structuredEditor") != null
+                    || failure instanceof io.github.carlos_emr.carlos.form.structured.service.RehabSubmission.Stale) {
+                NativeFormController.reject(request, response, failure);
+                return NONE;
+            }
             MiscUtils.getLogger().error("RH form save failed", failure);
             RhFormRequestGuard.rejectSaveFailure(response);
             return NONE;

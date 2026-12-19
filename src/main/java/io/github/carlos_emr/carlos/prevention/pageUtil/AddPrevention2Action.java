@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -177,6 +179,17 @@ public class AddPrevention2Action extends ActionSupport {
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
         boolean deleting = delete != null;
+        if (RH_INJECTION_TYPE.equals(preventionType) || request.getParameter("structuredEditor") != null) {
+            try {
+                RhForm.authorizeEvent(request, LoggedInInfo.getLoggedInInfoFromSession(request),
+                        Integer.parseInt(demographic_no), deleting);
+            } catch (SecurityException denied) {
+                throw denied;
+            } catch (java.io.IOException | RuntimeException failure) {
+                NativeFormController.reject(request, response, failure);
+                return NONE;
+            }
+        }
 
         String action = request.getParameter("action");
 

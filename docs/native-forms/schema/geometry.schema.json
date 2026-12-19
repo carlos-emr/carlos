@@ -134,7 +134,8 @@
             "lavender",
             "letter",
             "ruled",
-            "slate"
+            "slate",
+            "observations"
           ]
         },
         "actionPosition": {
@@ -278,7 +279,12 @@
         "boxed",
         "offset-column",
         "below",
-        "offset"
+        "offset",
+        "reader",
+        "column-label",
+        "small-note",
+        "smaller-note",
+        "section-label"
       ]
     },
     "text": {
@@ -645,7 +651,10 @@
             "action",
             "report",
             "page",
-            "hint"
+            "hint",
+            "fact",
+            "toggle",
+            "clearChoice"
           ]
         },
         "classes": {
@@ -826,6 +835,24 @@
         },
         "command": {
           "$ref": "#/$defs/command"
+        },
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "region": {
+          "$ref": "#/$defs/id"
+        },
+        "section": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "whenFact": {
+          "$ref": "#/$defs/id"
         }
       },
       "anyOf": [
@@ -1084,7 +1111,12 @@
               "const": "report"
             },
             "selection": {
-              "enum": ["risk", "scores", "pair", "all"]
+              "enum": [
+                "risk",
+                "scores",
+                "pair",
+                "all"
+              ]
             }
           },
           "required": [
@@ -1112,6 +1144,38 @@
           "required": [
             "value",
             "hint"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "fact"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "toggle"
+            }
+          },
+          "required": [
+            "section",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "clearChoice"
+            }
+          },
+          "required": [
+            "target",
+            "value"
           ]
         }
       ],
@@ -1191,7 +1255,8 @@
                 "bulk",
                 "multi",
                 "provider",
-                "catalogue"
+                "catalogue",
+                "clearChoice"
               ]
             },
             "tag": {
@@ -1219,7 +1284,9 @@
                 "growthPrint",
                 "action",
                 "report",
-                "hint"
+                "hint",
+                "toggle",
+                "clearChoice"
               ]
             },
             "icon": {
@@ -1350,7 +1417,10 @@
         "selection": {
           "properties": {
             "kind": {
-              "enum": ["growthPrint", "report"]
+              "enum": [
+                "growthPrint",
+                "report"
+              ]
             }
           }
         },
@@ -1400,6 +1470,43 @@
           "properties": {
             "kind": {
               "const": "field"
+            }
+          }
+        },
+        "name": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "fact"
+              ]
+            }
+          }
+        },
+        "region": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "element",
+                "field"
+              ]
+            }
+          }
+        },
+        "section": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "toggle"
+              ]
+            }
+          }
+        },
+        "whenFact": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "element"
+              ]
             }
           }
         }
