@@ -137,7 +137,8 @@ class SpecializedFormBindingIntegrationTest {
             request.setParameter("structuredEditor", historical);
             request.setMethod("POST");
             var print = SpecializedForms.select(request, actor, "formBPMH", 42, 50, "print").orElseThrow();
-            assertThatThrownBy(() -> print.save(Map.of("review", "digest"), () -> 51)).isInstanceOf(SecurityException.class);
+            var printEdits = Map.of("review", "digest");
+            assertThatThrownBy(() -> print.save(printEdits, () -> 51)).isInstanceOf(SecurityException.class);
             assertThatThrownBy(() -> SpecializedForms.select(request, actor, "formBPMH", 42, 50, "save"))
                     .isInstanceOf(SecurityException.class);
             request.removeParameter("structuredEditor");
@@ -149,7 +150,8 @@ class SpecializedFormBindingIntegrationTest {
             assertThatThrownBy(() -> SpecializedForms.select(request, actor, "formBPMH", 42, 0, "save", "page2/51"))
                     .isInstanceOf(RehabSubmission.Stale.class);
             var writable = SpecializedForms.select(request, actor, "formBPMH", 42, 0, "save").orElseThrow();
-            assertThatThrownBy(() -> writable.save(Map.of("review", "digest"), () -> 51))
+            var reviewEdits = Map.of("review", "digest");
+            assertThatThrownBy(() -> writable.save(reviewEdits, () -> 51))
                     .isInstanceOf(IllegalStateException.class);
             when(ledger.save(any(), any(), any(), any())).thenAnswer(call -> {
                 NativeFormLedger.Command command = call.getArgument(1);

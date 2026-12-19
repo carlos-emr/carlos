@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.format.DateTimeParseException;
 import java.util.Calendar;
 import java.util.List;
@@ -41,12 +42,13 @@ import static org.assertj.core.api.Assertions.within;
 class FrmRourke2009GraphUnitTest {
     @Test
     void missingVisitsStayAbsentAndInvalidDatesCannotCreateFabricatedPoints() {
-        var birth = LocalDate.of(2020, 2, 29);
+        var birth = LocalDate.of(2020, Month.FEBRUARY, 29);
         var plotted = FrmRourke2009Record.growthProperties(Map.of("p4_date48m", ""), birth);
         assertThat(plotted).doesNotContainKeys("p4_date48m", "p4_ht48m", "p4_wt48m")
                 .containsEntry("c_birthDate", "29/02/2020").containsEntry("__startDate", "28/02/2022");
-        assertThatThrownBy(() -> FrmRourke2009Record.growthProperties(
-                Map.of("p4_date48m", "2023-02-29"), birth)).isInstanceOf(DateTimeParseException.class);
+        var invalidVisit = Map.of("p4_date48m", "2023-02-29");
+        assertThatThrownBy(() -> FrmRourke2009Record.growthProperties(invalidVisit, birth))
+                .isInstanceOf(DateTimeParseException.class);
     }
 
     @ParameterizedTest
@@ -56,7 +58,7 @@ class FrmRourke2009GraphUnitTest {
             throws Exception {
         var saved = Map.of("p4_date24m", "2022-01-15", "p4_date48m", "2024-01-15",
                 "p4_wt48m", "20", "p4_ht48m", "108");
-        var plotted = FrmRourke2009Record.growthProperties(saved, LocalDate.of(2020, 1, 15));
+        var plotted = FrmRourke2009Record.growthProperties(saved, LocalDate.of(2020, Month.JANUARY, 15));
         assertThat(plotted).containsEntry("p4_date24m", "15/01/2022")
                 .containsEntry("p4_date48m", "15/01/2024").containsEntry("__startDate", "15/01/2022");
         var config = new Properties();

@@ -37,6 +37,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.sql.DriverManager;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -54,7 +55,7 @@ class NativeFormRourke2020IntegrationTest {
         var mapper = new ObjectMapper();
         var rules = mapper.createObjectNode().put("monthsFrom", 1).put("yearsFromMonths", 24);
         var display = RourkeAdapter.AgeDisplay.read(rules);
-        var birth = LocalDate.of(2024, 1, 31);
+        var birth = LocalDate.of(2024, Month.JANUARY, 31);
         assertEquals("day", display.unit(null, birth));
         assertEquals("day", display.unit(birth, birth.minusDays(1)));
         assertEquals("day", display.unit(birth, birth.plusDays(28)));
@@ -138,7 +139,8 @@ class NativeFormRourke2020IntegrationTest {
             assertEquals("01/02/2024".equals(start) ? "4 weeks" : "", report.getProperty("c_gestationalAge"));
             var posted = Map.of("formCreated", "", "studyID", "", "confirmedIncomplete", "",
                     "c_startOfGestation", "03/03/2024");
-            assertThrows(IllegalArgumentException.class, () -> saved.patch(BINDINGS, saved.fingerprint(), posted));
+            var savedFingerprint = saved.fingerprint();
+            assertThrows(IllegalArgumentException.class, () -> saved.patch(BINDINGS, savedFingerprint, posted));
         }
     }
 
@@ -259,10 +261,12 @@ class NativeFormRourke2020IntegrationTest {
             assertEquals("", selected.values().columns().get("p4_immunization"));
             assertThrows(RehabSubmission.Stale.class, () -> selected.patch(BINDINGS, "changed", edits));
             var archived = store.read(101, 42, 42, false);
-            assertThrows(IllegalArgumentException.class, () -> archived.patch(BINDINGS, archived.fingerprint(), edits));
+            var archivedFingerprint = archived.fingerprint();
+            assertThrows(IllegalArgumentException.class, () -> archived.patch(BINDINGS, archivedFingerprint, edits));
+            var selectedFingerprint = selected.fingerprint();
             for (String reserved : List.of("p5_2LotNHib", "archived", "c_birthDate", "start_of_gestation")) {
                 edits.put(reserved, "1");
-                assertThrows(IllegalArgumentException.class, () -> selected.patch(BINDINGS, selected.fingerprint(), edits));
+                assertThrows(IllegalArgumentException.class, () -> selected.patch(BINDINGS, selectedFingerprint, edits));
                 edits.remove(reserved);
             }
         }

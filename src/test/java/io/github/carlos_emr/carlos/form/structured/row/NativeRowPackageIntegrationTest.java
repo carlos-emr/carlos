@@ -88,8 +88,9 @@ class NativeRowPackageIntegrationTest {
                     next.put(key, "2025-02-29");
                     assertTrue(new NativeRowSnapshot(form, 8, 0, 0, next, java.util.Map.of())
                             .opening().issues().containsKey(key), key);
+                    var invalidDate = java.util.Map.of(key, "2025-02-29");
                     assertThrows(IllegalArgumentException.class,
-                            () -> original.apply(bindings, java.util.Map.of(key, "2025-02-29"), "42"));
+                            () -> original.apply(bindings, invalidDate, "42"));
                 }
             }
             if (form == NativeRowForm.CHART_CHECKLIST) {
@@ -102,8 +103,9 @@ class NativeRowPackageIntegrationTest {
                 assertEquals("2024-02-29", edited.get("dateCon0"));
                 assertEquals("2024-02-29", edited.get("date3rd26"));
                 assertEquals("High", edited.get("status3rd26"));
+                var invalidChecklistDate = java.util.Map.of("dateCon0", "2025-02-29");
                 assertThrows(IllegalArgumentException.class,
-                        () -> chart.apply(bindings, java.util.Map.of("dateCon0", "2025-02-29"), "42"));
+                        () -> chart.apply(bindings, invalidChecklistDate, "42"));
             }
             var requirements = real.asset("assets/capabilities.json");
             for (var feature : requirements.required("requires")) {

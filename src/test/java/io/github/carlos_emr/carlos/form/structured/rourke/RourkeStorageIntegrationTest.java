@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import org.apache.pdfbox.Loader;
@@ -32,11 +33,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.ByteArrayOutputStream;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -66,14 +69,7 @@ class RourkeStorageIntegrationTest {
                 assertEquals(1, base);
                 assertThrows(SecurityException.class, () -> store.read(555001, base, base, false));
                 var historical = store.read(patient, base, base, true);
-                assertEquals("DEMO, Sam", historical.values().columns().get("c_pName"));
-                assertTrue(historical.values().extensions().isEmpty());
-                assertEquals(7, historical.unusual().get("UnmappedRaw"));
-                assertFalse(historical.values().flags().containsKey("wrong_discriminator"));
-                assertTrue(historical.values().flags().containsKey("Archived_null"));
-                assertNull(historical.values().flags().get("Archived_null"));
-                assertEquals(false, historical.values().flags().get("ArchivedFalse"));
-                assertEquals(true, historical.values().flags().get("ArchivedTrue"));
+                assertImportedValues(historical);
                 var edits = new HashMap<String, String>();
                 edits.put("formCreated", historical.created());
                 edits.put("studyID", "");
@@ -88,43 +84,9 @@ class RourkeStorageIntegrationTest {
                 assertEquals(historical.values().flags(), saved.values().flags());
                 assertEquals(historical.unusual(), saved.unusual());
                 assertEquals(candidate.values().extensions(), saved.values().extensions());
-                try (var audit = connection.prepareStatement("""
-                        SELECT COUNT(*) FROM native_form_note
-                        WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?
-                          AND lastUpdateUser=? AND lastUpdateDate IS NOT NULL
-                        """)) {
-                    audit.setInt(1, patient);
-                    audit.setInt(2, id);
-                    audit.setString(3, "999998");
-                    try (var rows = audit.executeQuery()) {
-                        assertTrue(rows.next());
-                        assertEquals(2, rows.getInt(1));
-                    }
-                }
+                assertNoteAudit(connection, patient, id);
                 assertEquals(historical, store.read(patient, base, base, false));
-                var properties = saved.report(definition.bindings());
-                assertEquals("40 weeks", properties.getProperty("c_gestationalAge"));
-                var bytes = new ByteArrayOutputStream();
-                RourkeReport.write(bytes, definition, properties, List.of(1, 2, 3, 4));
-                try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
-                    assertEquals(4, pdf.getNumberOfPages());
-                    for (var page : pdf.getPages()) {
-                        assertEquals(612, page.getMediaBox().getWidth());
-                        assertEquals(792, page.getMediaBox().getHeight());
-                    }
-                    var text = new PDFTextStripper().getText(pdf);
-                    assertTrue(text.contains(edits.get("p3_immunization")));
-                    assertTrue(text.contains(edits.get("p4_immunization")));
-                    assertTrue(text.contains("40 weeks"));
-                    assertFalse(text.contains("null"));
-                }
-                var empty = new ByteArrayOutputStream();
-                properties.setProperty("p4_immunization", "X".repeat(6000));
-                var overflow = assertThrows(RenderingException.class,
-                        () -> RourkeReport.write(empty, definition, properties, List.of(3, 4)));
-                assertEquals(RenderingException.Reason.TEXT_OVERFLOW, overflow.reason());
-                assertFalse(overflow.getMessage().contains("XXXXX"));
-                assertEquals(0, empty.size());
+                assertSavedReport(saved.report(definition.bindings()), definition, edits);
                 edits.put("p4_immunization", "FAIL_TEST");
                 var failure = saved.patch(definition.bindings(), saved.fingerprint(), edits);
                 var trigger = assertThrows(SQLException.class, () -> store.append(saved, failure, "999998"));
@@ -136,11 +98,67 @@ class RourkeStorageIntegrationTest {
         }
     }
 
+    private static void assertImportedValues(RourkeSnapshot historical) {
+        assertEquals("DEMO, Sam", historical.values().columns().get("c_pName"));
+        assertTrue(historical.values().extensions().isEmpty());
+        assertEquals(7, historical.unusual().get("UnmappedRaw"));
+        assertFalse(historical.values().flags().containsKey("wrong_discriminator"));
+        assertTrue(historical.values().flags().containsKey("Archived_null"));
+        assertNull(historical.values().flags().get("Archived_null"));
+        assertEquals(false, historical.values().flags().get("ArchivedFalse"));
+        assertEquals(true, historical.values().flags().get("ArchivedTrue"));
+    }
+
+    private static void assertNoteAudit(Connection connection, int patient, int id) throws SQLException {
+        try (var audit = connection.prepareStatement("""
+                SELECT COUNT(*) FROM native_form_note
+                WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?
+                  AND lastUpdateUser=? AND lastUpdateDate IS NOT NULL
+                """)) {
+            audit.setInt(1, patient);
+            audit.setInt(2, id);
+            audit.setString(3, "999998");
+            try (var rows = audit.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(2, rows.getInt(1));
+            }
+        }
+    }
+
+    private static void assertSavedReport(Properties properties, Definition definition, Map<String, String> edits)
+            throws Exception {
+        assertEquals("40 weeks", properties.getProperty("c_gestationalAge"));
+        try (var bytes = new ByteArrayOutputStream()) {
+            RourkeReport.write(bytes, definition, properties, List.of(1, 2, 3, 4));
+            try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
+                assertEquals(4, pdf.getNumberOfPages());
+                for (var page : pdf.getPages()) {
+                    assertEquals(612, page.getMediaBox().getWidth());
+                    assertEquals(792, page.getMediaBox().getHeight());
+                }
+                var text = new PDFTextStripper().getText(pdf);
+                assertTrue(text.contains(edits.get("p3_immunization")));
+                assertTrue(text.contains(edits.get("p4_immunization")));
+                assertTrue(text.contains("40 weeks"));
+                assertFalse(text.contains("null"));
+            }
+        }
+        try (var empty = new ByteArrayOutputStream()) {
+            properties.setProperty("p4_immunization", "X".repeat(6000));
+            var selectedPages = List.of(3, 4);
+            var overflow = assertThrows(RenderingException.class,
+                    () -> RourkeReport.write(empty, definition, properties, selectedPages));
+            assertEquals(RenderingException.Reason.TEXT_OVERFLOW, overflow.reason());
+            assertFalse(overflow.getMessage().contains("XXXXX"));
+            assertEquals(0, empty.size());
+        }
+    }
+
     @Test void allMarksUseTheSameLetterPageTransformAsTheBackground() throws Exception {
         var definition = NativeFormRegistry.resolve(RourkeSchema.VIEW).orElseThrow();
         var pages = definition.asset("assets/print.json").required("pages");
         for (String mark : List.of("check", "cross")) {
-            var properties = new java.util.Properties();
+            var properties = new Properties();
             for (var page : pages) {
                 for (var entry : page.required("placements")) {
                     for (var key : entry.path(mark)) properties.setProperty(key.textValue(), "checked='checked'");

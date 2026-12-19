@@ -38,6 +38,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 @Tag("unit")
 class WcbSubmissionUnitTest {
@@ -216,8 +217,9 @@ class WcbSubmissionUnitTest {
         assertThat((List<?>) history.get("employers")).hasSize(1);
         var claims = (List<?>) history.get("claims");
         assertThat(claims).hasSize(1);
-        assertThat(((Map<?, ?>) claims.getFirst()).get("w_doi")).isEqualTo("2024-02-29");
-        assertThatThrownBy(() -> WcbProjection.addHistory(history, List.of(row), 77))
+        assertThat(claims.getFirst()).asInstanceOf(MAP).containsEntry("w_doi", "2024-02-29");
+        var rows = List.of(row);
+        assertThatThrownBy(() -> WcbProjection.addHistory(history, rows, 77))
                 .isInstanceOf(SecurityException.class);
     }
 }

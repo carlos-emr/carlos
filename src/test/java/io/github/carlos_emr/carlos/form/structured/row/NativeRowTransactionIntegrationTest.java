@@ -150,17 +150,19 @@ class NativeRowTransactionIntegrationTest {
     void writesRequireAnExistingWritableTransactionAndBothChartPermissions() throws Exception {
         var opening = adapter.open(actor, form, 22, original, form.view());
         verify(access, never()).hasPrivilege(actor, "_form", "w", "22");
-        assertThrows(IllegalStateException.class, () -> save(opening.fingerprint()));
+        var fingerprint = opening.fingerprint();
+        assertThrows(IllegalStateException.class, () -> save(fingerprint));
         transaction.setReadOnly(true);
-        assertThrows(IllegalStateException.class, () -> transaction.execute(_ -> save(opening.fingerprint())));
+        assertThrows(IllegalStateException.class, () -> transaction.execute(_ -> save(fingerprint)));
         transaction.setReadOnly(false);
         when(access.hasPrivilege(actor, "_form", "w", "22")).thenReturn(false);
-        assertThrows(SecurityException.class, () -> transaction.execute(_ -> save(opening.fingerprint())));
+        assertThrows(SecurityException.class, () -> transaction.execute(_ -> save(fingerprint)));
         assertEquals(original, latest());
         when(access.isAllowedAccessToPatientRecord(actor, 22)).thenReturn(false);
-        assertThrows(SecurityException.class, () -> adapter.open(actor, form, 22, original, form.view()));
+        var view = form.view();
+        assertThrows(SecurityException.class, () -> adapter.open(actor, form, 22, original, view));
         when(access.isAllowedAccessToPatientRecord(actor, 22)).thenReturn(true);
         when(access.hasPrivilege(actor, "_demographic", "r", "22")).thenReturn(false);
-        assertThrows(SecurityException.class, () -> adapter.open(actor, form, 22, original, form.view()));
+        assertThrows(SecurityException.class, () -> adapter.open(actor, form, 22, original, view));
     }
 }

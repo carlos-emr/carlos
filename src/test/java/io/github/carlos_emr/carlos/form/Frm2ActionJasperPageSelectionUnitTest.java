@@ -65,18 +65,18 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(actor), eq("_form"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(actor, "_form", "r", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
-        var record = mock(FrmRecord.class, withSettings().extraInterfaces(JasperReportPdfPrint.class));
+        var formRecord = mock(FrmRecord.class, withSettings().extraInterfaces(JasperReportPdfPrint.class));
         try (var servlet = mockStatic(ServletActionContext.class);
              var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
-                     (created, context) -> when(created.factory(edition)).thenReturn(record))) {
+                     (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
-        var printer = (JasperReportPdfPrint) record;
+        var printer = (JasperReportPdfPrint) formRecord;
         if (expected.isEmpty()) {
             verify(printer, never()).PrintJasperPdf(any(), any(), any(), any(), any());
             assertThat(response.getStatus()).isEqualTo(400);

@@ -249,7 +249,9 @@ class FormLifecycleServiceUnitTest {
                     draft = 0;
                 }
                 case DISCARDED -> draft = 0;
-                case HISTORICAL -> { }
+                case HISTORICAL -> {
+                    // Historical versions do not move the chart or draft pointer.
+                }
             }
         }
     }

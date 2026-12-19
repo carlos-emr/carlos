@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.List;
 import java.util.Map;
 
@@ -42,7 +43,7 @@ import static org.mockito.Mockito.*;
 @Tag("integration")
 @Tag("form")
 class NativeAnnualWorkflowIntegrationTest {
-    private static final LocalDate TODAY = LocalDate.of(2024, 2, 29);
+    private static final LocalDate TODAY = LocalDate.of(2024, Month.FEBRUARY, 29);
 
     private static NativeRowSnapshot open(NativeRowForm form, Map<String, String> row, int source, int page, String sex) {
         return new NativeRowSnapshot(form, 22, source, source, row, Map.of("chartSex", sex),
@@ -128,7 +129,8 @@ class NativeAnnualWorkflowIntegrationTest {
             assertEquals(longNote, screen.values().columns().get(note + "_2"));
             var fields = bindings(form);
             for (String key : List.of("lmp", "pName_2", "age_2", "formDate", "femaleOther1")) {
-                assertThrows(IllegalArgumentException.class, () -> secondary.apply(fields, Map.of(key, "unexpected"), "15"));
+                var invalidEdit = Map.of(key, "unexpected");
+                assertThrows(IllegalArgumentException.class, () -> secondary.apply(fields, invalidEdit, "15"));
             }
             var update = secondary.apply(fields, Map.of("formDate_2", "2024/02/29", "signature_2", "Signed"), "15");
             int id = store.append(22, originalId, update);

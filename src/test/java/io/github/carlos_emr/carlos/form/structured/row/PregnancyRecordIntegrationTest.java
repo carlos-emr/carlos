@@ -236,11 +236,12 @@ class PregnancyRecordIntegrationTest {
         demographics.setProperty("motherABO", "O");
         var edits = JSON.createObjectNode().put("edd", "2028-02-29").put("comments", "Synthetic");
         int first;
-        try (var ignored = mockConstruction(FrmRhImmuneGlobulinRecord.class, (record, _) ->
-                when(record.getFormRecord(actor, 42, 0)).thenReturn(demographics))) {
+        try (var _ = mockConstruction(FrmRhImmuneGlobulinRecord.class, (formRecord, _) ->
+                when(formRecord.getFormRecord(actor, 42, 0)).thenReturn(demographics))) {
             var opening = PregnancyRecord.load(actor, 42, 0, null);
             assertFalse(opening.active().present());
-            assertThrows(IllegalStateException.class, () -> append(0, null, opening.baseline(), edits));
+            var baseline = opening.baseline();
+            assertThrows(IllegalStateException.class, () -> append(0, null, baseline, edits));
             tx.executeWithoutResult(status -> {
                 assertTrue(append(0, null, opening.baseline(), edits) > 0);
                 assertEquals(1, rows());
@@ -302,7 +303,7 @@ class PregnancyRecordIntegrationTest {
 
     @Test
     void completedWeeksChangeAtClinicDateBoundariesIncludingDaylightSaving() {
-        var due = java.time.LocalDate.of(2026, 12, 19);
+        var due = java.time.LocalDate.of(2026, java.time.Month.DECEMBER, 19);
         for (int days : new int[]{-280, -84, -49, -48, -47, -7, -1, 0, 6, 7}) {
             assertEquals(String.valueOf((280 + days) / 7),
                     PregnancyRecord.weeks(due.plusDays(days).toString(), due.toString()));

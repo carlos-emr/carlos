@@ -177,7 +177,7 @@ class BcarRepositoryIntegrationTest extends CarlosTestBase {
             var updated = repository.rows(changed);
             assertThat(updated.get(ordinary).edited()).isNotNull();
             assertThat(updated.get(ordinary).text()).isEqualTo("Edit");
-            assertThat(updated.get(narrative)).isEqualTo(new Stored("999997", null, old.text(), changed));
+            assertThat(updated).containsEntry(narrative, new Stored("999997", null, old.text(), changed));
             assertThat(repository.rows(source)).isEqualTo(rows);
             int otherChart = repository.append(patient + 1, "999998", Map.of());
             assertThatThrownBy(() -> versions.copyUndatedField(patient, source, otherChart, 2, "t_legacy", false))

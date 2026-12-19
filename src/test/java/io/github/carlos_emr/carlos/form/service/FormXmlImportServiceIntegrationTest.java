@@ -115,7 +115,9 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(forms.importedRowExists(table, "202", "2026-10-31T12:34:56")).isFalse();
         assertThat(forms.findPatientRecord(table, id.intValue(), 202)).isNull();
         assertThat(service.importEntry(input(body("  O&apos;Brien &amp; FAKE  ")), name("2026-10-31T12:34:56"))).isNull();
-        assertThatThrownBy(() -> service.importEntry(input(body("replacement")), name("2026-10-31T12:34:56")))
+        var replacement = input(body("replacement"));
+        var fileName = name("2026-10-31T12:34:56");
+        assertThatThrownBy(() -> service.importEntry(replacement, fileName))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("conflicts");
         assertThat(count()).isEqualTo(1);
     }
@@ -257,8 +259,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.importEntry(input(source), name(stamp))).isPositive();
         assertThat(service.importEntry(input(source), name(stamp))).isNull();
         var restored = jdbc.queryForMap("SELECT * FROM " + table);
-        assertThat(restored.get("notes")).isEqualTo("first");
-        assertThat(restored.get("rawHistory")).isEqualTo("second");
+        assertThat(restored).containsEntry("notes", "first");
+        assertThat(restored).containsEntry("rawHistory", "second");
         assertThat(restored.get("addedLater")).isNull();
     }
 
@@ -276,10 +278,10 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         }
         assertThat(count()).isEqualTo(1);
         var row = jdbc.queryForMap("SELECT * FROM " + table);
-        assertThat(row.get("notes")).isEqualTo("");
+        assertThat(row).containsEntry("notes", "");
         assertThat(row.get("rawHistory")).isNull();
-        assertThat(row.get("zeroScore")).isEqualTo(0);
-        assertThat(row.get("24UAComments")).isEqualTo("FAKE & é\r\nsecond");
+        assertThat(row).containsEntry("zeroScore", 0);
+        assertThat(row).containsEntry("24UAComments", "FAKE & é\r\nsecond");
         try (var archive = archive(Map.of(name(stamp), xml.replace("FAKE", "CHANGED"),
                 name("2026-05-11T11:28:00"), body("earlier")))) {
             assertThatThrownBy(() -> service.importArchive(archive))
@@ -349,7 +351,9 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> service.importEntry(input(conflicting), name(stamp)))
                 .isInstanceOf(XmlImportException.class);
         jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
-        assertThatThrownBy(() -> service.importEntry(input(xml), name(stamp))).isInstanceOf(IllegalStateException.class);
+        var replayed = input(xml);
+        var fileName = name(stamp);
+        assertThatThrownBy(() -> service.importEntry(replayed, fileName)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

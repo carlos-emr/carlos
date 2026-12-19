@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("form")
 class NativeRowAdapterUnitTest {
-    private static final LocalDate LEAP = LocalDate.of(2024, 2, 29);
+    private static final LocalDate LEAP = LocalDate.of(2024, Month.FEBRUARY, 29);
 
     private static NativeRowSnapshot fresh(NativeRowForm form) {
         var person = new Demographic(12, "Ada", "Example");
@@ -120,8 +121,10 @@ class NativeRowAdapterUnitTest {
         var changed = new NativeRowSnapshot(first.form(), 12, 1, 2, original, history.details());
         assertNotEquals(history.fingerprint(), changed.fingerprint());
         assertEquals("Old address", history.raw().get("clientAddress"));
+        var form = first.form();
+        var details = history.details();
         assertThrows(IllegalArgumentException.class, () ->
-                new NativeRowSnapshot(first.form(), 13, 1, 2, original, history.details()));
+                new NativeRowSnapshot(form, 13, 1, 2, original, details));
     }
 
     @Test
@@ -136,8 +139,8 @@ class NativeRowAdapterUnitTest {
         assertNull(NativeRowSnapshot.date("1899-12-30", "year-first"));
         var fields = bindings(mental.form());
         assertEquals("29/2/2024", mental.apply(fields, Map.of("signatureDate", "29/2/2024"), "42").get("signatureDate"));
-        assertThrows(IllegalArgumentException.class,
-                () -> mental.apply(fields, Map.of("signatureDate", "29/2/2023"), "42"));
+        var invalidDate = Map.of("signatureDate", "29/2/2023");
+        assertThrows(IllegalArgumentException.class, () -> mental.apply(fields, invalidDate, "42"));
     }
 
     @Test
@@ -152,8 +155,10 @@ class NativeRowAdapterUnitTest {
         assertEquals("2024-03-31", change.get("formCreated"));
         assertEquals("7", change.get("provider_no"));
         assertNull(row.apply(fields, Map.of("visitCreated", ""), "7").get("formCreated"));
-        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of("visitCreated", "2024-02-29"), "7"));
-        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of("cl_name", "override"), "7"));
+        var changedDate = Map.of("visitCreated", "2024-02-29");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, changedDate, "7"));
+        var changedName = Map.of("cl_name", "override");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, changedName, "7"));
         assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of(), "abc"));
     }
 
@@ -161,7 +166,9 @@ class NativeRowAdapterUnitTest {
     void illegalEditsAreRejectedBeforeAnyStorageCall() {
         var row = fresh(NativeRowForm.SELF_ASSESSMENT);
         assertEquals("", row.raw().get("name"));
-        assertThrows(IllegalArgumentException.class, () -> row.apply(bindings(row.form()), Map.of("sex", "Y"), "1"));
+        var selfAssessmentFields = bindings(row.form());
+        var invalidSex = Map.of("sex", "Y");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(selfAssessmentFields, invalidSex, "1"));
         var first = fresh(NativeRowForm.MENTAL_1);
         var fields = bindings(first.form());
         for (var invalid : List.of(Map.of("clientName", "override"), Map.of("shown", "true"), Map.of("unbound", "x"),
@@ -179,8 +186,8 @@ class NativeRowAdapterUnitTest {
         assertEquals("2024/02/29", row.opening().values().columns().get("sigDate"));
         assertEquals("Example, Ada", row.details().get("clientName"));
         assertEquals("1", row.apply(fields, Map.of("capTreatDecN", "on"), "1").get("capTreatDecN"));
-        assertThrows(IllegalArgumentException.class, () -> row.apply(fields,
-                Map.of("capTreatDecY", "on", "capTreatDecN", "on"), "1"));
+        var conflictingChoices = Map.of("capTreatDecY", "on", "capTreatDecN", "on");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, conflictingChoices, "1"));
         var old = new HashMap<>(row.raw());
         old.put("ID", "8");
         old.put("capTreatDecN", "1");
@@ -221,11 +228,11 @@ class NativeRowAdapterUnitTest {
         assertEquals("0001.50", saved.get("amountBilled"));
         assertEquals("123", saved.get("provider_no"));
         for (var invalid : List.of("-1", "1.999", "1.", "10 USD", "1e3", "12345678.00")) {
-            assertThrows(IllegalArgumentException.class,
-                    () -> fresh.apply(fields, Map.of("amountBilled", invalid), "123"));
+            var invalidAmount = Map.of("amountBilled", invalid);
+            assertThrows(IllegalArgumentException.class, () -> fresh.apply(fields, invalidAmount, "123"));
         }
-        assertThrows(IllegalArgumentException.class,
-                () -> fresh.apply(fields, Map.of("date_service", "2025/02/29"), "123"));
+        var invalidDate = Map.of("date_service", "2025/02/29");
+        assertThrows(IllegalArgumentException.class, () -> fresh.apply(fields, invalidDate, "123"));
         var old = new HashMap<>(fresh.raw());
         old.put("ID", "3");
         old.put("provider_no", "123");
@@ -267,15 +274,17 @@ class NativeRowAdapterUnitTest {
         var dates = row.apply(fields, Map.of("dateAdmin", "2024/2/29", "expiDate", "9900/2/28"), "1");
         assertEquals("2024-02-29", dates.get("dateAdmin"));
         assertEquals("9900-02-28", dates.get("expiDate"));
-        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of("expiDate", "9901-01-01"), "1"));
+        var invalidExpiry = Map.of("expiDate", "9901-01-01");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, invalidExpiry, "1"));
         var peri = fresh(NativeRowForm.PERI_MENOPAUSAL);
         var expectedAge = io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAgeAtDate(
                 java.sql.Date.valueOf("2004-02-09"), java.sql.Date.valueOf(LEAP));
         assertEquals(expectedAge, peri.details().get("clientAge"));
-        assertThrows(IllegalArgumentException.class,
-                () -> peri.apply(bindings(peri.form()), Map.of("ageMenopause", "100"), "1"));
-        assertThrows(IllegalArgumentException.class,
-                () -> peri.apply(bindings(peri.form()), Map.of("date4", "3101-01-01"), "1"));
+        var periFields = bindings(peri.form());
+        var invalidAge = Map.of("ageMenopause", "100");
+        assertThrows(IllegalArgumentException.class, () -> peri.apply(periFields, invalidAge, "1"));
+        var invalidDate = Map.of("date4", "3101-01-01");
+        assertThrows(IllegalArgumentException.class, () -> peri.apply(periFields, invalidDate, "1"));
         var mmse = fresh(NativeRowForm.MMSE);
         assertEquals("2024/02/29", mmse.details().get("formDate"));
         assertEquals(expectedAge, mmse.details().get("clientAge"));
@@ -327,12 +336,12 @@ class NativeRowAdapterUnitTest {
         assertEquals("coMPLETED", changed.get("statusCon0"));
         assertEquals("Delayed", changed.get("status3rd30"));
         assertEquals("Preserve the original address", changed.get("c_address"));
-        assertThrows(IllegalArgumentException.class,
-                () -> loaded.apply(fields, Map.of("status3rd26", "Completed"), "9"));
-        assertThrows(IllegalArgumentException.class,
-                () -> loaded.apply(fields, Map.of("statusCon0", "High"), "9"));
-        assertThrows(IllegalArgumentException.class,
-                () -> loaded.apply(fields, Map.of("status3rd30", "Delayed"), "9"));
+        var unknownStatus = Map.of("status3rd26", "Completed");
+        assertThrows(IllegalArgumentException.class, () -> loaded.apply(fields, unknownStatus, "9"));
+        var invalidRisk = Map.of("statusCon0", "High");
+        assertThrows(IllegalArgumentException.class, () -> loaded.apply(fields, invalidRisk, "9"));
+        var extraRow = Map.of("status3rd30", "Delayed");
+        assertThrows(IllegalArgumentException.class, () -> loaded.apply(fields, extraRow, "9"));
     }
 
     @ParameterizedTest
@@ -352,13 +361,16 @@ class NativeRowAdapterUnitTest {
             assertEquals(clock, original.apply(fields, Map.of("birTimeHour1", clock), "42").get("birTimeHour1"));
         }
         for (String clock : List.of("24:00", "10:60", "-1:00", "23:05:30", "000", "155")) {
+            var invalidClock = Map.of("birTimeHour5", clock);
             assertThrows(IllegalArgumentException.class, () ->
-                    original.apply(fields, Map.of("birTimeHour5", clock), "42"));
+                    original.apply(fields, invalidClock, "42"));
         }
+        var invalidAdmission = Map.of("admisDateTime", "29/02/2023 12:05");
         assertThrows(IllegalArgumentException.class,
-                () -> original.apply(fields, Map.of("admisDateTime", "29/02/2023 12:05"), "42"));
+                () -> original.apply(fields, invalidAdmission, "42"));
+        var invalidDischarge = Map.of("dischargeDateTime", "29/02/2024 29:05");
         assertThrows(IllegalArgumentException.class,
-                () -> original.apply(fields, Map.of("dischargeDateTime", "29/02/2024 29:05"), "42"));
+                () -> original.apply(fields, invalidDischarge, "42"));
         var saved = original.apply(fields, Map.of("admisDateTime", "29/02/2024 09:05",
                 "dischargeDateTime", "01/03/2024 1210", "c_newBornID", "123", "twinA", "on"), "42");
         var old = new HashMap<>(saved);

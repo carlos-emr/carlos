@@ -138,7 +138,8 @@ class NativeFormControllerUnitTest {
     void rejectsUnknownAndRepeatedInputs(String key) {
         var request = request();
         request.addParameter(key, "1");
-        assertThatThrownBy(() -> NativeFormController.parameters(request, definition()))
+        var form = definition();
+        assertThatThrownBy(() -> NativeFormController.parameters(request, form))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -147,7 +148,8 @@ class NativeFormControllerUnitTest {
     void unsupportedOperationsAreNeverDispatched(String action) {
         var request = request();
         request.setParameter("submit", action);
-        assertThatThrownBy(() -> NativeFormController.parameters(request, definition()))
+        var form = definition();
+        assertThatThrownBy(() -> NativeFormController.parameters(request, form))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

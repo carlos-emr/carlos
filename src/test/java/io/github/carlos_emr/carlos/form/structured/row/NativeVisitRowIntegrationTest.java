@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,6 +46,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
@@ -159,12 +161,14 @@ class NativeVisitRowIntegrationTest {
             assertEquals("", shown.get("c_riskFactors"));
             assertEquals("2", original.get("p1_hib2m"));
             for (String field : List.of("c_birthDate", "p1_date1w", "c_lastVisited", "ID")) {
+                var invalidEdit = Map.of(field, "2023/02/29");
                 assertThrows(IllegalArgumentException.class,
-                        () -> snapshot.apply(bindings, Map.of(field, "2023/02/29"), "18"));
+                        () -> snapshot.apply(bindings, invalidEdit, "18"));
             }
             if (marker.equals("p1")) {
+                var unexpectedFlag = Map.of("p1_hib2m", "on");
                 assertThrows(IllegalArgumentException.class,
-                        () -> snapshot.apply(bindings, Map.of("p1_hib2m", "on"), "18"));
+                        () -> snapshot.apply(bindings, unexpectedFlag, "18"));
             } else {
                 assertEquals("1", snapshot.apply(bindings, Map.of("p1_hib2m", "on"), "18").get("p1_hib2m"));
             }
@@ -184,8 +188,9 @@ class NativeVisitRowIntegrationTest {
             assertNotEquals(snapshot.fingerprint(), stale.fingerprint());
             var last = marker.equals("p1") ? "p3" : "3";
             var mirror = new NativeVisitSnapshot(TABLE, TABLE.page(last), PATIENT, revision, revision, saved, "Female");
+            var otherPageEdit = Map.of("p1_date1w", "");
             assertThrows(IllegalArgumentException.class,
-                    () -> mirror.apply(bindings, Map.of("p1_date1w", ""), "18"));
+                    () -> mirror.apply(bindings, otherPageEdit, "18"));
             var corrected = mirror.apply(bindings, Map.of("c_riskFactors", "Correction"), "18");
             assertEquals("Correction", corrected.get("c_riskFactors"));
             assertEquals(last, corrected.get("c_lastVisited"));
@@ -230,7 +235,7 @@ class NativeVisitRowIntegrationTest {
         when(chart.getLastName()).thenReturn(family);
         when(chart.getFirstName()).thenReturn(given);
         var four = NativeVisitTable.FOUR_GUIDE;
-        var today = LocalDate.of(2026, 1, 1);
+        var today = LocalDate.of(2026, Month.JANUARY, 1);
         var first = new NativeVisitSnapshot(four, four.pages.getFirst(), PATIENT, 0, 0,
                 NativeVisitSnapshot.fresh(four, chart, today), "Female");
         var bindings = new FormBindings("rourke-2006", "2006", List.of(
@@ -247,7 +252,8 @@ class NativeVisitRowIntegrationTest {
         when(chart.getFirstName()).thenReturn(given.substring(0, given.length() - 1) + "D");
         var changed = new NativeVisitSnapshot(four, four.pages.getFirst(), PATIENT, 0, 0,
                 NativeVisitSnapshot.fresh(four, chart, today), "Female");
-        assertThrows(ConcurrentModificationException.class, () -> changed.forEdit(opened.fingerprint()));
+        var fingerprint = opened.fingerprint();
+        assertThrows(ConcurrentModificationException.class, () -> changed.forEdit(fingerprint));
     }
 
     @Test
@@ -312,14 +318,15 @@ class NativeVisitRowIntegrationTest {
             var adapter = entry.adapter();
             var first = adapter.bindViews(definition(TABLE.pages.getFirst()));
             var last = adapter.bindViews(definition(TABLE.pages.getLast()));
-            assertEquals(first.view(), adapter.initialView(actor, entry, PATIENT, 0));
+            var firstView = first.view();
+            assertEquals(firstView, adapter.initialView(actor, entry, PATIENT, 0));
             assertEquals(last.view(), adapter.initialView(actor, last, PATIENT, 0));
-            var fresh = adapter.open(actor, first, PATIENT, 0, first.view());
-            assertEquals("DEMO, Sam", fresh.values().columns().get("c_pName"));
-            assertEquals("2020/02/29", fresh.values().columns().get("c_birthDate"));
-            assertEquals("Female", fresh.context().get("sex"));
+            var fresh = adapter.open(actor, first, PATIENT, 0, firstView);
+            assertFreshOpening(fresh);
             var patch = Map.of("c_birthRemarks", "Birth note");
-            assertThrows(IllegalStateException.class, () -> adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch));
+            var freshFingerprint = fresh.fingerprint();
+            assertThrows(IllegalStateException.class,
+                    () -> adapter.save(actor, first, PATIENT, 0, freshFingerprint, patch));
             var yesterday = LocalDate.now().minusDays(1);
             var beforeMidnight = new NativeVisitSnapshot(TABLE, first.view(), PATIENT, 0, 0,
                     NativeVisitSnapshot.fresh(TABLE, chart(PATIENT), yesterday), "Female").opening(first.bindings());
@@ -328,16 +335,13 @@ class NativeVisitRowIntegrationTest {
             int created = transaction.execute(_ ->
                     adapter.save(actor, first, PATIENT, 0, beforeMidnight.fingerprint(), patch));
             assertThrows(ConcurrentModificationException.class, () -> transaction.execute(_ ->
-                    adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch)));
+                    adapter.save(actor, first, PATIENT, 0, freshFingerprint, patch)));
             var store = new NativeRowStore(db, TABLE.schema);
             var birth = store.read(PATIENT, created, false);
-            assertEquals("Birth note", birth.get("c_birthRemarks"));
-            assertEquals(yesterday.toString(), birth.get("formCreated"));
-            assertEquals("18", birth.get("provider_no"));
-            assertEquals("2020-02-29", birth.get("c_birthDate"));
-            assertThrows(SecurityException.class, () -> adapter.open(actor, first, 23, created, first.view()));
+            assertNewRevision(birth, yesterday);
+            assertThrows(SecurityException.class, () -> adapter.open(actor, first, 23, created, firstView));
             assertThrows(SecurityException.class, () -> transaction.execute(_ ->
-                    adapter.save(actor, first, 23, created, fresh.fingerprint(), patch)));
+                    adapter.save(actor, first, 23, created, freshFingerprint, patch)));
 
             // Reproduce an unmarked row imported by the clinic's migration before any native edit.
             int old = transaction.execute(_ -> NativeRowTransaction.authorized(actor, PATIENT, true,
@@ -345,8 +349,7 @@ class NativeVisitRowIntegrationTest {
             var original = store.read(PATIENT, old, false);
             assertEquals("formrourke3", adapter.initialView(actor, entry, PATIENT, old));
             var historical = adapter.open(actor, last, PATIENT, old, last.view());
-            assertEquals("Clinique — français", historical.values().columns().get("c_birthRemarks"));
-            assertEquals("/form/graphHeadCirc?demographic_no=22&formId=" + old, historical.context().get("headUrl"));
+            assertImportedOpening(historical, old);
             var edit = Map.of("c_riskFactors", "Révision");
             transaction.executeWithoutResult(status -> {
                 int pending = adapter.save(actor, last, PATIENT, old, historical.fingerprint(), edit);
@@ -357,9 +360,7 @@ class NativeVisitRowIntegrationTest {
             int saved = transaction.execute(_ -> adapter.save(actor, last, PATIENT, old, historical.fingerprint(), edit));
             assertEquals(saved, latest(actor));
             var revision = store.read(PATIENT, saved, false);
-            assertEquals("p3", revision.get("c_lastVisited"));
-            assertEquals("Révision", revision.get("c_riskFactors"));
-            assertEquals("2", revision.get("p1_hib2m"));
+            assertEditedRevision(revision);
             assertEquals(original, store.read(PATIENT, old, false));
             assertEquals(birth, store.read(PATIENT, created, false));
             var superseded = adapter.open(actor, last, PATIENT, old, last.view());
@@ -376,7 +377,31 @@ class NativeVisitRowIntegrationTest {
             assertThrows(SecurityException.class, () -> transaction.execute(_ ->
                     adapter.save(actor, last, PATIENT, saved, reopened.fingerprint(), edit)));
             assertEquals(saved, latest(actor));
-            assertThrows(IllegalArgumentException.class, () -> adapter.open(null, first, PATIENT, 0, first.view()));
+            assertThrows(IllegalArgumentException.class, () -> adapter.open(null, first, PATIENT, 0, firstView));
         }
+    }
+
+    private static void assertFreshOpening(Opening fresh) {
+        assertEquals("DEMO, Sam", fresh.values().columns().get("c_pName"));
+        assertEquals("2020/02/29", fresh.values().columns().get("c_birthDate"));
+        assertEquals("Female", fresh.context().get("sex"));
+    }
+
+    private static void assertNewRevision(Map<String, String> birth, LocalDate created) {
+        assertEquals("Birth note", birth.get("c_birthRemarks"));
+        assertEquals(created.toString(), birth.get("formCreated"));
+        assertEquals("18", birth.get("provider_no"));
+        assertEquals("2020-02-29", birth.get("c_birthDate"));
+    }
+
+    private static void assertImportedOpening(Opening historical, int source) {
+        assertEquals("Clinique — français", historical.values().columns().get("c_birthRemarks"));
+        assertEquals("/form/graphHeadCirc?demographic_no=22&formId=" + source, historical.context().get("headUrl"));
+    }
+
+    private static void assertEditedRevision(Map<String, String> revision) {
+        assertEquals("p3", revision.get("c_lastVisited"));
+        assertEquals("Révision", revision.get("c_riskFactors"));
+        assertEquals("2", revision.get("p1_hib2m"));
     }
 }

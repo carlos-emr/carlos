@@ -105,9 +105,11 @@ class NativeRehabWorkflowIntegrationTest {
             edited.put("domAvg", invalid);
             assertThatThrownBy(() -> save(form, base, edited)).isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> save(form, base, Map.of("domAvg", "1")))
+        var averageOnly = Map.of("domAvg", "1");
+        assertThatThrownBy(() -> save(form, base, averageOnly))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> save(form, base, Map.of("dom1", "100", "dom2", "100", "dom3", "101", "domAvg", "100.33")))
+        var incorrectAverage = Map.of("dom1", "100", "dom2", "100", "dom3", "101", "domAvg", "100.33");
+        assertThatThrownBy(() -> save(form, base, incorrectAverage))
                 .isInstanceOf(IllegalArgumentException.class);
         var old = new HashMap<>(base.values().columns());
         old.putAll(readings);
@@ -172,7 +174,8 @@ class NativeRehabWorkflowIntegrationTest {
         for (var edits : List.of(Map.of("paidServiceCost1", "12.5"), Map.of("paidServiceCost1", "10000"),
                 Map.of("itemCost1", "1.0000000000000001"), Map.of("paidServiceHour1", "1.00000000000000001"),
                 Map.of("paidServiceHour1", "4.2"), Map.of("paidServiceHour1", "2147483648"))) {
-            assertThatThrownBy(() -> save(cost, fresh(cost), edits)).isInstanceOf(IllegalArgumentException.class);
+            var opening = fresh(cost);
+            assertThatThrownBy(() -> save(cost, opening, edits)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -231,9 +234,11 @@ class NativeRehabWorkflowIntegrationTest {
     @Test void onlyExplicitRehabilitationActionsCanTriggerCompletion() throws Exception {
         var form = definition("self-management");
         var source = fresh(form);
-        assertThatThrownBy(() -> save(form, source, Map.of("submit", "unknown")))
+        var unknownAction = Map.of("submit", "unknown");
+        assertThatThrownBy(() -> save(form, source, unknownAction))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("action");
-        assertThatThrownBy(() -> new RehabSubmission(source.fingerprint(), Map.of()).validate(source, form))
+        var emptySubmission = new RehabSubmission(source.fingerprint(), Map.of());
+        assertThatThrownBy(() -> emptySubmission.validate(source, form))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("action");
     }
 
@@ -243,13 +248,16 @@ class NativeRehabWorkflowIntegrationTest {
         assertThat(save(form, source, Map.of("ex1", "2")).columns()).containsEntry("exerScore", "");
         assertThat(save(form, source, Map.of("ex1", "2", "ex3", "8", "exerScore", "3.33")).columns())
                 .containsEntry("exerScore", "3.33");
-        assertThatThrownBy(() -> save(form, source, Map.of("ex1", "2", "exerScore", "missing")))
+        var inconsistentScore = Map.of("ex1", "2", "exerScore", "missing");
+        assertThatThrownBy(() -> save(form, source, inconsistentScore))
                 .isInstanceOf(IllegalArgumentException.class);
         var management = definition("self-management");
         var values = Map.of("ex1", "4", "exTime1", "180", "ex2", "1", "ex3", "3", "exTime2To6", "135",
                 "healthEducationY", "on", "healthEducationHours", "6", "healthEducationScore", "3");
         assertThat(save(management, fresh(management), values).columns()).containsEntry("healthEducationScore", "3");
-        assertThatThrownBy(() -> save(management, fresh(management), Map.of("ex1", "5", "exTime1", "0")))
+        var opening = fresh(management);
+        var invalidExercise = Map.of("ex1", "5", "exTime1", "0");
+        assertThatThrownBy(() -> save(management, opening, invalidExercise))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

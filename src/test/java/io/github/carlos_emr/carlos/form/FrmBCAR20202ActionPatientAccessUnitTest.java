@@ -66,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -194,7 +195,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     void rejectsInvalidSourceOrNavigationPageBeforeWriting(String page, String next) {
         when(request.getParameter("pageNo")).thenReturn(page);
         when(request.getParameter("forwardTo")).thenReturn(next);
-        assertThatThrownBy(() -> new FrmBCAR20202Action().save()).isInstanceOf(IllegalArgumentException.class);
+        var action = new FrmBCAR20202Action();
+        assertThatThrownBy(action::save).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(formDao, dataDao, textDao, printLogDao);
     }
 
@@ -202,7 +204,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     void missingPatientAndPageOutsideTheFormCannotCreateARevision() {
         when(request.getParameter("demographicNo")).thenReturn("");
         when(request.getParameter("pageNo")).thenReturn("0");
-        assertThatThrownBy(() -> new FrmBCAR20202Action().save()).isInstanceOf(IllegalArgumentException.class);
+        var action = new FrmBCAR20202Action();
+        assertThatThrownBy(action::save).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(formDao, dataDao, textDao, printLogDao);
     }
 
@@ -369,7 +372,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         printableRecord();
         servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
         when(response.getOutputStream()).thenThrow(new IOException("unavailable"));
-        assertThatThrownBy(() -> new FrmBCAR20202Action().print()).isInstanceOf(UncheckedIOException.class);
+        var action = new FrmBCAR20202Action();
+        assertThatThrownBy(action::print).isInstanceOf(UncheckedIOException.class);
         verifyNoInteractions(printLogDao);
     }
 
@@ -407,12 +411,13 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         var action = new FrmBCAR20202Action();
         var output = mock(java.io.OutputStream.class);
         byte[] bytes = {37, 80, 68, 70};
-        org.mockito.Mockito.doThrow(new IOException("closed")).when(output).write(bytes);
+        doThrow(new IOException("closed")).when(output).write(bytes);
         try (var reports = mockStatic(BcarPdf.class)) {
             reports.when(() -> BcarPdf.render(eq(List.of(1)), any())).thenReturn(bytes);
             assertThatThrownBy(action::print).isInstanceOf(UncheckedIOException.class)
                     .hasMessage("BC-AR download failed");
-            assertThatThrownBy(() -> action.printPdf(output, loggedInInfo, PATIENT, OWN_FORM, List.of(1)))
+            var pages = List.of(1);
+            assertThatThrownBy(() -> action.printPdf(output, loggedInInfo, PATIENT, OWN_FORM, pages))
                     .isInstanceOf(UncheckedIOException.class).hasMessage("BC-AR export failed");
         }
     }

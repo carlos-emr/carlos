@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("form")
 class NativeMentalHealthUnitTest {
     private static final NativeRowForm FORM = NativeRowForm.MENTAL_HEALTH;
-    private static final LocalDate TODAY = LocalDate.of(2024, 2, 29);
+    private static final LocalDate TODAY = LocalDate.of(2024, Month.FEBRUARY, 29);
 
     private static Map<String, String> fresh() {
         var chart = new Demographic(12, "Ada", "Example");
@@ -94,7 +95,8 @@ class NativeMentalHealthUnitTest {
         assertEquals("Original", assessment.opening().values().columns().get("c_referredBy_2"));
         assertEquals("2024/02/29", assessment.opening().values().columns().get("c_referralDate_2"));
         for (String other : List.of("c_referredBy_2", "c_pName_2", "r_rps1", "o_pe3")) {
-            assertThrows(IllegalArgumentException.class, () -> assessment.apply(fields, Map.of(other, "1"), "13"));
+            var unexpectedField = Map.of(other, "1");
+            assertThrows(IllegalArgumentException.class, () -> assessment.apply(fields, unexpectedField, "13"));
         }
         var next = assessment.apply(fields, Map.of("a_formDate", "2024/02/29", "a_tp2", "9"), "13");
         assertEquals("assessment", next.get("c_lastVisited"));
@@ -120,8 +122,10 @@ class NativeMentalHealthUnitTest {
         assertEquals("99", unchanged.get("r_rmpi1"));
         assertNull(unchanged.get("r_rmpi2"));
         for (String value : List.of("8", "-1", "0", "01", "99")) {
+            var bindings = bindings(FORM);
+            var invalidChoice = Map.of("r_rmpi1", value);
             assertThrows(IllegalArgumentException.class,
-                    () -> referral.apply(bindings(FORM), Map.of("r_rmpi1", value), "12"));
+                    () -> referral.apply(bindings, invalidChoice, "12"));
         }
         assertEquals("7", referral.apply(bindings(FORM), Map.of("r_rmpi1", "7"), "12").get("r_rmpi1"));
     }

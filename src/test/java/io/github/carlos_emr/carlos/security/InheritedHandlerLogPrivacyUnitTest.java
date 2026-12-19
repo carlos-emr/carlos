@@ -223,7 +223,8 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         try (var gate = mockStatic(CaseManagementView2Action.class)) {
             gate.when(() -> CaseManagementView2Action.canReadIssueCode(security, login, "101", "MedHistory"))
                     .thenReturn(false);
-            assertThatThrownBy(() -> new ConsultationClinicalData2Action().execute()).isInstanceOf(SecurityException.class);
+            var action = new ConsultationClinicalData2Action();
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
         verify(notes, never()).getActiveNotes(any(), anyString(), any(String[].class));
         assertThat(response.getContentAsByteArray()).isEmpty();

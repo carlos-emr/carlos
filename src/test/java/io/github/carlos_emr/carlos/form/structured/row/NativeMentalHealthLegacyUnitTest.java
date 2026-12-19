@@ -62,8 +62,9 @@ class NativeMentalHealthLegacyUnitTest {
             for (String view : NativeRowForm.MENTAL_HEALTH.routes()) {
                 assertThrows(SecurityException.class, () -> NativeFormRegistry.authorizeLegacy(actor, view));
             }
+            var mentalHealth = new FrmMentalHealthRecord();
             assertThrows(SecurityException.class,
-                    () -> NativeFormController.checkLegacy(request, actor, new FrmMentalHealthRecord()));
+                    () -> NativeFormController.checkLegacy(request, actor, mentalHealth));
             verifyNoInteractions(request);
             NativeFormRegistry.authorizeLegacy(actor, NativeRowForm.NEWBORN.pages().getFirst());
         }

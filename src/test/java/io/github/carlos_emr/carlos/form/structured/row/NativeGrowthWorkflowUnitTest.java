@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.List;
 import java.util.Map;
 
@@ -47,7 +48,7 @@ class NativeGrowthWorkflowUnitTest {
         chart.setYearOfBirth("2017");
         chart.setMonthOfBirth("2");
         chart.setDateOfBirth("3");
-        var row = NativeRowPrefill.fresh(form, chart, null, LocalDate.of(2024, 2, 29));
+        var row = NativeRowPrefill.fresh(form, chart, null, LocalDate.of(2024, Month.FEBRUARY, 29));
         row.putAll(extra);
         return new NativeRowSnapshot(form, 22, 0, 0, row, NativeGrowthWorkflow.details(chart));
     }
@@ -130,17 +131,19 @@ class NativeGrowthWorkflowUnitTest {
     void sparseNumericEditsPreserveUnknownOriginalMeasurementsAndNeverCalculateOverThem() {
         var row = sample(INFANT, "F", Map.of("weight_1", "old", "age_2", "0.5", "length_20", "83"));
         assertTrue(row.opening().issues().containsKey("weight_1"));
-        var edited = row.apply(bindings(INFANT), Map.of("date_20", "2024/02/29", "age_20", "0", "weight_20", ".5"), "44");
+        var fields = bindings(INFANT);
+        var edited = row.apply(fields, Map.of("date_20", "2024/02/29", "age_20", "0", "weight_20", ".5"), "44");
         assertEquals("2024-02-29", edited.get("date_20"));
         assertEquals("old", edited.get("weight_1"));
         assertEquals("83", edited.get("length_20"));
         for (String value : List.of("0", "-1", "1.2.3", "NaN", "1E4", "6 lb")) {
-            assertThrows(IllegalArgumentException.class, () -> row.apply(bindings(INFANT), Map.of("weight_20", value), "44"));
+            var invalidWeight = Map.of("weight_20", value);
+            assertThrows(IllegalArgumentException.class, () -> row.apply(fields, invalidWeight, "44"));
         }
-        assertThrows(IllegalArgumentException.class,
-                () -> row.apply(bindings(INFANT), Map.of("date_20", "2025/02/29"), "44"));
-        assertThrows(IllegalArgumentException.class,
-                () -> row.apply(bindings(INFANT), Map.of("weight_21", "4"), "44"));
+        var invalidDate = Map.of("date_20", "2025/02/29");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, invalidDate, "44"));
+        var unknownRow = Map.of("weight_21", "4");
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, unknownRow, "44"));
         assertEquals("42", sample(SCHOOL, "M", Map.of()).apply(bindings(SCHOOL), Map.of("weight_42", "42"), "9").get("weight_42"));
     }
 

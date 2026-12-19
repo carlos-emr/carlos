@@ -57,7 +57,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     String previousHome;
     String previousCenter;
     int wcbId;
-    private int batch;
+    private int batchNumber;
     private int previousLog;
     private java.util.List<java.util.Map<String,Object>> sequences;
     private static final String FIRST = "HK261101_120000_001";
@@ -115,7 +115,8 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                 var submission = build(false);
                 BcTeleplanAccessValidator.requireContributors(scope, submission.getCoveredPractitioners());
                 if (submission.getNumClaims() == 0) throw new IllegalStateException("No eligible claims");
-                return submission.prepareBatch(++batch == 1 ? FIRST : SECOND, "K", String.valueOf(batch), "BC60");
+                return submission.prepareBatch(++batchNumber == 1 ? FIRST : SECOND, "K",
+                        String.valueOf(batchNumber), "BC60");
             });
             return 1;
         });
@@ -145,9 +146,9 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(generate.getAttribute("error")).isNull();
             var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "
                     + "teleplan_msp_practitioners, teleplan_html_practitioners FROM billactivity WHERE creator='BC60'");
-            assertThat(batch.get("provideroHipNo")).isEqualTo("91234");
-            assertThat(batch.get("teleplan_msp_practitioners")).isEqualTo("91234");
-            assertThat(batch.get("teleplan_html_practitioners")).isEqualTo("91234");
+            assertThat(batch).containsEntry("provideroHipNo", "91234");
+            assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
+            assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
 
             var downloads = new DownloadBilling2Action(security, SpringUtils.getBean(BillActivityDao.class),
                     SpringUtils.getBean(ProviderDataDao.class));
@@ -356,10 +357,10 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         String first = Files.readAllLines(directory.resolve(FIRST)).get(1);
         String second = Files.readAllLines(directory.resolve(SECOND)).get(1);
         assertThat(first.substring(8, 15)).isNotEqualTo(second.substring(8, 15));
-        for (String record : java.util.List.of(first, second)) {
+        for (String claimLine : java.util.List.of(first, second)) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx"
                     + " WHERE billingmaster_no=? AND sequence_no=? AND claim=?", Integer.class,
-                    MASTER, Integer.parseInt(record.substring(8, 15)), record)).isOne();
+                    MASTER, Integer.parseInt(claimLine.substring(8, 15)), claimLine)).isOne();
         }
         TeleplanC12 delayed = new TeleplanC12();
         delayed.setDataCentre(first.substring(3, 8));
@@ -429,14 +430,14 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var request = new MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
         var response = new MockHttpServletResponse();
         request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
-        var login=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var previous=org.apache.struts2.ActionContext.getContext();
         org.apache.struts2.ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         try {
             var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action();
-            var security=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-            org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
+            var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+            when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                     org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             org.springframework.test.util.ReflectionTestUtils.setField(action,"securityInfoManager",security);
             // A browser submits empty text controls too; leave none of the form's String
@@ -607,13 +608,14 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var writer=new io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter();
         writer.setBillingmasterDAO(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.class));
-        var patients=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        var patients = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         var patient=new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setFirstName("FAKE"); patient.setLastName("Worker"); patient.setSex("M"); patient.setHin("9012372173");
-        org.mockito.Mockito.when(patients.getDemographic(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString())).thenReturn(patient);
+        when(patients.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(patient);
         writer.setDemographicManager(patients);
-        var provider=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
-        org.mockito.Mockito.when(provider.getOhip_no()).thenReturn("91234");
+        var provider = mock(io.github.carlos_emr.carlos.providers.data.ProviderData.class);
+        when(provider.getOhip_no()).thenReturn("91234");
         return writer.getSubmission(null,preview,new io.github.carlos_emr.carlos.providers.data.ProviderData[]{provider},"00001");
     }
 
@@ -705,6 +707,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             case "closed" -> jdbc.update("UPDATE wcb SET status='B' WHERE id=?", wcbId);
             case "other invoice" -> jdbc.update("UPDATE wcb SET billing_no=? WHERE id=?", BILL + 1, wcbId);
             case "blank fee" -> jdbc.update("UPDATE billingmaster SET billing_code='' WHERE billingmaster_no=?", MASTER);
+            default -> throw new AssertionError("Unknown WCB fixture " + problem);
         }
         assertThatThrownBy(() -> generate(CLINIC_WIDE)).isInstanceOf(IllegalArgumentException.class);
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER)).isEqualTo("W");

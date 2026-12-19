@@ -63,10 +63,10 @@ class FrmLabReqHistoryIntegrationTest {
             when(clinics.getClinic()).thenReturn(new Clinic());
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
             spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(clinics);
-            var record = new FrmLabReq10Record().getFormRecord(null, 17, 0);
-            assertThat(record.getProperty("male")).isEqualTo(male);
-            assertThat(record.getProperty("female")).isEqualTo(female);
-            assertThat(record.getProperty("sex")).isEqualTo(sex == null ? "" : sex);
+            var formRecord = new FrmLabReq10Record().getFormRecord(null, 17, 0);
+            assertThat(formRecord.getProperty("male")).isEqualTo(male);
+            assertThat(formRecord.getProperty("female")).isEqualTo(female);
+            assertThat(formRecord.getProperty("sex")).isEqualTo(sex == null ? "" : sex);
         }
     }
 

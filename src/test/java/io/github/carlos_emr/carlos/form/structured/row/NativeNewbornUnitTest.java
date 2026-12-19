@@ -29,7 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.HashMap;
+import java.time.Month;
 import java.util.Map;
 
 import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.bindings;
@@ -46,7 +46,7 @@ class NativeNewbornUnitTest {
         chart.setMonthOfBirth("01");
         chart.setDateOfBirth("12");
         chart.setCity("Ottawa");
-        return NativeRowPrefill.fresh(form, chart, null, LocalDate.of(2024, 2, 29));
+        return NativeRowPrefill.fresh(form, chart, null, LocalDate.of(2024, Month.FEBRUARY, 29));
     }
 
     private static NativeRowSnapshot open(NativeRowForm form, Map<String, String> raw, int page) {
@@ -60,7 +60,8 @@ class NativeNewbornUnitTest {
         assertEquals("2024-02-29", row.get("pg3_formDate"));
         var fields = bindings(ORIGINAL);
         var second = open(ORIGINAL, row, 2);
-        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, Map.of("pg3_11List1", "wrong"), "24"));
+        var otherPage = Map.of("pg3_11List1", "wrong");
+        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, otherPage, "24"));
         var next = second.apply(fields, Map.of("pg2_11List1", "second", "ar2_13Abnormal1", "on",
                 "ar2_13Comment1", "observed", "ar2_9Test1Time", "9:02:31"), "24");
         assertEquals("pg2", next.get("c_lastVisited"));
@@ -100,8 +101,9 @@ class NativeNewbornUnitTest {
         assertEquals("final", third.get("SIGNATUREPg3"));
         assertEquals("legacy", third.get("SIGNATUREPg2"));
         assertEquals("2", third.get("AutopsyConsentedPg2"));
-        assertThrows(IllegalArgumentException.class,
-                () -> open(REVISED, third, 2).apply(fields, Map.of("SIGNATUREPg2", "wrong"), "32"));
+        var revision = open(REVISED, third, 2);
+        var otherPage = Map.of("SIGNATUREPg2", "wrong");
+        assertThrows(IllegalArgumentException.class, () -> revision.apply(fields, otherPage, "32"));
     }
 
     @Test
@@ -114,8 +116,8 @@ class NativeNewbornUnitTest {
         assertEquals("26:00:00", page.apply(fields, Map.of("pg1_bloodGrpRh", "O"), "91").get("pg1_Time"));
         assertEquals("07:13:00", page.apply(fields, Map.of("pg1_Time", "0713"), "91").get("pg1_Time"));
         assertNull(page.apply(fields, Map.of("pg1_Time", ""), "91").get("pg1_Time"));
-        assertThrows(IllegalArgumentException.class,
-                () -> page.apply(fields, Map.of("pg1_Time", "23:59:60"), "91"));
+        var invalidTime = Map.of("pg1_Time", "23:59:60");
+        assertThrows(IllegalArgumentException.class, () -> page.apply(fields, invalidTime, "91"));
     }
 
     @ParameterizedTest
@@ -132,8 +134,9 @@ class NativeNewbornUnitTest {
         assertEquals("Other", sync.get("c_givenName_3"));
         assertEquals("Ada", snapshot.raw().get("c_givenName"));
         assertEquals("Other", snapshot.apply(bindings(form), Map.of("c_givenName_3", "Other"), "9").get("c_givenName"));
-        assertThrows(IllegalArgumentException.class,
-                () -> snapshot.apply(bindings(form), Map.of("c_givenName_2", "wrong"), "9"));
+        var bindings = bindings(form);
+        var editedName = Map.of("c_givenName_2", "wrong");
+        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(bindings, editedName, "9"));
     }
 
     @ParameterizedTest

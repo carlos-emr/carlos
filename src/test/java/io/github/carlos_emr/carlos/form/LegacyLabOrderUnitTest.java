@@ -265,8 +265,9 @@ class LegacyLabOrderUnitTest {
         assertThat(order.warnings()).hasSize(3);
         assertThat(new LegacyLabOrder("LabReq", 0, new Properties(), false, false, "empty", dao)
                 .warnings()).hasSize(1);
-        assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local",
-                new FormBindings("legacy", "one", List.of(), List.of()), Set.of("provider_no")))
+        var emptyBindings = new FormBindings("legacy", "one", List.of(), List.of());
+        var reservedKeys = Set.of("provider_no");
+        assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local", emptyBindings, reservedKeys))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -297,7 +298,8 @@ class LegacyLabOrderUnitTest {
                 new Field("group", Kind.CHECKBOX, 1, false, "pair", List.of()),
                 new Field("menu", Kind.SELECT, 1, false, null, List.of("A", "B")))) {
             var bindings = new FormBindings("legacy", "one", List.of(field), List.of());
-            assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local", bindings, Set.of(field.key())))
+            var allowedKeys = Set.of(field.key());
+            assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local", bindings, allowedKeys))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(LabOrderPresets.resolve(dao, 0, null, bindings, Set.of()).warnings()).isEmpty();
         }

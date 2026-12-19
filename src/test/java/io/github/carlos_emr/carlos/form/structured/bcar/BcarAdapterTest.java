@@ -43,6 +43,7 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 @Tag("form")
 @Tag("unit")
@@ -119,7 +120,7 @@ class BcarAdapterTest {
     @Test void preservesUndatedImportedOriginsAndRejectsAmbiguousMetadata() {
         var existing = Stored.imported(42, "999998", null, "Synthetic");
         assertThat(existing.undatedSource()).isEqualTo(42);
-        assertThat(existing.toString()).isEqualTo("Stored[redacted]");
+        assertThat(existing).hasToString("Stored[redacted]");
         assertThat(Stored.imported(42, "999998", java.util.Date.from(Instant.EPOCH), "Synthetic").edited())
                 .isEqualTo(Instant.EPOCH);
         assertThatThrownBy(() -> new Stored("999998", null, "Synthetic", -1))
@@ -152,8 +153,9 @@ class BcarAdapterTest {
         var attachment = new Key(new Coordinate(6, "mt_attAdditionalInfo"), true);
         var raw = Map.of(unknown, original, address, original, attachment, original);
         var source = BcarSnapshot.project(layout, 9, 42, 45, "2020/01/01", "888888", raw, chart());
-        assertThat(source.toString()).isEqualTo("BcarSnapshot[redacted]");
-        assertThatThrownBy(() -> BcarSnapshot.project(layout, 99, 42, 45, "", "888888", raw, chart()))
+        assertThat(source).hasToString("BcarSnapshot[redacted]");
+        var patientChart = chart();
+        assertThatThrownBy(() -> BcarSnapshot.project(layout, 99, 42, 45, "", "888888", raw, patientChart))
                 .isInstanceOf(SecurityException.class);
         assertThat(layout.bindings()).hasSize(1144);
         assertThat(source.values().columns()).containsEntry("t_patientAddress_6", original.text())
@@ -217,7 +219,8 @@ class BcarAdapterTest {
         assertThat(alternate.apply(layout, 1, Map.of(first.key(), "A"), "999998")).containsOnlyKeys(longKey);
         var split = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", Map.of(shortKey, old, longKey, old), chart());
         assertThat(split.issues()).containsEntry(first.key(), "conflict").containsEntry(next.key(), "conflict");
-        assertThatThrownBy(() -> split.apply(layout, 2, Map.of(next.key(), "B"), "999998"))
+        var splitEdit = Map.of(next.key(), "B");
+        assertThatThrownBy(() -> split.apply(layout, 2, splitEdit, "999998"))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(split.apply(layout, 1, Map.of(), "999998")).isEqualTo(split.raw());
     }
@@ -340,9 +343,11 @@ class BcarAdapterTest {
                 .containsEntry("s_relationshipStatus", "old").containsEntry("t_patientSurname", "Synthetic");
         assertThat(snapshot.apply(layout, 1, Map.of("t_comments", "unrelated"), "999998"))
                 .hasSize(original.size() + 1).containsAllEntriesOf(original);
-        assertThatThrownBy(() -> snapshot.apply(layout, 1, Map.of("c_pregnancyPlannedNo", "on"), "999998"))
+        var conflictingAnswer = Map.of("c_pregnancyPlannedNo", "on");
+        assertThatThrownBy(() -> snapshot.apply(layout, 1, conflictingAnswer, "999998"))
                 .isInstanceOf(IllegalStateException.class).hasMessage("BC-AR field is stored twice");
-        assertThatThrownBy(() -> snapshot.apply(layout, 1, Map.of("d_LMP", "31/02/2018"), "999998"))
+        var invalidDate = Map.of("d_LMP", "31/02/2018");
+        assertThatThrownBy(() -> snapshot.apply(layout, 1, invalidDate, "999998"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(snapshot.raw()).isEqualTo(original);
     }
@@ -358,12 +363,12 @@ class BcarAdapterTest {
             assertThatThrownBy(() -> source.apply(layout, 1, bad, "999998"))
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> source.apply(layout, 6,
-                Map.of("mt_attMedications", "ä".repeat(32_768)), "999998"))
+        var tooManyBytes = Map.of("mt_attMedications", "ä".repeat(32_768));
+        assertThatThrownBy(() -> source.apply(layout, 6, tooManyBytes, "999998"))
                 .isInstanceOf(IllegalArgumentException.class);
         var key = "mt_attMedications";
         var limit = (Map<?, ?>) source.opening(layout, 6).context().get("textLimits");
-        assertThat(limit.get(key)).isEqualTo(Map.of("bytes", 65_535));
+        assertThat(limit).asInstanceOf(MAP).containsEntry(key, Map.of("bytes", 65_535));
         var boundary = "ä".repeat(32_767) + "!";
         var at = new Coordinate(6, key);
         assertThat(source.apply(layout, 6, Map.of(key, boundary), "999998").get(new Key(at, true)).text())
@@ -372,9 +377,10 @@ class BcarAdapterTest {
         var imported = BcarSnapshot.project(layout, 9, 42, 42, "", "888888",
                 Map.of(shortKey, new Stored("888888", null, "Old")), chart());
         var shortLimit = (Map<?, ?>) imported.opening(layout, 6).context().get("textLimits");
-        assertThat(shortLimit.get(key)).isEqualTo(Map.of("characters", 255));
+        assertThat(shortLimit).asInstanceOf(MAP).containsEntry(key, Map.of("characters", 255));
         assertThat(imported.apply(layout, 6, Map.of(key, "ä".repeat(255)), "999998")).containsOnlyKeys(shortKey);
-        assertThatThrownBy(() -> imported.apply(layout, 6, Map.of(key, "ä".repeat(256)), "999998"))
+        var tooManyCharacters = Map.of(key, "ä".repeat(256));
+        assertThatThrownBy(() -> imported.apply(layout, 6, tooManyCharacters, "999998"))
                 .isInstanceOf(IllegalArgumentException.class);
         var accepted = source.apply(layout, 1, Map.of("d_LMP", "29/02/2024"), "999998");
         assertThat(accepted.get(new Key(new Coordinate(0, "t_patientSurname"), false)).text())
@@ -394,7 +400,8 @@ class BcarAdapterTest {
         var source = BcarSnapshot.project(layout, 9, 42, 42, "2020/01/01", "888888",
                 Map.of(detail, original), chart());
         assertThat(source.apply(layout, 1, Map.of("t_comments", "review"), "999998")).containsEntry(detail, original);
-        assertThatThrownBy(() -> source.apply(layout, 1, Map.of("c_presentPregnancyBleedingNo", "on"), "999998"))
+        var conflictingAnswer = Map.of("c_presentPregnancyBleedingNo", "on");
+        assertThatThrownBy(() -> source.apply(layout, 1, conflictingAnswer, "999998"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(source.apply(layout, 1, Map.of("c_presentPregnancyBleedingNo", "on",
                 "t_presentPregnancyBleedingDetails", ""), "999998")).doesNotContainKey(detail);

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +46,7 @@ class NativePassportWorkflowUnitTest {
     private static Map<String, String> fresh() {
         var chart = new Demographic(12, "Ada", "Example");
         chart.setHin("1234567890");
-        return NativeRowPrefill.fresh(FORM, chart, null, LocalDate.of(2024, 2, 29));
+        return NativeRowPrefill.fresh(FORM, chart, null, LocalDate.of(2024, Month.FEBRUARY, 29));
     }
 
     private static NativeRowSnapshot open(Map<String, String> row, int page, Map<String, String> notices) {
@@ -54,7 +55,7 @@ class NativePassportWorkflowUnitTest {
 
     private static Map<String, Object> event(String code, String status, int day) {
         return Map.of("type", code, "refused", status,
-                "prevention_date_asDate", Date.valueOf(LocalDate.of(2024, 1, day)));
+                "prevention_date_asDate", Date.valueOf(LocalDate.of(2024, Month.JANUARY, day)));
     }
 
     private static Map<String, String> catalogue(String code) {
@@ -112,8 +113,10 @@ class NativePassportWorkflowUnitTest {
         assertEquals("Dose28", edited.get("pg2_medName14"));
         assertEquals("pg2", edited.get("c_lastVisited"));
         assertEquals("formbchppg2", NativeRowAdapter.landing(FORM, edited.get("c_lastVisited")));
-        assertThrows(IllegalArgumentException.class, () ->
-                open(draft, 2, Map.of()).apply(bindings(FORM), Map.of("pg1_patientName", "substituted"), "500"));
+        var secondPage = open(draft, 2, Map.of());
+        var bindings = bindings(FORM);
+        var editedName = Map.of("pg1_patientName", "substituted");
+        assertThrows(IllegalArgumentException.class, () -> secondPage.apply(bindings, editedName, "500"));
     }
 
     @Test
@@ -271,9 +274,9 @@ class NativePassportWorkflowUnitTest {
         raw.put("pg2_other5Date7", "1990-02-03");
         raw.put("c_lastVisited", "pg2");
         raw.put(FORM.primary, "7");
-        var record = new NativeRowSnapshot(FORM, 12, 7, 7, raw, Map.of(), false, false, Map.of(), 2);
-        assertEquals("03/02/1990", record.opening().values().columns().get("pg2_other5Date7"));
-        var edits = record.apply(bindings(FORM), Map.of("pg2_dose3", "3"), "500");
+        var formRecord = new NativeRowSnapshot(FORM, 12, 7, 7, raw, Map.of(), false, false, Map.of(), 2);
+        assertEquals("03/02/1990", formRecord.opening().values().columns().get("pg2_other5Date7"));
+        var edits = formRecord.apply(bindings(FORM), Map.of("pg2_dose3", "3"), "500");
         assertEquals("Historical", edits.get("pg2_reason14"));
         assertEquals("1990-02-03", edits.get("pg2_other5Date7"));
         assertNull(edits.get("pg2_fluDate1"));

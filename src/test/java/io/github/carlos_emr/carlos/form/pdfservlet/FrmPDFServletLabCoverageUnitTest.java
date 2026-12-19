@@ -51,7 +51,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("form")
 class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
-    private final FrmRecord record = mock(FrmRecord.class);
+    private final FrmRecord formRecord = mock(FrmRecord.class);
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createpdf");
 
@@ -75,7 +75,7 @@ class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProvider()).thenReturn(new Provider());
         try (var login = mockStatic(LoggedInInfo.class);
              var factory = mockConstruction(FrmRecordFactory.class,
-                     (created, context) -> when(created.factory(edition)).thenReturn(record))) {
+                     (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             servlet.doPost(request, response);
             assertThat(factory.constructed()).hasSize(1);
@@ -92,7 +92,7 @@ class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
             String edition, String test, boolean forwarded) throws Exception {
         var saved = new Properties();
         saved.setProperty(test + "_insured", "checked='checked'");
-        when(record.getFormRecord(actor, 1, 7)).thenReturn(saved);
+        when(formRecord.getFormRecord(actor, 1, 7)).thenReturn(saved);
         if (forwarded) request.setAttribute(test + "_uninsured", "on");
         else request.setParameter(test + "_uninsured", "on");
         var response = print(edition);
@@ -104,7 +104,7 @@ class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"LabReq07", "LabReq10"})
     void shouldNeverIssueAPartialOrder_whenTheRecordCannotBeRead(String edition) throws Exception {
-        when(record.getFormRecord(actor, 1, 7)).thenThrow(new SQLException("Read failed"));
+        when(formRecord.getFormRecord(actor, 1, 7)).thenThrow(new SQLException("Read failed"));
         request.setParameter("psa_uninsured", "on");
         assertThat(print(edition).getStatus()).isEqualTo(500);
     }
@@ -113,7 +113,7 @@ class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
     void shouldKeepTheRefusalAndLogSafely_whenTheContainerCannotSendTheErrorPage() throws Exception {
         var saved = new Properties();
         saved.setProperty("psa_insured", "checked='checked'");
-        when(record.getFormRecord(actor, 1, 7)).thenReturn(saved);
+        when(formRecord.getFormRecord(actor, 1, 7)).thenReturn(saved);
         request.setParameter("psa_uninsured", "on");
         var response = spy(new MockHttpServletResponse());
         doThrow(new java.io.IOException("sensitive fixture")).when(response).sendError(eq(422), anyString());

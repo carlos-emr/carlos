@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,13 +66,14 @@ class RourkeAdapterTest {
         var before = prior();
         var posted = submission();
         posted.remove("confirmedIncomplete");
+        var fingerprint = before.fingerprint();
         assertEquals("Invalid native headers", assertThrows(IllegalArgumentException.class,
-                () -> before.patch(BINDINGS, before.fingerprint(), posted)).getMessage());
+                () -> before.patch(BINDINGS, fingerprint, posted)).getMessage());
         posted.put("confirmedIncomplete", null);
-        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, before.fingerprint(), posted));
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, posted));
         posted.put("confirmedIncomplete", "true");
         posted.put("c_birthRemarks", "Current");
-        assertEquals("Current", before.patch(BINDINGS, before.fingerprint(), posted).values().columns().get("c_birthRemarks"));
+        assertEquals("Current", before.patch(BINDINGS, fingerprint, posted).values().columns().get("c_birthRemarks"));
     }
 
     @Test void sparseEditsKeepHistoryAndAllFlagStates() {
@@ -93,16 +95,17 @@ class RourkeAdapterTest {
         var before = prior();
         var post = submission();
         post.put("a", "on");
-        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, before.fingerprint(), post));
+        var fingerprint = before.fingerprint();
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, post));
         post.put("b", "on");
-        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, before.fingerprint(), post));
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, post));
         post.put("b", "");
-        var result = before.patch(BINDINGS, before.fingerprint(), post).values();
+        var result = before.patch(BINDINGS, fingerprint, post).values();
         assertEquals(Map.of("a", true, "b", false, "imported_flag", true), result.flags());
         var stale = new RourkeSnapshot(1, 3, 6, before.values(), Map.of());
-        assertThrows(RehabSubmission.Stale.class, () -> stale.patch(BINDINGS, before.fingerprint(), post));
+        assertThrows(RehabSubmission.Stale.class, () -> stale.patch(BINDINGS, fingerprint, post));
         post.put("c_pName", "tampered");
-        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, before.fingerprint(), post));
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, post));
     }
 
     @Test void datesAreCivilAndLimitsAreEnforcedBeforeSql() {
@@ -110,10 +113,11 @@ class RourkeAdapterTest {
         assertEquals("29/02/2024", normalize("c_startOfGestation", "2024-02-29"));
         assertThrows(IllegalArgumentException.class, () -> normalize("c_startOfGestation", "29/02/2025"));
         assertThrows(IllegalArgumentException.class, () -> normalize("p1_ht1w", "123456"));
-        assertThrows(IllegalArgumentException.class, () -> normalize("c_birthRemarks", "é".repeat(32768)));
+        var oversized = "é".repeat(32768);
+        assertThrows(IllegalArgumentException.class, () -> normalize("c_birthRemarks", oversized));
         assertThrows(IllegalArgumentException.class, () -> normalize("p4_immunization", "a\u0000b"));
         assertEquals("0000-00-00", display("p1_date1w", "0000-00-00"));
-        LocalDate birth = LocalDate.of(2026, 1, 16);
+        LocalDate birth = LocalDate.of(2026, Month.JANUARY, 16);
         assertEquals(40, FrmRourke2017Record.gestationalAgeInWeeks(
                 java.sql.Date.valueOf(birth.minusDays(280)), java.sql.Date.valueOf(birth)));
     }

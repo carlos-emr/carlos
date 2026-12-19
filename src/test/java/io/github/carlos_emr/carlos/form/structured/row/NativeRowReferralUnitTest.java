@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +58,7 @@ class NativeRowReferralUnitTest {
         chart.setVer("X");
         var clinic = new Clinic();
         clinic.setClinicName("Test Clinic");
-        var raw = NativeRowPrefill.fresh(FORM, chart, clinic, LocalDate.of(2026, 8, 18));
+        var raw = NativeRowPrefill.fresh(FORM, chart, clinic, LocalDate.of(2026, Month.AUGUST, 18));
         raw.put("doc_name", "Dr. Original Author");
         return raw;
     }
@@ -108,7 +109,9 @@ class NativeRowReferralUnitTest {
         var unavailable = new NativeRowSnapshot(FORM, 22, 0, 0, raw, NativeRowPrefill.details(FORM, raw), false, true);
         assertEquals(true, unavailable.opening().context().get("referralUnavailable"));
         assertFalse(unavailable.opening().context().containsKey("referralUrl"));
-        assertThrows(SecurityException.class, () -> unavailable.apply(fields(), Map.of(ID, CODE), "7"));
+        var bindings = fields();
+        var requestedReferral = Map.of(ID, CODE);
+        assertThrows(SecurityException.class, () -> unavailable.apply(bindings, requestedReferral, "7"));
         assertNull(unavailable.apply(fields(), Map.of("comments", "Only the letter"), "7").get(ID));
     }
 

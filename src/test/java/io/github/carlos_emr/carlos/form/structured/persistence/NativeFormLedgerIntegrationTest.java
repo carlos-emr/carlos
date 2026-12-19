@@ -179,32 +179,34 @@ class NativeFormLedgerIntegrationTest {
     @Test
     void rejectsReusedEditorWithChangedPayloadOperationSourceRouteOrManifest() {
         ledger.save(actor, command, () -> append(51));
+        var editor = command.editor();
         for (var edit : java.util.List.of(Map.of("action", "Save", "answer", "é\n👋"),
                 Map.of("action", "Print", "answer", POST.get("answer")), Map.of("action", "Save"))) {
-            assertThatThrownBy(() -> ledger.replay(actor, command.editor(), 11, 0, edit))
+            assertThatThrownBy(() -> ledger.replay(actor, editor, 11, 0, edit))
                     .isInstanceOf(Conflict.class).hasMessageNotContaining(POST.get("answer"));
         }
-        assertThatThrownBy(() -> ledger.replay(actor, command.editor(), 11, 51, POST)).isInstanceOf(Conflict.class);
-        var other = new Command(command.editor(), "formOther", 11, 0, RELEASE, POST);
-        var replacement = new Command(command.editor(), TABLE, 11, 0, REPLACEMENT, POST);
+        assertThatThrownBy(() -> ledger.replay(actor, editor, 11, 51, POST)).isInstanceOf(Conflict.class);
+        var other = new Command(editor, "formOther", 11, 0, RELEASE, POST);
+        var replacement = new Command(editor, TABLE, 11, 0, REPLACEMENT, POST);
         assertThatThrownBy(() -> ledger.save(actor, other, () -> append(52))).isInstanceOf(Conflict.class);
         assertThatThrownBy(() -> ledger.save(actor, replacement, () -> append(52))).isInstanceOf(Conflict.class);
         jdbc.update("UPDATE native_form_ledger SET manifest_sha256 = ?", new byte[32]);
-        assertThatThrownBy(() -> ledger.replay(actor, command.editor(), 11, 0, POST)).isInstanceOf(Conflict.class);
+        assertThatThrownBy(() -> ledger.replay(actor, editor, 11, 0, POST)).isInstanceOf(Conflict.class);
         assertThat(formCount()).isOne();
     }
 
     @Test
     void deniesSwappedAccountProviderChartAndRevokedAccessOnRecovery() {
         ledger.save(actor, command, () -> append(51));
+        var editor = command.editor();
         for (var other : java.util.List.of(actor(79, "124"), actor(78, "999"))) {
-            assertThatThrownBy(() -> ledger.replay(other, command.editor(), 11, 0, POST))
+            assertThatThrownBy(() -> ledger.replay(other, editor, 11, 0, POST))
                     .isInstanceOf(SecurityException.class);
         }
-        assertThatThrownBy(() -> ledger.replay(actor, command.editor(), 12, 0, POST))
+        assertThatThrownBy(() -> ledger.replay(actor, editor, 12, 0, POST))
                 .isInstanceOf(SecurityException.class);
         when(privileges.hasPrivilege(actor, "_form", "w", "11")).thenReturn(false);
-        assertThatThrownBy(() -> ledger.replay(actor, command.editor(), 11, 0, POST))
+        assertThatThrownBy(() -> ledger.replay(actor, editor, 11, 0, POST))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> ledger.save(actor, command, () -> append(52))).isInstanceOf(SecurityException.class);
         when(privileges.isAllowedAccessToPatientRecord(actor, 11)).thenReturn(false);
@@ -265,7 +267,8 @@ class NativeFormLedgerIntegrationTest {
             withArchive.add(invalid);
             expectStorageRejection(withArchive);
         }
-        assertThatThrownBy(() -> ledger.save(actor, command, Set.of("not a table"), () -> append(51)))
+        var invalidTargets = Set.of("not a table");
+        assertThatThrownBy(() -> ledger.save(actor, command, invalidTargets, () -> append(51)))
                 .isInstanceOf(IllegalArgumentException.class);
         if (mariaDbPort != null) {
             jdbc.execute("ALTER TABLE form_boolean_value ENGINE=Aria");

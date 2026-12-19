@@ -73,13 +73,13 @@ class FrmRourkePdfDelegationUnitTest extends CarlosUnitTestBase {
     }
 
     private static JasperReportPdfPrint printer(int year, Properties values) throws SQLException {
-        FrmRecord record = switch (year) {
+        FrmRecord formRecord = switch (year) {
             case 2017 -> mock(FrmRourke2017Record.class, CALLS_REAL_METHODS);
             case 2020 -> mock(FrmRourke2020Record.class, CALLS_REAL_METHODS);
             default -> throw new IllegalArgumentException("Unsupported edition");
         };
-        doReturn(values).when(record).getFormRecord(null, 7, 11);
-        return (JasperReportPdfPrint) record;
+        doReturn(values).when(formRecord).getFormRecord(null, 7, 11);
+        return (JasperReportPdfPrint) formRecord;
     }
 
     @ParameterizedTest
@@ -103,7 +103,8 @@ class FrmRourkePdfDelegationUnitTest extends CarlosUnitTestBase {
         values.setProperty("c_pName", "FAKE-患者");
         var printer = printer(year, values);
         var out = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> printer.PrintJasperPdf(out, null, 7, 11, List.of(1)))
+        var pages = List.of(1);
+        assertThatThrownBy(() -> printer.PrintJasperPdf(out, null, 7, 11, pages))
                 .isInstanceOf(RenderingException.class)
                 .hasMessageContaining("Rourke " + year)
                 .hasMessageNotContaining("FAKE").hasMessageNotContaining("患者");
@@ -120,7 +121,8 @@ class FrmRourkePdfDelegationUnitTest extends CarlosUnitTestBase {
                 throw new IOException("Synthetic output failure");
             }
         };
-        assertThatThrownBy(() -> printer.PrintJasperPdf(broken, null, 7, 11, List.of(1)))
+        var pages = List.of(1);
+        assertThatThrownBy(() -> printer.PrintJasperPdf(broken, null, 7, 11, pages))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Could not print the Rourke " + year + " form")
                 .hasCauseInstanceOf(JRException.class)

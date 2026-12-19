@@ -51,7 +51,7 @@ class NativeVisitPdfUnitTest {
     private static final String VIEW = TABLE.pages.getFirst();
     private static final String REPORT = "assets/print.json";
 
-    private static String template(int pages) throws IOException {
+    private static String template(int pages) {
         var buffer = new ByteArrayOutputStream();
         try (var doc = new Document(new Rectangle(595, 841))) {
             PdfWriter.getInstance(doc, buffer);
@@ -70,7 +70,7 @@ class NativeVisitPdfUnitTest {
                 .put("rotation", 0).put("italic", false);
     }
 
-    private static Definition form() throws IOException {
+    private static Definition form() {
         var assets = new HashMap<String, String>();
         var layout = new ObjectMapper().createObjectNode();
         layout.put("format", 1).put("layout", "pdf-overlay").put("combined", "all.pdf");
@@ -104,7 +104,7 @@ class NativeVisitPdfUnitTest {
                 "a".repeat(64), "Test", "{}", assets, null, TABLE.pages);
     }
 
-    private static NativeVisitSnapshot record(String sex, Map<String, String> changes, boolean mismatch) {
+    private static NativeVisitSnapshot visitSnapshot(String sex, Map<String, String> changes, boolean mismatch) {
         var raw = new HashMap<String, String>();
         TABLE.schema.columns().keySet().forEach(key -> raw.put(key, null));
         raw.put("ID", "42");
@@ -121,7 +121,7 @@ class NativeVisitPdfUnitTest {
     void rendersSelectedAndCombinedTemplatesWithDayFirstDates() throws Exception {
         var d = form();
         NativeVisitPdf.verify(d);
-        var snapshot = record("Female", Map.of(), false);
+        var snapshot = visitSnapshot("Female", Map.of(), false);
         for (boolean all : List.of(false, true)) {
             try (var pdf = new PdfReader(NativeVisitPdf.render(d, snapshot, all))) {
                 assertEquals(all ? 4 : 1, pdf.getNumberOfPages());
@@ -138,7 +138,8 @@ class NativeVisitPdfUnitTest {
         for (var change : List.of(Map.of("p1_breastFeeding1w", "3"),
                 Map.of("c_birthRemarks", "Overflow ".repeat(250)),
                 Map.of("c_birthDate", "Date\nwith line breaks"))) {
-            assertThrows(IOException.class, () -> NativeVisitPdf.render(d, record("Male", change, false), false));
+            var invalid = visitSnapshot("Male", change, false);
+            assertThrows(IOException.class, () -> NativeVisitPdf.render(d, invalid, false));
         }
     }
 
@@ -171,11 +172,11 @@ class NativeVisitPdfUnitTest {
         assertFalse(adapter.supportsPrint(VIEW, "save"));
         assertFalse(NativeVisitRowAdapter.original().supportsPrint(VIEW, "previewall"));
         for (String sex : List.of("Male", "Female", "Unknown")) {
-            var snapshot = record(sex, Map.of(), true);
+            var snapshot = visitSnapshot(sex, Map.of(), true);
             var opening = NativeVisitRowAdapter.guideSupport(d, snapshot, snapshot.opening(d.bindings()));
             assertEquals(true, opening.context().get("identityMismatch"));
             assertEquals("29/02/2020", opening.values().columns().get("c_birthDate"));
-            assertNotEquals(snapshot.fingerprint(), record(sex, Map.of(), false).fingerprint());
+            assertNotEquals(snapshot.fingerprint(), visitSnapshot(sex, Map.of(), false).fingerprint());
             assertEquals(!"Unknown".equals(sex), opening.context().containsKey("headUrl"));
             if (!sex.equals("Unknown")) {
                 String url = opening.context().get("headUrl").toString();

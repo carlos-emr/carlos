@@ -132,22 +132,28 @@ class CdsExportDataSummaryRegistryUnitTest {
                         "formBCAR2020", List.of(), List.of(), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+        var childKeys = List.of("form_id", "page_no");
+        var parentKeys = List.of("id");
         assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
-                        "formBCAR2020", List.of("form_id", "page_no"), List.of("id"), null))
+                        "formBCAR2020", childKeys, parentKeys, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
     }
 
     @Test
     void shouldRejectRevisionGrouping_forNonRevisionedRootsAndChildRows() {
-        var root = CdsExportDataSummaryRegistry.rule("formInvoice");
+        assertInvalidGrouping(CdsExportDataSummaryRegistry.rule("formInvoice"), false, "invoiceRef");
+        assertInvalidGrouping(CdsExportDataSummaryRegistry.rule("formBCAR2020Data"), true, "form_id");
+    }
+
+    private static void assertInvalidGrouping(CdsExportDataSummaryRegistry.Rule base, boolean revisioned, String group) {
+        var table = base.table();
+        var kind = base.kind();
+        var links = base.links();
+        var event = base.event();
+        var binaries = base.binaries();
         assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Rule(
-                        root.table(), root.kind(), false, root.links(), root.event(), root.binaries(), "invoiceRef"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("CDS_EXPORT_DATA_SUMMARY_RULE_INVALID");
-        var child = CdsExportDataSummaryRegistry.rule("formBCAR2020Data");
-        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Rule(
-                        child.table(), child.kind(), true, child.links(), child.event(), child.binaries(), "form_id"))
+                        table, kind, revisioned, links, event, binaries, group))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CDS_EXPORT_DATA_SUMMARY_RULE_INVALID");
     }

@@ -86,7 +86,7 @@ class WcbInstalledReportIntegrationTest {
             session.clear();
             var retained = session.find(WCB.class, id);
             assertThat(retained.getW_empname()).isEqualTo("Synthetic Employer");
-            assertThat(new Date(retained.getW_doi().getTime()).toLocalDate().toString()).isEqualTo("2024-02-29");
+            assertThat(new Date(retained.getW_doi().getTime()).toLocalDate()).hasToString("2024-02-29");
             transaction.rollback();
             session.clear();
             assertThat(session.find(WCB.class, id)).isNull();

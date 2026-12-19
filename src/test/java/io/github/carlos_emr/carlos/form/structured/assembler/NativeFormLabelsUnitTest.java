@@ -86,7 +86,8 @@ class NativeFormLabelsUnitTest {
                     .containsEntry("browserPrint", caption);
         }
         buttons.put("browserPrint", "Save");
-        assertThatThrownBy(() -> NativeFormLabels.validate(display(), presentation))
+        var screen = display();
+        assertThatThrownBy(() -> NativeFormLabels.validate(screen, presentation))
                 .isInstanceOf(IllegalArgumentException.class);
         layout.put("directSave", 2);
         assertThatThrownBy(() -> NativeFormLabels.layout(presentation))
@@ -114,7 +115,8 @@ class NativeFormLabelsUnitTest {
                 "/pages/0/items/1/~1key", "/fields/unknown/invalidMessage")) {
             var presentation = presentation();
             ((ObjectNode) presentation.get("labels")).putArray(location).add("global.yes");
-            assertThatThrownBy(() -> NativeFormLabels.validate(display(), presentation))
+            var screen = display();
+            assertThatThrownBy(() -> NativeFormLabels.validate(screen, presentation))
                     .as(location).isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -169,7 +171,8 @@ class NativeFormLabelsUnitTest {
                 "{\"layout\":{\"fluidWidth\":4294967297}}", "{\"layout\":{\"width\":\"100%\"}}")) {
             var presentation = presentation();
             presentation.setAll((ObjectNode) JSON.readTree(invalid));
-            assertThatThrownBy(() -> NativeFormLabels.validate(display(), presentation))
+            var screen = display();
+            assertThatThrownBy(() -> NativeFormLabels.validate(screen, presentation))
                     .as(invalid).isInstanceOf(IllegalArgumentException.class);
         }
     }

@@ -34,6 +34,7 @@ import org.openpdf.text.pdf.PdfWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("form")
 class NativeAntenatalWorkflowUnitTest {
     private static final NativeRowForm LATEST = NativeRowForm.BCAR2012;
-    private static final LocalDate DUE = LocalDate.of(2024, 5, 31);
+    private static final LocalDate DUE = LocalDate.of(2024, Month.MAY, 31);
 
     static NativeRowSnapshot sample(NativeRowForm form, int page, Map<String, String> extra) {
         var chart = new Demographic(22, "Ada", "Example");
@@ -99,7 +100,8 @@ class NativeAntenatalWorkflowUnitTest {
         assertTrue(message.contains("Given Name (30 characters)"));
         assertEquals(form == LATEST, message.contains("read-only"));
         assertFalse(message.contains(given));
-        assertThrows(IllegalArgumentException.class, () -> over.apply(fields, Map.of("pg1_moName", "Reviewed"), "123"));
+        var otherEdit = Map.of("pg1_moName", "Reviewed");
+        assertThrows(IllegalArgumentException.class, () -> over.apply(fields, otherEdit, "123"));
     }
 
     @ParameterizedTest
@@ -153,11 +155,15 @@ class NativeAntenatalWorkflowUnitTest {
         assertEquals("pg2", changed.get("c_lastVisited"));
         if (form.screening()) assertEquals("1", changed.get("ar2_topVBAC"));
         if (form == NativeRowForm.BCAR2007) assertEquals("1", changed.get("pg2_FM1"));
-        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, Map.of("pg2_ht1", "-2"), "244"));
-        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, Map.of("pg2_date1", "31/04/2024"), "244"));
-        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, Map.of("pg3_comment1", "Other"), "244"));
+        var negativeHeight = Map.of("pg2_ht1", "-2");
+        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, negativeHeight, "244"));
+        var invalidDate = Map.of("pg2_date1", "31/04/2024");
+        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, invalidDate, "244"));
+        var wrongPage = Map.of("pg3_comment1", "Other");
+        assertThrows(IllegalArgumentException.class, () -> second.apply(fields, wrongPage, "244"));
         if (form == LATEST) {
-            assertThrows(IllegalArgumentException.class, () -> second.apply(fields, Map.of("c_postal_2", "A1"), "244"));
+            var invalidPostalCode = Map.of("c_postal_2", "A1");
+            assertThrows(IllegalArgumentException.class, () -> second.apply(fields, invalidPostalCode, "244"));
         } else {
             assertEquals("A1", second.apply(fields, Map.of("c_postal_2", "A1"), "244").get("c_postal"));
         }
@@ -196,21 +202,26 @@ class NativeAntenatalWorkflowUnitTest {
         assertEquals("4", revised.get("pg1_tweakScore"));
         assertNull(revised.get("ar2_tweakT"));
         assertNull(prior.apply(fields, Map.of("ar2_EPDS3", ""), "1").get("ar2_EPDS3"));
-        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, Map.of("ar2_EPDSscore", "0"), "1"));
-        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, Map.of("pg1_tweakScore_2", "1"), "1"));
+        var editedEpdsTotal = Map.of("ar2_EPDSscore", "0");
+        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, editedEpdsTotal, "1"));
+        var editedTweakTotal = Map.of("pg1_tweakScore_2", "1");
+        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, editedTweakTotal, "1"));
         edits.put("ar2_EPDSscore", "0");
         assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, edits, "1"));
+        var conflictingSelections = Map.of("ar2_EPDS3_4", "on", "ar2_EPDS3", "on");
         assertThrows(IllegalArgumentException.class, () -> prior.apply(fields,
-                Map.of("ar2_EPDS3_4", "on", "ar2_EPDS3", "on"), "1"));
+                conflictingSelections, "1"));
         for (var value : List.of("-1", "2.4", "2147483648", "two")) {
-            assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, Map.of("ar2_tweakT", value), "1"));
+            var invalidResponse = Map.of("ar2_tweakT", value);
+            assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, invalidResponse, "1"));
         }
         var malformed = sample(form, 2, Map.of("ar2_EPDS3", "7", "ar2_EPDSscore", "99"));
         assertTrue(malformed.opening().issues().containsKey("ar2_EPDS3"));
         var unchanged = malformed.apply(fields, Map.of("pg2_ht1", "22"), "1");
         assertEquals("7", unchanged.get("ar2_EPDS3"));
         assertEquals("99", unchanged.get("ar2_EPDSscore"));
-        assertThrows(IllegalArgumentException.class, () -> malformed.apply(fields, Map.of("ar2_EPDS1", "on"), "1"));
+        var incompleteRepair = Map.of("ar2_EPDS1", "on");
+        assertThrows(IllegalArgumentException.class, () -> malformed.apply(fields, incompleteRepair, "1"));
         assertThrows(IOException.class, () -> NativeAntenatalPdf.render(malformed, "scores"));
     }
 
@@ -229,10 +240,12 @@ class NativeAntenatalWorkflowUnitTest {
         var zero = blank.apply(fields, Map.of("ar2_EPDS1", "on", "ar2_tweakT", "0"), "1");
         assertEquals("0", zero.get("ar2_EPDSscore"));
         assertEquals("0", zero.get("pg1_tweakScore"));
+        var clearedEpdsWithTotal = Map.of("ar2_EPDS1", "", "ar2_EPDSscore", "0");
         assertThrows(IllegalArgumentException.class, () -> answered.apply(fields,
-                Map.of("ar2_EPDS1", "", "ar2_EPDSscore", "0"), "1"));
+                clearedEpdsWithTotal, "1"));
+        var clearedTweakWithTotal = Map.of("ar2_tweakW", "", "pg1_tweakScore_2", "0");
         assertThrows(IllegalArgumentException.class, () -> answered.apply(fields,
-                Map.of("ar2_tweakW", "", "pg1_tweakScore_2", "0"), "1"));
+                clearedTweakWithTotal, "1"));
     }
 
     @ParameterizedTest
@@ -250,8 +263,8 @@ class NativeAntenatalWorkflowUnitTest {
         assertEquals("14", selected.get("ar2_EPDSscore"));
         assertEquals("NO", selected.get("ar2_tweakW"));
         assertEquals("3", selected.get("pg1_tweakScore"));
-        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields,
-                Map.of("ar2_EPDS1_2", "on", "ar2_EPDSscore", "1"), "1"));
+        var changedEpdsTotal = Map.of("ar2_EPDS1_2", "on", "ar2_EPDSscore", "1");
+        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields, changedEpdsTotal, "1"));
     }
 
     @ParameterizedTest
@@ -270,9 +283,11 @@ class NativeAntenatalWorkflowUnitTest {
         var fields = bindings(form);
         var first = sample(form, 1, Map.of());
         assertEquals("4", first.apply(fields, Map.of("pg1_tweakScore", "4"), "1").get("pg1_tweakScore"));
-        assertThrows(IllegalArgumentException.class, () -> first.apply(fields, Map.of("pg1_tweakScore", "82"), "1"));
+        var invalidTotal = Map.of("pg1_tweakScore", "82");
+        assertThrows(IllegalArgumentException.class, () -> first.apply(fields, invalidTotal, "1"));
         var completed = sample(form, 1, answers);
-        assertThrows(IllegalArgumentException.class, () -> completed.apply(fields, Map.of("pg1_tweakScore", "6"), "1"));
+        var editedTotal = Map.of("pg1_tweakScore", "6");
+        assertThrows(IllegalArgumentException.class, () -> completed.apply(fields, editedTotal, "1"));
         assertEquals("7", completed.apply(fields, Map.of("pg1_tweakScore", "7"), "1").get("pg1_tweakScore"));
         var contradictory = sample(form, 2, answers);
         var issues = contradictory.opening().issues();

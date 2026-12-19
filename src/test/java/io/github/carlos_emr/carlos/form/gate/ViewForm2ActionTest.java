@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -131,7 +132,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
     @Test
     void installedNativeViewAddsItsScriptPolicyOnlyAfterThePatientAndVersionChecks() throws Exception {
         ActionContext.of().withActionName("form/form2minwalk").bind();
-        var service = org.mockito.Mockito.mock(RehabStudyFormService.class);
+        var service = mock(RehabStudyFormService.class);
         registerMock(RehabStudyFormService.class, service);
         var definition = WalkFixture.definition();
         when(mockRequest.getParameter("formId")).thenReturn("0");
@@ -160,7 +161,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
     @Test
     void chartReaderNeverReceivesAnEditorOrAutosaveEvenWhenViewFlagIsNotSet() throws Exception {
         ActionContext.of().withActionName("form/form2minwalk").bind();
-        var service = org.mockito.Mockito.mock(RehabStudyFormService.class);
+        var service = mock(RehabStudyFormService.class);
         registerMock(RehabStudyFormService.class, service);
         var definition = WalkFixture.definition();
         when(mockRequest.getParameter("formId")).thenReturn("0");

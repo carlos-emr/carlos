@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.openpdf.text.pdf.PdfReader;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -52,7 +53,7 @@ class NativeOrderWorkflowUnitTest {
         chart.setProperty("birthDate", "2020/04/03");
         chart.setProperty("hcType", "ON");
         chart.setProperty("province", "BC");
-        return NativeOrderWorkflow.materialize(form, chart, LocalDate.of(2026, 1, 31), null);
+        return NativeOrderWorkflow.materialize(form, chart, LocalDate.of(2026, Month.JANUARY, 31), null);
     }
 
     private static NativeRowSnapshot row(NativeRowForm form, Map<String, String> values) {
@@ -122,7 +123,7 @@ class NativeOrderWorkflowUnitTest {
         chart.setProperty("male", "on");
         chart.setProperty("female", "on");
         var form = NativeRowForm.LAB_2010;
-        var raw = NativeOrderWorkflow.materialize(form, chart, LocalDate.of(2026, 1, 31), null);
+        var raw = NativeOrderWorkflow.materialize(form, chart, LocalDate.of(2026, Month.JANUARY, 31), null);
         assertEquals(sex, raw.get("sex"));
         assertEquals(sex == null ? "" : sex,
                 NativeOrderWorkflow.details(form, raw, "Clinic", "ON", false, "").get("clientSex"));
@@ -198,8 +199,8 @@ class NativeOrderWorkflowUnitTest {
         for (String field : fields) {
             var order = form.dates.get(field);
             assertEquals("year-first", order);
-            assertEquals(LocalDate.of(2024, 2, 29), NativeRowSnapshot.date("2024-02-29", order));
-            assertEquals(LocalDate.of(2024, 2, 29), NativeRowSnapshot.date("2024/2/29", order));
+            assertEquals(LocalDate.of(2024, Month.FEBRUARY, 29), NativeRowSnapshot.date("2024-02-29", order));
+            assertEquals(LocalDate.of(2024, Month.FEBRUARY, 29), NativeRowSnapshot.date("2024/2/29", order));
             assertNull(NativeRowSnapshot.date("2026-02-29", order));
             assertNull(NativeRowSnapshot.date("2024/2-29", order));
         }

@@ -453,7 +453,8 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefusePreventionWrite_whenTheChartIsRestricted() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(new AddPrevention2Action()))
+        var action = new AddPrevention2Action();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);

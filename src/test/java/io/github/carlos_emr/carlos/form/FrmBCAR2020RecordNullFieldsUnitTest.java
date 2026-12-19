@@ -96,18 +96,18 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void chartPrefillKeepsPartialAndImpossibleBirthDatesInsteadOfRollingIntoAnotherMonth() {
-        var record = new FrmBCAR2020Record();
-        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "04/03/1985");
+        var formRecord = new FrmBCAR2020Record();
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "04/03/1985");
         patient.setMonthOfBirth("2");
         patient.setDateOfBirth("31");
-        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "31/02/1985");
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "31/02/1985");
         patient.setDateOfBirth("xx");
-        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "xx/02/1985");
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "xx/02/1985");
         patient.setDateOfBirth(null);
-        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "/02/1985");
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "/02/1985");
         patient.setMonthOfBirth(null);
         patient.setYearOfBirth(null);
-        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "");
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "");
     }
 
     @ParameterizedTest
@@ -118,10 +118,10 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
         patient.setDateOfBirth(day);
         patient.setMonthOfBirth(month);
         patient.setYearOfBirth(year);
-        var record = new FrmBCAR2020Record();
-        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", expected);
-        assertThat(record.getFormRecord(null, PATIENT, 0)).containsEntry("t_patientDOB", expected);
-        assertThat(record.getFormRecord(null, PATIENT, 7, 1)).containsEntry("t_patientDOB", expected);
+        var formRecord = new FrmBCAR2020Record();
+        assertThat(formRecord.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", expected);
+        assertThat(formRecord.getFormRecord(null, PATIENT, 0)).containsEntry("t_patientDOB", expected);
+        assertThat(formRecord.getFormRecord(null, PATIENT, 7, 1)).containsEntry("t_patientDOB", expected);
     }
 
     @ParameterizedTest
@@ -134,13 +134,13 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
         patient.setHcType(province);
         patient.setFamilyPhysician("<fd>Clinic</fd>");
         when(demographics.getValueForDemoKey(PATIENT, "demo_cell")).thenReturn("555-0100");
-        var record = new FrmBCAR2020Record();
-        assertThat(record.getFormRecord(null, PATIENT, 0, 1))
+        var formRecord = new FrmBCAR2020Record();
+        assertThat(formRecord.getFormRecord(null, PATIENT, 0, 1))
                 .containsEntry("t_primaryCareProvider", "Test, Alex")
                 .containsEntry("t_familyPhysician", "Clinic")
                 .containsEntry("t_hinType", plan)
                 .containsEntry("t_patientPhoneCell", "555-0100");
-        assertThat(record.getFormRecord(null, PATIENT, 7, 1))
+        assertThat(formRecord.getFormRecord(null, PATIENT, 7, 1))
                 .doesNotContainKeys("t_primaryCareProvider", "t_familyPhysician", "t_patientPhoneCell");
     }
 

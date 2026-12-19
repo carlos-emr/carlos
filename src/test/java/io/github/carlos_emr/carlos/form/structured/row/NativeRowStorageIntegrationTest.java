@@ -29,7 +29,6 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -160,7 +159,8 @@ class NativeRowStorageIntegrationTest {
             var store = new NativeRowStore(db, form);
             assertThrows(IllegalStateException.class, store::verify);
             install(db, form);
-            assertThrows(IllegalStateException.class, () -> store.append(23, 0, imported(form)));
+            var importedValues = imported(form);
+            assertThrows(IllegalStateException.class, () -> store.append(23, 0, importedValues));
             try (var query = db.createStatement()) {
                 query.execute("ALTER TABLE " + form.table + " ADD unrelated VARCHAR(9)");
             }

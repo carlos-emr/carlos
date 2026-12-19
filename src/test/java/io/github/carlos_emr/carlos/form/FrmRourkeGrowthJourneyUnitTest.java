@@ -88,18 +88,18 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         return row;
     }
 
-    private FrmRecord recordFor(int edition) throws SQLException {
+    private FrmRecord recordFor(int edition) {
         return switch (edition) {
             case 2009 -> {
                 when(historical.findGrowthMeasurements(7, 42)).thenReturn(Map.of("c_birthDate", "2020-01-15"));
                 yield new FrmRourke2009Record();
             }
             case 2017 -> {
-                var record = mock(FrmRourke2017Record.class, CALLS_REAL_METHODS);
+                var formRecord = mock(FrmRourke2017Record.class, CALLS_REAL_METHODS);
                 var fields = new Properties();
                 fields.setProperty("c_birthDate", "15/01/2020");
-                doReturn(fields).when(record).getFormRecord(null, 7, 42);
-                yield record;
+                doReturn(fields).when(formRecord).getFormRecord(null, 7, 42);
+                yield formRecord;
             }
             case 2020 -> {
                 var row = new FormRourke2020();
@@ -122,9 +122,9 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         try (var forms = mockStatic(EctFormData.class)) {
             forms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", "formGrowth0_36"))
                     .thenReturn(new EctFormData.PatientForm[0]);
-            var record = recordFor(edition);
-            record.setGraphType("LENGTH");
-            assertThat(record.getGraph(null, 7, 42)).containsEntry("__startDate", "15/01/2022")
+            var formRecord = recordFor(edition);
+            formRecord.setGraphType("LENGTH");
+            assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("__startDate", "15/01/2022")
                     .containsEntry("xVal_0_1_0", "15/01/2022").containsEntry("yVal_0_1_0", "88")
                     .containsEntry("xVal_1_1_1", "16/01/2022").containsEntry("yVal_1_1_1", "89")
                     .containsEntry("xVal_2_1_1", "15/01/2039").containsEntry("yVal_2_1_1", "177")
@@ -152,14 +152,14 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         var prior = mock(FrmRecord.class);
         when(prior.getFormRecord(null, 7, 20)).thenReturn(previous);
         try (var forms = mockStatic(EctFormData.class);
-             var factory = mockConstruction(FrmRecordFactory.class,
+             var _ = mockConstruction(FrmRecordFactory.class,
                      (instance, context) -> when(instance.factory("Growth0_36")).thenReturn(prior))) {
             forms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", "formGrowth0_36"))
                     .thenReturn(new EctFormData.PatientForm[]{
                             new EctFormData.PatientForm("formGrowth0_36", "Growth0_36", 20, 7)});
-            var record = new FrmRourke2009Record();
-            record.setGraphType("LENGTH");
-            assertThat(record.getGraph(null, 7, 42))
+            var formRecord = new FrmRourke2009Record();
+            formRecord.setGraphType("LENGTH");
+            assertThat(formRecord.getGraph(null, 7, 42))
                     .containsEntry("p4_date48m", "15/01/2023").containsEntry("p4_wt48m", "20")
                     .containsEntry("p4_ht48m", "108").containsEntry("c_birthDate", "15/01/2019")
                     .containsEntry("__startDate", "15/01/2021")
@@ -169,8 +169,8 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
                     .containsEntry("xVal_3_0_1", "15/01/2022").containsEntry("yVal_3_0_1", "14")
                     .containsEntry("date_1", "21/09/2019").containsEntry("length_1", "69")
                     .containsEntry("weight_1", "8.2").containsEntry("headCirc_1", "43");
-            record.setGraphType("HEAD_CIRC");
-            assertThat(record.getGraph(null, 7, 42))
+            formRecord.setGraphType("HEAD_CIRC");
+            assertThat(formRecord.getGraph(null, 7, 42))
                     .containsEntry("xVal_0_1_0", "72").containsEntry("yVal_0_1_0", "10")
                     .containsEntry("xVal_1_1_1", "93").containsEntry("yVal_1_1_1", "14");
         }
@@ -180,31 +180,31 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
     void fallsBackOnlyForMissingBirthAndRejectsInvalidInput() {
         when(historical.findGrowthMeasurements(7, 43)).thenReturn(Map.of("p4_date48m", "2023-02-29"));
         when(historical.findGrowthMeasurements(7, 44)).thenReturn(Map.of());
-        var record = new FrmRourke2009Record();
-        record.setGraphType("LENGTH");
-        assertThat(record.getGraph(null, 7, 0)).isEmpty();
-        assertThatThrownBy(() -> record.getGraph(null, 7, 43)).isInstanceOf(IllegalStateException.class);
+        var formRecord = new FrmRourke2009Record();
+        formRecord.setGraphType("LENGTH");
+        assertThat(formRecord.getGraph(null, 7, 0)).isEmpty();
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 43)).isInstanceOf(IllegalStateException.class);
         try (var forms = mockStatic(EctFormData.class)) {
             forms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", "formGrowth0_36"))
                     .thenReturn(new EctFormData.PatientForm[0]);
-            assertThat(record.getGraph(null, 7, 44)).containsEntry("c_birthDate", "15/01/2020")
+            assertThat(formRecord.getGraph(null, 7, 44)).containsEntry("c_birthDate", "15/01/2020")
                     .containsEntry("__startDate", "15/01/2022");
         }
-        record.setGraphType("UNSUPPORTED");
-        assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(IllegalArgumentException.class);
+        formRecord.setGraphType("UNSUPPORTED");
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {2009, 2017, 2020})
     void stopsTheGraphIfTheListedHistoryCannotBeRead(int edition) throws Exception {
-        var record = recordFor(edition);
-        record.setGraphType("LENGTH");
+        var formRecord = recordFor(edition);
+        formRecord.setGraphType("LENGTH");
         when(history.findHistory(7)).thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)));
         var prior = mock(FrmRecord.class);
         when(prior.getFormRecord(null, 7, 20)).thenThrow(new SQLException("synthetic private data", "42000"));
-        try (var factories = mockConstruction(FrmRecordFactory.class,
+        try (var _ = mockConstruction(FrmRecordFactory.class,
                 (instance, context) -> when(instance.factory("Growth0_36")).thenReturn(prior))) {
-            assertThatThrownBy(() -> record.getGraph(null, 7, 42))
+            assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Could not load prior growth history")
                     .hasNoCause();
         }
@@ -213,24 +213,24 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(ints = {2009, 2017, 2020})
     void distinguishesNoHistoryFromFailedDiscoveryAndFailedServiceRead(int edition) throws Exception {
-        var record = recordFor(edition);
-        record.setGraphType("HEAD_CIRC");
+        var formRecord = recordFor(edition);
+        formRecord.setGraphType("HEAD_CIRC");
         var prior = createAndRegisterMock(Growth0To36FormService.class);
         when(history.findHistory(7)).thenReturn(List.of())
                 .thenThrow(new DataRetrievalFailureException("synthetic discovery failure"))
                 .thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)));
         when(prior.load(null, 7, 20)).thenThrow(new DataRetrievalFailureException("synthetic read failure"));
-        assertThat(record.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2020");
-        assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
+        assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2020");
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Could not load prior growth history");
-        assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Could not load prior growth history");
     }
 
     @Test
     void acceptsBlankSlotsAndRejectsMalformedOrForeignGrowthHistory() {
-        var record = new FrmRourke2009Record();
-        record.setGraphType("LENGTH");
+        var formRecord = new FrmRourke2009Record();
+        formRecord.setGraphType("LENGTH");
         when(historical.findGrowthMeasurements(7, 42)).thenReturn(Map.of("c_birthDate", "2020-01-15"));
         var prior = createAndRegisterMock(Growth0To36FormService.class);
         var valid = new Properties();
@@ -244,11 +244,11 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)))
                 .thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 8, null, null)));
         when(prior.load(null, 7, 20)).thenReturn(valid).thenReturn(malformed);
-        assertThat(record.getGraph(null, 7, 42)).doesNotContainKeys("date_1", "comment_2")
+        assertThat(formRecord.getGraph(null, 7, 42)).doesNotContainKeys("date_1", "comment_2")
                 .containsEntry("date_2", "29/02/2020").containsEntry("weight_2", "4.1");
-        assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("A valid visit date is required to plot prior growth history").hasNoCause();
-        assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -261,18 +261,18 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         row.setP4Ht48m("108");
         when(edition2020.find(42)).thenReturn(row);
         when(measures.findByType(7, "Ht")).thenReturn(List.of(point("2021-03-15", "92")));
-        var record = new FrmRourke2020Record();
-        record.setGraphType("LENGTH");
-        assertThat(record.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2019")
+        var formRecord = new FrmRourke2020Record();
+        formRecord.setGraphType("LENGTH");
+        assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2019")
                 .containsEntry("__startDate", "15/01/2021").containsEntry("p4_date48m", "15/01/2023")
                 .containsEntry("p4_wt48m", "20").containsEntry("p4_ht48m", "108")
                 .containsEntry("xVal_0_1_1", "15/03/2021");
         row.setC_birthDate(null);
-        assertThat(record.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2020")
+        assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2020")
                 .containsEntry("__startDate", "15/01/2022").containsEntry("xVal_0_1_0", "15/03/2021");
         row.setDemographicNo(8);
-        assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> record.getGraph(null, 7, 43)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 43)).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest
@@ -290,14 +290,14 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
             adapters.when(() -> RourkeAdapter.selected(null, 7, 42)).thenReturn(Optional.of(release));
             adapters.when(() -> RourkeAdapter.selected2020(null, 7, 42)).thenReturn(Optional.of(release));
             adapters.when(() -> RourkeAdapter.report(null, release, 7, 42)).thenReturn(saved);
-            FrmRecord record = edition == 2017 ? new FrmRourke2017Record() : new FrmRourke2020Record();
-            record.setGraphType("LENGTH");
-            assertThat(record.getGraph(null, 7, 42)).containsEntry("c_birthDate", "29/02/2016")
+            FrmRecord formRecord = edition == 2017 ? new FrmRourke2017Record() : new FrmRourke2020Record();
+            formRecord.setGraphType("LENGTH");
+            assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("c_birthDate", "29/02/2016")
                     .containsEntry("__startDate", "28/02/2018").containsEntry("p4_date48m", "29/02/2020")
                     .containsEntry("p4_ht48m", "106").containsEntry("p4_wt48m", "18")
                     .containsEntry("xVal_0_1_1", "01/03/2018").doesNotContainKey("p1_immunization");
             saved.setProperty("p4_date48m", "31/02/2020");
-            assertThatThrownBy(() -> record.getGraph(null, 7, 42))
+            assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42))
                     .isInstanceOf(IllegalStateException.class).hasNoCause();
         }
     }

@@ -134,10 +134,11 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should deny a graph before reading the chart without form read permission")
-    void shouldDenyTheGraph_whenReadAccessMissing() throws Exception {
+    void shouldDenyTheGraph_whenReadAccessMissing() {
         request.setMethod("GET");
         request.setParameter("submit", "graph");
-        assertThatThrownBy(() -> new Frm2Action().execute()).isInstanceOf(SecurityException.class);
+        var action = new Frm2Action();
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
     }

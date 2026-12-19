@@ -59,12 +59,12 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_form", "w", null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
-        var record = mock(FrmRecord.class);
+        var formRecord = mock(FrmRecord.class);
         try (var servlet = mockStatic(ServletActionContext.class);
              var login = mockStatic(LoggedInInfo.class);
              var editor = mockStatic(NativeFormController.class);
              var factory = mockConstruction(FrmRecordFactory.class,
-                     (created, context) -> when(created.factory(edition)).thenReturn(record))) {
+                     (created, context) -> when(created.factory(edition)).thenReturn(formRecord))) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
@@ -72,7 +72,7 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
             assertThat(factory.constructed()).hasSize(1);
             editor.verifyNoInteractions();
         }
-        verifyNoInteractions(record);
+        verifyNoInteractions(formRecord);
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(response.getErrorMessage()).contains("coverage");
         assertThat(response.getContentAsByteArray()).isEmpty();

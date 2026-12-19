@@ -186,8 +186,8 @@ class NativeRehabEditionIntegrationTest {
         var edit = new RehabSubmission(history.fingerprint(), fields).validate(history, config, false);
         assertThat(roundTrip(type, history, edit, 92).values().columns()).containsEntry("Q3aCmt", "New\nanswer");
         fields.put("Q1Cmt", "Single-line\r\nanswer");
-        assertThatThrownBy(() -> new RehabSubmission(history.fingerprint(), fields)
-                .validate(history, config, false)).isInstanceOf(IllegalArgumentException.class);
+        var invalid = new RehabSubmission(history.fingerprint(), fields);
+        assertThatThrownBy(() -> invalid.validate(history, config, false)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
@@ -237,11 +237,13 @@ class NativeRehabEditionIntegrationTest {
         score.validate(history, history.values());
         score.validate(history, maximum);
         flags.put("Q1Most", false);
-        assertThatThrownBy(() -> score.validate(history, new LegacyFormValues(legacy.columns(), flags, Map.of())))
+        var incomplete = new LegacyFormValues(legacy.columns(), flags, Map.of());
+        assertThatThrownBy(() -> score.validate(history, incomplete))
                 .isInstanceOf(IllegalArgumentException.class);
         flags.put("Q1Rare", true);
         flags.put("Q1Most", true);
-        assertThatThrownBy(() -> score.calculate(new LegacyFormValues(Map.of(), flags, Map.of())))
+        var conflicting = new LegacyFormValues(Map.of(), flags, Map.of());
+        assertThatThrownBy(() -> score.calculate(conflicting))
                 .isInstanceOf(IllegalArgumentException.class);
         var invalid = scoring.deepCopy();
         invalid.withArray("weights").set(1, invalid.numberNode(1001));

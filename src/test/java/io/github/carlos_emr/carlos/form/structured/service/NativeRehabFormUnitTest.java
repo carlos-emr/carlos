@@ -126,10 +126,11 @@ class NativeRehabFormUnitTest {
     void unavailableOrWrongPatientSourceAndRevokedPrivilegesBlockWrites() {
         var snapshot = service.openStructured(actor, definition(), 12, 6);
         var submission = new RehabSubmission(snapshot.fingerprint(), post(snapshot));
-        assertThatThrownBy(() -> service.saveStructured(actor, definition(), 12, 7, submission))
+        var form = definition();
+        assertThatThrownBy(() -> service.saveStructured(actor, form, 12, 7, submission))
                 .isInstanceOf(SecurityException.class);
         when(security.hasPrivilege(any(), anyString(), eq("w"), anyString())).thenReturn(false);
-        assertThatThrownBy(() -> service.saveStructured(actor, definition(), 12, 6, submission))
+        assertThatThrownBy(() -> service.saveStructured(actor, form, 12, 6, submission))
                 .isInstanceOf(SecurityException.class);
         verify(dao, never()).persist(any());
     }

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -44,7 +45,7 @@ class NativeObservationWorkflowUnitTest {
         chart.setYearOfBirth("1966");
         chart.setMonthOfBirth("1");
         chart.setDateOfBirth("2");
-        var raw = NativeRowPrefill.fresh(FORM, chart, null, LocalDate.of(2026, 1, 1));
+        var raw = NativeRowPrefill.fresh(FORM, chart, null, LocalDate.of(2026, Month.JANUARY, 1));
         var details = NativeRowPrefill.details(FORM, raw);
         assertEquals(Map.of("clientName", "Example, Ada", "clientDOB", "1966/01/02", "clientSex", "F"), details);
         var opening = new NativeRowSnapshot(FORM, 22, 0, 0, raw, details).opening();
@@ -81,12 +82,17 @@ class NativeObservationWorkflowUnitTest {
         assertEquals(expected, result);
         assertEquals(raw, snapshot.raw());
         for (var key : new String[]{"challenge1", "ervisits12", "ervisits13", "sex", "pName"}) {
-            assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, Map.of(key, "X"), "123"));
+            var invalidField = Map.of(key, "X");
+            assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, invalidField, "123"));
         }
-        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, Map.of("date2", "2025/02/29"), "123"));
-        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, Map.of("bbtargetY1", "on"), "123"));
-        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, Map.of("NYHAI2", "on"), "123"));
-        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, Map.of("JVPyes3", "on", "JVPno3", "on"), "123"));
+        var invalidDate = Map.of("date2", "2025/02/29");
+        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, invalidDate, "123"));
+        var manualTarget = Map.of("bbtargetY1", "on");
+        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, manualTarget, "123"));
+        var unsupportedClass = Map.of("NYHAI2", "on");
+        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, unsupportedClass, "123"));
+        var conflictingAnswers = Map.of("JVPyes3", "on", "JVPno3", "on");
+        assertThrows(IllegalArgumentException.class, () -> snapshot.apply(fields, conflictingAnswers, "123"));
         var reconciled = snapshot.apply(fields, Map.of("bbtargetY1", "", "NYHAII2", "", "date3", ""), "123");
         assertEquals("0", reconciled.get("bbtargetY1"));
         assertEquals("1", reconciled.get("bbtargetN1"));

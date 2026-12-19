@@ -38,6 +38,7 @@ import java.sql.SQLException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 /** A successful HTTP status for an image does not prove that an actual chart can be rendered. */
@@ -61,12 +62,12 @@ class NativeGraphAssetUnitTest {
 
     @Test
     void fourGuideGraphRequiresTheSelectedRevisionAndKeepsTheOriginalVisitKeys() throws Exception {
-        try (var spring = mockStatic(SpringUtils.class);
+        try (var _ = mockStatic(SpringUtils.class);
              var query = mockStatic(LegacyJdbcQuery.class);
              var db = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=FALSE");
              var statement = db.createStatement()) {
             var form = new FrmRourke2006Record();
-            var actor = org.mockito.Mockito.mock(LoggedInInfo.class);
+            var actor = mock(LoggedInInfo.class);
             assertThrows(IllegalArgumentException.class, () -> form.getGraph(null, 22, 7));
             assertThrows(IllegalArgumentException.class, () -> form.getGraph(actor, 0, 7));
             assertThrows(IllegalArgumentException.class, () -> form.getGraph(actor, 22, 0));
@@ -95,7 +96,7 @@ class NativeGraphAssetUnitTest {
 
     @Test
     void oneWeekDateBelongsToTheFirstVisitEvenWhenCommonFieldsPrecedeIt() throws Exception {
-        try (var spring = mockStatic(SpringUtils.class);
+        try (var _ = mockStatic(SpringUtils.class);
              var query = mockStatic(LegacyJdbcQuery.class);
              var db = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=FALSE");
              var statement = db.createStatement()) {

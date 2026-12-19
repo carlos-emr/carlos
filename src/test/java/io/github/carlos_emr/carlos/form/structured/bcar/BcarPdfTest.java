@@ -109,7 +109,8 @@ class BcarPdfTest {
     }
 
     @Test void anOverlongHospitalNameCannotShrinkBelowTheClinicalMinimum() {
-        assertThatThrownBy(() -> BcarPdf.render(List.of(2), page -> {
+        var requestedPages = List.of(2);
+        assertThatThrownBy(() -> BcarPdf.render(requestedPages, page -> {
             var values = new Properties();
             values.setProperty("t_plannedBirthReferralHospital", "W".repeat(255));
             return values;
@@ -118,7 +119,8 @@ class BcarPdfTest {
 
     @Test void unsupportedGlyphOrClippedFixedFieldAbortsEntireExportWithoutRepeatingClinicalText() {
         for (String value : List.of("Subject 月", "lookback".repeat(24))) {
-            assertThatThrownBy(() -> BcarPdf.render(List.of(1, 3), page -> {
+            var requestedPages = List.of(1, 3);
+            assertThatThrownBy(() -> BcarPdf.render(requestedPages, page -> {
                 var values = new Properties();
                 if (page == 3) values.setProperty("t_prenatalVisitComments42", value);
                 return values;
@@ -133,7 +135,8 @@ class BcarPdfTest {
             assertThatThrownBy(() -> BcarPdf.render(pages, page -> new Properties()))
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        assertThatThrownBy(() -> BcarPdf.render(List.of(1), page -> { throw new SQLException(); }))
+        var requestedPages = List.of(1);
+        assertThatThrownBy(() -> BcarPdf.render(requestedPages, page -> { throw new SQLException(); }))
                 .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(SQLException.class);
     }
 }

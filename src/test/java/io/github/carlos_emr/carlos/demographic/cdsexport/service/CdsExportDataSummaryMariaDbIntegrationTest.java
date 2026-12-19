@@ -537,7 +537,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(revision.digest()).isEqualTo(digest);
 
             var captured = capture();
-            assertThat(captured.revisions().get("formRourke2017")).isEqualTo(revision);
+            assertThat(captured.revisions()).containsEntry("formRourke2017", revision);
             assertThat(captured.rows().get("native_form_note"))
                     .extracting(row -> row.text("note_text"))
                     .containsExactlyInAnyOrder(note, "second note");
