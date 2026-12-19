@@ -15,7 +15,9 @@
 // an edit whose SQL is a write statement is refused when saved (the stored template and the
 // database are unchanged and the typed XML stays in the textarea), a write statement already stored
 // in a template is refused at run time and writes nothing, and the confirm()-gated delete removes
-// the row. Limits (#5849): a report over the row, cell or page-size limit returns to the configuration
+// the row; a quoted value holding two placeholders ('{byear}-{bmonth}') is filled whole before it
+// is bound (#6942: it was bound after its first placeholder only and found nothing).
+// Limits (#5849): a report over the row, cell or page-size limit returns to the configuration
 // with a message naming that limit, saying which carlos.properties setting an administrator can raise, and no export; a report whose CSV is over 5 MB is still shown, with a
 // note (naming report_by_template.max_csv_mb, which can now be raised) and no CSV/XLSX download; in a sequence only the large query's downloads are held back, the note
 // names that query and the remaining download names its own.
@@ -523,6 +525,37 @@ async function workflow(s) {
       'Downloaded spreadsheet CSV lost its guards, numeric text, quotes, line breaks or Unicode');
     await backToConfiguration('Back (spreadsheet)');
     await deleteFromConfiguration(id, guardedTitle);
+  });
+
+  await s.step('a quoted value holding two placeholders is filled whole before it is bound (#6942)', async () => {
+    // '{byear}-{bmonth}' is one quoted value: it was bound after its first placeholder only, so the
+    // query looked for "1975-{bmonth}" and found nothing.
+    const sharedTitle = `${s.marker} RBT shared value`;
+    const sharedQuery = 'SELECT demographic_no, last_name, first_name FROM demographic'
+      + ' WHERE last_name = \'{who}\' AND CONCAT(year_of_birth, \'-\', month_of_birth) = \'{byear}-{bmonth}\''
+      + ' ORDER BY demographic_no';
+    const sharedParams = '<param id="who" type="text" description="Surname"></param>'
+      + '<param id="byear" type="text" description="Birth year"></param>'
+      + '<param id="bmonth" type="text" description="Birth month"></param>';
+    const id = await uploadTemplate(templateXml(sharedTitle, `${s.marker} shared value probe`, sharedQuery, sharedParams),
+      sharedTitle);
+    await openFromLibrary(sharedTitle, id);
+    await frame.locator('input#who').fill(s.marker);
+    await frame.locator('input#byear').fill('1975');
+    await frame.locator('input#bmonth').fill('03');
+    await frameClick(frame.locator('input[type="submit"][value="Run Query"]'), 'Shared value result');
+    await frame.locator('table#report2').waitFor();
+    const rows = [];
+    for (const tr of await frame.locator('table#report2 tbody tr').all()) {
+      rows.push((await tr.locator('td').allInnerTexts()).map(t => t.trim()));
+    }
+    const expected = s.sql.rows(`SELECT demographic_no, last_name, first_name FROM demographic
+      WHERE last_name=${h.sqlString(s.marker)} AND CONCAT(year_of_birth,'-',month_of_birth)='1975-03' ORDER BY demographic_no`);
+    h.assert(expected.length === 1 && expected[0][0] === second.id, 'SQL fixture for the second owned patient is missing');
+    h.assert(JSON.stringify(rows) === JSON.stringify(expected),
+      `The shared quoted value did not find the patient born in 1975-03: ${JSON.stringify(rows)}`);
+    await backToConfiguration('Back (shared value)');
+    await deleteFromConfiguration(id, sharedTitle);
   });
 
   for (const [budget, sql, text, setting] of [

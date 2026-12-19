@@ -162,8 +162,10 @@ async function workflow(s) {
         await page.locator('#numerator').selectOption(hasA1c);
         await page.locator('#denominator').selectOption(tc.denominator);
         await tc.choose();
-        // Only patients the numerator counts are listed.
+        // Only patients the numerator counts are listed, by last name (the step before leaves every
+        // showfields box unchecked, which lists only the demographic number).
         await page.locator('#includeNonPositiveResults').uncheck();
+        await page.locator('input[type="checkbox"][name="showfields"][value="lastName"]').check();
         await ui.clickAndAwaitReload(page, page.locator('form[action$="/RunClinicalReport"] input[type="submit"]'),
           { label: `evaluate Has A1C over ${tc.label}`, timeout: 20000 });
         await h.assertNotErrorPage(page, `Clinical Reports Has A1C over ${tc.label}`);

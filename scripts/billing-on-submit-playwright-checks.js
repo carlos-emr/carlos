@@ -22,6 +22,9 @@
  *   - Bonus Codes ("BON"): the bill-type switch navigates the form into the
  *     bonus view and a Q-code typed into the free service-code column must save
  *     as an HCP bonus claim (status I) with no patient HIN on the header
+ *   - the twelfth service-code row: an OHIP code typed into the last row alone
+ *     must reach the review page and the saved claim (#7168: the server read
+ *     only ten of the page's twelve rows and dropped the last two silently)
  *
  * billing-on-third-party-playwright-checks.js is deliberately read-only (it
  * only proves bill-type navigation keeps billRegion). This check completes the
@@ -420,6 +423,40 @@ async function billBonus(context, recorder, { label, startTime }) {
   return id;
 }
 
+// The bill entry page has twelve service-code rows. The server read only ten of them, so a code
+// typed into either of the last two was dropped without a message and the review listed no code
+// (#7168). This bills one code from the twelfth row alone.
+async function billLastServiceRow(context, recorder, { label, startTime }) {
+  const appointmentNo = createAppointment(startTime, label);
+  const page = await openBillForm(context, recorder, label, appointmentNo, startTime);
+  await selectBillType(page, 'ODP');
+  const billingPhysician = await selectedBillingPhysician(page);
+  const lastRow = page.locator('input[name="serviceCode11"]');
+  assert(await lastRow.count() === 1, `${label}: the bill form has no twelfth service-code row`);
+  await lastRow.fill(ohipCode);
+  await lastRow.dispatchEvent('blur');
+  await page.locator('input[name="serviceUnit11"]').fill('1');
+  await page.locator('input[name="dxCode"]').fill(dxCode);
+  await page.locator('input[name="dxCode"]').dispatchEvent('change');
+  await submitToReview(page, label);
+  const reviewText = await page.locator('body').innerText();
+  assert(reviewText.includes(ohipCode), `${label}: the review page did not list ${ohipCode} from the twelfth service-code row`);
+  await saveFromReview(page, label);
+  await page.close().catch(() => {});
+
+  const headers = headerRows(appointmentNo);
+  assert(headers.length === 1, `${label}: expected one billing header for appointment ${appointmentNo}, found ${headers.length}`);
+  const header = headers[0];
+  createdHeaderIds.push(header.id);
+  assert(header.provider === billingPhysician, `${label}: header provider ${header.provider} did not match the billing physician ${billingPhysician}`);
+  const items = itemRows(header.id);
+  assert(items.length === 1 && items[0].serviceCode === ohipCode && items[0].units === '1',
+    `${label}: expected one ${ohipCode} item of one unit from the twelfth row, got ${JSON.stringify(items)}`);
+  assert(Number(items[0].fee) === Number(expectedFee(ohipCode)), `${label}: item fee ${items[0].fee} did not match the schedule fee ${expectedFee(ohipCode)}`);
+  assert(Number(header.total) === Number(items[0].fee), `${label}: header total ${header.total} did not match the item fee`);
+  return header.id;
+}
+
 let browser = null;
 let cleanupDone = false;
 // Runs once from the finally block or the signal handler: every step is attempted
@@ -474,7 +511,9 @@ legacyHarness.runLegacyCheck('billing-on-submit',async({cancellation})=>{
     cancellation?.throwIfCancelled();
       const bonusHeader = await billBonus(context, recorder, { label: 'bonus', startTime: '09:30:00' });
     cancellation?.throwIfCancelled();
-      console.log(`PASS Ontario bills saved through the UI: OHIP header ${ohipHeader}, WSIB header ${wsibHeader}, bonus header ${bonusHeader}`);
+      const lastRowHeader = await billLastServiceRow(context, recorder, { label: 'last-row', startTime: '09:45:00' });
+    cancellation?.throwIfCancelled();
+      console.log(`PASS Ontario bills saved through the UI: OHIP header ${ohipHeader}, WSIB header ${wsibHeader}, bonus header ${bonusHeader}, twelfth-row header ${lastRowHeader}`);
     }
 
     assertNoPageErrors(recorder);
