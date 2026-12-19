@@ -33,6 +33,23 @@ const SpecializedViews = (() => {
         components.set(family, render);
     }
 
+    function showWarnings(context, issues) {
+        // Unanswered legacy values are expected. Keep them distinct from a conflicting or
+        // unrecognized answer and leave all untouched database values intact.
+        const messages = new Set();
+        for (const [key, issue] of Object.entries(issues ?? {})) {
+            if (issue === 'null') continue;
+            const label = context.accessibleNames?.[key] ?? key;
+            if (issue === 'conflict') messages.add(label + ' has conflicting choices.');
+            else if (issue === 'unrecognized') messages.add(label + ' has an unrecognized saved value.');
+            else messages.add(issue);
+        }
+        if (messages.size) {
+            const warnings = document.getElementById('warnings');
+            warnings.textContent = 'Some stored answers require review. ' + [...messages].join(' ');
+            warnings.hidden = false;
+        }
+    }
     async function mount() {
         const form = document.getElementById('native-form');
         const status = document.getElementById('status');
@@ -56,21 +73,7 @@ const SpecializedViews = (() => {
                     throw new Error('Invalid recorded answer');
                 }
             }
-            // Unanswered legacy values are expected. Keep them distinct from a conflicting or
-            // unrecognized answer and leave all untouched database values intact.
-            const messages = new Set();
-            for (const [key, issue] of Object.entries(issues ?? {})) {
-                if (issue === 'null') continue;
-                const label = context.accessibleNames?.[key] ?? key;
-                if (issue === 'conflict') messages.add(label + ' has conflicting choices.');
-                else if (issue === 'unrecognized') messages.add(label + ' has an unrecognized saved value.');
-                else messages.add(issue);
-            }
-            if (messages.size) {
-                const warnings = document.getElementById('warnings');
-                warnings.textContent = 'Some stored answers require review. ' + [...messages].join(' ');
-                warnings.hidden = false;
-            }
+            showWarnings(context, issues);
             status.hidden = true;
             await render({form, model, definition, context, record, readOnly, sheet, status, issues, images, banner});
             if (!sheet.childElementCount) throw new Error('Missing clinical screen');

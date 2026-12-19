@@ -77,12 +77,7 @@ class NativeNavigation {
         sheet.classList.add('guide-links');
         sheet.classList.toggle('guide-spread', spread);
         tabs.hidden = true;
-        const controls = (page, side) => {
-            const table = element('table', 'guide-actions');
-            table.setAttribute('role', 'presentation');
-            const row = table.insertRow();
-            const actions = row.insertCell();
-            actions.className = 'guide-buttons';
+        function guideFooter(page, side) {
             const footer = view.footer(view.model.definition.actions);
             for (const extra of spec.secondary ?? []) {
                 if (extra === 'printAll' && view.readOnly && !context.fullReportUrl) continue;
@@ -101,7 +96,9 @@ class NativeNavigation {
                 }
                 if (index && !label?.joined) button.before(' ');
             }
-            actions.append(footer);
+            return footer;
+        }
+        function addGraphs(row, page, side) {
             const middle = row.insertCell();
             middle.className = 'guide-graphs';
             if (spec.graphSides?.[page]?.includes(side) && (!context.graphRequiresRecord || context.showGraphs)) {
@@ -110,7 +107,8 @@ class NativeNavigation {
                     middle.append(makeButton(graph.label, null, () => view.events.report(graph.urlKey), 'guide-link'));
                 }
             }
-            if (spread) return table;
+        }
+        function addPageLinks(row, page) {
             const links = row.insertCell();
             links.className = 'guide-pages';
             for (const [index, label] of spec.labels.entries()) {
@@ -126,6 +124,16 @@ class NativeNavigation {
                     links.append(button);
                 }
             }
+        }
+        const controls = (page, side) => {
+            const table = element('table', 'guide-actions');
+            table.setAttribute('role', 'presentation');
+            const row = table.insertRow();
+            const actions = row.insertCell();
+            actions.className = 'guide-buttons';
+            actions.append(guideFooter(page, side));
+            addGraphs(row, page, side);
+            if (!spread) addPageLinks(row, page);
             return table;
         };
         for (const [page, panel] of view.panels.entries()) {
@@ -205,6 +213,43 @@ class NativeNavigation {
         sheet.dataset.pageCount = String(count);
         sheet.dataset.surface = spec.surface;
         sheet.style.paddingBottom = spec.trailingLines[pageNumber - 1] + 'lh';
+        function pageLink(i, label, current) {
+            const title = NativeNavigation.label(label.title);
+            const item = current ? element('span', null, title) : element('a', 'record-link', title);
+            if (current) item.setAttribute('aria-current', 'page');
+            else {
+                const path = pageUrls[i];
+                if (typeof path !== 'string' || !path.startsWith('/') ||
+                        path.startsWith('//') || /[\\\s]/.test(path))
+                    throw new Error('Invalid record page route');
+                item.href = path;
+                item.setAttribute('aria-controls', view.panels[i].id);
+                item.addEventListener('click', event => {
+                    event.preventDefault();
+                    view.events.navigate(i + 1);
+                });
+            }
+            if (label.detail !== undefined) item.append(' ', element('small', null, NativeNavigation.label(label.detail)));
+            return item;
+        }
+        function appendCatalogueLink(nav, item, current, i) {
+            const separator = ' \u00a0|\u00a0 ';
+            if (current) {
+                if (i) item.prepend(separator);
+                if (i + 1 < count) item.append(separator);
+            } else if (i && pageNumber !== i) nav.append(separator);
+            nav.append(item);
+        }
+        function appendLink(nav, item, current, i, catalogue) {
+            if (catalogue) return appendCatalogueLink(nav, item, current, i);
+            if (count === 2) {
+                if (i) nav.append(' | ');
+                nav.append(item);
+            } else {
+                if (i || !current) nav.append(' ');
+                nav.append(item, ' |');
+            }
+        }
         const actions = () => {
             const bar = view.footer(view.model.definition.actions);
             const nav = element('nav', 'record-pages');
@@ -213,36 +258,7 @@ class NativeNavigation {
             if (!catalogue) nav.append(element('b', null, NativeNavigation.label(spec.label)));
             for (const [i, label] of spec.labels.entries()) {
                 const current = pageNumber === i + 1;
-                const title = NativeNavigation.label(label.title);
-                const item = current ? element('span', null, title) : element('a', 'record-link', title);
-                if (current) item.setAttribute('aria-current', 'page');
-                else {
-                    const path = pageUrls[i];
-                    if (typeof path !== 'string' || !path.startsWith('/') ||
-                            path.startsWith('//') || /[\\\s]/.test(path))
-                        throw new Error('Invalid record page route');
-                    item.href = path;
-                    item.setAttribute('aria-controls', view.panels[i].id);
-                    item.addEventListener('click', event => {
-                        event.preventDefault();
-                        view.events.navigate(i + 1);
-                    });
-                }
-                if (label.detail !== undefined) item.append(' ', element('small', null, NativeNavigation.label(label.detail)));
-                if (catalogue) {
-                    const separator = ' \u00a0|\u00a0 ';
-                    if (current) {
-                        if (i) item.prepend(separator);
-                        if (i + 1 < count) item.append(separator);
-                    } else if (i && pageNumber !== i) nav.append(separator);
-                    nav.append(item);
-                } else if (count === 2) {
-                    if (i) nav.append(' | ');
-                    nav.append(item);
-                } else {
-                    if (i || !current) nav.append(' ');
-                    nav.append(item, ' |');
-                }
+                appendLink(nav, pageLink(i, label, current), current, i, catalogue);
             }
             nav.normalize();
             bar.append(nav);
@@ -303,7 +319,7 @@ class NativeNavigation {
                 !Number.isSafeInteger(spec.trailingNodes) || spec.trailingNodes < 0 ||
                 spec.trailingNodes > 64 || Object.keys(spec).length !== (Object.hasOwn(spec, 'bannerWidth') ? 4 : 3) ||
                 (Object.hasOwn(spec, 'bannerWidth') && (!view.model.banner || typeof spec.bannerWidth !== 'string' ||
-                    !/^(?:[1-9][0-9]?|100)%$/.test(spec.bannerWidth)))) {
+                    !/^(?:[1-9]\d?|100)%$/.test(spec.bannerWidth)))) {
             throw new Error('Invalid tab strip');
         }
         const actions = view.model.definition.actions;

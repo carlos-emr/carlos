@@ -501,8 +501,6 @@ body:has(#sheet.guide-links) {
     & .gl-wide {width: 100%}
     & textarea {vertical-align: bottom}
     & button.date-tool.gl-inline {vertical-align:baseline}
-}
-#sheet.visit-grid.guide-links .form-grid .gl-body {
     & img.tick {width:20px;height:15px}
     & td.gl-inline:has(> :is(input,img.tick):only-child) {line-height:0}
     & td:not(.gl-column):has(> small:not(.native-counter)) {line-height:0}
@@ -635,14 +633,10 @@ body:has(#sheet.single-page[data-surface=ruled]) { margin: 0 }
  & table.gl-summary td:has(> .gl-small-print, > b > .gl-small-print) {line-height:0}
  & table.gl-summary td:has(> .gl-small-print, > b > .gl-small-print) :is(.gl-small-print,div,span,table) {line-height:normal}
  & textarea {vertical-align:top}
-}
-#sheet.single-page[data-surface=ruled] .form-grid {
  & td[style*="height:"] {box-sizing:border-box}
  & td:has(> p) > p:last-child {margin-bottom:0}
  & td:has(> small) {line-height:0}
  & td:has(> small) span, & td>small {line-height:normal}
-}
-#sheet.single-page[data-surface=ruled] .form-grid {
  & td > small {font-size:smaller}
  & .gl-teal:has(> b > i > .gl-small-print) {line-height:0}
  & .gl-teal .gl-small-print {line-height: normal}

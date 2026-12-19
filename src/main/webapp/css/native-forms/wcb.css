@@ -45,11 +45,10 @@ body:has(#sheet[data-form="bc-wcb"]) #native-form, #sheet[data-form="bc-wcb"] {
     & td[align="center"] {text-align: center}
     & td[align="left"] {text-align: left}
     & td table {font-size: 16px}
-    & td {box-sizing: border-box}
     & td:has(> small) {line-height: 12px}
     & td:has(> small) > label {line-height: normal}
     & td table tr:first-child:not(.wc-shaded-heading) td:not(.wc-small-text) {line-height: 15px}
-    & td {padding: 0 0 1px; border-left: 1px solid #d4d4d4; border-bottom: 1px solid #d4d4d4}
+    & td {box-sizing: border-box; padding: 0 0 1px; border-left: 1px solid #d4d4d4; border-bottom: 1px solid #d4d4d4}
     & input, & textarea, & select {font: 11px/normal Verdana, serif; color: black}
     & textarea {vertical-align: top; width: 100%; height: 50px; box-sizing: border-box}
     & textarea.wc-larger {height: 80px}

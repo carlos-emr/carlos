@@ -129,6 +129,37 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
         return counter;
     }
 
+    function applyAnswer(key, node, spec) {
+        const {type, valueType} = spec;
+        const answer = record[key] ?? '';
+        if (type === 'select') {
+            for (const {code, label} of locations) node.add(new Option(label, code));
+            if (![...node.options].some(option => option.value === answer)) node.add(new Option(answer, answer));
+        }
+        node.value = valueType === 'date' ? answer.replaceAll('/', '-') : answer;
+        if (spec.size) node.size = spec.size;
+        if (spec.cols) node.cols = spec.cols;
+        if (spec.rows) node.rows = spec.rows;
+        if (spec.maxlength && type !== 'textarea') node.maxLength = spec.maxlength;
+        if (valueType === 'date' || spec.readOnly || readOnly) node.readOnly = true;
+    }
+    function bindEditor(key, node, valueType) {
+        if (valueType === 'date') {
+            node.addEventListener('keydown', event => {
+                if (event.key === 'Delete' || event.key === 'Backspace') {
+                    event.preventDefault();
+                    node.value = '';
+                }
+            });
+            if (['w_workdate', 'w_estimatedate'].includes(key)) node.addEventListener('click', () => { node.value = ''; });
+        }
+        if (lookups.has(key)) node.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                lookup(key);
+            }
+        });
+    }
     function input(key) {
         const spec = model.fields.get(key);
         if (!spec || controls.has(key) || !accessibleNames[key]) throw new Error('Incompatible WCB field');
@@ -145,36 +176,10 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
             node.value = group?.value ?? '1';
             node.checked = record[key] === true;
         } else {
-            const answer = record[key] ?? '';
-            if (type === 'select') {
-                for (const {code, label} of locations) node.add(new Option(label, code));
-                if (![...node.options].some(option => option.value === answer)) node.add(new Option(answer, answer));
-            }
-            node.value = valueType === 'date' ? answer.replaceAll('/', '-') : answer;
-            if (spec.size) node.size = spec.size;
-            if (spec.cols) node.cols = spec.cols;
-            if (spec.rows) node.rows = spec.rows;
-            if (spec.maxlength && type !== 'textarea') node.maxLength = spec.maxlength;
-            if (valueType === 'date' || spec.readOnly || readOnly) node.readOnly = true;
+            applyAnswer(key, node, spec);
         }
         if (readOnly && (flag || type === 'select')) node.disabled = true;
-        if (!readOnly) {
-            if (valueType === 'date') {
-                node.addEventListener('keydown', event => {
-                    if (event.key === 'Delete' || event.key === 'Backspace') {
-                        event.preventDefault();
-                        node.value = '';
-                    }
-                });
-                if (['w_workdate', 'w_estimatedate'].includes(key)) node.addEventListener('click', () => { node.value = ''; });
-            }
-            if (lookups.has(key)) node.addEventListener('keydown', event => {
-                if (event.key === 'Enter' && !event.isComposing) {
-                    event.preventDefault();
-                    lookup(key);
-                }
-            });
-        }
+        if (!readOnly) bindEditor(key, node, valueType);
         return node;
     }
 
@@ -197,20 +202,23 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
     // Same finite geometry vocabulary as the generic renderer. Never interpret markup or event code.
     const tags = new Set(['table', 'tbody', 'tr', 'td', 'b', 'br', 'span', 'p', 'label', 'small']);
     const attributes = new Set(['height', 'width', 'align', 'valign', 'colspan', 'cellpadding', 'cellspacing', 'border']);
+    function container(spec) {
+        const node = make(spec.tag);
+        if (spec.target) node.htmlFor = 'item-' + spec.target;
+        for (const child of spec.items) {
+            const part = build(child);
+            node.append(part);
+            if (!readOnly && textCounters[child.key]) node.append(configureCounter(part, child.key));
+        }
+        return node;
+    }
     function build(spec) {
         if (typeof spec === 'string') return document.createTextNode(spec);
         let node;
         if (spec.kind === 'field') node = input(spec.key);
         else if (spec.kind === 'icon' && spec.icon === 'calendar') node = dateTool(spec.target);
-        else if (spec.kind === 'element' && tags.has(spec.tag)) {
-            node = make(spec.tag);
-            if (spec.target) node.htmlFor = 'item-' + spec.target;
-            for (const child of spec.items) {
-                const part = build(child);
-                node.append(part);
-                if (!readOnly && textCounters[child.key]) node.append(configureCounter(part, child.key));
-            }
-        } else throw new Error('Unsupported WCB element');
+        else if (spec.kind === 'element' && tags.has(spec.tag)) node = container(spec);
+        else throw new Error('Unsupported WCB element');
         for (const [key, value] of Object.entries(spec.attrs ?? {})) {
             if (!attributes.has(key)) throw new Error('Invalid WCB decoration');
             node.setAttribute(key, value);
@@ -324,30 +332,38 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
         if (control.offsetWidth) control.focus();
         window.alert(message);
     };
-    form.addEventListener('submit', event => {
-        const reject = (node, text) => {
-            event.preventDefault();
-            problem(node, text);
-        };
-        if (submitted || readOnly || form.inert || !controller.operations.includes(event.submitter?.name)) {
-            event.preventDefault();
-            return;
-        }
-        if (!/^[0-9]*$/.test(field('w_wcbno').value)) return reject(field('w_wcbno'), 'Claim # has to be numeric.');
+    function validateClaim() {
+        if (!/^\d*$/.test(field('w_wcbno').value)) return issue(field('w_wcbno'), 'Claim # has to be numeric.');
         for (const [key, node] of controls) {
             const spec = model.fields.get(key);
             const label = accessibleNames[key].trim().replace(/:$/, '');
             if (spec.maxlength && node.value.length > spec.maxlength) {
-                return reject(node, label + ' must be no more than ' + spec.maxlength + ' characters. Your text has been retained.');
+                return issue(node, label + ' must be no more than ' + spec.maxlength + ' characters. Your text has been retained.');
             }
             if (layout.ascii.includes(key) && /[^\x20-\x7e\r\n]/.test(node.value)) {
-                return reject(node, label + ' requires plain ASCII characters for WCB billing. Your text has been retained.');
+                return issue(node, label + ' requires plain ASCII characters for WCB billing. Your text has been retained.');
             }
             const date = spec.valueType === 'date' || key === 'w_dob';
             if (date && (node.value || ['w_servicedate', 'w_doi', 'w_dob'].includes(key)) && !NativeCalendar.valid(node.value, spec)) {
-                return reject(node, key === 'w_dob' ? 'Check the birth date in this chart before saving.' :
+                return issue(node, key === 'w_dob' ? 'Check the birth date in this chart before saving.' :
                     'Choose a valid ' + label + ' before saving.');
             }
+        }
+        return null;
+    }
+    function issue(node, message) {
+        return {node, message};
+    }
+    form.addEventListener('submit', event => {
+        if (submitted || readOnly || form.inert || !controller.operations.includes(event.submitter?.name)) {
+            event.preventDefault();
+            return;
+        }
+        const invalid = validateClaim();
+        if (invalid) {
+            event.preventDefault();
+            problem(invalid.node, invalid.message);
+            return;
         }
         status.hidden = true;
         submitted = true;

@@ -32,6 +32,23 @@ class NativeTools {
         this.calendar = new NativeCalendar(this.context.today, message);
         const ctx = this.context;
         if (ctx.observations) this.observations = new NativeObservations(this);
+        this.#checkReports(ctx);
+        this.#checkLinks(ctx);
+        if ((ctx.measurementsUrl || ctx.importUrl) && String(ctx.demographicNo) !== form.elements.namedItem('demographic_no').value)
+            throw new Error('Invalid measurement context');
+        this.ageIndex = NativeTools.ageUnitIndex(ctx.initialAgeUnit);
+        this.showAge();
+        this.shortcuts();
+        this.imports();
+        if (ctx.timing) this.timing = new NativeTiming(this, ctx.timing);
+        if (ctx.providerTarget || ctx.providerLookupUrl || ctx.syncTargets || ctx.syncTargetsByPage || ctx.demographicSync)
+            this.directory = new NativeDirectory(this);
+        if (ctx.referralUrl) {
+            if (!this.view.geometry?.referral) throw new Error('Unbound referral service');
+            if (!this.view.readOnly) this.referral = new NativeReferral(this, this.view.geometry.referral);
+        }
+    }
+    #checkReports(ctx) {
         this.reportKeys = new Set(['printUrl']);
         if (ctx.fullReportUrl) this.reportKeys.add('fullReportUrl');
         if (Object.hasOwn(ctx, 'printOmissions')) NativeTools.validateOmissions(ctx.printOmissions);
@@ -49,12 +66,14 @@ class NativeTools {
         }
         if (ctx.printPages) {
             const {submitMethod, pageKeys} = ctx.printDialog ?? {};
-            const reserved = ['method', 'demographicNo', 'formId', 'CSRF-TOKEN', 'action', 'requestSubmit', 'elements'];
+            const reserved = new Set(['method', 'demographicNo', 'formId', 'CSRF-TOKEN', 'action', 'requestSubmit', 'elements']);
             const token = key => typeof key === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(key);
             if (!token(submitMethod) || !Array.isArray(pageKeys) || pageKeys.length !== ctx.pageUrls?.length ||
-                    new Set(pageKeys).size !== pageKeys.length || pageKeys.some(key => !token(key) || reserved.includes(key)))
+                    new Set(pageKeys).size !== pageKeys.length || pageKeys.some(key => !token(key) || reserved.has(key)))
                 throw new Error('Invalid print selection');
         }
+    }
+    #checkLinks(ctx) {
         if (Object.hasOwn(ctx, 'plannerUrl')) NativeTools.local(ctx.plannerUrl);
         if (ctx.aboutUrl) {
             const link = new URL(ctx.aboutUrl);
@@ -69,19 +88,6 @@ class NativeTools {
                     !Array.isArray(ctx.pageUrls) || ![pages, pages + 1].includes(ctx.pageUrls.length))
                 throw new Error('Invalid page route');
             ctx.pageUrls.forEach(NativeTools.local);
-        }
-        if ((ctx.measurementsUrl || ctx.importUrl) && String(ctx.demographicNo) !== form.elements.namedItem('demographic_no').value)
-            throw new Error('Invalid measurement context');
-        this.ageIndex = NativeTools.ageUnitIndex(ctx.initialAgeUnit);
-        this.showAge();
-        this.shortcuts();
-        this.imports();
-        if (ctx.timing) this.timing = new NativeTiming(this, ctx.timing);
-        if (ctx.providerTarget || ctx.providerLookupUrl || ctx.syncTargets || ctx.syncTargetsByPage || ctx.demographicSync)
-            this.directory = new NativeDirectory(this);
-        if (ctx.referralUrl) {
-            if (!this.view.geometry?.referral) throw new Error('Unbound referral service');
-            if (!this.view.readOnly) this.referral = new NativeReferral(this, this.view.geometry.referral);
         }
     }
     static local(path) {
@@ -423,6 +429,12 @@ class NativeTools {
             window.alert('Unable to open measurements. Close any open dialog and try again.');
         });
     }
+    static #measurementLabel(row, birthDate, when) {
+        const age = NativeTools.age(birthDate, when);
+        const ageText = age ? age.find((label, i) => Number.parseInt(label, 10) <= [7, 4, 12, Infinity][i]) : '';
+        const ageSuffix = ageText ? ' - Age: ' + ageText : '';
+        return row.dataField + ' ' + (row.measuringInstruction ?? '') + (when ? ' (' + when + ageSuffix + ')' : '');
+    }
     async measure(key, type) {
         const {measurementsUrl, demographicNo, appointmentNo = 0, birthDate} = this.context;
         const kinds = {
@@ -496,15 +508,10 @@ class NativeTools {
                 });
             });
             chooseDate.disabled = !this.changes.editable(key);
-            if (!Object.keys(data).length) throw new Error('Missing measurements');
-            for (const [id, row] of Object.entries(data)) {
-                if (id === '-1' && row === 'No Results Found') continue;
+            const addObservation = row => {
                 if (!row || typeof row.dataField !== 'string') throw new Error('Invalid measurement');
                 const when = row.dateObservedLocal ?? '';
-                const age = NativeTools.age(birthDate, when);
-                const ageText = age ? age.find((label, i) => Number.parseInt(label, 10) <= [7, 4, 12, Infinity][i]) : '';
-                const label = row.dataField + ' ' + (row.measuringInstruction ?? '') +
-                    (when ? ' (' + when + (ageText ? ' - Age: ' + ageText : '') + ')' : '');
+                const label = NativeTools.#measurementLabel(row, birthDate, when);
                 observations.append(makeButton(label, null, () => {
                     value.value = row.dataField;
                     observed.value = when;
@@ -513,21 +520,41 @@ class NativeTools {
                     instruction.textContent = row.measuringInstruction ?? units;
                     selected = true;
                 }, 'observation'));
+            };
+            if (!Object.keys(data).length) throw new Error('Missing measurements');
+            for (const [id, row] of Object.entries(data)) {
+                if (id === '-1' && row === 'No Results Found') continue;
+                addObservation(row);
             }
             notice.textContent = '';
             const editable = this.changes.editable(key);
             const footer = element('footer');
             footer.append(cancel);
             value.disabled = observed.disabled = !editable;
-            const accept = async save => {
-                if (!this.changes.editable(key) || this.form.inert) return;
+            const validMeasurement = save => {
                 if (value.value && type !== 'BP' && !NativeChanges.decimal(value.value, {})) {
-                    return invalid(value, 'Enter a numeric measurement.');
+                    invalid(value, 'Enter a numeric measurement.');
+                    return false;
                 }
                 if (save && !selected) {
-                    if (!value.value.trim()) return invalid(value, 'Enter a measurement.');
-                    if (!NativeCalendar.valid(observed.value, observationRange))
-                        return invalid(observed, 'Enter a valid observation date (YYYY-MM-DD).');
+                    if (!value.value.trim()) {
+                        invalid(value, 'Enter a measurement.');
+                        return false;
+                    }
+                    if (!NativeCalendar.valid(observed.value, observationRange)) {
+                        invalid(observed, 'Enter a valid observation date (YYYY-MM-DD).');
+                        return false;
+                    }
+                }
+                return true;
+            };
+            const lockedMessage = outcome => outcome === 'saved'
+                ? 'The chart measurement was saved. The form is no longer editable and the answer was not recorded.'
+                : 'The form is no longer editable. No changes were made.';
+            const accept = async save => {
+                if (!this.changes.editable(key) || this.form.inert) return;
+                if (!validMeasurement(save)) return;
+                if (save && !selected) {
                     const lock = event => event.preventDefault();
                     const canWrite = () => !this.form.inert && this.changes.editable(key) && box.open;
                     box.addEventListener('cancel', lock);
@@ -543,9 +570,7 @@ class NativeTools {
                         }
                         if (!canWrite() || outcome === 'locked') {
                             box.close();
-                            return this.message(outcome === 'saved'
-                                ? 'The chart measurement was saved. The form is no longer editable and the answer was not recorded.'
-                                : 'The form is no longer editable. No changes were made.', true);
+                            return this.message(lockedMessage(outcome), true);
                         }
                         this.message(outcome === 'matched' ? 'Existing chart measurement selected. Save the form to record this answer.'
                             : 'Measurement saved. Save the form to record this answer.');
@@ -687,7 +712,7 @@ class NativeReferral {
         const limits = [10, 60, 170, 40, 40];
         if (values.some((value, index) => typeof value !== 'string' || value.length > limits[index] ||
                 value.includes('\0') || (index !== 2 && /[\r\n]/.test(value))) ||
-                (number && (!/^[0-9]+$/.test(number) || Number(number) < 1 || Number(number) > 2147483647)))
+                (number && (!/^\d+$/.test(number) || Number(number) < 1 || Number(number) > 2147483647)))
             return false;
         if (this.keys.some((key, index) => this.snapshot[index] !== this.tools.view.read(key))) return false;
         this.popup = null;
@@ -767,15 +792,20 @@ class NativeTiming {
             if (!this.tools.changes.active(key) || (!firstSave && !this.tools.changes.pending.has(key))) continue;
             const value = this.tools.view.read(key);
             if (!value) continue;
-            if (this.dateTimes.has(key)) {
-                const {day, clock} = NativeTiming.split(value);
-                if (!day || !clock) return {key, message: 'Enter a valid date and time (dd/mm/yyyy HH:mm).'};
-            } else if (!NativeTiming.clock(value)) {
-                if (this.withSeconds && /^(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value)) continue;
-                return {key, message: this.withSeconds ? 'Enter a valid time (HH:mm or HH:mm:ss).' :
-                    'Enter a valid time on the 24-hour clock (HH:mm).'};
-            }
+            const issue = this.#timeError(key, value);
+            if (issue) return issue;
         }
+    }
+    #timeError(key, value) {
+        if (this.dateTimes.has(key)) {
+            const {day, clock} = NativeTiming.split(value);
+            if (!day || !clock) return {key, message: 'Enter a valid date and time (dd/mm/yyyy HH:mm).'};
+        } else if (!NativeTiming.clock(value)) {
+            if (this.withSeconds && /^(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value)) return null;
+            return {key, message: this.withSeconds ? 'Enter a valid time (HH:mm or HH:mm:ss).' :
+                'Enter a valid time on the 24-hour clock (HH:mm).'};
+        }
+        return null;
     }
 
     project(ms) {
@@ -969,7 +999,7 @@ class NativeGrowth {
         return null;
     }
     static valid(value, zero = false) {
-        return /^(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(value) &&
+        return /^(?:\d+(?:[.]\d*)?|[.]\d+)$/.test(value) &&
             Number.isFinite(Number(value)) && (zero || Number(value) > 0);
     }
     result(key, value) {
@@ -1036,7 +1066,7 @@ class NativeRecordCommands {
         for (const [key, field] of view.model.fields) {
             if (field.valueType !== 'decimal' || !changes.active(key) || (!firstSave && !changes.pending.has(key))) continue;
             const value = view.read(key);
-            if (value && !/^(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(value))
+            if (value && !/^(?:\d+(?:[.]\d*)?|[.]\d+)$/.test(value))
                 return {key, message: 'Enter a non-negative numeric measurement.'};
         }
         return this.invalid.values().next().value ?? null;
@@ -1116,31 +1146,33 @@ class NativeRecordCommands {
             }
             case 'add-days':
             case 'weeks':
-            case 'years': {
-                const dates = values.map((v, i) => Definition.calendarDate(v, view.model.fields.get(input[i])));
-                if (dates.some(value => !value)) return window.alert({
-                    'add-days': 'Enter a valid last menstrual period.',
-                    weeks: 'Enter a valid visit date and estimated due date.',
-                    years: 'Enter a valid date of birth on AR1 and estimated due date on AR2.'
-                }[rule.op]);
-                const [start, end] = dates;
-                if (rule.op === 'add-days') {
-                    const result = new Date(Date.parse(start) + rule.days * 86400000).toISOString().slice(0, 10);
-                    const field = view.model.fields.get(key);
-                    if (!Definition.calendarDate(result, field)) return window.alert('The calculated date is outside the supported range.');
-                    return this.assign(key, Definition.formatDate(result, field));
-                }
-                if (rule.op === 'weeks') {
-                    const days = rule.days + (Date.parse(start) - Date.parse(end)) / 86400000;
-                    if (days < 0) return window.alert('Visit precedes the pregnancy start. Check the dates.');
-                    return this.assign(key, Math.floor(days / 7) + 'w+' + days % 7);
-                }
-                if (start > end) return window.alert('Date of birth is after the estimated due date.');
-                const years = Number(end.slice(0, 4)) - Number(start.slice(0, 4)) - Number(end.slice(5) < start.slice(5));
-                return this.assign(key, String(years));
-            }
+            case 'years': return this.#dateShortcut(key, rule, input, values);
             default: throw new Error('Unknown shortcut');
         }
+    }
+    #dateShortcut(key, rule, input, values) {
+        const {view} = this.tools;
+        const dates = values.map((v, i) => Definition.calendarDate(v, view.model.fields.get(input[i])));
+        if (dates.some(value => !value)) return window.alert({
+            'add-days': 'Enter a valid last menstrual period.',
+            weeks: 'Enter a valid visit date and estimated due date.',
+            years: 'Enter a valid date of birth on AR1 and estimated due date on AR2.'
+        }[rule.op]);
+        const [start, end] = dates;
+        if (rule.op === 'add-days') {
+            const result = new Date(Date.parse(start) + rule.days * 86400000).toISOString().slice(0, 10);
+            const field = view.model.fields.get(key);
+            if (!Definition.calendarDate(result, field)) return window.alert('The calculated date is outside the supported range.');
+            return this.assign(key, Definition.formatDate(result, field));
+        }
+        if (rule.op === 'weeks') {
+            const days = rule.days + (Date.parse(start) - Date.parse(end)) / 86400000;
+            if (days < 0) return window.alert('Visit precedes the pregnancy start. Check the dates.');
+            return this.assign(key, Math.floor(days / 7) + 'w+' + days % 7);
+        }
+        if (start > end) return window.alert('Date of birth is after the estimated due date.');
+        const years = Number(end.slice(0, 4)) - Number(start.slice(0, 4)) - Number(end.slice(5) < start.slice(5));
+        return this.assign(key, String(years));
     }
     score({output, terms}) {
         const {view, changes} = this.tools;
@@ -1148,28 +1180,35 @@ class NativeRecordCommands {
         const note = element('span', 'text-danger');
         note.setAttribute('role', 'status');
         result.after(note);
+        const unchanged = (value, previous, above) => {
+            // A repeated click or an undo must not replace an imported score.
+            return above !== undefined && /^\d+$/.test(value) && /^\d+$/.test(previous)
+                ? Number(value) === Number(previous) : value === previous;
+        };
+        const points = (value, key, radio, {weight, above, equals}) => {
+            if (above !== undefined && (!/^\d+$/.test(value.trim()) || Number(value) > 2147483647))
+                this.invalid.set(output, {key, message: 'Enter a whole number of drinks before calculating this score.'});
+            if (radio || (above !== undefined ? Number(value) > above : value === equals)) return weight;
+            return 0;
+        };
         const update = changed => {
             const states = new Map();
             let total = 0;
             let modified = false;
             this.invalid.delete(output);
             for (const term of terms) {
-                const {key, weight, equals, above} = term;
+                const {key, above} = term;
                 const field = view.model.fields.get(key);
                 const group = field.group ?? key;
                 const value = view.read(key) ?? '';
                 const radio = field.type === 'radio';
                 const chosen = radio ? value : value.trim() !== '';
                 const previous = changes.record[key] ?? (radio ? false : '');
-                // A repeated click or an undo must not replace an imported score.
-                const same = above !== undefined && /^[0-9]+$/.test(value) && /^[0-9]+$/.test(previous)
-                    ? Number(value) === Number(previous) : value === previous;
+                const same = unchanged(value, previous, above);
                 modified ||= !same;
                 states.set(group, chosen || states.get(group));
                 if (!chosen) continue;
-                if (above !== undefined && (!/^[0-9]+$/.test(value.trim()) || Number(value) > 2147483647))
-                    this.invalid.set(output, {key, message: 'Enter a whole number of drinks before calculating this score.'});
-                if (field.type === 'radio' || (above !== undefined ? Number(value) > above : value === equals)) total += weight;
+                total += points(value, key, radio, term);
             }
             const answered = [...states.values()].filter(Boolean).length;
             const partial = answered > 0 && answered < states.size;
@@ -1210,6 +1249,14 @@ class NativeObservations {
         this.changes = tools.changes;
         const {observations: spec} = tools.context;
         if (!this.view.geometry || !tools.context.sparse) throw new Error('Observation layout unavailable');
+        this.#toolbar(tools, spec);
+        for (const item of spec.conversions) this.conversion(item);
+        for (const item of spec.pickers) this.picker(item, spec.menus[item.menu]);
+        for (const keys of spec.opposites) this.opposites(keys);
+        for (const {levels, outputs} of spec.priorities) this.priority(levels, outputs);
+        this.#bindEstimates(spec);
+    }
+    #toolbar(tools, spec) {
         const bar = document.querySelector('#sheet > .native-actions');
         if (!bar) throw new Error('Linked action toolbar missing');
         const controls = element('span', 'observation-actions');
@@ -1227,10 +1274,8 @@ class NativeObservations {
             if (links.childElementCount) links.append('\u00a0\u00a0 ');
             links.append(button);
         }
-        for (const item of spec.conversions) this.conversion(item);
-        for (const item of spec.pickers) this.picker(item, spec.menus[item.menu]);
-        for (const keys of spec.opposites) this.opposites(keys);
-        for (const {levels, outputs} of spec.priorities) this.priority(levels, outputs);
+    }
+    #bindEstimates(spec) {
         const estimateInputs = new Set(spec.estimates.map(rule => rule.input));
         for (const {keys, format} of spec.formats) {
             if (!Object.hasOwn(NativeObservations.formats, format)) throw new Error('Invalid visit format');

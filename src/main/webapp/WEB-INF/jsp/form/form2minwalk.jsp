@@ -355,7 +355,7 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right"><fmt:message key="form.common.studyId"/>: <%= FormPropertyEncoder.propHtml(props, "studyID", "N/A") %>
+                            <td style="text-align: right"><fmt:message key="form.common.studyId"/>: <%= FormPropertyEncoder.propHtml(props, "studyID", "N/A") %>
                                 <input type="hidden" name="studyID"
                                        value="<%= FormPropertyEncoder.propAttr(props, "studyID", "N/A") %>"/></td>
                         </tr>

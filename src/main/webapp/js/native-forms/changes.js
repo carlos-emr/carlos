@@ -37,6 +37,16 @@ class NativeChanges {
             if (!this.model.context.sparse || !field || field.readOnly || !view.inputs.has(key) ||
                     !Object.hasOwn(record, key)) throw new Error('Invalid initial answer');
         }
+        this.#configureDates();
+        this.#configureTextLimits();
+        this.revision = 0;
+        this.exclusive = new Map();
+        this.#bindDependents();
+        const {copyFields = {}, exclusiveGroups = []} = this.model.context;
+        this.#bindCopies(copyFields);
+        this.#bindExclusiveGroups(exclusiveGroups);
+    }
+    #configureDates() {
         this.yearFirstDates = new Set();
         const dates = this.model.context.yearFirstDates;
         if (dates !== undefined) {
@@ -51,6 +61,8 @@ class NativeChanges {
                 this.yearFirstDates.add(key);
             }
         }
+    }
+    #configureTextLimits() {
         this.textLimits = new Map();
         const limits = this.model.context.textLimits;
         if (limits !== undefined) {
@@ -64,8 +76,8 @@ class NativeChanges {
                 this.textLimits.set(key, limit);
             }
         }
-        this.revision = 0;
-        this.exclusive = new Map();
+    }
+    #bindDependents() {
         this.dependents = new Map(Object.entries(this.model.context.dependentFields ?? {}));
         this.controllers = new Map();
         for (const [key, targets] of this.dependents) {
@@ -79,7 +91,9 @@ class NativeChanges {
             }
             this.updateDependents(key);
         }
-        const {copyFields = {}, exclusiveGroups = []} = this.model.context;
+    }
+    #bindCopies(copyFields) {
+        const view = this.view;
         this.copyFields = new Map(Object.entries(copyFields));
         for (const [toggle, mappings] of this.copyFields) {
             const matches = Object.entries(mappings);
@@ -96,6 +110,8 @@ class NativeChanges {
             view.inputs.get(toggle).checked = same;
             for (const [, to] of matches) this.setLocked(to, same);
         }
+    }
+    #bindExclusiveGroups(exclusiveGroups) {
         for (const members of exclusiveGroups) {
             if (!Array.isArray(members) || members.length < 2) throw new Error('Invalid group');
             for (const key of members) {
@@ -220,12 +236,12 @@ class NativeChanges {
     }
     static decimal(value, field) {
         if (field.integerDigits === undefined) {
-            return /^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(value.trim())
+            return /^[+-]?(?:\d+(?:[.]\d*)?|[.]\d+)$/.test(value.trim())
                 && Number.isFinite(Number(value));
         }
         const parts = value.split('.');
         return parts.length === 2 && parts[0].length <= field.integerDigits
-            && parts[1].length === field.scale && parts.every(part => /^[0-9]+$/.test(part));
+            && parts[1].length === field.scale && parts.every(part => /^\d+$/.test(part));
     }
     total() {
         let total = 0;
@@ -268,35 +284,52 @@ class NativeChanges {
             (page === undefined || this.model.fields.get(key).page === page);
         for (const [key, field] of this.model.fields) {
             if (!changed(key) || ['checkbox', 'radio'].includes(field.type)) continue;
-            const value = read(key);
-            if (field.options && !field.options.some(([code]) => code === value))
-                return {key, message: 'Choose a listed option.'};
-            if (field.required && !value?.trim())
-                return {key, message: field.invalidMessage || 'A required value is missing.'};
-            if (!value) continue;
-            if (field.maxlength && value.length > field.maxlength) {
-                // Only the exact, untouched server value is retained. Never submit it as a new edit.
-                const retained = firstSave && !this.pending.has(key) && !this.initialPatchKeys.has(key) &&
-                    value === this.record[key] && this.view.longPrefill(key, value);
-                if (!retained) return {key, message: 'The value is too long.'};
-            }
-            if (this.exceedsTextLimit(key, value))
-                return {key, message: 'The value is too long for this field. Shorten it before saving.'};
-            if (this.yearFirstDates.has(key)) {
-                // Validate a temporary copy. Neither the screen nor the sparse write changes spelling.
-                const date = value.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');
-                const {minYear, maxYear} = this.model.context.yearFirstDates;
-                if (!Definition.calendarDate(date, {dateFormat: 'yyyy/mm/dd', minYear, maxYear}))
-                    return {key, message: 'Enter a valid date (YYYY-MM-DD or YYYY/MM/DD).'};
-            }
-            if (field.valueType === 'date' && (!Definition.calendarDate(value, field) ||
-                    (this.model.context.dateKeys?.includes(key) && !value.includes('/'))))
-                return {key, message: field.invalidMessage || 'Enter a valid date.'};
-            if (this.model.context.currencyFields?.includes(key) && !/^[0-9]{1,10}(?:[.][0-9]{1,2})?$/.test(value))
-                return {key, message: 'Enter a non-negative amount with up to two decimal places.'};
-            if (field.valueType === 'decimal' && !NativeChanges.decimal(value, field))
-                return {key, message: field.invalidMessage || 'Enter a numeric measurement.'};
+            const problem = this.#fieldError(key, field, read(key), firstSave);
+            if (problem) return problem;
         }
+        const visit = this.#visitError(read, changed);
+        if (visit) return visit;
+        for (const members of new Set([...this.model.groups.values(), ...this.exclusive.values()])) {
+            const chosen = members.filter(read);
+            if (chosen.length > 1 && members.some(changed))
+                return {key: chosen[0], keys: chosen, message: 'Please select one item only for each question'};
+        }
+        return page === undefined ? this.scoreError(firstSave) : null;
+    }
+    #fieldError(key, field, value, firstSave) {
+        if (field.options && !field.options.some(([code]) => code === value))
+            return {key, message: 'Choose a listed option.'};
+        if (field.required && !value?.trim())
+            return {key, message: field.invalidMessage || 'A required value is missing.'};
+        if (!value) return null;
+        if (field.maxlength && value.length > field.maxlength) {
+            // Only the exact, untouched server value is retained. Never submit it as a new edit.
+            const retained = firstSave && !this.pending.has(key) && !this.initialPatchKeys.has(key) &&
+                value === this.record[key] && this.view.longPrefill(key, value);
+            if (!retained) return {key, message: 'The value is too long.'};
+        }
+        if (this.exceedsTextLimit(key, value))
+            return {key, message: 'The value is too long for this field. Shorten it before saving.'};
+        return this.#valueError(key, field, value);
+    }
+    #valueError(key, field, value) {
+        if (this.yearFirstDates.has(key)) {
+            // Validate a temporary copy. Neither the screen nor the sparse write changes spelling.
+            const date = value.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');
+            const {minYear, maxYear} = this.model.context.yearFirstDates;
+            if (!Definition.calendarDate(date, {dateFormat: 'yyyy/mm/dd', minYear, maxYear}))
+                return {key, message: 'Enter a valid date (YYYY-MM-DD or YYYY/MM/DD).'};
+        }
+        if (field.valueType === 'date' && (!Definition.calendarDate(value, field) ||
+                (this.model.context.dateKeys?.includes(key) && !value.includes('/'))))
+            return {key, message: field.invalidMessage || 'Enter a valid date.'};
+        if (this.model.context.currencyFields?.includes(key) && !/^\d{1,10}(?:[.]\d{1,2})?$/.test(value))
+            return {key, message: 'Enter a non-negative amount with up to two decimal places.'};
+        if (field.valueType === 'decimal' && !NativeChanges.decimal(value, field))
+            return {key, message: field.invalidMessage || 'Enter a numeric measurement.'};
+        return null;
+    }
+    #visitError(read, changed) {
         for (const {date, measurements} of this.model.definition.visits ?? []) {
             for (const key of measurements) {
                 if (!read(key) || !(changed(date) || changed(key))) continue;
@@ -306,12 +339,7 @@ class NativeChanges {
                     return {key: date, message: 'Set a valid visit date for the measurement.'};
             }
         }
-        for (const members of new Set([...this.model.groups.values(), ...this.exclusive.values()])) {
-            const chosen = members.filter(read);
-            if (chosen.length > 1 && members.some(changed))
-                return {key: chosen[0], keys: chosen, message: 'Please select one item only for each question'};
-        }
-        return page === undefined ? this.scoreError(firstSave) : null;
+        return null;
     }
     incomplete(action, page) {
         const applies = this.model.context.completionActions;
@@ -337,19 +365,8 @@ class NativeLabRows {
                 !Array.isArray(labSuggestions) || labSuggestions.length > labRows.length ||
                 (labWarning !== undefined && (typeof labWarning !== 'string' || !labWarning.trim())))
             throw new Error('Invalid laboratory workflow');
-        const occupied = new Set(), assigned = new Set(), dates = new Set();
-        for (const {date, value} of labRows) {
-            const stamp = model.fields.get(date), result = model.fields.get(value);
-            const control = view.inputs.get(date), row = control?.closest('tr');
-            if (!row || row !== view.inputs.get(value)?.closest('tr') || assigned.has(row) ||
-                    stamp?.valueType !== 'date' || stamp.readOnly || stamp.doubleClick !== 'set-today' ||
-                    !view.geometry.calendars.has(date) || result?.type !== 'text' || result.valueType ||
-                    result.readOnly || !result.maxlength) throw new Error('Invalid laboratory fields');
-            assigned.add(row);
-            changes.calendarOnly(date);
-            const day = Definition.calendarDate(view.read(date), stamp);
-            if (day) dates.add(day);
-        }
+        const occupied = new Set();
+        const dates = NativeLabRows.#existingDates(changes, labRows);
         if (view.readOnly) return;
         if (labSuggestions.length && !existing) throw new Error('Unexpected new-record laboratory results');
         const updates = [];
@@ -378,6 +395,23 @@ class NativeLabRows {
             container.title = 'Laboratory result for review. Save to add it to the form.';
         }
     }
+    static #existingDates(changes, labRows) {
+        const {view, model} = changes;
+        const assigned = new Set(), dates = new Set();
+        for (const {date, value} of labRows) {
+            const stamp = model.fields.get(date), result = model.fields.get(value);
+            const control = view.inputs.get(date), row = control?.closest('tr');
+            if (!row || row !== view.inputs.get(value)?.closest('tr') || assigned.has(row) ||
+                    stamp?.valueType !== 'date' || stamp.readOnly || stamp.doubleClick !== 'set-today' ||
+                    !view.geometry.calendars.has(date) || result?.type !== 'text' || result.valueType ||
+                    result.readOnly || !result.maxlength) throw new Error('Invalid laboratory fields');
+            assigned.add(row);
+            changes.calendarOnly(date);
+            const day = Definition.calendarDate(view.read(date), stamp);
+            if (day) dates.add(day);
+        }
+        return dates;
+    }
 }
 
 // Numbered choices fill the first vacant slot. The saved answer is the original
@@ -402,14 +436,16 @@ class NativeCatalogues {
         if (!this.groups.size || this.groups.size !== this.report.groups.length ||
                 !this.report.groups.every(row => this.groups.get(row.target)?.other === row.other))
             throw new Error('Incomplete report mapping');
-        if (!this.view.readOnly && initialAnswers) {
-            for (const [key, value] of Object.entries(initialAnswers)) {
-                const field = changes.model.fields.get(key);
-                if (field?.valueType !== 'date' || field.readOnly || !changes.editable(key) || this.view.read(key) ||
-                        typeof value !== 'string' || !Definition.calendarDate(value, field))
-                    throw new Error('Invalid date default');
-                changes.setText(key, value);
-            }
+        if (!this.view.readOnly && initialAnswers) this.#applyDefaults(initialAnswers);
+    }
+    #applyDefaults(initialAnswers) {
+        const changes = this.changes;
+        for (const [key, value] of Object.entries(initialAnswers)) {
+            const field = changes.model.fields.get(key);
+            if (field?.valueType !== 'date' || field.readOnly || !changes.editable(key) || this.view.read(key) ||
+                    typeof value !== 'string' || !Definition.calendarDate(value, field))
+                throw new Error('Invalid date default');
+            changes.setText(key, value);
         }
     }
     insert(target, code) {
@@ -523,14 +559,7 @@ class NativePreview {
         NativePreview.open((popup, unavailable) => {
             const doc = popup.document;
             doc.title = model.definition.title;
-            const item = node => {
-                if (typeof node === 'string') return doc.createTextNode(node);
-                if (node.kind === 'element' && NativeGeometry.tags.has(node.tag)) {
-                    const el = view.geometry.decorate(doc.createElement(node.tag), node);
-                    el.append(...node.items.map(item));
-                    return el;
-                }
-                if (node.kind !== 'saved') throw new Error('Invalid preview item');
+            const savedValue = node => {
                 const key = node.key;
                 const detail = Object.hasOwn(savedDetails, key);
                 if (!detail && model.fields.get(key)?.page !== pageNumber)
@@ -557,6 +586,16 @@ class NativePreview {
                 icon.src = new URL(selected ? '../form/graphics/checkmark.gif' : '../form/graphics/notChecked.gif',
                     document.baseURI).href;
                 return icon;
+            };
+            const item = node => {
+                if (typeof node === 'string') return doc.createTextNode(node);
+                if (node.kind === 'element' && NativeGeometry.tags.has(node.tag)) {
+                    const el = view.geometry.decorate(doc.createElement(node.tag), node);
+                    el.append(...node.items.map(item));
+                    return el;
+                }
+                if (node.kind !== 'saved') throw new Error('Invalid preview item');
+                return savedValue(node);
             };
             const bar = () => {
                 const nav = doc.createElement('nav');

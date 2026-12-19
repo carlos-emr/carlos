@@ -21,6 +21,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const Definition = require('../src/main/webapp/js/native-forms/definition.js');
 const NativeRules = require('../src/main/webapp/js/native-forms/rules.js');
 const fixtures = require('../src/test/resources/io/github/carlos_emr/carlos/form/structured/completion-rules.json');
 
@@ -62,4 +63,76 @@ test('limits apply to the whole expression, including branches that cannot be re
     }
     for (const extra of [{format: '1'}, {language: 'javascript'}, {expansion: false}])
         assert.throws(() => NativeRules.compile({...profile(true), ...extra}, new Map()));
+});
+
+function twoPageForm() {
+    const completion = {minimumChecks: 1, minimumTexts: 1, expectedTextKeys: ['note']};
+    return {
+        schema: 2, id: 'survey', edition: '1', locale: 'en', profile: 'simple', title: 'Survey',
+        license: 'AGPL-3.0-only', actions: ['save'], completion,
+        fields: {
+            accept: {type: 'radio', group: 'choice', page: 1},
+            decline: {type: 'radio', group: 'choice', page: 1},
+            note: {type: 'text', page: 1},
+            followUp: {type: 'checkbox', page: 2}
+        },
+        pages: [
+            {label: 'Initial', items: [
+                {kind: 'field', key: 'accept'}, {kind: 'field', key: 'decline'},
+                {kind: 'field', key: 'note'}, {kind: 'reset', keys: ['accept', 'decline'], value: 'Clear'}
+            ], completion},
+            {label: 'Follow-up', items: [
+                {kind: 'mirror', key: 'note'}, {kind: 'field', key: 'followUp'}
+            ], completion: {minimumChecks: 1, minimumTexts: 0}}
+        ]
+    };
+}
+
+test('completion counts exclusive answers once and excludes mirrors across page boundaries', () => {
+    const model = Definition.load(twoPageForm());
+    const answers = {accept: true, decline: false, note: '0'};
+    assert.equal(Definition.complete(model, answers, 0), true);
+    assert.equal(Definition.complete(model, answers, 1), true);
+    assert.equal(Definition.complete(model, answers, 2), false);
+    assert.equal(Definition.complete(model, answers), false);
+    assert.equal(Definition.complete(model, {...answers, followUp: true}), true);
+    assert.equal(Definition.complete(model, {...answers, decline: true}, 1), false);
+    assert.equal(Definition.complete(model, {...answers, note: '  '}, 1), false);
+    assert.throws(() => Definition.complete(model, answers, 3), /Unknown completion page/);
+});
+
+test('field and layout errors retain their precedence ahead of later invalid placements', () => {
+    const doc = twoPageForm();
+    doc.fields.note.size = 0;
+    doc.pages[0].items[2].styles = ['unknown'];
+    doc.pages[0].items[3].keys.pop();
+    doc.pages[1].items.unshift({kind: 'mirror', key: 'note'});
+    assert.throws(() => Definition.load(doc), /Invalid dimensions for note/);
+    delete doc.fields.note.size;
+    assert.throws(() => Definition.load(doc), /Unsupported style/);
+    doc.pages[0].items[2].styles = ['wide'];
+    assert.throws(() => Definition.load(doc), /Partial group reset/);
+    doc.pages[0].items[3].keys.push('decline');
+    assert.throws(() => Definition.load(doc), /Invalid or duplicate field mirror/);
+});
+
+test('layout item limits span every page and recursive child, including literal text', () => {
+    const doc = twoPageForm();
+    doc.pages[0].items.push({kind: 'block', items: Array(49993).fill('a')});
+    doc.pages[1].items = doc.pages[1].items.concat(Array(50000).fill('b'));
+    assert.equal(Definition.load(doc).fields.size, 4);
+    doc.pages[1].items.push('c');
+    assert.throws(() => Definition.load(doc), /Oversized layout/);
+});
+
+test('validated but untaken completion branches never read the record', () => {
+    const fields = new Map([['saved', {type: 'radio'}]]);
+    const rule = NativeRules.compile(profile({if: [
+        {'===': [{var: 'action'}, 'save']}, true, {var: 'fields.saved'}
+    ]}), fields);
+    assert.equal(rule('save', () => assert.fail('Read an inactive field')), true);
+    assert.equal(rule('saveExit', key => {
+        assert.equal(key, 'saved');
+        return false;
+    }), false);
 });

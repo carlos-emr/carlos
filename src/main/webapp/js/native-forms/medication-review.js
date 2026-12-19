@@ -152,12 +152,9 @@ SpecializedViews.register('native-medication-review', ({form, definition, contex
             };
         });
     }
-    function medicationRow(container, item, index, remove) {
-        const row = add(container, 'tr');
-        const reported = !readOnly && !item.id;
+    const lines = (parent, value) => add(parent, 'div', value, {className: 'preserve-lines'});
+    function medicationName(what, item, index, reported) {
         let name;
-        const cells = Object.fromEntries(columns.map(key => [key, add(row, 'td')]));
-        const {what, how, why, instructions} = cells;
         what.id = 'drugWhat' + index;
         if (!readOnly) {
             hidden(what, 'bpmhReviewedVersion', item.version);
@@ -165,7 +162,7 @@ SpecializedViews.register('native-medication-review', ({form, definition, contex
         }
         if (reported) {
             name = add(add(what, 'label', label('reported.medication') + ' '), 'input', null,
-                {name: 'bpmhReportedMedication', required: true, pattern: '.*\\S.*', value: item.reported ?? ''});
+                {name: 'bpmhReportedMedication', required: true, pattern: String.raw`.*\S.*`, value: item.reported ?? ''});
             if (warnings.has('InvalidReportedMedication') && !item.what && !item.fresh)
                 add(what, 'p', label('reported.nameRequired'), {className: 'text-danger', role: 'alert'});
         } else {
@@ -174,7 +171,9 @@ SpecializedViews.register('native-medication-review', ({form, definition, contex
             if (!readOnly) hidden(what, 'bpmhReportedMedication', '');
         }
         if (warnings.has('ReviewChanged') && item.changed) add(what, 'p', label('review.rowChanged'));
-        const lines = (parent, value) => add(parent, 'div', value, {className: 'preserve-lines'});
+        return name;
+    }
+    function directions(how, item) {
         const note = (key, ...p) => add(add(how, 'div', null, {role: 'note'}), 'strong', label(key, ...p));
         if (item.unconfirmedUnit) note('review.unconfirmedDispenseUnit');
         if (item.writtenQuantity) note('review.dispenseConflict', item.writtenQuantity, item.chartQuantity);
@@ -187,6 +186,14 @@ SpecializedViews.register('native-medication-review', ({form, definition, contex
         } else if (!item.reported && item.id) how.append(label('review.unknown'));
         if (!readOnly) textArea(add(how, 'label', label('reported.use') + ' '), 'bpmhReportedUse', item.use);
         else if (item.use) lines(how, label('reported.use') + '\n' + item.use);
+    }
+    function medicationRow(container, item, index, remove) {
+        const row = add(container, 'tr');
+        const reported = !readOnly && !item.id;
+        const cells = Object.fromEntries(columns.map(key => [key, add(row, 'td')]));
+        const {what, how, why, instructions} = cells;
+        const name = medicationName(what, item, index, reported);
+        directions(how, item);
         if (reported) {
             const button = add(why, 'button', label('reported.remove'), {type: 'button'});
             button.dataset.removeReportedMedication = '';

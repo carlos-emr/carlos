@@ -33,26 +33,30 @@ const NativeRules = (() => {
         if (!object(document) || Object.keys(document).length !== 3 || document.format !== 1 ||
                 document.language !== 'json-logic' || !Object.hasOwn(document, 'completionWhen')) fail();
         let nodes = 0;
+        function readVariable(args) {
+            if (args === 'action') return {type: 'string', evaluate: action => action};
+            if (typeof args !== 'string') fail();
+            const key = variable.exec(args)?.[1];
+            if (!key || !fields.has(key)) fail();
+            const type = flag(fields.get(key)) ? 'boolean' : 'string';
+            return {type, evaluate: (_, read) => {
+                const value = read(key) ?? (type === 'boolean' ? false : '');
+                if (typeof value !== type) fail();
+                return value;
+            }};
+        }
         function parse(node, depth) {
             if (++nodes > 128 || depth > 12) fail();
             if (typeof node === 'boolean' || (typeof node === 'string' && node.length <= 256))
                 return {type: typeof node, evaluate: () => node};
             if (!object(node) || Object.keys(node).length !== 1) fail();
             const [[operator, args]] = Object.entries(node);
-            if (operator === 'var') {
-                if (args === 'action') return {type: 'string', evaluate: action => action};
-                if (typeof args !== 'string') fail();
-                const key = variable.exec(args)?.[1];
-                if (!key || !fields.has(key)) fail();
-                const type = flag(fields.get(key)) ? 'boolean' : 'string';
-                return {type, evaluate: (_, read) => {
-                    const value = read(key) ?? (type === 'boolean' ? false : '');
-                    if (typeof value !== type) fail();
-                    return value;
-                }};
-            }
+            if (operator === 'var') return readVariable(args);
             if (!Array.isArray(args) || args.length > 32) fail();
             const terms = args.map(arg => parse(arg, depth + 1));
+            return operation(operator, terms);
+        }
+        function operation(operator, terms) {
             const bool = evaluate => ({type: 'boolean', evaluate});
             if (operator === '===' || operator === '!==') {
                 if (terms.length !== 2 || terms[0].type !== terms[1].type) fail();

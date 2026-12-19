@@ -38,40 +38,45 @@ class NativeRehab {
                     input.addEventListener('input', () => this.confirmed.delete(key));
             }
         }
-        for (const rule of spec.calculations ?? []) {
-            if (rule.transient) {
-                if (rule.operation !== 'weightedSum' || this.total) throw new Error('Invalid temporary score');
-                this.total = rule;
-                continue;
-            }
-            const output = this.view.inputs.get(rule.output);
-            if (!output || (rule.operation === 'round') === output.readOnly)
-                throw new Error('Invalid calculation output');
-            const triggers = new Set();
-            for (const key of [...rule.inputs, ...(rule.whenChecked ? [rule.whenChecked] : [])]) {
-                const field = this.view.model.fields.get(key);
-                if (field?.page !== this.view.model.fields.get(rule.output).page || field.readOnly)
-                    throw new Error('Invalid calculation source');
-                for (const member of this.view.model.groups.get(field.group) ?? [key]) triggers.add(member);
-            }
-            const entry = {rule, triggers, output};
-            this.rules.push(entry);
-            if (rule.sourceMissingMarker && !output.value) {
-                const missing = rule.inputs.filter(key => !this.view.read(key)).length;
-                if (missing > rule.maximumMissing && missing < rule.inputs.length)
-                    output.placeholder = rule.sourceMissingMarker;
-            }
-            entry.placeholder = output.placeholder;
-            if (this.view.readOnly) continue;
-            for (const key of triggers) {
-                const recalculate = () => this.update(entry, key);
-                const source = this.view.inputs.get(key);
-                // Rounding in place must not interrupt entry of fractional digits.
-                if (rule.operation !== 'round') source.addEventListener('input', recalculate);
-                source.addEventListener('change', recalculate);
-            }
-        }
+        for (const rule of spec.calculations ?? []) this.#bindCalculation(rule);
         if (spec.guide) this.guide(spec.guide);
+    }
+    #bindCalculation(rule) {
+        if (rule.transient) {
+            if (rule.operation !== 'weightedSum' || this.total) throw new Error('Invalid temporary score');
+            this.total = rule;
+            return;
+        }
+        const output = this.view.inputs.get(rule.output);
+        if (!output || (rule.operation === 'round') === output.readOnly)
+            throw new Error('Invalid calculation output');
+        const triggers = this.#triggers(rule);
+        const entry = {rule, triggers, output};
+        this.rules.push(entry);
+        if (rule.sourceMissingMarker && !output.value) {
+            const missing = rule.inputs.filter(key => !this.view.read(key)).length;
+            if (missing > rule.maximumMissing && missing < rule.inputs.length)
+                output.placeholder = rule.sourceMissingMarker;
+        }
+        entry.placeholder = output.placeholder;
+        if (this.view.readOnly) return;
+        for (const key of triggers) {
+            const recalculate = () => this.update(entry, key);
+            const source = this.view.inputs.get(key);
+            // Rounding in place must not interrupt entry of fractional digits.
+            if (rule.operation !== 'round') source.addEventListener('input', recalculate);
+            source.addEventListener('change', recalculate);
+        }
+    }
+    #triggers(rule) {
+        const triggers = new Set();
+        for (const key of [...rule.inputs, ...(rule.whenChecked ? [rule.whenChecked] : [])]) {
+            const field = this.view.model.fields.get(key);
+            if (field?.page !== this.view.model.fields.get(rule.output).page || field.readOnly)
+                throw new Error('Invalid calculation source');
+            for (const member of this.view.model.groups.get(field.group) ?? [key]) triggers.add(member);
+        }
+        return triggers;
     }
 
     // Base-ten integer arithmetic matches BigDecimal, including exact half steps.
@@ -176,23 +181,24 @@ class NativeRehab {
         }
     }
 
+    #allowRounding(rule) {
+        // A fractional entry outside the allowed range must remain visible for correction.
+        const raw = this.view.read(rule.output);
+        const amount = Number(raw);
+        for (const limit of this.spec.ranges ?? []) {
+            if (limit.fields.includes(rule.output) && raw &&
+                (amount < limit.minimum || (!limit.confirmation && amount > limit.maximum))) {
+                this.failed.set(rule.output, {key: rule.output,
+                    message: 'Enter a value between ' + limit.minimum + ' and ' + limit.maximum + '.'});
+                return false;
+            }
+        }
+        return true;
+    }
     update({rule, triggers, output, placeholder}, key) {
         const changed = Array.from(triggers).some(input => this.changed(input));
         this.failed.delete(rule.output);
-        if (rule.operation === 'round') {
-            if (!changed) return;
-            // A fractional entry outside the allowed range must remain visible for correction.
-            const raw = this.view.read(rule.output);
-            const amount = Number(raw);
-            for (const limit of this.spec.ranges ?? []) {
-                if (limit.fields.includes(rule.output) && raw &&
-                    (amount < limit.minimum || (!limit.confirmation && amount > limit.maximum))) {
-                    this.failed.set(rule.output, {key: rule.output,
-                        message: 'Enter a value between ' + limit.minimum + ' and ' + limit.maximum + '.'});
-                    return;
-                }
-            }
-        }
+        if (rule.operation === 'round' && (!changed || !this.#allowRounding(rule))) return;
         let result;
         const issue = changed && this.ambiguous(triggers);
         try {
@@ -206,9 +212,14 @@ class NativeRehab {
             if (rule.operation === 'round') return;
             result = '';
         }
+        this.#applyResult(rule, result, output, changed, placeholder);
+    }
+
+    #applyResult(rule, result, output, changed, placeholder) {
         if (rule.sourceMissingMarker) {
             const missing = !result && !this.failed.has(rule.output);
-            output.placeholder = changed ? (missing ? rule.sourceMissingMarker : '') : placeholder;
+            if (changed) output.placeholder = missing ? rule.sourceMissingMarker : '';
+            else output.placeholder = placeholder;
         }
         if (result !== output.value) {
             this.view.setText(rule.output, result);
@@ -223,6 +234,15 @@ class NativeRehab {
                 this.update(entry, entry.rule.output);
         }
         for (const failure of this.failed.values()) if (onPage(failure.key)) return failure;
+        const error = this.#checkStorage(onPage);
+        if (error) return error;
+        for (const rule of this.spec.ranges ?? []) {
+            const problem = this.#checkRange(rule, onPage);
+            if (problem) return problem;
+        }
+        return null;
+    }
+    #checkStorage(onPage) {
         for (const key of this.changes.pending.keys()) {
             if (!onPage(key) || !this.changed(key)) continue;
             const raw = this.view.read(key);
@@ -234,25 +254,27 @@ class NativeRehab {
                     : 'Enter a number that the original form can store without losing precision.'};
             }
         }
-        for (const rule of this.spec.ranges ?? []) {
-            const pending = [];
-            for (const key of rule.fields) {
-                if (!onPage(key)) continue;
-                const raw = this.view.read(key);
-                const value = Number(raw);
-                if (!raw || !this.changed(key) || value <= rule.maximum) this.confirmed.delete(key);
-                if (!raw || !this.changed(key)) continue;
-                if (value < rule.minimum || (value > rule.maximum && !rule.confirmation))
-                    return {key, message: 'Enter a value between ' + rule.minimum + ' and ' + rule.maximum + '.'};
-                if (value > rule.maximum && this.confirmed.get(key) !== raw) pending.push(key);
-            }
-            if (pending.length) {
-                if (!window.confirm(rule.confirmation)) return {key: pending[0], cancelled: true};
-                for (const key of pending) {
-                    this.confirmed.set(key, this.view.read(key));
-                    for (const input of this.view.controls(key)) input.removeAttribute('aria-invalid');
-                }
-            }
+        return null;
+    }
+    #checkRange(rule, onPage) {
+        const pending = [];
+        for (const key of rule.fields) {
+            if (!onPage(key)) continue;
+            const raw = this.view.read(key);
+            const value = Number(raw);
+            if (!raw || !this.changed(key) || value <= rule.maximum) this.confirmed.delete(key);
+            if (!raw || !this.changed(key)) continue;
+            if (value < rule.minimum || (value > rule.maximum && !rule.confirmation))
+                return {key, message: 'Enter a value between ' + rule.minimum + ' and ' + rule.maximum + '.'};
+            if (value > rule.maximum && this.confirmed.get(key) !== raw) pending.push(key);
+        }
+        return pending.length ? this.#confirmRange(rule, pending) : null;
+    }
+    #confirmRange(rule, pending) {
+        if (!window.confirm(rule.confirmation)) return {key: pending[0], cancelled: true};
+        for (const key of pending) {
+            this.confirmed.set(key, this.view.read(key));
+            for (const input of this.view.controls(key)) input.removeAttribute('aria-invalid');
         }
         return null;
     }

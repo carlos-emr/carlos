@@ -105,22 +105,17 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
     function dirty() {
         return changes.pending.size > 0 || Boolean(context.validationErrors?.length);
     }
-    function action(name) {
-        if (saving) return;
-        if (name === 'browserPrint') return view.printScreen();
-        const {patch} = changes.snapshot();
-        if (name === 'exit') {
-            if (!dirty() || window.confirm('Close this form without saving your changes?')) {
-                saving = true;
-                window.close();
-                if (!window.closed) {
-                    saving = false;
-                    window.alert('Close this tab to return to the chart.');
-                }
+    function closeWindow() {
+        if (!dirty() || window.confirm('Close this form without saving your changes?')) {
+            saving = true;
+            window.close();
+            if (!window.closed) {
+                saving = false;
+                window.alert('Close this tab to return to the chart.');
             }
-            return;
         }
-        if (readOnly || !['save', 'saveExit'].includes(name)) return;
+    }
+    function activeObservations(patch) {
         for (const {any, keys} of plan.conditional) {
             if (any.some(key => view.read(key))) continue;
             for (const key of keys) {
@@ -128,9 +123,18 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
             }
             if (keys.some(key => Object.hasOwn(patch, key))) {
                 window.alert('Edited observations are inactive. Re-enable the applicable diagnosis and review them before saving.');
-                return;
+                return false;
             }
         }
+        return true;
+    }
+    function action(name) {
+        if (saving) return;
+        if (name === 'browserPrint') return view.printScreen();
+        const {patch} = changes.snapshot();
+        if (name === 'exit') return closeWindow();
+        if (readOnly || !['save', 'saveExit'].includes(name)) return;
+        if (!activeObservations(patch)) return;
         if (name === 'saveExit' && !window.confirm('Are you sure you wish to save and close this window?')) return;
         hidden('value(formName)', 'VTForm');
         hidden('demographic_no', String(context.patient));

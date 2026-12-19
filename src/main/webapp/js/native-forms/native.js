@@ -69,56 +69,69 @@
         const {record, context, readOnly, images, banner} = data;
         const model = {...Definition.load(data.definition), context, images, banner};
         const {actions} = model.definition;
-        if (typeof readOnly !== 'boolean' || model.historicalOnly || !actions || !record || !context ||
-                (context.sparse !== undefined && typeof context.sparse !== 'boolean') ||
-                (!context.sparse && (context.autosave || context.pageNumber)))
-            throw new Error('Unsupported form');
-        for (const [key, field] of model.fields) {
-            const value = record[key];
-            const flag = ['checkbox', 'radio'].includes(field.type);
-            if ((!context.sparse && !['checkbox', 'text', 'textarea'].includes(field.type)) ||
-                    (value != null && typeof value !== (flag ? 'boolean' : 'string')))
-                throw new Error('Unexpected binding');
+        checkRecord();
+        bindContext();
+        function checkRecord() {
+            if (typeof readOnly !== 'boolean' || model.historicalOnly || !actions || !record || !context ||
+                    (context.sparse !== undefined && typeof context.sparse !== 'boolean') ||
+                    (!context.sparse && (context.autosave || context.pageNumber)))
+                throw new Error('Unsupported form');
+            for (const [key, field] of model.fields) {
+                const value = record[key];
+                const flag = ['checkbox', 'radio'].includes(field.type);
+                if ((!context.sparse && !['checkbox', 'text', 'textarea'].includes(field.type)) ||
+                        (value != null && typeof value !== (flag ? 'boolean' : 'string')))
+                    throw new Error('Unexpected binding');
+            }
         }
-        for (const key of context.dateKeys ?? []) {
-            const field = model.fields.get(key);
-            if (field?.type !== 'text' || (field.valueType && field.valueType !== 'date'))
-                throw new Error('Invalid date field');
-            field.valueType = 'date';
-        }
-        NativeCalendar.restrict(model.fields, context.storageDateRange);
-        if (context.appointmentNo !== undefined) {
-            if (!Number.isSafeInteger(context.appointmentNo) || context.appointmentNo < 1)
-                throw new Error('Invalid appointment');
-            hidden('appointmentNo').value = String(context.appointmentNo);
+        function bindContext() {
+            for (const key of context.dateKeys ?? []) {
+                const field = model.fields.get(key);
+                if (field?.type !== 'text' || (field.valueType && field.valueType !== 'date'))
+                    throw new Error('Invalid date field');
+                field.valueType = 'date';
+            }
+            NativeCalendar.restrict(model.fields, context.storageDateRange);
+            if (context.appointmentNo !== undefined) {
+                if (!Number.isSafeInteger(context.appointmentNo) || context.appointmentNo < 1)
+                    throw new Error('Invalid appointment');
+                hidden('appointmentNo').value = String(context.appointmentNo);
+            }
         }
         const patch = context.sparse ? hidden('nativePatch') : null;
-        const mode = context.geometry?.navigation?.mode;
-        const variant = mode === 'variant';
-        const routed = mode === 'routed';
-        const dirtyOnly = routed && context.geometry.navigation.dirtyOnly;
-        const confirmPage = routed || mode === 'links' || mode === 'pager' || variant;
-        const spread = mode === 'spread';
-        const extra = mode === 'links' || spread ? context.geometry.navigation.secondary ?? [] : [];
-        const guideReport = !spread && extra.length > 0;
-        if (spread && (extra.length !== 1 || extra[0] !== 'about' || !context.aboutUrl ||
-                context.reportAction !== 'preview' || !actions.includes('browserPrint')))
-            throw new Error('Incomplete combined guide');
-        if (!Array.isArray(extra) || guideReport !== Boolean(context.introduction) ||
-                guideReport && (extra.length !== 2 || extra[0] !== 'printAll' || extra[1] !== 'about' ||
-                    !actions.includes('browserPrint') || context.reportAction !== 'preview' ||
-                    !Array.isArray(context.introduction) || !context.introduction.length))
-            throw new Error('Incomplete guide reports');
-        const documentReport = (routed || mode === 'single' || mode === 'pager' || variant || guideReport || spread) && actions.includes('browserPrint');
-        if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
-                !['printall', 'preview', 'browser', 'catalogue'].includes(context.reportAction))) throw new Error('Invalid report action');
-        if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
-        const catalogue = context.reportAction === 'catalogue';
-        if (catalogue !== Boolean(context.catalogues) || catalogue !== (context.geometry?.navigation.surface === 'catalogue'))
-            throw new Error('Missing catalogue action');
-        if (documentReport && readOnly && !context.printUrl && !catalogue)
-            context.labels = {...context.labels, browserPrint: 'Print screen'};
-        const report = documentReport && !catalogue && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
+        const {variant, routed, dirtyOnly, confirmPage, spread, extra, catalogue, report} = configureReports();
+        function configureReports() {
+            const mode = context.geometry?.navigation?.mode;
+            const variant = mode === 'variant';
+            const routed = mode === 'routed';
+            const dirtyOnly = routed && context.geometry.navigation.dirtyOnly;
+            const confirmPage = routed || mode === 'links' || mode === 'pager' || variant;
+            const spread = mode === 'spread';
+            const extra = mode === 'links' || spread ? context.geometry.navigation.secondary ?? [] : [];
+            const guideReport = !spread && extra.length > 0;
+            verifyGuide(extra, spread, guideReport);
+            const documentReport = (routed || mode === 'single' || mode === 'pager' || variant || guideReport || spread) && actions.includes('browserPrint');
+            if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
+                    !['printall', 'preview', 'browser', 'catalogue'].includes(context.reportAction))) throw new Error('Invalid report action');
+            if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
+            const catalogue = context.reportAction === 'catalogue';
+            if (catalogue !== Boolean(context.catalogues) || catalogue !== (context.geometry?.navigation.surface === 'catalogue'))
+                throw new Error('Missing catalogue action');
+            if (documentReport && readOnly && !context.printUrl && !catalogue)
+                context.labels = {...context.labels, browserPrint: 'Print screen'};
+            const report = documentReport && !catalogue && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
+            return {variant, routed, dirtyOnly, confirmPage, spread, extra, catalogue, report};
+        }
+        function verifyGuide(extra, spread, guideReport) {
+            if (spread && (extra.length !== 1 || extra[0] !== 'about' || !context.aboutUrl ||
+                    context.reportAction !== 'preview' || !actions.includes('browserPrint')))
+                throw new Error('Incomplete combined guide');
+            if (!Array.isArray(extra) || guideReport !== Boolean(context.introduction) ||
+                    guideReport && (extra.length !== 2 || extra[0] !== 'printAll' || extra[1] !== 'about' ||
+                        !actions.includes('browserPrint') || context.reportAction !== 'preview' ||
+                        !Array.isArray(context.introduction) || !context.introduction.length))
+                throw new Error('Incomplete guide reports');
+        }
         const view = new FormView(model, {
             action: dispatch, navigate, step, growthPrint, pageReport,
             preview: page => {
@@ -167,15 +180,18 @@
             NativeLabRows.prepare(changes, header('formId').value !== '0');
         }
         if (context.pageNumber) dirtyControls(false);
-        for (const key of context.dateKeys ?? []) {
-            if (!view.inputs.has(key) || model.fields.get(key)?.valueType !== 'date')
-                throw new Error('Unknown date control');
-            if ((view.geometry?.calendars ?? model.calendars).has(key)) continue;
-            const button = makeButton('', 'calendar-days', () => tools.date(key, 'calendar'), 'date-tool');
-            button.disabled = !changes.editable(key);
-            button.dataset.target = key;
-            button.setAttribute('aria-label', 'Set ' + key);
-            view.inputs.get(key).after(button);
+        bindCalendars();
+        function bindCalendars() {
+            for (const key of context.dateKeys ?? []) {
+                if (!view.inputs.has(key) || model.fields.get(key)?.valueType !== 'date')
+                    throw new Error('Unknown date control');
+                if ((view.geometry?.calendars ?? model.calendars).has(key)) continue;
+                const button = makeButton('', 'calendar-days', () => tools.date(key, 'calendar'), 'date-tool');
+                button.disabled = !changes.editable(key);
+                button.dataset.target = key;
+                button.setAttribute('aria-label', 'Set ' + key);
+                view.inputs.get(key).after(button);
+            }
         }
         const interactions = new NativeActions(changes);
         const rehab = context.rehab ? new NativeRehab(changes, context.rehab) : null;
@@ -229,43 +245,49 @@
             leaving = true;
             location.assign(NativeTools.local(variant ? context.alternateUrl : context.pageUrls[page - 1]));
         }
+        function confirmPages(action) {
+            const original = view.index;
+            for (let page = 1; page <= view.panels.length; page++) if (!checkPage(page, action)) return false;
+            view.select(original);
+            if (changes.incomplete(action, 0) && !confirmIncomplete()) return false;
+            return true;
+        }
+        function recordRanges() {
+            header('confirmedRanges')?.remove();
+            if (rehab.confirmed.size) {
+                // The server checks this list against Java's natural String order, independent of locale.
+                const fields = Array.from(rehab.confirmed.keys());
+                fields.sort((left, right) => {
+                    if (left === right) return 0;
+                    return left < right ? -1 : 1;
+                });
+                hidden('confirmedRanges').value = fields.join(',');
+            }
+        }
+        function showValidationError(error, auto) {
+            highlight(error);
+            if (auto) message('Unable to autosave. ' + error.message, true);
+            else {
+                if (!error.cancelled) window.alert(error.message);
+                view.focus(error.key);
+            }
+            return false;
+        }
         function prepare(action, auto = false) {
             const firstSave = header('formId').value === '0';
             const error = rehab?.validate() ?? catalogues?.validate(firstSave) ?? growth?.validate(firstSave)
                 ?? commands?.validate(firstSave) ?? tools.observations?.validate() ?? changes.validationError(firstSave)
                 ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
-            if (error) {
-                highlight(error);
-                if (auto) message('Unable to autosave. ' + error.message, true);
-                else {
-                    if (!error.cancelled) window.alert(error.message);
-                    view.focus(error.key);
-                }
-                return false;
-            }
+            if (error) return showValidationError(error, auto);
             const incomplete = changes.incomplete(action);
             if (incomplete && auto) {
                 message('This form requires confirmation. Use Save to review it.');
                 return false;
             }
             if (incomplete && context.layout?.sequential) {
-                const original = view.index;
-                for (let page = 1; page <= view.panels.length; page++) if (!checkPage(page, action)) return false;
-                view.select(original);
-                if (changes.incomplete(action, 0) && !confirmIncomplete()) return false;
+                if (!confirmPages(action)) return false;
             } else if (incomplete && !confirmIncomplete()) return false;
-            if (rehab) {
-                header('confirmedRanges')?.remove();
-                if (rehab.confirmed.size) {
-                    // The server checks this list against Java's natural String order, independent of locale.
-                    const fields = Array.from(rehab.confirmed.keys());
-                    fields.sort((left, right) => {
-                        if (left === right) return 0;
-                        return left < right ? -1 : 1;
-                    });
-                    hidden('confirmedRanges').value = fields.join(',');
-                }
-            }
+            if (rehab) recordRanges();
             header('confirmedIncomplete').value = incomplete ? 'true' : '';
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';
             return true;
@@ -293,10 +315,14 @@
             reporting = true;
             let id = '';
             let reopen = false;
-            const summary = () => (id ? 'Saved revision ' + id + '. ' :
-                save ? 'Save could not be confirmed. Check the chart before retrying. ' : 'Preview only. ') +
-                (changes.pending.size ? 'Changes remain unsaved on this screen. ' : '') +
-                (reopen ? 'Reopen the form from the chart to continue. ' : '');
+            const summary = () => {
+                let result;
+                if (id) result = 'Saved revision ' + id + '. ';
+                else result = save ? 'Save could not be confirmed. Check the chart before retrying. ' : 'Preview only. ';
+                return result +
+                    (changes.pending.size ? 'Changes remain unsaved on this screen. ' : '') +
+                    (reopen ? 'Reopen the form from the chart to continue. ' : '');
+            };
             const notify = (text, error) => {
                 if (reopen) stop(summary() + text);
                 else message(summary() + text, error);
@@ -313,7 +339,7 @@
                 const result = await NativeTools.request(form.getAttribute('action'), body, {pdf: true});
                 if (save) {
                     const saved = result.getResponseHeader('X-Native-Form-Id');
-                    if (!/^[1-9][0-9]{0,9}$/.test(saved) || Number(saved) > 2147483647 ||
+                    if (!/^[1-9]\d{0,9}$/.test(saved) || Number(saved) > 2147483647 ||
                             saved === header('formId').value) throw new Error('Missing save receipt');
                     id = saved;
                     const editor = result.getResponseHeader('X-Native-Editor');
@@ -347,31 +373,26 @@
                 reporting = false;
             }
         }
-        function dispatch(action, page) {
-            if (sending || reporting || form.inert || !actions.includes(action) && !extra.includes(action)) return;
-            if (action === 'about') return spread ? tools.popup(context.aboutUrl, true) : tools.introduction();
-            if (action === 'printAll') return report ? printDocument(true) : tools.report('fullReportUrl');
-            if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
-            if (action === 'browserPrint') {
-                if (catalogues) {
-                    if (view.readOnly || prepare('browserPrint')) catalogues.preview();
-                    return;
-                }
-                if (routed) return pageReport('page');
-                if (growth) return;
-                if (report) return printDocument(spread);
-                if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
-                if ((variant || tools.observations) && !view.readOnly && !prepare(action)) return;
-                return view.printScreen();
-            }
-            if (action === 'exit') {
-                if ((context.pageNumber && !confirmPage) || (dirtyOnly && !changes.pending.size) || window.confirm('Are you sure you wish to exit without saving your changes?')) {
-                    leaving = true;
-                    window.close();
-                    leaving = false;
-                }
+        function browserPrint(action) {
+            if (catalogues) {
+                if (view.readOnly || prepare('browserPrint')) catalogues.preview();
                 return;
             }
+            if (routed) return pageReport('page');
+            if (growth) return;
+            if (report) return printDocument(spread);
+            if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
+            if ((variant || tools.observations) && !view.readOnly && !prepare(action)) return;
+            return view.printScreen();
+        }
+        function exitForm() {
+            if ((context.pageNumber && !confirmPage) || (dirtyOnly && !changes.pending.size) || window.confirm('Are you sure you wish to exit without saving your changes?')) {
+                leaving = true;
+                window.close();
+                leaving = false;
+            }
+        }
+        function saveForm(action, page) {
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
             if (dirtyOnly && !changes.pending.size) return;
             const direct = dirtyOnly || action === 'save' && context.layout?.directSave === 1;
@@ -390,6 +411,36 @@
                 header('nextPage')?.remove();
             }
         }
+        function dispatch(action, page) {
+            if (sending || reporting || form.inert || !actions.includes(action) && !extra.includes(action)) return;
+            if (action === 'about') return spread ? tools.popup(context.aboutUrl, true) : tools.introduction();
+            if (action === 'printAll') return report ? printDocument(true) : tools.report('fullReportUrl');
+            if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
+            if (action === 'browserPrint') return browserPrint(action);
+            if (action === 'exit') return exitForm();
+            saveForm(action, page);
+        }
+        function applyAutosave(result, snapshot) {
+            if (typeof result.structuredEditor !== 'string' || !result.structuredEditor.trim())
+                throw new Error('Invalid autosave receipt');
+            for (const key of tools.reportKeys) {
+                if (result[key]) NativeTools.local(result[key]);
+            }
+            if (Object.hasOwn(result, 'printOmissions')) {
+                NativeTools.validateOmissions(result.printOmissions);
+                context.printOmissions = result.printOmissions;
+            } else if (Object.hasOwn(context, 'printOmissions')) {
+                // The save is still confirmed, but never reuse stale print coverage.
+                delete result.printUrl;
+            }
+            header('formId').value = String(result.formId);
+            header('structuredEditor').value = result.structuredEditor;
+            for (const key of tools.reportKeys) context[key] = result[key];
+            for (const footer of form.querySelectorAll('.native-actions')) footer.replaceWith(view.footer(actions));
+            changes.acknowledge(snapshot);
+            if (!form.inert) message('Autosaved at ' + new Date().toLocaleTimeString() +
+                (changes.pending.size ? '. New changes are still unsaved.' : ''));
+        }
         async function autosave() {
             if (++idle < 2 || sending || autosaving || form.inert || !changes.pending.size ||
                     document.querySelector('dialog[open]') || !prepare('save', true)) return;
@@ -407,25 +458,7 @@
                         (changes.pending.size ? ' Later edits on this screen are unsaved. Keep this window open for reference.' : ''));
                     return;
                 }
-                if (typeof result.structuredEditor !== 'string' || !result.structuredEditor.trim())
-                    throw new Error('Invalid autosave receipt');
-                for (const key of tools.reportKeys) {
-                    if (result[key]) NativeTools.local(result[key]);
-                }
-                if (Object.hasOwn(result, 'printOmissions')) {
-                    NativeTools.validateOmissions(result.printOmissions);
-                    context.printOmissions = result.printOmissions;
-                } else if (Object.hasOwn(context, 'printOmissions')) {
-                    // The save is still confirmed, but never reuse stale print coverage.
-                    delete result.printUrl;
-                }
-                header('formId').value = String(result.formId);
-                header('structuredEditor').value = result.structuredEditor;
-                for (const key of tools.reportKeys) context[key] = result[key];
-                for (const footer of form.querySelectorAll('.native-actions')) footer.replaceWith(view.footer(actions));
-                changes.acknowledge(snapshot);
-                if (!form.inert) message('Autosaved at ' + new Date().toLocaleTimeString() +
-                    (changes.pending.size ? '. New changes are still unsaved.' : ''));
+                applyAutosave(result, snapshot);
             } catch {
                 clearInterval(timer);
                 message('Could not confirm autosave. Changes retained. Check the chart before saving again.', true);
@@ -433,23 +466,26 @@
                 autosaving = false;
             }
         }
-        if (context.autosave && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
-        if (context.sparse) window.addEventListener('beforeunload', event => {
-            if (sending || leaving || (!reporting && !changes.pending.size)) return;
-            event.preventDefault();
-            event.returnValue = true;
-        });
-        form.addEventListener('keydown', event => {
-            if (!event.defaultPrevented && event.key === 'Enter' && !event.isComposing && event.target.type === 'text') {
+        bindEvents();
+        function bindEvents() {
+            if (context.autosave && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
+            if (context.sparse) window.addEventListener('beforeunload', event => {
+                if (sending || leaving || (!reporting && !changes.pending.size)) return;
                 event.preventDefault();
-                dispatch('save');
-            }
-        });
-        window.addEventListener('beforeprint', () => view.beforePrint());
-        window.addEventListener('afterprint', () => view.afterPrint());
-        window.addEventListener('pageshow', event => {
-            if (event.persisted) stop('This form was restored from history. Reopen it from the chart before editing.');
-        });
+                event.returnValue = true;
+            });
+            form.addEventListener('keydown', event => {
+                if (!event.defaultPrevented && event.key === 'Enter' && !event.isComposing && event.target.type === 'text') {
+                    event.preventDefault();
+                    dispatch('save');
+                }
+            });
+            window.addEventListener('beforeprint', () => view.beforePrint());
+            window.addEventListener('afterprint', () => view.afterPrint());
+            window.addEventListener('pageshow', event => {
+                if (event.persisted) stop('This form was restored from history. Reopen it from the chart before editing.');
+            });
+        }
         if (spread) {
             // Measure the unbroken row once all intrinsic sizes are available. Keep
             // the form inert until the approved images have loaded successfully.
@@ -457,18 +493,21 @@
             await Promise.all(Array.from(form.querySelectorAll('img'), image => image.decode()));
             NativeRowHeights.align(view);
         }
-        form.inert = false;
-        if (!readOnly && context.initialFocus) {
-            const initial = view.inputs.get(context.initialFocus);
-            if (!initial || initial.disabled || initial.readOnly) throw new Error('Invalid initial focus');
-            initial.focus({preventScroll: true});
+        showForm();
+        function showForm() {
+            form.inert = false;
+            if (!readOnly && context.initialFocus) {
+                const initial = view.inputs.get(context.initialFocus);
+                if (!initial || initial.disabled || initial.readOnly) throw new Error('Invalid initial focus');
+                initial.focus({preventScroll: true});
+            }
+            status.hidden = true;
+            if (growth && !growth.spec.sex) message('No matching sex-specific reference. Review the chart before printing.', true);
+            else if (growth && view.readOnly && !context.printUrl) message('Printing this stored chart is unavailable.', true);
+            if (routed && context.chartWarning) message(context.chartWarning, true);
+            if (!view.readOnly && context.rosterWarning) window.alert(context.rosterWarning);
+            if (!view.readOnly && context.labWarning) message(context.labWarning, true);
         }
-        status.hidden = true;
-        if (growth && !growth.spec.sex) message('No matching sex-specific reference. Review the chart before printing.', true);
-        else if (growth && view.readOnly && !context.printUrl) message('Printing this stored chart is unavailable.', true);
-        if (routed && context.chartWarning) message(context.chartWarning, true);
-        if (!view.readOnly && context.rosterWarning) window.alert(context.rosterWarning);
-        if (!view.readOnly && context.labWarning) message(context.labWarning, true);
     } catch {
         stop('This form could not be loaded. No changes were saved. Reopen it from the chart or contact support.');
     }

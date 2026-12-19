@@ -15,7 +15,7 @@
 
 <%
     String curUser_no = (String) session.getAttribute("user");
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
+    String deepcolor = "#CCCCFF";
 
     String fieldName = request.getParameter("fieldname") != null ? request.getParameter("fieldname") : "pg1_priCare";
 %>
@@ -43,6 +43,10 @@
         <title>Provider List</title>
         <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
         <style>
+            #provider-list { width: 100%; border: 0; background-color: silver; border-spacing: 2px; }
+            #provider-list :is(td, th) { padding: 2px; }
+            #provider-list tr[tabindex] { background-color: white; }
+            #provider-list tr.provider-stripe { background-color: #eeeeff; }
             #provider-list tr[tabindex]:hover,
             #provider-list tr[tabindex]:focus { background-color: pink; }
         </style>
@@ -111,8 +115,7 @@
     </table>
 
     <CENTER>
-        <table id="provider-list" width="100%" border="0" bgcolor="silver" cellspacing="2"
-               cellpadding="2">
+        <table id="provider-list">
             <tr bgcolor='<%=deepcolor%>'>
                 <TH align="center" width="50%" nowrap><a
                         href="formbcarpg1namepopup?orderby=first_name">First Name</a></TH>
@@ -121,17 +124,15 @@
             </tr>
             <%
                 int nItems = 0;
-                String bgColor = "white";
                 String lastName = null, firstName = null;
                 for (Provider p : providerDao.getBillableProvidersInBC()) {
 
                     providerNameBean.setProperty(p.getProviderNo(), p.getFormattedName());
                     nItems++;
-                    bgColor = nItems % 2 == 0 ? weakcolor : "white";
                     lastName = p.getLastName() != null ? p.getLastName() : "";
                     firstName = p.getFirstName() != null ? p.getFirstName() : "";
             %>
-            <tr bgcolor="<%=bgColor%>" tabindex="0"
+            <tr class="<%=nItems % 2 == 0 ? "provider-stripe" : ""%>" tabindex="0"
                 onKeyDown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                 onClick='typeInData("<carlos:encode value='<%= firstName + " " + lastName %>' context="javaScriptAttribute"/>");'>
                 <td nowrap><carlos:encode value='<%= firstName %>' context="html"/>

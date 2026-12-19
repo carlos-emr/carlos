@@ -48,9 +48,8 @@ body#formBPMH {
 #formBPMH #drugtableSubheading td { width: 25%; font-weight: bold; }
 #formBPMH #declaration input { float: left; clear: both; display: block; margin-right: 3px; }
 #formBPMH #note table { border: none; }
-#formBPMH textarea { width: 100%; }
+#formBPMH textarea { width: 100%; vertical-align: top; }
 #formBPMH footer { border-top: 2px solid black; }
 #formBPMH :is(#patientId, #providerId, #allergies) .columnTitle:not(.edit-contact) { text-align: right; }
 #formBPMH #drugtableSubheading br { display: none; }
 #formBPMH .columnTitle .smallText { display: block; }
-#formBPMH textarea { vertical-align: top; }

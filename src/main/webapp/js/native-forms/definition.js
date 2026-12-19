@@ -23,7 +23,7 @@ const Definition = (() => {
   const tags = Object.freeze({grid:'table', row:'tr', cell:'td', heading:'th', small:'small', block:'div',
     paragraph:'p', caption:'span', italic:'i', bold:'b', break:'br', label:'label', span:'span',
     underline:'u', sup:'sup', bullet:'li'});
-  const styles = 'nowrap aligned option wide limit bottom gap mark heading measurement visit compact title choice pad tiny fixed division data delete assessment subject question section-title paper top red amber'.split(' ');
+  const styles = new Set('nowrap aligned option wide limit bottom gap mark heading measurement visit compact title choice pad tiny fixed division data delete assessment subject question section-title paper top red amber'.split(' '));
   const literal = v => typeof v === 'string' && v.length > 0 && v.length <= 8192;
   const text = v => literal(v) && v.trim().length > 0;
   const validId = v => text(v) && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(v) && !Object.hasOwn(Object.prototype,v);
@@ -33,8 +33,7 @@ const Definition = (() => {
     requireTrue(obj && typeof obj === 'object' && !Array.isArray(obj), 'Expected an object');
     for (const k of Object.keys(obj)) requireTrue(allowed.includes(k), 'Unsupported property ' + k);
   }
-  function load(d) {
-    const current=d?.schema===2;
+  function checkHeader(d, current) {
     const attributes=['schema','id','edition','locale','profile','title','license','fields','pages','visits'];
     if(current) attributes.push('actions','completion');
     keys(d, attributes);
@@ -43,6 +42,10 @@ const Definition = (() => {
     requireTrue(Array.isArray(d.pages) && positive(d.pages.length, 64), 'Invalid page count');
     requireTrue(d.fields && typeof d.fields === 'object' && !Array.isArray(d.fields) &&
       positive(Object.keys(d.fields).length,10000), 'Invalid fields');
+  }
+  function load(d) {
+    const current=d?.schema===2;
+    checkHeader(d, current);
     const groups = new Map();
     const fields = new Map(Object.entries(d.fields));
     const seen = new Set();
@@ -50,17 +53,15 @@ const Definition = (() => {
     if(current) fieldAttributes.push('valueType','dateFormat','minYear','maxYear','scale','integerDigits','required','enter','doubleClick','invalidMessage');
     const dateKeys=new Set();
     let checkCount=0, textCount=0;
-    for (const [k, f] of fields) {
-      requireTrue(validId(k), 'Invalid field key');
-      keys(f,fieldAttributes);
-      requireTrue(['text','textarea','checkbox','radio','select'].includes(f.type) &&
-        positive(f.page,d.pages.length),'Unknown control or page for ' + k);
+    function checkDimensions(k, f) {
       for (const n of ['size','rows','cols','maxlength']) if(n in f)
         requireTrue(positive(f[n],n === 'maxlength' ? 65535 : 300),'Invalid dimensions for ' + k);
       if ('readOnly' in f) requireTrue(typeof f.readOnly==='boolean' && ['text','textarea'].includes(f.type),'Read policy');
       if ('cols' in f || 'rows' in f) requireTrue(f.type==='textarea','Unexpected rows or columns');
       if ('size' in f) requireTrue(['text','select'].includes(f.type),'Unexpected size');
       if ('maxlength' in f) requireTrue(['text','textarea'].includes(f.type),'Unexpected text limit');
+    }
+    function checkValueType(f) {
       if ('measurement' in f) requireTrue(f.type==='text' && !f.readOnly &&
         ['WT','HT','HEAD'].includes(f.measurement),'Invalid observation');
       if ('valueType' in f) requireTrue(f.type==='text' && ['date','decimal'].includes(f.valueType),'Invalid field semantics');
@@ -69,12 +70,16 @@ const Definition = (() => {
         positive(f.maxYear,9999) && f.minYear<=f.maxYear,'Invalid date bounds');
       if ('scale' in f || 'integerDigits' in f) requireTrue(f.valueType==='decimal' &&
         positive(f.scale,18) && positive(f.integerDigits,18),'Invalid decimal format');
+    }
+    function checkInputPolicy(f) {
       if ('required' in f) requireTrue(f.type==='text' && typeof f.required==='boolean','Invalid required flag');
       if ('invalidMessage' in f) requireTrue('valueType' in f && text(f.invalidMessage) &&
         f.invalidMessage.length<=512,'Invalid validation message');
       if ('enter' in f) requireTrue(f.type==='textarea' && f.enter==='shift-newline','Invalid keyboard rule');
       if ('doubleClick' in f) requireTrue(f.valueType==='date' &&
         ['toggle-today','set-today'].includes(f.doubleClick),'Invalid shortcut');
+    }
+    function collectField(k, f) {
       if (f.valueType==='date') dateKeys.add(k);
       if (f.type==='textarea' || f.type==='text') textCount++;
       if (f.type==='checkbox' && !('group' in f)) checkCount++;
@@ -86,6 +91,8 @@ const Definition = (() => {
         if (!groups.has(f.group)) groups.set(f.group,[]);
         groups.get(f.group).push(k);
       } else requireTrue(!('group' in f || 'shade' in f || 'emptyHint' in f),'Invalid group semantics');
+    }
+    function checkOptions(f) {
       if(f.type === 'select') {
         requireTrue(Array.isArray(f.options) && positive(f.options.length,512) &&
           f.options.every((x,i)=>Array.isArray(x) && x.length===2 &&
@@ -93,15 +100,29 @@ const Definition = (() => {
           new Set(f.options.map(x=>x[0])).size===f.options.length,'Invalid select options');
       } else requireTrue(!('options' in f),'Unexpected options');
     }
-    for(const members of groups.values()) requireTrue(members.length>1 &&
-      new Set(members.map(k=>fields.get(k).page)).size===1 &&
-      new Set(members.map(k=>fields.get(k).type)).size===1 &&
-      members.filter(k=>fields.get(k).emptyHint).length<=1,'Ambiguous choices');
-    if ('actions' in d) {
-      requireTrue(Array.isArray(d.actions) && positive(d.actions.length,4) &&
-        new Set(d.actions).size===d.actions.length &&
-        d.actions.every(k=>['save','saveExit','exit','browserPrint'].includes(k)), 'Invalid form actions');
+    function checkFields() {
+      for (const [k, f] of fields) {
+        requireTrue(validId(k), 'Invalid field key');
+        keys(f,fieldAttributes);
+        requireTrue(['text','textarea','checkbox','radio','select'].includes(f.type) &&
+          positive(f.page,d.pages.length),'Unknown control or page for ' + k);
+        checkDimensions(k, f);
+        checkValueType(f);
+        checkInputPolicy(f);
+        collectField(k, f);
+        checkOptions(f);
+      }
+      for(const members of groups.values()) requireTrue(members.length>1 &&
+        new Set(members.map(k=>fields.get(k).page)).size===1 &&
+        new Set(members.map(k=>fields.get(k).type)).size===1 &&
+        members.filter(k=>fields.get(k).emptyHint).length<=1,'Ambiguous choices');
+      if ('actions' in d) {
+        requireTrue(Array.isArray(d.actions) && positive(d.actions.length,4) &&
+          new Set(d.actions).size===d.actions.length &&
+          d.actions.every(k=>['save','saveExit','exit','browserPrint'].includes(k)), 'Invalid form actions');
+      }
     }
+    checkFields();
     function completion(rule,page) {
       keys(rule,['minimumChecks','minimumTexts','expectedTextKeys']);
       let checks=checkCount+groups.size, texts=textCount;
@@ -127,7 +148,8 @@ const Definition = (() => {
     const visitDates=new Set();
     const visitMeasurements=new Set();
     const calendars=new Set();
-    if('visits' in d) {
+    function checkVisits() {
+      if(!('visits' in d))return;
       requireTrue(Array.isArray(d.visits) && positive(d.visits.length,fields.size),'Invalid visits');
       for(const visit of d.visits) {
         keys(visit,['date','measurements']);
@@ -147,86 +169,115 @@ const Definition = (() => {
         }
       }
     }
+    checkVisits();
     // Layout copies and buttons can refer to existing fields. They cannot add storage bindings.
     const mirrors=new Set(), resets=new Set(), images=new Set(), calculations=new Set();
     let count=0;
+    function checkComponent(n) {
+      keys(n,['kind','items','key','keys','asset','alt','rows','cols','size','target','value','icon','hint','notes','align','percent','styles','ruled','rowspan','colspan','height','spacing','padding']);
+      requireTrue(typeof n.kind==='string' && (Object.hasOwn(tags,n.kind) ||
+        ['field','display','icon'].includes(n.kind) || (current && ['mirror','reset','image','calculate'].includes(n.kind))),
+        'Unsupported layout item');
+      if('styles' in n) requireTrue(Array.isArray(n.styles) && n.styles.every(v=>styles.has(v)),'Unsupported style');
+    }
+    function checkGrid(n) {
+      for (const k of ['colspan','rowspan','percent']) if(k in n) requireTrue(positive(n[k],100),'Invalid grid');
+      if ('height' in n) requireTrue(n.kind==='grid' && positive(n.height,1200),'Invalid grid height');
+      for(const key of ['spacing','padding'])if(key in n)requireTrue(n.kind==='grid' &&
+          Number.isSafeInteger(n[key]) && n[key]>=0 && n[key]<=10,'Invalid grid spacing');
+      if ('align' in n) requireTrue(['left','center','right'].includes(n.align),'Invalid alignment');
+      if ('hint' in n) requireTrue(text(n.hint) && Object.hasOwn(tags,n.kind) && n.kind!=='break','Invalid hint');
+    }
+    function checkPlacement(n) {
+      for (const k of ['ruled','notes']) if(k in n) requireTrue(typeof n[k] === 'boolean','Invalid flag');
+      if('colspan' in n || 'rowspan' in n) requireTrue(['cell','heading'].includes(n.kind),'Misplaced span');
+      if('key' in n) requireTrue(['field','mirror'].includes(n.kind),'Misplaced field key');
+      for(const k of ['rows','cols','size'])if(k in n)requireTrue(n.kind==='mirror' && positive(n[k],300) &&
+        fields.get(n.key)?.type===(k==='size'?'text':'textarea'),'Invalid mirror dimensions');
+    }
+    function checkActionAttributes(n) {
+      if('keys' in n) requireTrue(n.kind==='reset','Misplaced group reset');
+      if('asset' in n || 'alt' in n) requireTrue(n.kind==='image','Misplaced image source');
+      if('notes' in n) requireTrue(n.kind==='caption','Misplaced notes action');
+      if('icon' in n) requireTrue(n.kind==='icon','Misplaced icon');
+      if('value' in n) requireTrue(['display','reset'].includes(n.kind),'Misplaced display value');
+    }
+    function checkTarget(n, page) {
+      const target=fields.get(n.target);
+      if('target' in n) {
+        requireTrue(['label','caption','icon','calculate'].includes(n.kind) && target?.page===page,'Unresolved or misplaced target');
+        if(n.kind==='caption') requireTrue(target.measurement && !n.notes,'Invalid measurement caption');
+      }
+      if(n.kind==='calculate') {
+        requireTrue(target?.type==='text' && !target.readOnly && !calculations.size,'Invalid score target');
+        calculations.add(n.target);
+      }
+      if(n.kind==='label')requireTrue(target,'Missing label target');
+      return target;
+    }
+    function bindField(n, page) {
+      if(n.kind==='field') {
+        requireTrue(fields.get(n.key)?.page===page && !seen.has(n.key),'Duplicate, missing or misplaced field '+n.key);
+        seen.add(n.key);
+      }
+      if(n.kind==='mirror') {
+        const source=fields.get(n.key), slot=page+':'+n.key;
+        requireTrue(['text','textarea'].includes(source?.type) && source.page<page && seen.has(n.key) &&
+          !mirrors.has(slot),'Invalid or duplicate field mirror');
+        mirrors.add(slot);
+      }
+    }
+    function bindReset(n, page) {
+      if(n.kind==='reset') {
+        requireTrue(text(n.value) && n.value.length<=128 &&
+          Array.isArray(n.keys) && positive(n.keys.length,fields.size),'Invalid reset');
+        const all=new Set(n.keys), targets=new Set();
+        requireTrue(all.size===n.keys.length,'Duplicate reset member');
+        for(const key of all) {
+          const field=fields.get(key);
+          requireTrue(field?.type==='radio' && field.page===page,'Invalid reset target');
+          targets.add(field.group);
+        }
+        for(const group of targets) requireTrue(groups.get(group).every(key=>all.has(key)),'Partial group reset');
+        resets.add(n.keys);
+      }
+    }
+    function checkDisplay(n) {
+      if(n.kind==='image') {
+        requireTrue(text(n.asset) && /^assets\/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}\.png$/.test(n.asset) &&
+          text(n.alt) && n.alt.length<=512,'Invalid image reference');
+        images.add(n.asset);
+      }
+      if(n.kind==='display') requireTrue(['age','name','sex','birthDate'].includes(n.value),'Unknown context');
+    }
+    function checkIcon(n, target) {
+      if(n.kind==='icon') {
+        if(n.icon==='check') requireTrue(!('target' in n),'Unexpected check target');
+        else {
+          requireTrue(['calendar','clear'].includes(n.icon) && target?.type==='text' &&
+            (!current || dateKeys.has(n.target)) &&
+            !target.measurement && !visitMeasurements.has(n.target),'Invalid date action');
+          if(target.readOnly) requireTrue((n.icon==='calendar' &&
+            (current || !('visits' in d) || visitDates.has(n.target))) ||
+            (current && target.doubleClick==='toggle-today'),'Protected date action');
+          if(n.icon==='calendar') calendars.add(n.target);
+        }
+      }
+    }
     function visit(items,page,depth) {
       requireTrue(Array.isArray(items) && depth<=40,'Invalid layout tree');
       for(const n of items) {
         requireTrue(++count<=100000,'Oversized layout');
         if(literal(n)) continue;
-        keys(n,['kind','items','key','keys','asset','alt','rows','cols','size','target','value','icon','hint','notes','align','percent','styles','ruled','rowspan','colspan','height','spacing','padding']);
-        requireTrue(typeof n.kind==='string' && (Object.hasOwn(tags,n.kind) ||
-          ['field','display','icon'].includes(n.kind) || (current && ['mirror','reset','image','calculate'].includes(n.kind))),
-          'Unsupported layout item');
-        if('styles' in n) requireTrue(Array.isArray(n.styles) && n.styles.every(v=>styles.includes(v)),'Unsupported style');
-        for (const k of ['colspan','rowspan','percent']) if(k in n) requireTrue(positive(n[k],100),'Invalid grid');
-        if ('height' in n) requireTrue(n.kind==='grid' && positive(n.height,1200),'Invalid grid height');
-        for(const key of ['spacing','padding'])if(key in n)requireTrue(n.kind==='grid' &&
-            Number.isSafeInteger(n[key]) && n[key]>=0 && n[key]<=10,'Invalid grid spacing');
-        if ('align' in n) requireTrue(['left','center','right'].includes(n.align),'Invalid alignment');
-        if ('hint' in n) requireTrue(text(n.hint) && Object.hasOwn(tags,n.kind) && n.kind!=='break','Invalid hint');
-        for (const k of ['ruled','notes']) if(k in n) requireTrue(typeof n[k] === 'boolean','Invalid flag');
-        if('colspan' in n || 'rowspan' in n) requireTrue(['cell','heading'].includes(n.kind),'Misplaced span');
-        if('key' in n) requireTrue(['field','mirror'].includes(n.kind),'Misplaced field key');
-        for(const k of ['rows','cols','size'])if(k in n)requireTrue(n.kind==='mirror' && positive(n[k],300) &&
-          fields.get(n.key)?.type===(k==='size'?'text':'textarea'),'Invalid mirror dimensions');
-        if('keys' in n) requireTrue(n.kind==='reset','Misplaced group reset');
-        if('asset' in n || 'alt' in n) requireTrue(n.kind==='image','Misplaced image source');
-        if('notes' in n) requireTrue(n.kind==='caption','Misplaced notes action');
-        if('icon' in n) requireTrue(n.kind==='icon','Misplaced icon');
-        if('value' in n) requireTrue(['display','reset'].includes(n.kind),'Misplaced display value');
-        const target=fields.get(n.target);
-        if('target' in n) {
-          requireTrue(['label','caption','icon','calculate'].includes(n.kind) && target?.page===page,'Unresolved or misplaced target');
-          if(n.kind==='caption') requireTrue(target.measurement && !n.notes,'Invalid measurement caption');
-        }
-        if(n.kind==='calculate') {
-          requireTrue(target?.type==='text' && !target.readOnly && !calculations.size,'Invalid score target');
-          calculations.add(n.target);
-        }
-        if(n.kind==='label')requireTrue(target,'Missing label target');
-        if(n.kind==='field') {
-          requireTrue(fields.get(n.key)?.page===page && !seen.has(n.key),'Duplicate, missing or misplaced field '+n.key);
-          seen.add(n.key);
-        }
-        if(n.kind==='mirror') {
-          const source=fields.get(n.key), slot=page+':'+n.key;
-          requireTrue(['text','textarea'].includes(source?.type) && source.page<page && seen.has(n.key) &&
-            !mirrors.has(slot),'Invalid or duplicate field mirror');
-          mirrors.add(slot);
-        }
-        if(n.kind==='reset') {
-          requireTrue(text(n.value) && n.value.length<=128 &&
-            Array.isArray(n.keys) && positive(n.keys.length,fields.size),'Invalid reset');
-          const all=new Set(n.keys), targets=new Set();
-          requireTrue(all.size===n.keys.length,'Duplicate reset member');
-          for(const key of all) {
-            const field=fields.get(key);
-            requireTrue(field?.type==='radio' && field.page===page,'Invalid reset target');
-            targets.add(field.group);
-          }
-          for(const group of targets) requireTrue(groups.get(group).every(key=>all.has(key)),'Partial group reset');
-          resets.add(n.keys);
-        }
-        if(n.kind==='image') {
-          requireTrue(text(n.asset) && /^assets\/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}\.png$/.test(n.asset) &&
-            text(n.alt) && n.alt.length<=512,'Invalid image reference');
-          images.add(n.asset);
-        }
-        if(n.kind==='display') requireTrue(['age','name','sex','birthDate'].includes(n.value),'Unknown context');
-        if(n.kind==='icon') {
-          if(n.icon==='check') requireTrue(!('target' in n),'Unexpected check target');
-          else {
-            requireTrue(['calendar','clear'].includes(n.icon) && target?.type==='text' &&
-              (!current || dateKeys.has(n.target)) &&
-              !target.measurement && !visitMeasurements.has(n.target),'Invalid date action');
-            if(target.readOnly) requireTrue((n.icon==='calendar' &&
-              (current || !('visits' in d) || visitDates.has(n.target))) ||
-              (current && target.doubleClick==='toggle-today'),'Protected date action');
-            if(n.icon==='calendar') calendars.add(n.target);
-          }
-        }
+        checkComponent(n);
+        checkGrid(n);
+        checkPlacement(n);
+        checkActionAttributes(n);
+        const target=checkTarget(n, page);
+        bindField(n, page);
+        bindReset(n, page);
+        checkDisplay(n);
+        checkIcon(n, target);
         if('items' in n) {
           requireTrue(Object.hasOwn(tags,n.kind) && n.kind!=='break','Unexpected children');
           visit(n.items,page,depth+1);
@@ -251,6 +302,14 @@ const Definition = (() => {
   // A mirrored control is never a second answer. A complete exclusive group counts once.
   // Scope 0 checks only form-wide rules, 1..N checks a single page.
   function complete(model,values,scope) {
+    function groupChecks(page) {
+      let checks=0;
+      for(const group of model.groups.values()) {
+        if(page!==undefined && model.fields.get(group[0]).page!==page)continue;
+        if(group.filter(k=>values[k]===true).length===1)checks++;
+      }
+      return checks;
+    }
     function enough(rule,page) {
       if(!rule)return true;
       if(rule.expectedTextKeys?.some(key=>!values[key]?.trim()))return false;
@@ -260,10 +319,7 @@ const Definition = (() => {
         if(['text','textarea'].includes(field.type) && values[key]?.trim())texts++;
         else if(!field.group && field.type==='checkbox' && values[key]===true)checks++;
       }
-      for(const group of model.groups.values()) {
-        if(page!==undefined && model.fields.get(group[0]).page!==page)continue;
-        if(group.filter(k=>values[k]===true).length===1)checks++;
-      }
+      checks+=groupChecks(page);
       return checks>=rule.minimumChecks && texts>=rule.minimumTexts;
     }
     if(scope===0)return enough(model.definition.completion);

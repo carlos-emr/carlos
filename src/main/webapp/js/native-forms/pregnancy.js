@@ -68,32 +68,41 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
         return input;
     };
     const validDate = (key, value) => !value || NativeCalendar.valid(value, model.fields.get(key));
+    function selectedValue(key) {
+        if (key === 'state') return String(pregnancy.state ?? '');
+        return key === program.providerOverride.key ? context.defaultProvider : record[key];
+    }
+    function populateSelect(key, spec, el) {
+        const options = key === program.providerOverride.key ? context.providers : spec.options;
+        if (!Array.isArray(options) || !options.length) throw new Error('Missing clinical options');
+        for (const [value, label] of options) el.add(new Option(label, value));
+        const current = selectedValue(key);
+        if (current != null && current !== '') {
+            if (!options.some(([value]) => value === current)) el.add(new Option(current, current));
+            el.value = current;
+        }
+    }
+    function populateRadio(key, spec, el) {
+        el.name = spec.group.replace(/^p2_/, '');
+        const group = [...model.fields].filter(([, field]) => field.group === spec.group);
+        const index = group.findIndex(([name]) => name === key);
+        const choices = el.name === 'given' ? ['given', 'refused'] : program.reasonValues;
+        if (!choices[index] || group.length !== choices.length) throw new Error('Missing clinical reason');
+        el.value = choices[index];
+        el.checked = record[key] === true;
+    }
     const field = key => {
         const spec = model.fields.get(key);
-        if (!spec || spec.page !== (injection ? 2 : 1) || controls.has(key)) throw new Error('Unknown field');
+        if (spec?.page !== (injection ? 2 : 1) || controls.has(key)) throw new Error('Unknown field');
         const el = make(['textarea', 'select'].includes(spec.type) ? spec.type : 'input');
         el.id = 'item-' + key;
         if (injection) el.name = key;
         el.setAttribute('aria-label', context.names?.[key] ?? key.replaceAll(/([a-z])([A-Z])/g, '$1 $2'));
         if (el instanceof HTMLInputElement) el.type = spec.type;
         if (spec.type === 'select') {
-            const options = key === program.providerOverride.key ? context.providers : spec.options;
-            if (!Array.isArray(options) || !options.length) throw new Error('Missing clinical options');
-            for (const [value, label] of options) el.add(new Option(label, value));
-            const current = key === 'state' ? String(pregnancy.state ?? '') :
-                key === program.providerOverride.key ? context.defaultProvider : record[key];
-            if (current != null && current !== '') {
-                if (!options.some(([value]) => value === current)) el.add(new Option(current, current));
-                el.value = current;
-            }
+            populateSelect(key, spec, el);
         } else if (spec.type === 'radio') {
-            el.name = spec.group.replace(/^p2_/, '');
-            const group = [...model.fields].filter(([, field]) => field.group === spec.group);
-            const index = group.findIndex(([name]) => name === key);
-            const choices = el.name === 'given' ? ['given', 'refused'] : program.reasonValues;
-            if (!choices[index] || group.length !== choices.length) throw new Error('Missing clinical reason');
-            el.value = choices[index];
-            el.checked = record[key] === true;
+            populateRadio(key, spec, el);
         } else if (spec.type === 'checkbox') {
             el.checked = record[key] === true;
         } else {
@@ -169,6 +178,27 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             'popup,width=700,height=600,scrollbars=yes,resizable=yes');
         if (!editor) error('Allow pop-ups for CARLOS to record an injection.');
     }
+    function addCommand(owner, item) {
+        if (readOnly) return;
+        if (item.action !== (injection ? 'inject' : 'save') || !allowed.has(item.action)) {
+            throw new Error('Unavailable form action');
+        }
+        const submit = make('input');
+        submit.type = 'submit';
+        submit.value = item.label;
+        if (injection) owner.append('\u00a0');
+        owner.append(submit);
+        if (!injection && active && allowed.has('inject')) {
+            owner.append(' ', command(program.commands.add, openInjection));
+        }
+    }
+    function addSection(owner, item, tags) {
+        if (!Object.hasOwn(tags, item.type)) throw new Error('Unexpected field section');
+        const el = make(tags[item.type]);
+        if (item.layout) el.className = 'event-' + item.layout;
+        render(item.items ?? [], el);
+        owner.append(el);
+    }
     function render(items, owner) {
         const tags = {group:'fieldset', legend:'legend', label:'label', span:'span', block:'div', small:'small',
             list:'ul', entry:'li', break:'br'};
@@ -178,26 +208,8 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             else if (item.type === 'status') owner.append(summary(item.labels));
             else if (item.type === 'calendar') owner.append(picker(item.key));
             else if (item.type === 'history') owner.append(history);
-            else if (item.type === 'command') {
-                if (readOnly) continue;
-                if (item.action !== (injection ? 'inject' : 'save') || !allowed.has(item.action)) {
-                    throw new Error('Unavailable form action');
-                }
-                const submit = make('input');
-                submit.type = 'submit';
-                submit.value = item.label;
-                if (injection) owner.append('\u00a0');
-                owner.append(submit);
-                if (!injection && active && allowed.has('inject')) {
-                    owner.append(' ', command(program.commands.add, openInjection));
-                }
-            } else {
-                if (!Object.hasOwn(tags, item.type)) throw new Error('Unexpected field section');
-                const el = make(tags[item.type]);
-                if (item.layout) el.className = 'event-' + item.layout;
-                render(item.items ?? [], el);
-                owner.append(el);
-            }
+            else if (item.type === 'command') addCommand(owner, item);
+            else addSection(owner, item, tags);
         }
     }
     function report(entries) {
@@ -285,24 +297,22 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
         return;
     }
     render(program.panels[injection ? 1 : 0], section);
-    // Bind visible captions to the generated controls without changing the legacy spacing.
-    for (const [key, node] of controls) {
-        let previous = node.previousElementSibling;
-        if (key === program.providerOverride.key) previous = previous?.previousElementSibling;
-        if (previous?.matches('label') && key !== program.providerOverride.show) {
-            previous.htmlFor = node.id;
-            if (!context.names?.[key]) node.setAttribute('aria-label', previous.textContent.trim());
-        }
-        if (node.type === 'radio') node.setAttribute('aria-label', node.value);
-        if (program.dates.includes(key)) {
-            section.querySelector('[data-target="' + key + '"]').setAttribute('aria-label', 'Set ' + node.getAttribute('aria-label'));
+    function bindCaptions() {
+        // Bind visible captions to the generated controls without changing the legacy spacing.
+        for (const [key, node] of controls) {
+            let previous = node.previousElementSibling;
+            if (key === program.providerOverride.key) previous = previous?.previousElementSibling;
+            if (previous?.matches('label') && key !== program.providerOverride.show) {
+                previous.htmlFor = node.id;
+                if (!context.names?.[key]) node.setAttribute('aria-label', previous.textContent.trim());
+            }
+            if (node.type === 'radio') node.setAttribute('aria-label', node.value);
+            if (program.dates.includes(key)) {
+                section.querySelector('[data-target="' + key + '"]').setAttribute('aria-label', 'Set ' + node.getAttribute('aria-label'));
+            }
         }
     }
-    hidden('demographic_no', patient);
-    if (!readOnly) hidden('nativeBaseline', baseline);
-    hidden('formId', source);
-    if (active) hidden('workflowId', pregnancy.id);
-    if (injection) {
+    function bindInjection() {
         hidden('prevention', 'RH');
         if (!readOnly) {
             if (typeof context.submissionToken !== 'string' || !context.submissionToken.trim()) {
@@ -330,7 +340,8 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
         };
         for (const radio of form.querySelectorAll('[name=reason_check]')) radio.addEventListener('change', requireReason);
         requireReason();
-    } else {
+    }
+    function bindPregnancy() {
         for (const pair of program.choicePairs) {
             const caption = controls.get(pair[1]).nextElementSibling;
             for (const key of pair) {
@@ -353,22 +364,35 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             if (!readOnly) window.refreshInfo = refresh;
         }
     }
-    const payload = readOnly ? null : hidden(injection ? 'reason' : 'nativePatch', '');
+    bindCaptions();
+    hidden('demographic_no', patient);
+    if (!readOnly) hidden('nativeBaseline', baseline);
+    hidden('formId', source);
+    if (active) hidden('workflowId', pregnancy.id);
+    if (injection) bindInjection();
+    else bindPregnancy();
+
+    const payloadName = injection ? 'reason' : 'nativePatch';
+    const payload = readOnly ? null : hidden(payloadName, '');
     let posting = false;
-    form.addEventListener('submit', event => {
-        if (event.defaultPrevented || posting || !permits(injection ? 'inject' : 'save')) {
-            event.preventDefault();
-            return;
-        }
+    function validDates(event) {
         for (const key of program.dates) {
             const input = controls.get(key);
             if (input && (changed.has(key) || injection) && !validDate(key, input.value)) {
                 event.preventDefault();
                 error('Enter a valid date (YYYY-MM-DD).');
                 input.focus();
-                return;
+                return false;
             }
         }
+        return true;
+    }
+    form.addEventListener('submit', event => {
+        if (event.defaultPrevented || posting || !permits(injection ? 'inject' : 'save')) {
+            event.preventDefault();
+            return;
+        }
+        if (!validDates(event)) return;
         if (injection) {
             const choice = form.elements.namedItem('reason_check').value;
             payload.value = choice === program.reasonValues.at(-1) ? controls.get('reasonOtherText').value : choice;

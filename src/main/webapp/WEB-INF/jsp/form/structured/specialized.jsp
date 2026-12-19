@@ -44,34 +44,34 @@
         <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pt.js" integrity="sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"></script>
     </c:if>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-Ey/2d5subYJmCat+DiDQRheptqrs8lJCLYrAl59tbFIx/p14UnMgDXI7xuMWswPC">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-A/Iw5+CoxKkMV0BGPVjINZjEi3IAv4/3VUWn0FWtgOzwlAdpPHfj/acW4mDj8940">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-VsiMpfOu3HysczH9sl/nzyQlnftH7gP2xD1oviSiMsiS9NkgcwQK5qUXMujz0jxo">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/navigation.css" integrity="sha384-pHhmv5P41cz3NWhrtO/bRGBAdlZ/I8PbEikWDs+S0pRNZUbhc1pk+koDJdvZHncJ">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/rehab.css" integrity="sha384-h1RqupwDRH5QGmBy9izz2Fdjg0HNUoY4xuUF3X8V5PgA6HB6OqYRCHPnISYUdJRM">
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-z/U1sYq5jxkxN4UspLSfoalcQ4kQ3BIfKxYNscG1NJMZWbOd3o1U27hqRPg3s9PG"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-5DYqJlTMYBBF+qarrsyQDaGc2CL2FQYqj/QEXcCrUdJv89ffzXsKYw5up1HVzNDb"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-V7z5jT2WnoW2jbQUrog1M2H4NtfWLj94OCXjdlVSIoG0OOOBSyHkDGTaIT6DMjMW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-xtYJNNaGC+QDaWYXm6CRRTzJ766vpwJxB6ckQukMQVQVJEJSBMSWX9ltHLy/hJ9M"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-KjolAAAWccW3HqQ9MoIu8EyaHcFMapbhLitPkNuJR34oCTTsZKKXKzIUK3Ivu2gk"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-KPF9+4fshKS8KxElQ1JtX+32JBGsEG+X4WnK5p3aGrDbiPxSmD9rAEDdZHb5UBoW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-rXYb54Ix3MRRRLxKZq5gPjykVJLpfa3uN8A40Blx7W7JuH6FDxwriiRYgscQABP2"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-7wprO2OFsQ93thEwQomF09WgjZ1oru9lhpkrBgbGfHPtq/iQhsyjqzzeHlV0iGtA"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-kZFJ+qtpsC547x8HZv6xIYgRsGhI9+pBN8sZTK3/7IrNnpxoptIFhEsfR+saEipu"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-khJITKeHCPTsTd1iLuRKDcRqPUehlzJyds6WeYlQfRMNaDe7rIMviAsXzQk6r95d"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-8Yvb85x7IormESZ4dSCtRK0HAIqwRiIpBfnyQHATHLwIpzhpbh2ouiAdV+XHjNd7"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-DkUquefzJUOuiHq7pX391JpiHfIHzFsqBh0rQSnYpYYIaMLGcJ+pp3VabcLUW9G0"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-Gm9oDWPNxVYwF4Kd/pMu0XLdAzQi2QoZenlHiLweJFKEUHrBtLGyXguSAHSjIXkZ"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-bPYFb3nGi4H+bVBpd4iXZz6TutdR8+pj2fui5I3KoXW6PQqRm2rBwU8k+6yhheeC"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-yyA5dG6oE+t5tpjdm5KuRxkz+kacJWPiHN8dzHCCnRmjL917eazz7JVQIC4oGLJH"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-XhwoZnILihAHGzQzgLVr39Exq/mhnO/bVpKuyWLwZik1q2311XM+lYnrdC8xQvP3"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-apSceHlTrmCOsqzXfEXdxNukHM2SS+34sVLZbQnMjD9XP2rfbcAqgeWlQ/KL4lxg"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-gHGPXkp45vPX3RnDO4Hs/fzM8S2Iln3OeBmm79gBQghfJLLfhPgTwcsaATx6YHnU"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-PbNH5nPUwklDzTj77sCObdDKGRZ+lit7fiVp4SphL7AZ+J34bPdw8XUgoDfWj61I"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-aLIeZWOsiPCZXRnLyMxkU4Cy+4WSmhFaMziDR/do09t9/I5dT4jVuBUkpVzW+5W0"></script>
     <c:if test="${frame.formClass() eq 'BPMH'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/medication-review.js" integrity="sha384-+cYF9cFxvEe1oSERTVxslZ90prHONMnKmFppfxq6Cem+sEV7GsDeOTJL1llOQT1G"></script>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/medication-review.css" integrity="sha384-2Hwe/85G1GoioRSlkJ/xTaMeKLnhXCyosbX8zJPbbB3zp5LSZ5Mzx9gokyDGTli2">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/medication-review.js" integrity="sha384-EwYPHLXE4UNW26ZbBATmAWqWol6mBX0iiyzFnXAy3FVvNAPsl/GL7iXnhr4woOGr"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/medication-review.css" integrity="sha384-/XowkU2y3GggdmWTH4gI1hS41gRkloWiZm8AR+//wOUYp5YY3ga/AmCcycZIk3Nz">
     </c:if>
     <c:if test="${frame.formClass() eq 'RhImmuneGlobulin'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-B04zgnvaZU/m+ztmJtZTsfKMtSihCeJCqwSrU7Lq3GXtqv5Jqw7VTj6gM1uxgnX0"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-8Eyxsnn1RooSWjZ2qbwm2qQ+47ZXRd/gb72Ti/uygPwapdJkDK0sKCKwT08cFClD"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/pregnancy.css" integrity="sha384-xLiWDZ4Yrd92iuhWraFGHjFetWL2rSpAUWP6ETVZGaZgcOIsgcoKWkl96U6VxR61">
     </c:if>
     <c:if test="${frame.formClass() eq 'WCB'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/wcb.js" integrity="sha384-epcO4IOckpEp0ktuamIJxCcOYvbukOKupqWlzFwdsin/qOThcwFxTwZ0VfV2FWEv"></script>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/wcb.css" integrity="sha384-ucTOJ+PWGv8RRLSyF/QevQ1Z/N2uEyDjB6D5FFUQiar9HxAq/Jx0YMxB+Hi6eRFE">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/wcb.js" integrity="sha384-8rzF3alQ0DDd+5jKwMhgrxLt07+HnrUIhy08nNmUdIOLyVg8cVHeJpQ+//QkjYnm"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/wcb.css" integrity="sha384-Vi4HVbmX//4mE7SZKQ3Vrd/bYsTvMD8cbgQYAgsMpnAefnBozUqulyx6LLB68Ivl">
     </c:if>
     <c:if test="${frame.formClass() eq 'VTForm'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-NyuzlBwBpMQj/XEYJ3gYEhNUm3GNDkZk4s+jtnYELgicuKjJ5lHSbBHAkHM3QEOg"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-Bfli7bx0UWnkSh3P94IqBRVAMOiEwt0r0TB9Q/+F3ONLrlKGeQeDQLS+I+slIzn2"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-DGEBHbhELYcKo8frdLfVKEuZeQEkGOmymlQvDJ6LrfvaS12gjnkuHAq6uOORGRbW">
     </c:if>
 </head>

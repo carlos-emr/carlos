@@ -56,17 +56,19 @@ class NativeCalendar {
         return date;
     }
 
+    static #clock(time) {
+        if (time === undefined) return;
+        const clock = element('input', 'form-control mb-2');
+        clock.id = 'calendar-time';
+        clock.type = 'time';
+        clock.required = true;
+        clock.setAttribute('aria-label', 'Time');
+        clock.value = time;
+        return clock;
+    }
     open({value, time, bounds = {}, apply}) {
         const dialog = makeDialog('calendar', time === undefined ? 'Select date' : 'Select date and time');
-        let clock;
-        if (time !== undefined) {
-            clock = element('input', 'form-control mb-2');
-            clock.id = 'calendar-time';
-            clock.type = 'time';
-            clock.required = true;
-            clock.setAttribute('aria-label', 'Time');
-            clock.value = time;
-        }
+        const clock = NativeCalendar.#clock(time);
         const draft = element('input', 'form-control mb-2');
         draft.id = 'calendar-date';
         draft.autocomplete = 'off';
