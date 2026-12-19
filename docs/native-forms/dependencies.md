@@ -78,7 +78,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `annual-v2` | 3 | 2/26/24/0 | global | – | – | popup, dialog, print | 367 | Exercise each variant, open and return from consultation, compare new-record defaults with V1 and verify no implicit reuse or conversion of earlier answers. |
 | `chart-checklist` | 1 | 2/20/23/0 | global | dates, setup, locale | – | eval, popup, dialog, calculate, print | 325 | Open an empty checklist and compare every status. |
 | `chf` | 1 | 3/21/117/0 | global | dates, setup, English | – | index, popup, dialog, calculate, print | 181, exit only, 6 pending | Check all five corrected aliases, units, visit isolation and print. |
-| `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259, exit only, 6 pending | Change the last second-page medication and an Other vaccine date. |
+| `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259 | Change the last second-page medication and an Other vaccine date. |
 | `immunallergies` | 1 | 1/20/5/0 | global | – | – | index, popup, dialog, print | 18 | Test both routes, Other volume, left/right sites and dates. |
 | `mmse` | 1 | 1/4/8/0 | global | – | – | popup, dialog, print | 21 | Reopen an existing row with a missing item and recorded total. |
 | `pall-care` | 1 | 1/12/16/0 | global | – | – | popup, dialog, print | 89 | Save a partially completed middle visit with a later fourth signature. |
@@ -93,8 +93,8 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `bc-birth-sum-2008` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 213 | Exercise multiple analgesia choices, delivery method, missing times, out-of-order dates and a twin reference. |
 | `bc-newborn` | 3 | 9/72/28/0 | global | dates, setup, locale | – | index, popup, dialog, print | 456 | Reopen an abnormal exam with comments and later results. |
 | `bc-newborn-2008` | 3 | 9/72/18/0 | global | dates, setup, locale | – | index, popup, dialog, print | 516 | Exercise passed versus referred screening, a resolved problem and an empty follow-up. |
-| `growth-0-36m` | 1 | 2/18/21/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 126, exit only, 6 pending | Test birth, corrected age and end-of-range dates, mixed units, sparse rows and a changed live birth date. |
-| `growth-charts` | 1 | 2/22/43/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 256, exit only, 6 pending | Check first and last rows, a missing height, zero and a rounding boundary. |
+| `growth-0-36m` | 1 | 2/18/21/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 126 | Test birth, corrected age and end-of-range dates, mixed units, sparse rows and a changed live birth date. |
+| `growth-charts` | 1 | 2/22/43/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 256 | Check first and last rows, a missing height, zero and a rounding boundary. |
 | `rourke-2000` | 7 | 6/72/133/0 | global | – | – | popup, dialog, print | 400 | Open both historical URL families for the same row. |
 | `rourke-2006` | 5 | 8/68/1043/4 | global | counter, dates, setup, locale | hover | index, popup, dialog, print, timer | 618, report | Test invalid and leap dates, reset one group, switch pages and reopen a signed visit. |
 | `rourke-2009` | 5 | 5/29/1712/0 | global | counter, dates, setup, locale | hover | index, popup, dialog, calculate, print, timer | 1217, report, no action list | Restore populated extra columns and compare the OSCAR and CARLOS page III separately. |
@@ -103,7 +103,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `bc-inr` | 1 | 2/24/11/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 157 | Try missing, duplicate and another patient's results. |
 | `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59, exit only, 6 pending | Exercise each action under authorized and denied billing roles. |
 | `bpmh` | 1 | 1/4/0/3 | jQuery, compat | – | – | popup | 5, exit only, 6 pending | Add, edit and remove a reported medicine. |
-| `invoice` | 1 | 2/8/10/0 | global | dates, setup, locale | – | index, dialog, print | 16, exit only, 6 pending | Assert a visible unavailable result on the stock profiles. |
+| `invoice` | 1 | 2/8/10/0 | global | dates, setup, locale | – | index, dialog, print | 16 | Assert a visible unavailable result on the stock profiles. |
 | `lab-req` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 48, layout | Test a new and existing order with different current provider settings, payer changes, custom tests, print configuration and failure after the order is saved. |
 | `lab-req-2007` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 94, layout | Open every preset, save once and reopen through a different preset. |
 | `lab-req-2010` | 1 | 1/14/9/0 | global, jQuery | – | – | popup, dialog, print | 96, layout | Run every alias, including a blocked letterhead and changed provider. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 12 |
-| `locale-parity` | 12 |
-| `native-actions` | 12 |
-| `print` | 12 |
-| `validation` | 12 |
-| `value-bindings` | 12 |
+| `conditional-rendering` | 8 |
+| `locale-parity` | 8 |
+| `native-actions` | 8 |
+| `print` | 8 |
+| `validation` | 8 |
+| `value-bindings` | 8 |
 
 ## Reproduce
 

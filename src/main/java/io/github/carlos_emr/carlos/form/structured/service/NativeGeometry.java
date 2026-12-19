@@ -45,11 +45,11 @@ final class NativeGeometry {
             "vertical-rules", "visit", "visits", "wide", "wide-title-column",
             "bold", "monospace", "sans", "screen-only", "underlined",
             "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before",
-            "outlined", "choice-list", "choice-block", "larger", "pale-green", "alice-blue", "cornsilk",
+            "outlined", "choice-list", "choice-block", "larger", "pale-green", "alice-blue", "cornsilk", "reference-colour", "print-row",
             "optional", "condition", "frame", "corner", "horizontal", "rails", "outer", "fluid", "partition", "divider",
             "indent", "compact-label", "box", "band", "code", "rose", "rose-header", "teal", "small-print",
             "summary", "subtle", "float-right", "regular", "collapsed", "no-border-top", "no-border-bottom",
-            "small-text", "dashed", "corner-rule");
+            "small-text", "dashed", "corner-rule", "natural-box", "sky-blue", "initial");
     private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
             "providerName",
             "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax", "clinicPC",
@@ -65,6 +65,8 @@ final class NativeGeometry {
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
             Map.entry("planner", Set.of("value")), Map.entry("footer", Set.of()),
+            Map.entry("growthPrint", Set.of("selection", "value")),
+            Map.entry("referenceLabel", Set.of("male", "female", "unknown")),
             Map.entry("catalogue", Set.of("target", "code", "value")),
             Map.entry("provider", Set.of("target", "value")), Map.entry("sync", Set.of("value")),
             Map.entry("imports", Set.of("target")));
@@ -232,6 +234,19 @@ final class NativeGeometry {
     }
 
     private void expectWorkflow(JsonNode workflow, boolean pager, int pages) throws IOException {
+        if (workflow.has("growth")) {
+            var selections = workflow.path("growth").path("selections");
+            check(single && selections.isArray() && !selections.isEmpty(), "Invalid graph selections");
+            expected.add("referenceLabel");
+            for (var series : selections) {
+                check(series.isArray() && !series.isEmpty() && series.size() <= 64, "Empty graph selection");
+                for (var entry : series) {
+                    String selection = text(entry, 64);
+                    check(selection.matches("[a-zA-Z][a-zA-Z0-9]{0,63}") && expected.add("growthPrint:" + selection),
+                            "Invalid graph selection");
+                }
+            }
+        }
         if (workflow.has("providerTarget")) {
             check(single || pager, "Unexpected provider lookup");
             expected.add("provider:" + writableText(workflow.path("providerTarget"), 1));
@@ -484,6 +499,14 @@ final class NativeGeometry {
                 case "planner" -> {
                     check(expected.contains("footer:" + page) && node.size() == 2, "Invalid planner");
                     text(node.path("value"), 128);
+                }
+                case "growthPrint" -> {
+                    text(node.path("value"), 128);
+                    check(slots.add("growthPrint:" + text(node.path("selection"), 64)), "Repeated graph selection");
+                }
+                case "referenceLabel" -> {
+                    for (String key : Set.of("male", "female", "unknown")) text(node.path(key), 128);
+                    check(slots.add(kind), "Repeated reference label");
                 }
                 case "catalogue" -> {
                     text(node.path("value"), 128);

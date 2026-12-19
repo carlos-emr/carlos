@@ -170,6 +170,22 @@ class NativeGeometry {
             case 'planner':
                 el = makeButton(n.value, null, view.events.planner, 'inline-planner');
                 break;
+            case 'referenceLabel': {
+                const sex = view.model.context.growth?.sex;
+                if (!['F', 'M', ''].includes(sex)) throw new Error('Invalid growth reference');
+                el = element('span', 'reference-label', sex === 'F' ? n.female : sex === 'M' ? n.male : n.unknown);
+                break;
+            }
+            case 'growthPrint': {
+                const context = view.model.context;
+                const spec = context.growth;
+                if (!spec?.selections?.flat().includes(n.selection)) throw new Error('Unbound graph selection');
+                el = makeButton(n.value, null, () => view.events.growthPrint(n.selection), 'native-button growth-print');
+                el.dataset.selection = n.selection;
+                el.disabled = !spec.sex || (view.readOnly && !context.printUrl);
+                el.setAttribute('aria-label', n.value + ' section ' + n.selection.replace(/^[a-z]+/i, ''));
+                break;
+            }
             case 'catalogue': {
                 const group = view.model.context.catalogues?.find(g => g.keys[0] === n.target);
                 if (group?.page !== page || !group.choices.includes(n.code) || !n.value?.trim())

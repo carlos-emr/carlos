@@ -58,7 +58,7 @@ public final class FormBindingParser {
     /** Mandatory post metadata shared with the controller. These names cannot identify fields. */
     public static final Set<String> SUBMISSION_HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
             "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
-    private static final Set<String> OPTIONAL_HEADERS = Set.of("nextPage", "appointmentNo", "nativePatch",
+    private static final Set<String> OPTIONAL_HEADERS = Set.of("nextPage", "appointmentNo", "nativePatch", "nativeSelection",
             "confirmedRanges", "CSRF-TOKEN");
     static final int BYTE_LIMIT = 2 * 1024 * 1024;
     private static final Pattern IMAGE = Pattern.compile("assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[.]png");

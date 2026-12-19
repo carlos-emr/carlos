@@ -24,8 +24,11 @@ import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
 import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.form.FrmGrowthChartRecord;
+import io.github.carlos_emr.carlos.form.Growth0To36Form;
 import io.github.carlos_emr.carlos.form.FrmAnnualRecord;
 import io.github.carlos_emr.carlos.form.FrmAnnualV2Record;
+import io.github.carlos_emr.carlos.form.FrmBCHPRecord;
 import io.github.carlos_emr.carlos.form.FrmBCINRRecord;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthRecord;
 import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
@@ -33,6 +36,7 @@ import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
 import io.github.carlos_emr.carlos.form.FrmImmunAllergyRecord;
+import io.github.carlos_emr.carlos.form.FrmInvoiceRecord;
 import io.github.carlos_emr.carlos.form.FrmLabReqRecord;
 import io.github.carlos_emr.carlos.form.FrmLabReq07Record;
 import io.github.carlos_emr.carlos.form.FrmLabReq10Record;
@@ -59,6 +63,10 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    GROWTH("growth-charts", "GrowthChart", FrmGrowthChartRecord.class,
+            NativeGrowthWorkflow.dates(false), NativeGrowthWorkflow.groups(false)),
+    GROWTH_INFANT("growth-0-36m", "Growth0_36", Growth0To36Form.class,
+            NativeGrowthWorkflow.dates(true), NativeGrowthWorkflow.groups(true)),
     ANNUAL("annual", "Annual", FrmAnnualRecord.class, "year-first",
             group("int(10)", false, null,
                         "ID"),
@@ -222,6 +230,66 @@ enum NativeRowForm {
                         "o_outComments", 3),
             group("date", true, Kind.TEXT,
                         "a_formDate", 2)),
+    HEALTH_PASSPORT("health-passport", "BCHP", FrmBCHPRecord.class, "day-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("char(3)", true, null,
+                        "c_lastVisited"),
+            group("date", true, Kind.TEXT,
+                        "pg1_formDate pg1_date1 pg1_date2 pg1_date3 pg1_date4 pg1_date5 pg1_date6 pg1_date7"
+                        + " pg1_date8 pg1_date9 pg1_date10 pg1_date11 pg1_date12 pg1_date13 pg1_date14"
+                        + " pg1_fluDate1 pg1_fluDate2 pg1_fluDate3 pg1_fluDate4 pg1_fluDate5 pg1_fluDate6"
+                        + " pg1_fluDate7 pg1_pneumoVaccDate1 pg1_pneumoVaccDate2 pg1_pneumoVaccDate3"
+                        + " pg1_pneumoVaccDate4 pg1_pneumoVaccDate5 pg1_pneumoVaccDate6 pg1_pneumoVaccDate7"
+                        + " pg1_tdDate1 pg1_tdDate2 pg1_tdDate3 pg1_tdDate4 pg1_tdDate5 pg1_tdDate6 pg1_tdDate7"
+                        + " pg1_hepaDate1 pg1_hepaDate2 pg1_hepaDate3 pg1_hepaDate4 pg1_hepaDate5 pg1_hepaDate6"
+                        + " pg1_hepaDate7 pg1_hepbDate1 pg1_hepbDate2 pg1_hepbDate3 pg1_hepbDate4 pg1_hepbDate5"
+                        + " pg1_hepbDate6 pg1_hepbDate7 pg1_otherDate1 pg1_otherDate2 pg1_otherDate3"
+                        + " pg1_otherDate4 pg1_otherDate5 pg1_otherDate6 pg1_otherDate7"),
+            group("text", true, Kind.TEXT,
+                        "pg1_patientName pg1_phn pg1_phone pg1_emergContact pg1_emergContactPhone pg1_allergies"
+                        + " pg1_md pg1_msp pg1_mdPhone pg1_lowGFR pg1_cancerSpec pg1_otherSpec pg1_majorSurgSpec"
+                        + " pg1_medName1 pg1_dose1 pg1_howOften1 pg1_reason1 pg1_medName2 pg1_dose2 pg1_howOften2"
+                        + " pg1_reason2 pg1_medName3 pg1_dose3 pg1_howOften3 pg1_reason3 pg1_medName4 pg1_dose4"
+                        + " pg1_howOften4 pg1_reason4 pg1_medName5 pg1_dose5 pg1_howOften5 pg1_reason5"
+                        + " pg1_medName6 pg1_dose6 pg1_howOften6 pg1_reason6 pg1_medName7 pg1_dose7 pg1_howOften7"
+                        + " pg1_reason7 pg1_medName8 pg1_dose8 pg1_howOften8 pg1_reason8 pg1_medName9 pg1_dose9"
+                        + " pg1_howOften9 pg1_reason9 pg1_medName10 pg1_dose10 pg1_howOften10 pg1_reason10"
+                        + " pg1_medName11 pg1_dose11 pg1_howOften11 pg1_reason11 pg1_medName12 pg1_dose12"
+                        + " pg1_howOften12 pg1_reason12 pg1_medName13 pg1_dose13 pg1_howOften13 pg1_reason13"
+                        + " pg1_medName14 pg1_dose14 pg1_howOften14 pg1_reason14 pg1_otherVac"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "pg1_livingWillY pg1_livingWillN pg1_diabetes pg1_atrialFib pg1_coronary pg1_highBP"
+                        + " pg1_chf pg1_stroke pg1_kidneyDisease pg1_asthma pg1_copd pg1_co2retainer pg1_cancer"
+                        + " pg1_other pg1_majorSurg"),
+            group("date", true, Kind.TEXT,
+                        "pg2_date1 pg2_date2 pg2_date3 pg2_date4 pg2_date5 pg2_date6 pg2_date7 pg2_date8"
+                        + " pg2_date9 pg2_date10 pg2_date11 pg2_date12 pg2_date13 pg2_date14 pg2_fluDate1"
+                        + " pg2_fluDate2 pg2_fluDate3 pg2_fluDate4 pg2_fluDate5 pg2_fluDate6 pg2_fluDate7"
+                        + " pg2_other1Date1 pg2_other1Date2 pg2_other1Date3 pg2_other1Date4 pg2_other1Date5"
+                        + " pg2_other1Date6 pg2_other1Date7 pg2_other2Date1 pg2_other2Date2 pg2_other2Date3"
+                        + " pg2_other2Date4 pg2_other2Date5 pg2_other2Date6 pg2_other2Date7 pg2_other3Date1"
+                        + " pg2_other3Date2 pg2_other3Date3 pg2_other3Date4 pg2_other3Date5 pg2_other3Date6"
+                        + " pg2_other3Date7 pg2_other4Date1 pg2_other4Date2 pg2_other4Date3 pg2_other4Date4"
+                        + " pg2_other4Date5 pg2_other4Date6 pg2_other4Date7 pg2_other5Date1 pg2_other5Date2"
+                        + " pg2_other5Date3 pg2_other5Date4 pg2_other5Date5 pg2_other5Date6 pg2_other5Date7", 2),
+            group("text", true, Kind.TEXT,
+                        "pg2_medName1 pg2_dose1 pg2_howOften1 pg2_reason1 pg2_medName2 pg2_dose2 pg2_howOften2"
+                        + " pg2_reason2 pg2_medName3 pg2_dose3 pg2_howOften3 pg2_reason3 pg2_medName4 pg2_dose4"
+                        + " pg2_howOften4 pg2_reason4 pg2_medName5 pg2_dose5 pg2_howOften5 pg2_reason5"
+                        + " pg2_medName6 pg2_dose6 pg2_howOften6 pg2_reason6 pg2_medName7 pg2_dose7 pg2_howOften7"
+                        + " pg2_reason7 pg2_medName8 pg2_dose8 pg2_howOften8 pg2_reason8 pg2_medName9 pg2_dose9"
+                        + " pg2_howOften9 pg2_reason9 pg2_medName10 pg2_dose10 pg2_howOften10 pg2_reason10"
+                        + " pg2_medName11 pg2_dose11 pg2_howOften11 pg2_reason11 pg2_medName12 pg2_dose12"
+                        + " pg2_howOften12 pg2_reason12 pg2_medName13 pg2_dose13 pg2_howOften13 pg2_reason13"
+                        + " pg2_medName14 pg2_dose14 pg2_howOften14 pg2_reason14 pg2_otherVac1 pg2_otherVac2"
+                        + " pg2_otherVac3 pg2_otherVac4 pg2_otherVac5", 2)),
     BC_INR("bc-inr", "BCINR", FrmBCINRRecord.class, "day-first",
             group("int(10)", false, null,
                         "ID demographic_no"),
@@ -268,6 +336,19 @@ enum NativeRowForm {
             "day-first", NativeNewbornColumns.original()),
     NEWBORN_2008("bc-newborn-2008", "BCNewBorn2008", FrmBCNewBorn2008Record.class,
             NativeNewbornWorkflow.revisedDates(), NativeNewbornColumns.revised()),
+
+    INVOICE("invoice", "Invoice", FrmInvoiceRecord.class, "year-first",
+            group("int(10)", false, null, "ID demographic_no"),
+            group("int(10)", true, null, "provider_no"),
+            group("date", true, null, "formCreated"),
+            group("timestamp", false, null, "formEdited"),
+            group("varchar(80)", true, Kind.TEXT, "patientName c_address c_address2 invoiceTo invoiceRef serviceType"),
+            group("varchar(60)", true, Kind.TEXT, "c_phone signature"),
+            group("varchar(10)", true, Kind.TEXT, "dateOfBirth amountBilled"),
+            group("varchar(6)", true, Kind.TEXT, "patientSex"),
+            group("varchar(20)", true, Kind.TEXT, "c_phn"),
+            group("date", true, Kind.TEXT, "date_invoice date_service date_signature"),
+            group("text", true, Kind.TEXTAREA, "comments")),
 
     LAB("lab-req", "LabReq", FrmLabReqRecord.class, "year-first",
             group("int(10)", false, null,
@@ -1198,9 +1279,11 @@ enum NativeRowForm {
         }
     }
 
+    boolean growth() { return this == GROWTH || this == GROWTH_INFANT; }
+
     boolean annual() { return this == ANNUAL || this == ANNUAL_V2; }
 
-    boolean paged() { return newborn() || this == MENTAL_HEALTH; }
+    boolean paged() { return newborn() || this == HEALTH_PASSPORT || this == MENTAL_HEALTH; }
 
     Navigation navigation() {
         if (annual()) return Navigation.VARIANT;
@@ -1208,6 +1291,7 @@ enum NativeRowForm {
     }
 
     List<String> markers() {
+        if (this == HEALTH_PASSPORT) return List.of("pg1", "pg2");
         if (this == MENTAL_HEALTH) return List.of("referral", "assessment", "outcome");
         return newborn() ? List.of("pg1", "pg2", "pg3") : List.of();
     }
@@ -1235,7 +1319,7 @@ enum NativeRowForm {
     boolean birth() { return this == BIRTH || this == BIRTH_2008; }
 
     boolean dayFirst() {
-        return this == BC_INR || newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
+        return this == BC_INR || this == HEALTH_PASSPORT || newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
     }
 
     boolean browserPrint() {
@@ -1246,7 +1330,7 @@ enum NativeRowForm {
     }
 
     int maxYear() {
-        return this == BC_INR || newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
+        return this == BC_INR || this == HEALTH_PASSPORT || newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
     }
 
     boolean readOnly(String key) {
@@ -1260,7 +1344,7 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case LAB, LAB_2007, LAB_2010, ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, MENTAL_HEALTH ->
+            case LAB, LAB_2007, LAB_2010, ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, HEALTH_PASSPORT, MENTAL_HEALTH ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case ANNUAL -> "formannual";
             case ANNUAL_V2 -> "formannualV2";

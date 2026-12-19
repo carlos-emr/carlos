@@ -1950,8 +1950,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2",
       "screens": [
         {
           "view": "growth-0-36m",
@@ -2003,8 +2004,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361",
       "screens": [
         {
           "view": "growth-charts",
@@ -2056,8 +2058,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439",
       "screens": [
         {
           "view": "health-passport",
@@ -2325,8 +2328,9 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84",
       "screens": [
         {
           "view": "invoice",

@@ -154,6 +154,7 @@ function screensForLayout(manifest, assets) {
     if (geometry?.navigation.mode === 'links') Object.assign(context, guideContext(geometry, assets));
     if (['single', 'pager', 'variant'].includes(geometry?.navigation.mode)) {
         context.rowDetails = syntheticRowDetails;
+        if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
         if (geometry.navigation.actionField) {
             assert.equal(workflow.order?.directory, true);
             context.choiceLists = hostChoices(geometry.navigation.actionField);
@@ -332,6 +333,16 @@ async function inspect(page, index, data) {
             if ((shortcuts.has(key) || field.doubleClick || field.measurement) && !window.listens(node, 'dblclick'))
                 errors.push('No shortcut ' + key);
             if (field.options && node.options.length !== field.options.length) errors.push('Missing options ' + key);
+        }
+        if (context.growth) {
+            for (const row of context.growth.rows) {
+                if (!document.getElementById('item-' + row.date).readOnly) errors.push('Manual row date entry');
+                for (const key of [row.age, row.weight, row.height, row.bmi, row.head].filter(Boolean))
+                    if (!window.listens(document.getElementById('item-' + key), 'dblclick')) errors.push('No growth shortcut ' + key);
+            }
+            const selections = Array.from(root.querySelectorAll('.growth-print'), n => n.dataset.selection);
+            if (JSON.stringify(selections.sort()) !== JSON.stringify(context.growth.selections.flat().sort()))
+                errors.push('Wrong graph selections');
         }
         for (const node of document.querySelectorAll('#sheet button, #pages button')) {
             if (node.type !== 'button' || !window.listens(node, 'click')) errors.push('Missing action handler');
@@ -516,7 +527,8 @@ async function inspect(page, index, data) {
     assert(result.toolbars.length, 'Missing form actions');
     for (const bar of result.toolbars) {
         const linked = geometry?.navigation.mode === 'links';
-        assert.deepEqual(bar.actions, [...definition.actions, ...(linked ? geometry.navigation.secondary ?? [] : [])]);
+        const actions = definition.actions.filter(name => !context.growth || name !== 'browserPrint');
+        assert.deepEqual(bar.actions, [...actions, ...(linked ? geometry.navigation.secondary ?? [] : [])]);
         assert.deepEqual(bar.reports, linked ? [] : (context.graphs ?? []).map(graph => graph.label));
     }
     return {page: index + 1, controls: result.controls, accessibleNames: named.length, textCounters: counted.length,

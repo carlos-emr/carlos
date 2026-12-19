@@ -192,18 +192,22 @@ class NativeTools {
             });
         }
     }
-    convert(key, weight) {
+    convert(key, weight, growth = false) {
         const raw = this.view.read(key).trim();
         let result;
         if (weight) {
             if (!NativeChanges.decimal(raw, {}) || Number(raw) < 0) return window.alert('Enter a value in pounds.');
             result = Math.round(Number(raw) * 0.4536 * 10) / 10;
+        } else if (growth && /^\d+(?:\.\d+)?"$/.test(raw)) {
+            result = Math.round(Number(raw.slice(0, -1)) * 2.54 * 10) / 10;
         } else {
             const parts = /^(\d+)'(\d+(?:\.\d+)?)?"?$/.exec(raw);
             if (!parts || Number(parts[2]) >= 12) return window.alert("Enter height in feet'inches format.");
             result = Math.round((Number(parts[1]) * 30.48 + Number(parts[2] ?? 0) * 2.54) * 10) / 10;
         }
-        if (!Number.isFinite(result)) return window.alert('Enter a valid measurement.');
+        if (!Number.isFinite(result) || (growth && (result <= 0 ||
+                String(result).length > this.view.model.fields.get(key).maxlength)))
+            return window.alert('Enter a valid measurement.');
         if (window.confirm('Change ' + raw + (weight ? ' pounds' : '') + ' to ' + result + (weight ? ' kg?' : ' cm?')))
             this.changes.setText(key, String(result));
     }
@@ -868,5 +872,98 @@ class NativeDirectory {
         this.popup = null;
         this.tools.changes.setText(key, name);
         return true;
+    }
+}
+
+// A row owns its date, conversions and derived answers. Calculations run
+// only on explicit request and never rewrite an imported value on open.
+class NativeGrowth {
+    constructor(tools) {
+        this.tools = tools;
+        this.changes = tools.changes;
+        this.view = this.changes.view;
+        const context = this.changes.model.context;
+        this.spec = context.growth;
+        const {rows, birthDate, referenceDate, agePeriodDays, sex, selections} = this.spec;
+        if (!context.sparse || context.autosave || context.geometry.navigation.mode !== 'single' ||
+                !this.changes.model.definition.actions.includes('browserPrint') ||
+                (!this.view.readOnly && context.reportAction !== 'preview') ||
+                !['F', 'M', ''].includes(sex) || typeof birthDate !== 'string' ||
+                ![365, 30.5].includes(agePeriodDays) || !Array.isArray(rows) || !rows.length || rows.length > 256)
+            throw new Error('Invalid growth chart');
+        this.keys = new Set();
+        this.numbers = new Map();
+        if (referenceDate) this.bind(referenceDate, true);
+        for (const row of rows) {
+            this.bind(row.date, true);
+            this.changes.calendarOnly(row.date);
+            this.bind(row.age, false, () => this.age(row), true);
+            this.bind(row.weight, false, () => tools.convert(row.weight, true, true));
+            this.bind(row.height, false, () => tools.convert(row.height, false, true));
+            if (row.head) this.bind(row.head, false, () => tools.convert(row.head, false, true));
+            if (row.bmi) this.bind(row.bmi, false, () => this.bmi(row));
+        }
+        this.selections = new Set(selections.flat());
+        const buttons = Array.from(tools.form.querySelectorAll('.growth-print'), n => n.dataset.selection);
+        if (!buttons.length || new Set(buttons).size !== buttons.length || buttons.length !== this.selections.size ||
+                buttons.some(code => !this.selections.has(code))) throw new Error('Incomplete graph choices');
+    }
+    bind(key, date, action, zero = false) {
+        const field = this.changes.model.fields.get(key);
+        if (this.keys.has(key) || field?.type !== 'text' || field.readOnly || field.page !== 1 ||
+                (date ? field.valueType !== 'date' || field.dateFormat !== 'yyyy/mm/dd' ||
+                    !this.view.geometry.calendars.has(key) : field.valueType !== undefined))
+            throw new Error('Invalid growth field');
+        this.keys.add(key);
+        if (date) return;
+        this.numbers.set(key, zero);
+        if (this.view.readOnly) return;
+        const input = this.view.inputs.get(key);
+        const run = () => {
+            if (this.changes.editable(key)) action();
+        };
+        input.addEventListener('dblclick', run);
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.altKey && !event.isComposing) {
+                event.preventDefault();
+                if (!event.repeat) run();
+            }
+        });
+        input.setAttribute('aria-keyshortcuts', 'Alt+Enter');
+    }
+    validate(firstSave) {
+        for (const [key, zero] of this.numbers) {
+            const value = this.view.read(key);
+            if (value && (firstSave || this.changes.pending.has(key)) && !NativeGrowth.valid(value, zero))
+                return {key, message: zero ? 'Enter a non-negative age.' : 'Enter a positive decimal measurement.'};
+        }
+        return null;
+    }
+    static valid(value, zero = false) {
+        return /^(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(value) &&
+            Number.isFinite(Number(value)) && (zero || Number(value) > 0);
+    }
+    result(key, value) {
+        if (!NativeGrowth.valid(value, this.numbers.get(key)) || value.length > this.changes.model.fields.get(key).maxlength)
+            return window.alert('This result cannot be stored. Check the measurements. The original value was retained.');
+        this.changes.setText(key, value);
+    }
+    age(row) {
+        const field = this.changes.model.fields.get(row.date);
+        const end = Definition.calendarDate(this.view.read(row.date), field);
+        const reference = this.spec.referenceDate ? this.view.read(this.spec.referenceDate) : '';
+        const start = Definition.calendarDate(reference || this.spec.birthDate, field);
+        if (!start || !end || end < start)
+            return window.alert('Check the birth or due date and the observation date. Age was not changed.');
+        const days = (Date.parse(end) - Date.parse(start)) / 86400000;
+        const age = Math.floor(days * 10 / this.spec.agePeriodDays) / 10;
+        this.result(row.age, age.toFixed(1));
+    }
+    bmi(row) {
+        const weight = this.view.read(row.weight), height = this.view.read(row.height);
+        if (!NativeGrowth.valid(weight) || !NativeGrowth.valid(height))
+            return window.alert('Enter a positive height in centimetres and weight in kilograms. BMI was not changed.');
+        const metres = Number(height) / 100;
+        this.result(row.bmi, String(Math.round(Number(weight) * 10 / metres / metres) / 10));
     }
 }

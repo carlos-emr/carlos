@@ -354,7 +354,7 @@ public final class NativeFormRegistry {
 
     private void verify(Definition d, boolean historicalLayout) throws IOException {
         var adapter = d.adapter();
-        if (d.views().size() != adapter.screenCount()) throw new IOException("Invalid number of routes");
+        if (d.views().size() != adapter.screenCount(d.view())) throw new IOException("Invalid number of routes");
         for (var view : d.views()) {
             if (!adapter.supports(view, d.formClass(), d.table())) throw new IOException("Unapproved page");
         }

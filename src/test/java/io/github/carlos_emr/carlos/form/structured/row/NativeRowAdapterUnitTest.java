@@ -73,12 +73,14 @@ class NativeRowAdapterUnitTest {
         assertFalse(adapter.supportsPrint(form.view(), "customReport"));
         assertFalse(adapter.autosave());
         assertTrue(adapter.sparse());
-        assertEquals(form.pages().size(), adapter.screenCount());
+        assertEquals(form.pages().size(), adapter.screenCount(form.view()));
         for (String page : form.pages()) {
             assertTrue(adapter.supports(page, form.formClass, form.table));
-            assertEquals(form.newborn() || form.birth() || form == NativeRowForm.POSITION_HAZARD,
+            assertEquals(form.newborn() || form.birth() || form.growth() || form == NativeRowForm.HEALTH_PASSPORT || form == NativeRowForm.INVOICE
+                            || form == NativeRowForm.POSITION_HAZARD,
                     adapter.supportsPrint(page, "preview"));
-            assertEquals(!form.newborn() && !form.birth() && !form.browserPrint()
+            assertEquals(!form.newborn() && !form.birth() && !form.growth() && !form.browserPrint()
+                    && form != NativeRowForm.HEALTH_PASSPORT && form != NativeRowForm.INVOICE
                     && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
                     adapter.supportsPrint(page, "printall"));
         }
@@ -190,6 +192,48 @@ class NativeRowAdapterUnitTest {
         var repaired = conflict.apply(fields, Map.of("capTreatDecN", "", "capTreatDecY", "on"), "1");
         assertEquals("0", repaired.get("capTreatDecN"));
         assertEquals("1", repaired.get("capTreatDecY"));
+    }
+
+    @Test
+    void invoiceConfinesReadingAndPrintingToTheAuthor() {
+        NativeRowAdapter.requireInvoiceAuthor("000123", 1, "123");
+        NativeRowAdapter.requireInvoiceAuthor("123", 0, null);
+        for (var provider : List.of("124", "", "ABC")) {
+            assertThrows(SecurityException.class, () -> NativeRowAdapter.requireInvoiceAuthor(provider, 1, "123"));
+        }
+        assertThrows(SecurityException.class, () -> NativeRowAdapter.requireInvoiceAuthor("123", 1, null));
+        assertThrows(SecurityException.class, () -> NativeRowAdapter.requireInvoiceAuthor(null, 0, null));
+    }
+
+    @Test
+    void personalInvoiceUsesChartDatesAndPreservesAmountsExactly() throws Exception {
+        var fresh = fresh(NativeRowForm.INVOICE);
+        var form = fresh.form();
+        var fields = bindings(form);
+        var values = fresh.opening().values().columns();
+        assertEquals("Ada Example", values.get("patientName"));
+        assertEquals("2004/02/09", values.get("dateOfBirth"));
+        assertEquals("2024/02/29", values.get("date_invoice"));
+        assertEquals("2024/02/29", values.get("date_signature"));
+        var edits = Map.of("date_service", "2024/02/29", "amountBilled", "0001.50");
+        var saved = fresh.apply(fields, edits, "00123");
+        assertEquals("2024-02-29", saved.get("date_service"));
+        assertEquals("0001.50", saved.get("amountBilled"));
+        assertEquals("123", saved.get("provider_no"));
+        for (var invalid : List.of("-1", "1.999", "1.", "10 USD", "1e3", "12345678.00")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> fresh.apply(fields, Map.of("amountBilled", invalid), "123"));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> fresh.apply(fields, Map.of("date_service", "2025/02/29"), "123"));
+        var old = new HashMap<>(fresh.raw());
+        old.put("ID", "3");
+        old.put("provider_no", "123");
+        old.put("amountBilled", "$1.00");
+        var prior = new NativeRowSnapshot(form, 12, 3, 3, old, fresh.details());
+        assertTrue(prior.opening().issues().containsKey("amountBilled"));
+        assertEquals("$1.00", prior.apply(fields, Map.of("comments", "Paid"), "123").get("amountBilled"));
+        assertTrue(NativeRowPdf.render(prior).length > 500);
     }
 
     @Test

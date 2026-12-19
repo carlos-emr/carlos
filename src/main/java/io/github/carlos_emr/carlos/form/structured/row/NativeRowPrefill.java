@@ -55,6 +55,11 @@ final class NativeRowPrefill {
                 || form == NativeRowForm.LETTERHEAD
                 ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
         var values = fresh(form, chart, clinic, LocalDate.now());
+        if (form == NativeRowForm.HEALTH_PASSPORT) NativePassportWorkflow.physician(values, chart);
+        if (form == NativeRowForm.INVOICE) {
+            var provider = Objects.requireNonNull(actor.getLoggedInProvider(), "Signatory unavailable");
+            values.put("signature", " " + text(provider.getFirstName()) + " " + text(provider.getLastName()));
+        }
         if (form == NativeRowForm.MENTAL_HEALTH) {
             var provider = Objects.requireNonNull(actor.getLoggedInProvider(), "Referrer unavailable");
             values.put("c_referredBy", text(provider.getLastName()) + ", " + text(provider.getFirstName()));
@@ -104,10 +109,23 @@ final class NativeRowPrefill {
                     values.put("sex", text(chart.getSex()));
                 }
             }
+            case GROWTH, GROWTH_INFANT -> values.put("patientName",
+                    text(chart.getFirstName()).trim() + " " + text(chart.getLastName()).trim());
             case ANNUAL, ANNUAL_V2 -> {
                 values.put("pName", patientName(chart));
                 values.put("age", age(chart, today));
                 values.put("formDate", today.toString());
+            }
+            case INVOICE -> {
+                values.put("patientName", text(chart.getFirstName()) + " " + text(chart.getLastName()));
+                values.put("patientSex", text(chart.getSex()));
+                values.put("c_address", text(chart.getAddress()));
+                values.put("c_address2", text(chart.getCity()) + "," + text(chart.getProvince()) + "   " + text(chart.getPostal()));
+                values.put("c_phone", text(chart.getPhone()) + "  " + text(chart.getPhone2()));
+                values.put("c_phn", text(chart.getHin()) + text(chart.getVer()) + "(" + text(chart.getHcType()) + ")");
+                values.put("dateOfBirth", birth(chart, "/"));
+                values.put("date_signature", today.toString());
+                values.put("date_invoice", today.toString());
             }
             case MENTAL_HEALTH -> {
                 values.put("c_pName", patientName(chart));
@@ -122,6 +140,13 @@ final class NativeRowPrefill {
                 } catch (DateTimeException incomplete) {
                     // Leave an incomplete chart DOB unset instead of inventing a date.
                 }
+            }
+            case HEALTH_PASSPORT -> {
+                values.put("pg1_patientName", patientName(chart));
+                values.put("pg1_phn", text(chart.getHin()));
+                // Demographic getters already apply the canonical PhoneColumn presentation.
+                values.put("pg1_phone", text(chart.getPhone()) + "  " + text(chart.getPhone2()));
+                values.put("pg1_formDate", today.toString());
             }
             case BC_INR -> {
                 values.put("c_surname", text(chart.getLastName()));
@@ -225,7 +250,7 @@ final class NativeRowPrefill {
         }
     }
 
-    private static String birth(Demographic chart, String separator) {
+    static String birth(Demographic chart, String separator) {
         String year = text(chart.getYearOfBirth());
         String month = text(chart.getMonthOfBirth());
         String day = text(chart.getDateOfBirth());

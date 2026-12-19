@@ -65,6 +65,31 @@ public class ProfessionalSpecialistDaoIntegrationTest extends CarlosTestBase {
         return ps;
     }
 
+    @Test
+    @DisplayName("Active referral lookup matches exact spellings and reports ambiguity without a third result")
+    void activeReferralCandidatesIgnoreDeletedAndDoNotInterpretWildcards() throws Exception {
+        var first = createSpecialist("Ada", "Example");
+        first.setReferralNo("5801");
+        var second = createSpecialist("Ben", "Example");
+        second.setReferralNo("005801");
+        var removed = createSpecialist("Cara", "Removed");
+        removed.setReferralNo("5801");
+        removed.setDeleted(true);
+        dao.flush();
+
+        assertThat(dao.findActiveReferralCandidates(List.of())).isEmpty();
+        assertThat(dao.findActiveReferralCandidates(List.of("58%"))).isEmpty();
+        assertThat(dao.findActiveReferralCandidates(List.of("5801"))).containsExactly(first);
+        var aliases = List.of("5801", "005801");
+        assertThat(dao.findActiveReferralCandidates(aliases)).containsExactlyInAnyOrder(first, second);
+
+        var third = createSpecialist("Dana", "Example");
+        third.setReferralNo("005801");
+        dao.flush();
+        assertThat(dao.findActiveReferralCandidates(aliases))
+                .hasSize(2).doesNotHaveDuplicates().isSubsetOf(first, second, third);
+    }
+
     @Nested
     @DisplayName("Read operations")
     class ReadOperations {

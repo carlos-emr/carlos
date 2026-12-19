@@ -72,6 +72,7 @@ function packages(roots) {
                 context.layout = assets.get('assets/presentation.json')?.layout;
                 if (['single', 'pager', 'variant'].includes(geometry.navigation.mode)) {
                     context.rowDetails = syntheticRowDetails;
+                    if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
                     if (geometry.navigation.actionField) {
                         assert.equal(workflow.order?.directory, true);
                         context.choiceLists = hostChoices(geometry.navigation.actionField);
@@ -187,7 +188,8 @@ async function run() {
                             if (context.geometry) {
                                 const nav = context.geometry.navigation;
                                 const expected = definition.actions.filter(name =>
-                                    !view.readOnly || !['save', 'saveExit'].includes(name));
+                                    (!context.growth || name !== 'browserPrint') &&
+                                    (!view.readOnly || !['save', 'saveExit'].includes(name)));
                                 const bars = sheet.querySelectorAll('.native-actions');
                                 if (nav.mode === 'links') expected.push(...(nav.secondary ?? []));
                                 const groups = ['tabs', 'links'].includes(nav.mode) ? view.panels.length * 2 :

@@ -300,6 +300,65 @@ async function annualChecks(browser) {
     await (await mount(browser, malformed, {invalid: true})).close();
 }
 
+async function growthChecks(browser) {
+    const row = {date: 'stamp', age: 'age', height: 'height', weight: 'weight', bmi: 'bmi'};
+    const fields = {}, items = [];
+    for (const key of Object.values(row)) {
+        fields[key] = {page: 1, type: 'text', maxlength: 6};
+        items.push({kind: 'field', key});
+    }
+    Object.assign(fields.stamp, {valueType: 'date', dateFormat: 'yyyy/mm/dd', maxlength: 10});
+    items.push({kind: 'icon', icon: 'calendar', target: 'stamp'});
+    const growth = {rows: [row], agePeriodDays: 365, birthDate: '2023/03/11', sex: 'F', selections: [['chart1']]};
+    const print = {kind: 'growthPrint', selection: 'chart1', value: 'Print growth'};
+    const reference = {kind: 'referenceLabel', female: 'Girls', male: 'Boys', unknown: 'Unspecified'};
+    const payload = {
+        definition: {schema: 2, id: 'graph', edition: 'legacy', locale: 'en', profile: 'simple',
+            title: 'Measurements', license: 'LicenseRef-Clinical-Instrument-Review', fields,
+            pages: [{label: 'Plot', items}], actions: ['save', 'saveExit', 'exit', 'browserPrint']},
+        context: {...context, growth, reportAction: 'preview', geometry: {format: 1, navigation: {
+            mode: 'single', surface: 'lavender', actionPosition: 'both', actionAlign: 'left'},
+            pages: [{items: [reference, ...items, print]}]}},
+        record: {stamp: '2024/03/10', weight: '50', height: '150', bmi: '19.1'}, images: {}, readOnly: false
+    };
+    const requests = [];
+    const {page, submit, dialogs, close} = await mount(browser, payload, {xhr: route => {
+        requests.push(Object.fromEntries(new URLSearchParams(route.request().postData())));
+        return route.fulfill({status: 200, contentType: 'application/pdf', body: '%PDF-1.7\nsample\n%%EOF'});
+    }});
+    assert.equal(await page.locator('.reference-label').textContent(), 'Girls');
+    assert.equal(await page.locator('#item-bmi').inputValue(), '19.1');
+    await page.locator('#item-age').press('Alt+Enter');
+    await page.locator('#item-bmi').dblclick();
+    assert.equal(await page.locator('#item-age').inputValue(), '1.0');
+    assert.equal(await page.locator('#item-bmi').inputValue(), '22.2');
+    await page.locator('#item-height').fill('0');
+    await page.locator('#item-bmi').dblclick();
+    assert.equal(await page.locator('#item-bmi').inputValue(), '22.2');
+    assert.equal(await submit(), undefined);
+    assert.match(dialogs.at(-1), /positive decimal/);
+    await page.locator('#item-height').fill("5'");
+    await page.locator('#item-height').dblclick();
+    assert.equal(await page.locator('#item-height').inputValue(), '152.4');
+    await page.evaluate(() => { window.open = () => null; });
+    await page.locator('.growth-print').click();
+    await page.waitForFunction(() => document.getElementById('status').textContent.includes('PDF ready'));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].submit, 'preview');
+    assert.equal(requests[0].nativeSelection, 'chart1');
+    const patch = {age: '1.0', bmi: '22.2', height: '152.4'};
+    assert.deepEqual(JSON.parse(requests[0].nativePatch), patch);
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), patch);
+    await close();
+    const unknown = structuredClone(payload);
+    unknown.context.growth.sex = '';
+    const unclassified = await mount(browser, unknown);
+    assert.match(await unclassified.page.locator('#status').textContent(), /reference/);
+    assert(await unclassified.page.locator('.growth-print').isDisabled());
+    assert(await unclassified.page.locator('#item-weight').isEditable());
+    await unclassified.close();
+}
+
 async function catalogueChecks(browser) {
     const fields = {};
     const catalogues = [], panels = [], pages = [];
@@ -1519,6 +1578,7 @@ async function nativeBrowserChecks(browser) {
     await documentReportChecks(browser);
     await timingChecks(browser);
     await annualChecks(browser);
+    await growthChecks(browser);
     await catalogueChecks(browser);
     await labRowChecks(browser);
     await orderChecks(browser);

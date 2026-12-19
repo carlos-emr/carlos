@@ -382,6 +382,7 @@ class FormView {
     footer.setAttribute('role','group');
     footer.setAttribute('aria-label','Form actions');
     for(const action of actions) {
+      if(action==='browserPrint' && this.model.context?.growth)continue;
       if(this.readOnly && ['save','saveExit'].includes(action)) continue;
       const tone={save:'primary',exit:'danger'}[action]??'secondary';
       const css=this.model.context?.pageNumber && !['pager','links','variant'].includes(this.model.context.geometry?.navigation.mode)
@@ -494,6 +495,7 @@ class FormView {
     }
     this.presentation(panels);
     panels.dataset.form=doc.id;
+    if(this.model.context?.growth)panels.dataset.reference=this.model.context.growth.sex;
     panels.classList.toggle('simple',doc.profile==='simple');
     panels.classList.toggle('with-workflow',!!this.model.context?.rehab);
     panels.replaceChildren(...nodes);

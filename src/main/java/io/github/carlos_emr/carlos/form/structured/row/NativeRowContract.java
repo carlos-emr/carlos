@@ -49,13 +49,14 @@ final class NativeRowContract {
                     && java.util.Objects.equals(form.group(field.key()), field.group())
                     && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
             if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())
-                    || (form == NativeRowForm.MENTAL_HEALTH || form.annual()) && !field.readOnly() && form.dates.containsKey(field.key())) {
+                    || (form == NativeRowForm.MENTAL_HEALTH || form.annual() || form == NativeRowForm.INVOICE || form.growth()) && !field.readOnly() && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
                         "Invalid native year-first date");
             }
-            if ((form.newborn() || form.birth() || form == NativeRowForm.CHART_CHECKLIST
+            if ((form.newborn() || form.birth() || form == NativeRowForm.HEALTH_PASSPORT
+                    || form == NativeRowForm.CHART_CHECKLIST
                     || form == NativeRowForm.BC_INR) && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
                 boolean today = form == NativeRowForm.CHART_CHECKLIST
@@ -68,6 +69,11 @@ final class NativeRowContract {
             }
         }
         require(expected.isEmpty(), "Missing native binding");
+        if (form == NativeRowForm.INVOICE) {
+            require(bindings.fields().stream().anyMatch(f -> "amountBilled".equals(f.key())
+                    && f.semantics().valueType() == ValueType.DECIMAL && f.semantics().integerDigits() == 0
+                    && f.semantics().maxLength() == 10), "Invalid invoice amount binding");
+        }
         var actions = new HashSet<>(Set.of(Action.SAVE, Action.SAVE_EXIT, Action.EXIT));
         if (form != NativeRowForm.SELF_ASSESSMENT) actions.add(Action.BROWSER_PRINT);
         require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
@@ -85,7 +91,8 @@ final class NativeRowContract {
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
         var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
-                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "order", "catalogues", "savedDetails");
+                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "order", "catalogues", "savedDetails",
+                "initialFocus", "currencyFields", "growth");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -97,6 +104,15 @@ final class NativeRowContract {
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
         NativeAnnualWorkflow.verifyWorkflow(form, workflow);
+        NativeGrowthWorkflow.verify(form, workflow);
+        if (form == NativeRowForm.INVOICE) {
+            var amounts = workflow.path("currencyFields");
+            require("invoiceTo".equals(workflow.path("initialFocus").textValue())
+                    && amounts.isArray() && amounts.size() == 1 && "amountBilled".equals(amounts.path(0).textValue()),
+                    "Invalid invoice rules");
+        } else {
+            require(!workflow.has("currencyFields") && !workflow.has("initialFocus"), "Unexpected entry rules");
+        }
         NativeInrLabs.verify(workflow, form);
         NativeMentalHealth.verify(workflow, form);
         if (form.newborn()) NativeNewbornWorkflow.verify(workflow, form);
@@ -114,6 +130,18 @@ final class NativeRowContract {
     }
 
     private static void storage(NativeRowForm form, JsonNode spec) throws IOException {
+        // No stock profile contains the optional personal-invoice table. Keep that inventory
+        // intact. NativeRowStore verifies the installed table against the compiled column contract.
+        if (form == NativeRowForm.INVOICE) {
+            require(spec != null && form.id.equals(spec.path("id").textValue())
+                    && form.table.equals(spec.at("/parent/table").textValue())
+                    && spec.path("authorizesWrites").isBoolean() && !spec.path("authorizesWrites").booleanValue()
+                    && "unresolved".equals(spec.path("adapter").textValue())
+                    && spec.path("profiles").isObject() && !spec.path("profiles").isEmpty()
+                    && spec.path("profiles").valueStream().allMatch(p -> p.path(form.table).isNull()),
+                    "Unexpected stock invoice inventory");
+            return;
+        }
         storage(form.id, new NativeRowStore.Schema(form.table, form.primary, form.columns, form.insert), spec, form);
     }
 
@@ -124,7 +152,7 @@ final class NativeRowContract {
     private static void storage(String id, NativeRowStore.Schema form, JsonNode spec, NativeRowForm single) throws IOException {
         require(spec != null && spec.path("schema").isInt() && spec.path("schema").intValue() == 1
                 && id.equals(spec.path("id").textValue()) && "legacy".equals(spec.path("backend").textValue())
-                && "native-row".equals(spec.path("adapter").textValue())
+                && (single == NativeRowForm.GROWTH_INFANT ? "growth-0-36" : "native-row").equals(spec.path("adapter").textValue())
                 && "storage-inventory".equals(spec.path("purpose").textValue())
                 && spec.path("authorizesWrites").isBoolean() && !spec.path("authorizesWrites").booleanValue()
                 && spec.path("related").isArray() && spec.path("related").isEmpty()

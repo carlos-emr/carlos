@@ -312,6 +312,9 @@ body:has(#sheet.single-page[data-surface=cream]) {background: #fff8dc}
     & .form-grid .gl-no-border-left {border-left: 0 !important}
     & .form-grid .gl-no-border-right {border-right: 0 !important}
     & .form-grid .gl-fill textarea {width: 100%; overflow: auto}
+    & .form-grid textarea.gl-natural-box {box-sizing: content-box; vertical-align: baseline}
+    & .form-grid .gl-initial:focus-visible {outline: revert; outline-offset: revert}
+    & .form-grid .gl-sky-blue {background: #99ccff}
     & .form-grid .gl-blue {color: blue}
     & .form-grid .gl-inverse-heading {background: #486ebd}
     & .form-grid .gl-mint {background: #99ff99}
@@ -364,6 +367,7 @@ body:has(#sheet.single-page[data-surface=cream]) {background: #fff8dc}
 }
 
 body:has(#sheet.single-page[data-surface=lavender]) {margin-inline: 1px; background: #bbccff}
+#sheet.single-page[data-surface=lavender]:has(.gl-natural-box) {overflow: visible}
 body:has(#sheet.single-page.record-inset[data-surface=lavender]) {margin: 8px}
 #sheet.single-page[data-surface=lavender] {
     & .form-grid [valign=bottom] {vertical-align: bottom}
@@ -374,6 +378,24 @@ body:has(#sheet.single-page.record-inset[data-surface=lavender]) {margin: 8px}
     & .form-grid tr.lab-suggestion {background: pink}
     & .form-grid .gl-red {color: red}
     & .form-grid table[cellspacing="1"] {border-spacing: 1px}
+    &[data-page-count="2"] .native-actions {max-width: none}
+    & .form-grid table[cellspacing="10"] {border-spacing: 10px}
+    & .form-grid .date-tool.date-label {font: inherit; color: inherit; cursor: pointer}
+    & .form-grid tr[title] {position: relative}
+    & .form-grid tr[title]:is(:hover, :focus-within)::after {
+        content: attr(title);
+        position: absolute;
+        top: 100%;
+        left: 6%;
+        z-index: 1;
+        width: min(300px, 94%);
+        padding: 2px;
+        color: #000033;
+        background-color: silver;
+        text-align: center;
+        font-size: 11px;
+        pointer-events: none;
+    }
     & .record-pages {margin-inline-start: auto; text-align: right; font: 12pt Helvetica, Arial, Verdana, Tahoma, sans-serif}
     & .record-pages small {font-size: x-small}
     & .record-link {all: unset; color: #0000ee; text-decoration: underline; cursor: pointer}
@@ -660,4 +682,12 @@ body:has(#sheet.single-page[data-surface=straw]) {background: #ffc}
     @media print {
         & nav {display: none}
     }
+}
+
+#sheet.single-page[data-surface=lavender][data-reference] {
+    &[data-reference=F] .gl-reference-colour {background: #fcf}
+    &[data-reference=M] .gl-reference-colour {background: #9cf}
+    & .gl-print-row {background: #bbb; font-size: 12pt}
+    & .gl-print-row .growth-print {all: revert; width: 100px}
+    & .gl-print-row .growth-print:focus-visible {outline: 2px solid #0055ab}
 }

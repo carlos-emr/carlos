@@ -63,7 +63,8 @@ public final class NativeFormController {
         var installed = route(request, view, patient, id);
         if (installed.isEmpty()) {
             NativeFormRegistry.authorizeLegacy(actor, view);
-            if (request.getParameter("nativeNotes") != null || request.getParameter("nativeReport") != null)
+            if (request.getParameter("nativeNotes") != null || request.getParameter("nativeReport") != null
+                    || request.getParameter("nativeSelection") != null)
                 throw new IOException("Missing reference");
             if (NativeFormRegistry.supportsLegacy(view)
                     && actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null
@@ -74,7 +75,7 @@ public final class NativeFormController {
             }
             return false;
         }
-        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes", "nativeReport", "nativeAll")) {
+        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes", "nativeReport", "nativeAll", "nativeSelection")) {
             String[] values = request.getParameterValues(key);
             if (values != null && values.length != 1) throw new IllegalArgumentException("Ambiguous form request");
         }
@@ -95,14 +96,23 @@ public final class NativeFormController {
         String notes = request.getParameter("nativeNotes");
         String report = request.getParameter("nativeReport");
         String all = request.getParameter("nativeAll");
+        String selection = request.getParameter("nativeSelection");
+        if (selection != null && (report == null || all != null || !d.adapter().reportSelections(view).contains(selection))) {
+            throw new IllegalArgumentException("Unexpected report selection");
+        }
         if (all != null && (!"1".equals(all) || report == null || !d.adapter().supportsPrint(view, "previewall"))) {
             throw new IllegalArgumentException("Invalid complete report command");
         }
         if (report != null) {
             if (source <= 0 || !"1".equals(mode) || notes != null || !report.equals(d.digest())
                     || !canPrint(d)) throw new RehabSubmission.Stale();
-            writeReport(response, all == null ? d.adapter().savedReport(actor, d, chart, source)
-                    : d.adapter().savedReport(actor, d, chart, source, true));
+            if (selection != null) {
+                writeReport(response, d.adapter().savedSelection(actor, d, chart, source, selection));
+            } else {
+                if (!d.adapter().reportSelections(view).isEmpty()) throw new IllegalArgumentException("Choose a report");
+                writeReport(response, all == null ? d.adapter().savedReport(actor, d, chart, source)
+                        : d.adapter().savedReport(actor, d, chart, source, true));
+            }
             return true;
         }
         if (notes != null) {
@@ -319,7 +329,10 @@ public final class NativeFormController {
             if (pending == null) throw new RehabSubmission.Stale();
             var form = NativeFormRegistry.pinned(pending.key());
             var fields = parameters(raw, form);
-            writeReport(response, form.adapter().preview(actor, form, patient, source, pending.fingerprint(), fields));
+            String selection = raw.get("nativeSelection");
+            writeReport(response, selection == null
+                    ? form.adapter().preview(actor, form, patient, source, pending.fingerprint(), fields)
+                    : form.adapter().previewSelected(actor, form, patient, source, pending.fingerprint(), fields, selection));
             return new Saved(source, patient, raw.get("form_link"), false, false, true, appointment);
         }
         int result;
@@ -470,6 +483,13 @@ public final class NativeFormController {
         d.bindings().fields().forEach(field -> allowed.add(field.key()));
         var values = new HashMap<>(raw);
         values.remove("appointmentNo");
+        String selection = values.remove("nativeSelection");
+        if ("preview".equals(raw.get("submit"))) {
+            var choices = d.adapter().reportSelections(d.view());
+            if (selection == null ? !choices.isEmpty() : !choices.contains(selection)) {
+                throw new IllegalArgumentException("Invalid report selection");
+            }
+        } else if (selection != null) throw new IllegalArgumentException("Unexpected report selection");
         String page = values.remove("nextPage");
         if (page != null) {
             if (action != Action.SAVE) throw new IllegalArgumentException("Invalid page action");

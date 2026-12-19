@@ -45,6 +45,11 @@ public final class NativeRowAdapter implements NativeFormAdapter {
 
     @Override public String family() { return navigation.family; }
     @Override public int screenCount() { return navigation.screens; }
+    @Override public int screenCount(String view) {
+        var form = find(view);
+        if (form == null) throw new IllegalArgumentException("Unapproved native form");
+        return form.pages().size();
+    }
     @Override public boolean hasPageLinks() { return navigation == Navigation.PAGER; }
     @Override public boolean canFinishLegacyWindow() { return true; }
     @Override public Set<String> capabilities() {
@@ -53,14 +58,16 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     "date-normalization", "demographic-prefill", "historical-provenance");
         }
         if (navigation == Navigation.PAGER) {
-            return Set.of("browser-print", "catalogue-slots", "print-selection", "provider-prefill", "resume-stage",
+            return Set.of("contextual-help", "historical-defaults", "immunization-read", "prescription-read",
+                    "browser-print", "catalogue-slots", "print-selection", "provider-prefill", "resume-stage",
                     "roster-warning", "choice-group", "date-normalization", "date-picker", "demographic-prefill", "mirrored-fields",
                     "multi-page", "provider-signature", "repeating-rows", "shared-grid", "tab-navigation", "template-print",
                     "time-entry", "unsaved-navigation", "variant-storage");
         }
-        return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "contextual-help", "date-normalization",
+        return Set.of("age-at-date", "bmi", "growth-graph", "numeric-precision", "print-selection", "unit-conversion",
+                "age-display", "browser-print", "choice-group", "clinic-prefill", "contextual-help", "date-normalization",
                 "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
-                "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
+                "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images", "focus-order",
                 "conditional-layout", "historical-defaults", "lab-presets", "lab-results", "program-context",
                 "variant-storage", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
                 "save-and-print", "shared-grid", "signature-text", "static-fields", "template-print", "visit-grid");
@@ -156,6 +163,9 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                         NativeRowReferral::matches);
             }
             var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
+            if (snapshot.form() == NativeRowForm.GROWTH_INFANT) {
+                return NativeGrowthWorkflow.appendInfant(actor, snapshot, store, candidate);
+            }
             return store.append(patient, snapshot.latest(), candidate);
         });
     }
@@ -178,9 +188,20 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return form != null && form.pages().contains(view) && submit != null && submit.equals(NativeRowPdf.action(form));
     }
 
+    @Override public Set<String> reportSelections(String view) {
+        var form = find(view);
+        return form != null && form.growth() ? NativeGrowthWorkflow.selections(form) : Set.of();
+    }
+
     @Override public byte[] preview(LoggedInInfo actor, Definition d, int patient, int source,
                                     String fingerprint, Map<String, String> posted) throws IOException {
+        return previewSelected(actor, d, patient, source, fingerprint, posted, null);
+    }
+
+    @Override public byte[] previewSelected(LoggedInInfo actor, Definition d, int patient, int source,
+                                             String fingerprint, Map<String, String> posted, String selection) throws IOException {
         if (!supportsPrint(d.view(), "preview")) throw new IllegalArgumentException("Preview unavailable");
+        requireSelection(d, selection);
         var staged = transact(actor, d, patient, source, false, (_, snapshot) -> {
             if (!snapshot.fingerprint().equals(fingerprint)) {
                 throw new ConcurrentModificationException("Native history or chart changed");
@@ -189,20 +210,41 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             return new NativeRowSnapshot(snapshot.form(), patient, source, snapshot.latest(), candidate,
                     snapshot.details(), false, false, Map.of(), snapshot.page());
         });
-        return NativeRowPdf.render(staged);
+        return selection == null ? NativeRowPdf.render(staged) : NativeGrowthPdf.render(staged, selection);
     }
 
     @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int savedId) throws IOException {
+        return savedSelection(actor, d, patient, savedId, null);
+    }
+
+    private void requireSelection(Definition d, String selection) {
+        var choices = reportSelections(d.view());
+        if (selection == null ? !choices.isEmpty() : !choices.contains(selection)) {
+            throw new IllegalArgumentException("Unsupported report selection");
+        }
+    }
+
+    @Override public byte[] savedSelection(LoggedInInfo actor, Definition d, int patient, int savedId,
+                                           String selection) throws IOException {
+        requireSelection(d, selection);
         if (savedId <= 0 || !supportsPrint(d.view(), "printall") && !supportsPrint(d.view(), "preview")) {
             throw new IllegalArgumentException("Committed report unavailable");
         }
         var snapshot = transact(actor, d, patient, savedId, false, (_, current) -> current);
-        return NativeRowPdf.render(snapshot);
+        return selection == null ? NativeRowPdf.render(snapshot) : NativeGrowthPdf.render(snapshot, selection);
     }
 
     @FunctionalInterface
     private interface Operation<T> {
         T run(NativeRowStore store, NativeRowSnapshot snapshot) throws SQLException;
+    }
+
+    /** The native personal invoice is restricted to its author, including previews and history. */
+    static void requireInvoiceAuthor(String provider, int source, String author) {
+        if (provider == null || !provider.matches("[0-9]{1,6}")
+                || source > 0 && !Integer.toString(Integer.parseInt(provider)).equals(author)) {
+            throw new SecurityException("Invoice unavailable");
+        }
     }
 
     private <T> T transact(LoggedInInfo actor, Definition d, int patient, int source, boolean writing,
@@ -221,12 +263,18 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     ? NativeOrderWorkflow.fresh(form, actor, patient)
                     : NativeRowPrefill.load(form, actor, patient, referralAccess)) : null;
             var raw = initial == null ? store.read(patient, source, writing) : initial.values();
+            if (form == NativeRowForm.INVOICE) {
+                requireInvoiceAuthor(actor.getLoggedInProviderNo(), source, raw.get("provider_no"));
+            }
             var sync = (form.birth() || form.newborn()) && source > 0
                     ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
             var labs = form == NativeRowForm.BC_INR
                     ? NativeInrLabs.load(connection, security, actor, patient, source, latest, raw) : NativeInrLabs.NONE;
             int page = form.pages().indexOf(d.view()) + 1;
             var details = switch (form) {
+                case GROWTH, GROWTH_INFANT -> NativeGrowthWorkflow.details(NativeRowPrefill.chart(actor, patient));
+                case HEALTH_PASSPORT -> initial == null ? Map.<String, String>of()
+                        : NativePassportWorkflow.populate(raw, actor, security, patient);
                 case MENTAL_HEALTH -> NativeMentalHealth.details(page,
                         page == 1 ? NativeRowPrefill.chart(actor, patient).getRosterStatus() : null,
                         raw, source, latest, java.time.LocalDate.now());

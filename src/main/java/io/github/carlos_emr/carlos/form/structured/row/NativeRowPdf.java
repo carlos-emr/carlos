@@ -51,6 +51,7 @@ final class NativeRowPdf {
     private static Report report(NativeRowForm form, int screen) {
         if (screen < 1 || screen > form.pages().size()) throw new IllegalArgumentException("Unsupported native page");
         return switch (form) {
+            case HEALTH_PASSPORT -> new Report("preview", "bchp", List.of("bchpPrintCfgPg1", "bchpPrintCfgPg2"));
             case NEWBORN -> switch (screen) {
                 case 1 -> new Report("preview", "bcnewborn1", List.of("bcnb1PrintCfgPg1"));
                 case 2 -> new Report("preview", "bcnewborn2", List.of("bcnb2PrintCfgPg1"));
@@ -60,6 +61,7 @@ final class NativeRowPdf {
             case NEWBORN_2008 -> new Report("preview", screen == 1 ? "bcNewBorn2008pg1" : "bcNewBorn2008pg2",
                     List.of("bcNB2008PrintCfgPg" + screen));
 
+            case INVOICE -> new Report("preview", "invoice", List.of("invoice"));
             case LAB -> new Report("printall", "newReqLab", List.of("labReqPrint"));
             case LAB_2007 -> new Report("printall", "labReqForm07", List.of("labReqPrint07"));
             case LAB_2010 -> new Report("printall", "labReqForm2010", List.of("labReqPrintEncounterForm2010"));
@@ -74,16 +76,17 @@ final class NativeRowPdf {
             case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
                     List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
             case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH,
-                    ANNUAL, ANNUAL_V2 -> null;
+                    ANNUAL, ANNUAL_V2, GROWTH, GROWTH_INFANT -> null;
         };
     }
 
     static String action(NativeRowForm form) {
+        if (form.growth()) return "preview";
         var report = report(form, 1);
         return report == null ? null : report.action();
     }
 
-    private static InputStream resource(String file) throws IOException {
+    static InputStream resource(String file) throws IOException {
         var stream = NativeRowPdf.class.getResourceAsStream("/oscar/form/prop/" + file);
         if (stream == null) throw new IOException("Missing bundled native report resource");
         return stream;
@@ -104,6 +107,9 @@ final class NativeRowPdf {
                 if (acroForm != null && !acroForm.contains(PdfName.FIELDS)) {
                     acroForm.put(PdfName.FIELDS, new PdfArray());
                 }
+            }
+            if (snapshot.form() == NativeRowForm.HEALTH_PASSPORT) {
+                return NativePassportPdf.render(reader, snapshot, report.pages());
             }
             var seen = new HashSet<String>();
             try (var stamper = new PdfStamper(reader, output)) {
@@ -137,7 +143,8 @@ final class NativeRowPdf {
                             line(canvas, spec);
                             continue;
                         }
-                        if ((snapshot.form().birth() || snapshot.form().newborn()) && key.startsWith("__")) {
+                        if ((snapshot.form().birth() || snapshot.form().newborn()
+                                || snapshot.form() == NativeRowForm.INVOICE) && key.startsWith("__")) {
                             caption(canvas, size.getHeight(), spec);
                             continue;
                         }
@@ -186,7 +193,7 @@ final class NativeRowPdf {
 
     private static void caption(PdfContentByte canvas, float height, String[] spec) throws IOException {
         if (spec.length != 7 || !"left".equals(spec[0]) || !"0".equals(spec[3])
-                || !"BaseFont.HELVETICA".equals(spec[4]) || !Set.of("6", "7").contains(spec[5])
+                || !"BaseFont.HELVETICA".equals(spec[4]) || !Set.of("6", "7", "12", "20").contains(spec[5])
                 || spec[6].isBlank()) throw incompatible();
         var face = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, spec[6], new Font(face, Float.parseFloat(spec[5])),
@@ -207,6 +214,7 @@ final class NativeRowPdf {
         String face = switch (spec[4]) {
             case "BaseFont.HELVETICA" -> BaseFont.HELVETICA;
             case "BaseFont.COURIER" -> BaseFont.COURIER;
+            case "BaseFont.TIMES_ROMAN" -> BaseFont.TIMES_ROMAN;
             case "BaseFont.ZAPFDINGBATS" -> BaseFont.ZAPFDINGBATS;
             default -> throw incompatible();
         };
@@ -218,7 +226,7 @@ final class NativeRowPdf {
                 && ("X".equals(spec[6]) || "ar2_9Test1a".equals(key) && "DEFERRED".equals(spec[6]));
         if (column.flag() != dingbat && !printedFlag
                 || x < 0 || x >= 612 || y <= 0 || y > height || size < 6 || size > 14) throw incompatible();
-        if (value == null || value.isEmpty()) return;
+        if (value == null || value.isEmpty() || !column.flag() && value.isBlank()) return;
         if (column.flag()) {
             if ("0".equals(value)) return;
             if (!"1".equals(value)) throw new IOException("Review unrecognized checkbox before printing");
@@ -270,6 +278,7 @@ final class NativeRowPdf {
                 default -> right;
             };
         }
+        if (snapshot.form() == NativeRowForm.INVOICE && "dateOfBirth".equals(key)) right = 448f;
         float width = rightAligned ? x - 12 : right - x;
         float natural = ColumnText.getWidth(PdfFonts.phrase(value, new Font(base, size)));
         if (natural > width) {

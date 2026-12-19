@@ -743,6 +743,64 @@
       ],
       "required": true,
       "active": "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a"
+    },
+    {
+      "id": "growth-charts",
+      "views": [
+        "formGrowthChart"
+      ],
+      "formClass": "GrowthChart",
+      "table": "formGrowthChart",
+      "family": "native-row",
+      "manifests": [
+        "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361"
+      ],
+      "required": true,
+      "active": "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361"
+    },
+    {
+      "id": "growth-0-36m",
+      "views": [
+        "formGrowth0_36"
+      ],
+      "formClass": "Growth0_36",
+      "table": "formGrowth0_36",
+      "family": "native-row",
+      "manifests": [
+        "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2"
+      ],
+      "required": true,
+      "active": "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2"
+    },
+    {
+      "id": "health-passport",
+      "views": [
+        "formbchp",
+        "formbchppg1",
+        "formbchppg2"
+      ],
+      "formClass": "BCHP",
+      "table": "formBCHP",
+      "family": "native-paged-row",
+      "manifests": [
+        "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439"
+      ],
+      "required": true,
+      "active": "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439"
+    },
+    {
+      "id": "invoice",
+      "views": [
+        "formInvoice"
+      ],
+      "formClass": "Invoice",
+      "table": "formInvoice",
+      "family": "native-row",
+      "manifests": [
+        "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84"
+      ],
+      "required": true,
+      "active": "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84"
     }
   ]
 }

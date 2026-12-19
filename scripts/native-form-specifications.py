@@ -281,6 +281,12 @@ def geometry(payload, assets):
                 expected[number, 'catalogue', (row['target'], code)] += 1
         require(printed == Counter(key for key, f in fields.items() if f['page'] == number),
                 'Incomplete printed clinical fields')
+    if 'growth' in workflow:
+        require(nav['mode'] == 'single', 'Growth charts require a single sheet')
+        expected[1, 'referenceLabel', None] += 1
+        for series in workflow['growth']['selections']:
+            for selection in series:
+                expected[1, 'growthPrint', selection] += 1
     if 'providerTarget' in workflow:
         expected[1, 'provider', writable_text(workflow['providerTarget'])] += 1
     def expect_sync(targets, number):
@@ -396,6 +402,8 @@ def geometry(payload, assets):
                 clear_buttons.add(target)
             elif kind == 'icon' and node['icon'] == 'calendar':
                 slots[number, 'calendar', target] += 1
+            elif kind in ('growthPrint', 'referenceLabel'):
+                slots[number, kind, node.get('selection')] += 1
             elif kind == 'catalogue':
                 slots[number, kind, (target, node['code'])] += 1
             elif kind in ('bulk', 'multi', 'imports', 'provider', 'sync'):

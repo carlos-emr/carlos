@@ -106,6 +106,21 @@ public interface NativeFormAdapter {
         throw new UnsupportedOperationException("Native preview unavailable");
     }
 
+    /** The approved selection codes for a report requiring a specific clinical graph or section. */
+    default Set<String> reportSelections(String view) { return Set.of(); }
+
+    /** Preview one selected report without appending a version or consuming the editing session. */
+    default byte[] previewSelected(LoggedInInfo actor, Definition definition, int patient, int source,
+                                   String fingerprint, Map<String, String> posted, String selection) throws IOException {
+        throw new UnsupportedOperationException("Report selection unavailable");
+    }
+
+    /** Reauthorize and render one selected historical report. */
+    default byte[] savedSelection(LoggedInInfo actor, Definition definition, int patient, int source,
+                                  String selection) throws IOException {
+        throw new UnsupportedOperationException("Historical report selection unavailable");
+    }
+
     /** Reauthorize and render precisely the revision identified by the committed receipt. */
     default byte[] savedReport(LoggedInInfo actor, Definition definition, int patient, int savedId)
             throws IOException {
@@ -137,6 +152,9 @@ public interface NativeFormAdapter {
 
     /** @return number of separately routed views, which may differ from the number of panels */
     default int screenCount() { return 1; }
+
+    /** Families sharing one adapter may bind different numbers of screens for each approved route. */
+    default int screenCount(String view) { return screenCount(); }
 
     /** Whether separately routed screens are adjacent pages rather than alternative views. */
     default boolean hasPageLinks() { return screenCount() > 1; }

@@ -156,7 +156,7 @@ class NativeNavigation {
             const warning = element('div', 'alert alert-warning', variantWarning + ' ');
             warning.setAttribute('role', 'alert');
             warning.append(makeButton('Review other examination', null,
-                () => view.events.navigate(3 - pageNumber), 'btn btn-link'));
+                () => view.events.navigate(3 - pageNumber), 'btn btn-link d-print-none'));
             sheet.prepend(warning);
         }
     }
@@ -174,6 +174,7 @@ class NativeNavigation {
         tabs.hidden = true;
         if (typeof spec.inset !== 'boolean') throw new Error('Invalid page inset');
         sheet.classList.toggle('record-inset', spec.inset);
+        sheet.dataset.pageCount = String(count);
         sheet.dataset.surface = spec.surface;
         sheet.style.paddingBottom = spec.trailingLines[pageNumber - 1] + 'lh';
         const actions = () => {
@@ -206,6 +207,9 @@ class NativeNavigation {
                         if (i) item.prepend(separator);
                         if (i + 1 < count) item.append(separator);
                     } else if (i && pageNumber !== i) nav.append(separator);
+                    nav.append(item);
+                } else if (count === 2) {
+                    if (i) nav.append(' | ');
                     nav.append(item);
                 } else {
                     if (i || !current) nav.append(' ');

@@ -106,6 +106,11 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
     }
 
+    private static boolean validAmount(NativeRowForm form, String key, String value) {
+        return form != NativeRowForm.INVOICE || !"amountBilled".equals(key) || value == null || value.isEmpty()
+                || value.matches("[0-9]{1,10}(?:[.][0-9]{1,2})?") && value.length() <= 10;
+    }
+
     String created() {
         return displayDate(raw.get("formCreated"));
     }
@@ -143,7 +148,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     else issues.put(key, Issue.UNRECOGNIZED.code());
                 }
                 values.put(key, shown);
-                if (form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
+                if (!validAmount(form, key, shown)
+                        || form.growth() && !NativeGrowthWorkflow.valid(key, shown)
+                        || form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
                         || "time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
                         || form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
@@ -156,7 +163,12 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
-        context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH || form.annual() ? Map.of() : details);
+        if (form.growth()) NativeGrowthWorkflow.project(context, this);
+        context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH || form == NativeRowForm.HEALTH_PASSPORT
+                || form.growth() || form.annual() ? Map.of() : details);
+        if (form == NativeRowForm.HEALTH_PASSPORT && !details.isEmpty()) {
+            context.put("launchWarnings", details.values().stream().sorted().toList());
+        }
         if (form.annual()) NativeAnnualWorkflow.project(context, this);
         if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.project(context, details);
         if (form == NativeRowForm.BC_INR) labs.project(context);
@@ -234,13 +246,16 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     default -> throw new IllegalArgumentException("Unexpected checkbox value");
                 };
             } else {
+                if (form.growth() && !NativeGrowthWorkflow.valid(key, value)) {
+                    throw new IllegalArgumentException("Invalid growth measurement");
+                }
                 if (form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, value)) {
                     throw new IllegalArgumentException("Unknown catalogue answer");
                 }
                 if (form.birth() && !NativeBirthWorkflow.valid(form, key, value)) {
                     throw new IllegalArgumentException("Invalid native time");
                 }
-                if (!FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
+                if (!validAmount(form, key, value) || !FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
                         || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
                     throw new IllegalArgumentException("Invalid native text");
                 }

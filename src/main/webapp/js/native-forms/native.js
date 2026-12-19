@@ -114,7 +114,7 @@
             context.labels = {...context.labels, browserPrint: 'Print screen'};
         const report = documentReport && !catalogue && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
         const view = new FormView(model, {
-            action: dispatch, navigate, step,
+            action: dispatch, navigate, step, growthPrint,
             catalogue: (target, code) => catalogues.insert(target, code),
             change: key => changes.change(key),
             reset: keys => changes.reset(keys),
@@ -133,6 +133,11 @@
         });
         view.build(readOnly);
         view.refresh(record);
+        if (!readOnly && context.initialFocus) {
+            const initial = view.inputs.get(context.initialFocus);
+            if (!initial || initial.disabled || initial.readOnly) throw new Error('Invalid initial focus');
+            initial.focus({preventScroll: true});
+        }
         const warnings = Object.entries(data.issues ?? {}).filter(([, code]) => code !== 'null').map(([key, code]) => {
             if (!model.fields.has(key)) throw new Error('Unknown historical binding');
             const flag = ['checkbox', 'radio'].includes(model.fields.get(key).type);
@@ -151,6 +156,7 @@
         });
         const catalogues = catalogue ? new NativeCatalogues(changes) : null;
         const tools = new NativeTools(form, changes, message);
+        const growth = context.growth ? new NativeGrowth(tools) : null;
         if (context.labRows || context.labSuggestions || context.labWarning) {
             NativeLabRows.prepare(changes, header('formId').value !== '0');
         }
@@ -219,7 +225,8 @@
         }
         function prepare(action, auto = false) {
             const firstSave = header('formId').value === '0';
-            const error = rehab?.validate() ?? catalogues?.validate(firstSave) ?? changes.validationError(firstSave)
+            const error = rehab?.validate() ?? catalogues?.validate(firstSave) ?? growth?.validate(firstSave)
+                ?? changes.validationError(firstSave)
                 ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
             if (error) {
                 highlight(error);
@@ -249,7 +256,16 @@
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';
             return true;
         }
-        async function printDocument(all = false) {
+        function growthPrint(selection) {
+            if (sending || reporting || form.inert || !growth?.spec.sex || !growth.selections.has(selection)) return;
+            if (view.readOnly) {
+                if (!context.printUrl) return window.alert('This stored growth chart cannot be printed.');
+                const separator = context.printUrl.includes('?') ? '&' : '?';
+                return tools.popup(context.printUrl + separator + 'nativeSelection=' + encodeURIComponent(selection));
+            }
+            return printDocument(false, selection);
+        }
+        async function printDocument(all = false, selection) {
             const save = context.reportAction === 'printall';
             if (!prepare('save')) return;
             reporting = true;
@@ -271,6 +287,7 @@
                 const body = new FormData(form);
                 body.set('nativePatch', JSON.stringify(snapshot.patch));
                 body.set('submit', all ? 'previewall' : context.reportAction);
+                if (selection) body.set('nativeSelection', selection);
                 const result = await NativeTools.request(form.getAttribute('action'), body, {pdf: true});
                 if (save) {
                     const saved = result.getResponseHeader('X-Native-Form-Id');
@@ -318,6 +335,7 @@
                     if (view.readOnly || prepare('browserPrint')) catalogues.preview();
                     return;
                 }
+                if (growth) return;
                 if (report) return printDocument();
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
                 if (variant && !view.readOnly && !prepare(action)) return;
@@ -410,6 +428,8 @@
         });
         form.inert = false;
         status.hidden = true;
+        if (growth && !growth.spec.sex) message('No matching sex-specific reference. Review the chart before printing.', true);
+        else if (growth && view.readOnly && !context.printUrl) message('Printing this stored chart is unavailable.', true);
         if (!view.readOnly && context.rosterWarning) window.alert(context.rosterWarning);
         if (!view.readOnly && context.labWarning) message(context.labWarning, true);
     } catch {

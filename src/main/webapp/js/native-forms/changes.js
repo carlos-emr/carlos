@@ -143,6 +143,20 @@ class NativeChanges {
             if (this.pending.get(key) <= revision) this.pending.delete(key);
         }
     }
+    calendarOnly(key) {
+        const input = this.view.inputs.get(key);
+        input.readOnly = true;
+        if (this.view.readOnly) return;
+        input.title = this.model.fields.get(key).doubleClick === 'set-today'
+            ? 'Use the calendar, double-click for today, or press Delete to clear.'
+            : 'Use the calendar or press Delete to clear.';
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Delete' && this.editable(key) && this.view.read(key)) {
+                event.preventDefault();
+                this.setText(key, '');
+            }
+        });
+    }
     setText(key, value) {
         if (!this.editable(key)) return;
         this.view.setText(key, value);
@@ -253,6 +267,8 @@ class NativeChanges {
             if (field.valueType === 'date' && (!Definition.calendarDate(value, field) ||
                     (this.model.context.dateKeys?.includes(key) && !value.includes('/'))))
                 return {key, message: field.invalidMessage || 'Enter a valid date.'};
+            if (this.model.context.currencyFields?.includes(key) && !/^[0-9]{1,10}(?:[.][0-9]{1,2})?$/.test(value))
+                return {key, message: 'Enter a non-negative amount with up to two decimal places.'};
             if (field.valueType === 'decimal' && !NativeChanges.decimal(value, field))
                 return {key, message: field.invalidMessage || 'Enter a numeric measurement.'};
         }
@@ -305,16 +321,7 @@ class NativeLabRows {
                     !view.geometry.calendars.has(date) || result?.type !== 'text' || result.valueType ||
                     result.readOnly || !result.maxlength) throw new Error('Invalid laboratory fields');
             assigned.add(row);
-            control.readOnly = true;
-            if (!view.readOnly) {
-                control.title = 'Use the calendar, double-click for today, or press Delete to clear.';
-                control.addEventListener('keydown', event => {
-                    if (event.key === 'Delete' && changes.editable(date) && view.read(date)) {
-                        event.preventDefault();
-                        changes.setText(date, '');
-                    }
-                });
-            }
+            changes.calendarOnly(date);
             const day = Definition.calendarDate(view.read(date), stamp);
             if (day) dates.add(day);
         }

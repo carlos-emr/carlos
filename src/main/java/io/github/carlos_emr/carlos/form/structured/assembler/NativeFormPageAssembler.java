@@ -70,6 +70,13 @@ public final class NativeFormPageAssembler {
         var presentation = d.asset("assets/presentation.json");
         labels.localize(display, presentation);
         var context = projectContext(source, links, editor);
+        var workflow = d.asset("assets/workflow.json");
+        if (workflow != null && "native-row".equals(d.family()) && !editor.isEmpty() && !source.readOnly()) {
+            if (workflow.has("initialFocus")) context.put("initialFocus", workflow.path("initialFocus").textValue());
+            if (workflow.has("currencyFields")) {
+                context.put("currencyFields", workflow.path("currencyFields").valueStream().map(n -> n.textValue()).toList());
+            }
+        }
         // The measurement API interprets date-only values in the clinic server's zone.
         if (context.containsKey("today") || context.containsKey("measurementsUrl")) {
             context.put("clinicTimeZone", java.time.ZoneId.systemDefault().getId());
