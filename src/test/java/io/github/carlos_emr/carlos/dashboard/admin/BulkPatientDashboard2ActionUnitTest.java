@@ -239,6 +239,22 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
+    void shouldLogBothProvidersReached_whenTheDashboardsProviderAlsoReceivesTheReport(String method) {
+        postBulkChangeOfPatient101(method);
+        when(dashboards.getRequestedProviderNo(user)).thenReturn("5000");
+        when(messages.notifyProvider(anyString(), anyString(), anyString(), isNull())).thenReturn(true);
+
+        try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboard2Action.class)) {
+            action.execute();
+
+            assertThat(logs.messages()).singleElement().asString().endsWith(" reached 2 of 2 provider(s)");
+        }
+        verify(messages).notifyProvider(anyString(), anyString(), eq("4245"), isNull());
+        verify(messages).notifyProvider(anyString(), anyString(), eq("5000"), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
     void shouldReportToTheOperatorOnce_whenTheDashboardIsTheirOwn(String method) {
         postBulkChangeOfPatient101(method);
         when(dashboards.getRequestedProviderNo(user)).thenReturn("4245");

@@ -728,6 +728,29 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        @DisplayName("should confirm the whole recipient line and raise no warning when a versioned result has no warning digits")
+        void shouldConfirmTheWholeRecipientLine_whenAVersionedResultHasNoWarningDigits() throws Exception {
+            repeatSubmission(null);
+            // The first send took this window's attachments, as a real send does.
+            MsgAttachmentStaging.take(getMockSession(), thisWindow);
+            java.lang.reflect.Method digest = MsgCreateMessage2Action.class.getDeclaredMethod("contentDigest");
+            digest.setAccessible(true);
+            java.lang.reflect.Method answer = MsgCreateMessage2Action.class.getDeclaredMethod("answerUsedForm",
+                    jakarta.servlet.http.HttpSession.class, String.class);
+            answer.setAccessible(true);
+            // Every versioned result carries its warning digits; one without them is read as recipients only.
+            String saved = "77:v2." + digest.invoke(action) + ".send:" + RECIPIENT;
+
+            assertThat(answer.invoke(action, getMockSession(), saved)).isEqualTo("success");
+
+            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED)).isNull();
+        }
+
+        @Test
         @DisplayName("should not confirm a changed message as sent when the already used form is submitted again")
         void shouldRedisplayUnsentChange_whenTheUsedFormIsResubmittedWithDifferentContent() throws Exception {
             String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
