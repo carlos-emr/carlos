@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/v1/geometry.schema.json",
+  "title": "CARLOS native form page geometry, format 1",
+  "description": "Closed presentation tree for a native Questionnaire. The host validates references to controls, approved assets and workflow actions before rendering.",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "navigation", "pages"],
+  "properties": {
+    "format": {"const": 1},
+    "navigation": {"oneOf": [{"$ref": "#/$defs/tabs"}, {"$ref": "#/$defs/rows"}]},
+    "pages": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items"],
+        "properties": {"items": {"$ref": "#/$defs/items", "minItems": 1}}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?![\\s\\S])"},
+    "token": {
+      "enum": [
+        "alert-label", "amber", "balance", "body", "calculated",
+        "center", "column", "dark", "double", "fill", "fine-heading", "first-pad", "first-shaded", "framed",
+        "full", "hint", "ink", "inline", "inverse-heading", "left", "light", "link", "no-horizontal-rules",
+        "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
+        "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
+        "vertical-rules", "visit", "visits", "wide", "wide-title-column"
+      ]
+    },
+    "text": {"type": "string", "minLength": 1, "maxLength": 8192, "pattern": "\\S"},
+    "label": {"$ref": "#/$defs/text", "maxLength": 128},
+    "tabs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "allLabel", "trailingNodes"],
+      "properties": {
+        "mode": {"const": "tabs"},
+        "allLabel": {"$ref": "#/$defs/label"},
+        "trailingNodes": {"type": "integer", "minimum": 0, "maximum": 64}
+      }
+    },
+    "rows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "label", "labels", "rows"],
+      "properties": {
+        "mode": {"const": "rows"},
+        "label": {"$ref": "#/$defs/label"},
+        "labels": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "items": {"$ref": "#/$defs/label"}
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {"type": "integer", "minimum": 1, "maximum": 64}
+          }
+        }
+      }
+    },
+    "dimension": {"type": "string", "pattern": "^(?:(?:[1-9][0-9]{0,2}|[12][0-9]{3})(?:px)?|(?:[1-9][0-9]?|100)%)(?![\\s\\S])"},
+    "positive": {"type": "string", "pattern": "^[1-9][0-9]{0,2}(?![\\s\\S])"},
+    "spacing": {"type": "string", "pattern": "^[0-9]{1,2}(?![\\s\\S])"},
+    "attributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {"$ref": "#/$defs/dimension"},
+        "height": {"$ref": "#/$defs/dimension"},
+        "colspan": {"$ref": "#/$defs/positive"},
+        "rowspan": {"$ref": "#/$defs/positive"},
+        "cellpadding": {"$ref": "#/$defs/spacing"},
+        "cellspacing": {"$ref": "#/$defs/spacing"},
+        "border": {"$ref": "#/$defs/spacing"},
+        "align": {"enum": ["left", "center", "right"]},
+        "valign": {"enum": ["top", "middle", "bottom"]},
+        "nowrap": {"const": "nowrap"},
+        "size": {"$ref": "#/$defs/positive"},
+        "rows": {"$ref": "#/$defs/positive"},
+        "cols": {"$ref": "#/$defs/positive"},
+        "title": {"$ref": "#/$defs/text", "maxLength": 512},
+        "placeholder": {"$ref": "#/$defs/text", "maxLength": 512}
+      }
+    },
+    "styleDimension": {
+      "type": "string",
+      "pattern": "^(?:auto|(?:[1-9][0-9]{0,2}|[12][0-9]{3})px|(?:[1-9][0-9]?|100)%)(?![\\s\\S])"
+    },
+    "styleSpacing": {"type": "string", "pattern": "^(?:0|[1-9][0-9]?(?:px|pt|em))(?![\\s\\S])"},
+    "styleBorder": {"enum": ["1px solid black", "1px solid whitesmoke"]},
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {"$ref": "#/$defs/styleDimension"},
+        "height": {"$ref": "#/$defs/styleDimension"},
+        "min-width": {"$ref": "#/$defs/styleDimension"},
+        "max-width": {"$ref": "#/$defs/styleDimension"},
+        "min-height": {"$ref": "#/$defs/styleDimension"},
+        "max-height": {"$ref": "#/$defs/styleDimension"},
+        "margin": {"$ref": "#/$defs/styleSpacing"},
+        "margin-top": {"$ref": "#/$defs/styleSpacing"},
+        "margin-bottom": {"$ref": "#/$defs/styleSpacing"},
+        "margin-left": {"$ref": "#/$defs/styleSpacing"},
+        "margin-right": {"$ref": "#/$defs/styleSpacing"},
+        "padding": {"$ref": "#/$defs/styleSpacing"},
+        "padding-top": {"$ref": "#/$defs/styleSpacing"},
+        "padding-bottom": {"$ref": "#/$defs/styleSpacing"},
+        "padding-left": {"$ref": "#/$defs/styleSpacing"},
+        "padding-right": {"$ref": "#/$defs/styleSpacing"},
+        "vertical-align": {"enum": ["bottom", "top", "middle"]},
+        "text-align": {"enum": ["left", "center", "right"]},
+        "font-size": {"type": "string", "pattern": "^(?:[89]|1[0-9]|2[0-4])pt(?![\\s\\S])"},
+        "font-style": {"enum": ["italic", "normal"]},
+        "overflow": {"const": "auto"},
+        "border-collapse": {"enum": ["collapse", "separate"]},
+        "flex-wrap": {"enum": ["wrap", "nowrap"]},
+        "border": {"$ref": "#/$defs/styleBorder"},
+        "border-top": {"$ref": "#/$defs/styleBorder"},
+        "border-bottom": {"$ref": "#/$defs/styleBorder"},
+        "border-left": {"$ref": "#/$defs/styleBorder"},
+        "border-right": {"$ref": "#/$defs/styleBorder"}
+      }
+    },
+    "suggestion": {
+      "description": "Plain text or a label paired with its stored value. An empty value allows a free-text alternative.",
+      "oneOf": [
+        {"$ref": "#/$defs/text", "maxLength": 256},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "label"],
+          "properties": {
+            "value": {"type": "string", "maxLength": 256},
+            "label": {"$ref": "#/$defs/text", "maxLength": 256}
+          }
+        }
+      ]
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 50000,
+      "items": {
+        "if": {"type": "string"},
+        "then": {"maxLength": 8192},
+        "else": {"$ref": "#/$defs/node"}
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": [
+          "element", "field", "mirror", "display", "notice", "caption",
+          "imports", "bulk", "multi", "icon", "image"
+        ]},
+        "classes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/token"}
+        },
+        "group": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}(?![\\s\\S])"},
+        "attrs": {"$ref": "#/$defs/attributes"},
+        "style": {"$ref": "#/$defs/style"},
+        "tag": {"enum": [
+          "table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col", "caption",
+          "div", "span", "p", "br", "hr", "b", "strong", "i", "em", "small", "sup", "sub",
+          "u", "ul", "ol", "li", "label", "h1", "h2", "h3", "h4", "h5", "h6"
+        ]},
+        "items": {"$ref": "#/$defs/items"},
+        "key": {"$ref": "#/$defs/id"},
+        "target": {"$ref": "#/$defs/id"},
+        "value": {"$ref": "#/$defs/text"},
+        "suggestions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/suggestion"}
+        },
+        "asset": {"type": "string", "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[.]png(?![\\s\\S])"},
+        "alt": {"$ref": "#/$defs/text", "maxLength": 1024},
+        "notes": {"type": "boolean"},
+        "hint": {"$ref": "#/$defs/text", "maxLength": 1024},
+        "icon": {"enum": ["calendar", "check"]}
+      },
+      "anyOf": [
+        {"properties": {"kind": {"const": "element"}}, "required": ["tag", "items"]},
+        {"properties": {"kind": {"enum": ["field", "mirror"]}}, "required": ["key"]},
+        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex"]}}, "required": ["value"]},
+        {"properties": {"kind": {"const": "notice"}}, "required": ["value"]},
+        {"properties": {"kind": {"const": "caption"}}, "required": ["items"]},
+        {"properties": {"kind": {"enum": ["imports", "bulk", "multi"]}}, "required": ["target"]},
+        {"properties": {"kind": {"const": "image"}}, "required": ["asset", "alt"]},
+        {
+          "properties": {"kind": {"const": "icon"}},
+          "required": ["icon"],
+          "if": {"properties": {"icon": {"const": "check"}}},
+          "then": {"not": {"required": ["target"]}},
+          "else": {"required": ["target"]}
+        }
+      ],
+      "dependentSchemas": {
+        "tag": {
+          "properties": {"kind": {"const": "element"}},
+          "if": {"properties": {"tag": {"enum": ["br", "hr", "col"]}}},
+          "then": {"properties": {"items": {"maxItems": 0}}}
+        },
+        "items": {"properties": {"kind": {"enum": ["element", "caption"]}}},
+        "key": {"properties": {"kind": {"enum": ["field", "mirror"]}}},
+        "group": {"properties": {"kind": {"const": "element"}, "tag": {"enum": ["tr", "td", "table", "div"]}}},
+        "target": {
+          "properties": {"kind": {"enum": ["element", "caption", "icon", "imports", "bulk", "multi"]}, "tag": {"const": "label"}, "notes": {"const": false}}
+        },
+        "value": {
+          "properties": {"kind": {"enum": ["display", "notice", "bulk", "multi"]}},
+          "if": {"properties": {"kind": {"const": "notice"}}},
+          "else": {"properties": {"value": {"maxLength": 128}}}
+        },
+        "asset": {"properties": {"kind": {"const": "image"}}},
+        "alt": {"properties": {"kind": {"const": "image"}}},
+        "suggestions": {"properties": {"kind": {"const": "field"}}},
+        "notes": {"properties": {"kind": {"const": "caption"}}},
+        "hint": {"properties": {"kind": {"const": "caption"}}},
+        "icon": {"properties": {"kind": {"const": "icon"}}}
+      }
+    }
+  }
+}

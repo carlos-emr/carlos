@@ -21,10 +21,13 @@ import argparse
 import base64
 import copy
 import json
+import re
 from pathlib import Path
 
 BASE = 'https://carlos-emr.github.io/native-forms/'
 LAYOUT = BASE + 'StructureDefinition/native-layout'
+VERSION_ALGORITHM = 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm'
+ALGORITHM_SYSTEM = 'http://hl7.org/fhir/version-algorithm'
 CRITICAL = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension'
 RIGHTS = ('Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only '
           'for original CARLOS contributions. Clinical content and inherited material retain their '
@@ -68,7 +71,9 @@ def question(key, field, source, names):
         options = []
         for pos, (code, display) in enumerate(field.pop('options')):
             if code:
-                options.append({'valueCoding': {'code': code, 'display': display}})
+                # SDC sdc-base-2. Reused local codes can mean different things on other questions.
+                system = BASE + 'CodeSystem/' + source['id'] + '/' + key
+                options.append({'valueCoding': {'system': system, 'code': code, 'display': display}})
             elif not display and 'emptyOption' not in field:
                 field['emptyOption'] = pos
             else:
@@ -85,7 +90,7 @@ def compile_form(directory, filename, suffix, release, rourke):
     source = read(directory / filename)
     template = copy.deepcopy(source)
     extension = {'format': 1, 'template': template}
-    for name in ('screen', 'presentation', 'rules', 'scoring'):
+    for name in ('screen', 'presentation', 'rules', 'scoring', 'geometry'):
         variant = suffix if name == 'presentation' else ''
         asset = directory / 'assets' / f'{name}{variant}.json'
         if asset.exists():
@@ -104,12 +109,36 @@ def compile_form(directory, filename, suffix, release, rourke):
     title = template.pop('title')
     data = json.dumps(extension, ensure_ascii=False, separators=(',', ':')).encode()
     attachment = {'contentType': 'application/json', 'data': base64.b64encode(data).decode('ascii')}
+    extensions = [{'url': LAYOUT, 'valueAttachment': attachment}]
+    if 'geometry' in extension:
+        # SDC sdc-2 and sdc-3. Package releases use plain major.minor.patch versions.
+        if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', release):
+            raise ValueError(f'Expected a numeric semantic version for {directory.name}')
+        extensions.append({'url': VERSION_ALGORITHM,
+                           'valueCoding': {'system': ALGORITHM_SYSTEM, 'code': 'semver'}})
     return {'resourceType': 'Questionnaire', 'implicitRules': CRITICAL, 'language': language,
-            'extension': [{'url': LAYOUT, 'valueAttachment': attachment}],
+            'extension': extensions,
             'modifierExtension': [{'url': CRITICAL, 'valueCanonical': LAYOUT}],
             'url': BASE + 'Questionnaire/' + directory.name + suffix,
             'version': release, 'title': title, 'status': 'draft', 'experimental': True,
             'copyright': ROURKE if rourke else RIGHTS, 'item': groups}
+
+
+def verify_resource(output, resource, directory):
+    installed = read(output)
+    if installed == resource:
+        return
+    if not (directory / 'assets' / 'geometry.json').exists():
+        # Old R4-only releases were authored before SDC sdc-base-2. Accept only an exact
+        # pre-upgrade projection, never an unknown system or a mixture of both formats.
+        archived = copy.deepcopy(resource)
+        for group in archived['item']:
+            for item in group.get('item', []):
+                for option in item.get('answerOption', []):
+                    del option['valueCoding']['system']
+        if installed == archived:
+            return
+    raise ValueError(f'Questionnaire differs from the reviewed source in {output}')
 
 
 def main():
@@ -134,8 +163,8 @@ def main():
                 output = directory / 'assets' / f'questionnaire{suffix}.json'
                 if args.write:
                     output.write_text(json.dumps(resource, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-                elif read(output) != resource:
-                    raise ValueError(f'Questionnaire differs from the reviewed source in {output}')
+                else:
+                    verify_resource(output, resource, directory)
                 count += 1
                 total += sum(len(page.get('item', [])) for page in resource['item'])
     print(f'{count} FHIR Questionnaires, {total} answer bindings')

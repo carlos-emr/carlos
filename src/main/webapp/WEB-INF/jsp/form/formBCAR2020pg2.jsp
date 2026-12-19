@@ -1071,7 +1071,7 @@
                             <table width="100%" class="outside-border">
                                 <tr>
                                     <td colspan="2">
-                                        <span class="title">16.</span> <span class="title"><fmt:message key="form.formBCAR2020pg3.section.perinatalConsiderationsAndReferrals"/></span>
+                                        <span class="title"><fmt:message key="form.formBCAR2020pg3.section.perinatalConsiderationsAndReferrals"/></span>
                                     </td>
                                 </tr>
                                 <tr>

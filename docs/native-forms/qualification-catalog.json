@@ -74,11 +74,12 @@
       "table": "formRourke2017",
       "family": "native-row-and-flags",
       "manifests": [
+        "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
         "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137",
         "f103eec9cab21a6076ba3f0cf9bacdf5cf9937dbfddb7534e013ca327a3a0df7"
       ],
       "required": true,
-      "active": "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137"
+      "active": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d"
     },
     {
       "id": "bc-ar-2020",
@@ -94,12 +95,13 @@
       "table": "formBCAR2020",
       "family": "page-value-service",
       "manifests": [
+        "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466",
         "851c9371c6f6f51149405425a1114aaba9aa4762cee5c8e9b470a1496245c283",
         "4e11935f64538c7ea985beba7239370e221248d3b6f2e2a14e4f90b5e92a833d",
         "fe517f6ded038424b3e9bd539226236214070413464408199b9faea2b785ccab"
       ],
       "required": true,
-      "active": "851c9371c6f6f51149405425a1114aaba9aa4762cee5c8e9b470a1496245c283"
+      "active": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466"
     },
     {
       "id": "risk-assessment",

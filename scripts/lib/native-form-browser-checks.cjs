@@ -29,6 +29,52 @@ const jsp = readFileSync(join(root, 'WEB-INF/jsp/form/structured/native.jsp'), '
 const fixture = require('../../src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features.json');
 const body = jsp.slice(jsp.indexOf('<body>'), jsp.indexOf('</body>')).replace(/\$\{[^}]+}/g, '');
 const scripts = [...jsp.matchAll(/src="[^"]*?\}\/([^"]+)"/g)].map(m => m[1]);
+const styles = [...jsp.matchAll(/href="[^"]*?\}\/([^"]+\.css)"/g)].map(m => m[1]);
+const hostStyles = readFileSync(join(root, 'WEB-INF/jsp/includes/global-head.jspf'), 'utf8');
+const bootstrap = hostStyles.match(/href="[^"]*?\}\/(library\/bootstrap\/[^"]+\/bootstrap\.min\.css)"/)?.[1];
+const icons = new Set(['/images/cal.gif', '/form/graphics/Checkmark_L.gif', '/form/graphics/Checkmark_Lwhite.gif']);
+
+// Only the host's fixed pictograms can use a relative URL. Clinical images
+// must come from the digest-verified package, never an external HTTP request.
+function iconPath(request) {
+    const url = new URL(request.url());
+    if (url.origin === 'http://fixture.invalid' && icons.has(url.pathname) && !url.search &&
+            request.resourceType() === 'image' && request.method() === 'GET') return join(root, url.pathname);
+}
+
+async function loadStyles(page, geometry) {
+    if (geometry) {
+        assert(bootstrap && ['geometry', 'navigation'].every(part =>
+            styles.includes('css/native-forms/' + part + '.css') && scripts.includes('js/native-forms/' + part + '.js')),
+            'Missing composed screen assets in JSP');
+        await page.addStyleTag({path: join(root, bootstrap)});
+    }
+    for (const file of styles) await page.addStyleTag({path: join(root, file)});
+}
+
+// Mirror the server's equality check before using the FHIR attachment.
+// The expected layout and its separately hashed projections must agree.
+function projectGeometry(assets) {
+    const path = 'assets/geometry.json';
+    const questionnaire = assets.get('assets/questionnaire.json');
+    if (!questionnaire && !assets.has(path)) return;
+    assert.equal(questionnaire?.resourceType, 'Questionnaire');
+    const extensions = questionnaire.extension.filter(item =>
+        item.url === 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout');
+    assert.equal(extensions.length, 1);
+    const attachment = extensions[0].valueAttachment;
+    assert.equal(attachment.contentType, 'application/json');
+    const layout = JSON.parse(Buffer.from(attachment.data, 'base64'));
+    assert.equal(layout.format, 1);
+    assert.equal(Object.hasOwn(layout, 'geometry'), assets.has(path), 'Geometry inventory drift');
+    if (!assets.has(path)) return;
+    assert.equal(layout.geometry?.format, 1);
+    for (const part of ['geometry', 'screen', 'presentation']) {
+        assert.deepEqual(layout[part], assets.get('assets/' + part + '.json'), 'Questionnaire drift: ' + part);
+    }
+    return layout.geometry;
+}
+
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const context = {sparse: true, today: '2024-02-29', birthDate: '2024-01-31', completionActions: []};
 const synthetic = () => ({
@@ -49,16 +95,17 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     await page.route('**/*', async route => {
         if (route.request().url() === 'http://fixture.invalid/form/launch')
             return route.fulfill({contentType: 'text/html', body: '<!doctype html>' + body + '</body>'});
+        const file = payload.context.geometry && iconPath(route.request());
+        if (file) return route.fulfill({path: file});
         if (xhr && route.request().method() === 'POST') return xhr(route);
         errors.push('Unexpected request ' + route.request().resourceType());
         await route.abort();
     });
     if (clock) await page.clock.install();
     await page.goto('http://fixture.invalid/form/launch');
-    await page.addStyleTag({path: join(root, 'library/flatpickr/flatpickr.min.css')});
-    await page.addStyleTag({path: join(root, 'css/native-forms/screen.css')});
+    await loadStyles(page, payload.context.geometry);
     await page.evaluate(data => {
-        document.getElementById('structured-data').dataset.payload = JSON.stringify(data);
+        document.getElementById('structured-data').dataset.payload = data;
         const form = document.getElementById('native-form');
         form.elements.namedItem('demographic_no').value = '42';
         form.elements.namedItem('formId').value = '99';
@@ -68,7 +115,7 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
             event.preventDefault();
             window.posts.push(Object.fromEntries(new FormData(form)));
         });
-    }, payload);
+    }, JSON.stringify(payload));
     if (audit) await page.evaluate(() => {
         // Inspect registrations, not just button text. This is isolated to the offline test document.
         const events = new WeakMap();
@@ -93,6 +140,64 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
         await page.close();
     };
     return {page, dialogs, submit, close};
+}
+
+async function geometryChecks(browser) {
+    const data = synthetic();
+    const calendar = {kind: 'icon', icon: 'calendar', target: 'date'};
+    const field = key => ({kind: 'field', key});
+    const spec = {
+        format: 1,
+        navigation: {mode: 'tabs', allLabel: 'All pages', trailingNodes: 0},
+        pages: [
+            {items: [{kind: 'element', tag: 'div', items: ['note', 'name', 'date', 'weight', 'today', 'a', 'b', 'c', 'd'].map(field)},
+                calendar, {...calendar, target: 'today'}, {kind: 'icon', icon: 'clear', target: 'today'}]},
+            {items: [field('other'), {kind: 'mirror', key: 'note'}, {kind: 'mirror', key: 'name'}]},
+            {items: [{kind: 'image', asset: 'assets/scale.png', alt: 'Example scale'}]}
+        ]
+    };
+    Object.assign(data.context, {geometry: spec, dateKeys: ['date']});
+    const tabs = await mount(browser, data);
+    assert.equal(await tabs.page.locator('.form-grid .native-banner').count(), 3);
+    assert.equal(await tabs.page.locator('.native-actions:visible').count(), 2);
+    await tabs.page.locator('[aria-label="Set date"]').click();
+    await tabs.page.locator('#calendar-date').fill('2024-02-29');
+    await tabs.page.locator('#calendar').getByRole('button', {name: 'Set date'}).click();
+    await tabs.page.locator('#pages .nav-link').first().press('ArrowRight');
+    await tabs.page.locator('#mirror-2-note').fill('Composed');
+    await tabs.page.getByRole('button', {name: 'All pages'}).click();
+    assert.equal(await tabs.page.locator('.form-grid:visible').count(), 3);
+    assert.equal(await tabs.page.locator('.native-actions:visible').count(), 6);
+    const saved = await tabs.submit('#native-page-2 .native-actions:last-child [data-action="save"]');
+    assert.deepEqual(JSON.parse(saved.nativePatch), {date: '2024/02/29', note: 'Composed'});
+    await tabs.close();
+
+    spec.navigation = {mode: 'rows', label: 'Edit', labels: ['One', 'Two', 'Three'], rows: [[1], [3, 2]]};
+    Object.assign(data.context, {pageNumber: 1, pageUrls: ['/one', '/two', '/three']});
+    const rows = await mount(browser, data);
+    assert.deepEqual(await rows.page.locator('#pages .nav-link').allTextContents(), ['One', 'Three', 'Two']);
+    assert.equal(await rows.page.locator('[data-action="save"]').isDisabled(), true);
+    await rows.page.locator('#item-note').fill('Next');
+    const next = await rows.submit('#pages [aria-controls="native-page-3"]');
+    assert.equal(next.nextPage, '3');
+    assert.deepEqual(JSON.parse(next.nativePatch), {note: 'Next'});
+    await rows.close();
+
+    for (const corrupt of [
+        layout => { layout.navigation.rows = [[1, 1, 3]]; },
+        layout => { layout.navigation.rows = [[1, 3]]; },
+        layout => { layout.navigation.labels.pop(); },
+        layout => { layout.pages[0].items.push(calendar); },
+        layout => { layout.pages[0].items.splice(1, 1); },
+        layout => { layout.pages[0].items.push(field('note')); },
+        layout => { layout.pages[1].items.shift(); },
+        layout => { layout.pages[0].items[0].tag = 'script'; }
+    ]) {
+        const invalid = structuredClone(data);
+        corrupt(invalid.context.geometry);
+        await (await mount(browser, invalid, {invalid: true})).close();
+    }
+    console.log('PASS composed toolbar posts, keyboard navigation, calendar, mirrors, reordered routes and invalid layouts');
 }
 
 async function patchChecks(browser) {
@@ -568,6 +673,7 @@ async function printCoverageChecks(browser) {
 }
 
 async function nativeBrowserChecks(browser) {
+    await geometryChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
     await patchChecks(browser);
@@ -591,3 +697,6 @@ async function nativeBrowserChecks(browser) {
 }
 module.exports = nativeBrowserChecks;
 module.exports.mount = mount;
+module.exports.projectGeometry = projectGeometry;
+module.exports.iconPath = iconPath;
+module.exports.loadStyles = loadStyles;

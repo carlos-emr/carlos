@@ -1,0 +1,190 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+/* Visit grids use the native input metrics and separate table rules. */
+#sheet.visit-grid .form-grid {
+    & .gl-body {
+        font: var(--native-font-size, 10pt) Arial, Helvetica, sans-serif;
+        line-height: normal;
+    }
+    & table.gl-body, & .gl-body table {
+        text-align: start;
+        color: #000;
+        border-collapse: separate;
+        border-spacing: 0;
+        font: var(--native-font-size, 10pt) Arial, Helvetica, sans-serif;
+    }
+    & .gl-body table[cellspacing="2"] {border-spacing: 2px}
+    & :is(table.gl-body, .gl-body table)[border="1"] {
+        border: 1px outset;
+        & > tbody > tr > :is(th,td) {border: 1px inset}
+    }
+    & .gl-body tr {vertical-align: top}
+    & .gl-body :is(th,td) {padding: 0}
+    & .gl-body :is(th,td)[valign="bottom"] {vertical-align: bottom}
+    & .gl-body :is(th,td)[valign="top"] {vertical-align: top}
+    & .gl-body tr, & .gl-body :is(th,td) {box-sizing: content-box}
+    & .gl-title {background-color: #486ebd; color: #fff; font-size: 12pt; text-align: center; padding: 2px 0}
+    & .gl-body .gl-column {width: 15%; color: #fff; background-color: #486ebd; vertical-align: top; text-align: center}
+    & .gl-body .gl-column table {color: #fff; font-weight: bold}
+    & .gl-body .gl-column small {display:block}
+    & .gl-body .gl-column small + br {display:none}
+    & .gl-body .gl-visit {width: 22.5%; color: #000; padding-block: 5px}
+    & .gl-body .gl-option {font-size: 8pt; padding-inline: 5pt}
+    & .gl-body .gl-wide {width: 100%}
+    & .gl-body :is(input, select, textarea, button, small, img) {
+        all: revert;
+    }
+    & .gl-body :is(input, select, textarea, button) {
+        box-sizing: border-box;
+        font: inherit; font-family: Arial, Helvetica, sans-serif;
+    }
+    & .gl-body :is(input, select, textarea) {background-color: #f4ead7; border: 1px solid #0097cf}
+    & .gl-body td > textarea {vertical-align: middle}
+    & .gl-body td:has(> :is(input[type=radio], img.tick):only-child) {line-height: 0}
+    & .gl-body .tick {width: 20px; height: 15px}
+    & .gl-body .date-tool {display: inline-block; cursor: pointer; vertical-align: middle; line-height: 0}
+    & .gl-body .gl-visit span {color:#333}
+    & .gl-body .gl-link {display: inline; text-align: inherit; color: #486ebd; cursor: pointer; text-decoration: underline}
+    & .gl-body .gl-ink {color: #000}
+    & .gl-body .gl-column .gl-link {color: #fff}
+    & .gl-body .gl-amber, & .gl-body .amber {background-color: #fdd017}
+    & .gl-body .gl-red, & .gl-body .red {background-color: #c11b17}
+    & .gl-body .red :is(.gl-ink, .gl-link) {color: #fff}
+    & p.gl-body, & .gl-body p {margin-block: 1em}
+    & .gl-body td > p:first-child {margin-top: 0}
+    & .gl-body td > p:last-child {margin-bottom: 0}
+}
+
+/* Responsive tables, ruled sections and side-by-side controls for paged questionnaires. */
+#sheet.paged .form-grid {
+    color: var(--bs-body-color, #212529);
+    line-height: 1.5;
+    &,
+    & * {
+        font-family: var(--native-font, Helvetica, Arial, Verdana, Tahoma, sans-serif);
+        font-size: var(--native-font-size, 10pt);
+    }
+    & table {
+        line-height: inherit;
+        width: 100%;
+        border-collapse: collapse;
+    }
+    & td {
+        text-align: left;
+        vertical-align: text-top;
+        padding: 2px;
+    }
+    & td.gl-top { vertical-align: top; padding: 1px; }
+    & th { padding: 1px; text-align: inherit; }
+    & td.gl-right-rule { border-right: 1px solid black; }
+    & input:read-only:not([type=submit]) { background-color: lightgrey; }
+    & input:disabled { background-color: lightgrey; border-color: lightgrey; }
+    & .gl-calculated { background-color: #ccf; }
+    & .gl-visits { font-size: 8pt; }
+    & .gl-visits th { text-align: center; }
+    & .gl-visits th:first-child { text-align: left; }
+    & .gl-left { float: left; padding-left: 1px; }
+    & .gl-right { float: right; padding-right: 1px; }
+    & .gl-center { text-align: center; }
+    & .gl-hint { font-size: 7pt; color: #777; }
+    & .gl-fine-heading { font-size: 8pt; text-align: center; }
+    & .gl-title { font-weight: 700; }
+    & .gl-subtitle { font-size: 9pt; font-weight: 700; }
+    & .gl-alert-label { background-color: #f00; color: white; font-weight: 700; }
+    & .gl-full { width: 100%; }
+    & .gl-first-shaded tr > :is(td,th):first-child { background: #ccc; }
+    & .gl-first-pad tr td:first-child { padding-left: 2px; }
+    & :is(.gl-vertical-rules,.gl-ruled,.gl-framed,.gl-row-rules) td { padding-block: 2px; }
+    & :is(.gl-vertical-rules,.gl-ruled,.gl-framed,.gl-row-rules) td:first-child { padding-left: 2px; }
+    & .gl-vertical-rules { border-bottom: 1px solid black; }
+    & .gl-vertical-rules td { border-right: 1px solid black; }
+    & :is(.gl-ruled,.gl-framed,.gl-row-rules), & .gl-ruled td { border: 1px solid black; }
+    & .gl-row-rules td { border-top: 1px solid black; border-bottom: 1px solid black; }
+    & .gl-row-rules td:is(:first-child,:nth-child(3)) { border-right: 1px solid black; }
+    & tr.gl-no-horizontal-rules td { border-top: none; border-bottom: none; }
+    & .gl-spread { justify-content: space-between; }
+    & .gl-row { display: flex; flex-flow: row wrap; width: 100%; }
+    & .gl-stack { display: flex; flex-direction: column; }
+    & .gl-title-column { flex: 1; min-width: 80px; }
+    & .gl-wide-title-column { flex: 1; min-width: 110px; }
+    & .gl-column { flex: 1; min-width: 60px; }
+    & .gl-double { flex: 2; }
+    & .gl-quad { flex: 4; }
+    & .gl-inline { display: flex; align-items: baseline; }
+    & .gl-inline * { margin-left: 3px; }
+    & .gl-inline input[type=checkbox] { margin-left: 0; margin-right: 3px; }
+    & .gl-inline input[type=text] { flex: 1; }
+    & .gl-reference tr td { background-color: white; vertical-align: top; }
+    & .gl-inverse-heading, & .gl-shaded-heading {
+        font-weight: 700;
+        text-align: center;
+        vertical-align: middle;
+    }
+    & .gl-inverse-heading { background-color: black; color: white; font-size: 16pt; padding-block: 4px; }
+    & .gl-shaded-heading { background-color: lightgrey; color: black; font-size: 12pt; padding-block: 2px; }
+    & .gl-pad-bottom { padding-bottom: 3px; }
+    & p { font-size: 12px; font-weight: 500; line-height: 18px; margin: 6px 2px; }
+    & .native-bulk {
+        display: inline;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        color: black;
+        font: inherit;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+    & .native-multi {
+        float: none;
+        display: inline-block;
+        width: 80px;
+        box-sizing: border-box;
+        padding: 4px 24px 4px 8px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='6'%3E%3Cpath d='M0 0l4 6 4-6z' fill='%23333'/%3E%3C/svg%3E") right 8px center no-repeat;
+        font-size: 13px;
+        line-height: 1.5;
+        cursor: pointer;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: baseline;
+    }
+    & .native-imports { display: inline; margin: 0; }
+    /* Resolve Bootstrap small-button sizes against the sheet font, independent of the host root. */
+    & .native-imports button {
+        font-size: .875em;
+        padding: calc(.25em / .875) calc(.5em / .875);
+        line-height: 1.5;
+        border: 1px solid transparent;
+        border-radius: calc(.25em / .875);
+        color: var(--bs-body-color);
+        background-color: lightgrey;
+    }
+    & .native-imports button:disabled { background-color: lightgrey; border-color: lightgrey; opacity: var(--bs-btn-disabled-opacity); }
+    & .native-imports button + button { margin-left: calc(1ch / .875); }
+    & .date-tool { display: inline-flex; border: none; background-color: transparent; padding: 0; vertical-align: middle; }
+    & .date-tool img { margin: 0; }
+    & .historical, & .inactive-answer { outline: 2px solid #bd640d; }
+    & :focus-visible { outline: 2px solid #0055ab; outline-offset: 2px; }
+}

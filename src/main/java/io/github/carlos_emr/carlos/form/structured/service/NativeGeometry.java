@@ -1,0 +1,291 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Verify the presentation part of a Questionnaire before making it available to a chart.
+ * An input is always the host's control for a linkId. A layout cannot introduce an
+ * additional answer, change its type, post a request or grant write access.
+ */
+final class NativeGeometry {
+    static final String ASSET = "assets/geometry.json";
+    private static final Set<String> TAGS = Set.of("table", "thead", "tbody", "tfoot", "tr", "th", "td",
+            "colgroup", "col", "caption", "div", "span", "p", "br", "hr", "b", "strong", "i", "em",
+            "small", "sup", "sub", "u", "ul", "ol", "li", "label", "h1", "h2", "h3", "h4", "h5", "h6");
+    private static final Set<String> TOKENS = Set.of("alert-label", "amber", "balance", "body", "calculated",
+            "center", "column", "dark", "double", "fill", "fine-heading", "first-pad", "first-shaded", "framed",
+            "full", "hint", "ink", "inline", "inverse-heading", "left", "light", "link", "no-horizontal-rules",
+            "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
+            "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
+            "vertical-rules", "visit", "visits", "wide", "wide-title-column");
+    private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
+    private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
+            Map.entry("element", Set.of("items", "tag", "group", "target")),
+            Map.entry("caption", Set.of("items", "target", "hint", "notes")),
+            Map.entry("field", Set.of("key", "suggestions")), Map.entry("mirror", Set.of("key")),
+            Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
+            Map.entry("icon", Set.of("target", "icon")), Map.entry("image", Set.of("asset", "alt")),
+            Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
+            Map.entry("imports", Set.of("target")));
+    private static final Pattern DIMENSION = Pattern.compile("(?:[1-9][0-9]{0,2}|[12][0-9]{3})(?:px)?|(?:[1-9][0-9]?|100)%");
+    private static final Pattern SPACING = Pattern.compile("0|[1-9][0-9]?(?:px|pt|em)");
+    private static final Pattern IMAGE = Pattern.compile("assets/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,110}[.]png");
+    private static final Pattern GROUP = Pattern.compile("[a-z][a-z0-9-]{0,63}");
+    private final JsonNode fields;
+    private final Set<String> images;
+    private final boolean referenceNotes;
+    private final Set<String> placed = new HashSet<>();
+    private final Set<String> mirrors = new HashSet<>();
+    private final Set<String> slots = new HashSet<>();
+    private final Set<String> expected = new HashSet<>();
+    private int nodes;
+
+    private NativeGeometry(JsonNode fields, Set<String> images, boolean referenceNotes) {
+        this.referenceNotes = referenceNotes;
+        this.fields = fields;
+        this.images = images;
+    }
+
+    static void verify(JsonNode layout, JsonNode definition, JsonNode workflow, Set<String> images) throws IOException {
+        var pages = layout.path("pages");
+        check(layout.isObject() && layout.size() == 3 && layout.path("format").isInt()
+                && layout.path("format").intValue() == 1 && pages.isArray() && pages.size() >= 2
+                && pages.size() == definition.path("pages").size(), "Invalid native page count or layout version");
+        var validator = new NativeGeometry(definition.path("fields"), images,
+                "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()));
+        var navigation = layout.path("navigation");
+        boolean routed = validateNavigation(navigation, pages.size());
+        if (routed) check(workflow.path("pages").size() == pages.size(), "Unbound navigation page");
+        for (int i = 0; i < pages.size(); i++) {
+            var page = pages.path(i);
+            check(page.isObject() && page.size() == 1 && !page.path("items").isEmpty(), "Empty layout page");
+            if (!routed) check(navigation.path("trailingNodes").intValue() <= page.path("items").size(),
+                    "Invalid footer position");
+            validator.expect(workflow.path("pages").path(i), i + 1);
+            validator.items(page.path("items"), i + 1, 0, false);
+        }
+        for (var field : validator.fields.properties()) {
+            if ("date".equals(field.getValue().path("valueType").textValue())) {
+                validator.expected.add("calendar:" + field.getKey());
+            }
+        }
+        check(validator.placed.size() == validator.fields.size(), "Layout omits clinical fields");
+        check(validator.expected.equals(validator.slots), "Layout and workflow actions differ");
+    }
+
+    private static boolean validateNavigation(JsonNode nav, int count) throws IOException {
+        if ("tabs".equals(nav.path("mode").textValue())) {
+            text(nav.path("allLabel"), 128);
+            var tail = nav.path("trailingNodes");
+            check(nav.size() == 3 && tail.isInt() && tail.intValue() >= 0 && tail.intValue() <= 64,
+                    "Invalid tab configuration");
+            return false;
+        }
+        var rows = nav.path("rows");
+        var labels = nav.path("labels");
+        check("rows".equals(nav.path("mode").textValue()) && nav.size() == 4 && rows.isArray()
+                && labels.isArray() && labels.size() == count, "Invalid link groups");
+        text(nav.path("label"), 128);
+        for (var label : labels) text(label, 128);
+        var used = new HashSet<Integer>();
+        for (var row : rows) {
+            check(row.isArray() && !row.isEmpty(), "Empty page link row");
+            for (var link : row) check(link.isInt() && link.intValue() > 0 && link.intValue() <= count
+                    && used.add(link.intValue()), "Invalid or repeated link");
+        }
+        check(used.size() == count, "Unreachable page");
+        return true;
+    }
+
+    private void expect(JsonNode page, int number) throws IOException {
+        for (var action : page.path("bulkChoices")) {
+            expect("bulk", text(action.path("keys").path(0), 128), number);
+        }
+        if (page.has("multiSelect")) expect("multi", text(page.path("multiSelect").path("key"), 128), number);
+        for (var entry : page.path("imports").properties()) expect("imports", entry.getKey(), number);
+    }
+
+    private void expect(String kind, String key, int page) throws IOException {
+        check(fields.path(key).path("page").intValue() == page && expected.add(kind + ":" + key),
+                "Repeated or displaced workflow action");
+    }
+
+    private void items(JsonNode items, int page, int depth, boolean inline) throws IOException {
+        check(depth <= 40 && items.isArray(), "Invalid layout nesting");
+        for (var node : items) {
+            check(++nodes <= 50_000, "Too many layout nodes");
+            if (node.isTextual()) {
+                check(node.textValue().length() <= 8192, "Excessive display text");
+                continue;
+            }
+            String kind = text(node.path("kind"), 32);
+            var allowed = PROPERTIES.get(kind);
+            check(allowed != null && node.propertyStream().allMatch(e -> COMMON.contains(e.getKey())
+                    || allowed.contains(e.getKey())), "Unexpected layout component");
+            check(!inline || "element".equals(kind), "Nested interactive caption");
+            decorate(node);
+            if (node.has("target")) {
+                String target = text(node.get("target"), 128);
+                check(fields.path(target).path("page").intValue() == page, "Invalid control target");
+            }
+            switch (kind) {
+                case "element" -> {
+                    String tag = text(node.path("tag"), 16);
+                    check(TAGS.contains(tag) && (!node.has("target") || "label".equals(tag)), "Invalid layout tag");
+                    if (node.has("group")) check(GROUP.matcher(text(node.get("group"), 64)).matches()
+                            && Set.of("tr", "td", "table", "div").contains(tag), "Invalid height group");
+                    if (Set.of("br", "hr", "col").contains(tag)) check(node.path("items").isEmpty(), "Invalid child");
+                    items(node.path("items"), page, depth + 1, inline);
+                }
+                case "caption" -> {
+                    if (node.has("hint")) text(node.get("hint"), 1024);
+                    if (node.has("notes")) check(node.get("notes").isBoolean()
+                            && !(node.get("notes").booleanValue() && node.has("target")), "Ambiguous help target");
+                    if (node.path("notes").booleanValue()) check(referenceNotes, "Missing reference notes");
+                    if (node.has("target")) {
+                        String type = fields.path(node.get("target").textValue()).path("measurement").asText("");
+                        check(Set.of("WT", "HT", "HEAD", "BP", "HR").contains(type), "Missing measurement binding");
+                    }
+                    items(node.path("items"), page, depth + 1, true);
+                }
+                case "field", "mirror" -> bind(node, kind, page);
+                case "image" -> {
+                    String name = text(node.path("asset"), 128);
+                    check(IMAGE.matcher(name).matches() && images.contains(name), "Unverified layout asset");
+                    text(node.path("alt"), 1024);
+                }
+                case "icon" -> {
+                    if ("calendar".equals(node.path("icon").textValue())) addSlot(node, "calendar");
+                    else check("check".equals(node.path("icon").textValue()) && !node.has("target"), "Unknown icon");
+                }
+                case "bulk", "multi", "imports" -> {
+                    if (node.has("value")) text(node.get("value"), 128);
+                    addSlot(node, kind);
+                }
+                case "notice" -> text(node.path("value"), 8192);
+                case "display" -> check(Set.of("age", "sex").contains(text(node.path("value"), 16)),
+                        "Unknown patient display");
+                default -> throw new IOException("Unhandled layout component");
+            }
+        }
+    }
+
+    private void addSlot(JsonNode node, String kind) throws IOException {
+        check(slots.add(kind + ":" + text(node.path("target"), 128)), "Repeated action");
+    }
+
+    private void bind(JsonNode node, String kind, int page) throws IOException {
+        String key = text(node.path("key"), 128);
+        var field = fields.path(key);
+        if ("mirror".equals(kind)) {
+            check(placed.contains(key) && field.path("page").intValue() < page && mirrors.add(page + ":" + key)
+                    && Set.of("text", "textarea").contains(field.path("type").asText("")), "Invalid mirror");
+        } else {
+            check(field.path("page").intValue() == page && placed.add(key), "Unknown, duplicate or displaced field");
+            if (node.has("suggestions")) {
+                var options = node.get("suggestions");
+                check(options.isArray() && !options.isEmpty() && options.size() <= 128
+                        && "text".equals(field.path("type").textValue()), "Unexpected suggestion list");
+                var values = new HashSet<String>();
+                for (var option : options) {
+                    String value;
+                    if (option.isTextual()) {
+                        value = text(option, 256);
+                    } else {
+                        check(option.isObject() && option.size() == 2, "Invalid suggestion");
+                        text(option.path("label"), 256);
+                        value = option.path("value").textValue();
+                        check(value != null && value.length() <= 256, "Invalid suggestion value");
+                    }
+                    check(values.add(value), "Duplicate suggestion value");
+                }
+            }
+        }
+    }
+
+    private static void decorate(JsonNode node) throws IOException {
+        if (node.has("classes")) {
+            var tokens = node.get("classes");
+            check(tokens.isArray() && tokens.size() <= 16, "Invalid layout tokens");
+            for (var token : tokens) check(TOKENS.contains(text(token, 64)), "Unknown layout token");
+        }
+        for (String part : Set.of("attrs", "style")) {
+            if (!node.has(part)) continue;
+            var map = node.get(part);
+            check(map.isObject(), "Expected a presentation map");
+            for (var pair : map.properties()) {
+                String value = text(pair.getValue(), 512);
+                check("attrs".equals(part) ? attribute(pair.getKey(), value) : style(pair.getKey(), value),
+                        "Unsupported presentation property");
+            }
+        }
+    }
+
+    private static boolean attribute(String key, String value) {
+        return switch (key) {
+            case "height", "width" -> DIMENSION.matcher(value).matches();
+            case "border", "cellpadding", "cellspacing" -> value.matches("[0-9]{1,2}");
+            case "colspan", "rowspan", "size", "rows", "cols" -> value.matches("[1-9][0-9]{0,2}");
+            case "align" -> Set.of("center", "left", "right").contains(value);
+            case "valign" -> Set.of("middle", "bottom", "top").contains(value);
+            case "nowrap" -> "nowrap".equals(value);
+            case "title", "placeholder" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean style(String key, String value) {
+        return switch (key) {
+            case "height", "width", "min-width", "max-width", "min-height", "max-height" ->
+                    "auto".equals(value) || ((value.endsWith("%") || value.endsWith("px"))
+                            && DIMENSION.matcher(value).matches());
+            case "margin", "margin-left", "margin-right", "margin-top", "margin-bottom", "padding", "padding-left",
+                    "padding-right", "padding-top", "padding-bottom" -> SPACING.matcher(value).matches();
+            case "vertical-align" -> Set.of("bottom", "top", "middle").contains(value);
+            case "text-align" -> Set.of("left", "center", "right").contains(value);
+            case "font-size" -> value.matches("(?:[89]|1[0-9]|2[0-4])pt");
+            case "font-style" -> "italic".equals(value) || "normal".equals(value);
+            case "overflow" -> "auto".equals(value);
+            case "border-collapse" -> Set.of("collapse", "separate").contains(value);
+            case "flex-wrap" -> Set.of("wrap", "nowrap").contains(value);
+            case "border", "border-left", "border-right", "border-top", "border-bottom" ->
+                    Set.of("1px solid black", "1px solid whitesmoke").contains(value);
+            default -> false;
+        };
+    }
+
+    private static String text(JsonNode value, int max) throws IOException {
+        String text = value.textValue();
+        check(text != null && !text.isBlank() && text.length() <= max, "Invalid layout text");
+        return text;
+    }
+
+    private static void check(boolean valid, String message) throws IOException {
+        if (!valid) throw new IOException(message);
+    }
+}

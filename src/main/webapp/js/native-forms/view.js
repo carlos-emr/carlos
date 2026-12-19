@@ -320,6 +320,10 @@ class FormView {
       t.classList.toggle('active',active);
       t.setAttribute('aria-pressed',String(active));
     });
+    if(this.geometry) {
+      NativeNavigation.select(this,index);
+      NativeRowHeights.align(this);
+    }
   }
   footer(actions) {
     const labels={save:'Save',saveExit:'Save and Exit',exit:'Exit',browserPrint:'Print',studyId:'Study ID',
@@ -385,17 +389,19 @@ class FormView {
     const sequential=this.model.context?.layout?.sequential===1;
     if(paged && sequential)throw new Error('Conflicting navigation');
     if(this.model.context?.layout?.stepTable===1 && (!sequential || !doc.actions))throw new Error('Invalid step layout');
+    this.geometry=this.model.context?.geometry ? new NativeGeometry(this,this.model.context.geometry) : null;
     this.previous=null;
     doc.pages.forEach((page,index)=>{
       this.tabs.push(makeButton(pageLabels?.[index]??page.label,null,()=>{
         if(paged)this.events.navigate(index+1);
         else this.select(index);
       },'nav-link'));
-      const section=element('section','legacy');
+      const section=element('section',this.geometry?'form-grid':'legacy');
       section.id='native-page-'+(index+1);
       this.tabs.at(-1).setAttribute('aria-controls',section.id);
       section.setAttribute('aria-label',page.label);
-      section.append(...page.items.map(n=>this.layout(n,index+1)));
+      if(this.geometry)this.geometry.page(index,section);
+      else section.append(...page.items.map(n=>this.layout(n,index+1)));
       nodes.push(section);
     });
     if(paged) {
@@ -413,6 +419,14 @@ class FormView {
     panels.dataset.form=doc.id;
     panels.classList.toggle('simple',doc.profile==='simple');
     panels.replaceChildren(...nodes);
+    panels.classList.toggle('visit-grid',!!this.geometry && !paged);
+    panels.classList.toggle('composed',!!this.geometry);
+    if(this.geometry) {
+      this.geometry.verify(panels);
+      NativeNavigation.build(this,panels,tabs,this.model.context.geometry.navigation);
+      this.select((pageNumber??1)-1);
+      return;
+    }
     if(sequential) {
       const controls=element('nav','native-steps');
       controls.setAttribute('aria-label','Form pages');

@@ -222,6 +222,15 @@ public final class InstalledFormService {
                 && license.equals(definition.path("license").textValue()), "Manifest and form metadata differ");
         definition = NativeQuestionnaire.project(id, release, definition, assets, resources);
         var bindings = loader.project(definition);
+        if (assets.containsKey(NativeGeometry.ASSET)) {
+            require(resources.containsKey(NativeQuestionnaire.PRIMARY) && assets.containsKey("assets/workflow.json"),
+                    "Page geometry requires a verified Questionnaire and workflow");
+            var workflow = FormBindingParser.parse(assets.get("assets/workflow.json").getBytes(StandardCharsets.UTF_8));
+            require(!workflow.has("referenceNotes") || ("assets/notes.pdf".equals(workflow.get("referenceNotes").textValue())
+                    && assets.containsKey("assets/notes.pdf")), "Missing approved reference notes");
+            var geometry = FormBindingParser.parse(assets.get(NativeGeometry.ASSET).getBytes(StandardCharsets.UTF_8));
+            NativeGeometry.verify(geometry, definition, workflow, images);
+        }
         if (assets.containsKey(NativeFormRequirements.ASSET)) {
             NativeFormRequirements.read(FormBindingParser.parse(
                     assets.get(NativeFormRequirements.ASSET).getBytes(StandardCharsets.UTF_8)), bindings);

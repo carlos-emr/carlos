@@ -24,6 +24,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const {projectGeometry, iconPath, loadStyles} = require('./lib/native-form-browser-checks.cjs');
 const runtime = path.resolve(__dirname, '../src/main/webapp/js/native-forms');
 
 function packages(roots) {
@@ -37,7 +38,7 @@ function packages(roots) {
             assert(!result.has(entry.name), 'Duplicate package');
             const layouts = [];
             const pictures = {};
-            let scoring;
+            const assets = new Map();
             for (const [name, hash] of Object.entries(manifest.sha256)) {
                 assert(/^(LICENSE\.md|form\.json|assets\/[A-Za-z0-9][A-Za-z0-9_.-]*\.(json|png|pdf))$/.test(name));
                 const file = path.join(dir, name);
@@ -47,11 +48,27 @@ function packages(roots) {
                 if (name.endsWith('.png')) pictures[name] = 'data:image/png;base64,' + bytes.toString('base64');
                 if (!name.endsWith('.json')) continue;
                 const doc = JSON.parse(bytes);
-                if (name === 'assets/scoring.json') scoring = doc;
+                assets.set(name, doc);
                 if (doc.fields && doc.pages && doc.profile) layouts.push({name, doc});
             }
             assert(layouts.some(layout => layout.name === 'form.json' && layout.doc.id === manifest.id));
-            result.set(entry.name, {layouts, pictures, scoring});
+            const geometry = projectGeometry(assets);
+            const scoring = assets.get('assets/scoring.json');
+            const context = {scoring};
+            let banner;
+            if (geometry) {
+                const workflow = assets.get('assets/workflow.json');
+                banner = pictures[workflow?.banner];
+                if (workflow?.banner) assert(banner, 'Missing approved banner');
+                context.geometry = geometry;
+                context.layout = assets.get('assets/presentation.json')?.layout;
+                if (geometry.navigation.mode === 'rows') {
+                    assert.equal(workflow.pages.length, geometry.pages.length);
+                    context.pageNumber = 1;
+                    context.pageUrls = workflow.pages.map((_, index) => '/page/' + (index + 1));
+                }
+            }
+            result.set(entry.name, {layouts, pictures, context, banner});
         }
     }
     assert(result.size, 'Supply one or more installed package directories');
@@ -65,17 +82,36 @@ async function run() {
         const page = await browser.newPage({offline: true, viewport: {width: 1280, height: 900}});
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        page.on('request', req => { if (!req.url().startsWith('data:')) errors.push('External request'); });
-        await page.setContent('<!doctype html><html lang="en"><body><div id="brand"></div><nav id="pages"></nav>' +
-            '<aside id="warnings"></aside><main id="sheet"></main></body></html>');
-        await page.addStyleTag({path: path.join(runtime, '../../css/native-forms/screen.css')});
-        for (const file of ['definition.js', 'view.js']) await page.addScriptTag({path: path.join(runtime, file)});
-        for (const [id, {layouts, pictures, scoring}] of inputs) {
+        let composed = false;
+        await page.route('**/*', async route => {
+            const file = composed && iconPath(route.request());
+            if (file) return route.fulfill({path: file});
+            errors.push('External request');
+            return route.abort();
+        });
+        await page.setContent('<!doctype html><html lang="en"><head><base href="http://fixture.invalid/form/"></head>' +
+            '<body><div id="brand"></div><nav id="pages"></nav><aside id="warnings"></aside><main id="sheet"></main></body></html>');
+        await loadStyles(page, [...inputs.values()].some(input => input.context.geometry));
+        for (const file of ['definition.js', 'view.js', 'geometry.js', 'navigation.js'])
+            await page.addScriptTag({path: path.join(runtime, file)});
+        for (const [id, {layouts, pictures, context, banner}] of inputs) {
             for (const {name, doc} of layouts) {
                 try {
-                    const result = await page.evaluate(async ({definition, images, scoring}) => {
-                        const model = {...Definition.load(definition), images, context: {name: 'Synthetic case', age: '2', scoring}};
+                    composed = name === 'form.json' && Boolean(context.geometry);
+                    const result = await page.evaluate(async ({definition, images, context, banner}) => {
+                        // A paged renderer moves the navigation into its own toolbar.
+                        // Restore the outer host before loading another installed form.
+                        const sheet = document.getElementById('sheet');
+                        const tabs = document.getElementById('pages');
+                        sheet.before(tabs);
+                        tabs.className = 'nav';
+                        sheet.className = '';
+                        const model = {...Definition.load(definition), images, banner,
+                            context: {name: 'Synthetic case', age: '2', ...context}};
+                        const actions = [], routes = [];
                         const view = new FormView(model, {
+                            action(name) { actions.push(name); },
+                            navigate(number) { routes.push(number); },
                             reset(keys) {
                                 if (!model.resets.has(keys)) throw new Error('Unknown reset');
                                 for (const key of keys) view.inputs.get(key).checked = false;
@@ -107,6 +143,27 @@ async function run() {
                                 view.select(index);
                                 if (view.panels[index].hidden) throw new Error('Panel navigation');
                             }
+                            if (context.geometry) {
+                                const nav = context.geometry.navigation;
+                                const expected = definition.actions.filter(name =>
+                                    !view.readOnly || !['save', 'saveExit'].includes(name));
+                                const bars = sheet.querySelectorAll('.native-actions');
+                                if (bars.length !== (nav.mode === 'rows' ? 1 : view.panels.length * 2))
+                                    throw new Error('Missing action group');
+                                for (const bar of bars) {
+                                    actions.length = 0;
+                                    for (const button of bar.querySelectorAll('[data-action]')) button.click();
+                                    if (JSON.stringify(actions) !== JSON.stringify(expected)) throw new Error('Wrong form actions');
+                                }
+                                routes.length = 0;
+                                for (const [index, tab] of view.tabs.entries()) {
+                                    tab.click();
+                                    if (nav.mode === 'rows') {
+                                        if (routes[index] !== index + 1) throw new Error('Wrong route');
+                                    } else if (view.index !== (index === view.panels.length ? -1 : index))
+                                        throw new Error('Wrong tab');
+                                }
+                            }
                             view.select(-1);
                             await Promise.all([...document.images].map(image => image.decode()));
                             if (!view.readOnly) {
@@ -120,7 +177,8 @@ async function run() {
                             view.afterPrint();
                         }
                         return {pages: view.panels.length, fields: view.inputs.size, readOnly: view.readOnly};
-                    }, {definition: doc, images: pictures, scoring});
+                    }, {definition: doc, images: pictures, banner: composed ? banner : undefined,
+                        context: composed ? context : {scoring: context.scoring}});
                     console.log(JSON.stringify({id, name, ...result}));
                 } catch (error) {
                     errors.push(id + '/' + name + ' ' + error.message.slice(0, 240));

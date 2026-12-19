@@ -26,7 +26,10 @@ const path = require('node:path');
 const Ajv = require('ajv');
 const draft06 = require('ajv/dist/refs/json-schema-draft-06.json');
 
-const LAYOUT = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout';
+const BASE = 'https://carlos-emr.github.io/native-forms/';
+const LAYOUT = BASE + 'StructureDefinition/native-layout';
+const VERSION_ALGORITHM = 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm';
+const ALGORITHM_SYSTEM = 'http://hl7.org/fhir/version-algorithm';
 const CRITICAL = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension';
 const DEFINITION = path.resolve(__dirname, '../docs/native-forms/fhir/native-layout.json');
 const decoder = new TextDecoder('utf-8', {fatal: true});
@@ -77,6 +80,22 @@ function checkLayout(resource) {
     check(bytes.toString('base64') === attachment.data, 'Invalid base64 layout data');
     const layout = JSON.parse(decoder.decode(bytes));
     check(layout?.format === 1, 'Unsupported native layout format');
+    const geometry = Object.hasOwn(layout, 'geometry');
+    check(resource.extension.length === (geometry ? 2 : 1), 'Unexpected Questionnaire extensions');
+    if (geometry) {
+        const algorithm = resource.extension.find(entry => entry.url === VERSION_ALGORITHM);
+        check(algorithm && simpleValue(algorithm, 'valueCoding') && algorithm.valueCoding?.system === ALGORITHM_SYSTEM
+            && algorithm.valueCoding.code === 'semver' && /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/.test(resource.version),
+            'Expected a version algorithm (SDC sdc-2) using the CARLOS semver convention (SDC sdc-3)');
+        for (const page of resource.item) for (const item of page.item ?? []) {
+            const system = BASE + 'CodeSystem/' + layout.template.id + '/' + item.linkId;
+            for (const option of item.answerOption ?? []) {
+                const coding = option.valueCoding;
+                check(coding?.code && coding.system === system && coding.display,
+                    'Expected a local coded option with system and display (SDC sdc-base-1, sdc-base-2)');
+            }
+        }
+    }
     check(Array.isArray(layout.template?.pages) && layout.template.pages.length > 0, 'Missing layout pages');
 }
 

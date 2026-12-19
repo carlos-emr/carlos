@@ -118,7 +118,7 @@ class NativeTools {
     showAge() {
         const values = NativeTools.age(this.context.birthDate, this.context.today);
         for (const node of this.form.querySelectorAll('.age-unit'))
-            node.textContent = values?.[this.ageIndex] ?? this.context.age ?? 'N/A';
+            node[node.tagName === 'INPUT' ? 'value' : 'textContent'] = values?.[this.ageIndex] ?? this.context.age ?? 'N/A';
         this.ageIndex = (this.ageIndex + 1) % 4;
     }
     date(key, action) {
@@ -294,7 +294,8 @@ class NativeTools {
                 button.disabled = !this.changes.editable(key);
                 actions.append(button);
             }
-            this.view.inputs.get(key).before(actions);
+            if (this.view.geometry) this.view.geometry.slot('imports', key, actions);
+            else this.view.inputs.get(key).before(actions);
         }
     }
     async measure(key, type) {

@@ -172,13 +172,13 @@ body:has(#sheet.simple){margin:0}
 body:has(#sheet.paged){background:#bbccff}
 #sheet.paged{margin:0 10px 10px}
 #sheet.paged .legacy{min-width:var(--native-min-width,1080px)}
-#sheet.paged table{width:100%;border-collapse:collapse}
-#sheet.paged td{padding:2px;vertical-align:top}
-#sheet.paged td:has(>table){padding:1px}
-#sheet.paged td>table{border:1px solid #222}
-#sheet.paged table table table{border:0}
-#sheet.paged th{padding:3px 0;text-align:center;font-size:10pt}
-#sheet.paged th:only-child{text-align:left}
+#sheet.paged:not(.composed) table{width:100%;border-collapse:collapse}
+#sheet.paged:not(.composed) td{padding:2px;vertical-align:top}
+#sheet.paged:not(.composed) td:has(>table){padding:1px}
+#sheet.paged:not(.composed) td>table{border:1px solid #222}
+#sheet.paged:not(.composed) table table table{border:0}
+#sheet.paged:not(.composed) th{padding:3px 0;text-align:center;font-size:10pt}
+#sheet.paged:not(.composed) th:only-child{text-align:left}
 #sheet.paged .legacy span.cf-red{background:#f00;color:#fff;font-weight:bold}
 #sheet.paged .legacy span.cf-tiny{font-size:7pt;color:#777;padding:0}
 #sheet.paged .legacy :is(textarea,select,input){all:revert;font:var(--native-font-size,10pt) var(--native-font,Helvetica,Arial,Verdana,Tahoma,sans-serif)}

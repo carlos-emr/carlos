@@ -124,7 +124,7 @@
         const tools = new NativeTools(form, changes, message);
         if (context.pageNumber) dirtyControls(false);
         for (const key of context.dateKeys ?? []) {
-            if (model.calendars.has(key)) continue;
+            if (model.calendars.has(key) || view.geometry?.calendars.has(key)) continue;
             const button = makeButton('', 'calendar-days', () => tools.date(key, 'calendar'), 'date-tool');
             button.disabled = !changes.editable(key);
             button.dataset.target = key;
@@ -132,6 +132,7 @@
             view.inputs.get(key).after(button);
         }
         const interactions = new NativeActions(changes);
+        view.geometry?.verifyActions();
         function dirtyControls(dirty) {
             for (const button of form.querySelectorAll('[data-action]')) {
                 const action = button.dataset.action;

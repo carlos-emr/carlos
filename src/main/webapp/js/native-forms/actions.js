@@ -192,7 +192,8 @@ class NativeActions {
             }
         }, 'native-bulk');
         button.disabled = this.view.readOnly;
-        this.view.inputs.get(before).before(button);
+        if (this.view.geometry) this.view.geometry.slot('bulk', keys[0], button);
+        else this.view.inputs.get(before).before(button);
     }
     multi({key, label, options}) {
         const field = this.fields.get(key);
@@ -229,6 +230,7 @@ class NativeActions {
             box.showModal();
         }, 'native-multi');
         button.disabled = this.view.readOnly;
-        this.view.inputs.get(key).before(button);
+        if (this.view.geometry) this.view.geometry.slot('multi', key, button);
+        else this.view.inputs.get(key).before(button);
     }
 }

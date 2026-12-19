@@ -70,6 +70,15 @@ public final class NativeFormPageAssembler {
         context.put("sparse", d.adapter().sparse());
         var images = new HashMap<String,String>();
         for (String key : d.bindings().imageKeys()) images.put(key, d.assets().get(key));
+        var geometry = d.asset("assets/geometry.json");
+        if (geometry != null) {
+            context.put("geometry", geometry);
+            for (var image : geometry.findValues("asset")) {
+                String asset = image.textValue();
+                if (!d.assets().containsKey(asset)) throw new IOException("Missing approved clinical image");
+                images.put(asset, d.assets().get(asset));
+            }
+        }
         var payload = Map.of("definition", display, "context", context, "images", images,
                 "banner", d.assets().getOrDefault("assets/banner.png", ""), "record", model.record(),
                 "readOnly", editor.isEmpty(), "issues", issues);

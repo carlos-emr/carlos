@@ -46,10 +46,12 @@ final class NativeQuestionnaire {
     static final String PRIMARY = "assets/questionnaire.json";
     private static final String BASE = "https://carlos-emr.github.io/native-forms/";
     private static final String LAYOUT = BASE + "StructureDefinition/native-layout";
+    private static final String VERSION_ALGORITHM = "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm";
+    private static final String ALGORITHM_SYSTEM = "http://hl7.org/fhir/version-algorithm";
     private static final String CRITICAL = "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension";
     private static final Map<String, String> ALTERNATES = Map.of(
             "assets/history-5036.json", "-5036", "assets/numeric-pages.json", "-numeric");
-    private static final List<String> COMPONENTS = List.of("screen", "presentation", "rules", "scoring");
+    private static final List<String> COMPONENTS = List.of("screen", "presentation", "rules", "scoring", "geometry");
     private static final ObjectMapper RESOURCE = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(16)
@@ -99,10 +101,7 @@ final class NativeQuestionnaire {
         require(CRITICAL.equals(form.path("implicitRules").textValue())
                 && CRITICAL.equals(critical.path("url").textValue())
                 && LAYOUT.equals(critical.path("valueCanonical").textValue()), "Unsupported rendering requirement");
-        var extension = single(form.path("extension"));
-        exact(extension, "url", "valueAttachment");
-        require(LAYOUT.equals(extension.path("url").textValue()), "Unsupported layout extension");
-        var layout = inline(extension.path("valueAttachment"));
+        var layout = readLayout(form.path("extension"), release, assets.containsKey("assets/geometry.json"));
         require(layout.isObject() && layout.path("format").isInt() && layout.path("format").intValue() == 1
                 && layout.path("template").isObject(), "Unsupported native layout");
         var keys = new HashSet<>(Set.of("format", "template"));
@@ -123,12 +122,16 @@ final class NativeQuestionnaire {
         display.set("title", form.get("title"));
         var screen = NativeScreenSpecification.project(layout.get("screen"), display);
         var names = screen.get("accessibleNames") instanceof Map<?, ?> map ? map : Map.of();
-        bindPages(display, form.path("item"), names);
+        // SDC sdc-base-2. A legacy pre-geometry resource can omit systems only throughout
+        // the entire Questionnaire. Never accept a foreign or partially specified code set.
+        boolean withSystems = layout.has("geometry") || !form.path("item").findValues("system").isEmpty();
+        bindPages(display, form.path("item"), names, withSystems);
         require(display.equals(compatibility), "Questionnaire and legacy projection differ");
         return display;
     }
 
-    private static void bindPages(ObjectNode display, JsonNode groups, Map<?, ?> names) throws IOException {
+    private static void bindPages(ObjectNode display, JsonNode groups, Map<?, ?> names,
+                                  boolean withSystems) throws IOException {
         var pages = display.path("pages");
         require(groups.isArray() && groups.size() == pages.size(), "Mismatched Questionnaire pages");
         var ids = new HashSet<String>();
@@ -158,14 +161,15 @@ final class NativeQuestionnaire {
                 var item = items.path(index++);
                 require(field.isObject() && ids.add(key) && key.equals(item.path("linkId").textValue()),
                         "Missing, duplicate or misplaced Questionnaire linkId");
-                bindItem((ObjectNode) field, item, names.get(key));
+                String system = withSystems ? BASE + "CodeSystem/" + display.path("id").asText() + "/" + key : null;
+                bindItem((ObjectNode) field, item, names.get(key), system);
             }
             require(items.size() == index, "Unbound Questionnaire items");
         }
         require(ids.size() == fields.size() + pages.size(), "Unbound layout controls");
     }
 
-    private static void bindItem(ObjectNode field, JsonNode item, Object prompt) throws IOException {
+    private static void bindItem(ObjectNode field, JsonNode item, Object prompt, String system) throws IOException {
         var expected = new HashSet<>(Set.of("linkId", "type"));
         if (prompt != null) {
             expected.add("text");
@@ -175,7 +179,7 @@ final class NativeQuestionnaire {
             case "checkbox", "radio" -> "boolean";
             case "textarea" -> "text";
             case "text" -> field.path("valueType").asText("string");
-            case "select" -> bindChoices(field, item, expected);
+            case "select" -> bindChoices(field, item, expected, system);
             default -> throw new IOException("Unknown Questionnaire control");
         };
         require(type.equals(item.path("type").textValue()), "Questionnaire answer type mismatch");
@@ -197,7 +201,8 @@ final class NativeQuestionnaire {
         require(item.size() == expected.size(), "Unsupported Questionnaire behavior");
     }
 
-    private static String bindChoices(ObjectNode field, JsonNode item, Set<String> expected) throws IOException {
+    private static String bindChoices(ObjectNode field, JsonNode item, Set<String> expected,
+                                      String system) throws IOException {
         require(!field.has("options"), "Duplicated Questionnaire choices");
         var choices = field.putArray("options");
         if (item.has("answerOption")) {
@@ -207,7 +212,12 @@ final class NativeQuestionnaire {
             for (var option : options) {
                 exact(option, "valueCoding");
                 var coding = option.get("valueCoding");
-                exact(coding, "code", "display");
+                if (system == null) {
+                    exact(coding, "code", "display");
+                } else {
+                    exact(coding, "system", "code", "display");
+                    require(system.equals(coding.path("system").textValue()), "Unexpected answer code system");
+                }
                 require(coding.path("code").isTextual() && !coding.path("code").textValue().isBlank()
                         && coding.path("display").isTextual(), "Invalid coded option");
                 choices.addArray().add(coding.get("code")).add(coding.get("display"));
@@ -220,6 +230,34 @@ final class NativeQuestionnaire {
             choices.insert(empty.intValue(), JsonNodeFactory.instance.arrayNode().add("").add(""));
         }
         return item.has("answerOption") ? "choice" : "string";
+    }
+
+    /** Extensions have no order significance. SDC geometry releases declare semantic versioning. */
+    private static JsonNode readLayout(JsonNode extensions, String release, boolean geometry) throws IOException {
+        require(extensions.isArray() && extensions.size() == (geometry ? 2 : 1),
+                "Missing or extra Questionnaire extensions");
+        JsonNode attachment = null;
+        boolean versioned = false;
+        for (var extension : extensions) {
+            String url = extension.path("url").textValue();
+            if (LAYOUT.equals(url) && attachment == null) {
+                exact(extension, "url", "valueAttachment");
+                attachment = extension.get("valueAttachment");
+            } else if (geometry && VERSION_ALGORITHM.equals(url) && !versioned) {
+                exact(extension, "url", "valueCoding");
+                var algorithm = extension.get("valueCoding");
+                exact(algorithm, "system", "code");
+                require(ALGORITHM_SYSTEM.equals(algorithm.path("system").textValue())
+                        && "semver".equals(algorithm.path("code").textValue())
+                        && release.matches("(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}"),
+                        "Invalid SDC version algorithm or package version");
+                versioned = true;
+            } else {
+                throw new IOException("Unsupported or duplicate Questionnaire extension");
+            }
+        }
+        require(attachment != null && geometry == versioned, "Incomplete Questionnaire extensions");
+        return inline(attachment);
     }
 
     private static JsonNode inline(JsonNode attachment) throws IOException {

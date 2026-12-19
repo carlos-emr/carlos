@@ -79,6 +79,45 @@ class NativeFormQuestionnaireUnitTest {
         assertThat(project(resource(TEMPLATE))).isEqualTo(JSON.readTree(LEGACY));
     }
 
+    @Test
+    void checksLocalAnswerCodeSystemAgainstTheFormAndItem() throws Exception {
+        var form = resource(TEMPLATE);
+        var coding = (ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding");
+        coding.put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
+        assertThat(project(form)).isEqualTo(JSON.readTree(LEGACY));
+        coding.put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/a");
+        assertThatThrownBy(() -> project(form)).isInstanceOf(IOException.class)
+                .hasMessageContaining("code system");
+    }
+
+    @Test
+    void geometricLayoutRequiresSdcCodeSystemEvenWhenLegacyCodesMatch() throws Exception {
+        var form = resource(TEMPLATE.replace("\"format\":1", "\"format\":1,\"geometry\":{}"));
+        form.put("version", "1.0.0");
+        var marker = form.withArray("extension").addObject();
+        marker.put("url", "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm");
+        var algorithm = marker.putObject("valueCoding");
+        algorithm.put("system", "http://hl7.org/fhir/version-algorithm").put("code", "semver");
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}", "assets/geometry.json", "{}"));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form))))
+                .isInstanceOf(IOException.class);
+        var coding = (ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding");
+        coding.put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
+        assertThat(NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isEqualTo(JSON.readTree(LEGACY));
+        var extensions = form.withArray("extension");
+        extensions.add(extensions.remove(0));
+        assertThat(NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isEqualTo(JSON.readTree(LEGACY));
+        algorithm.put("code", "integer");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isInstanceOf(IOException.class);
+        extensions.remove(0);
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
+                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isInstanceOf(IOException.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"implicitRules", "modifierExtension", "extension", "item", "copyright", "title"})
     void rejectsMissingMandatoryData(String key) throws Exception {

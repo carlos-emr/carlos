@@ -1,5 +1,7 @@
 # Revision 5 · FHIR screen comparison
 
+**Historical comparison.** [Revision 6](visual-parity.md) supersedes the Rourke 2017 and BC-AR 2020 results on this page. The earlier figures remain here to preserve the original measurements.
+
 **The opening views of ten rehabilitation forms match stock CARLOS exactly. Rourke 2017 and BC-AR 2020 still differ visibly.** Four opening views match OSCAR 19 exactly. Keep the existing implementations until each form passes the complete [acceptance plan](implementation.md).
 
 ## Which screen is which

@@ -37,7 +37,7 @@ DOCS = ROOT / 'docs/native-forms'
 OUTPUT = DOCS / 'specifications.md'
 CATALOG = ROOT / 'src/main/resources/native-forms/catalog.json'
 BRANCH = 'feature/configurable-native-forms'
-SCHEMAS = ('manifest', 'form', 'capabilities', 'presentation', 'screen', 'rules', 'scoring')
+SCHEMAS = ('manifest', 'form', 'capabilities', 'presentation', 'screen', 'rules', 'scoring', 'geometry')
 
 
 def require(condition, message):
@@ -60,7 +60,7 @@ def reject_constant(token):
 def decode(data, path):
     try:
         return json.loads(data.decode('utf-8'), object_pairs_hook=unique_keys, parse_constant=reject_constant)
-    except ValueError as exc:
+    except (RecursionError, ValueError) as exc:
         raise ValueError(f'{path} {exc}') from exc
 
 
@@ -77,7 +77,10 @@ def validators():
 
 
 def validate(validator, value, path):
-    error = next(validator.iter_errors(value), None)
+    try:
+        error = next(validator.iter_errors(value), None)
+    except RecursionError as exc:
+        raise ValueError(f'{path} excessive JSON nesting') from exc
     if error:
         detail = error
         while detail.context:
@@ -141,6 +144,13 @@ def package(directory, schemas):
     for name, file in files.items():
         data = file.read_bytes()
         require(hashlib.sha256(data).hexdigest() == expected[name], f'SHA-256 mismatch for {file}')
+        if file.suffix == '.png' and 'assets/geometry.json' in files:
+            # The installed-form service accepts only PNGs with a valid signature and bounded IHDR dimensions.
+            require(len(data) >= 45 and data.startswith(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR'),
+                    f'Invalid PNG header for {file}')
+            width = int.from_bytes(data[16:20], 'big')
+            height = int.from_bytes(data[20:24], 'big')
+            require(0 < width * height <= 16_777_216, f'Invalid PNG dimensions for {file}')
         if file.suffix == '.json':
             value = decode(data, file)
             if file.stem in SCHEMAS:
@@ -169,6 +179,102 @@ def display(form, presentation, screen):
                 f'Invalid accessible name for {key}')
     for key in screen.get('textCounters', {}):
         require(fields[key]['type'] == 'textarea', f'Counter requires a textarea for {key}')
+
+
+def geometry_items(items, depth=0, inline=False):
+    """Traverse the closed layout tree in display order, keeping captions non-interactive."""
+    require(depth <= 40, 'Excessive geometry nesting')
+    for node in items:
+        require(not inline or isinstance(node, str) or node['kind'] == 'element',
+                'Interactive content in geometry caption')
+        yield node
+        if isinstance(node, dict) and 'items' in node:
+            yield from geometry_items(node['items'], depth + 1, inline or node['kind'] == 'caption')
+
+
+def geometry(payload, assets):
+    """Check cross-file invariants that JSON Schema cannot express."""
+    layout = payload['assets/geometry.json']
+    form = payload['form.json']
+    workflow = payload['assets/workflow.json']
+    fields = form['fields']
+    pages = layout['pages']
+    count = len(pages)
+    # native-form-questionnaire.py verifies the complete embedded layout against these assets.
+    questionnaire = payload.get('assets/questionnaire.json')
+    require(isinstance(questionnaire, dict) and questionnaire.get('resourceType') == 'Questionnaire',
+            'Geometry requires a Questionnaire')
+    require(isinstance(workflow, dict), 'Geometry requires a workflow')
+    notes = workflow.get('referenceNotes') == 'assets/notes.pdf' and 'assets/notes.pdf' in assets
+    require(type(layout['format']) is int and count == len(form['pages']), 'Invalid geometry format or page count')
+    nav = layout['navigation']
+    actions = workflow.get('pages', [])
+    require(isinstance(actions, list) and all(isinstance(page, dict) for page in actions),
+            'Invalid geometry workflow pages')
+    if nav['mode'] == 'rows':
+        links = [link for row in nav['rows'] for link in row]
+        require(len(actions) == len(nav['labels']) == count, 'Unbound geometry navigation labels or workflow')
+        require(all(type(link) is int for link in links) and sorted(links) == list(range(1, count + 1)),
+                'Repeated or unreachable geometry page')
+    else:
+        tail = nav['trailingNodes']
+        require(type(tail) is int and all(tail <= len(page['items']) for page in pages), 'Invalid footer position')
+
+    # Each action belongs to one control on its declared page, including the first key of a bulk action.
+    expected = Counter((field['page'], 'calendar', key) for key, field in fields.items()
+                       if field.get('valueType') == 'date')
+    for number, action in enumerate(actions, 1):
+        for bulk in action.get('bulkChoices', []):
+            expected[number, 'bulk', bulk['keys'][0]] += 1
+        if 'multiSelect' in action:
+            expected[number, 'multi', action['multiSelect']['key']] += 1
+        for key in action.get('imports', {}):
+            expected[number, 'imports', key] += 1
+    require(all(total == 1 for total in expected.values()), 'Repeated workflow action')
+
+    placed = set()
+    mirrors = set()
+    slots = Counter()
+    total = 0
+    for number, page in enumerate(pages, 1):
+        for node in geometry_items(page['items']):
+            total += 1
+            require(total <= 50_000, 'Too many geometry nodes')
+            if isinstance(node, str):
+                continue
+            kind = node['kind']
+            target = node.get('target')
+            if target is not None:
+                require(target in fields and fields[target]['page'] == number,
+                        f'Invalid geometry target {target} on page {number}')
+            if kind == 'field':
+                key = node['key']
+                require(key in fields and fields[key]['page'] == number and key not in placed,
+                        f'Unknown, duplicate or displaced field {key} on page {number}')
+                if 'suggestions' in node:
+                    options = node['suggestions']
+                    values = {item if isinstance(item, str) else item['value'] for item in options}
+                    require(fields[key]['type'] == 'text' and len(values) == len(options),
+                            f'Invalid or repeated suggestions for {key}')
+                placed.add(key)
+            elif kind == 'mirror':
+                key = node['key']
+                require(key in placed and fields[key]['page'] < number and (number, key) not in mirrors
+                        and fields[key]['type'] in ('text', 'textarea'), f'Invalid mirror {key} on page {number}')
+                mirrors.add((number, key))
+            elif kind == 'caption':
+                require(not node.get('notes') or notes, 'Missing reference notes for geometry caption')
+                require(not target or fields[target].get('measurement') in ('WT', 'HT', 'HEAD', 'BP', 'HR'),
+                        f'Unknown measurement for {target}')
+            elif kind == 'image':
+                require(node['asset'] in assets, f'Unknown geometry image {node["asset"]}')
+            elif kind == 'icon' and node['icon'] == 'calendar':
+                slots[number, 'calendar', target] += 1
+            elif kind in ('bulk', 'multi', 'imports'):
+                slots[number, kind, target] += 1
+    require(placed == fields.keys(), f'Geometry omits fields {sorted(fields.keys() - placed)}')
+    require(slots == expected,
+            f'Geometry actions missing {sorted(expected - slots)}, unexpected {sorted(slots - expected)}')
 
 
 def variants(payload, schemas, screen):
@@ -230,6 +336,8 @@ def audit(directory, title, count, schemas, qualification, bootstrap):
     screen = payload.get('assets/screen.json', {})
     display(form, payload.get('assets/presentation.json', {}), screen)
     variants(payload, schemas, screen)
+    if 'assets/geometry.json' in payload:
+        geometry(payload, manifest['sha256'])
     require((contract['scope'] == 'candidate') == (key in qualification), 'Scope differs from qualification policy')
     if key in qualification:
         route = qualification[key]

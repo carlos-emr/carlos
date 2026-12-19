@@ -2,7 +2,7 @@
 
 A package carries a [FHIR R4 Questionnaire](https://hl7.org/fhir/R4/questionnaire.html) with a **required CARLOS layout**. The core Questionnaire gives each input a stable identity and type. The layout tells CARLOS where to put it and which approved components to use. The Java host still controls access, data loading, validation, writes, side effects and printing. The form uses the authenticated chart session and the original route.
 
-Clinical approval remains separate. A valid resource can still display the wrong wording, put an answer in the wrong column or fail to preserve a historic record. See the [visual comparison](visual-review.md) and [per-form requirements](specifications.md).
+Clinical approval remains separate. A valid resource can still display the wrong wording, put an answer in the wrong column or fail to preserve a historic record. See the [page-by-page comparison](visual-parity.md) and [per-form requirements](specifications.md).
 
 ## What travels in the Questionnaire
 
@@ -13,7 +13,8 @@ Clinical approval remains separate. A valid resource can still display the wrong
 | `item[].item[].linkId` | The existing binding key, unique within the resource. Each key occurs once as a question. A mirrored input in the layout refers to the same key. |
 | Question `type`, `required`, `readOnly`, `maxLength`, `answerOption` | Semantic and answer constraints. Numeric precision, date format, empty choices and native control grouping are preserved in the layout. Each legacy radio flag stays a separate Boolean, with the original exclusivity rules. Never coerce a blank to false when loading history. |
 | Question `text` | Verified standalone wording when available. Screen text remains in its reviewed location. Some input meanings rely on a row heading and a visit column together. |
-| `extension[0].valueAttachment.data` | Base64-encoded UTF-8 JSON, with media type `application/json`, following the [CARLOS layout extension definition](fhir/native-layout.json). No remote URL, markup, CSS or JavaScript is evaluated. |
+| `extension` with the CARLOS native-layout URL, `valueAttachment.data` | Base64-encoded UTF-8 JSON, with media type `application/json`, following the [CARLOS layout extension definition](fhir/native-layout.json). The renderer creates approved components and applies bounded presentation properties. The package cannot supply script, a stylesheet, raw HTML, a fetch URL or event handlers. |
+| `artifact-versionAlgorithm` and `answerOption.valueCoding.system` | Geometry releases declare semantic versioning. Every coded choice has a project URI scoped to its form and linkId. Codes preserve the existing stored values. Older R4 packages remain readable. |
 | `modifierExtension[0]` and `implicitRules` | The HL7 SDC rendering-critical marker. CARLOS rejects resources that omit or change these markers or declare extra modifiers. |
 
 The following fragment shows the two distinct identifiers. The ordinary extension carries the layout. The modifier identifies which ordinary extension must be understood.
@@ -34,16 +35,19 @@ The [SDC rendering guide](https://hl7.org/fhir/uv/sdc/en/rendering.html) and [re
 
 ## Inspect the actual screen data
 
-For [Rourke 2017](https://github.com/carlos-emr/carlos-forms-rourke/blob/578c98dd110613eedf19889565e9bbffc3d5c118/rourke-2017/assets/questionnaire.json), run the following from the Rourke repository. It reads no patient data and makes no network requests.
+For [Rourke 2017](https://github.com/carlos-emr/carlos-forms-rourke/blob/8033b2fd262c175c84fbee63d7c1eac3566d538a/rourke-2017/assets/questionnaire.json), run the following from the Rourke repository. It reads no patient data and makes no network requests.
 
 ```sh
 python3 - <<'PY'
 import base64, json, pathlib
 q = json.loads(pathlib.Path('rourke-2017/assets/questionnaire.json').read_bytes())
-attachment = q['extension'][0]['valueAttachment']
+url = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout'
+attachment = next(e['valueAttachment'] for e in q['extension'] if e['url'] == url)
 assert attachment['contentType'] == 'application/json'
 layout = json.loads(base64.b64decode(attachment['data'], validate=True))
 print(q['title'], q['version'])
+print(layout['geometry']['navigation'])
+print(len(layout['geometry']['pages']))
 print(layout['presentation']['layout'])
 print(layout['screen']['textCounters']['c_birthRemarks'])
 print(next(x for g in q['item'] for x in g.get('item', []) if x['linkId'] == 'c_birthRemarks'))
@@ -51,6 +55,21 @@ PY
 ```
 
 In layout format 1, `template.pages[].items[]` is an ordered tree of grids, rows, cells, text, controls, mirrors, images and actions. A field node's `key` matches its Questionnaire `linkId`. The corresponding `template.fields` entry supplies page, control and native display metadata. `presentation.layout` sets bounded sheet dimensions, font and toolbar placement. `presentation.labels` maps JSON Pointers to localized messages. `screen.accessibleNames` uses references to visible text. `screen.textCounters` gives print allowances that warn without clipping historical text. Optional `rules` and `scoring` carry the supported calculations and completion policy.
+
+### Screen geometry and interaction
+
+The [geometry schema](schema/geometry.schema.json) defines the shared, declarative screen vocabulary. The two new releases embed `geometry` inside the required layout attachment. The corresponding `assets/geometry.json` is its readable authoring copy. The reader rejects any difference and projects the embedded copy into the view. When geometry is present it specifies the visible pages. The existing template remains the compatibility and binding contract. Older releases without geometry continue through the versioned renderer.
+
+| Part | Host behaviour |
+|---|---|
+| `navigation` | A tab strip with a combined view, or rows of page links. The host binds each number to an approved destination. Packages supply the labels and order. |
+| `pages[].items` | A tree of table cells, rows, text and approved components. Bounded sizes, spacing, colours, rules and shared row heights define the visual layout. |
+| `field` and `mirror` | Every answer occurs exactly once on its declared page. A mirror shares the original value and access rules. It has no separate request parameter. |
+| `suggestions` | Optional text completions, including separate labels and values. A datalist permits free text. A closed choice uses FHIR answer options. |
+| `caption`, `icon`, `image`, `notice` | Reference links, measured values, calendar buttons, approved package images and read-only information. The renderer uses CARLOS calendar and dialog components. |
+| `bulk`, `multi`, `imports` | Positions for actions defined by the verified workflow. Missing, duplicate or misplaced actions fail validation. Data cannot register a new action. |
+
+[NativeGeometry](../../src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeGeometry.java) checks the layout at install time. The page assembler supplies the verified model. The shared [geometry renderer](../../src/main/webapp/js/native-forms/geometry.js) and [navigation component](../../src/main/webapp/js/native-forms/navigation.js) build the screen. Java controllers and services retain authority over validation, permissions, clinical updates and persistence.
 
 The Questionnaire transports the layout. The entire reviewed package is still needed for an installation, including referenced images, clinical PDFs, print coordinates, workflow, rights and checksums. A resource cannot choose a database table, grant permissions, trigger automatic imports or install host behavior. Package inventories are evidence for review. They never authorize SQL. No new service, session sharing, remote code or activation switch is required.
 
@@ -76,4 +95,4 @@ node scripts/native-form-fhir-schema.cjs "$FHIR_SCHEMA" "$FORMS" "$ROURKE"
 python3 scripts/native-form-fhir-example.py
 ```
 
-A schema pass establishes structure and selected marker checks. Full profile validation, terminology binding, independent exchange and authorization for clinical release remain separate.
+Run the [offline HL7 validation procedure](fhir/validation.md) to check R4 and the SDC Advanced Rendering Questionnaire profile. The [release evidence](evidence/hl7-validation.json) records exact resource digests, counts and limitations for Rourke 2017 and BC-AR 2020. The remaining catalogue has schema and projection checks only. External terminology validation, independent exchange and clinical release decisions remain separate.

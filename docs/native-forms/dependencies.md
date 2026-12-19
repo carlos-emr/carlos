@@ -81,12 +81,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259, exit only, 6 pending | Change the last second-page medication and an Other vaccine date. |
 | `immunallergies` | 1 | 1/20/5/0 | global | – | – | index, popup, dialog, print | 18, exit only, 6 pending | Test both routes, Other volume, left/right sites and dates. |
 | `mmse` | 1 | 1/4/8/0 | global | – | – | popup, dialog, print | 21, exit only, 6 pending | Reopen an existing row with a missing item and recorded total. |
-| `pall-care` | 1 | 1/12/16/0 | global | – | – | popup, dialog, print | 89, exit only, 6 pending | Save a partially completed middle visit with a later third signature. |
+| `pall-care` | 1 | 1/12/16/0 | global | – | – | popup, dialog, print | 89, exit only, 6 pending | Save a partially completed middle visit with a later fourth signature. |
 | `perimenopausal` | 1 | 1/12/8/0 | global | – | – | popup, dialog, print | 208, exit only, 6 pending | Exercise Yes/No/blank, variable-length Other values and a fourth-visit change. |
 | `position-hazard` | 1 | 1/3/8/0 | global | – | – | popup, dialog, print | 91, exit only, 6 pending | Combine an exposure and free-text biological hazard, print and return to editing. |
 | `self-assessment` | 1 | 1/3/4/0 | – | – | – | dialog | 93, exit only, 6 pending | Use multiple simultaneous history flags and a blank quantity. |
 | `bc-ar` | 3 | 9/89/453/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 844, exit only, 6 pending | Change a late visit and a risk flag after entering the first page. |
-| `bc-ar-2007` | 3 | 9/107/603/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 930, exit only, 6 pending | Reopen multiline culture text, vary one screening answer and check score boundaries. |
+| `bc-ar-2007` | 3 | 9/107/603/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 930, exit only, 6 pending | Reopen a long single-line urine culture entry without truncating its stored value, vary one screening answer and check score boundaries. |
 | `bc-ar-2012` | 3 | 8/114/602/9 | global, jQuery, compat | dates, setup, locale | dirty | eval, index, popup, dialog, calculate, print | 959, exit only, 6 pending | Change only ultrasound four and a screening result. |
 | `bc-ar-2020` | 6 | 7/2/123/12 | global, jQuery, compat, Bootstrap | multi, UI, dates, setup, locale, modal | antenatal, dirty | request, dialog, calculate, print | 1144, layout | Check first and last pages, long text, duplicate coordinates, other-patient attachments, stale saves and failed child inserts. |
 | `bc-labourbirth` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 205, exit only, 6 pending | Cross midnight and a month boundary for rupture, birth and discharge. |

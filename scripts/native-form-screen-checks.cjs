@@ -27,7 +27,7 @@ const {readFileSync, lstatSync} = require('node:fs');
 const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 const {launchBrowser} = require('./lib/playwright-harness');
-const {mount} = require('./lib/native-form-browser-checks.cjs');
+const {mount, projectGeometry} = require('./lib/native-form-browser-checks.cjs');
 const Definition = require('../src/main/webapp/js/native-forms/definition.js');
 
 // Mirror NativeScreenSpecification.project on the display supplied to this test.
@@ -71,6 +71,17 @@ function projectScreen(screen, display) {
     return context;
 }
 
+function components(page) {
+    const nodes = [];
+    function visit(node) {
+        if (typeof node === 'string') return;
+        nodes.push(node);
+        node.items?.forEach(visit);
+    }
+    page.items.forEach(visit);
+    return nodes;
+}
+
 function load(dir) {
     const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json')));
     const assets = new Map();
@@ -111,11 +122,21 @@ function load(dir) {
             assert.equal(model.fields.get(key).page, field.page, key);
         }
     }
-    const images = Object.fromEntries([...model.imageKeys].map(key => [key, assets.get(key)]));
+    const geometry = projectGeometry(assets);
+    const keys = new Set(model.imageKeys);
+    if (geometry) {
+        assert.equal(geometry.pages.length, definition.pages.length);
+        assert.equal(geometry.navigation.mode, paged ? 'rows' : 'tabs');
+        for (const node of geometry.pages.flatMap(components)) if (node.kind === 'image') keys.add(node.asset);
+    }
+    const images = Object.fromEntries([...keys].map(key => {
+        assert(key.endsWith('.png') && assets.has(key), 'Missing form image ' + key);
+        return [key, assets.get(key)];
+    }));
     const context = {
         sparse: Boolean(paged || workflow?.newRecord), demographicNo: 42, appointmentNo: 7,
         birthDate: '2020-02-29', today: '2026-03-01', measurementsUrl: '/measurement',
-        layout: assets.get('assets/presentation.json')?.layout ?? {},
+        geometry, layout: assets.get('assets/presentation.json')?.layout ?? {},
         ...projectScreen(assets.get('assets/screen.json'), definition),
         completionActions: workflow?.completionActions,
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
@@ -151,15 +172,28 @@ const artifact = /<%|%>|\$\{|<\/?(?:[a-z]+:|script\b|style\b|iframe\b|input\b|te
 async function inspect(page, index, data) {
     const {definition, context} = data;
     const expected = Object.entries(definition.fields).filter(([, field]) => field.page === index + 1);
-    const nodes = [];
-    function visit(node) {
-        if (typeof node === 'string') return;
-        nodes.push(node);
-        node.items?.forEach(visit);
+    const original = components(definition.pages[index]);
+    const nodes = context.geometry ? components(context.geometry.pages[index]) : original;
+    const assets = nodes.filter(n => n.kind === 'image').map(n => data.images[n.asset]);
+    if (context.geometry) {
+        // Check against the independent workflow and original template, not just
+        // the same geometry that is being rendered.
+        assert.deepEqual(nodes.filter(n => n.kind === 'field').map(n => n.key).sort(), expected.map(([key]) => key).sort());
+        for (const kind of ['reset', 'calculate']) {
+            assert.equal(nodes.filter(n => n.kind === kind).length, original.filter(n => n.kind === kind).length, kind);
+        }
+        assert.equal(nodes.filter(n => n.notes).length, original.filter(n => n.notes).length);
+        assert.deepEqual(nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort(),
+            original.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort());
+        assert.deepEqual(nodes.filter(n => n.kind === 'bulk').map(n => n.target).sort(),
+            (context.bulkChoices ?? []).map(choice => choice.keys[0]).sort());
+        assert.deepEqual(nodes.filter(n => n.kind === 'multi').map(n => n.target),
+            context.multiSelect ? [context.multiSelect.key] : []);
+        assert.deepEqual(nodes.filter(n => n.kind === 'imports').map(n => n.target).sort(), Object.keys(context.imports ?? {}).sort());
     }
-    definition.pages[index].items.forEach(visit);
     const mirrors = nodes.filter(node => node.kind === 'mirror').map(node => node.key);
-    const result = await page.evaluate(({index, expected, context, mirrors}) => {
+    const {geometry, ...controls} = context;
+    const result = await page.evaluate(async ({index, expected, context, navigation, pageCount, mirrors, assets, banner}) => {
         const root = document.getElementById('native-page-' + (index + 1));
         const errors = [];
         // The proportional table layout uses a boxless display:contents panel.
@@ -194,7 +228,7 @@ async function inspect(page, index, data) {
                 errors.push('Incorrect text counter ' + node.id);
         }
         for (const key of mirrors) checkAids(document.getElementById('mirror-' + (index + 1) + '-' + key), key);
-        for (const node of root.querySelectorAll('[id]')) {
+        for (const node of document.querySelectorAll('[id]')) {
             if (ids.has(node.id)) errors.push('Duplicate ' + node.id);
             ids.add(node.id);
         }
@@ -236,6 +270,43 @@ async function inspect(page, index, data) {
         }
         if (root.querySelector('script, style, iframe, embed, object, [onclick], [onload], [onerror]')) errors.push('Executable markup');
         const all = selector => Array.from(root.querySelectorAll(selector));
+        const actions = navigation?.mode === 'tabs' ? all('.native-actions') :
+            Array.from(document.querySelectorAll('.native-actions'));
+        if (navigation) {
+            if (actions.length !== (navigation.mode === 'tabs' ? 2 : 1) || !actions.every(visible))
+                errors.push('Missing or hidden form actions');
+            const links = Array.from(document.querySelectorAll('#pages button.nav-link'));
+            if (links.some(link => !visible(link))) errors.push('Hidden page link');
+            const selected = links.filter(link => link.getAttribute('aria-pressed') === 'true');
+            if (selected.length !== 1 || selected[0].getAttribute('aria-controls') !== root.id)
+                errors.push('Wrong active page');
+            if (navigation.mode === 'rows') {
+                const rows = Array.from(document.querySelectorAll('#pages .native-link-cell'), cell =>
+                    Array.from(cell.querySelectorAll('button.nav-link'), button => button.getAttribute('aria-controls')));
+                const ids = navigation.rows.map(row => row.map(number => 'native-page-' + number));
+                if (JSON.stringify(rows) !== JSON.stringify(ids)) errors.push('Wrong page link targets');
+                for (const link of links) {
+                    const number = Number(link.getAttribute('aria-controls').split('-').at(-1));
+                    if (link.textContent !== navigation.labels[number - 1]) errors.push('Wrong page link label');
+                }
+            } else {
+                if (links.length !== pageCount + 1 || links.at(-1).textContent !== navigation.allLabel)
+                    errors.push('Wrong tab count or All label');
+                if (banner && all('img.native-banner').filter(img => img.src === banner && visible(img)).length !== 1)
+                    errors.push('Missing banner');
+            }
+            for (const node of all('input, select, textarea')) {
+                if (!node.id.startsWith('item-') && !node.id.startsWith('mirror-') && (!node.readOnly || node.name))
+                    errors.push('Unbound editable control');
+            }
+            for (const node of all('[role="button"]')) {
+                if (!window.listens(node, 'click') || !window.listens(node, 'keydown') || node.tabIndex !== 0)
+                    errors.push('Unreachable keyboard action');
+            }
+        }
+        const pictures = all('img.form-asset');
+        if (pictures.some((img, i) => img.src !== assets[i] || !visible(img))) errors.push('Wrong or hidden form image');
+        await Promise.all(all('img').map(image => image.decode()));
         return {
             errors, text: root.textContent,
             bulk: all('.native-bulk').map(n => n.textContent),
@@ -245,13 +316,22 @@ async function inspect(page, index, data) {
             counters: all('.native-counter').length,
             mirrors: all('[id^="mirror-"]').length, assets: all('img.form-asset').length,
             resets: all('.group-reset').length, scores: all('.calculate').map(n => n.dataset.target),
+            suggestions: all('input[list]').map(input => ({
+                key: input.id.slice('item-'.length),
+                options: Array.from(input.list.options, option => [option.value, option.label])
+            })),
+            checks: all('img.tick').map(img => new URL(img.src).pathname),
+            calendars: all('.date-tool > img[src="../images/cal.gif"]').map(img => img.parentElement.dataset.target),
             dates: all('.date-tool').map(n => n.dataset.target), notes: all('[data-reference="notes"]').length,
             measurements: all('[data-measurement]').map(n => n.dataset.measurement),
             imports: all('[data-import]').map(n => n.dataset.import),
-            actions: Array.from(document.querySelectorAll('.native-actions:first-of-type [data-action]'), n => n.dataset.action),
-            reports: Array.from(document.querySelectorAll('.native-actions:first-of-type .reports button'), n => n.textContent)
+            toolbars: actions.map(bar => ({
+                actions: Array.from(bar.querySelectorAll('[data-action]'), n => n.dataset.action),
+                reports: Array.from(bar.querySelectorAll('.reports button'), n => n.textContent)
+            }))
         };
-    }, {index, expected, context, mirrors});
+    }, {index, expected, context: controls, navigation: geometry?.navigation, pageCount: definition.pages.length,
+        mirrors, assets, banner: data.banner});
     assert.deepEqual(result.errors, []);
     assert.doesNotMatch(result.text, artifact, 'Orphan markup or script fragment on page ' + (index + 1));
     assert.equal(result.controls, expected.length);
@@ -272,23 +352,40 @@ async function inspect(page, index, data) {
     }
     for (const [property, kind] of [['mirrors', 'mirror'], ['assets', 'image'], ['resets', 'reset']])
         assert.equal(result[property], nodes.filter(n => n.kind === kind).length, property);
-    assert.deepEqual(result.bulk.sort(), (context.bulkChoices ?? []).map(choice => choice.label).sort());
-    assert.deepEqual(result.choices, context.multiSelect ? [context.multiSelect.label] : []);
+    const label = (kind, target, fallback) => nodes.find(n => n.kind === kind && n.target === target)?.value ?? fallback;
+    assert.deepEqual(result.bulk.sort(), (context.bulkChoices ?? []).map(choice => label('bulk', choice.keys[0], choice.label)).sort());
+    const multi = context.multiSelect;
+    assert.deepEqual(result.choices, multi ? [label('multi', multi.key, multi.label)] : []);
     assert.deepEqual(result.scores, nodes.filter(n => n.kind === 'calculate').map(n => n.target));
-    const icons = nodes.filter(n => n.kind === 'icon' && n.target);
+    const icons = original.filter(n => n.kind === 'icon' && n.target);
     const extra = (context.dateKeys ?? []).filter(key => !icons.some(n => n.target === key && n.icon === 'calendar'));
     assert.deepEqual(result.dates.sort(), [...icons.map(n => n.target), ...extra].sort());
+    if (context.geometry) {
+        const lists = nodes.filter(node => node.kind === 'field' && node.suggestions);
+        assert.deepEqual(result.suggestions, lists.map(node => ({
+            key: node.key,
+            options: node.suggestions.map(option => typeof option === 'string'
+                ? [option, option] : [option.value, option.label])
+        })), 'Suggestion labels and stored values must match the layout');
+        assert.deepEqual(result.checks, nodes.filter(n => n.kind === 'icon' && n.icon === 'check').map(n =>
+            n.classes?.includes('light') ? '/form/graphics/Checkmark_Lwhite.gif' : '/form/graphics/Checkmark_L.gif'));
+        assert.deepEqual(result.calendars.sort(), [...icons.filter(n => n.icon === 'calendar').map(n => n.target), ...extra].sort());
+        assert.equal(new Set(result.calendars).size, result.calendars.length, 'Duplicate calendar control');
+    }
     assert.equal(result.notes, nodes.filter(n => n.notes).length);
     if (result.notes) assert(context.notesUrl);
     assert.deepEqual(result.measurements, nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target));
     assert.deepEqual(result.imports.sort(), Object.entries(context.imports ?? {}).flatMap(([k, values]) => values.map(() => k)).sort());
-    assert.deepEqual(result.actions, definition.actions);
-    assert.deepEqual(result.reports, (context.graphs ?? []).map(graph => graph.label));
+    assert(result.toolbars.length, 'Missing form actions');
+    for (const bar of result.toolbars) {
+        assert.deepEqual(bar.actions, definition.actions);
+        assert.deepEqual(bar.reports, (context.graphs ?? []).map(graph => graph.label));
+    }
     return {page: index + 1, controls: result.controls, accessibleNames: named.length, textCounters: counted.length,
         dates: result.dates.length, imports: result.imports.length,
         shortcuts: result.shortcuts, calculations: context.calculations?.length ?? 0, scores: result.scores.length,
         dependencies: context.dependencies?.length ?? 0, bulk: result.bulk.length, choices: result.choices.length,
-        measurements: result.measurements.length, notes: result.notes, actions: result.actions.length};
+        measurements: result.measurements.length, notes: result.notes, actions: result.toolbars[0].actions.length};
 }
 
 async function run(dirs) {
@@ -312,6 +409,16 @@ async function run(dirs) {
                             else await page.locator('#pages button').nth(index).click();
                         }
                         checks.push(await inspect(page, index, data));
+                    }
+                    if (data.context.geometry?.navigation.mode === 'tabs') {
+                        const tabs = page.locator('#pages button.nav-link');
+                        await tabs.first().press('End');
+                        assert.equal(await tabs.last().getAttribute('aria-pressed'), 'true');
+                        assert.equal(await page.locator('.form-grid:visible').count(), definition.pages.length);
+                        assert.equal(await page.locator('.form-grid:visible .native-actions:visible').count(), definition.pages.length * 2);
+                        await tabs.last().press('ArrowRight');
+                        assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true');
+                        assert.equal(await page.locator('.form-grid:visible').count(), 1);
                     }
                 } finally {
                     await close();
