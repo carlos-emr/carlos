@@ -26,8 +26,9 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
-import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -51,9 +52,46 @@ final class RourkeStore {
             "demographic_no", "int", "note_key", "varchar(64)", "note_text", "mediumtext",
             "lastUpdateUser", "varchar(100)", "lastUpdateDate", "timestamp");
 
-    private final Connection connection;
+    private static final String READ_FLAGS = """
+            SELECT form_name, field_name, CAST(value AS SIGNED) FROM form_boolean_value
+            WHERE form_name=? AND form_id=?""";
+    private static final String LOCK_FLAGS = READ_FLAGS + " FOR UPDATE";
+    private static final String READ_NOTES = """
+            SELECT note_key, note_text FROM native_form_note
+            WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?""";
+    private static final String LOCK_NOTES = READ_NOTES + " FOR UPDATE";
 
+    /** Compile once, exclusively from the two host dictionaries. The same ordered columns drive all binds. */
+    private record StatementPlan(List<String> columns, String latest, String lockLatest,
+                                 String read, String lockRead, String append) {
+        static StatementPlan compile(RourkeEdition edition) {
+            String table = edition.table;
+            var columns = List.copyOf(edition.insert);
+            var allowed = new HashSet<>(edition.types.keySet());
+            allowed.remove("ID");
+            allowed.remove("formEdited");
+            if (!Set.of(TABLE, "formRourke2020").contains(table)
+                    || !edition.types.keySet().containsAll(Set.of("ID", "formEdited", "demographic_no", "provider_no"))
+                    || allowed.size() != columns.size() || !allowed.equals(Set.copyOf(columns))
+                    || columns.stream().anyMatch(name -> !name.matches("[A-Za-z][A-Za-z0-9_]{0,63}"))) {
+                throw new IllegalStateException("Invalid native Rourke schema");
+            }
+            String names = String.join(",", columns);
+            String latest = "SELECT ID FROM " + table + " WHERE demographic_no=? ORDER BY ID DESC LIMIT 1";
+            String read = "SELECT ID," + names + ",formEdited FROM " + table + " WHERE demographic_no=? AND ID=?";
+            String append = "INSERT INTO " + table + " (" + names + ",formEdited) VALUES ("
+                    + "?,".repeat(columns.size()) + "CURRENT_TIMESTAMP)";
+            return new StatementPlan(columns, latest, latest + " FOR UPDATE", read, read + " FOR UPDATE", append);
+        }
+    }
+
+    private static final Map<RourkeEdition, StatementPlan> PLANS = Map.of(
+            RourkeEdition.GUIDE_2017, StatementPlan.compile(RourkeEdition.GUIDE_2017),
+            RourkeEdition.GUIDE_2020, StatementPlan.compile(RourkeEdition.GUIDE_2020));
+
+    private final Connection connection;
     private final RourkeEdition edition;
+    private final StatementPlan plan;
 
     RourkeStore(Connection connection) {
         this(connection, RourkeEdition.GUIDE_2017);
@@ -61,6 +99,7 @@ final class RourkeStore {
 
     RourkeStore(Connection connection, RourkeEdition edition) {
         this.edition = Objects.requireNonNull(edition);
+        this.plan = Objects.requireNonNull(PLANS.get(edition));
         this.connection = Objects.requireNonNull(connection);
     }
 
@@ -120,8 +159,7 @@ final class RourkeStore {
                 }
             }
         }
-        String query = "SELECT ID FROM " + edition.table + " WHERE demographic_no=? ORDER BY ID DESC LIMIT 1";
-        try (var statement = connection.prepareStatement(lock ? query + " FOR UPDATE" : query)) {
+        try (var statement = connection.prepareStatement(lock ? plan.lockLatest() : plan.latest())) {
             statement.setInt(1, patient);
             try (var row = statement.executeQuery()) {
                 return row.next() ? row.getInt(1) : 0;
@@ -134,9 +172,7 @@ final class RourkeStore {
         var flags = new HashMap<String, Boolean>();
         var unusual = new HashMap<String, Integer>();
         var notes = new HashMap<String, String>();
-        String suffix = lock ? " FOR UPDATE" : "";
-        try (var statement = connection.prepareStatement(
-                "SELECT * FROM " + edition.table + " WHERE demographic_no=? AND ID=?" + suffix)) {
+        try (var statement = connection.prepareStatement(lock ? plan.lockRead() : plan.read())) {
             statement.setInt(1, patient);
             statement.setInt(2, id);
             try (var row = statement.executeQuery()) {
@@ -149,9 +185,7 @@ final class RourkeStore {
                 if (row.next()) throw new IllegalStateException("Duplicate form revision");
             }
         }
-        try (var statement = connection.prepareStatement("""
-                SELECT form_name, field_name, CAST(value AS SIGNED) FROM form_boolean_value
-                WHERE form_name=? AND form_id=?""" + suffix)) {
+        try (var statement = connection.prepareStatement(lock ? LOCK_FLAGS : READ_FLAGS)) {
             statement.setString(1, edition.table);
             statement.setInt(2, id);
             try (var rows = statement.executeQuery()) {
@@ -168,9 +202,7 @@ final class RourkeStore {
             }
         }
         if (!edition.noteKeys.isEmpty()) {
-            try (var statement = connection.prepareStatement("""
-                    SELECT note_key, note_text FROM native_form_note
-                    WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?""" + suffix)) {
+            try (var statement = connection.prepareStatement(lock ? LOCK_NOTES : READ_NOTES)) {
                 statement.setInt(1, patient);
                 statement.setInt(2, id);
                 try (var rows = statement.executeQuery()) {
@@ -207,12 +239,9 @@ final class RourkeStore {
         columns.put("provider_no", provider);
         columns.put("demographic_no", Integer.toString(patient));
         int id;
-        String append = "INSERT INTO " + edition.table + " (" + String.join(",", edition.insert)
-                + ",formEdited) VALUES (" + String.join(",", Collections.nCopies(edition.insert.size(), "?"))
-                + ",CURRENT_TIMESTAMP)";
-        try (var statement = connection.prepareStatement(append, Statement.RETURN_GENERATED_KEYS)) {
+        try (var statement = connection.prepareStatement(plan.append(), Statement.RETURN_GENERATED_KEYS)) {
             int index = 1;
-            for (String column : edition.insert) {
+            for (String column : plan.columns()) {
                 String value = columns.get(binding(column));
                 if (value != null && "date".equals(edition.types.get(column))) {
                     // Some historical rows contain a MySQL zero date. Preserve it only unchanged
