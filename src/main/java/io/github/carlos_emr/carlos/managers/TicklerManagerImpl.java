@@ -372,24 +372,8 @@ public class TicklerManagerImpl implements TicklerManager {
             }
             pa = null;
 
-            // if this providers wrote the tickler, they should see it..doesn't matter
-            // about the role based access
-            if (!add) {
-                if (Objects.equals(t.getCreator(), providerNo)) {
-                    add = true;
-                }
-
-            }
-
-            // apply defaults - i think this is already added above
-            if (!add) {
-                if (ticklerRole.equals(role.getRoleName())) {
-                    add = true;
-                }
-            }
-
-            // did it pass the test?
-            if (add) {
+            // The creator and providers in the assigned role also have access.
+            if (add || Objects.equals(t.getCreator(), providerNo) || ticklerRole.equals(role.getRoleName())) {
                 filteredTicklers.add(t);
             }
         }

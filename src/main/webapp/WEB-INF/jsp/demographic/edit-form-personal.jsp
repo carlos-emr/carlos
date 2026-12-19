@@ -323,7 +323,7 @@
                                                         </td>
                                                     </tr>
                                                     <tr>
-                                                        <td align="right"><b><label for="patientNameUsed"><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:</label>
+                                                        <td style="text-align: right;"><b><label for="patientNameUsed"><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:</label>
                                                         </b></td>
                                                         <td align="left"><input type="text"
                                                                                 id="patientNameUsed" name="nameUsed" <%=getDisabled("nameUsed")%>
@@ -921,7 +921,7 @@
 
 
                                                     <tr valign="top">
-                                                        <td align="right"><b><label for="phone"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>:</label></b>
+                                                        <td style="text-align: right;"><b><label for="phone"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>:</label></b>
                                                         </td>
                                                         <td align="left">
                                                             <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone" id="phone" <%=getDisabled("phone")%>
@@ -940,9 +940,9 @@
                                                                     ${requestScope.demoExt['phone_preference'] eq 'home' ? 'checked' : ''}/>
                                                                 <fmt:message key="phone.preferred"/></label>
                                                         </td>
-                                                        <td align="right"><b><label for="phone2"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</label></b>
+                                                        <td style="text-align: right;"><b><label for="phone2"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</label></b>
                                                         </td>
-                                                        <td align="left"><input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text"
+                                                        <td style="text-align: left;"><input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text"
                                                                                 name="phone2" id="phone2" <%=getDisabled("phone2")%>
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="htmlAttribute"/>">
                                                             <label for="wPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
@@ -960,7 +960,7 @@
                                                         </td>
                                                     </tr>
                                                     <tr valign="top">
-                                                        <td align="right"><b><label for="demo_cell"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>:</label></b>
+                                                        <td style="text-align: right;"><b><label for="demo_cell"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>:</label></b>
                                                         </td>
                                                         <td align="left">
                                                             <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" id="demo_cell"

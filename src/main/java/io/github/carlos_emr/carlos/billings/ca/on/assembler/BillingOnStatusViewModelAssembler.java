@@ -477,16 +477,10 @@ public class BillingOnStatusViewModelAssembler {
 
         for (ItemReportRow item : bList) {
             BillingClaimHeaderDto ch1Obj = item.header();
-            // multi-site filtering rules (mirrors legacy scriptlet)
-            if (isFilteredBySite(ch1Obj, multisitesEnabled, selectedSite, siteAccessPrivacy)) {
+            // Apply the site rules before checking the RA error code (e.g. "33", "V07").
+            if (isFilteredBySite(ch1Obj, multisitesEnabled, selectedSite, siteAccessPrivacy)
+                    || (filterByRaCode && !billingNosWithRaCode.contains(ch1Obj.getId()))) {
                 continue;
-            }
-
-            // ra-code error filter (e.g. "33", "V07")
-            if (filterByRaCode) {
-                if (!billingNosWithRaCode.contains(ch1Obj.getId())) {
-                    continue;
-                }
             }
 
             // counted only after the filters, so the count matches the rows shown

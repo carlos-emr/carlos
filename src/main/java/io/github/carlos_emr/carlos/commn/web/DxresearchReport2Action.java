@@ -486,14 +486,14 @@ public class DxresearchReport2Action extends ActionSupport {
 
     public String clearSearchCode() {
 
-        List existcodeSearch = null;
-
-        if (request.getSession().getAttribute("codeSearch") != null && ((List) (request.getSession().getAttribute("codeSearch"))).size() > 0) {
-            existcodeSearch = (List) (request.getSession().getAttribute("codeSearch"));
-            existcodeSearch.clear();
+        List<?> codes = (List<?>) request.getSession().getAttribute("codeSearch");
+        if (codes != null && !codes.isEmpty()) {
+            codes.clear();
+        } else {
+            codes = null;
         }
 
-        request.getSession().setAttribute("codeSearch", existcodeSearch); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
+        request.getSession().setAttribute("codeSearch", codes); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
 
         return SUCCESS;
     }

@@ -52,6 +52,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Repository
 @SuppressWarnings("unchecked")
 public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implements BillingONExtDao {
+    private static final String BILLING_NO_KEY = "billingNo";
+
     public final static String KEY_PAYMENT = "payment";
     public final static String KEY_REFUND = "refund";
     public final static String KEY_DISCOUNT = "discount";
@@ -81,7 +83,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
                     and (ext.billingNo is null or ext.billingNo <> :billingNo)
                 """, Integer.class)
                 .setParameter("paymentId", paymentId)
-                .setParameter("billingNo", billingNo)
+                .setParameter(BILLING_NO_KEY, billingNo)
                 .setMaxResults(1)
                 .getResultList().isEmpty();
     }
@@ -112,12 +114,18 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
         BillingPaymentType payMethodDesc;
         try {
             payMethodDesc = payMethod.find(Integer.parseInt(bExt.getValue()));
-        } catch (NumberFormatException e) {
-            MiscUtils.getLogger().warn("payMethod is not a payment type id: {}", LogSafe.sanitize(bExt.getValue()));
+        } catch (NumberFormatException _) {
+            var logger = MiscUtils.getLogger();
+            if (logger.isWarnEnabled()) {
+                logger.warn("payMethod is not a payment type id: {}", LogSafe.sanitize(bExt.getValue()));
+            }
             return null;
         }
         if (payMethodDesc == null) {
-            MiscUtils.getLogger().warn("payMethod names no payment type: {}", LogSafe.sanitize(bExt.getValue()));
+            var logger = MiscUtils.getLogger();
+            if (logger.isWarnEnabled()) {
+                logger.warn("payMethod names no payment type: {}", LogSafe.sanitize(bExt.getValue()));
+            }
             return null;
         }
         return payMethodDesc.getPaymentType();
@@ -285,7 +293,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
             throw new BillingDataLoadException(
                     "duplicate " + statusLabel + " billing_on_ext " + key,
                     BillingDataLoadException.Phase.DAO_QUERY,
-                    Map.of("billingNo", String.valueOf(billingNo), "key", key, "status", String.valueOf(status)));
+                    Map.of(BILLING_NO_KEY, String.valueOf(billingNo), "key", key, "status", String.valueOf(status)));
         }
         return results.isEmpty() ? null : results.get(0);
     }
@@ -413,7 +421,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
             hql = "select ext from BillingONExt ext where ext.keyVal = :keyVal";
         }
         Query query = entityManager.createQuery(hql);
-        if (hb) query.setParameter("billingNo", billingNo);
+        if (hb) query.setParameter(BILLING_NO_KEY, billingNo);
         if (hd) query.setParameter("demographicNo", demographicNo);
         if (hk) query.setParameter("keyVal", keyVal);
         BillingONExt res = null;

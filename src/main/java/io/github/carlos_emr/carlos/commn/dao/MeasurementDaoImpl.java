@@ -52,11 +52,13 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements MeasurementDao {
+    private static final String PARAM_PATIENT = "patient";
+
     @Override
     public Measurement findForCorrection(int patient, int id) {
         return entityManager.createQuery("select m from Measurement m where m.id = :id and m.demographicId = :patient",
                         Measurement.class)
-                .setParameter("id", id).setParameter("patient", patient)
+                .setParameter("id", id).setParameter(PARAM_PATIENT, patient)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
     }
 
@@ -66,7 +68,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         return !entityManager.createQuery("select d from MeasurementsDeleted d "
                         + "where d.originalId = :id and d.demographicNo = :patient",
                         MeasurementsDeleted.class)
-                .setParameter("id", id).setParameter("patient", patient)
+                .setParameter("id", id).setParameter(PARAM_PATIENT, patient)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(1).getResultList().isEmpty();
     }
 
@@ -76,7 +78,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                         + "where d.demographicNo = :patient and d.dateObserved = :observed "
                         + "and d.type = :type and d.providerNo = :provider and d.dataField = :value",
                         MeasurementsDeleted.class)
-                .setParameter("patient", reading.getDemographicId()).setParameter("observed", reading.getDateObserved())
+                .setParameter(PARAM_PATIENT, reading.getDemographicId()).setParameter("observed", reading.getDateObserved())
                 .setParameter("type", reading.getType()).setParameter("provider", reading.getProviderNo())
                 .setParameter("value", reading.getDataField()).getResultList();
     }
@@ -139,7 +141,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                 + "where m.id=:id and m.demographicId=:previous and m.id in "
                 + "(select e.measurementId from MeasurementsExt e "
                 + "where e.keyVal='lab_no' and e.val=:lab)")
-                .setParameter("patient", demographicNo).setParameter("id", measurement.getId())
+                .setParameter(PARAM_PATIENT, demographicNo).setParameter("id", measurement.getId())
                 .setParameter("previous", measurement.getDemographicId()).setParameter("lab", labNo)
                 .executeUpdate();
         if (changed != 1) throw new IllegalStateException("Lab measurement ownership changed during correction");
@@ -1114,7 +1116,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     public List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
         return entityManager.createQuery("select m from Measurement m where m.demographicId = :patient and m.type = :type "
                         + "order by m.dateObserved desc, m.createDate desc, m.id desc", Measurement.class)
-                .setParameter("patient", demographicId).setParameter("type", type)
+                .setParameter(PARAM_PATIENT, demographicId).setParameter("type", type)
                 .setFirstResult(offset).setMaxResults(limit).getResultList();
     }
 
@@ -1267,7 +1269,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                 select m from Measurement m
                 where m.demographicId = :patient and m.dateObserved >= :since
                 """, Measurement.class)
-                .setParameter("patient", demographicId)
+                .setParameter(PARAM_PATIENT, demographicId)
                 .setParameter("since", sinceInclusive)
                 .getResultList();
     }

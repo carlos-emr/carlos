@@ -183,83 +183,73 @@ public class HRMReportParser {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use; path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use; path derived from trusted configuration/constant/DB value, not user-controllable input")
     public static HRMReport parseReport(LoggedInInfo loggedInInfo, String hrmReportFileLocation, List<Throwable> errors) {
-        OmdCds root = null;
-
         logger.info("Parsing the Report in the location");
-
-        String fileData = null;
-        if (hrmReportFileLocation != null) {
-            try {
-                // a lot of the parsers need to refer to a file and even when they provide
-                // parse(String text) it treats the text as a URL, so we load from disk
-                String place = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-                File documentDir = PathValidationUtils.resolveConfiguredDirectory(place, "DOCUMENT_DIR");
-                File tmpXMLholder = PathValidationUtils.resolveTrustedPath(new File(hrmReportFileLocation));
-
-                // Enforce DOCUMENT_DIR containment: only trust the resolved absolute path if it both
-                // exists and is within DOCUMENT_DIR; otherwise resolve the name relative to (and
-                // contained within) DOCUMENT_DIR rather than reading an arbitrary on-disk location.
-                boolean withinDocumentDir = false;
-                if (tmpXMLholder.exists()) {
-                    try {
-                        PathValidationUtils.validateExistingPath(tmpXMLholder, documentDir);
-                        withinDocumentDir = true;
-                    } catch (SecurityException e) {
-                        withinDocumentDir = false;
-                    }
-                }
-                if (!withinDocumentDir) {
-                    tmpXMLholder = PathValidationUtils.validateExistingPath(new File(documentDir, hrmReportFileLocation), documentDir);
-                }
-
-                if (!tmpXMLholder.exists()) {
-                    logger.warn("unable to find the HRM report. checked");
-                }
-
-                // read file into UTF-8 String using NIO
-                if (tmpXMLholder.exists()) {
-                    fileData = Files.readString(
-                        tmpXMLholder.toPath(),
-                        StandardCharsets.UTF_8
-                    );
-                }
-
-                try (FileInputStream fileInputStream = new FileInputStream(tmpXMLholder)) {
-                    root = unmarshal(fileInputStream);
-                }
-
-                tmpXMLholder = null;
-            } catch (FileNotFoundException e) {
-                logger.error("HRM document unavailable: {}", LogSafe.exceptionTrace(e));
-                if (errors != null) errors.add(e);
-            } catch (SAXException | ParserConfigurationException e) {
-                logger.error("HRM XML parse error: {}", LogSafe.exceptionTrace(e));
-                if (errors != null) errors.add(e);
-            } catch (JAXBException e) {
-                logger.error("HRM JAXB parse error: {}", LogSafe.exceptionTrace(e));
-                if (errors != null) errors.add(e);
-            } catch (IOException e) {
-                logger.error("ERROR READING report_manager_cds.xsd RESOURCE: {}", LogSafe.exceptionTrace(e));
-                if (errors != null) errors.add(e);
-            } catch (SecurityException e) {
-                // PathValidationUtils rejects a misconfigured DOCUMENT_DIR or a DB-sourced report path
-                // that escapes it (FileValidationException extends SecurityException). Return null instead
-                // of letting the throw abort the whole HRM list render / batch import; list-render callers
-                // skip null reports, and the throw no longer aborts the batch loop.
-                logger.error("Rejected HRM report path; skipping document");
-                if (errors != null) errors.add(e);
-            }
-
-            if (root != null && hrmReportFileLocation != null && fileData != null) {
-                return new HRMReport(root, hrmReportFileLocation, fileData);
-            }
+        if (hrmReportFileLocation == null) {
+            return null;
         }
 
-        return null;
+        OmdCds root = null;
+        String fileData = null;
+        try {
+            String place = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+            File documentDir = PathValidationUtils.resolveConfiguredDirectory(place, "DOCUMENT_DIR");
+            File reportFile = PathValidationUtils.resolveTrustedPath(new File(hrmReportFileLocation));
+
+            // A stored name may be an existing path inside DOCUMENT_DIR or a path relative to it.
+            if (!isExistingDocument(reportFile, documentDir)) {
+                reportFile = PathValidationUtils.validateExistingPath(new File(documentDir, hrmReportFileLocation), documentDir);
+            }
+            if (!reportFile.exists()) {
+                logger.warn("unable to find the HRM report. checked");
+            }
+            if (reportFile.exists()) {
+                fileData = Files.readString(reportFile.toPath(), StandardCharsets.UTF_8);
+            }
+
+            try (FileInputStream fileInputStream = new FileInputStream(reportFile)) {
+                root = unmarshal(fileInputStream);
+            }
+        } catch (FileNotFoundException e) {
+            logger.error("HRM document unavailable: {}", LogSafe.exceptionTrace(e));
+            recordParseError(errors, e);
+        } catch (SAXException | ParserConfigurationException e) {
+            logger.error("HRM XML parse error: {}", LogSafe.exceptionTrace(e));
+            recordParseError(errors, e);
+        } catch (JAXBException e) {
+            logger.error("HRM JAXB parse error: {}", LogSafe.exceptionTrace(e));
+            recordParseError(errors, e);
+        } catch (IOException e) {
+            logger.error("ERROR READING report_manager_cds.xsd RESOURCE: {}", LogSafe.exceptionTrace(e));
+            recordParseError(errors, e);
+        } catch (SecurityException e) {
+            // A misconfigured directory or out-of-bounds report must not abort the batch.
+            logger.error("Rejected HRM report path; skipping document");
+            recordParseError(errors, e);
+        }
+
+        if (root == null || fileData == null) {
+            return null;
+        }
+        return new HRMReport(root, hrmReportFileLocation, fileData);
     }
 
+    private static boolean isExistingDocument(File reportFile, File documentDir) {
+        if (!reportFile.exists()) {
+            return false;
+        }
+        try {
+            PathValidationUtils.validateExistingPath(reportFile, documentDir);
+            return true;
+        } catch (SecurityException _) {
+            return false;
+        }
+    }
 
-
+    private static void recordParseError(List<Throwable> errors, Throwable error) {
+        if (errors != null) {
+            errors.add(error);
+        }
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")

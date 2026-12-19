@@ -41,7 +41,6 @@ import java.io.*;
 import java.util.List;
 import java.util.*;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**

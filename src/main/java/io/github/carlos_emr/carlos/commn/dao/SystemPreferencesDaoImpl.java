@@ -164,7 +164,7 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
                 return defaultValue;
             }
             return parsed;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return defaultValue;
         }
     }

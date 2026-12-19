@@ -32,7 +32,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingMultisiteContext;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
@@ -85,7 +84,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 public class BillingOnCorrectionViewModelAssembler {
 
     private final BillingCorrectionAccessService correctionAccess;
-    private final ProviderDao providerDao;
     private final SiteDao siteDao;
     private final BillingONCHeader1Dao bCh1Dao;
     private final RaDetailDao raDetailDao;
@@ -95,7 +93,6 @@ public class BillingOnCorrectionViewModelAssembler {
     private final BillingOnRaService raService;
 
     public BillingOnCorrectionViewModelAssembler(BillingCorrectionAccessService correctionAccess,
-                                     ProviderDao providerDao,
                                      SiteDao siteDao,
                                      BillingONCHeader1Dao bCh1Dao,
                                      RaDetailDao raDetailDao,
@@ -104,7 +101,6 @@ public class BillingOnCorrectionViewModelAssembler {
                                      BillingOnRaService raService,
                                      BillingOnCorrectionRenderComposer renderContextComposer) {
         this.correctionAccess = correctionAccess;
-        this.providerDao = providerDao;
         this.siteDao = siteDao;
         this.bCh1Dao = bCh1Dao;
         this.raDetailDao = raDetailDao;

@@ -525,6 +525,19 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
     @DisplayName("Named quick-list report criteria")
     class QuickListCriteria {
         @Test
+        void shouldClearCodesInPlace_thenRemoveTheEmptySessionAttribute() {
+            List<dxCodeSearchBean> stored = new ArrayList<>(List.of(code("icd9", "401")));
+            setSessionAttribute("codeSearch", stored);
+
+            assertThat(action.clearSearchCode()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(stored).isEmpty();
+            assertThat(mockSession.getAttribute("codeSearch")).isSameAs(stored);
+
+            assertThat(action.clearSearchCode()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockSession.getAttribute("codeSearch")).isNull();
+        }
+
+        @Test
         void shouldAddEveryNamedListCodeOnce_acrossRepeatedApplications() throws Exception {
             addRequestParameter("method", "addSearchCode");
             action.setQuickListName("Clinic \"A\"&");

@@ -185,15 +185,7 @@ public class BillingOnRaService {
         try (BufferedReader input = new BufferedReader(new InputStreamReader(file))) {
         String nextline;
 
-        while ((nextline = input.readLine()) != null) {
-            // A blank line (a trailing empty line after transfer is common) carries
-            // no record and must not abort the import; a non-blank line too short to
-            // identify is a corrupt file and aborts it (the import rolls back).
-            if (nextline.isBlank()) continue;
-            if (nextline.length() < 3) {
-                throw new io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException(
-                        "RA file contains a record too short to identify; nothing was imported.");
-            }
+        while ((nextline = readRecord(input)) != null) {
             header = nextline.substring(0, 1);
 
             if (header.compareTo("H") == 0) {
@@ -201,12 +193,10 @@ public class BillingOnRaService {
 
                 if (headerCount.compareTo("1") == 0) {
                     if (currentHeaderStarted) {
-                        if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
-                                abf_ca, abf_ad, abf_re, abf_de, count, tCount);
-                        recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount, transaction,
-                                RaLegacyAdjustments.balanceCells(abf_ca, abf_ad, abf_re, abf_de));
-                        groupsByPaymentDate.put(paymentdate, new RaGroupState(raNo, recFlag, count, tCount,
-                                transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de));
+                        RaGroupState group = new RaGroupState(raNo, recFlag, count, tCount,
+                                transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de);
+                        finishGroup(filename, paymentdate, groupHashes.get(paymentdate), payable, total, group, signatures);
+                        groupsByPaymentDate.put(paymentdate, group);
                     }
                     currentHeaderStarted = true;
 
@@ -418,10 +408,9 @@ public class BillingOnRaService {
         } // closes the preflight reader and file
 
         if (currentHeaderStarted) {
-            if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
-                    abf_ca, abf_ad, abf_re, abf_de, count, tCount);
-            recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount, transaction,
-                    RaLegacyAdjustments.balanceCells(abf_ca, abf_ad, abf_re, abf_de));
+            RaGroupState group = new RaGroupState(raNo, recFlag, count, tCount,
+                    transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de);
+            finishGroup(filename, paymentdate, groupHashes.get(paymentdate), payable, total, group, signatures);
         }
 
         for (RaSignature signature : signatures.values()) {
@@ -429,6 +418,18 @@ public class BillingOnRaService {
         }
 
         return true;
+    }
+
+    /** Skip blank transfer lines, but abort the import if a non-blank record cannot be identified. */
+    private static String readRecord(BufferedReader input) throws IOException {
+        String line;
+        do {
+            line = input.readLine();
+        } while (line != null && line.isBlank());
+        if (line != null && line.length() < 3) {
+            throw new BillingValidationException("RA file contains a record too short to identify; nothing was imported.");
+        }
+        return line;
     }
 
     /**
@@ -482,20 +483,22 @@ public class BillingOnRaService {
     }
 
     /**
-     * Records a written group's signature at its end. A payment date that repeats in the file
-     * continues one header, so its entry keeps the first group's payee and takes the latest total
-     * and the running counts, as {@link #mergeRaHeaderSummary} stores them.
+     * Writes a group's header and records its signature together. A payment date that repeats
+     * continues one header, keeping the first group's payee and taking the latest total
+     * and the running counts.
      */
-    private static void recordSignature(Map<String, RaSignature> signatures, int recFlag, String paymentDate,
-                                        String payable, String total, int records, int claims,
-                                        String transactionRows, String balanceCells) {
-        if (recFlag != 1) {
+    private void finishGroup(String filename, String paymentDate, String hash, String payable, String total,
+                             RaGroupState group, Map<String, RaSignature> signatures) {
+        if (group.recFlag() != 1) {
             return;
         }
         RaSignature earlier = signatures.get(paymentDate);
         String firstPayable = earlier == null ? payable : earlier.payable();
-        signatures.put(paymentDate, new RaSignature(paymentDate, firstPayable, total, records, claims,
-                transactionRows, balanceCells));
+        String balanceCells = RaLegacyAdjustments.balanceCells(group.abfCa(), group.abfAd(), group.abfRe(), group.abfDe());
+        RaSignature signature = new RaSignature(paymentDate, firstPayable, total, group.count(), group.tCount(),
+                group.transaction(), balanceCells);
+        mergeRaHeaderSummary(filename, group.raNo(), hash, signature);
+        signatures.put(paymentDate, signature);
     }
 
     /**
@@ -564,30 +567,29 @@ public class BillingOnRaService {
         try {
             return new java.math.BigDecimal(storedTotal.replace(",", "").trim())
                     .compareTo(new java.math.BigDecimal(fileTotal)) == 0;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return false;
         }
     }
 
-    private void mergeRaHeaderSummary(String filename, String paymentdate, String raNo, String hash, String total,
-                                      String transaction, String abfCa, String abfAd,
-                                      String abfRe, String abfDe, int count, int tCount) {
+    private void mergeRaHeaderSummary(String filename, String raNo, String hash, RaSignature signature) {
         String transactionXml = "";
-        if (transaction.compareTo("") != 0) {
-            transactionXml = RaLegacyAdjustments.TRANSACTION_OPEN + transaction + RaLegacyAdjustments.TRANSACTION_CLOSE;
+        if (!signature.transactionRows().isEmpty()) {
+            transactionXml = RaLegacyAdjustments.TRANSACTION_OPEN + signature.transactionRows()
+                    + RaLegacyAdjustments.TRANSACTION_CLOSE;
         }
 
-        String balancefwd = RaLegacyAdjustments.BALANCE_OPEN + RaLegacyAdjustments.balanceCells(abfCa, abfAd, abfRe, abfDe)
+        String balancefwd = RaLegacyAdjustments.BALANCE_OPEN + signature.balanceCells()
                 + RaLegacyAdjustments.BALANCE_CLOSE;
-        String xmlRa = transactionXml + balancefwd + "<xml_cheque>" + total + "</xml_cheque>"
+        String xmlRa = transactionXml + balancefwd + "<xml_cheque>" + signature.total() + "</xml_cheque>"
                 + SOURCE_HASH_OPEN + hash + SOURCE_HASH_CLOSE;
 
-        List<RaHeader> headers = raHeaderDao.findByFilenamePaymentDate(filename, paymentdate);
+        List<RaHeader> headers = raHeaderDao.findByFilenamePaymentDate(filename, signature.paymentDate());
         for (RaHeader h : headers) {
             if (!raNo.equals(h.getId().toString())) continue;
-            h.setTotalAmount(total);
-            h.setRecords(String.valueOf(count));
-            h.setClaims(String.valueOf(tCount));
+            h.setTotalAmount(signature.total());
+            h.setRecords(String.valueOf(signature.records()));
+            h.setClaims(String.valueOf(signature.claims()));
             h.setContent(xmlRa);
             raHeaderDao.merge(h);
         }
@@ -817,7 +819,7 @@ public class BillingOnRaService {
         }
         try {
             return Integer.parseInt(trimmed);
-        } catch (NumberFormatException tooLong) {
+        } catch (NumberFormatException _) {
             return -1;
         }
     }

@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRefundTotalResolver;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -92,7 +91,6 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                                  DemographicDao demographicDao,
                                  ProviderDao providerDao,
                                  SiteDao siteDao,
-                                 BillingOnInvoiceTotalsService totalsService,
                                  BillingThirdPartyRecordService thirdPartyRecordService) {
         this.bCh1Dao = bCh1Dao;
         this.bExtDao = bExtDao;

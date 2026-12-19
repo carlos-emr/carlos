@@ -256,6 +256,11 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 charts.computeIfAbsent(lab, ignored -> new HashSet<>()).add((Integer) row[2]);
             }
         }
+        return historyForSingleChart(parts, charts, selectedLab);
+    }
+
+    private static List<GdmlDelivery> historyForSingleChart(Map<Integer, GdmlDelivery> parts,
+                                                            Map<Integer, Set<Integer>> charts, Integer selectedLab) {
         // Stored rows must belong unambiguously to the selected chart. Before routing, conflicting
         // charts for this same source identity cannot supply any history to the incoming message.
         var owners = selectedLab == null ? charts.values().stream().flatMap(Set::stream)

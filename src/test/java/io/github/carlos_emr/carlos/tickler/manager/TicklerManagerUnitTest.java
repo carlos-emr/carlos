@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.tickler.manager;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.commn.dao.TicklerCommentDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDocsDao;
@@ -35,12 +41,14 @@ import io.github.carlos_emr.carlos.tickler.TicklerUnitTestBase;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -109,6 +117,38 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
         injectDependency(ticklerManager, "ticklerCommentDao", mockTicklerCommentDao);
         injectDependency(ticklerManager, "ticklerDocsDao", mockTicklerDocsDao);
         injectDependency(ticklerManager, "securityInfoManager", mockSecurityInfoManager);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "viewer, nurse, true",
+            "other, physician, true",
+            "other, nurse, false"
+    })
+    void shouldRespectCreatorAndRoleAccess_whenNoExplicitGrantExists(
+            String creator, String viewerRole, boolean expectedAccess) throws Exception {
+        ProgramProviderDAO providers = mock(ProgramProviderDAO.class);
+        ProgramAccessDAO access = mock(ProgramAccessDAO.class);
+        CaseManagementManager cases = mock(CaseManagementManager.class);
+        injectDependency(ticklerManager, "programProviderDAO", providers);
+        injectDependency(ticklerManager, "programAccessDAO", access);
+        injectDependency(ticklerManager, "caseManagementManager", cases);
+
+        ProgramProvider viewer = new ProgramProvider();
+        viewer.setRole(new Secrole(viewerRole, viewerRole));
+        ProgramProvider assignee = new ProgramProvider();
+        assignee.setRole(new Secrole("physician", "physician"));
+        when(providers.getProgramProviderByProviderProgramId("viewer", 7L)).thenReturn(List.of(viewer));
+        when(providers.getProgramProviderByProviderProgramId("assignee", 7L)).thenReturn(List.of(assignee));
+        when(cases.convertProgramAccessListToMap(anyList())).thenReturn(Map.of());
+
+        Tickler tickler = new Tickler();
+        tickler.setCreator(creator);
+        tickler.setProgramId(7);
+        tickler.setTaskAssignedTo("assignee");
+
+        List<Tickler> visible = ticklerManager.filterTicklersByAccess(List.of(tickler), "viewer", "7");
+        assertThat(visible).isEqualTo(expectedAccess ? List.of(tickler) : List.of());
     }
 
     @Nested

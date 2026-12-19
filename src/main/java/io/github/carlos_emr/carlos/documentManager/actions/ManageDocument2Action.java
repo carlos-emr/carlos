@@ -132,6 +132,8 @@ public class ManageDocument2Action extends ActionSupport {
     private static final int DESCRIPTION_PAGE_SIZE = 100;
     /** Pages a single typeahead request may authorize before answering with what it found. */
     static final int DESCRIPTION_SCAN_PAGES = 10;
+    private static final String DEMOGRAPHIC_MODULE = "demographic";
+    private static final String HEADER_ALLOW = "Allow";
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -433,7 +435,7 @@ public class ManageDocument2Action extends ActionSupport {
 
     private void routeMetadataPatient(LoggedInInfo info, Document document, CtlDocument primary, int target) {
         int documentId = document.getDocumentNo();
-        List<CtlDocument> links = ctlDocumentDao.findByDocumentNoAndModule(documentId, "demographic");
+        List<CtlDocument> links = ctlDocumentDao.findByDocumentNoAndModule(documentId, DEMOGRAPHIC_MODULE);
         Set<Integer> owners = new HashSet<>();
         for (CtlDocument link : links) owners.add(link.getId().getModuleId());
         boolean newAssignment = !owners.contains(target);
@@ -443,22 +445,36 @@ public class ManageDocument2Action extends ActionSupport {
         }
         Set<Integer> formerPatients = new TreeSet<>();
         if (newAssignment) {
-            CtlDocument replacement = new CtlDocument();
-            replacement.setId(new CtlDocumentPK("demographic", target, documentId));
-            replacement.setStatus(primary == null ? "A" : primary.getStatus());
-            ctlDocumentDao.persist(replacement);
-            for (CtlDocument old : links) {
-                Integer owner = old.getId().getModuleId();
-                if (owner != null && owner > 0) formerPatients.add(owner);
-                if (!ctlDocumentDao.remove(old.getId())) throw new IllegalStateException("Document ownership changed");
-            }
+            replaceMetadataPatientLinks(documentId, target, primary, links, formerPatients);
             owners.clear();
             owners.add(target);
         }
 
+        reconcileMetadataRoutes(info, documentId, target, owners, formerPatients);
+        if (newAssignment || !formerPatients.isEmpty()) {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class)
+                    .record(info, document, formerPatients, target, newAssignment);
+        }
+    }
+
+    private void replaceMetadataPatientLinks(int documentId, int target, CtlDocument primary,
+                                             List<CtlDocument> links, Set<Integer> formerPatients) {
+        CtlDocument replacement = new CtlDocument();
+        replacement.setId(new CtlDocumentPK(DEMOGRAPHIC_MODULE, target, documentId));
+        replacement.setStatus(primary == null ? "A" : primary.getStatus());
+        ctlDocumentDao.persist(replacement);
+        for (CtlDocument old : links) {
+            Integer owner = old.getId().getModuleId();
+            if (owner != null && owner > 0) formerPatients.add(owner);
+            if (!ctlDocumentDao.remove(old.getId())) throw new IllegalStateException("Document ownership changed");
+        }
+    }
+
+    private void reconcileMetadataRoutes(LoggedInInfo info, int documentId, int target,
+                                         Set<Integer> owners, Set<Integer> formerPatients) {
         PatientLabRoutingDao routes = SpringUtils.getBean(PatientLabRoutingDao.class);
         Set<Integer> routed = new HashSet<>();
-        for (PatientLabRouting route : routes.findByLabNoAndLabTypeForUpdate(documentId, "DOC")) {
+        for (PatientLabRouting route : routes.findByLabNoAndLabTypeForUpdate(documentId, LabResultData.DOCUMENT)) {
             Integer owner = route.getDemographicNo();
             if (owners.contains(owner) && routed.add(owner)) continue;
             if (owner != null && owner > 0 && !owners.contains(owner)) {
@@ -471,12 +487,8 @@ public class ManageDocument2Action extends ActionSupport {
             PatientLabRouting route = new PatientLabRouting();
             route.setDemographicNo(target);
             route.setLabNo(documentId);
-            route.setLabType("DOC");
+            route.setLabType(LabResultData.DOCUMENT);
             routes.persist(route);
-        }
-        if (newAssignment || !formerPatients.isEmpty()) {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class)
-                    .record(info, document, formerPatients, target, newAssignment);
         }
     }
 
@@ -529,8 +541,7 @@ public class ManageDocument2Action extends ActionSupport {
     private void writeMetadataFailure(RuntimeException failure, String documentId) {
         boolean accepted = failure instanceof MetadataWriteFailure write && write.accepted;
         Throwable cause = failure instanceof MetadataWriteFailure ? failure.getCause() : failure;
-        int status = accepted ? 500 : cause instanceof SecurityException ? 403
-                : cause instanceof jakarta.persistence.OptimisticLockException ? 409 : cause instanceof IllegalArgumentException ? 400 : 500;
+        int status = metadataFailureStatus(accepted, cause);
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
         if (cause instanceof DescriptionTooLongException) {
@@ -547,9 +558,17 @@ public class ManageDocument2Action extends ActionSupport {
         }
     }
 
+    private static int metadataFailureStatus(boolean accepted, Throwable cause) {
+        if (accepted) return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+        if (cause instanceof SecurityException) return HttpServletResponse.SC_FORBIDDEN;
+        if (cause instanceof jakarta.persistence.OptimisticLockException) return HttpServletResponse.SC_CONFLICT;
+        if (cause instanceof IllegalArgumentException) return HttpServletResponse.SC_BAD_REQUEST;
+        return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+    }
+
     private boolean requireMetadataPost() {
         if ("POST".equals(request.getMethod())) return true;
-        response.setHeader("Allow", "POST");
+        response.setHeader(HEADER_ALLOW, "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return false;
     }
@@ -650,7 +669,7 @@ public class ManageDocument2Action extends ActionSupport {
 
         if (!"POST".equals(request.getMethod())) {
             try {
-                response.setHeader("Allow", "POST");
+                response.setHeader(HEADER_ALLOW, "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             } catch (IOException e) {
                 log.error("Unable to send invalid refile method response: {}", LogSafe.exceptionTrace(e));
@@ -1318,12 +1337,12 @@ public class ManageDocument2Action extends ActionSupport {
 
         if (Files.exists(file)) {
             contentBytes = Files.readAllBytes(file);
-        } else {
-            if (docxml == null || docxml.trim().equals("")) {
-                // No stored HTML fallback is available, so fail before any response bytes are written.
+        } else if (docxml == null || docxml.trim().isEmpty()) {
+            // No stored HTML fallback is available, so fail before any response bytes are written.
+            if (log.isWarnEnabled()) {
                 log.warn("Local document file is missing for eDoc: documentId={}", LogSafe.sanitizeObject(d.getId()));
-                throw new IllegalStateException("Local document file is missing");
             }
+            throw new IllegalStateException("Local document file is missing");
         }
 
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -1594,7 +1613,7 @@ public class ManageDocument2Action extends ActionSupport {
     public String addIncomingDocument() throws Exception {
 
         if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
+            response.setHeader(HEADER_ALLOW, "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
@@ -1700,7 +1719,7 @@ public class ManageDocument2Action extends ActionSupport {
             }
             String originalSanitized = sanitizeIncomingDocumentDestinationFileName(sourcePdfName);
             String user = (String) request.getSession().getAttribute("user");
-            EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, false);
+            EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", DEMOGRAPHIC_MODULE, demographic_no, false);
 
             // if the document was added in the context of a program
             ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);

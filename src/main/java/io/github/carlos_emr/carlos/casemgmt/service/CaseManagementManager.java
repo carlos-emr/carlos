@@ -334,7 +334,7 @@ public interface CaseManagementManager {
                                                 Collection<CaseManagementNote> notes, String programId);
 
     /** @deprecated Use the actor-aware overload for chart timelines and clinical note visibility. */
-    @Deprecated
+    @Deprecated(since = "2026.08")
     List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
 
     /** Applies role and facility visibility before a clinical timeline is counted or paginated. */
