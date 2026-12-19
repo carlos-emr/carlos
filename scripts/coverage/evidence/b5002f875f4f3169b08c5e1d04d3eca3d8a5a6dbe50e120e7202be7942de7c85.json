@@ -1,0 +1,32 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "493acd7d3012831721afc03fc8641e1519f87ac4",
+  "comparisonSha256": "dedcb885332133b40827965febdfc0c8b61a2926709eb812229d6c6ecfdbaf2b",
+  "schemaVersion": 1,
+  "baselineCommit": "2ad0d752b062a62d60fd179425791e5406095c5b",
+  "baselineSourceTree": "493acd7d3012831721afc03fc8641e1519f87ac4",
+  "baselineReportSha256": "f6e27590e024b771526c666a99598ac4db76505f39f2e42c8f940cdd1b70162c",
+  "baselineLane": "Ubuntu 26.04, JDK 25, Maven Surefire focused eForm, prescription PDF and demographic DAO tests, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 98.52941176470588,
+      "instructions": 98.29545454545455,
+      "branches": 89.1304347826087,
+      "sourceBlob": "a70bef86cf6c5a87b025ca0bb94bd99c24636ce2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 90.56603773584905,
+      "instructions": 91.78644763860369,
+      "branches": 76.78571428571429,
+      "sourceBlob": "63cdf2a833ea23b9a147111cb6cecc22f6015abb"
+    }
+  },
+  "baselineTestCounts": {
+    "tests": 448,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "cc3156bacc537605eaf2da9bd68e692e449ccd8ef1b2d96a3bfd440a9b64ec11",
+  "baselineTestReportsHashFormat": "SHA-256 of the Surefire TEST-*.xml name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}
