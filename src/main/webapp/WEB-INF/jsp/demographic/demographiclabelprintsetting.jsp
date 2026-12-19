@@ -66,6 +66,16 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
+<%!
+    /** One part of the stored date of birth as a number, or 0 when it is missing or not a number. */
+    private static int birthPart(String value) {
+        try {
+            return value == null ? 0 : Integer.parseInt(value.trim());
+        } catch (NumberFormatException notANumber) {
+            return 0;
+        }
+    }
+%>
 <%
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
     String curProvider_no = (String) session.getAttribute("user");
@@ -144,11 +154,15 @@
             first_name = demo.getFirstName() != null ? demo.getFirstName() : "";
             last_name = demo.getLastName() != null ? demo.getLastName() : "";
             sex = demo.getSex() != null ? demo.getSex() : "";
-            dob_year = Integer.parseInt(demo.getYearOfBirth());
-            dob_month = Integer.parseInt(demo.getMonthOfBirth());
-            dob_date = Integer.parseInt(demo.getDateOfBirth());
-            if (dob_year != 0) age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
-            dob = dob_year + "/" + demo.getMonthOfBirth() + "/" + demo.getDateOfBirth();
+            // A record can be saved with no date of birth; its labels then show no birth date or age
+            // instead of the page failing with HTTP 500 (#6919, W2B-D07-06).
+            dob_year = birthPart(demo.getYearOfBirth());
+            dob_month = birthPart(demo.getMonthOfBirth());
+            dob_date = birthPart(demo.getDateOfBirth());
+            if (dob_year != 0 && dob_month != 0 && dob_date != 0) {
+                age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+                dob = dob_year + "/" + demo.getMonthOfBirth().trim() + "/" + demo.getDateOfBirth().trim();
+            }
 
             if (demo.getChartNo() != null) chart_no = demo.getChartNo();
             if (demo.getAddress() != null) address = demo.getAddress();
