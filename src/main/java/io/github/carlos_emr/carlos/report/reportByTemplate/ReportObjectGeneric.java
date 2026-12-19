@@ -339,7 +339,7 @@ public class ReportObjectGeneric implements ReportObject {
             }
 
             QuotedPlaceholder quotedPlaceholder = findQuotedPlaceholder(sql, cursor1, cursor2);
-            if (quotedPlaceholder != null && quotedPlaceholder.suffix().indexOf('{') >= 0) {
+            if (quotedPlaceholder != null && holdsRequestPlaceholder(quotedPlaceholder.suffix(), parameters)) {
                 // Several placeholders in one quoted value ('{year}-{month}-01'): the value is bound
                 // once, so every placeholder in it is filled now. Binding it with the later ones still
                 // in the text would search for "2026-{month}-01" and find nothing (#6942).
@@ -408,9 +408,43 @@ public class ReportObjectGeneric implements ReportObject {
     }
 
     /**
-     * The text of a quoted value that holds more than one placeholder, with every placeholder filled.
-     * Each must have exactly one value: a list cannot share a quoted value with other text it would
-     * have to be repeated around.
+     * Whether the request has a field for a template parameter: the field itself, its {@code :list}
+     * text or its {@code :check} marker. The report form always sends one of the three for every
+     * parameter the template declares.
+     */
+    private static boolean requestNames(String paramId, Map<String, String[]> parameters) {
+        return parameters.containsKey(paramId)
+                || parameters.containsKey(paramId + ":list")
+                || parameters.containsKey(paramId + ":check");
+    }
+
+    /**
+     * Whether the rest of a quoted value, after its first placeholder, holds another placeholder
+     * the request has a field for. Brace text the request has none for is part of the value: a
+     * regular expression's count in {@code '^{prefix}[0-9]{2}$'} was bound as written before
+     * shared values were filled, and still is.
+     */
+    private static boolean holdsRequestPlaceholder(String text, Map<String, String[]> parameters) {
+        int open;
+        int from = 0;
+        while ((open = text.indexOf('{', from)) >= 0) {
+            int close = text.indexOf('}', open);
+            if (close < 0) {
+                return false;
+            }
+            if (requestNames(text.substring(open + 1, close), parameters)) {
+                return true;
+            }
+            from = close + 1;
+        }
+        return false;
+    }
+
+    /**
+     * The text of a quoted value that holds more than one placeholder, with every placeholder the
+     * request has a field for filled. Each must have exactly one value: a list cannot share a
+     * quoted value with other text it would have to be repeated around. Brace text the request has
+     * no field for, and a brace that is never closed, stay in the value as written.
      *
      * @param quoted the quoted value and the text around its first placeholder
      * @param firstValues the values of the first placeholder
@@ -429,10 +463,15 @@ public class ReportObjectGeneric implements ReportObject {
         while ((open = rest.indexOf('{')) >= 0) {
             int close = rest.indexOf('}', open);
             if (close < 0) {
-                MiscUtils.getLogger().warn("Malformed report template: missing closing '}}' in SQL");
-                return null;
+                break;
             }
-            String[] values = requestValues(rest.substring(open + 1, close), parameters);
+            String paramId = rest.substring(open + 1, close);
+            if (!requestNames(paramId, parameters)) {
+                value.append(unescapeSqlLiteralPart(rest.substring(0, close + 1), quoted.quote()));
+                rest = rest.substring(close + 1);
+                continue;
+            }
+            String[] values = requestValues(paramId, parameters);
             if (values == null) {
                 return null;
             }

@@ -153,16 +153,85 @@ class ReportObjectGenericUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse when a later placeholder of a shared quoted value is absent")
-    void shouldReject_whenASharedQuotedValueMissesAParameter() {
+    @DisplayName("should refuse when a later placeholder of a shared quoted value has a field but no value")
+    void shouldReject_whenASharedPlaceholderHasNoValue() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from appointment where appointment_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2026"}, "month:check", new String[] {""}));
+
+        assertThat(sql.getSql()).isEmpty();
+        assertThat(sql.getParams()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should keep brace text the request has no field for as part of the shared value")
+    void shouldKeepBraceText_whenTheRequestHasNoFieldForIt() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        // A regular expression's count after a placeholder was bound as written before shared
+        // values were filled; it must still be.
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from demographic where hin regexp '^{prefix}[0-9]{2}$'",
+                Map.of("prefix", new String[] {"FAKE"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from demographic where hin regexp ?");
+        assertThat(sql.getParams()).containsExactly("^FAKE[0-9]{2}$");
+    }
+
+    @Test
+    @DisplayName("should fill the request's placeholders and keep other brace text in one shared value")
+    void shouldFillOnlyRequestPlaceholders_whenBraceTextSharesTheValue() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from demographic where hin regexp '^{prefix}[0-9]{2,3}{suffix}$'",
+                Map.of("prefix", new String[] {"FA"}, "suffix", new String[] {"KE"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from demographic where hin regexp ?");
+        assertThat(sql.getParams()).containsExactly("^FA[0-9]{2,3}KE$");
+    }
+
+    @Test
+    @DisplayName("should leave a later placeholder the request has no field for as written, as before")
+    void shouldLeaveThePlaceholderText_whenTheRequestHasNoFieldForALaterOne() {
         ReportObjectGeneric report = new ReportObjectGeneric();
 
         ParameterizedSql sql = report.parameterizeTemplateSql(
                 "select * from appointment where appointment_date >= '{year}-{month}-01'",
                 Map.of("year", new String[] {"2026"}));
 
-        assertThat(sql.getSql()).isEmpty();
-        assertThat(sql.getParams()).isEmpty();
+        assertThat(sql.getSql()).isEqualTo("select * from appointment where appointment_date >= ?");
+        assertThat(sql.getParams()).containsExactly("2026-{month}-01");
+    }
+
+    @Test
+    @DisplayName("should still expand a list whose quoted value ends in brace text the request has no field for")
+    void shouldExpandTheList_whenItsQuotedValueEndsInBraceText() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        // The list binds as it did before shared values were filled: one value per entry, each with
+        // the text around the placeholder. Only a later placeholder the request fills refuses a list.
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from billingservice where service_code regexp '^{codes}[0-9]{2}'",
+                Map.of("codes:list", new String[] {"A0, B1"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from billingservice where service_code regexp ?,?");
+        assertThat(sql.getParams()).containsExactly("^A0[0-9]{2}", "^B1[0-9]{2}");
+    }
+
+    @Test
+    @DisplayName("should keep a brace that is never closed in a shared value as written")
+    void shouldKeepAnUnclosedBrace_whenItFollowsSharedPlaceholders() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from demographic where last_name like '{first}{second}%{'",
+                Map.of("first", new String[] {"FA"}, "second", new String[] {"KE"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from demographic where last_name like ?");
+        assertThat(sql.getParams()).containsExactly("FAKE%{");
     }
 
     @Test
