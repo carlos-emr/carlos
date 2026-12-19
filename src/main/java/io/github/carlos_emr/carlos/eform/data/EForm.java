@@ -143,7 +143,8 @@ public class EForm extends EFormBase {
             "/library/jquery/jquery-1.4.2.js",
             "/js/jquery-1.9.1.min.js");
 
-    private static final String SHARED_JAVASCRIPT_PATH = "/share/javascript/";
+    /** The replacement script ships beside the legacy URL used by imported templates. */
+    private static final URI LEGACY_PROTOTYPE = URI.create("/share/javascript/prototype.js");
 
     /**
      * Webapp-relative Prototype.js paths legacy clinic eForms load. CARLOS no longer ships
@@ -157,7 +158,7 @@ public class EForm extends EFormBase {
      * {@code ../share/javascript/prototype.js}.</p>
      */
     private static final java.util.List<String> LEGACY_PROTOTYPE_PATHS = java.util.List.of(
-            SHARED_JAVASCRIPT_PATH + "prototype.js");
+            LEGACY_PROTOTYPE.getPath());
 
     /**
      * Prototype compatibility shim served in place of {@link #LEGACY_PROTOTYPE_PATHS}. The
@@ -165,7 +166,8 @@ public class EForm extends EFormBase {
      * CARLOS's eForm pages load jQuery into {@code $} ahead of the form's own scripts, and without
      * the takeover the form's {@code $('id')} calls would reach jQuery and silently do nothing.
      */
-    private static final String PROTOTYPE_COMPAT_PATH = SHARED_JAVASCRIPT_PATH + "prototype-compat.js?legacyEform=1";
+    private static final String PROTOTYPE_COMPAT_PATH =
+            LEGACY_PROTOTYPE.resolve("prototype-compat.js?legacyEform=1").toString();
 
     /**
      * Public CDN jQuery URLs observed in the shared-eForm corpus, aliased to the local bundle by

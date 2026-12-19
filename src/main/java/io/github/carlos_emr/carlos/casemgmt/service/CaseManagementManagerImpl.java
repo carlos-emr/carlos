@@ -80,6 +80,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     public final int SIGNATURE_VERIFY = 2;
 
     private static final String LOCAL_NOTE = "local_note";
+    private static final String WRITE_PREFIX = "write ";
+    private static final String ISSUES_SUFFIX = " issues";
 
     private String issueAccessType = "access";
     private CaseManagementNoteDAO caseManagementNoteDAO;
@@ -1654,7 +1656,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         List<Secrole> allowed = new ArrayList<>();
         for (Secrole candidate : roleManager.getRoles()) {
-            String key = "write " + candidate.getName().toLowerCase(Locale.getDefault()) + " issues";
+            String key = WRITE_PREFIX + candidate.getName().toLowerCase(Locale.getDefault()) + ISSUES_SUFFIX;
             ProgramAccess access = accessByName.get(key);
             boolean canWrite = access == null
                     ? candidate.getId().intValue() == role.getId().intValue()
@@ -1771,7 +1773,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             boolean add = false;
 
             // write
-            pa = programAccessMap.get("write " + issueRole + " issues");
+            pa = programAccessMap.get(WRITE_PREFIX + issueRole + ISSUES_SUFFIX);
             if (pa != null) {
                 if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
                     add = true;
@@ -1784,14 +1786,14 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = "write " + issueRole + " issues";
+            String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
             if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
                 add = true;
             }
 
             pa = null;
             // read
-            pa = programAccessMap.get("read " + issueRole + " issues");
+            pa = programAccessMap.get("read " + issueRole + ISSUES_SUFFIX);
             if (pa != null) {
                 if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
                     // filteredIssues.add(cmIssue);
@@ -1804,7 +1806,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                 }
             }
             // global default role access
-            accessName = "read " + issueRole + " issues";
+            accessName = "read " + issueRole + ISSUES_SUFFIX;
             if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
                 add = true;
             }
@@ -1851,9 +1853,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                         && com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), assignment.getRoleName())))
                 .toList();
         return roles.stream().filter(role -> {
-            String target = com.google.common.base.Ascii.toLowerCase(role.getName()) + " issues";
+            String target = com.google.common.base.Ascii.toLowerCase(role.getName()) + ISSUES_SUFFIX;
             return actorRoles.contains(role) || actorRoles.stream().anyMatch(actor ->
-                    roleProgramAccessDAO.hasAccess("write " + target, actor.getId())
+                    roleProgramAccessDAO.hasAccess(WRITE_PREFIX + target, actor.getId())
                     || (includeRead && roleProgramAccessDAO.hasAccess("read " + target, actor.getId())));
         }).toList();
     }

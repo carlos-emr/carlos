@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.tickler.manager;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -126,7 +125,7 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
             "other, nurse, false"
     })
     void shouldRespectCreatorAndRoleAccess_whenNoExplicitGrantExists(
-            String creator, String viewerRole, boolean expectedAccess) throws Exception {
+            String creator, String viewerRole, boolean expectedAccess) {
         ProgramProviderDAO providers = mock(ProgramProviderDAO.class);
         ProgramAccessDAO access = mock(ProgramAccessDAO.class);
         CaseManagementManager cases = mock(CaseManagementManager.class);

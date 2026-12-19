@@ -794,7 +794,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String pracNo;
         private String sigDoctorName;
         private String rxDate;
-        private String promoText;
         private String origPrintDate = null;
         private String numPrint = null;
         private byte[] signatureImage;
@@ -821,7 +820,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             this.patientDOB = patient.dob();
             this.sigDoctorName = nz(prescription.doctorName());
             this.rxDate = prescription.date();
-            this.promoText = nz(CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT"));
             this.origPrintDate = prescription.originalPrintDate();
             this.numPrint = prescription.printCount();
             this.signatureImage = signatureImage;
