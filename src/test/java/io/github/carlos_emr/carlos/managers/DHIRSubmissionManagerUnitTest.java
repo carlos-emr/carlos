@@ -78,6 +78,49 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecheckEligibilityAndConsent_beforeRetryingARejectedDose() {
+        var logs = mock(DHIRSubmissionLogDao.class);
+        var consents = mock(ConsentDao.class);
+        var vaccines = mock(CVCImmunizationDao.class);
+        var manager = new DHIRSubmissionManager(logs, consents, vaccines);
+        var retry = new DHIRSubmissionLog();
+        retry.setPreventionId(37);
+        retry.setDemographicNo(91);
+        var rows = List.of(retry);
+        var rejected = new DHIRSubmissionLog();
+        rejected.setStatus("Error");
+        when(logs.findByPreventionId(37)).thenReturn(List.of(rejected));
+
+        assertThat(manager.claim(List.of())).isFalse();
+        assertThat(manager.claim(rows)).as("missing dose").isFalse();
+        var record = new Prevention();
+        record.setDemographicId(91);
+        when(logs.lockPrevention(37)).thenReturn(record);
+        record.setSnomedId("code");
+        when(vaccines.findBySnomedConceptId("code")).thenReturn(mock(CVCImmunization.class));
+        when(consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(new Consent());
+        record.setDeleted(true);
+        assertThat(manager.claim(rows)).as("deleted dose").isFalse();
+        record.setDeleted(false);
+        record.setRefused(true);
+        assertThat(manager.claim(rows)).as("refused dose").isFalse();
+        record.setRefused(false);
+        record.setSnomedId(null);
+        assertThat(manager.claim(rows)).as("not an immunization").isFalse();
+        record.setSnomedId("unknown");
+        assertThat(manager.claim(rows)).as("unknown vaccine").isFalse();
+        record.setSnomedId("code");
+        when(consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(null);
+        assertThat(manager.claim(rows)).as("missing consent").isFalse();
+        when(consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(new Consent());
+        assertThat(manager.claim(List.of(retry, retry))).as("duplicate dose").isFalse();
+        verify(logs, never()).persist(any());
+
+        assertThat(manager.claim(rows)).isTrue();
+        verify(logs).persist(retry);
+    }
+
+    @Test
     void shouldHoldAnIncompleteOscarAcknowledgement_evenWhenANativeRejectionIsRetryable() {
         var dhirSubmissionDao = mock(DHIRSubmissionLogDao.class);
         var consents = mock(ConsentDao.class);
