@@ -256,7 +256,15 @@
             } else if (incomplete && !confirmIncomplete()) return false;
             if (rehab) {
                 header('confirmedRanges')?.remove();
-                if (rehab.confirmed.size) hidden('confirmedRanges').value = Array.from(rehab.confirmed.keys()).sort().join(',');
+                if (rehab.confirmed.size) {
+                    // The server checks this list against Java's natural String order, independent of locale.
+                    const fields = Array.from(rehab.confirmed.keys());
+                    fields.sort((left, right) => {
+                        if (left === right) return 0;
+                        return left < right ? -1 : 1;
+                    });
+                    hidden('confirmedRanges').value = fields.join(',');
+                }
             }
             header('confirmedIncomplete').value = incomplete ? 'true' : '';
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';

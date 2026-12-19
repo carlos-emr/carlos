@@ -75,12 +75,13 @@ class NativeFormQuestionnaireUnitTest {
     }
 
     @Test
-    void alternateGeometryMustBePresentAndBoundToAVerifiedPrimaryLayout() {
+    void alternateGeometryMustBePresentAndBoundToAVerifiedPrimaryLayout() throws IOException {
+        var legacy = JSON.readTree(LEGACY);
         var assets = new HashMap<>(Map.of("assets/numeric-pages.json", "{}"));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", JSON.readTree(LEGACY), assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("numeric");
         assets.put("assets/geometry-numeric.json", "{}");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", JSON.readTree(LEGACY), assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("primary");
     }
 
@@ -110,16 +111,18 @@ class NativeFormQuestionnaireUnitTest {
 
     @Test
     void currentSimpleLayoutRequiresVersionAlgorithmAndAnswerSystems() throws Exception {
+        var legacy = JSON.readTree(LEGACY);
         var form = resource(TEMPLATE).put("version", "1.2.1");
         var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", JSON.readTree(LEGACY), assets,
-                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form))))
+        var missingAlgorithm = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", legacy, assets, missingAlgorithm))
                 .isInstanceOf(IOException.class).hasMessageContaining("extensions");
         var marker = form.withArray("extension").addObject();
         marker.put("url", "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm");
         marker.putObject("valueCoding").put("system", "http://hl7.org/fhir/version-algorithm").put("code", "semver");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", JSON.readTree(LEGACY), assets,
-                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isInstanceOf(IOException.class);
+        var missingAnswerSystem = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", legacy, assets, missingAnswerSystem))
+                .isInstanceOf(IOException.class);
         ((ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding"))
                 .put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
         assertThat(NativeQuestionnaire.project("sample", "1.2.1", JSON.readTree(LEGACY), assets,
@@ -128,6 +131,7 @@ class NativeFormQuestionnaireUnitTest {
 
     @Test
     void geometricLayoutRequiresSdcCodeSystemEvenWhenLegacyCodesMatch() throws Exception {
+        var legacy = JSON.readTree(LEGACY);
         var form = resource(TEMPLATE.replace("\"format\":1", "\"format\":1,\"geometry\":{}"));
         form.put("version", "1.0.0");
         var marker = form.withArray("extension").addObject();
@@ -135,8 +139,8 @@ class NativeFormQuestionnaireUnitTest {
         var algorithm = marker.putObject("valueCoding");
         algorithm.put("system", "http://hl7.org/fhir/version-algorithm").put("code", "semver");
         var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}", "assets/geometry.json", "{}"));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
-                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form))))
+        var missingAnswerSystem = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", legacy, assets, missingAnswerSystem))
                 .isInstanceOf(IOException.class);
         var coding = (ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding");
         coding.put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
@@ -147,11 +151,13 @@ class NativeFormQuestionnaireUnitTest {
         assertThat(NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
                 Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isEqualTo(JSON.readTree(LEGACY));
         algorithm.put("code", "integer");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
-                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isInstanceOf(IOException.class);
+        var invalidAlgorithm = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", legacy, assets, invalidAlgorithm))
+                .isInstanceOf(IOException.class);
         extensions.remove(0);
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", JSON.readTree(LEGACY), assets,
-                Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form)))).isInstanceOf(IOException.class);
+        var missingAlgorithm = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0.0", legacy, assets, missingAlgorithm))
+                .isInstanceOf(IOException.class);
     }
 
     @ParameterizedTest

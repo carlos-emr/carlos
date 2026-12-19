@@ -93,7 +93,12 @@ class NativeRehab {
         const rounded = (magnitude + denominator / 2n) / denominator;
         const raw = String(rounded).padStart(digits + 1, '0');
         let result = digits ? raw.slice(0, -digits) + '.' + raw.slice(-digits) : raw;
-        if (digits && !fixed) result = result.replace(/0+$/, '').replace(/\.$/, '');
+        if (digits && !fixed) {
+            let end = result.length;
+            while (result[end - 1] === '0') end--;
+            if (result[end - 1] === '.') end--;
+            result = result.slice(0, end);
+        }
         return sum < 0n && rounded ? '-' + result : result;
     }
 

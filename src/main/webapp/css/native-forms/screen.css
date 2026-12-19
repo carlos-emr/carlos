@@ -28,7 +28,7 @@ nav#pages {border:1px solid #ddd;background:#e9e9e9;padding:2px 2px 0;border-rad
 #sheet {margin:0 1.35%;overflow:auto}
 #sheet.all-visits{display:flex;align-items:stretch}
 #sheet.all-visits>.legacy{flex:0 0 100%}
-.legacy{min-width:var(--native-min-width,1120px);line-height:normal;font:var(--native-font-size,10pt) var(--native-font,Arial,sans-serif)}
+.legacy{min-width:var(--native-min-width,1120px);font:var(--native-font-size,10pt) var(--native-font,Arial,sans-serif)}
 .legacy table {border-spacing:0;border-collapse:separate;font:var(--native-font-size,10pt) var(--native-font,Arial,sans-serif);line-height:normal;color:#111}
 .legacy td,.legacy th{padding:0;vertical-align:top}
 .legacy .ruled,.legacy .ruled>tr>td{border:1px solid #777}

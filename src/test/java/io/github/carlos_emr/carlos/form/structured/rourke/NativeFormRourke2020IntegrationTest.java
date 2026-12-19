@@ -121,7 +121,8 @@ class NativeFormRourke2020IntegrationTest {
             assertEquals(4, pdf.getNumberOfPages());
         }
         bytes.reset();
-        assertThrows(IOException.class, () -> RourkeReport.write(bytes, syntheticReport(2), values, List.of(2)));
+        var invalidDefinition = syntheticReport(2);
+        assertThrows(IOException.class, () -> RourkeReport.write(bytes, invalidDefinition, values, List.of(2)));
         assertEquals(0, bytes.size());
     }
 

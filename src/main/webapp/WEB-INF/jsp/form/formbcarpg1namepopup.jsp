@@ -42,6 +42,10 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title>Provider List</title>
         <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
+        <style>
+            #provider-list tr[tabindex]:hover,
+            #provider-list tr[tabindex]:focus { background-color: pink; }
+        </style>
         <script language="JavaScript">
             //<!--
 
@@ -129,8 +133,6 @@
             %>
             <tr bgcolor="<%=bgColor%>" tabindex="0"
                 onKeyDown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
-                onMouseOver="this.style.backgroundColor='pink';"
-                onMouseout="this.style.backgroundColor='<%=bgColor%>';"
                 onClick='typeInData("<carlos:encode value='<%= firstName + " " + lastName %>' context="javaScriptAttribute"/>");'>
                 <td nowrap><carlos:encode value='<%= firstName %>' context="html"/>
                 </td>

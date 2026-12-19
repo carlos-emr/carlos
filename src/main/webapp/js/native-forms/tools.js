@@ -188,7 +188,7 @@ class NativeTools {
             if (!measure && !weight && !length) continue;
             for (const input of this.view.controls(key)) input.addEventListener('dblclick', () => {
                 if (!this.changes.editable(key) || input.readOnly) return;
-                if (measure) return this.measure(key, measure);
+                if (measure) return this.openMeasurement(key, measure);
                 this.convert(key, weight);
             });
         }
@@ -248,7 +248,7 @@ class NativeTools {
             return window.alert('The historical reference is unavailable. Consult the current clinical guidance.');
         }
         if (node.notes) return this.popup(this.context.notesUrl);
-        this.measure(node.target, this.view.model.fields.get(node.target).measurement);
+        return this.openMeasurement(node.target, this.view.model.fields.get(node.target).measurement);
     }
     popup(url, external = false, features) {
         if (!url) return window.alert('This reference is unavailable. Please contact support.');
@@ -403,6 +403,11 @@ class NativeTools {
         this.uncertainMeasurements.delete(identity);
         return result.success ? 'saved' : 'rejected';
     }
+    openMeasurement(key, type) {
+        return this.measure(key, type).catch(() => {
+            window.alert('Unable to open measurements. Close any open dialog and try again.');
+        });
+    }
     async measure(key, type) {
         const {measurementsUrl, demographicNo, appointmentNo = 0, birthDate} = this.context;
         const kinds = {
@@ -482,7 +487,7 @@ class NativeTools {
                 if (!row || typeof row.dataField !== 'string') throw new Error('Invalid measurement');
                 const when = row.dateObservedLocal ?? '';
                 const age = NativeTools.age(birthDate, when);
-                const ageText = age ? age.find((label, i) => parseInt(label, 10) <= [7, 4, 12, Infinity][i]) : '';
+                const ageText = age ? age.find((label, i) => Number.parseInt(label, 10) <= [7, 4, 12, Infinity][i]) : '';
                 const label = row.dataField + ' ' + (row.measuringInstruction ?? '') +
                     (when ? ' (' + when + (ageText ? ' - Age: ' + ageText : '') + ')' : '');
                 observations.append(makeButton(label, null, () => {
