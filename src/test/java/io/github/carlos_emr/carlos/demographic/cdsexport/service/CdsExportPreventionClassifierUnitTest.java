@@ -239,6 +239,25 @@ class CdsExportPreventionClassifierUnitTest {
     }
 
     @Test
+    void shouldKeepConfiguredPlacementWithoutInventingAType_whenMappingsAreUnresolved()
+            throws Exception {
+        var value = from(XML.replace("</preventions>",
+                        "<item name='OtherA' layout='injection' headingName='Other'/></preventions>"),
+                List.of(mapping(1, "Td", "123"), mapping(2, "OtherA", "123"),
+                        mapping(3, "Generic influenza", "123"), vaccine(4, "Generic influenza", "456")));
+        for (var name : List.of("Td", "OtherA", "Generic influenza")) {
+            assertThat(value.classify(name, null).rule()).isEqualTo(UNRESOLVED_CVC_MAPPING);
+            assertThat(value.place(name, null).kind()).isEqualTo(IMMUNIZATION);
+        }
+        assertThat(value.place("Td", null).rule()).isEqualTo(CONFIGURED_IMMUNIZATION);
+        assertThat(value.place("OtherA", null).rule()).isEqualTo(CATCH_ALL_INJECTION);
+        assertThat(value.place("Generic influenza", null).rule()).isEqualTo(CVC_IMMUNIZATION);
+        assertThat(value.importedType("Generic influenza")).isNull();
+        assertThat(value.place(null, null).rule()).isEqualTo(UNCONFIGURED_TYPE);
+        assertThat(value.definition(null)).isEmpty();
+    }
+
+    @Test
     void shouldUseOnlyExactUnambiguousGenericNames_whenProvingAnImportedType() throws Exception {
         var value = from(XML, List.of(
                 vaccine(1, "DTaP", "123"), vaccine(2, "DTaP", "123"),
