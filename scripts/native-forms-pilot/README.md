@@ -38,6 +38,12 @@ The preparer has no database connection. It refuses an existing target, a change
 
 Expect thirteen JUnit cases. The registry test uses the sibling staging directory, loads exactly one route, checks 1,217 field bindings, pins the historical release and refuses superseded writers. The remaining cases cover snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
 
+## Guide III in historical reports
+
+Keep the original `assets/oscar19-page3.pdf` in the licensed package for provenance and checksum verification. Its damaged Roman font hides clinical labels and its bold character map corrupts text extraction. The pilot renders every revision with `assets/page3.pdf` from the same pinned 2009 edition. This restores the labels and rights notices while preserving the original drawing instructions, all 214 placements, the answers and their history. Continuation headings identify the OSCAR 19 source when applicable.
+
+The registry test compares the decoded drawing operations in the two standalone copies and the combined third page. It also renders a blank historical report and compares both its pixels and extracted text with the intact guide. For a populated replay, check the saved values, printed labels, dates and continuation entries on the same record before and after the correction. Treat missing fonts, omitted labels or extraction warnings in generated reports as failures.
+
 ## Populated history rehearsals
 
 Use a new external target and a different disposable MariaDB 11.8 instance for each run. The two-chart rehearsals and the single-chart browser run use different fixtures and database guards. All times below use UTC. The original edition remains installed separately in the licensed package.
@@ -120,12 +126,12 @@ Sign in once through the local window. The harness checks the synthetic database
 * The four blank viewport images and full combined document match stock CARLOS. OSCAR 19.5036 uses pale blue fields, different wrapping and a shorter document.
 * Every reopened row matches all 1,217 rendered answers. The archived 1,227 cells remain unchanged, including 14 SQL nulls and 124 empty strings.
 * Two edits preserve 1,211 and 1,222 untouched cells. A concurrent stale save returns HTTP 409. A new four-guide record opens as revision 734004. All earlier versions are locked. The ledger has four correct release pins and each physical table has three new rows.
-* Eleven PDF requests succeed. Preview contains unsaved notes and leaves stored values unchanged. Saved full reports include four template pages and seven labelled continuations for this vector. Check the two graph types, notes, dates, history and plotted values independently. The historical third page has a damaged ToUnicode map and may produce three extraction warnings. Retain the warnings for review.
+* Eleven PDF requests succeed. Preview contains unsaved notes and leaves stored values unchanged. Saved full reports include four template pages and seven labelled continuations for this vector. Check the two graph types, notes, dates, history and plotted values independently. Confirm that Guide III has all the printed labels and no text extraction warnings on historical and new visits.
 * An unknown record is refused. In the isolated test schema, a separate fault test can change the one profile from `READY` to `PREPARING` while no editor is active. Verify the same authorized GET returns HTTP 503, restore only that test profile, and confirm HTTP 200 and an unchanged revision count. End the trial on any discrepancy.
 
 ## Limits and disposal
 
-The first live synthetic rehearsal used the prior integrated test WAR. A [second rehearsal](../../docs/native-forms/release-2026.08.md) used the detached kit and repeated the screen, save, conflict, storage and report checks. The results apply to the builds identified in the report. Re-run the acceptance procedure with each host revision. Do not infer PDF identity from the screen comparison. The historical report lacks direct placements for 414 keys. Continuations, old help targets, a fontanelle label and a corrected accessible page III still need clinical and rights review.
+The first live synthetic rehearsal used the prior integrated test WAR. A [second rehearsal](../../docs/native-forms/release-2026.08.md) used the detached kit and repeated the screen, save, conflict, storage and report checks. The results apply to the builds identified in the report. Re-run the acceptance procedure with each host revision. Do not infer PDF identity from the screen comparison. The historical report lacks direct placements for 414 keys. Continuations, old help targets, a fontanelle label and the corrected Guide III printout still need clinical and rights review.
 
 The populated trials use one pinned archive profile and synthetic historical release per database. They do not qualify mixed imports, production grants, concurrent access during a cutover, later release upgrades, chart merges or legacy XML export. Clinical rollout still needs current full-application testing on each profile, approved BC terminology, representative load, interrupted cutover, backups and a restore that includes the archive, all five append tables, the ledger and the profile. Renaming the archive back would hide all appended revisions.
 

@@ -54,6 +54,7 @@ final class NativeWideVisitPdf {
     private static final String PRINT = "assets/print.json";
     static final String LEGEND = "assets/continuation-labels.json";
     private static final String HISTORICAL = "assets/oscar19-page3.pdf";
+    private static final String GUIDE_THREE = "assets/page3.pdf";
     private static final String ORIGINAL_ALIAS = "p1_fontanelles1wOkConcerns";
     private static final String FONTANELLES = "p1_fontanelles1wNo";
     private static final Set<String> REPEATED = Set.of("c_pName", "c_birthDate", "c_riskFactors");
@@ -209,9 +210,13 @@ final class NativeWideVisitPdf {
                 notes.put(key, "1".equals(value) ? "Selected in the historical row" : "Unrecognized stored selection: " + value);
             }
         }
+        // Keep the source attestation. Its damaged Roman font hides clinical labels and its
+        // bold character map corrupts extracted text. The pinned edition supplies the same
+        // drawing instructions with intact fonts in page3.pdf for every revision.
+        if (oscar) background(d, HISTORICAL, 1).close();
         var bytes = new ByteArrayOutputStream();
         try (var original = background(d, "assets/all.pdf", 4);
-             var historical = oscar ? background(d, HISTORICAL, 1) : null;
+             var guideThree = background(d, GUIDE_THREE, 1);
              var document = new Document(PageSize.LETTER)) {
             var writer = PdfWriter.getInstance(document, bytes);
             document.open();
@@ -219,8 +224,8 @@ final class NativeWideVisitPdf {
                 if (page > 1) document.newPage();
                 var canvas = writer.getDirectContent();
                 // Import paint operations only, retaining the full original page and rights notices.
-                boolean replace = oscar && page == 3;
-                canvas.addTemplate(writer.getImportedPage(replace ? historical : original, replace ? 1 : page), 0, 0);
+                canvas.addTemplate(page == 3 ? writer.getImportedPage(guideThree, 1)
+                        : writer.getImportedPage(original, page), 0, 0);
                 for (var item : layout.path("pages").path(page - 1).path("placements")) {
                     draw(canvas, item, raw, sex, notes);
                 }
@@ -335,7 +340,7 @@ final class NativeWideVisitPdf {
             var canvas = writer.getDirectContent();
             PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT,
                     "Visit guide 2009  /  Chart " + chart + "  /  Page " + page
-                            + (oscar ? "  /  OSCAR 19 background" : ""), text, 30, 761, 0);
+                            + (oscar ? "  /  OSCAR 19 source" : ""), text, 30, 761, 0);
             PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT,
                     "The source template lacks some answer boxes. Full answers and * entries follow.", text, 30, 743, 0);
             flow.setCanvas(canvas);

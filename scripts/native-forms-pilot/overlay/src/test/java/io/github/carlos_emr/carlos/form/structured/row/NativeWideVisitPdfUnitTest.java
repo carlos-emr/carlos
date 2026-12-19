@@ -90,7 +90,7 @@ class NativeWideVisitPdfUnitTest {
         var single = background("Guide", 1);
         for (int n = 1; n <= 4; n++) {
             var file = "page" + n + ".pdf";
-            assets.put("assets/" + file, single);
+            assets.put("assets/" + file, n == 3 ? background("Corrected third guide", 1) : single);
             var items = pages.addObject().put("page", n).put("background", file).putArray("placements");
             place(items, "c_pName", 90);
             place(items, "c_birthDate", 110);
@@ -134,7 +134,7 @@ class NativeWideVisitPdfUnitTest {
     }
 
     @Test
-    void historicalTemplateReplacesOnlyPageThreeAndItsAnswersRemainVisible() throws Exception {
+    void printsCorrectedThirdGuideWithSavedAnswersForBothHistoricalAndNewRevisions() throws Exception {
         var d = form();
         NativeWideVisitPdf.verify(d);
         for (var oscar : List.of(false, true)) {
@@ -143,8 +143,14 @@ class NativeWideVisitPdfUnitTest {
                 var text = new PDFTextStripper().getText(report);
                 assertTrue(text.contains("29/02/2020"));
                 assertTrue(text.contains("29/11/2020"));
-                assertEquals(oscar, text.contains("Historical guide 1"));
-                assertEquals(!oscar, text.contains("Original guide 3"));
+                assertFalse(text.contains("Historical guide 1"));
+                assertFalse(text.contains("Original guide 3"));
+                var third = new PDFTextStripper();
+                third.setStartPage(3);
+                third.setEndPage(3);
+                var page = third.getText(report);
+                assertTrue(page.contains("Corrected third guide 1"));
+                assertTrue(page.contains("29/11/2020"));
                 for (int i : List.of(1, 2, 4)) assertTrue(text.contains("Original guide " + i));
             }
         }
@@ -165,6 +171,8 @@ class NativeWideVisitPdfUnitTest {
             var text = new PDFTextStripper().getText(report);
             for (var expected : List.of("See continuation", "Not discussed", "Label for p2_milkNo", "Additional findings",
                     "Label for c_APGAR1min", "p3_reachesNo", "FINALWORD")) assertTrue(text.contains(expected), expected);
+            assertTrue(text.contains("OSCAR 19 source"));
+            assertFalse(text.contains("OSCAR 19 background"));
             assertEquals(text.indexOf("FINALWORD"), text.lastIndexOf("FINALWORD"));
         }
     }
@@ -172,10 +180,11 @@ class NativeWideVisitPdfUnitTest {
     @Test
     void rejectsWrongBackgroundMissingLabelsAndDuplicatePlacementsBeforeUse() throws Exception {
         var source = form();
-        for (String bad : List.of("missing", "incorrect", "label", "duplicate", "mark")) {
+        for (String bad : List.of("missing", "incorrect", "missing-third", "label", "duplicate", "mark")) {
             var assets = new HashMap<>(source.assets());
             switch (bad) {
                 case "missing" -> assets.remove(ORIGINAL);
+                case "missing-third" -> assets.remove("assets/page3.pdf");
                 case "incorrect" -> assets.put(ORIGINAL, background("Wrong", 1));
                 case "label" -> assets.put(LABELS, "{}");
                 case "duplicate" -> assets.put(PRINT, assets.get(PRINT).replace("c_pName", "c_birthDate"));
@@ -185,7 +194,11 @@ class NativeWideVisitPdfUnitTest {
             var changed = new Definition(source.family(), source.view(), source.formClass(), source.table(), source.bindings(),
                     source.digest(), source.title(), source.json(), assets, null, source.views());
             assertThrows(IOException.class, () -> NativeWideVisitPdf.verify(changed), bad);
-            if ("missing".equals(bad) || "incorrect".equals(bad)) {
+            if ("missing-third".equals(bad)) {
+                for (boolean historical : List.of(true, false)) {
+                    assertThrows(IOException.class, () -> NativeWideVisitPdf.render(changed, record(source), "Male", historical));
+                }
+            } else if ("missing".equals(bad) || "incorrect".equals(bad)) {
                 assertThrows(IOException.class, () -> NativeWideVisitPdf.render(changed, record(source), "Male", true));
             }
         }

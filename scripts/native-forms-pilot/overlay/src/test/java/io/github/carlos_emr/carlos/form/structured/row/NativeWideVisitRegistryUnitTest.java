@@ -20,6 +20,9 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -27,6 +30,9 @@ import org.junit.jupiter.api.parallel.Resources;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +64,7 @@ class NativeWideVisitRegistryUnitTest {
             assertThat(current.adapter()).isInstanceOf(NativeWideVisitAdapter.class);
             assertThat(current.digest()).isEqualTo(DIGEST);
             assertThat(current.bindings().fields()).hasSize(1217);
+            assertThirdGuide(current);
             assertThat(NativeFormRegistry.historical(current, Optional.of(current.release())).digest())
                     .isEqualTo(DIGEST);
             assertThat(current.adapter().childTables()).containsExactlyInAnyOrder("native_rourke2009",
@@ -77,6 +84,38 @@ class NativeWideVisitRegistryUnitTest {
         } finally {
             restore(ROOT, oldRoot);
             restore(CATALOG, oldCatalog);
+        }
+    }
+
+    /** Use the installed edition without storing a copy of its content or a patient in this test. */
+    private static void assertThirdGuide(NativeFormRegistry.Definition current) throws IOException {
+        var decoder = Base64.getDecoder();
+        var raw = new HashMap<String, String>();
+        NativeWideVisitAdapter.CONTRACT.columns().keySet().forEach(key -> raw.put(key, null));
+        try (var archived = Loader.loadPDF(decoder.decode(current.assets().get("assets/oscar19-page3.pdf")));
+             var guide = Loader.loadPDF(decoder.decode(current.assets().get("assets/page3.pdf")));
+             var combined = Loader.loadPDF(decoder.decode(current.assets().get("assets/all.pdf")));
+             var report = Loader.loadPDF(NativeWideVisitPdf.render(current, raw, "Unknown", true))) {
+            try (var old = archived.getPage(0).getContents();
+                 var repaired = guide.getPage(0).getContents();
+                 var third = combined.getPage(2).getContents()) {
+                var commands = repaired.readAllBytes();
+                assertThat(Arrays.equals(commands, old.readAllBytes())).as("archived drawing operations").isTrue();
+                assertThat(Arrays.equals(commands, third.readAllBytes())).as("combined drawing operations").isTrue();
+            }
+            var reference = new PDFRenderer(guide).renderImage(0);
+            var printed = new PDFRenderer(report).renderImage(2);
+            int width = reference.getWidth();
+            int height = reference.getHeight();
+            assertThat(printed.getWidth()).isEqualTo(width);
+            assertThat(printed.getHeight()).isEqualTo(height);
+            assertThat(Arrays.equals(reference.getRGB(0, 0, width, height, null, 0, width),
+                    printed.getRGB(0, 0, width, height, null, 0, width))).as("printed guide labels").isTrue();
+            var text = new PDFTextStripper();
+            text.setStartPage(3);
+            text.setEndPage(3);
+            assertThat(text.getText(report).equals(new PDFTextStripper().getText(guide)))
+                    .as("extracted guide labels").isTrue();
         }
     }
 
