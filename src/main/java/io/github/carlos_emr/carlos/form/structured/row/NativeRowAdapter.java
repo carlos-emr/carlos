@@ -308,9 +308,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return Map.of();
     }
 
-    private record Revision(int page, int source, int latest) {
-        @Override public String toString() { return "Revision[redacted]"; }
-    }
+    private record Revision(int page, int source, int latest) {}
 
     private static Map<String, String> details(NativeRowForm form, LoggedInInfo actor, SecurityInfoManager security,
                                                 int patient, Map<String, String> raw, boolean fresh, Revision revision)
