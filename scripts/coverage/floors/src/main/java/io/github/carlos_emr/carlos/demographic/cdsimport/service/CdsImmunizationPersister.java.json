@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.73755656108597,
+    "branches": 83.33333333333333,
+    "missedLines": [
+      108,
+      109,
+      110,
+      111
+    ],
+    "missedBranchLines": [
+      129,
+      246
+    ],
+    "executableLines": 41,
+    "sourceBlob": "70f65e763caed813c6b04b3090fab8207cda6fd5"
+  },
+  "evidenceSha256": "79916ec375e8e99a4c81f6d5abe56931bcf0e507368016fc36b386b39ace557d"
+}
