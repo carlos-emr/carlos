@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportO19ArchiveReadSupport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 18,
+    "sourceBlob": "d601f8617abcb9055e3b6e85c28fce5354d7922d"
+  },
+  "evidenceSha256": "3c0ddd507d1617bcd3251219bbb5f92198681d18c5da6f0fd2d5c26c419878ab"
+}

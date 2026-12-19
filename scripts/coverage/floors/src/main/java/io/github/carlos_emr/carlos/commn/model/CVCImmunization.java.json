@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CVCImmunization.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1,
+    "sourceBlob": "aceb17a26a2fbde5519a193ed9e2c4c78e634184"
+  },
+  "evidenceSha256": "3c0ddd507d1617bcd3251219bbb5f92198681d18c5da6f0fd2d5c26c419878ab"
+}
