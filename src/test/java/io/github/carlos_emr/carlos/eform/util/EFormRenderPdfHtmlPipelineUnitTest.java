@@ -1,0 +1,297 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.eform.util;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.model.EFormValue;
+import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
+
+/**
+ * Unit tests for the 9-stage Batch 4a HTML composition pipeline, RTL sanitizer, signature splicer,
+ * DOM-scoped asset rewriter, passive view profile, and render-grant scanner.
+ *
+ * @since 2026-12-19
+ */
+@Tag("unit")
+@Tag("eform")
+@Isolated("Mutates global CarlosProperties during context-path and image-directory tests")
+@DisplayName("EFormRenderPdfHtmlPipeline Unit Tests")
+class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
+
+    private static final String EFORM_IMAGES_DIR_PROP = "EFORM_IMAGES_DIR";
+    private static final String PROJECT_HOME_PROP = "project_home";
+    private static final String SAVED_VIEW_PROFILE_PROP = "eform_pdf_browser_saved_view_profile_enabled";
+
+    @BeforeEach
+    void setUp() {
+        createAndRegisterMock(NioFileManager.class);
+    }
+
+    @Test
+    void shouldNormalizeContextPathWithoutProjectHomeFallback_whenExplicitRootPassed() {
+        String prevHome = CarlosProperties.getInstance().getProperty(PROJECT_HOME_PROP);
+        CarlosProperties.getInstance().setProperty(PROJECT_HOME_PROP, "carlos");
+        try {
+            assertThat(EFormRenderLoopbackSupport.resolveEffectiveContextPath("")).isEmpty();
+            assertThat(EFormRenderLoopbackSupport.resolveEffectiveContextPath("/")).isEmpty();
+            assertThat(EFormRenderLoopbackSupport.resolveEffectiveContextPath(" /carlos/ ")).isEqualTo("/carlos");
+            assertThat(EFormRenderLoopbackSupport.resolveEffectiveContextPath(null)).isEqualTo("/carlos");
+        } finally {
+            restoreProperty(PROJECT_HOME_PROP, prevHome);
+        }
+    }
+
+    @Test
+    void shouldHardenRichTextLetterAndPreserveDoubleEscapesAndScripts_inStage1() {
+        String encodedLetter = "&lt;p onclick=&quot;evil()&quot;&gt;Escaped: &amp;amp;lt;tag&amp;amp;gt;&lt;/p&gt;"
+                + "&lt;a href=&quot;  &#10;java\tscript:alert(1)&quot;&gt;bad&lt;/a&gt;"
+                + "&lt;img src=&quot;data:image/svg+xml,&lt;svg/&gt;&quot;/&gt;"
+                + "&lt;img src=&quot;data:image/png;base64,AAAA&quot;/&gt;"
+                + "&lt;img src=&quot;/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=5&quot;/&gt;"
+                + "&lt;img src=&quot;/otherapp/imageRenderingServlet?digitalSignatureId=6&quot;/&gt;"
+                + "&lt;base href=&quot;https://evil.example/&quot;&gt;"
+                + "&lt;meta http-equiv=&quot;refresh&quot; content=&quot;0;url=https://evil.example&quot;&gt;"
+                + "&lt;iframe srcdoc=&quot;&lt;script&gt;x&lt;/script&gt;&quot;&gt;&lt;/iframe&gt;"
+                + "&lt;svg&gt;&lt;animate attributeName=&quot;x&quot;/&gt;&lt;/svg&gt;"
+                + "&lt;script&gt;window.keepSigInit=true;&lt;/script&gt;";
+
+        String doc = EFormRichTextLetterSanitizer.buildLetterDocument(encodedLetter, "/carlos", "1.5cm  2cm");
+
+        assertThat(doc)
+                .contains("data-carlos-page-margin=\"1.5cm 2cm\"")
+                .contains("@page { margin: 1.5cm 2cm; }")
+                .contains("Escaped: &amp;lt;tag&amp;gt;")
+                .contains("data:image/png;base64,AAAA")
+                .contains("/carlos/EFormSignatureViewForPdfGenerationServlet?source=signature_stored&amp;digitalSignatureId=5")
+                .contains("/otherapp/imageRenderingServlet?digitalSignatureId=6")
+                .contains("window.keepSigInit=true;")
+                .doesNotContain("onclick")
+                .doesNotContain("javascript:")
+                .doesNotContain("data:image/svg+xml")
+                .doesNotContain("<base")
+                .doesNotContain("http-equiv")
+                .doesNotContain("<iframe")
+                .doesNotContain("<animate");
+
+        // Invalid CSS margin falls back to safe default 2cm
+        assertThat(EFormRichTextLetterSanitizer.validatePageMargin("2cm; background:url(x)"))
+                .isEqualTo("2cm");
+        // Empty letter wraps cleanly without throwing
+        assertThat(EFormRichTextLetterSanitizer.buildLetterDocument(null, ""))
+                .contains("data-carlos-page-margin=\"2cm\"");
+    }
+
+    @Test
+    void shouldSpliceSignatureWithPxUnitsAndEmitUnrenderedMarkerWhenPlaceholderMissing_inStage4() {
+        EFormValue sigVal = value("signatureValue", "/imageRenderingServlet?source=signature_stored&digitalSignatureId=77");
+        String withPlaceholder = "<html><body>"
+                + "<div id=\"signatureDisplay\"></div>"
+                + "<script>signatureControl.initialize({left: 20, top: 30, width: 200, height: 50, eform: true});</script>"
+                + "</body></html>";
+
+        String spliced = EFormPdfSignatureSplicer.spliceSignatures(withPlaceholder, List.of(sigVal), "/carlos");
+        assertThat(spliced).contains(
+                "<div id=\"signatureDisplay\"><img src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=77\" "
+                        + "style=\"position:absolute;left:20px;top:30px;width:200px;height:50px;\"/></div>");
+
+        String withoutPlaceholder = "<html><body>"
+                + "<script>signatureControl.initialize({eform:true,height:40,width:180,top:10,left:15});</script>"
+                + "</body></html>";
+        String unrendered = EFormPdfSignatureSplicer.spliceSignatures(withoutPlaceholder, List.of(sigVal), "");
+        assertThat(unrendered).contains("id=\"carlos-signature-unrendered\"");
+
+        String missingGeometry = "<html><body><div id=\"signatureDisplay\"></div></body></html>";
+        assertThatThrownBy(() -> EFormPdfSignatureSplicer.spliceSignatures(missingGeometry, List.of(sigVal), ""))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldPreserveQuirksModeRewriteDomScopedOnlyAndGrantAssetsWithPlusRoundTrip_inFullPipeline(
+            @TempDir Path tempDir) throws Exception {
+        Files.writeString(tempDir.resolve("clinic_helper.js"),
+                "cache.lookup('clinic_key_1', 'extra'); var cfg = { VALUES: ['clinic_key_2', \"clinic_key_3\"] };",
+                StandardCharsets.UTF_8);
+        Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3, 4});
+
+        String quirksHtml = "<html><head><title>Quirks Form</title>"
+                + "<script src=\"${oscar_image_path}/editControl2.js\"></script>"
+                + "<script src=\"$%7Boscar_image_path%7D/APCache.js\"></script>"
+                + "<script src=\"../eform/displayImage.do?imagefile=clinic_helper.js\"></script>"
+                + "<script src=\"${oscar_image_path}stamps.js\"></script>"
+                + "</head><body>"
+                + "<form>"
+                + "<img src=\"${oscar_image_path}scan+1 (copy).png\"/>"
+                + "<div style=\"background-image:url('$%7Boscar_image_path%7Dhdr+logo.png')\"></div>"
+                + "<div class=\"DoNotPrint\">Toolbar</div>"
+                + "<div id=\"edit-controllers\">Buttons</div>"
+                + "<div id=\"carlos-lab-ds-stubbed\" style=\"display:none\"></div>"
+                + "<textarea name=\"clinicalNote\">${oscar_image_path}secret.png</textarea>"
+                + "<input name=\"patientText\" value=\"${oscar_image_path}secret2.png\"/>"
+                + "<p>${oscar_image_path}secret3.png ${oscar_signature_code}</p>"
+                + "<script>"
+                + "if (ready) insertEditControl(); else init();"
+                + "var keepEncoded = '$%7Boscar_image_path%7D';"
+                + "var stampPath = '${oscar_image_path}consult_sig_' + provider;"
+                + "</script>"
+                + "</form></body></html>";
+
+        EForm eForm = new EForm();
+        eForm.setFormHtml(quirksHtml);
+        eForm.setDemographicNo("1001");
+        eForm.setFid("12");
+        eForm.setProviderNo("999998");
+
+        String previousDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
+        CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        try (EFormRenderTokenService.RenderLease lease = tokenService.lease(888, "999998")) {
+            String composed = EFormPdfHtmlPipeline.compose(888, eForm, List.of(), "/carlos", lease.token());
+
+            // Preserves Quirks Mode (no synthetic DOCTYPE)
+            assertThat(composed.trim().toLowerCase(java.util.Locale.ROOT)).doesNotStartWith("<!doctype");
+            // Rewrites resource attributes & encodes '+' to %2B
+            assertThat(composed)
+                    .contains("/carlos/EFormImageViewForPdfGenerationServlet?imagefile=scan%2B1%20%28copy%29.png")
+                    .contains("/carlos/EFormImageViewForPdfGenerationServlet?imagefile=hdr%2Blogo.png")
+                    .contains("/carlos/EFormImageViewForPdfGenerationServlet?imagefile=APCache.js")
+                    .contains("/carlos/eform/eform-runtime-compat.js")
+                    .contains("window.__carlosEformPdfRender=true;")
+                    .contains("id=\"carlos-lab-ds-stubbed\"")
+                    .contains("name=\"carlosEformRendererApCacheUrl\"")
+                    .contains("id=\"otherFaxInput\"")
+                    .contains("var keepEncoded = '$%7Boscar_image_path%7D';")
+                    .contains("if (ready) ; else init();")
+                    .doesNotContain("editControl2.js")
+                    .doesNotContain("stamps.js")
+                    .doesNotContain("edit-controllers")
+                    .doesNotContain("${oscar_signature_code}")
+                    .doesNotContain("bootstrap.min.css");
+
+            // Clinical text & input values untouched and never granted
+            assertThat(composed).contains("${oscar_image_path}secret.png");
+
+            EFormRenderTokenService.RenderGrant grant = tokenService.peek(lease.token());
+            assertThat(grant.allowsAsset("scan+1 (copy).png")).isTrue();
+            assertThat(grant.allowsAsset("hdr+logo.png")).isTrue();
+            assertThat(grant.allowsAsset("APCache.js")).isTrue();
+            assertThat(grant.allowsAsset("clinic_helper.js")).isTrue();
+            assertThat(grant.allowsAsset("consult_sig_999998.png")).isTrue();
+            assertThat(grant.allowsAsset("secret.png")).isFalse();
+            assertThat(grant.allowsAsset("secret2.png")).isFalse();
+            assertThat(grant.allowsAsset("secret3.png")).isFalse();
+
+            // Clinic script APCache keys granted
+            assertThat(grant.allowsApKey("clinic_key_1")).isTrue();
+            assertThat(grant.allowsApKey("clinic_key_2")).isTrue();
+            assertThat(grant.allowsApKey("clinic_key_3")).isTrue();
+        } finally {
+            restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);
+        }
+    }
+
+    @Test
+    void shouldRemoveStampSignatureAndEmitMissingMarker_whenProviderStampAbsent(@TempDir Path tempDir) {
+        String html = "<!DOCTYPE html><html><body>"
+                + "<img id=\"StampSignature\" src=\"\"/>"
+                + "<script>var s = '${oscar_image_path}consult_sig_' + id;</script>"
+                + "</body></html>";
+        EForm eForm = new EForm();
+        eForm.setFormHtml(html);
+        eForm.setProviderNo("555555");
+
+        String previousDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
+        CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, tempDir.toString());
+        try {
+            String composed = EFormPdfHtmlPipeline.compose(889, eForm, List.of(), "", null);
+            assertThat(composed.toLowerCase(java.util.Locale.ROOT)).startsWith("<!doctype html>");
+            assertThat(composed)
+                    .doesNotContain("id=\"StampSignature\"")
+                    .contains("id=\"carlos-provider-stamp-missing\"");
+        } finally {
+            restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);
+        }
+    }
+
+    @Test
+    void shouldRespectDisabledSavedViewProfileProperty_whenConfiguredFalse() {
+        String prev = CarlosProperties.getInstance().getProperty(SAVED_VIEW_PROFILE_PROP);
+        CarlosProperties.getInstance().setProperty(SAVED_VIEW_PROFILE_PROP, "false");
+        try {
+            EForm eForm = new EForm();
+            eForm.setFormHtml("<html><body><p>Minimal</p></body></html>");
+            String composed = EFormPdfHtmlPipeline.compose(890, eForm, List.of(), "", null);
+            assertThat(composed)
+                    .doesNotContain("jquery-3.7.1.min.js")
+                    .doesNotContain("carlosEformRendererApCacheUrl")
+                    .contains("window.__carlosEformPdfRender=true;")
+                    .contains("/eform/eform-runtime-compat.js");
+        } finally {
+            restoreProperty(SAVED_VIEW_PROFILE_PROP, prev);
+        }
+    }
+
+    @Test
+    void shouldExtractApCacheKeysInLinearTime_forLookupCallsAndValuesArrays() {
+        String source = "cache.lookup('patient_name'); "
+                + "cache.lookup(\"hin_number\", callback); "
+                + "var opts = { values: ['clinic_name', \"doctor_ohip\"] }; "
+                + "cache.lookup('mismatched\"); "
+                + "values: [" + "'a'".repeat(1000);
+
+        Set<String> keys = EFormRenderPdfHtmlComposer.referencedApCacheKeys(source);
+        assertThat(keys).contains("patient_name", "hin_number", "clinic_name", "doctor_ohip");
+        assertThat(keys).doesNotContain("mismatched");
+    }
+
+    private static EFormValue value(String name, String val) {
+        EFormValue v = new EFormValue();
+        v.setVarName(name);
+        v.setVarValue(val);
+        return v;
+    }
+
+    private static void restoreProperty(String key, String previousValue) {
+        if (previousValue == null) {
+            CarlosProperties.getInstance().remove(key);
+        } else {
+            CarlosProperties.getInstance().setProperty(key, previousValue);
+        }
+    }
+}
