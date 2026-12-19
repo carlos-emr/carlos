@@ -177,7 +177,11 @@ public class CdsExportSourceCatalogueDao {
             fields.sort(Comparator.comparing(CdsExportTableSchemaDto.Column::name));
             var actual = new CdsExportTableSchemaDto(
                     table, engines.get(key), fields, primary.getOrDefault(key, List.of()));
-            if (!entry.getValue().equals(CdsExportO19ArchiveReadSupport.nativeSchema(actual))) review();
+            if (!entry.getValue().equals(CdsExportO19ArchiveReadSupport.nativeSchema(actual))) {
+                var reason = CdsExportReviewException.Reason.CLINIC_SOURCE_UNREVIEWED;
+                sourceNotice(reason, List.of(table));
+                throw new CdsExportReviewException(reason);
+            }
         }
     }
 

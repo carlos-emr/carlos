@@ -993,7 +993,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     void shouldRefuseAnUnknownColumnInAnOtherwiseOperationalTable_beforeExcludingItsValues() {
         String column = "cds_export_probe_" + patient;
         sql.execute("alter table AppDefinition add column `" + column + "` varchar(8) null");
-        try {
+        try (var log =
+                io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                        "carlos.cds.safeTechnical")) {
             // A changed pinned table concerns every patient, so the whole job stops.
             stableLegacy(
                     () ->
@@ -1002,6 +1004,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                                     read.executeWithoutResult(
                                                             status -> catalogue.readSourceSchema()))
                                     .hasMessage("CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED"));
+            assertThat(log.messages())
+                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]"))
+                    .noneMatch(message -> message.contains(column) || message.contains(Integer.toString(patient)));
         } finally {
             sql.execute("alter table AppDefinition drop column `" + column + "`");
         }
