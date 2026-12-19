@@ -92,6 +92,7 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
                 .transform(new DOMSource(document), new StreamResult(output));
         var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(output.toByteArray()),
                 "formVTForm_123_20260102112233.xml");
+        assertThat(request.toString()).isEqualTo("FormImportRequest[redacted]");
         assertThat(request.target().demographicNo()).isEqualTo("123");
         assertThat(request.values()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
                 "24UAValue", "0", "24UADate", "2026-01-01", "24UAComments", " FAKE <5 & >2 ",
@@ -107,6 +108,10 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
                 <Results><Row><Column name="ID">ordinary</Column></Row></Results>
                 """.getBytes(StandardCharsets.UTF_8);
         var fields = java.util.Map.of("Column", "ordinary");
+        long epoch = java.time.LocalDateTime.of(2026, 1, 2, 11, 22, 33)
+                .atZone(java.time.ZoneId.systemDefault()).toEpochSecond();
+        when(forms.matchesImportedRow("form", "123", "20260102112233", fields, false, epoch))
+                .thenReturn(false, true, false);
         when(forms.insertImportedRow("form", "123", "20260102112233", fields))
                 .thenReturn(1L).thenThrow(new IllegalStateException("Database unavailable"));
 
@@ -193,8 +198,37 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
                 <formEdited>untrusted</formEdited><notes>trusted body field</notes></Row></Results>
                 """.getBytes(StandardCharsets.UTF_8));
         var request = JDBCUtil.readImportRequest(input, "formFoo_123_20260520145500.xml");
+        assertThat(request.toString()).isEqualTo("FormImportRequest[redacted]");
         assertThat(request.target().demographicNo()).isEqualTo("123");
         assertThat(request.target().timeStamp()).isEqualTo("20260520145500");
         assertThat(request.values()).containsExactlyEntriesOf(java.util.Map.of("notes", "trusted body field"));
+    }
+    @Test
+    void shouldRejectMissingReadbackAfterInsert() {
+        var service = new FormXmlImportService(mock(EncounterFormDao.class));
+        byte[] data = "<Results><Row><notes>temporary</notes></Row></Results>".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> service.importEntry(new ByteArrayInputStream(data), "formInvoice_111_20260102112233.xml"))
+                .isInstanceOf(JDBCUtil.XmlImportException.class).hasMessageContaining("verified");
+    }
+
+    @Test
+    void shouldRejectMissingPhysicalColumnNames() throws Exception {
+        for (String column : new String[]{null, ""}) {
+            var rows = mock(ResultSet.class);
+            var metadata = mock(ResultSetMetaData.class);
+            when(rows.getMetaData()).thenReturn(metadata);
+            when(metadata.getColumnCount()).thenReturn(1);
+            when(metadata.getColumnName(1)).thenReturn(column);
+            when(rows.next()).thenReturn(true, false);
+            assertThatThrownBy(() -> JDBCUtil.toDocument(rows)).isInstanceOf(java.sql.SQLException.class);
+        }
+    }
+
+    @Test
+    void shouldHandleAnOrdinaryColumnAndRetainLegacyStructuralCase() throws Exception {
+        var data = "<results><row><Column>ordinary</Column></row></results>".getBytes(StandardCharsets.UTF_8);
+        var request = JDBCUtil.readImportRequest(new ByteArrayInputStream(data), "formInvoice_123_20260102112233.xml");
+        assertThat(request.values()).containsExactlyEntriesOf(java.util.Map.of("Column", "ordinary"));
+        assertThat(new JDBCUtil.FormImportRequest(request.target(), request.values())).isEqualTo(request);
     }
 }

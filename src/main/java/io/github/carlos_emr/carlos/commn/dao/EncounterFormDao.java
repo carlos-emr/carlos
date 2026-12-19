@@ -57,7 +57,7 @@ public interface EncounterFormDao extends AbstractDao<EncounterForm> {
 
     /** Validate the physical schema and compare a candidate with a row at the same patient and edit time. */
     boolean matchesImportedRow(String table, String demographicNo, String edited, Map<String, String> values,
-                               boolean explicitNulls);
+                               boolean explicitNulls, long expectedEpoch);
 
     boolean importedRowExists(String table, String demographicNo, String edited);
 

@@ -86,6 +86,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
     private ZipFile archive(Map<String, String> entries) throws Exception {
         Path file = Files.createTempFile(temporary, "form-import-", ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("notes/"));
+            zip.closeEntry();
             for (var entry : entries.entrySet()) {
                 zip.putNextEntry(new ZipEntry(entry.getKey()));
                 zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
@@ -105,6 +107,10 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(values.raw("notes")).isEqualTo("  O'Brien & FAKE  ");
         assertThat(values.raw("rawHistory")).isNull();
         assertThat(values.raw("formCreated")).isEqualTo("2026-01-02");
+        assertThat(forms.findNewestPatientHistory(table, "101").id()).isEqualTo(id.intValue());
+        assertThat(forms.findNewestPatientHistory(table, "202")).isNull();
+        assertThat(forms.importedRowExists(table, "101", "2026-10-31T12:34:56")).isTrue();
+        assertThat(forms.importedRowExists(table, "202", "2026-10-31T12:34:56")).isFalse();
         assertThat(forms.findPatientRecord(table, id.intValue(), 202)).isNull();
         assertThat(service.importEntry(input(body("  O&apos;Brien &amp; FAKE  ")), name("2026-10-31T12:34:56"))).isNull();
         assertThatThrownBy(() -> service.importEntry(input(body("replacement")), name("2026-10-31T12:34:56")))
@@ -129,6 +135,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(values.raw("blankCost")).isNull();
         assertThat(Double.parseDouble(values.raw("zeroCost"))).isZero();
         assertThat(values.raw("decimalCost")).isEqualTo("12.50");
+        assertThat(service.importEntry(input(xml), name("2026-10-31T12:34:56"))).isNull();
+        assertThat(count()).isEqualTo(1);
         assertThat(values.raw("blankDate")).isNull();
         assertThat(values.raw("filledDate")).isEqualTo("2026-03-15");
         assertThat(values.raw("notes")).isEmpty();
@@ -265,6 +273,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "<Results/>", "<Results><Row><ID>1</ID></Row></Results>",
+            "<Results><Row><notes>A</notes></Row><Row><zeroCost>1</zeroCost></Row></Results>",
             "<Results carlosNulls='2'/>", "<Other carlosNulls='1'/>",
             "<Results><Row><notes sqlNull='true'/></Row></Results>",
             "<Results><Row carlosNulls='1'/></Results>",
@@ -284,8 +294,9 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(jdbc.queryForObject("SELECT notes FROM " + table, String.class)).isEqualTo(" FAKE ");
         assertThatThrownBy(() -> service.importEntry(input(body(" FAKE <NOTES/>")), name(stamp)))
                 .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
-        assertThatThrownBy(() -> service.importEntry(input("<Results><Row><notes> FAKE </notes><NOTES>other</NOTES></Row></Results>"), name(stamp)))
-                .isInstanceOf(IllegalArgumentException.class);
+        String conflicting = "<Results><Row><notes> FAKE </notes><NOTES>other</NOTES></Row></Results>";
+        assertThatThrownBy(() -> service.importEntry(input(conflicting), name(stamp)))
+                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
         jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
         assertThatThrownBy(() -> service.importEntry(input(xml), name(stamp))).isInstanceOf(IllegalStateException.class);
     }
@@ -297,5 +308,13 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         service.importEntry(input(xml), name(stamp));
         assertThat(service.importEntry(input(xml), name(stamp))).isNull();
         assertThat(count()).isEqualTo(1);
+    }
+    @Test
+    void shouldRejectAliasesOfTheSamePatientAndTimeBeforeEitherWrite() throws Exception {
+        try (var zip = archive(Map.of(name("2026-10-31T12:34:56"), body("test"),
+                table + "_0101_20261031123456.xml", body("test")))) {
+            assertThatThrownBy(() -> service.importArchive(zip)).hasMessageContaining("Duplicate form XML identity");
+        }
+        assertThat(count()).isZero();
     }
 }

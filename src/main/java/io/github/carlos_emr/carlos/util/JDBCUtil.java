@@ -185,29 +185,32 @@ public class JDBCUtil {
         Document document = parseImportDocument(input);
         Map<String, String> values = new LinkedHashMap<>();
         Element root = document.getDocumentElement();
-        if (root.hasAttribute(NULL_FORMAT)) {
-            collectVersionedRow(root, values);
-            return new FormImportRequest(target, values, true);
-        }
-        collectImportValues(document, values);
-        return new FormImportRequest(target, values);
-    }
-
-    private static void collectVersionedRow(Element root, Map<String, String> values) throws XmlImportException {
-        if (!"Results".equals(root.getTagName()) || !"1".equals(root.getAttribute(NULL_FORMAT))) {
+        boolean explicitNulls = root.hasAttribute(NULL_FORMAT);
+        if (!"results".equals(root.getTagName().toLowerCase(java.util.Locale.ROOT))
+                || (explicitNulls && !"1".equals(root.getAttribute(NULL_FORMAT)))) {
             throw new XmlImportException("Unknown native XML archive version");
         }
+        collectSingleRow(root, values, explicitNulls);
+        return new FormImportRequest(target, values, explicitNulls);
+    }
+
+    private static void collectSingleRow(Element root, Map<String, String> values, boolean explicitNulls)
+            throws XmlImportException {
         Element row = null;
         for (Node child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
-            if (child instanceof Element element && "Row".equals(element.getTagName()) && row == null) row = element;
+            if (child instanceof Element element && "row".equals(element.getTagName().toLowerCase(java.util.Locale.ROOT)) && row == null) row = element;
             else requireWhitespace(child);
         }
         if (row == null) throw new XmlImportException("Missing native form XML row");
+        if (row.hasAttributes()) throw new XmlImportException("Unexpected native XML row attributes");
         var seen = new java.util.HashSet<String>();
         for (Node child = row.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element field) {
                 String name = importColumnName(field);
                 if (!seen.add(name.toLowerCase(java.util.Locale.ROOT))) throw new XmlImportException("Duplicate native form XML field");
+                if (!explicitNulls && field.hasAttribute(NULL_ATTRIBUTE)) {
+                    throw new XmlImportException("Missing native XML archive version");
+                }
                 String value = archiveValue(field);
                 if (!"id".equals(name.toLowerCase(java.util.Locale.ROOT)) && !isImportTargetManagedField(name)) values.put(name, value);
             } else requireWhitespace(child);
@@ -248,27 +251,6 @@ public class JDBCUtil {
             }
         }
         return element.getTagName();
-    }
-
-    // Fixed structural XML tags use locale-stable case folding.
-    // Physical column validation and identity from the filename independently guard the import.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "Fixed XML tags use Locale.ROOT; physical metadata validates columns and the archive filename owns patient/timestamp")
-    private static void collectImportValues(Node node, Map<String, String> values) throws XmlImportException {
-        if (node instanceof Element element) {
-            if (element.hasAttribute(NULL_ATTRIBUTE) || element.hasAttribute(NULL_FORMAT)) {
-                throw new XmlImportException("Missing native XML archive version");
-            }
-            String name = importColumnName(element);
-            String structuralName = name.toLowerCase(java.util.Locale.ROOT);
-            if (!"results".equals(structuralName) && !"row".equals(structuralName)
-                    && !"id".equals(structuralName) && !isImportTargetManagedField(name)) {
-                if (values.putIfAbsent(name, archiveValue(element)) != null) {
-                    throw new XmlImportException("Duplicate native form XML field");
-                }
-            }
-        }
-        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) collectImportValues(child, values);
     }
 
     public static FormImportTarget parseImportFileName(String fileName) throws XmlImportException {

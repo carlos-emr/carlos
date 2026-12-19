@@ -138,34 +138,16 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
 
     @Override
     public boolean matchesImportedRow(String table, String demographicNo, String edited,
-                                      Map<String, String> values, boolean explicitNulls) {
+                                      Map<String, String> values, boolean explicitNulls, long expectedEpoch) {
         String trusted = importTable(table);
         return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {
             try (var statement = prepareImportComparison(connection, trusted)) {
                 statement.setString(1, demographicNo);
                 statement.setString(2, edited);
                 try (var rows = statement.executeQuery()) {
-                    var metadata = rows.getMetaData();
-                    Map<String, Integer> indexes = new LinkedHashMap<>();
-                    for (int i = 1; i <= metadata.getColumnCount(); i++) indexes.put(metadata.getColumnName(i).toLowerCase(Locale.ROOT), i);
-                    var seen = new java.util.HashSet<String>();
-                    for (String key : values.keySet()) {
-                        String column = key.toLowerCase(Locale.ROOT);
-                        if (!indexes.containsKey(column) || !seen.add(column)) {
-                            throw new IllegalArgumentException("Unknown or duplicate form import column");
-                        }
-                    }
-                    if (!rows.next()) return false;
-                    for (var field : values.entrySet()) {
-                        String saved = rows.getString(indexes.get(field.getKey().toLowerCase(Locale.ROOT)));
-                        String value = field.getValue();
-                        if (!explicitNulls && saved == null && "".equals(value)) continue;
-                        if (!java.util.Objects.equals(saved, value)) {
-                            throw new IllegalStateException("Form archive conflicts with stored answers");
-                        }
-                    }
-                    if (rows.next()) throw new IllegalStateException("Ambiguous form archive identity");
-                    return true;
+                    // The locking read pins the physical table while checking its engine and time zone.
+                    FormImportChecks.requireStorage(connection, trusted, edited, expectedEpoch);
+                    return FormImportChecks.matches(rows, values, explicitNulls);
                 }
             }
         });

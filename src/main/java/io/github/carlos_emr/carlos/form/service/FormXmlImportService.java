@@ -37,7 +37,7 @@ public class FormXmlImportService {
         var target = request.target();
         long id = forms.insertImportedRow(target.formName(), target.demographicNo(), target.timeStamp(), request.values());
         // A permissive SQL mode or trigger can silently change an otherwise valid import.
-        if (request.explicitNulls() && !existing(request)) {
+        if (!existing(request)) {
             throw new XmlImportException("Imported native revision could not be verified");
         }
         return id;
@@ -45,9 +45,10 @@ public class FormXmlImportService {
 
     private boolean existing(JDBCUtil.FormImportRequest request) throws XmlImportException {
         var target = request.target();
-        requireUnambiguousTime(target.timeStamp(), ZoneId.systemDefault());
+        var zone = ZoneId.systemDefault();
+        long epoch = requireUnambiguousTime(target.timeStamp(), zone).atZone(zone).toEpochSecond();
         return forms.matchesImportedRow(target.formName(), target.demographicNo(), target.timeStamp(),
-                request.values(), request.explicitNulls());
+                request.values(), request.explicitNulls(), epoch);
     }
 
     private static final DateTimeFormatter LEGACY_TIME = DateTimeFormatter.ofPattern("uuuuMMddHHmmss",
@@ -57,12 +58,13 @@ public class FormXmlImportService {
             java.util.Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     /** Legacy XML has no offset. A gap or overlap cannot identify a revision without the source database. */
-    static void requireUnambiguousTime(String stamp, ZoneId zone) throws XmlImportException {
+    static LocalDateTime requireUnambiguousTime(String stamp, ZoneId zone) throws XmlImportException {
         try {
             LocalDateTime time = LocalDateTime.parse(stamp, stamp.length() == 14 ? LEGACY_TIME : ISO_TIME);
             if (zone.getRules().getValidOffsets(time).size() != 1) {
                 throw new XmlImportException("Ambiguous or missing local edit time. Reconcile with the source database.");
             }
+            return time;
         } catch (DateTimeParseException failure) {
             throw new XmlImportException("Invalid local form edit time");
         }
@@ -81,7 +83,11 @@ public class FormXmlImportService {
             if (entry.isDirectory()) continue;
             try (InputStream input = archive.getInputStream(entry)) {
                 var request = JDBCUtil.readImportRequest(input, entry.getName());
-                if (!identities.add(request.target())) throw new XmlImportException("Duplicate form XML identity");
+                var target = request.target();
+                var time = requireUnambiguousTime(target.timeStamp(), ZoneId.systemDefault());
+                var identity = new JDBCUtil.FormImportTarget(target.formName(),
+                        new java.math.BigInteger(target.demographicNo()).toString(), time.format(LEGACY_TIME));
+                if (!identities.add(identity)) throw new XmlImportException("Duplicate form XML identity");
                 existing(request);
             }
         }
