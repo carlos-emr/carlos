@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "91cd35b9629b0cb5345aae618226473f013e6f26",
+  "comparisonSha256": "652154619de00b717df4e11db885039e2e8a258c454911d1241234ae0549dd24",
+  "baselineCommit": "b0b05a5be381800e993d4ad6854d52c87e564f71",
+  "baselineSourceTree": "91cd35b9629b0cb5345aae618226473f013e6f26",
+  "baselineReportSha256": "45cea573775b9397a8dac6ddc687f37e4a48226eafa462d4a27fc30cdfd8ea8f",
+  "baselineLane": "Focused follow-up for modified native form workflows and associated adapters (unit and H2 integration). Temurin 25.0.3+9, JaCoCo 0.8.16, one Surefire fork with JVM compilation capped at tier 1, 17 selected classes from 17 Surefire selectors. 0 explicitly skipped cases. Source freshness evidence only. Release qualification still requires the full same-class native-lane union.",
+  "baselineTestCounts": {
+    "tests": 277,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "b0b05a5be381800e993d4ad6854d52c87e564f71",
+  "baselineExecutionDataSha256": "af731005a41e07702d182c88a54d8cb91bf07b9b67c75a2d4f28559482db8d62",
+  "baselineTestSourceTree": "37dd940225ea092d2a2844596bd618f1e3e1a77a",
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineTestReportsSha256": "b462cef8ff6e265f036e91cc2a23141394d99683aa5717fca3f07e807d80abbb",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.FormImportChecksUnitTest",
+    "io.github.carlos_emr.carlos.form.FormPrintForwardUnitTest",
+    "io.github.carlos_emr.carlos.form.FormXmlArchiveUnitTest",
+    "io.github.carlos_emr.carlos.form.Frm2ActionLabCoverageUnitTest",
+    "io.github.carlos_emr.carlos.form.Growth0To36FormPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.form.NativeQuestionnaireJspRegressionUnitTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FormPdfMergeFailureUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletFitFieldUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletLabCoverageUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.form.service.FormXmlImportServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeOrderWorkflowUnitTest",
+    "io.github.carlos_emr.carlos.form.structured.row.NativeRowArchiveIntegrationTest",
+    "io.github.carlos_emr.carlos.form.structured.service.LabCoverageUnitTest",
+    "io.github.carlos_emr.carlos.util.JDBCUtilUnitTest"
+  ],
+  "baselineSkippedTestCountsByClass": {},
+  "baselineFormCommits": {
+    "carlos-forms": "d42959ebe8cdf809842b95364a7967777157be53",
+    "carlos-forms-rourke": "bd8438e865f7b558d73fee9023902ff31d3b9cb0"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java": {
+      "lines": 63.63636363636363,
+      "instructions": 58.333333333333336,
+      "branches": 100.0,
+      "missedLines": [
+        198,
+        465,
+        584,
+        943,
+        951,
+        958,
+        987,
+        1034,
+        1038,
+        1041,
+        1066,
+        1071
+      ],
+      "missedBranchLines": [],
+      "executableLines": 33,
+      "sourceBlob": "9f675df93fb404510406f0114b2d5df878969de0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 9,
+      "sourceBlob": "1273752a43b08a72539b46ff10c29754a890ed7d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "lines": 98.7012987012987,
+      "instructions": 99.52830188679245,
+      "branches": 100.0,
+      "missedLines": [
+        206
+      ],
+      "missedBranchLines": [],
+      "executableLines": 77,
+      "sourceBlob": "45275656ba88f90ba54d96f7b84d60d8893cd533"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
