@@ -14,14 +14,18 @@
  * appointment row it changed; -B on a billed appointment whose claim was already submitted (status
  * B) says it cannot delete billed items and changes nothing; so does -B on one whose private bill was
  * paid in full (its header P, its line A: before #6880's fix the unbill read only a header status
- * beginning with B, so it deleted the paid bill and reopened the appointment); a GET carrying the
- * unbill is refused and changes nothing.
+ * beginning with B, so it deleted the paid bill and reopened the appointment); -B on an appointment
+ * billed again after an earlier bill of it was deleted, whose line MSP went on to settle (S),
+ * deletes the current bill and reopens the appointment, leaving the earlier bill and its settled
+ * line as they were (a deleted bill never stopped the unbill in OSCAR 19, and marking that line
+ * deleted would drop MSP's payment); a GET carrying the unbill is refused and changes nothing.
  * The last step failed on 2026.08 while BillingDeleteWithoutNo also took a GET (#4439, D12); it now
  * takes only posts and answers a GET with 405.
  * Fixtures: one billing physician (bc.createBillingPhysician), the workflow's own FAKE patient made
- * a BC patient, and four appointments for it today on the test login's day sheet: one to bill,
- * one billed with a submitted claim, one billed with an open claim and one billed with a paid
- * private bill (the claims seeded). Cleanup
+ * a BC patient, and five appointments for it today on the test login's day sheet: one to bill,
+ * one billed with a submitted claim, one billed with an open claim, one billed with a paid
+ * private bill, and one billed again (a deleted bill whose line is settled, then an open one)
+ * (the claims seeded). Cleanup
  * deletes every BC billing row of the patient, then its appointments and their archive rows, then
  * the physician, and asserts each is gone. BC installs only (billregion=BC).
  */
@@ -42,6 +46,7 @@ const STEP = {
   unbill: '-B unbills it: the bill and its line become D and the appointment goes back to P',
   submitted: '-B on an appointment whose claim was submitted says it cannot delete billed items and changes nothing',
   paid: '-B on an appointment whose private bill was paid says it cannot delete billed items and changes nothing',
+  rebilled: "-B on an appointment billed again unbills its current bill and leaves the earlier deleted bill's settled line",
   get: 'a GET carrying the unbill is refused and changes nothing',
 };
 
@@ -85,7 +90,7 @@ function ownAppointments(s) {
     VALUES (${q(provider)}, ${q(day)}, '${start}', '${end}', ${q(`${marker},Workflow`)}, ${patient}, ${q(marker)}, ${q(marker)},
       ${q(status)}, NOW(), NOW(), ${q(provider)}, ${q(provider)})`, 'appointment');
   return { day, toBill: make('09:00:00', '09:14:00', 't'), submitted: make('09:15:00', '09:29:00', 'B'), open: make('09:30:00', '09:44:00', 'B'),
-    paid: make('09:45:00', '09:59:00', 'B') };
+    paid: make('09:45:00', '09:59:00', 'B'), rebilled: make('10:00:00', '10:14:00', 'B') };
 }
 
 /** A seeded claim on a billed appointment: its bill row carries the appointment and the given status. */
@@ -113,13 +118,19 @@ async function workflow(s) {
   // A private bill paid in full: settling it marks the line paid private (A) and leaves the header P.
   const paid = bc.seedOwnedBcBill({ ...s, provider: physician.providerNo }, { billingtype: 'Pri', status: 'A', code: CODE, dx: DX });
   sql.execute(`UPDATE billing SET appointment_no=${appointments.paid} WHERE billing_no=${paid.billingNo} AND demographic_no=${patient}`);
+  // Billed again: the first bill was deleted after it was sent and MSP then settled its line (S).
+  const earlier = seedClaimOn(s, physician, appointments.rebilled, 'S');
+  sql.execute(`UPDATE billing SET status='D' WHERE billing_no=${earlier.billingNo} AND demographic_no=${patient}`);
+  seedClaimOn(s, physician, appointments.rebilled, 'O');
   const state = (appointmentNo) => sql.value(`SELECT CONCAT_WS('|',
       (SELECT status FROM appointment WHERE appointment_no=${appointmentNo}),
       (SELECT GROUP_CONCAT(status ORDER BY billing_no) FROM billing WHERE appointment_no=${appointmentNo} AND demographic_no=${patient}),
       (SELECT GROUP_CONCAT(bm.billingstatus ORDER BY bm.billingmaster_no) FROM billingmaster bm JOIN billing b ON b.billing_no=bm.billing_no
         WHERE b.appointment_no=${appointmentNo} AND b.demographic_no=${patient}))`);
-  h.assert(state(appointments.submitted) === 'B|B|B' && state(appointments.open) === 'B|O|O' && state(appointments.paid) === 'B|P|A',
-    `The seeded billed appointments are not as expected: ${state(appointments.submitted)}, ${state(appointments.open)}, ${state(appointments.paid)}`);
+  h.assert(state(appointments.submitted) === 'B|B|B' && state(appointments.open) === 'B|O|O' && state(appointments.paid) === 'B|P|A'
+    && state(appointments.rebilled) === 'B|D,O|S,O',
+    `The seeded billed appointments are not as expected: ${state(appointments.submitted)}, ${state(appointments.open)}, `
+    + `${state(appointments.paid)}, ${state(appointments.rebilled)}`);
 
   const [year, month, day] = appointments.day.split('-');
   const daySheetPath = `/provider/providercontrol?${new URLSearchParams({ year, month: String(Number(month)),
@@ -225,6 +236,19 @@ async function workflow(s) {
     h.assert(state(appointments.paid) === 'B|P|A', `The refused unbill changed the paid private bill: ${state(appointments.paid)}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM appointmentArchive WHERE appointment_no=${appointments.paid}`) === archived,
       'The refused unbill archived the appointment');
+  });
+
+  await s.step(STEP.rebilled, async () => {
+    const since = s.recorder.requestFailures.length;
+    await openDaySheet();
+    const refreshed = sheetRefreshed();
+    const result = await unbill(appointments.rebilled);
+    if (!result.isClosed()) await result.waitForEvent('close', { timeout: TIMEOUT });
+    await refreshed;
+    excuseAbandonedScriptLoads(s.recorder, since);
+    // Bills and lines in number order: the earlier bill stays D with its line S, the current one is deleted.
+    h.assert(state(appointments.rebilled) === 'P|D,D|S,D',
+      `After -B the appointment, bills and lines are ${state(appointments.rebilled)}, not P|D,D|S,D`);
   });
 
   await s.step(STEP.get, async () => {

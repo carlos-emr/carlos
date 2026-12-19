@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -210,6 +212,43 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
                 String.class, appointmentNo)).isEqualTo(PROVIDER);
         assertThat(observer.queryForObject("select status from appointmentArchive where appointment_no=?",
                 String.class, appointmentNo)).isEqualTo("BS");
+    }
+
+    @ParameterizedTest(name = "earlier line status {0}")
+    @ValueSource(strings = {"B", "Z", "S", "E", "C", "A"})
+    void shouldUnbillTheCurrentBillAndKeepTheEarlierOne_whenMspWentOnToHoldOrPayADeletedBill(String status) {
+        // OSCAR 19 deleted a bill after it was sent, and the remittance then marked its line.
+        appointmentNo = appointment("B");
+        int earlier = invoice("D", appointmentNo);
+        int earlierLine = line(earlier, status);
+        int current = invoice("O", appointmentNo);
+        int currentLine = line(current, "O");
+
+        assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
+
+        assertThat(committedInvoiceStatus(current)).isEqualTo("D");
+        assertThat(committedLineStatus(currentLine)).isEqualTo("D");
+        assertThat(committedInvoiceStatus(earlier)).isEqualTo("D");
+        assertThat(committedLineStatus(earlierLine)).isEqualTo(status);
+        assertThat(observer.queryForObject("select status from appointment where appointment_no=?",
+                String.class, appointmentNo)).isEqualTo("P");
+    }
+
+    @Test
+    void shouldUnbillTheCurrentBillAndKeepTheEarlierPayment_whenADeletedBillStillCarriesOne() {
+        appointmentNo = appointment("B");
+        int earlier = invoice("D", appointmentNo);
+        int earlierLine = line(earlier, "P");
+        history(earlierLine, "10.0", Integer.parseInt(CASH));
+        int current = invoice("O", appointmentNo);
+        int currentLine = line(current, "O");
+
+        assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
+
+        assertThat(committedInvoiceStatus(current)).isEqualTo("D");
+        assertThat(committedLineStatus(currentLine)).isEqualTo("D");
+        assertThat(committedLineStatus(earlierLine)).isEqualTo("P");
+        assertThat(committedPayments(earlierLine)).containsExactly("10.0");
     }
 
     @Test

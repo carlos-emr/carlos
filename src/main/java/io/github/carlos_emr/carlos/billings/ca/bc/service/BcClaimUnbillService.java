@@ -132,19 +132,25 @@ public class BcClaimUnbillService {
      * Unbills every invoice of one appointment, as the schedule's and the day sheet's unbill
      * links do, and reopens the appointment for billing.
      *
-     * <p>Every invoice of the appointment is checked, deleted ones included, with all their
-     * lines: one invoice that was sent or paid keeps them all. The appointment is reopened from
-     * the status it has now, read under its lock; the status the page posted is used only when
-     * none is stored, as the Ontario unbill does.</p>
+     * <p>Every invoice of the appointment that is not deleted yet is checked with all its lines:
+     * one that was sent or paid keeps them all. An invoice deleted before is left as it is, lines
+     * and all, and never keeps the appointment's current bill: it is no longer the appointment's
+     * bill, and a line of it that MSP went on to hold or pay, or that still carries a payment,
+     * keeps that record, which marking it deleted again would drop. In OSCAR 19 a deleted invoice
+     * never stopped the unbill either. The appointment is reopened from the status it has now,
+     * read under its lock, even when every invoice was already deleted, as OSCAR 19 reopened it;
+     * the status the page posted is used only when none is stored, as the Ontario unbill
+     * does.</p>
      *
      * @param appointmentNo the appointment number
      * @param postedStatus the appointment status the page showed, or null
      * @param providerNo the provider making the change, recorded on the appointment
      * @return {@link Outcome#DELETED} when the invoices are deleted and the appointment, if it
-     *         still exists, reopened; {@link Outcome#REFUSED_SUBMITTED_OR_SETTLED} when any
-     *         invoice or line was sent or paid; {@link Outcome#REFUSED_PAYMENT_RECORDED} when a
-     *         line still carries a payment; {@link Outcome#NOT_FOUND} when the appointment has no
-     *         invoice, or the number is not positive
+     *         still exists, reopened; {@link Outcome#REFUSED_SUBMITTED_OR_SETTLED} when an invoice
+     *         not deleted yet, or one of its lines, was sent or paid;
+     *         {@link Outcome#REFUSED_PAYMENT_RECORDED} when one of those lines still carries a
+     *         payment; {@link Outcome#NOT_FOUND} when the appointment has no invoice, or the
+     *         number is not positive
      */
     public Outcome unbillAppointment(int appointmentNo, String postedStatus, String providerNo) {
         if (appointmentNo <= 0) {
@@ -156,19 +162,24 @@ public class BcClaimUnbillService {
         // appointment is gone; its invoices are still unbilled, as before.
         Appointment appointment = appointmentDao.findForUpdate(appointmentNo);
 
+        // Every invoice is locked, deleted ones too, so that none can be reopened meanwhile.
         List<Billing> invoices = billingDao.findForUpdateByAppointmentNo(appointmentNo);
         if (invoices.isEmpty()) {
             return Outcome.NOT_FOUND;
         }
+        List<Billing> live = new ArrayList<>();
         List<Billingmaster> lines = new ArrayList<>();
         for (Billing invoice : invoices) {
-            lines.addAll(billingmasterDao.lockClaimLines(invoice.getId()));
+            if (!BcClaimStatus.isDeleted(invoice.getStatus())) {
+                live.add(invoice);
+                lines.addAll(billingmasterDao.lockClaimLines(invoice.getId()));
+            }
         }
-        Outcome refused = refusal(invoices, lines);
+        Outcome refused = refusal(live, lines);
         if (refused != null) {
             return refused;
         }
-        markDeleted(invoices, lines);
+        markDeleted(live, lines);
 
         if (appointment != null) {
             String stored = appointment.getStatus();
@@ -201,9 +212,9 @@ public class BcClaimUnbillService {
 
     /**
      * Whether money received on a line that is not deleted yet is still recorded on it. A line
-     * deleted before is left out: deleting it again changes nothing, and an invoice deleted with
-     * its payments before this check existed must not keep the appointment's next bill. A total
-     * that cannot be read counts as a payment, since money may have been received.
+     * deleted before is left out: deleting it again changes nothing, and a line deleted with its
+     * payments before this check existed must not keep the rest of its bill. A total that cannot
+     * be read counts as a payment, since money may have been received.
      */
     private boolean anyPaymentRecorded(List<Billingmaster> lines) {
         List<Integer> live = new ArrayList<>();

@@ -246,11 +246,9 @@ class BcClaimUnbillServiceUnitTest {
             Billing open = invoice(INVOICE, "O");
             Billing deleted = invoice(SECOND_INVOICE, "D");
             Billingmaster openLine = line(INVOICE, "O");
-            Billingmaster deletedLine = line(SECOND_INVOICE, "D");
             when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
             when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(open, deleted));
             when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(openLine));
-            when(billingmasterDao.lockClaimLines(SECOND_INVOICE)).thenReturn(List.of(deletedLine));
 
             // The schedule drew the appointment before it was signed: the stored status decides.
             assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
@@ -258,6 +256,8 @@ class BcClaimUnbillServiceUnitTest {
             assertThat(open.getStatus()).isEqualTo("D");
             assertThat(deleted.getStatus()).isEqualTo("D");
             assertThat(openLine.getBillingstatus()).isEqualTo("D");
+            // The invoice deleted before is locked with the others but left as it is, lines and all.
+            verify(billingmasterDao, never()).lockClaimLines(SECOND_INVOICE);
             assertThat(appointment.getStatus()).isEqualTo("PS");
             assertThat(appointment.getLastUpdateUser()).isEqualTo(PROVIDER);
             InOrder archiveThenSave = inOrder(appointmentArchiveDao, appointmentDao);
@@ -390,23 +390,60 @@ class BcClaimUnbillServiceUnitTest {
         }
 
         @Test
-        void shouldReadThePaymentsOfLinesNotYetDeletedOnly_whenAnEarlierBillWasDeleted() {
-            // The payments of a bill deleted before this check existed must not keep the next one.
+        void shouldReadThePaymentsOfLinesNotYetDeletedOnly_whenALineOfTheBillWasDeletedBefore() {
+            // A line deleted with its payments before this check existed must not keep the rest.
             Appointment appointment = appointment("B");
             Billing open = invoice(INVOICE, "P");
-            Billing deleted = invoice(SECOND_INVOICE, "D");
             Billingmaster openLine = line(INVOICE, 501, "P");
-            Billingmaster deletedLine = line(SECOND_INVOICE, 502, "D");
+            Billingmaster deletedLine = line(INVOICE, 502, "D");
             when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
-            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(open, deleted));
-            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(openLine));
-            when(billingmasterDao.lockClaimLines(SECOND_INVOICE)).thenReturn(List.of(deletedLine));
+            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(open));
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of(openLine, deletedLine));
 
             assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
 
             verify(historyDao).lockPaymentTotalsByBillingMasterNos(List.of(501));
             assertThat(openLine.getBillingstatus()).isEqualTo("D");
             assertThat(appointment.getStatus()).isEqualTo("P");
+        }
+
+        @Test
+        void shouldUnbillTheCurrentBillAndLeaveTheEarlierOne_whenAnEarlierBillWasDeleted() {
+            // A bill deleted before keeps whatever MSP or a payment did to its lines afterwards,
+            // and never keeps the appointment's current bill: its lines are not even read.
+            Appointment appointment = appointment("B");
+            Billing deleted = invoice(INVOICE, "D");
+            Billing open = invoice(SECOND_INVOICE, "O");
+            Billingmaster openLine = line(SECOND_INVOICE, 502, "O");
+            when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
+            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(deleted, open));
+            when(billingmasterDao.lockClaimLines(SECOND_INVOICE)).thenReturn(List.of(openLine));
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
+
+            assertThat(open.getStatus()).isEqualTo("D");
+            assertThat(openLine.getBillingstatus()).isEqualTo("D");
+            assertThat(deleted.getStatus()).isEqualTo("D");
+            verify(billingmasterDao, never()).lockClaimLines(INVOICE);
+            verify(historyDao).lockPaymentTotalsByBillingMasterNos(List.of(502));
+            assertThat(appointment.getStatus()).isEqualTo("P");
+        }
+
+        @Test
+        void shouldReopenTheAppointment_whenEveryInvoiceWasDeletedBefore() {
+            // OSCAR 19 reopened such an appointment too, as when the billing report's unbill link,
+            // which leaves the appointment billed, deleted its only invoice.
+            Appointment appointment = appointment("B");
+            Billing deleted = invoice(INVOICE, "D");
+            when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
+            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(deleted));
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
+
+            assertThat(deleted.getStatus()).isEqualTo("D");
+            assertThat(appointment.getStatus()).isEqualTo("P");
+            verifyNoInteractions(billingmasterDao, historyDao);
+            verify(appointmentArchiveDao).archiveAppointment(appointment);
         }
 
         @Test
