@@ -3,7 +3,7 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/FormBindingParser.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.34146341463415,
+    "lines": 96.35036496350365,
     "instructions": 94.05878674171358,
     "branches": 68.94736842105263,
     "missedLines": [
@@ -63,7 +63,7 @@
       368,
       383,
       384,
-      391,
+      390,
       409,
       410,
       411,
@@ -125,8 +125,8 @@
       685,
       691
     ],
-    "executableLines": 410,
-    "sourceBlob": "b6422fced7c5356a304237c5a56419e5ea24fde3"
+    "executableLines": 411,
+    "sourceBlob": "17c6d2b620368441683cf1c9d11d239aba802f23"
   },
-  "evidenceSha256": "e65ab8b81000eb213bdbfc81351ee7fb7afa832c0de6cc90a25bdb074a1c6021"
+  "evidenceSha256": "999cacb8391c459bc3fde10906e5a9d138f4f27f808a93eacb3f73a7349fcd79"
 }
