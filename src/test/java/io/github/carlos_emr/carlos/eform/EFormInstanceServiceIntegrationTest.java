@@ -637,7 +637,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         private enum LabLink {
-            REMATCHED, IMPORTED_WITHOUT_ROUTE, IMPORTED_WITH_MULTIPLE_SOURCES
+            REMATCHED, IMPORTED_WITHOUT_ROUTE, IMPORTED_WITH_MULTIPLE_SOURCES, IMPORTED_THEN_ROUTING_CHANGED
         }
 
         @ParameterizedTest
@@ -679,9 +679,14 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                         // OSCAR imports preserve the bare lab number outside the
                         // DAO when no unique patient route identifies its source.
                         entityManager.persist(attachedLab);
-                        if (link == LabLink.IMPORTED_WITH_MULTIPLE_SOURCES) {
+                        if (link != LabLink.IMPORTED_WITHOUT_ROUTE) {
                             entityManager.persist(new PatientLabRouting(labNo, "HL7", fixtureIds[0]));
-                            entityManager.persist(new PatientLabRouting(labNo, "MDS", fixtureIds[0]));
+                            var other = new PatientLabRouting(labNo, "MDS", fixtureIds[0]);
+                            entityManager.persist(other);
+                            if (link == LabLink.IMPORTED_THEN_ROUTING_CHANGED) {
+                                entityManager.flush();
+                                entityManager.remove(other);
+                            }
                         }
                     }
                     entityManager.flush();

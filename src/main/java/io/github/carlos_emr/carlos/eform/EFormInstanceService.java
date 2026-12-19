@@ -465,6 +465,11 @@ public class EFormInstanceService {
      */
     private void moveAttachments(ConsultationLinks links, int patient, int oldFdid, int newFdid) {
         for (EFormDocs attached : eFormDocsDao.findByFdidForUpdate(oldFdid)) {
+            // A later routing change cannot establish which result the original
+            // form meant. Require an explicit source selection in the chart.
+            if (EFormDocs.DOCTYPE_LAB.equals(attached.getDocType()) && attached.getLabType() == null) {
+                throw new EFormInstanceException(EFormInstanceException.Reason.ATTACHMENT_UNAVAILABLE);
+            }
             EFormDocs copy = new EFormDocs(newFdid, attached.getDocumentNo(), attached.getDocType(),
                     attached.getProviderNo());
             copy.setLabType(attached.getLabType());

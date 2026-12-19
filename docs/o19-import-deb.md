@@ -888,6 +888,11 @@ only named live columns on reportable tables, even before import. On a
 manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
 before import. Reports on those tables should list the live columns they use.
 
+**Rollback after a completed import.** A package-only downgrade can expose
+preserved data when an older package refreshes reporting grants. Follow the
+[reporting rollback procedure](query-by-example-least-privilege.md#rollback)
+before changing versions on an imported database.
+
 Before cutover, check two kinds of links.
 
 - For an active eForm lab link, the copy looks up the owner in
@@ -896,9 +901,10 @@ Before cutover, check two kinds of links.
   Count links needing confirmation with
   `SELECT COUNT(*) FROM EFormDocs WHERE doctype='L' AND deleted IS NULL AND lab_type IS NULL`.
   Reconcile these links in the chart before printing or revising a form through the API.
-  If the lab still has no unique source for that patient, the API rolls back the
-  **entire revision**, including unrelated edits. The previous form and its
-  attachments remain intact.
+  Until the source is explicitly confirmed, the API rolls back the **entire
+  revision**, including unrelated edits. A later change that leaves a single
+  patient route does not confirm the original result. The previous form and
+  its attachments remain intact.
   - If several sources match, have the clinician confirm the result and explicitly
     select the correct source and lab in the chart.
   - If the correct patient route is missing, reconcile it with the clinic's lab team
@@ -912,9 +918,9 @@ Before cutover, check two kinds of links.
   A preference under the current name replaces the configured choice only when
   the matching vaccine is available without a picklist name conflict. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
-  CDS import uses the configured name. A retired mapping cannot suppress
-  the configured type, and a preference without a replacement for that
-  Health Canada type keeps the configured choice instead of using `OtherA`.
+  CDS import uses the same choices. It matches the preferred vaccine by
+  SNOMED ID even if the picklist name differs from the Health Canada type.
+  Without a unique eligible match, it keeps the configured name.
   Reconcile conflicting mappings with the clinic before clinical use.
 
 Populated tables outside the manifest still require review, including

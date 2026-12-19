@@ -327,6 +327,20 @@ keeps working without operator action. What users notice:
 
 ## Rollback
 
+**After an OSCAR import, do not downgrade only the package on the retained
+database.** An older package can grant table-wide access to archived columns,
+including DHIR content locations, during provisioning or a later grant refresh.
+Keep the site and both reporting interfaces offline and block reporting
+account access before starting a rollback. A disabled Query by Example screen
+alone does not block Report by Template or direct database clients.
+
+Restore the matching pre-import database, documents, configuration and import
+state with the prior package. Preserve and reconcile any clinical work recorded
+after the snapshot before reopening the site. If the imported database must
+remain in use, keep the compatible package and its grant list. Verify the
+reporting account has no table-wide grants on affected tables and cannot read
+any `import_archived_` field before restoring access.
+
 - **Package downgrade** to a release without this change: the older application ignores the
   `db_reporting_*` keys and runs Query by Example on the application account again, as it did
   before. The `carlos_report` account stays behind with its read-only grants and is used by
