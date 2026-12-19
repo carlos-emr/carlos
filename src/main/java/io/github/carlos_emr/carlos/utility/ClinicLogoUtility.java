@@ -30,7 +30,10 @@
 package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
+import org.openpdf.text.BadElementException;
+import org.openpdf.text.Image;
 import org.openpdf.text.PageSize;
+import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 
 import org.apache.logging.log4j.Logger;
@@ -41,6 +44,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtil;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -228,6 +232,20 @@ public final class ClinicLogoUtility {
     // FindSecBugs CRLF_INJECTION_LOGS: logoFile is resolved via PathValidationUtils.resolveTrustedPath from server-configured properties (clinicLetterheadLogo / faxLogoInConsultation / DOCUMENT_DIR + DB-stored document filename); no request-controlled string reaches this log.
     @SuppressFBWarnings(value = "CRLF_INJECTION_LOGS", justification = "logoFile path is derived from server config properties and a server-stored document filename, not from request input; no attacker-controlled CR/LF.")
     private static void addImage(PdfPTable pdfPTable, File logoFile, float width, float height) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        try {
+            byte[] imageBytes = Files.readAllBytes(logoFile.toPath());
+            Image image = Image.getInstance(imageBytes);
+            image.scaleToFit(width, height);
+            image.setBorder(Image.NO_BORDER);
+
+            PdfPCell cell = new PdfPCell();
+            cell.setImage(image);
+            cell.setBorder(PdfPCell.NO_BORDER);
+            cell.setPadding(-11f);
+            cell.setFixedHeight(HEADER_HEIGHT);
+            pdfPTable.addCell(cell);
+        } catch (IOException | BadElementException e) {
+            logger.warn("Skipping clinic logo: unable to read or decode configured logo image");
+        }
     }
 }

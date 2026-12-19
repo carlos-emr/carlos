@@ -45,6 +45,7 @@ import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
 
 
 
@@ -141,8 +142,6 @@ public class PdfCoverPageCreator {
      */
     public byte[] createCoverPage() {
         byte[] bytearray = new byte[]{};
-        float[] tableWidths = {1f, 1f};
-        PdfPTable border1;
 
         PdfPCell cell;
         CarlosProperties oscarProperties = CarlosProperties.getInstance();
@@ -166,19 +165,20 @@ public class PdfCoverPageCreator {
             maintable.setSplitLate(true);
 
             if (oscarProperties.getProperty("faxLogoInCoverPage") != null) {
-                throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+                PdfPTable letterhead = new PdfPTable(new float[]{1f, 1f});
+                letterhead.setWidthPercentage(100f);
+                appendSection(letterhead, ClinicLogoUtility.createLogoHeader());
+                appendSection(letterhead, createClinicInfoHeader());
+                appendSection(maintable, letterhead);
             } else {
-                // clinic address
-                cell = new PdfPCell(createClinicInfoHeader());
-                cell.setBorder(0);
-                maintable.addCell(cell);
+                appendSection(maintable, createClinicInfoHeader());
             }
 
             // title line
-            addTable(maintable, createTitleLine());
+            appendSection(maintable, createTitleLine());
 
             // info line
-            addToTable(maintable, createInfoLine(), new int[]{PdfPCell.TOP, PdfPCell.BOTTOM}, null);
+            appendSection(maintable, createInfoLine(), PdfPCell.TOP | PdfPCell.BOTTOM);
 
             // memo
             PdfPTable memoTable = new PdfPTable(1);
@@ -189,7 +189,7 @@ public class PdfCoverPageCreator {
             cell.setColspan(1);
             cell.setFixedHeight(491f);
             memoTable.addCell(cell);
-            addTable(maintable, memoTable);
+            appendSection(maintable, memoTable);
 
             // footer
             PdfPTable footerTable = new PdfPTable(1);
@@ -200,7 +200,7 @@ public class PdfCoverPageCreator {
             cell.enableBorderSide(PdfPCell.TOP);
             footerTable.addCell(cell);
 
-            addTable(maintable, footerTable);
+            appendSection(maintable, footerTable);
 
             document.add(maintable);
             document.close();
@@ -293,7 +293,7 @@ public class PdfCoverPageCreator {
         column1Cell.setPhrase(PdfFonts.phrase("Date: " + simpleDateFormat.format(today), body));
         column1Table.addCell(column1Cell);
 
-        addTable(infolineborder, column1Table);
+        appendSection(infolineborder, column1Table);
 
         // column 2
         PdfPTable column2Table = new PdfPTable(1);
@@ -307,7 +307,7 @@ public class PdfCoverPageCreator {
         column2Cell.setPaddingBottom(5f);
         column2Cell.setPhrase(PdfFonts.phrase("Total pages including fax cover: " + (numberPages + 1), body));
         column2Table.addCell(column2Cell);
-        addTable(infolineborder, column2Table);
+        appendSection(infolineborder, column2Table);
 
         return infolineborder;
     }
@@ -334,7 +334,7 @@ public class PdfCoverPageCreator {
         column1Cell.setPhrase(PdfFonts.phrase(sender.getSubText(), body));
         column1Table.addCell(column1Cell);
 
-        addTable(titlelineborder, column1Table);
+        appendSection(titlelineborder, column1Table);
 
         // column 2
         PdfPCell column2Cell = new PdfPCell();
@@ -353,16 +353,27 @@ public class PdfCoverPageCreator {
         return titlelineborder;
     }
 
-    private PdfPCell addTable(PdfPTable parent, PdfPTable child) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+    /**
+     * Appends {@code child} as a borderless nested table cell inside {@code parent}.
+     *
+     * @param parent PdfPTable target container table
+     * @param child  PdfPTable nested section table
+     */
+    private void appendSection(PdfPTable parent, PdfPTable child) {
+        appendSection(parent, child, PdfPCell.NO_BORDER);
     }
 
-    private PdfPCell addToTable(PdfPTable parent, PdfPTable child, boolean border) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
-    }
-
-    private PdfPCell addToTable(PdfPTable parent, PdfPTable child, int[] borders, int[] padding) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+    /**
+     * Appends {@code child} as a nested table cell inside {@code parent} with the given OpenPDF border flags.
+     *
+     * @param parent      PdfPTable target container table
+     * @param child       PdfPTable nested section table
+     * @param borderFlags int OpenPDF border bitmask (e.g., {@link PdfPCell#NO_BORDER})
+     */
+    private void appendSection(PdfPTable parent, PdfPTable child, int borderFlags) {
+        PdfPCell containerCell = new PdfPCell(child);
+        containerCell.setBorder(borderFlags);
+        parent.addCell(containerCell);
     }
 
 }

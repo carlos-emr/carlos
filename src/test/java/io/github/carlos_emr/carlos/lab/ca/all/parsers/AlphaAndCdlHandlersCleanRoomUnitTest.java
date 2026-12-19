@@ -1,0 +1,180 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.lab.ca.all.parsers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Clean-room unit tests for Batch 8b1 {@link AlphaHandler} (HL7 v2.2 & v2.3) and
+ * {@link CDLHandler} (HL7 v2.3).
+ *
+ * @since 2026-12-19
+ */
+@Tag("unit")
+@Tag("lab")
+@Tag("hl7")
+@DisplayName("Batch 8b1 AlphaHandler and CDLHandler clean-room tests")
+class AlphaAndCdlHandlersCleanRoomUnitTest {
+
+    @Test
+    @DisplayName("AlphaHandler handles HL7 v2.2 FORM suppression, OBR-25 deleted headers, OBX-7 comments, and pending order status")
+    void shouldParseHl7V22Features_inAlphaHandler() throws Exception {
+        String v22 = String.join("\n",
+                "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKEV22|P|2.2",
+                "PID|1||FAKE-CLI-22||FAKE-DOE^FAKE-JANE||19850102|F",
+                "OBR|1|PL1|ACC-V22-1|100^HEMATOLOGY||20261015070000|20261015073000||||||||||||||||||P",
+                "OBX|1|NM|CBC-HGB^Hemoglobin^HGB Long||140|g/L|^120-160~Extra comment 1~Extra comment 2|N|||F",
+                "OBX|2|FT|CBC^CBC Form^CBC Form Long^^FORM||Formatted block||||||F",
+                "OBX|3|CE|CODE^Coded Entry^Code Long||POS||||||F",
+                "OBX|4|NM|PLT^Platelets^Platelets Long||250|10*9/L|^150-400|N|||C",
+                "OBR|2|PL2|ACC-V22-2|200^DELETED_HDR||20261015070000|20261015073500||||||||||||||||||F&D",
+                "OBX|1|ST|DEL1||||||N|||F",
+                "OBR|3|PL3|ACC-V22-3|300^CHEMISTRY||20261015070000|20261015074000||||||||||||||||||F",
+                "OBX|1|NM|NA^Sodium^Serum Sodium||141|mmol/L|^135-145|N|||F") + "\n";
+
+        AlphaHandler handler = new AlphaHandler();
+        handler.init(v22);
+
+        assertThat(handler.getMsgType()).isEqualTo("ALPHA");
+        assertThat(handler.getVersion()).isEqualTo("2.2");
+        assertThat(handler.getClientRef()).isEqualTo("FAKE-CLI-22");
+        assertThat(handler.getAccessionNum()).isEqualTo("ACC-V22-1");
+        assertThat(handler.getOBRCount()).isEqualTo(3);
+        assertThat(handler.getHeaders()).containsExactly("HEMATOLOGY", "CHEMISTRY");
+        assertThat(handler.getOrderStatus()).isEqualTo("P");
+        assertThat(handler.getRequestDate(0)).isEqualTo("2026-10-15 07:00:00");
+        assertThat(handler.getTimeStamp(0, 0)).isEqualTo("2026-10-15 07:30:00");
+        assertThat(handler.getServiceDate()).isEqualTo("2026-10-15 07:30:00");
+
+        // FORM sibling suppresses CBC-HGB (identifier contains "CBC") name & long name; CE suppressed; PLT kept
+        assertThat(handler.getOBXName(0, 0)).isEmpty();
+        assertThat(handler.getOBXNameLong(0, 0)).isEmpty();
+        assertThat(handler.getOBXNameLong(0, 1)).isEqualTo("CBC Form Long");
+        assertThat(handler.getOBXName(0, 2)).isEmpty();
+        assertThat(handler.getOBXNameLong(0, 2)).isEmpty();
+        assertThat(handler.getOBXName(0, 3)).isEqualTo("Platelets");
+        assertThat(handler.getOBXNameLong(0, 3)).isEqualTo("Platelets Long");
+
+        // v2.2 OBX-7 extra repetitions as comments & ref range component 2
+        assertThat(handler.getOBXReferenceRange(0, 0)).isEqualTo("120-160");
+        assertThat(handler.getOBXCommentCount(0, 0)).isEqualTo(2);
+        assertThat(handler.getOBXComment(0, 0, 0)).isEqualTo("Extra comment 1");
+        assertThat(handler.getOBXComment(0, 0, 1)).isEqualTo("Extra comment 2");
+        assertThat(handler.getNteForPID()).isEmpty();
+
+        // Single placeholder OBX with null OBX-3.2 returns count 0
+        assertThat(handler.getOBXCount(1)).isZero();
+
+        // Pending order status -> no +100/+150 offset (4 F/C in OBR 0 + 1 F in OBR 2 = 5)
+        assertThat(handler.getOBXFinalResultCount()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("AlphaHandler handles HL7 v2.3 NTE subcomponent comments, patient NTE, +100 final offset, and bounds safety")
+    void shouldParseHl7V23CommentsAndFinalOffsets_inAlphaHandler() throws Exception {
+        String v23 = String.join("\r",
+                "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKEV23|P|2.3",
+                "PID|1||FAKE-CLI-23||FAKE-DOE^FAKE-JANE||19850102|F",
+                "NTE|1||FAKE patient note",
+                "OBR|1|PL1|ACC-V23-1|CHEM^Chemistry^^CHEMISTRY||20261015090000|||||||||||||||||||CHEM|F",
+                "OBX|1|NM|GLU^Glucose^Glucose Long||5.4|mmol/L|^3.6-6.0|N|||F",
+                "NTE|1||Part one&Part two") + "\r";
+
+        AlphaHandler handler = new AlphaHandler();
+        handler.init(v23);
+
+        assertThat(handler.getVersion()).isEqualTo("2.3");
+        assertThat(handler.getServiceDate()).isEqualTo("2026-10-15 08:00:00");
+        assertThat(handler.getNteForPID()).isEqualTo("FAKE patient note");
+        assertThat(handler.getOBXNameLong(0, 0)).isEqualTo("Glucose Long");
+        assertThat(handler.getOBXCommentCount(0, 0)).isEqualTo(1);
+        assertThat(handler.getOBXComment(0, 0, 0)).isEqualTo("Part one Part two");
+        assertThat(handler.getOrderStatus()).isEqualTo("F");
+        assertThat(handler.getOBXFinalResultCount()).isEqualTo(101);
+        assertThat(handler.getOBXSegment(9, 9)).isNull();
+        assertThat(handler.getObxSetId(9, 9)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("CDLHandler parses OBX-4 headers, OBX-3 subcomponent &, NTE placeholders, and PV1/PID fields")
+    void shouldParseAllCdlFieldsAndEdgeCases() throws Exception {
+        String cdl = String.join("\r",
+                "MSH|^~\\&|CDL-LAB|FAC|CARLOS|CLINIC|20261015103000||ORU^R01|FAKECDL2|P|2.3",
+                "PID|1||FAKE-CLI-9||FAKE-SMITH^FAKE-ALEX||19800510|M|||||416-555-0100~416-555-0101|905-555-0200|||||9876543210",
+                "PV1|1|O|||||DOC1^FAKE-LAST^FAKE-FIRST||DOC2^FAKE-CCLAST^FAKE-CCFIRST||||||||||ACC-999|||||||||||||||||||||||||20261015100000",
+                "OBR|1|PL1|ACC-999|PNL^Biochemistry Panel||20261015080000|20261015091500",
+                "OBX|1|NM|GLU&SUB^Glucose^Glucose Long|CHEM^SUB1^SUB2|5.5|mmol/L|3.6-6.0|N|||F",
+                "NTE|1||",
+                "OBX|2|NM|K^Potassium^Serum K|CHEM^SUB1^SUB2|6.2|mmol/L|3.5-5.0|HH|||I",
+                "NTE|1||Check hemolysis",
+                "OBX|3|ST|NONAME||ignored-header|u/L||N|||C") + "\r";
+
+        CDLHandler handler = new CDLHandler();
+        handler.init(cdl);
+
+        assertThat(handler.getMsgType()).isEqualTo("CDL");
+        assertThat(handler.segmentNames).isNotNull();
+        assertThat(handler.segmentNames.getNames()).isNotEmpty();
+        assertThat(handler.getMsgDate()).isEqualTo("2026-10-15 09:15:00");
+        assertThat(handler.getMsgPriority()).isEmpty();
+        assertThat(handler.getOBRIdentifier(0)).isNull();
+        assertThat(handler.getOBRCommentCount(0)).isZero();
+        assertThat(handler.getOBRComment(0, 0)).isEmpty();
+        assertThat(handler.getRequestDate(0)).isEqualTo("2026-10-15 08:00:00");
+        assertThat(handler.getTimeStamp(0, 0)).isEqualTo("2026-10-15 09:15:00");
+        assertThat(handler.getObservationHeader(0, 0)).isEqualTo("CHEM SUB1 SUB2");
+        assertThat(handler.getHeaders()).containsExactly("CHEM SUB1 SUB2");
+        assertThat(handler.getOBXIdentifier(0, 0)).isEqualTo("GLU&SUB");
+        assertThat(handler.getOBXIdentifier(0, 1)).isEqualTo("K");
+        assertThat(handler.getOBXNameLong(0, 0)).isEqualTo("Glucose Long");
+        assertThat(handler.getOBXResultStatus(0, 0)).isEqualTo("Final");
+        assertThat(handler.getOBXResultStatus(0, 1)).isEqualTo("Pending");
+        assertThat(handler.getOBXResultStatus(0, 2)).isEqualTo("C");
+        assertThat(handler.getOBXFinalResultCount()).isEqualTo(1);
+        assertThat(handler.getOrderStatus()).isEqualTo("F");
+        assertThat(handler.getOBXCommentCount(0, 0)).isZero();
+        assertThat(handler.getOBXCommentCount(0, 1)).isEqualTo(1);
+        assertThat(handler.getOBXComment(0, 1, 0)).isEqualTo("Check hemolysis");
+
+        assertThat(handler.getDOB()).isEqualTo("1980-05-10");
+        assertThat(handler.getAge()).isNotEqualTo("N/A");
+        assertThat(handler.getHomePhone()).isEqualTo("416-555-0100, 416-555-0101");
+        assertThat(handler.getWorkPhone()).isEqualTo("905-555-0200");
+        assertThat(handler.getPatientLocation()).isEqualTo("CDL-LAB");
+        assertThat(handler.getServiceDate()).isEqualTo("20261015100000");
+        assertThat(handler.getClientRef()).isEqualTo("DOC1");
+        assertThat(handler.getDocName()).isEqualTo("FAKE-LAST,FAKE-FIRST");
+        assertThat(handler.getCCDocs()).isEqualTo("FAKE-CCLAST,FAKE-CCFIRST");
+        assertThat(handler.getDocNums()).containsExactly("DOC1");
+        assertThat(handler.audit()).isEmpty();
+        assertThat(handler.getFillerOrderNumber()).isEmpty();
+        assertThat(handler.getNteForOBX(0, 0)).isEmpty();
+        assertThat(handler.getNteForPID()).isEmpty();
+        assertThat(handler.isTestResultBlocked(0, 0)).isFalse();
+    }
+}

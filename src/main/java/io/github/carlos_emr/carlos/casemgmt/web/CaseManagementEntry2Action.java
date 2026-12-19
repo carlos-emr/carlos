@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.*;
 import org.apache.struts2.ActionSupport;
-import io.github.carlos_emr.carlos.model.security.Secrole;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -53,12 +52,12 @@ import org.apache.struts2.action.SessionAware;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
@@ -1358,21 +1357,27 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         if (CarlosProperties.getInstance().isProgramsEnabled()) {
-            // Determines what program & role to assign the note to
-            ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
-            ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);
             boolean programSet = false;
-
-            HashMap<Program, List<Secrole>> rolesForDemo = new HashMap<>();
-            if (true) { throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation"); }
-
-            if (!programSet && !rolesForDemo.isEmpty()) {
-                Program program = rolesForDemo.keySet().iterator().next();
-                ProgramProvider programProvider = programProviderDao.getProgramProvider(providerNo, (long) program.getId());
-                note.setProgram_no("" + programProvider.getProgramId());
-                note.setReporter_caisi_role("" + programProvider.getRoleId());
+            String existingProgramNo = note.getProgram_no();
+            if (existingProgramNo != null && !existingProgramNo.isBlank() && !"null".equals(existingProgramNo)) {
+                try {
+                    long programId = Long.parseLong(existingProgramNo.trim());
+                    if (programId > 0) {
+                        ProgramProviderDAO programProviderDao = SpringUtils.getBean(ProgramProviderDAO.class);
+                        ProgramProvider programProvider = programProviderDao.getProgramProvider(providerNo, programId);
+                        if (programProvider != null) {
+                            note.setReporter_caisi_role(String.valueOf(programProvider.getRoleId()));
+                            programSet = true;
+                        }
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Fall through to default/accessible program resolution.
+                }
             }
-
+            if (!programSet) {
+                CaseManagementNoteProgramResolver.resolve()
+                        .assignDefaultOrFirstAccessibleProgram(note, providerNo, demographicNo);
+            }
         }
 
         note.setReporter_program_team("0");
@@ -4695,8 +4700,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return false;
         }
         // Determines what program & role to assign the note to
-        ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
-        ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);
+        ProgramProviderDAO programProviderDao = SpringUtils.getBean(ProgramProviderDAO.class);
         boolean programSet = false;
 
         if (note.getProgram_no() != null && note.getProgram_no().length() > 0 && !"null".equals(note.getProgram_no())) {
@@ -4715,7 +4719,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         if (!programSet) {
-            throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+            programSet = CaseManagementNoteProgramResolver.resolve()
+                    .assignDefaultProgram(note, providerNo, demographicNo);
         }
         return programSet;
     }
@@ -5391,10 +5396,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
         return trimmedChain;
-    }
-
-    private static HashMap<Program, List<Secrole>> getAllProviderAccessibleRolesForDemo(String providerNo, String demoNo) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 
 }
