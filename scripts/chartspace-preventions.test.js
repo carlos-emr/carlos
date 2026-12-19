@@ -57,7 +57,8 @@ const I18N = {
   msgError: 'This section could not be loaded',
   prevention: {
     DUE: 'Due', TIMING_REVIEW: 'Timing needs review', UP_TO_DATE: 'Up to date', DECLINED: 'Declined',
-    INELIGIBLE: 'Ineligible', PENDING: 'Pending', NOT_DOCUMENTED: 'Not documented'
+    INELIGIBLE: 'Ineligible', PENDING: 'Pending', NOT_DOCUMENTED: 'Not documented',
+    CATALOGUE_REVIEW: 'Catalogue match uncertain. Check the original record.'
   }
 };
 
@@ -76,6 +77,20 @@ test('render gives each row its legacy symbol, its state as text and a state cla
       ['Due', 'Timing needs review', 'Up to date', 'Declined', 'Ineligible', 'Pending', 'Not documented']);
     assert.ok(rows[2].className.split(' ').includes('cs-prev-up-to-date'), rows[2].className);
     assert.equal(byClass(rows[0], 'cs-prev-symbol')[0].getAttribute('aria-hidden'), 'true');
+  });
+});
+
+test('a dose needing catalogue review keeps its name and date and announces the warning', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, block.toViewModel({
+      status: 'OK',
+      items: [{ name: 'Generic influenza', state: 'CATALOGUE_REVIEW', date: '2024-10-01' }]
+    }), I18N);
+    const row = byTag(body, 'li')[0];
+    assert.equal(byClass(row, 'cs-prev-symbol')[0].textContent, '⚠');
+    assert.equal(byClass(row, 'visually-hidden')[0].textContent, I18N.prevention.CATALOGUE_REVIEW);
+    assert.equal(row.getAttribute('data-tip'), 'Generic influenza\n' + I18N.prevention.CATALOGUE_REVIEW + '\n2024-10-01');
   });
 });
 

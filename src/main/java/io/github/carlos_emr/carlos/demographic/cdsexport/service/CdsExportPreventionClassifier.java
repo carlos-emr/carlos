@@ -378,9 +378,11 @@ public final class CdsExportPreventionClassifier {
             add(names, name);
             add(codes, code);
             if ("1".equals(row.fields().get("generic"))
-                    && org.apache.commons.lang3.StringUtils.isNotBlank(name)
-                    && org.apache.commons.lang3.StringUtils.isNotBlank(code))
-                generics.merge(name, code, (first, next) -> first.equals(next) ? first : "");
+                    && org.apache.commons.lang3.StringUtils.isNotBlank(name)) {
+                // As in PreventionCatalogue, a missing code on any row makes the name uncertain.
+                generics.merge(name, org.apache.commons.lang3.StringUtils.defaultIfBlank(code, ""),
+                        (first, next) -> first.equals(next) ? first : "");
+            }
         }
         generics.values().removeIf(String::isEmpty);
         return generics;

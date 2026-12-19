@@ -257,6 +257,20 @@ class PreventionBlockLoaderUnitTest {
     }
 
     @Test
+    void shouldKeepTheNameAndDateButRequireCatalogueReview_whenTheStoredNameIsAmbiguous() {
+        reads.configure("HPV", "Generic influenza");
+        reads.configured.get(1).put("catalogueUncertain", "true");
+        reads.records.put("Generic influenza", List.of(record("1", 2022, 10, 21)));
+        reads.due.add("Generic influenza");
+
+        var item = loader.load(info, 2).items().getFirst();
+
+        assertThat(item.name()).isEqualTo("Generic influenza");
+        assertThat(item.date()).isEqualTo("2022-10-21");
+        assertThat(item.state()).isEqualTo(State.CATALOGUE_REVIEW);
+    }
+
+    @Test
     @DisplayName("should give an imported record with an inexact date no date and no status, only timing review")
     void shouldFlagTimingReview_whenImportedDateIsNotExact() {
         reads.configure("Flu");

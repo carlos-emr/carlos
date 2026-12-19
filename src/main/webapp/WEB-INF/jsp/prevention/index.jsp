@@ -316,6 +316,16 @@
                     elements[idx].style.display = 'block';
             }
 
+            // The same history may appear in more than one classic set. A type
+            // is printed once, so all its checkboxes must reflect the same choice.
+            function syncPrintSelection(source) {
+                for (var box of document.getElementsByName("printHP")) {
+                    if (box.value === source.value) {
+                        box.checked = source.checked;
+                    }
+                }
+            }
+
             function EnablePrint(button) {
                 if (button.value == "Enable Print") {
                     button.value = "Print";
@@ -453,7 +463,8 @@
                 position: relative;
                 float: left;
                 width: 8.4em;
-                height: 2.5em;
+                min-height: 2.5em;
+                overflow-wrap: anywhere;
             }
 
             div.headPrevention p {
@@ -462,8 +473,8 @@
                 margin: 0;
                 padding: 4px 5px;
                 line-height: 1.3;
-                text-align: justify
-                height: 2em;
+                text-align: left;
+                min-height: 2em;
                 font-family: sans-serif;
                 border-left: 0px;
             }
@@ -956,6 +967,9 @@
                %>
 
                         <div class="preventionSection">
+                            <% if ("true".equals(h.get("catalogueUncertain"))) { %>
+                            <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                            <% } %>
                             <%
                                 String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                 boolean ispa = h.get("ispa") != null ? Boolean.valueOf(h.get("ispa")) : false;
@@ -1053,6 +1067,9 @@
                                         ArrayList<HashMap<String, String>> alist = (ArrayList<HashMap<String, String>>) h2.get("list");
                                 %>
                                 <div class="preventionSection">
+                                    <% if ("true".equals(h.get("catalogueUncertain"))) { %>
+                                    <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                                    <% } %>
                                     <%
                                         if (alist.size() > 0) {
 
@@ -1140,9 +1157,19 @@
                                     for (int setNum = 0; setNum < configSets.size(); setNum++) {
                                         Map<String, Object> setHash = configSets.get(setNum);
                                         String[] prevs = (String[]) setHash.get("prevList");
+                                        boolean catalogueReview = Boolean.TRUE.equals(setHash.get("catalogueReview"));
+                                        if (catalogueReview && Arrays.stream(prevs)
+                                                .allMatch(key -> pageData.getPreventionData(key).isEmpty())) {
+                                            continue;
+                                        }
                                 %>
                                 <div class="immSet">
-                                    <h2 style="display: block;"><carlos:encode value='<%= setHash.get("title") != null ? String.valueOf(setHash.get("title")) : "" %>' context="html"/>
+                                    <h2 style="display: block;">
+                                        <% if (catalogueReview) { %>
+                                        <fmt:message key="prevention.cvc.reviewHeading"/>
+                                        <% } else { %>
+                                        <carlos:encode value='<%= setHash.get("title") != null ? String.valueOf(setHash.get("title")) : "" %>' context="html"/>
+                                        <% } %>
                                         <span><carlos:encode value='<%= setHash.get("effective") != null ? String.valueOf(setHash.get("effective")) : "" %>' context="html"/></span></h2>
                                     <!--a style="font-size:xx-small;" onclick="javascript:showHideItem('<%="prev"+setNum%>')" href="javascript: function myFunction() {return false; }" >show/hide</a-->
                                     <a href="#"
@@ -1165,6 +1192,15 @@
                                             }
                                     %>
                                     <div class="preventionSection">
+                                        <% if ("true".equals(h.get("catalogueUncertain"))) { %>
+                                        <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                                        <% } %>
+                                        <% if (!alist.isEmpty()) { %>
+                                        <div style="float: left; padding-right: 10px;">
+                                            <input style="display: none;" type="checkbox" onchange="syncPrintSelection(this)"
+                                                   name="printHP" value="<carlos:encode value='<%= prevType %>' context="htmlAttribute"/>" checked/>
+                                        </div>
+                                        <% } %>
                                         <div class="headPrevention">
                                             <p><% if (offered) { %>
                                                 <a href="javascript: function myFunction() {return false; }"

@@ -247,12 +247,14 @@ class CdsExportPreventionClassifierUnitTest {
                 vaccine(7, "Unresolved", "123"), mapping(8, "Unresolved", "789"),
                 changed(vaccine(9, "Trade", "123"), "generic", "0"),
                 vaccine(10, "MissingCode", null), vaccine(11, " ", "123"),
-                mapping(12, "Alias", "123")));
+                mapping(12, "Alias", "123"),
+                vaccine(13, "Mixed", "123"), vaccine(14, "Mixed", null),
+                vaccine(15, "Reverse", "  "), vaccine(16, "Reverse", "123")));
         assertThat(value.importedType("DTaP")).isEqualTo("DTaP");
         assertThat(value.definition("DTaP")).isEmpty();
         assertThat(value.importedType("H1N1")).isEqualTo("Inf");
         for (String name : Arrays.asList(null, "Flu", "PAP", "Unresolved", "Trade", "MissingCode",
-                " ", "Alias", "dtap"))
+                " ", "Alias", "dtap", "Mixed", "Reverse"))
             assertThat(value.importedType(name)).as(name).isNull();
     }
 

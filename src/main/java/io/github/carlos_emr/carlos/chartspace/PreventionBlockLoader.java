@@ -146,12 +146,15 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
                     date = EctDisplayPrevention2Action.preventionDate(newest);
                     state = recordState(newest, reads.recordExtras((String) newest.get("id")));
                 }
-                if (!timingReview && warnings != null && warnings.containsKey(name)) {
+                if (!timingReview && Boolean.parseBoolean(configured.get("catalogueUncertain"))) {
+                    state = PreventionBlockDto.State.CATALOGUE_REVIEW;
+                } else if (!timingReview && warnings != null && warnings.containsKey(name)) {
                     state = PreventionBlockDto.State.DUE;
                 }
                 PreventionBlockDto.Item item = new PreventionBlockDto.Item(name, configured.get("desc"), state,
                         date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date));
-                if (state == PreventionBlockDto.State.DUE || state == PreventionBlockDto.State.TIMING_REVIEW) {
+                if (state == PreventionBlockDto.State.DUE || state == PreventionBlockDto.State.TIMING_REVIEW
+                        || state == PreventionBlockDto.State.CATALOGUE_REVIEW) {
                     due.add(item);
                 } else {
                     others.add(new Dated(item, date));

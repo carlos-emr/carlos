@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
@@ -44,7 +45,14 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
                                   Map<String, String> replacements,
                                   List<CVCImmunization> generics,
                                   List<CVCImmunization> historyOnly,
-                                  Map<String, List<String>> historicalNames) {
+                                  Map<String, List<String>> historicalNames,
+                                  List<String> uncertainNames) {
+    public PreventionCatalogue(Map<String, CVCImmunization> details, Map<String, String> replacements,
+                               List<CVCImmunization> generics, List<CVCImmunization> historyOnly,
+                               Map<String, List<String>> historicalNames) {
+        this(details, replacements, generics, historyOnly, historicalNames, List.of());
+    }
+
     public PreventionCatalogue(Map<String, CVCImmunization> details, Map<String, String> replacements,
                                List<CVCImmunization> generics) {
         this(details, replacements, generics, List.of(), Map.of());
@@ -74,13 +82,20 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
             }
         }
 
-        var offered = uniqueGenerics(configured, preferred, generics);
+        // A stored name can still identify a dose even when no reliable code identifies
+        // the vaccine. Keep just the name for those reads, never an arbitrary source row.
+        Set<String> uncertain = new TreeSet<>();
+        var offered = uniqueGenerics(configured, preferred, generics, uncertain);
+        // Index all distinct, coded names before filtering choices. A single concept
+        // may have several historical spellings and no unique preferred replacement.
+        var history = offered.values().stream()
+                .filter(vaccine -> !configured.contains(vaccine.getPicklistName()))
+                .toList();
         // A mapped concept already has an add option. OSCAR could have saved
         // earlier doses under its generic label, so retain that label for reads.
         // Never create a second lookup for an existing configured key.
-        var historyOnly = offered.values().stream()
+        var historyOnly = history.stream()
                 .filter(vaccine -> used.contains(vaccine.getSnomedConceptId()))
-                .filter(vaccine -> !configured.contains(vaccine.getPicklistName()))
                 .toList();
         offered.values().removeIf(vaccine -> used.contains(vaccine.getSnomedConceptId()));
         var replacements = uniqueReplacements(offered, preferred);
@@ -88,39 +103,43 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         // Do not append a generic with that same name and overwrite its lookup.
         offered.keySet().removeIf(name -> configured.contains(name) && !replacements.containsKey(name));
         return new PreventionCatalogue(Map.copyOf(details), Map.copyOf(replacements),
-                List.copyOf(offered.values()), historyOnly, indexHistory(historyOnly, details, preferred));
+                List.copyOf(offered.values()), historyOnly, indexHistory(history, details, preferred),
+                List.copyOf(uncertain));
     }
 
     private static Map<String, CVCImmunization> uniqueGenerics(Set<String> configured,
                                                                Map<String, String> preferred,
-                                                               List<CVCImmunization> generics) {
+                                                               List<CVCImmunization> generics, Set<String> uncertain) {
         Map<String, CVCImmunization> offered = new LinkedHashMap<>();
-        Set<String> ambiguous = new HashSet<>();
         for (var vaccine : generics) {
             String code = vaccine.getSnomedConceptId();
             String name = vaccine.getPicklistName();
             if (!isEligible(name, code, configured, preferred)) {
                 continue;
             }
+            if (StringUtils.isBlank(code)) {
+                uncertain.add(name);
+                continue;
+            }
             var previous = offered.putIfAbsent(name, vaccine);
             if (previous != null && !code.equals(previous.getSnomedConceptId())) {
-                ambiguous.add(name);
+                uncertain.add(name);
             }
         }
         // Never pick an identity by catalogue row order. Keep the configured
         // item when its replacement is missing or has no unique display key.
-        offered.keySet().removeAll(ambiguous);
+        offered.keySet().removeAll(uncertain);
         return offered;
     }
 
     private static boolean isEligible(String name, String code, Set<String> configured, Map<String, String> preferred) {
-        if (StringUtils.isBlank(name) || StringUtils.isBlank(code)) {
+        if (StringUtils.isBlank(name)) {
             return false;
         }
         // The add form resolves retired spellings to the current name.
         // A generic stored under a retired spelling would be unreachable.
         return name.equals(PreventionTypeAliases.current(name))
-                && (!configured.contains(name) || code.equals(preferred.get(name)));
+                && (!configured.contains(name) || (preferred.containsKey(name) && preferred.get(name).equals(code)));
     }
 
     private static Map<String, List<String>> picklistNames(Collection<CVCImmunization> vaccines) {
@@ -128,12 +147,12 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
                 Collectors.mapping(CVCImmunization::getPicklistName, Collectors.toUnmodifiableList())));
     }
 
-    private static Map<String, List<String>> indexHistory(List<CVCImmunization> historyOnly,
+    private static Map<String, List<String>> indexHistory(List<CVCImmunization> historicalVaccines,
                                                           Map<String, CVCImmunization> details,
                                                           Map<String, String> preferred) {
         // A classic set can list just one of several configured names for a code.
         // Include its generic history even when another item supplies the add option.
-        var byCode = picklistNames(historyOnly);
+        var byCode = picklistNames(historicalVaccines);
         Map<String, List<String>> history = new HashMap<>();
         details.forEach((name, vaccine) ->
                 history.put(name, byCode.getOrDefault(vaccine.getSnomedConceptId(), List.of())));

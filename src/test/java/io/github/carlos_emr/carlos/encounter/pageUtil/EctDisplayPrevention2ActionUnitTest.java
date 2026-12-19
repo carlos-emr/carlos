@@ -308,7 +308,30 @@ class EctDisplayPrevention2ActionUnitTest {
         }
 
         /** Makes the PAP read fail as an unavailable prevention source. */
+        private boolean uncertainFlu;
         private boolean unavailablePap;
+
+        @Test
+        void shouldFlagTheDatedRecordWithoutOfferingANewDose_whenTheNameIsUncertain() throws Exception {
+            uncertainFlu = true;
+            var dose = history("917", new java.util.Date(2000));
+            var panel = render(true, mock(CVCMappingDao.class), List.of(dose), false);
+            var item = panel.getItem(0);
+            assertThat(item.getTitle()).isEqualTo("⚠ Flu");
+            assertThat(item.getDate()).isEqualTo(new java.util.Date(2000));
+            assertThat(item.getLinkTitle()).contains("Check the original record");
+            assertThat(item.getURL()).contains("id=917").doesNotContain("snomedId=");
+        }
+
+        @Test
+        void shouldPrioritizeTimingReview_whenTheRecordedDateIsPartial() throws Exception {
+            var dose = history("917", null);
+            dose.put("cds_imported", true);
+            dose.put("prevention_date_info", io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO
+                    .from(java.sql.Date.valueOf("2019-01-01"), "YYYY"));
+            var panel = render(true, mock(CVCMappingDao.class), List.of(dose), false);
+            assertThat(panel.getItem(0).getLinkTitle()).contains("Timing requires review");
+        }
 
         /** Makes the PAP read fail with this exception instead. */
         private RuntimeException papFailure;
@@ -340,8 +363,13 @@ class EctDisplayPrevention2ActionUnitTest {
                 Prevention prevention = mock(Prevention.class);
                 when(prevention.getWarningMsgs()).thenReturn(new HashMap<>());
                 PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
+                var flu = configured("Flu", uncertainFlu ? null : "46233009");
+                if (uncertainFlu) {
+                    flu.put("catalogueUncertain", "true");
+                    flu.put("desc", PreventionDisplayConfig.CATALOGUE_WARNING);
+                }
                 when(config.getPreventions()).thenReturn(new ArrayList<>(List.of(
-                        configured("Flu", "46233009"), configured("PAP", null), configured("HepAB", "SCT1"))));
+                        flu, configured("PAP", null), configured("HepAB", "SCT1"))));
                 when(config.display(any(), any(), eq("42"), anyInt())).thenReturn(true);
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);

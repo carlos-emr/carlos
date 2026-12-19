@@ -762,6 +762,9 @@
                 <% if (prevHash == null) { %>
                 <h3 class="alert alert-danger"><fmt:message key="oscarprevention.addpreventiondata.preventionNotFound"/></h3>
                 <%} else { %>
+                <% if ("true".equals(prevHash.get("catalogueUncertain"))) { %>
+                <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                <% } %>
                 <form action="${pageContext.request.contextPath}/prevention/AddPrevention" method="post" onsubmit="return handleFormSubmission()">
                     <%-- Startup lot lookup runs before CSRFGuard's asynchronous form injection. --%>
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>

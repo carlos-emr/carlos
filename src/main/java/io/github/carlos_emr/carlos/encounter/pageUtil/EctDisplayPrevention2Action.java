@@ -188,7 +188,8 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                             colour = COLOUR_NOT_DOCUMENTED;
                         }
 
-                        boolean isWarning = timingReview || warningTable.containsKey(prevName);
+                        boolean isWarning = timingReview || Boolean.parseBoolean(h.get("catalogueUncertain"))
+                                || warningTable.containsKey(prevName);
                         if (isWarning) {
                             prefix = PREFIX_WARNING;
                             colour = COLOUR_HIGHLIGHT;

@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class PreventionDisplayConfig {
+    public static final String CATALOGUE_WARNING = "Catalogue match uncertain. Check the original record.";
     private static Logger log = MiscUtils.getLogger();
     private static PreventionDisplayConfig preventionDisplayConfig = new PreventionDisplayConfig();
 
@@ -72,6 +73,7 @@ public class PreventionDisplayConfig {
     private ArrayList<HashMap<String, String>> prevList = null;
     private Map<String, String> preferredNames = Map.of();
     private Set<String> historyOnly = Set.of();
+    private List<String> uncertainNames = List.of();
     private Map<String, List<String>> historicalNames = Map.of();
 
     private HashMap<String, Map<String, Object>> configHash = null;
@@ -106,6 +108,11 @@ public class PreventionDisplayConfig {
         return name == null ? null : preferredNames.getOrDefault(name, name);
     }
 
+    /** Whether the recorded name has no unique, reliable catalogue code. */
+    public boolean isCatalogueUncertain(String name) {
+        return uncertainNames.contains(name);
+    }
+
     /** A historical picklist key remains readable without creating a duplicate add option. */
     public boolean isOffered(String name) {
         return name != null && name.equals(preferredName(name)) && !historyOnly.contains(name);
@@ -126,6 +133,7 @@ public class PreventionDisplayConfig {
         prevHash = new HashMap<String, HashMap<String, String>>();
         preferredNames = Map.of();
         historyOnly = Set.of();
+        uncertainNames = List.of();
         historicalNames = Map.of();
         // The classic sets also depend on the current vaccine catalogue.
         configList = null;
@@ -179,7 +187,9 @@ public class PreventionDisplayConfig {
     }
 
     private void applyCatalogue(PreventionCatalogue catalogue) {
-        historyOnly = catalogue.historyOnly().stream().map(CVCImmunization::getPicklistName)
+        uncertainNames = catalogue.uncertainNames();
+        historyOnly = java.util.stream.Stream.concat(uncertainNames.stream(),
+                        catalogue.historyOnly().stream().map(CVCImmunization::getPicklistName))
                 .collect(Collectors.toUnmodifiableSet());
         historicalNames = catalogue.historicalNames();
         catalogue.details().forEach((name, vaccine) -> {
@@ -210,8 +220,20 @@ public class PreventionDisplayConfig {
             prevList.add(h);
             prevHash.put(h.get("name"), h);
         }
+        for (String name : uncertainNames) {
+            // A name is sufficient to read a recorded dose. It cannot supply a
+            // SNOMED code, vaccine description, eligibility or automatic choice.
+            var item = new HashMap<String, String>();
+            item.put("name", name);
+            item.put("desc", CATALOGUE_WARNING);
+            item.put("layout", "injection");
+            item.put("resultDesc", "");
+            item.put("showIfMinRecordNum", "1");
+            item.put("catalogueUncertain", "true");
+            prevList.add(item);
+            prevHash.put(name, item);
+        }
     }
-
 
     public ArrayList<Map<String, Object>> getConfigurationSets() {
         log.debug("returning config sets");
@@ -251,6 +273,15 @@ public class PreventionDisplayConfig {
                 configList.add(h);
                 configHash.put((String) h.get("title"), h);
             }
+            // Never file a dose under a particular vaccine based on an uncertain label.
+            // The page omits this separate group when the patient has no such doses.
+            if (!uncertainNames.isEmpty()) {
+                var review = new HashMap<String, Object>();
+                review.put("title", "Immunizations to verify");
+                review.put("catalogueReview", true);
+                review.put("prevList", uncertainNames.toArray(String[]::new));
+                configList.add(review);
+            }
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         } finally {
@@ -275,6 +306,8 @@ public class PreventionDisplayConfig {
                     names.add(preferredName(name));
                     names.addAll(historicalNames.getOrDefault(name, List.of()));
                 }
+                // Names with no reliable code appear only in the verification group.
+                names.removeAll(uncertainNames);
                 values.put(attribute.getName(), names.toArray(String[]::new));
             } else {
                 values.put(attribute.getName(), attribute.getValue());
@@ -299,6 +332,7 @@ public class PreventionDisplayConfig {
             return hidden;
         }
         try {
+            if (Boolean.TRUE.equals(setHash.get("catalogueReview"))) return "";
             String minAge = (String) setHash.get("minAge");
             String maxAge = (String) setHash.get("maxAge");
             String sex = (String) setHash.get("sex");

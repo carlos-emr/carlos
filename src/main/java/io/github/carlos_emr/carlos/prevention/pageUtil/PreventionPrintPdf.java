@@ -47,6 +47,7 @@ import org.openpdf.text.pdf.PdfWriter;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 
 import java.io.IOException;
@@ -305,6 +306,10 @@ public class PreventionPrintPdf {
                 procedure.add("Status: ");
                 procedure.add(new Chunk(procedureStatus, font));
                 procedure.add(Chunk.NEWLINE);
+
+                if (section.catalogueUncertain()) {
+                    PdfFonts.addText(procedure, PreventionDisplayConfig.CATALOGUE_WARNING + "\n", font);
+                }
 
                 String procedureResult = entry.result();
                 if (procedureResult != null && !procedureResult.isEmpty()) {

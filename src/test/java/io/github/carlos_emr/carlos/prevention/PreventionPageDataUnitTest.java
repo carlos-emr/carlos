@@ -39,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.GregorianCalendar;
 import java.util.HashSet;
 import java.util.List;
@@ -57,6 +58,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintLoader;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -94,19 +96,21 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
 
     private final DemographicManager demographicManager = mock(DemographicManager.class);
     private final PreventionDao preventionDao = mock(PreventionDao.class);
+    private final PreventionExtDao extensionDao = mock(PreventionExtDao.class);
     private final PartialDateDao partialDateDao = mock(PartialDateDao.class);
     private final PreventionManager preventionManager = mock(PreventionManager.class);
     private final LoggedInInfo user = new LoggedInInfo();
     private final Demographic patient = patient("1980", "03", "15", "F");
 
     private Object savedPreventionDao;
+    private Object savedExtensionDao;
     private Object savedPartialDateDao;
 
     @BeforeEach
     void setUp() throws Exception {
         // In case this test is the first to load PreventionData or PreventionDisplayConfig.
         registerMock(PreventionDao.class, preventionDao);
-        registerMock(PreventionExtDao.class, mock(PreventionExtDao.class));
+        registerMock(PreventionExtDao.class, extensionDao);
         registerMock(PartialDateDao.class, partialDateDao);
         registerMock(CVCImmunizationDao.class, mock(CVCImmunizationDao.class));
         registerMock(CanadianVaccineCatalogueManager.class, mock(CanadianVaccineCatalogueManager.class));
@@ -115,6 +119,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicCustDao.class, mock(DemographicCustDao.class));
         registerMock(PreventionManager.class, preventionManager);
         savedPreventionDao = swapPreventionDataField("preventionDao", preventionDao);
+        savedExtensionDao = swapPreventionDataField("preventionExtDao", extensionDao);
         savedPartialDateDao = swapPreventionDataField("partialDateDao", partialDateDao);
 
         when(partialDateDao.getDatePartial(anyString(), anyInt(), anyInt(), anyInt()))
@@ -126,6 +131,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void restore() throws Exception {
         swapPreventionDataField("preventionDao", savedPreventionDao);
+        swapPreventionDataField("preventionExtDao", savedExtensionDao);
         swapPreventionDataField("partialDateDao", savedPartialDateDao);
     }
 
@@ -610,6 +616,103 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private static CVCImmunization generic(String name, String code) {
+        var vaccine = new CVCImmunization();
+        vaccine.setPicklistName(name);
+        vaccine.setSnomedConceptId(code);
+        return vaccine;
+    }
+
+    private static PreventionDisplayConfig influenzaCatalogue(List<CVCImmunization> rows) throws Exception {
+        var config = newDisplayConfig();
+        var originalMappings = PreventionDisplayConfig.cvcMapping;
+        var originalCatalogue = PreventionDisplayConfig.cvcManager;
+        try {
+            PreventionDisplayConfig.cvcMapping = sharedInfluenzaMappings();
+            var catalogue = mock(CanadianVaccineCatalogueManager.class);
+            when(catalogue.getGenericImmunizationList()).thenReturn(rows);
+            PreventionDisplayConfig.cvcManager = catalogue;
+            config.loadPreventions();
+            config.loadConfigurationSets();
+            return config;
+        } finally {
+            PreventionDisplayConfig.cvcMapping = originalMappings;
+            PreventionDisplayConfig.cvcManager = originalCatalogue;
+        }
+    }
+
+    private List<String> recordedIds(PreventionDisplayConfig config, List<String> names) {
+        var page = new PreventionPageData(user, PATIENT, demographicManager);
+        return names.stream().filter(name -> config.getPrevention(name) != null)
+                .flatMap(name -> page.getPreventionData(name).stream())
+                .map(row -> (String) row.get("id")).toList();
+    }
+
+    private List<PreventionPrintLoader.Section> print(PreventionDisplayConfig config, String... names) {
+        try (var display = mockStatic(PreventionDisplayConfig.class)) {
+            display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
+            return new PreventionPrintLoader().load(user, PATIENT, names, true).sections();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"conflict", "reversed", "missing", "blank", "mixed"})
+    void shouldRetainRecordedDosesWithoutChoosingACode_whenThePicklistNameIsUncertain(String example) throws Exception {
+        String name = "Generic influenza";
+        var first = generic(name, "123");
+        var other = generic(name, "456");
+        var missing = generic(name, null);
+        var config = influenzaCatalogue(switch (example) {
+            case "conflict" -> List.of(first, other, first);
+            case "reversed" -> List.of(other, first);
+            case "missing" -> List.of(missing);
+            case "blank" -> List.of(generic(name, "  "));
+            default -> List.of(missing, first);
+        });
+        var dose = prevention(42, name, 2024);
+        when(preventionDao.findByTypeAndDemoNo(name, 7)).thenReturn(List.of(dose));
+
+        var modern = config.getPreventions().stream().map(item -> item.get("name")).toList();
+        assertThat(recordedIds(config, modern)).containsExactly("42");
+        var classic = config.getConfigurationSets().stream()
+                .flatMap(set -> Arrays.stream((String[]) set.get("prevList"))).toList();
+        assertThat(recordedIds(config, classic)).containsExactly("42");
+        assertThat(config.getDisplay(config.getConfigurationSets().getLast(), patient)).isEmpty();
+        assertThat(config.isCatalogueUncertain(name)).isTrue();
+        assertThat(config.isCatalogueUncertain("Inf")).isFalse();
+        assertThat(config.getPrevention(name)).containsEntry("catalogueUncertain", "true")
+                .doesNotContainKeys("snomedConceptCode", "ispa", "cvcName");
+        assertThat(config.isOffered(name)).isFalse();
+        assertThat(config.preferredName("Inf")).isEqualTo("Inf");
+        assertThat(config.isOffered("Inf")).isTrue();
+        assertThat(print(config, name, name)).singleElement().satisfies(section -> {
+            assertThat(section.preventionType()).isEqualTo(name);
+            assertThat(section.catalogueUncertain()).isTrue();
+            assertThat(section.entries()).extracting(PreventionPrintLoader.Entry::date).containsExactly("2024-10-01");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReadBothNamesOnce_whenAnInfluenzaSetHasTwoNamesForTheSameCode(boolean reverse) throws Exception {
+        var first = generic("Generic influenza", "123");
+        var other = generic("Generic flu alternate", "123");
+        var config = influenzaCatalogue(reverse ? List.of(other, first, other) : List.of(first, other, first));
+        var earlierDose = prevention(41, first.getPicklistName(), 2023);
+        var laterDose = prevention(42, other.getPicklistName(), 2024);
+        when(preventionDao.findByTypeAndDemoNo(first.getPicklistName(), 7)).thenReturn(List.of(earlierDose));
+        when(preventionDao.findByTypeAndDemoNo(other.getPicklistName(), 7)).thenReturn(List.of(laterDose));
+        var womens = config.getConfigurationSets().stream()
+                .filter(set -> "Women's Preventive Care".equals(set.get("title"))).findFirst().orElseThrow();
+        var names = (String[]) womens.get("prevList");
+        assertThat(config.preferredName("Inf")).isEqualTo("Inf");
+        assertThat(recordedIds(config, Arrays.asList(names))).containsExactlyInAnyOrder("41", "42");
+        assertThat(recordedIds(config, config.getPreventions().stream().map(item -> item.get("name")).toList()))
+                .containsExactlyInAnyOrder("41", "42");
+        assertThat(print(config, names)).extracting(PreventionPrintLoader.Section::preventionType)
+                .containsExactlyInAnyOrder(first.getPicklistName(), other.getPicklistName());
+    }
+
     private static CVCMappingDao sharedInfluenzaMappings() {
         var mappings = mock(CVCMappingDao.class);
         var preferred = new CVCMapping();
@@ -734,7 +837,13 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 config.loadPreventions();
                 assertThat(config.getPrevention("Inf")).doesNotContainKey("snomedConceptCode");
                 assertThat(config.getPreventions()).extracting(item -> item.get("name"))
-                        .containsOnlyOnce("Inf").doesNotContain("Uncoded");
+                        .containsOnlyOnce("Inf");
+                if (offered.contains(missingCode)) {
+                    assertThat(config.getPrevention("Uncoded")).containsEntry("catalogueUncertain", "true");
+                    assertThat(config.isOffered("Uncoded")).isFalse();
+                } else {
+                    assertThat(config.getPrevention("Uncoded")).isNull();
+                }
             }
             when(catalogue.getGenericImmunizationList()).thenReturn(List.of(match, collision));
             config.loadPreventions();
