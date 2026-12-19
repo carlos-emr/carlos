@@ -56,10 +56,81 @@
 +                    new NativeWideVisitAdapter(),
                      MedicationReview.adapter(), ObservationForms.vascularTracker(), RhForm.adapter(), WcbFormAdapter.adapter());
      private final InstalledFormService packages = new InstalledFormService();
-@@ -207,4 +209,6 @@
+@@ -207,4 +209,7 @@
++        if (NativeWideVisitAdapter.ownsRoute(view)) view = NativeWideVisitAdapter.canonicalView();
          var selected = lookup(view, root, catalog, null, mode);
          if (selected.isEmpty()) {
 +            // An immutable archive and read projection cannot safely fall back to a legacy writer.
 +            if (NativeWideVisitAdapter.ownsRoute(view)) throw new IOException("Partitioned form unavailable");
              // A removed catalogue must not make an existing implementation appear uninstalled on restart.
              var ledger = SpringUtils.getBean(NativeFormLedger.class);
+--- a/src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java
++++ b/src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/RourkeExport2Action.java
+@@ -251,6 +251,13 @@
+         if (hasPatientSet && !"POST".equals(request.getMethod())) {
+             response.setHeader("Allow", "POST");
+             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
++            return NONE;
++        }
++
++        // This detached trial cannot represent source-only flags or provenance in the legacy XML.
++        if (hasPatientSet) {
++            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
++                    "The Rourke 2009 XML export cannot include the complete partitioned history.");
+             return NONE;
+         }
+
+--- a/src/main/webapp/js/native-forms/view.js
++++ b/src/main/webapp/js/native-forms/view.js
+@@ -601,7 +601,8 @@
+     if(!Array.isArray(notes) || notes.some(text=>typeof text!=='string' || !text.trim()))
+       throw new Error('Invalid form warnings');
++    const history=this.model.context?.historicalAnswers;
+     const summary=document.getElementById('warnings');
+     if(!summary) {
+-      if(issues.length || notes.length)throw new Error('Historical warnings unavailable');
++      if(issues.length || notes.length || history!==undefined)throw new Error('Historical warnings unavailable');
+       return;
+     }
+--- a/src/main/webapp/js/native-forms/view.js
++++ b/src/main/webapp/js/native-forms/view.js
+@@ -612,5 +612,27 @@
+     const identityMismatch=this.model.context?.identityMismatch===true;
+     summary.hidden=issues.length===0 && !notes.length && !missingBirthDate && !missingReferral && !identityMismatch && !longText;
++    const expanded=summary.querySelector('details[data-history]')?.open===true;
+     summary.replaceChildren(...notes.map(text=>element('p',null,text)));
++    if(history!==undefined) {
++      if(!Array.isArray(history) || !history.length)throw new Error('Invalid historical answers');
++      const details=element('details');
++      details.dataset.history='true';
++      details.open=expanded;
++      details.append(element('summary',null,'Original read-only answers ('+history.length+')'));
++      const list=element('dl','row mx-0');
++      const keys=new Set();
++      for(const entry of history) {
++        if(!entry || typeof entry.key!=='string' || !entry.key.trim() || keys.has(entry.key) ||
++            typeof entry.topic!=='string' || typeof entry.value!=='string' || !entry.value.trim())
++          throw new Error('Invalid historical answer');
++        keys.add(entry.key);
++        const heading=element('dt','col-sm-7 text-break',entry.topic);
++        heading.append(element('code','d-block',entry.key));
++        list.append(heading,element('dd','col-sm-5',entry.value));
++      }
++      details.append(list);
++      summary.hidden=false;
++      summary.append(details);
++    }
+     if(longText)summary.append(element('p',null,
+       'Some chart entries exceed the original input length. Review the full text before signing. Unedited entries are preserved.'));
+--- a/src/main/java/io/github/carlos_emr/carlos/form/service/FormXmlImportService.java
++++ b/src/main/java/io/github/carlos_emr/carlos/form/service/FormXmlImportService.java
+@@ -45,6 +45,9 @@
+
+     private boolean existing(JDBCUtil.FormImportRequest request) throws XmlImportException {
+         var target = request.target();
++        if (io.github.carlos_emr.carlos.form.structured.persistence.NativePartition.FOUR_VISITS.owns(target.formName())) {
++            throw new XmlImportException("Partitioned form history cannot be restored from a legacy XML row");
++        }
+         requireUnambiguousTime(target.timeStamp(), ZoneId.systemDefault());
+         return forms.matchesImportedRow(target.formName(), target.demographicNo(), target.timeStamp(),
+                 request.values(), request.explicitNulls());

@@ -65,12 +65,15 @@ class NativeWideVisitRegistryUnitTest {
             for (String page : List.of("p1", "p2", "p3", "p4")) {
                 String alias = "formrourke2009" + page;
                 assertThat(NativeFormRegistry.supportsLegacy(alias)).isTrue();
-                assertThatThrownBy(() -> NativeFormRegistry.resolve(alias, 555005, 734001))
-                        .isInstanceOf(IOException.class).hasMessage("Partitioned form unavailable");
+                var resolved = NativeFormRegistry.resolve(alias, 555005, 734001).orElseThrow();
+                assertThat(resolved.view()).isEqualTo(VIEW);
+                assertThat(resolved.digest()).isEqualTo(DIGEST);
             }
             System.setProperty(ROOT, base.resolve("missing-stage").toString());
-            assertThatThrownBy(() -> NativeFormRegistry.resolve(VIEW, 555005, 734001))
-                    .isInstanceOf(IOException.class);
+            for (String route : List.of(VIEW, "formrourke2009p1", "formrourke2009p2", "formrourke2009p3", "formrourke2009p4")) {
+                assertThatThrownBy(() -> NativeFormRegistry.resolve(route, 555005, 734001))
+                        .isInstanceOf(IOException.class);
+            }
         } finally {
             restore(ROOT, oldRoot);
             restore(CATALOG, oldCatalog);

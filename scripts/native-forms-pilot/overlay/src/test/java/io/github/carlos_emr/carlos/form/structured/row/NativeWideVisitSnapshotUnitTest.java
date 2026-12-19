@@ -112,6 +112,34 @@ class NativeWideVisitSnapshotUnitTest {
                 .isInstanceOf(ConcurrentModificationException.class);
     }
 
+    @Test void includesEveryBcSourceFlagInTheFingerprintWithoutChangingClinicalAnswers() {
+        var physical = NativeWideArchive.OSCAR_BC.columns(NativeWideVisitAdapter.CONTRACT);
+        var flags = new java.util.LinkedHashMap<String, String>();
+        for (var key : physical.keySet()) {
+            if (!NativeWideVisitAdapter.CONTRACT.columns().containsKey(key)) flags.put(key, null);
+        }
+        assertThat(flags).hasSize(288);
+        assertThatThrownBy(() -> new NativeWideArchive.Supplement(5, Map.of())).isInstanceOf(StorageUnavailable.class);
+        var initial = new NativeWideArchive.Supplement(5, flags);
+        var previous = stored(5, null).selected().raw();
+        var old = new NativeWideVisitSnapshot(17, 5, 5, new NativePartitionedStore.Source(previous, true, initial),
+                chart(), "Female");
+        var opening = old.opening(FORM, new HashMap<>());
+        assertThat(opening.context()).containsKey("launchWarnings");
+        assertThat(opening.values().flags()).doesNotContainKey("p1_carSeatNo");
+        assertThatThrownBy(() -> old.apply(FORM, opening.fingerprint(), "8", Map.of("p1_carSeatNo", "on")))
+                .isInstanceOf(IllegalArgumentException.class);
+        flags.put("p1_carSeatNo", "9");
+        assertThat(initial.values()).containsEntry("p1_carSeatNo", null);
+        var revised = new NativeWideArchive.Supplement(5, flags);
+        assertThat(revised.disclosure()).contains("1 unrecognized");
+        assertThat(revised.toString()).doesNotContain("p1_carSeatNo");
+        var changed = new NativeWideVisitSnapshot(17, 5, 5, new NativePartitionedStore.Source(previous, true, revised),
+                chart(), "Female");
+        assertThatThrownBy(() -> changed.apply(FORM, opening.fingerprint(), "8", Map.of()))
+                .isInstanceOf(ConcurrentModificationException.class);
+    }
+
     @Test void rejectsTamperedContractAndValidatesEveryPhysicalTarget() {
         var profile = NativePartition.FOUR_VISITS;
         assertThatThrownBy(() -> NativePartitionedStore.Contract.load(profile, "/native-forms/rourke2009-columns.tsv", "bad"))

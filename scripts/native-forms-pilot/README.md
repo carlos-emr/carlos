@@ -1,11 +1,11 @@
 <!-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only -->
-# Rourke 2009 isolated Ontario rehearsal
+# Rourke 2009 isolated storage and workflow rehearsals
 
-**Use only a disposable local environment with synthetic records.** This kit tests one historical Ontario schema. Keep its WAR, catalog, database and staged package out of clinical installations. The regular CARLOS build, migration set and release catalog remain unchanged. The licensed form content stays in the separate Rourke repository under its own terms.
+**Use only a disposable local environment with synthetic records.** This kit tests Ontario and British Columbia history in a detached build. Keep its WAR, catalog, database and staged package out of clinical installations. The regular CARLOS build, migration set and release catalog remain unchanged. The licensed form content stays in the separate Rourke repository under its own terms.
 
-The 1,227-column legacy row exceeds InnoDB’s column limit. This experiment preserves an Aria archive behind a read projection. It appends each new revision to one InnoDB header and four linked guide tables under the same transaction as its receipt. The host checks the actual storage contract, chart, record ownership, release provenance and current revision before accepting edits. The five physical tables are compiled into the adapter. A form file cannot change them. The screen uses the Questionnaire, layout and report files.
+The 1,227-column legacy row exceeds InnoDB’s column limit. This experiment preserves the original Aria or MyISAM table behind a read projection. It appends each new revision to one InnoDB header and four linked guide tables under the same transaction as its receipt. The host checks the actual storage contract, chart, record ownership, release provenance and current revision before accepting edits. The five physical tables are compiled into the adapter. A form file cannot change them. The screen uses the Questionnaire, layout and report files.
 
-The overlay and patch are separate from the shipped sources. The patch registers the adapter in the copied registry, closes the legacy writer fallback, checks graph access, accepts historical PDF asset names and requires all five physical targets in the copied ledger. Other writers, migration sources and CDS are outside the pilot.
+The overlay and patch are separate from the shipped sources. The patch registers the adapter in the copied registry, closes the legacy writer fallback, checks graph access, accepts historical PDF asset names and requires all five physical targets in the copied ledger. The four old page links open the combined guide. The detached legacy Rourke XML writer returns HTTP 503 because it cannot carry the complete history. Legacy XML restore refuses the partition, its archive and the physical write tables before any replay or insert. If the site requires XML copies (`save_as_xml=true`), the guide is visibly read-only and outstanding saves fail before writing. The optional [CDS rehearsal](CDS.md) reads physical tables separately.
 
 ## Build an isolated copy
 
@@ -34,10 +34,59 @@ The preparer has no database connection. It refuses an existing target, a change
 | Pilot manifest | `bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0` |
 | Pilot catalog | `7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e` |
 | Ordered SQL contract | `22e129ae8cf9562382509ec5b2a7d9db364380509b2f6e6d64debb8cb079b68a` |
+| BC OSCAR 19 physical contract | `2c4e10915db3370d58b84a536bb091133d58ffacd5f9b5cd4dda55715a164a84` |
 
-Expect ten JUnit cases. The registry test uses the sibling staging directory, loads exactly one route, checks 1,217 field bindings, pins the historical release and refuses superseded writers. The remaining cases cover snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
+Expect thirteen JUnit cases. The registry test uses the sibling staging directory, loads exactly one route, checks 1,217 field bindings, pins the historical release and refuses superseded writers. The remaining cases cover snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
 
-## Prepare disposable data
+## Populated history rehearsals
+
+Use a new external target and a different disposable MariaDB 11.8 instance for each run. The two-chart rehearsals and the single-chart browser run use different fixtures and database guards. All times below use UTC. The original edition remains installed separately in the licensed package.
+
+| `--source-profile` | `-Dpilot.profile` | Original physical table | Fields |
+| --- | --- | --- | ---: |
+| `carlos-on` | `CARLOS_ON` | Ontario Aria, utf8mb4_general_ci | 1,227 |
+| `carlos-bc` | `CARLOS_BC` | BC MyISAM, utf8mb4_general_ci | 1,227 |
+| `oscar-on` | `OSCAR_ON` | OSCAR 19 Ontario MyISAM, latin1_general_ci | 1,227 |
+| `oscar-bc` | `OSCAR_BC` | OSCAR 19.5040 BC MyISAM, latin1_swedish_ci | 813 |
+
+The table must match the original engine, ordered type, nullability, collation, primary key, auto-increment and update-time metadata. Ontario OSCAR uses 75 text fields for which CARLOS has mediumtext capacity. On the BC OSCAR profile, 525 keys have direct counterparts. The canonical projection supplies SQL nulls for the 702 missing keys on archived rows. No original column is changed or dropped.
+
+The other 288 BC flags stay on the immutable source row. Their original identifiers and tri-state values appear on the historical screen and PDF and follow descendants through the chart-bound source links. A new record with source zero has no inherited answers. The shared `Ok` companions identify 279 topics with existing package headings. Nine flags have no matching topic and retain their original keys. A historical `No` never populates a newer “Concerns” or “Not discussed” choice. The disclosure preserves unrecognized values explicitly and cannot be posted as an answer. Clinical review of all BC wording and the nine remaining labels is required before a release.
+
+1. Create the two-chart target with the setup below. For the isolated CDS option, see [CDS.md](CDS.md).
+2. Provision a fresh, isolated `carlos_rourke_rehearsal` database with the physical source table from the chosen profile, an empty CARLOS V86 ledger, InnoDB demographic table and a single positive security number for provider `999998`. Set up exactly two synthetic charts `555005` and `555006` named Sam DEMO. Run all SQL with the application stopped, no concurrent writers and batch abort on the first error. Discard the disposable database after any error because DDL commits implicitly.
+3. For generated history, the source must be empty. Seed three synthetic revisions, then install the read projection and five transactional tables. Expect `READY`, `734017`, `3`. Verify the current release pin on each chart. The seed includes accented text, a quoted apostrophe, null, blank and whitespace values. The BC fixture also exercises 96 unrecorded, 96 zero and 96 selected source-only flags per revision.
+
+```sh
+HISTORY=/tmp/carlos-2009-bc-history
+python3 -B "$KIT/prepare.py" --source "$CARLOS" --package "$RBR" \
+    --source-profile oscar-bc --target "$HISTORY"
+mariadb --defaults-file="$LOCAL_SETUP_OPTIONS" --protocol=tcp --host=127.0.0.1 --port=13658 \
+    --batch --skip-reconnect carlos_rourke_rehearsal < "$HISTORY/seed-history.sql"
+mariadb --defaults-file="$LOCAL_SETUP_OPTIONS" --protocol=tcp --host=127.0.0.1 --port=13658 \
+    --batch --skip-reconnect carlos_rourke_rehearsal < "$HISTORY/install-history.sql"
+```
+
+For a separate OSCAR replay, start from a new database with the same two demo charts. Preserve both revisions created through the original GUI in a fresh table, using chart `555005`, provider `999998`, name `DEMO, Sam`, birth date `2026-01-16`, IDs 1 and 2 and the successive birth remarks `Routine delivery` and `Review and update`. Use **only** `install-captured.sql` on those rows, omitting both seed and generated-history scripts. Expect `READY`, `2`, `2` and run the same test with `-Dpilot.captured=true`. Preserve the exact source rows for comparison outside the repository.
+
+Each installer checks the owner, row count, timestamps, expected empty destinations and physical schema before renaming the source. It compares all 1,227 projected values per revision to the archive with null-safe binary comparisons. It commits release receipts and the transition from `PREPARING` to `READY` together after those checks. An interrupted installation requires a fresh trial. The original archive is never updated.
+
+### Check storage and the read-only disclosure
+
+Provide the disposable test account name in `PILOT_DB_USER` and its password in `PILOT_DB_PASSWORD`. Permit metadata reads, test transactions and simulated receipt failures on this isolated instance only. The JDBC test targets the loopback server at port 13658. An optional `-Dpilot.socket=/absolute/path/mysql.sock` selects a local Unix socket with the MariaDB JNA dependency. Run the opt-in JUnit test explicitly. The standalone Playwright check loads the detached browser component under both host pages’ integrity hashes and exercises 288 synthetic entries, invalid entries, literal text and the unchanged no-history case. Set `CHROMIUM` to an installed executable when using a system browser.
+
+```sh
+(
+  cd "$HISTORY/application" &&
+  mvn -B -ntp test -Dgroups=rehearsal -Dtest=NativeWideVisitHistoryRehearsal \
+      -Dpilot.profile=OSCAR_BC -Dpilot.user="$PILOT_DB_USER"
+)
+node "$KIT/history.cjs" "$HISTORY"
+```
+
+The database checks compare every untouched cell across two generations and verify original parents after both saves. They exercise missing receipts, altered ancestry, stale submissions, an independent new record, the archive write guard and an incomplete installation. The BC check extracts every source identifier and stored state from the PDF on both historical and descendant records. The Spring check uses the real ledger, Hibernate DAO and adapter with a simulated clinician and demographic service. It checks chart authorization, duplicate saves, exact replay, historical read-only mode and transaction rollback. The test leaves no appended records. A failed or rolled-back insert can advance the InnoDB sequence.
+
+## Prepare the single-chart Ontario browser fixture
 
 1. Start a private MariaDB 11.8 instance with an empty temporary data directory. Use the Ontario CARLOS test schema with current migrations, including V86. Use the dedicated database name `carlos_rourke_pilot` and expose it only at `127.0.0.1:13658`. Set the time zone to UTC. Disable external integrations, scheduled writers and exports. Never point this instance at a backup or another database.
 2. Use the standard CARLOS synthetic clinician setup with provider `999998` and one associated security record. Use a single synthetic female demonstration chart `555005`, first name `Sam`, surname `DEMO`, birth date `2026-01-16`, postal prefix `K1A`. Give the clinician normal chart and native form permissions. The Ontario Aria table and ledger must both be empty. The fixture refuses any other chart count.
@@ -78,6 +127,6 @@ Sign in once through the local window. The harness checks the synthetic database
 
 The first live synthetic rehearsal used the prior integrated test WAR. A [second rehearsal](../../docs/native-forms/release-2026.08.md) used the detached kit and repeated the screen, save, conflict, storage and report checks. The results apply to the builds identified in the report. Re-run the acceptance procedure with each host revision. Do not infer PDF identity from the screen comparison. The historical report lacks direct placements for 414 keys. Continuations, old help targets, a fontanelle label and a corrected accessible page III still need clinical and rights review.
 
-The British Columbia OSCAR 19.5040 schema has 288 source-only columns and lacks 702 Ontario columns. This pilot does not support that profile. CDS currently requires an approved physical base table, primary key and stable snapshot. Relaxing the table check can silently exclude rows. A future reader needs an approved archive and partition contract, snapshot and provenance checks, including every historical release. Other open items include import and export validation, chart merges, legacy aliases, source-only responses, grant separation, release upgrades, representative load, interrupted cutover, backups and a tested restore. Renaming the archive back would hide all appended revisions.
+The populated trials use one pinned archive profile and synthetic historical release per database. They do not qualify mixed imports, production grants, concurrent access during a cutover, later release upgrades, chart merges or legacy XML export. Clinical rollout still needs current full-application testing on each profile, approved BC terminology, representative load, interrupted cutover, backups and a restore that includes the archive, all five append tables, the ledger and the profile. Renaming the archive back would hide all appended revisions.
 
 Stop and discard the disposable application and database when checks end. Keep only protected local qualification evidence. Keep existing clinical routes active in normal CARLOS builds.

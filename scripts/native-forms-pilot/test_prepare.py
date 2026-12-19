@@ -4,11 +4,14 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import unittest
 from unittest.mock import patch
 
 from fixture import CONTRACT, schema, synthetic
-from prepare import KIT, PATCH, copy_build_inputs, digest, new_tree, pinned_data, regular
+from prepare import (KIT, PATCH, PILOT, VIEW_JSP, VIEW_SCRIPT, copy_build_inputs, digest, integrity,
+                     new_tree, pinned_data, regular, update_integrity, verify_inventory)
+from profiles import BC_CONTRACT, BC_SCHEMA, PROFILES, rehearsal
 
 
 class PilotPreparationTest(unittest.TestCase):
@@ -103,6 +106,80 @@ class PilotPreparationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown physical schema"):
             schema(b"bad")
         self.assertEqual(PATCH, digest(regular(KIT / "wiring.patch")))
+
+    def test_integrity_refuses_stale_or_missing_markup(self):
+        script = self.temp / VIEW_SCRIPT
+        script.parent.mkdir(parents=True)
+        script.write_bytes(b"before")
+        before = integrity(script)
+        (self.temp / VIEW_JSP).mkdir(parents=True)
+        pages = [self.temp / VIEW_JSP / n for n in ("native.jsp", "specialized.jsp")]
+        for page in pages:
+            page.write_bytes(b'<script src="/js/native-forms/view.js" integrity="' + before + b'"></script>')
+        with self.assertRaisesRegex(ValueError, "Missing read-only"):
+            update_integrity(self.temp, before)
+        script.write_bytes(b"after")
+        update_integrity(self.temp, before)
+        for page in pages:
+            self.assertIn(integrity(script), regular(page))
+            self.assertNotIn(before, regular(page))
+        with self.assertRaisesRegex(ValueError, "Unverified host view"):
+            update_integrity(self.temp, before)
+
+    def test_source_inventories_are_disjoint_where_storage_differs(self):
+        build = KIT / "overlay"
+        logical = schema(regular(build / CONTRACT))
+        source = PROFILES["oscar-bc"].columns(build)
+        self.assertEqual(813, len(source))
+        self.assertEqual(525, len(logical.keys() & source.keys()))
+        self.assertEqual(702, len(logical.keys() - source.keys()))
+        extra = source.keys() - logical.keys()
+        self.assertEqual(288, len(extra))
+        self.assertEqual({("tinyint(1)", True)}, {source[key] for key in extra})
+        self.assertEqual(279, sum(key.endswith("No") for key in extra))
+        for key in extra:
+            if key.endswith("No"):
+                self.assertIn(key[:-2] + "Ok", logical.keys() & source.keys())
+        with self.assertRaisesRegex(ValueError, "Unknown physical"):
+            schema(regular(build / BC_CONTRACT) + b" ", BC_SCHEMA)
+
+    def test_unreviewed_storage_inventory_refused_even_when_it_claims_authority(self):
+        with self.assertRaisesRegex(ValueError, "Unreviewed physical inventory"):
+            verify_inventory(json.dumps({"id": "rourke-2009", "authorizesWrites": True}))
+
+    def test_rehearsal_scripts_refuse_unknown_sources_before_rename(self):
+        build = self.temp / "application"
+        for contract in (CONTRACT, BC_CONTRACT):
+            (build / contract).parent.mkdir(parents=True, exist_ok=True)
+            (build / contract).write_bytes(regular(KIT / "overlay" / contract))
+        self.assertEqual({"carlos-on", "carlos-bc", "oscar-on", "oscar-bc"}, PROFILES.keys())
+        for name, profile in PROFILES.items():
+            with self.subTest(profile=name):
+                rehearsal(self.temp, name, PILOT)
+                install = (self.temp / "install-history.sql").read_text()
+                seed = (self.temp / "seed-history.sql").read_text()
+                self.assertEqual(3, seed.count("INSERT INTO formRourke2009 SET"))
+                self.assertNotIn("RENAME TABLE", seed)
+                before, ddl = install.split("RENAME TABLE formRourke2009 TO formRourke2009_archive;")
+                self.assertIn("carlos_rourke_rehearsal", before)
+                self.assertIn(profile.digest(profile.columns(build)), before)
+                self.assertIn("ENGINE='" + profile.engine + "'", before)
+                self.assertIn("SIGNAL SQLSTATE '45000'", before)
+                self.assertEqual(13, ddl.count("CREATE TRIGGER"))
+                self.assertEqual(4, ddl.count("FOREIGN KEY(ID)"))
+                self.assertEqual(1227, ddl.count("NOT (BINARY CONVERT(v."))
+                self.assertEqual(702 if profile.bc_flags else 0, ddl.count("NULL AS"))
+                self.assertIn("'" + profile.origin + "',s.security_no", ddl)
+                self.assertLess(ddl.index("INSERT INTO native_form_ledger"), ddl.index("SET phase='READY'"))
+                self.assertIn("ROLLBACK; RESIGNAL", ddl)
+                self.assertIn(PILOT, ddl)
+                if profile.origin == "OSCAR19":
+                    captured = (self.temp / "install-captured.sql").read_text()
+                    self.assertIn("AUTO_INCREMENT=3", captured)
+                    self.assertIn("archive_max=2 AND archive_rows=2", captured)
+                    self.assertNotIn("INSERT INTO formRourke2009 SET", captured)
+        with self.assertRaisesRegex(ValueError, "Invalid rehearsal release"):
+            rehearsal(self.temp, "oscar-bc", "changed")
 
     def test_synthetic_ontario_source(self):
         fixture = synthetic(schema(regular(KIT / "overlay" / CONTRACT)))

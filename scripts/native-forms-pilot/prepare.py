@@ -4,6 +4,7 @@
 """Create a stand-alone test build without modifying the checkout or the licensed package."""
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -13,11 +14,12 @@ import shutil
 import stat
 import subprocess
 from fixture import fixture
+from profiles import PROFILES, rehearsal
 
 KIT = Path(__file__).resolve().parent
 REVIEW = "a0121b608931c8bae939538d31217d1a51f7d016b981d4466499b56f2f852ab9"
 PILOT = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0"
-PATCH = "e993fca4138268355945bf49e0550ba29a7c1afa48d2d5be70acad3eab19a37b"
+PATCH = "7c27962b259637746cd3a4c4d5902e2e115fc7e94955f68c9560ec57613a3459"
 CATALOG = "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e"
 BUILD_INPUTS = (
     "pom.xml", "dependencies-lock.json", "jspc.xml", "src", "local_repo", "database/mysql/migration",
@@ -45,6 +47,25 @@ def indented(value):
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+def verify_inventory(storage):
+    """Require each host read contract to match the pinned package's physical inventory."""
+    inventory = json.loads(storage)
+    aliases = {"carlos-on": "carlos-on", "carlos-bc": "carlos-bc", "oscar19-5036-on": "oscar-on",
+               "oscar19-5040-on": "oscar-on", "oscar19-5040-bc": "oscar-bc"}
+    require(inventory.get("id") == "rourke-2009" and inventory.get("authorizesWrites") is False
+            and inventory.get("columnKeys") == ["name", "type", "nullable", "key", "default", "extra", "charset", "collation"]
+            and aliases.keys() == inventory["profiles"].keys(), "Unreviewed physical inventory")
+    for package_key, host_key in aliases.items():
+        profile = PROFILES[host_key]
+        variant = inventory["variants"][inventory["profiles"][package_key]["formRourke2009"]]
+        source = variant["columns"]
+        columns = profile.columns(KIT / "overlay")
+        require(variant["name"] == "formRourke2009" and variant["engine"] == profile.engine
+                and [tuple(row[:3]) for row in source] == [(key, *spec) for key, spec in columns.items()]
+                and all(row[7] == profile.collation if "char" in row[1] or row[1].endswith("text")
+                        else row[7] is None for row in source), "Host and source schema inventories differ")
+
+
 def pinned_data(package):
     manifest = regular(package / "manifest.json")
     require(digest(manifest) == REVIEW, "Use the exact review-only Ontario package with continuation labels")
@@ -59,8 +80,9 @@ def pinned_data(package):
         content[name] = regular(item)
         require(digest(content[name]) == hashes[name], f"Unverified form file {name}")
     require(content.keys() == hashes.keys(), "Incomplete review package")
+    verify_inventory(content["assets/storage.json"])
 
-    # The source package stays in review. The Ontario-only pilot uses a different, pinned contract.
+    # The source package stays in review. The canonical guide uses a distinct, pinned candidate contract.
     name = "assets/capabilities.json"
     capabilities = json.loads(content[name])
     require(capabilities["scope"] == "review", "Expected a review-only package")
@@ -129,13 +151,36 @@ def copy_build_inputs(source, build):
     (config / "maven.config").write_text(f"-DbuildNumber={revision}\n", encoding="ascii")
 
 
+VIEW_SCRIPT = Path("src/main/webapp/js/native-forms/view.js")
+VIEW_JSP = Path("src/main/webapp/WEB-INF/jsp/form/structured")
+
+
+def integrity(script):
+    return b"sha384-" + base64.b64encode(hashlib.sha384(regular(script)).digest())
+
+
+def update_integrity(build, original):
+    """Retain subresource verification in the two detached views after patching their shared script."""
+    current = integrity(build / VIEW_SCRIPT)
+    require(current != original, "Missing read-only history component")
+    prefix = b'/js/native-forms/view.js" integrity="'
+    for jsp in ("native.jsp", "specialized.jsp"):
+        page = build / VIEW_JSP / jsp
+        markup = regular(page)
+        require(markup.count(prefix) == 1 and markup.count(prefix + original + b'"') == 1,
+                "Unverified host view integrity")
+        page.write_bytes(markup.replace(prefix + original, prefix + current))
+
+
 def assemble(source, build):
     copy_build_inputs(source, build)
+    original = integrity(build / VIEW_SCRIPT)
     patch = regular(KIT / "wiring.patch")
     require(digest(patch) == PATCH, "Unverified host amendments")
     apply = ["git", "apply", "--no-index", "--whitespace=error"]
     subprocess.run([*apply, "--check", "-"], input=patch, cwd=build, check=True)
     subprocess.run([*apply, "-"], input=patch, cwd=build, check=True)
+    update_integrity(build, original)
     additions = KIT / "overlay"
     for origin in additions.rglob("*"):
         require(not origin.is_symlink(), "Unexpected link in overlay")
@@ -178,15 +223,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("source", "package", "target"):
         parser.add_argument("--" + key, type=Path, required=True)
+    parser.add_argument("--source-profile", choices=PROFILES, help="Use a populated two-chart rehearsal")
+    parser.add_argument("--cds-profile", choices=("carlos", "oscar-on", "oscar-bc"),
+                        help="Add isolated CDS read support for the selected source")
     args = parser.parse_args()
+    if args.cds_profile and args.cds_profile != (
+            "carlos" if (args.source_profile or "carlos-on").startswith("carlos-") else args.source_profile):
+        parser.error("CDS must match the immutable archive profile")
     source = args.source.resolve(strict=True)
     package = args.package.resolve(strict=True)
     require(re.fullmatch(r"[A-Za-z0-9_/.-]+", str(args.target.resolve())), "Use a plain local staging path")
     content = pinned_data(package)
     target = new_tree(args.target, source, package, KIT)
     assemble(source, target / "application")
+    if args.cds_profile:
+        from cds import bind_partition
+        bind_partition(target / "application", args.cds_profile, content["assets/storage.json"])
     configure(target, content)
-    fixture(target, PILOT)
+    if args.source_profile:
+        rehearsal(target, args.source_profile, PILOT)
+        if args.cds_profile:
+            from cds import stage_rehearsal
+            stage_rehearsal(target)
+    else:
+        fixture(target, PILOT)
     print(f"Prepared disposable pilot in {target}. No database or application was started.")
 
 

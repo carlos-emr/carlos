@@ -52,7 +52,7 @@ final class NativeWideVisitPdf {
     private NativeWideVisitPdf() {}
 
     private static final String PRINT = "assets/print.json";
-    private static final String LEGEND = "assets/continuation-labels.json";
+    static final String LEGEND = "assets/continuation-labels.json";
     private static final String HISTORICAL = "assets/oscar19-page3.pdf";
     private static final String ORIGINAL_ALIAS = "p1_fontanelles1wOkConcerns";
     private static final String FONTANELLES = "p1_fontanelles1wNo";
@@ -176,6 +176,11 @@ final class NativeWideVisitPdf {
     }
 
     static byte[] render(Definition d, Map<String, String> raw, String sex, boolean oscar) throws IOException {
+        return render(d, raw, sex, oscar, NativeWideArchive.Supplement.NONE);
+    }
+
+    static byte[] render(Definition d, Map<String, String> raw, String sex, boolean oscar,
+                         NativeWideArchive.Supplement supplement) throws IOException {
         check(sex != null && Set.of("Male", "Female", "Unknown").contains(sex));
         var labels = d.asset(LEGEND);
         var layout = d.asset(PRINT);
@@ -219,13 +224,13 @@ final class NativeWideVisitPdf {
                 for (var item : layout.path("pages").path(page - 1).path("placements")) {
                     draw(canvas, item, raw, sex, notes);
                 }
-                if (!notes.isEmpty()) {
+                if (!notes.isEmpty() || !supplement.values().isEmpty()) {
                     PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT,
                             "See continuation for answers without a printed box and * entries.",
                             font(false, false, 7), 24, 7, 0);
                 }
             }
-            continuation(document, writer, raw, labels, notes, oscar);
+            continuation(document, writer, raw, labels, notes, oscar, supplement);
         } catch (RuntimeException malformed) {
             throw new IOException("Cannot render visit guide report");
         }
@@ -297,8 +302,9 @@ final class NativeWideVisitPdf {
     }
 
     private static void continuation(Document document, PdfWriter writer, Map<String, String> raw, JsonNode labels,
-                                     Map<String, String> notes, boolean oscar) throws IOException {
-        if (notes.isEmpty()) return;
+                                     Map<String, String> notes, boolean oscar,
+                                     NativeWideArchive.Supplement supplement) throws IOException {
+        if (notes.isEmpty() && supplement.values().isEmpty()) return;
         String chart = raw.get("demographic_no");
         check(chart != null && chart.matches("[0-9]+"));
         var content = new StringBuilder();
@@ -308,6 +314,16 @@ final class NativeWideVisitPdf {
             check(label != null && !label.isBlank());
             String section = key.startsWith("p") ? "Guide " + key.charAt(1) : "History";
             content.append(section).append("  /  ").append(label).append("  —  ").append(entry.getValue()).append("\n");
+            check(content.length() <= 1_048_576);
+        }
+        if (!supplement.values().isEmpty()) {
+            content.append("BC source revision ").append(supplement.ancestor())
+                    .append(" — original read-only flags without a matching field on this guide.\n");
+            for (var entry : supplement.entries(labels)) {
+                content.append(entry.get("key")).append(" — ").append(entry.get("value"));
+                if (!entry.get("topic").isEmpty()) content.append("  /  ").append(entry.get("topic"));
+                content.append('\n');
+            }
             check(content.length() <= 1_048_576);
         }
         var flow = new ColumnText(null);

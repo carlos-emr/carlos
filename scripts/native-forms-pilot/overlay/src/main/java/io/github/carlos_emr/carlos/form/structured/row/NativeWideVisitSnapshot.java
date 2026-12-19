@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
-
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
@@ -39,6 +38,7 @@ import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -98,6 +98,10 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
         chart.put("latest", Integer.toString(latest));
         chart.put("sex", sex);
         chart.put("oscar", Boolean.toString(selected.oscar()));
+        if (selected.supplement().ancestor() > 0) {
+            chart.put("archiveSource", Integer.toString(selected.supplement().ancestor()));
+            selected.supplement().values().forEach((k, v) -> chart.put("archive." + k, v));
+        }
         return SubmissionFingerprint.snapshot(new LegacyFormValues(selected.raw(), Map.of(), chart));
     }
 
@@ -112,6 +116,10 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
     }
 
     Opening opening(FormBindings bindings, Map<String, Object> context) {
+        return opening(bindings, context, false);
+    }
+
+    Opening opening(FormBindings bindings, Map<String, Object> context, boolean xmlRequired) {
         var columns = new LinkedHashMap<String, String>();
         var flags = new LinkedHashMap<String, Boolean>();
         var issues = new HashMap<String, String>();
@@ -128,6 +136,13 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
             if (group.stream().filter(key -> Boolean.TRUE.equals(flags.get(key))).count() > 1)
                 group.forEach(key -> issues.put(key, "conflict"));
         }
+        var warnings = new java.util.ArrayList<String>();
+        if (xmlRequired) warnings.add("Read only. This trial cannot create the required XML archive for a partitioned record.");
+        if (selected.supplement().ancestor() > 0) warnings.add(selected.supplement().disclosure());
+        if (source == 0 && !Objects.equals(raw.get("c_pName"), boundedName(raw.get("c_pName")))) {
+            warnings.add("The full name exceeds the original form length. Verify the chart and the shortened name before saving.");
+        }
+        if (!warnings.isEmpty()) context.put("launchWarnings", List.copyOf(warnings));
         String birth = raw.get("c_birthDate");
         try {
             if (birth == null || LocalDate.parse(birth).getYear() < 1000) throw new DateTimeException("Missing birth date");
@@ -139,7 +154,7 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
         if (source > 0 && (!Objects.equals(boundedName(current.get("c_pName")), raw.get("c_pName"))
                 || !Objects.equals(current.get("c_birthDate"), birth))) context.put("identityMismatch", true);
         return new Opening(Objects.toString(scalar("formCreated", raw.get("formCreated")), ""), "", fingerprint(),
-                new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, issues, source > 0 && source != latest);
+                new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, issues, xmlRequired || source > 0 && source != latest);
     }
 
     Map<String, String> apply(FormBindings bindings, String version, String provider, Map<String, String> patch) {

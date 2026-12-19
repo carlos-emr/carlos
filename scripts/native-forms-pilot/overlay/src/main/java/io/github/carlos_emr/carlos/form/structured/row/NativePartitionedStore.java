@@ -91,12 +91,18 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
         }
     }
 
-    record Source(Map<String, String> raw, boolean oscar) {
-        Source { raw = Collections.unmodifiableMap(new LinkedHashMap<>(raw)); }
+    record Source(Map<String, String> raw, boolean oscar, NativeWideArchive.Supplement supplement) {
+        Source(Map<String, String> raw, boolean oscar) {
+            this(raw, oscar, NativeWideArchive.Supplement.NONE);
+        }
+        Source {
+            raw = Collections.unmodifiableMap(new LinkedHashMap<>(raw));
+            Objects.requireNonNull(supplement);
+        }
         @Override public String toString() { return "PartitionedSource[redacted]"; }
     }
 
-    private static String quote(String key) { return "\u0060" + key + "\u0060"; }
+    static String quote(String key) { return "\u0060" + key + "\u0060"; }
 
     private static final String PROFILE = """
             SELECT p.schema_sha256,p.archive_max,p.archive_rows
@@ -106,29 +112,35 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
                AND v.IS_UPDATABLE='NO' AND p.projection_sha256=SHA2(v.VIEW_DEFINITION,256)
             """;
     private static final String COLUMNS = """
-            SELECT c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE,c.COLUMN_KEY,c.EXTRA,c.CHARACTER_SET_NAME
+            SELECT c.COLUMN_NAME,c.COLUMN_TYPE,c.IS_NULLABLE,c.COLUMN_KEY,c.EXTRA,c.COLLATION_NAME
               FROM information_schema.COLUMNS c JOIN information_schema.TABLES t
                 ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
              WHERE c.TABLE_SCHEMA=DATABASE() AND c.TABLE_NAME=? AND t.TABLE_TYPE='BASE TABLE'
                AND t.ENGINE=? ORDER BY c.ORDINAL_POSITION
             """;
 
-    private void verifyColumns(String table, List<String> names, boolean archive, boolean generated) throws SQLException {
+    private void verifyColumns(String table, List<String> names, NativeWideArchive archive, boolean generated) throws SQLException {
         try (var query = connection.prepareStatement(COLUMNS)) {
             query.setString(1, table);
-            query.setString(2, archive ? "Aria" : "InnoDB");
+            query.setString(2, archive == null ? "InnoDB" : archive.engine);
+            var columns = archive == null ? contract.columns : archive.columns(contract);
+            String collation = archive == null ? "utf8mb4_general_ci" : archive.collation;
             try (var rows = query.executeQuery()) {
                 for (String key : names) {
                     if (!rows.next()) throw new StorageUnavailable();
-                    var c = contract.columns.get(key);
+                    var c = columns.get(key);
+                    String type = archive == null ? c.type : archive.sourceType(c.type);
+                    boolean text = type.contains("char") || type.endsWith("text");
                     boolean primary = "ID".equals(key);
                     String extra = Objects.toString(rows.getString(5), "");
-                    String charset = rows.getString(6);
-                    if (!key.equals(rows.getString(1)) || !c.type.equals(rows.getString(2))
+                    String expectedExtra = primary && generated ? "auto_increment"
+                            : archive != null && "formEdited".equals(key) ? "on update current_timestamp()" : "";
+                    String actualCollation = rows.getString(6);
+                    if (!key.equals(rows.getString(1)) || !type.equals(rows.getString(2))
                             || c.nullable != "YES".equals(rows.getString(3))
                             || primary != "PRI".equals(rows.getString(4))
-                            || primary && generated != extra.contains("auto_increment")
-                            || extra.contains("GENERATED") || charset != null && !"utf8mb4".equals(charset))
+                            || !expectedExtra.equals(extra)
+                            || !Objects.equals(text ? collation : null, actualCollation))
                         throw new StorageUnavailable();
                 }
                 if (rows.next()) throw new StorageUnavailable();
@@ -151,29 +163,49 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
                 if (high < 0 || count < 0 || rows.next()) throw new StorageUnavailable();
             }
         }
-        verifyColumns(partition.archive(), List.copyOf(contract.columns.keySet()), true, true);
+        var archive = NativeWideArchive.identify(connection, partition);
+        verifyColumns(partition.archive(), List.copyOf(archive.columns(contract).keySet()), archive, true);
         var expected = new HashSet<String>();
         expected.add(partition.archive() + "_insert");
         for (String table : partition.tables()) {
             int i = partition.tables().indexOf(table);
             var names = new ArrayList<>(contract.insert.get(i));
             if (i == 0) names.addFirst("ID");
-            verifyColumns(table, names, false, i == 0);
+            verifyColumns(table, names, null, i == 0);
         }
-        for (String table : List.of(partition.archive(), partition.tables().getFirst())) {
-            expected.add(table + "_update");
-            expected.add(table + "_delete");
+        var children = new HashSet<>(partition.tables());
+        String header = partition.tables().getFirst();
+        children.remove(header);
+        try (var query = connection.prepareStatement("""
+                SELECT TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE
+                 WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_SCHEMA=DATABASE()
+                   AND REFERENCED_TABLE_NAME=? AND COLUMN_NAME='ID' AND REFERENCED_COLUMN_NAME='ID'
+                """)) {
+            query.setString(1, header);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) children.remove(rows.getString(1));
+                if (!children.isEmpty()) throw new StorageUnavailable();
+            }
         }
+        expected.add(partition.archive() + "_update");
+        expected.add(partition.archive() + "_delete");
         for (String table : partition.tables()) {
             expected.add(table + "_update");
             expected.add(table + "_delete");
         }
         try (var query = connection.prepareStatement("""
-                SELECT EVENT_OBJECT_TABLE, LOWER(EVENT_MANIPULATION) FROM information_schema.TRIGGERS
-                 WHERE TRIGGER_SCHEMA=DATABASE() AND ACTION_TIMING='BEFORE'
-                   AND ACTION_STATEMENT LIKE 'SIGNAL SQLSTATE %Immutable form revision%'
+                SELECT EVENT_OBJECT_TABLE, LOWER(EVENT_MANIPULATION),
+                       ACTION_TIMING='BEFORE' AND BINARY ACTION_STATEMENT =
+                          'SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT=''Immutable form revision'''
+                  FROM information_schema.TRIGGERS
+                 WHERE TRIGGER_SCHEMA=DATABASE()
                 """); var rows = query.executeQuery()) {
-            while (rows.next()) expected.remove(rows.getString(1) + "_" + rows.getString(2));
+            while (rows.next()) {
+                String table = rows.getString(1);
+                if ((partition.archive().equals(table) || partition.tables().contains(table))
+                        && (!rows.getBoolean(3) || !expected.remove(table + "_" + rows.getString(2))))
+                    throw new StorageUnavailable();
+            }
             if (!expected.isEmpty()) throw new StorageUnavailable();
         }
         try (var query = connection.createStatement();
@@ -208,18 +240,22 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
         }
         String coverage = "SELECT COALESCE(MAX(v.ID),0),COUNT(*),COUNT(l.record_id),"
                 + "(SELECT COUNT(*) FROM " + root + " WHERE demographic_no=?),"
-                + "(SELECT COUNT(*) FROM " + shape.archive() + " WHERE demographic_no=?)"
+                + "(SELECT COUNT(*) FROM " + shape.archive() + " WHERE demographic_no=?),"
+                + "(SELECT COUNT(*) FROM native_form_ledger WHERE native_table=? AND demographic_no=?)"
                 + " FROM " + shape.projection() + " v LEFT JOIN native_form_ledger l"
                 + " ON v.ID=l.record_id AND v.demographic_no=l.demographic_no AND l.native_table=?"
+                + " AND l.form_key='rourke-2009' AND l.edition='2009'"
                 + " AND l.manifest_sha256=UNHEX(?) WHERE v.demographic_no=?";
         try (var query = connection.prepareStatement(coverage)) {
             query.setInt(1, patient);
             query.setInt(2, patient);
             query.setString(3, shape.projection());
-            query.setString(4, release);
-            query.setInt(5, patient);
+            query.setInt(4, patient);
+            query.setString(5, shape.projection());
+            query.setString(6, release);
+            query.setInt(7, patient);
             try (var rows = query.executeQuery()) {
-                if (!rows.next() || rows.getLong(2) != rows.getLong(3)
+                if (!rows.next() || rows.getLong(2) != rows.getLong(3) || rows.getLong(2) != rows.getLong(6)
                         || rows.getLong(2) != rows.getLong(4) + rows.getLong(5)) throw new StorageUnavailable();
                 int visible = rows.getInt(1);
                 if (latest > 0 && visible != latest) throw new java.util.ConcurrentModificationException("Chart changed");
@@ -230,22 +266,48 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
 
     Source read(int patient, int id, int high) throws SQLException {
         var raw = readPhysical(patient, id);
-        try (var query = connection.prepareStatement("""
-                SELECT origin FROM native_form_ledger
-                 WHERE native_table=? AND demographic_no=? AND record_id=? AND manifest_sha256=UNHEX(?)
-                """)) {
+        var archive = NativeWideArchive.identify(connection, contract.partition);
+        // Consume the chain in one round trip. Never guess a source using demographic alone.
+        String sql = """
+                SELECT record_id,origin,source_id
+                  FROM native_form_ledger
+                 WHERE native_table=? AND demographic_no=? AND manifest_sha256=UNHEX(?)
+                   AND form_key='rourke-2009' AND edition='2009' AND record_id<=?
+                 ORDER BY record_id DESC
+                """;
+        int ancestor = id;
+        boolean original = false;
+        try (var query = connection.prepareStatement(sql)) {
             query.setString(1, contract.partition.projection());
             query.setInt(2, patient);
-            query.setInt(3, id);
-            query.setString(4, release);
+            query.setString(3, release);
+            query.setInt(4, id);
             try (var rows = query.executeQuery()) {
-                if (!rows.next()) throw new StorageUnavailable();
-                String origin = rows.getString(1);
-                if (rows.next() || (id > high ? !"MOUNTED".equals(origin) : !Set.of("OSCAR19", "CARLOS").contains(origin)))
-                    throw new StorageUnavailable();
-                return new Source(raw, "OSCAR19".equals(origin));
+                boolean found = false;
+                while (rows.next()) {
+                    if (rows.getInt(1) != ancestor) continue;
+                    String origin = rows.getString(2);
+                    int parent = rows.getInt(3);
+                    boolean imported = rows.wasNull();
+                    if (ancestor <= high) {
+                        if (!imported || !Set.of("OSCAR19", "CARLOS").contains(origin)
+                                || archive.oscarOnly() && !"OSCAR19".equals(origin)) throw new StorageUnavailable();
+                        original = ancestor == id && "OSCAR19".equals(origin);
+                        found = true;
+                        break;
+                    }
+                    if (!"MOUNTED".equals(origin) || imported || parent < 0 || parent >= ancestor)
+                        throw new StorageUnavailable();
+                    ancestor = parent;
+                    if (ancestor == 0) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) throw new StorageUnavailable();
             }
         }
+        return new Source(raw, original, archive.readSupplement(connection, contract.partition, patient, ancestor));
     }
 
     private Map<String, String> readPhysical(int patient, int id) throws SQLException {
@@ -270,9 +332,12 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
         if (connection.getAutoCommit() || connection.isReadOnly() || !candidate.keySet().equals(contract.columns.keySet())
                 || !Integer.toString(patient).equals(candidate.get("demographic_no"))) throw new StorageUnavailable();
         var values = new HashMap<>(candidate);
-        try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT CAST(CURRENT_TIMESTAMP AS CHAR)")) {
+        long timestamp;
+        try (var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT CAST(CURRENT_TIMESTAMP AS CHAR),UNIX_TIMESTAMP()")) {
             if (!rows.next()) throw new StorageUnavailable();
             values.put("formEdited", rows.getString(1));
+            timestamp = rows.getLong(2);
         }
         int id = 0;
         for (int part = 0; part < contract.insert.size(); ++part) {
@@ -293,6 +358,15 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
             }
         }
         if (id <= 0 || !readPhysical(patient, id).equals(values)) throw new StorageUnavailable();
+        // A repeated local time during the autumn DST transition can have two different UTC instants.
+        try (var query = connection.prepareStatement("SELECT UNIX_TIMESTAMP(formEdited) FROM "
+                + contract.partition.tables().getFirst() + " WHERE ID=? AND demographic_no=?")) {
+            query.setInt(1, id);
+            query.setInt(2, patient);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next() || rows.getLong(1) != timestamp || rows.next()) throw new StorageUnavailable();
+            }
+        }
         return id;
     }
 }

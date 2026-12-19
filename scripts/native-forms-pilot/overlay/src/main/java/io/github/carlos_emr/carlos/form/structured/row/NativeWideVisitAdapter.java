@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2009Record;
+import io.github.carlos_emr.carlos.form.NativeFormArchive;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativePartition;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
@@ -53,6 +54,8 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
 
     /** @return true if a superseded route must never reach the old writer */
     public static boolean ownsRoute(String view) { return view != null && ROUTES.contains(view); }
+    /** @return the single combined view that displays all four guides */
+    public static String canonicalView() { return VIEW; }
     @Override public String family() { return "native-wide-visit"; }
     @Override public String legacyTable(String view) { return ownsRoute(view) ? PARTITION.projection() : null; }
     @Override public String legacyRoute(FrmRecord record) { return record instanceof FrmRourke2009Record ? VIEW : null; }
@@ -77,7 +80,8 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
         var bindings = definition.bindings();
         var layout = definition.asset("assets/geometry.json");
         var workflow = definition.asset("assets/workflow.json");
-        if (!"rourke-2009".equals(bindings.id()) || !"2009".equals(bindings.edition())
+        if (!"bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0".equals(definition.digest())
+                || !"rourke-2009".equals(bindings.id()) || !"2009".equals(bindings.edition())
                 || !List.of(VIEW).equals(definition.views()) || layout == null || workflow == null
                 || !"spread".equals(layout.at("/navigation/mode").asText()) || layout.path("pages").size() != 4
                 || !"assets/banner.png".equals(workflow.path("banner").asText())
@@ -119,6 +123,8 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
         if (actor == null || patient <= 0 || source < 0 || !supports(d.view(), d.formClass(), d.table())
                 || !family().equals(d.family())) throw new IllegalArgumentException("Invalid clinical record identity");
         return NativeRowTransaction.authorized(actor, patient, writing, (connection, _) -> {
+            // A single legacy XML row cannot represent the archive, source link and four guides.
+            if (writing && NativeFormArchive.enabled()) throw new StorageUnavailable();
             var store = new NativePartitionedStore(connection, CONTRACT, d.digest());
             int high = store.verify();
             int latest = store.latest(patient, writing, high);
@@ -138,6 +144,8 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
         var snapshot = transact(actor, d, patient, source, false, State::snapshot);
         var context = new HashMap<String, Object>();
         var workflow = d.asset("assets/workflow.json");
+        var history = snapshot.selected().supplement();
+        if (history.ancestor() > 0) context.put("historicalAnswers", history.entries(d.asset(NativeWideVisitPdf.LEGEND)));
         context.put("sex", snapshot.sex());
         context.put("today", LocalDate.now().toString());
         context.put("initialAgeUnit", "day");
@@ -159,7 +167,7 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
                     + second + "5" + second + "6&__numPages=2&__graphType=LENGTH&__template=" + prefix + "s");
             context.put("headUrl", graph + "2" + data + "3" + data + "4&__graphType=HEAD_CIRC&__template=" + prefix + "spg2");
         }
-        return snapshot.opening(d.bindings(), context);
+        return snapshot.opening(d.bindings(), context, NativeFormArchive.enabled());
     }
 
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint,
@@ -179,13 +187,14 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
         if (!supportsPrint(d.view(), posted.get("submit"))) throw new IllegalArgumentException("Invalid guide preview");
         var snapshot = transact(actor, d, patient, source, false, State::snapshot);
         var pending = snapshot.apply(d.bindings(), fingerprint, actor.getLoggedInProviderNo(), posted);
-        return NativeWideVisitPdf.render(d, pending, snapshot.sex(), false);
+        return NativeWideVisitPdf.render(d, pending, snapshot.sex(), false, snapshot.selected().supplement());
     }
 
     @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int source) throws IOException {
         if (source <= 0) throw new IllegalArgumentException("Missing guide revision");
         var snapshot = transact(actor, d, patient, source, false, State::snapshot);
-        return NativeWideVisitPdf.render(d, snapshot.selected().raw(), snapshot.sex(), snapshot.selected().oscar());
+        return NativeWideVisitPdf.render(d, snapshot.selected().raw(), snapshot.sex(),
+                snapshot.selected().oscar(), snapshot.selected().supplement());
     }
 
     @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int source, boolean all)

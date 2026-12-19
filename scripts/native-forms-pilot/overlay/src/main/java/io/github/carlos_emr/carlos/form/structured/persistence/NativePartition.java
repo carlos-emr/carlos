@@ -52,6 +52,12 @@ public enum NativePartition {
     /** @return header followed by the ordered detail tables */
     public List<String> tables() { return tables; }
 
+    /** @return whether an ordinary legacy XML import would bypass this partition's write contract */
+    public boolean owns(String table) {
+        return projection.equalsIgnoreCase(table) || archive.equalsIgnoreCase(table)
+                || tables.stream().anyMatch(name -> name.equalsIgnoreCase(table));
+    }
+
     /** A physical table is never interchangeable with a view by application configuration. */
     static Set<String> writes(String logical, Set<String> children) {
         for (var partition : values()) {

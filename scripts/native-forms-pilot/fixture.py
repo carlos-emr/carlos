@@ -21,8 +21,8 @@ def part(key):
     return int(key[1]) if re.match(r"^p[1-4]_", key) else 0
 
 
-def schema(data):
-    if hashlib.sha256(data).hexdigest() != SCHEMA:
+def schema(data, expected=SCHEMA):
+    if hashlib.sha256(data).hexdigest() != expected:
         raise ValueError("Unknown physical schema")
     fields = {}
     for line in data.decode("ascii").splitlines():
@@ -117,6 +117,41 @@ DELIMITER ;"""]
         literal = "NULL" if value is None else "'" + value.replace("'", "''") + "'"
         assignments.append(f"  `{key}` = {literal}")
     blocks.append("INSERT INTO formRourke2009_archive SET\n" + ",\n".join(assignments) + ";")
+    blocks.extend(partitions(fields, fields, 734002))
+    blocks[-1] += f"""
+
+DELIMITER //
+BEGIN NOT ATOMIC
+  IF (SELECT COUNT(*) FROM native_form_partition_profile WHERE phase='PREPARING'
+         AND archive_max=734001 AND archive_rows=1 AND CHAR_LENGTH(projection_sha256)=64) <> 1
+      OR (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
+            AND ACTION_TIMING='BEFORE'
+            AND ACTION_STATEMENT LIKE 'SIGNAL SQLSTATE %Immutable form revision%') <> 13
+      OR (SELECT COUNT(*) FROM {VIEW} WHERE ID=734001 AND demographic_no=555005
+            AND c_birthRemarks='Routine delivery') <> 1 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Incomplete synthetic profile';
+  END IF;
+  START TRANSACTION;
+  INSERT INTO native_form_ledger(native_table,demographic_no,record_id,form_key,edition,
+                                manifest_sha256,origin,security_no,provider_no,lastUpdateUser)
+  SELECT '{VIEW}',555005,734001,'rourke-2009','2009',
+         UNHEX('{release}'),'OSCAR19',security_no,'999998','999998'
+    FROM security WHERE provider_no='999998' AND security_no>0;
+  UPDATE native_form_partition_profile SET phase='READY'
+    WHERE logical_name='{VIEW}' AND phase='PREPARING' AND projection_sha256 IS NOT NULL;
+  COMMIT;
+END //
+DELIMITER ;
+
+SELECT phase, archive_max, archive_rows FROM native_form_partition_profile;"""
+    (target / "fixture.sql").write_text("\n\n".join(blocks) + "\n", encoding="ascii")
+
+
+def partitions(fields, source, next_id):
+    """One canonical reader and five physical write tables for each verified archive."""
+    if not isinstance(next_id, int) or next_id <= 0:
+        raise ValueError("Invalid revision boundary")
+    blocks = []
     blocks.append(f"""CREATE TABLE native_form_partition_profile (
   logical_name VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
   schema_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -142,12 +177,12 @@ SELECT '{VIEW}', '{SCHEMA}', MAX(ID), COUNT(*), 'PREPARING'
             columns.append("KEY chart_revision(demographic_no,ID)")
         options = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"
         if not page:
-            options += " AUTO_INCREMENT=734002"
+            options += f" AUTO_INCREMENT={next_id}"
         blocks.append(f"CREATE TABLE {table} (\n  " + ",\n  ".join(columns) + f"\n) {options};")
     blocks.extend(guards(ARCHIVE, ("INSERT", "UPDATE", "DELETE")))
     for table in TABLES:
         blocks.extend(guards(table, ("UPDATE", "DELETE")))
-    legacy = ",\n  ".join(f"`{key}`" for key in fields)
+    legacy = ",\n  ".join(f"`{key}`" if key in source else f"NULL AS `{key}`" for key in fields)
     current = ",\n  ".join(f"w{part(key)}.`{key}`" for key in fields)
     joins = "\n".join(f"INNER JOIN {TABLES[i]} w{i} USING(ID)" for i in range(1, 5))
     blocks.append(f"""CREATE SQL SECURITY INVOKER VIEW {VIEW} AS
@@ -164,30 +199,5 @@ UPDATE native_form_partition_profile
    SET projection_sha256=(SELECT SHA2(VIEW_DEFINITION,256) FROM information_schema.VIEWS
           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{VIEW}'
             AND SECURITY_TYPE='INVOKER' AND IS_UPDATABLE='NO')
- WHERE logical_name='{VIEW}' AND phase='PREPARING';
-
-DELIMITER //
-BEGIN NOT ATOMIC
-  IF (SELECT COUNT(*) FROM native_form_partition_profile WHERE phase='PREPARING'
-         AND archive_max=734001 AND archive_rows=1 AND CHAR_LENGTH(projection_sha256)=64) <> 1
-      OR (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
-            AND ACTION_TIMING='BEFORE'
-            AND ACTION_STATEMENT LIKE 'SIGNAL SQLSTATE %Immutable form revision%') <> 13
-      OR (SELECT COUNT(*) FROM {VIEW} WHERE ID=734001 AND demographic_no=555005
-            AND c_birthRemarks='Routine delivery') <> 1 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Incomplete synthetic profile';
-  END IF;
-  START TRANSACTION;
-  INSERT INTO native_form_ledger(native_table,demographic_no,record_id,form_key,edition,
-                                manifest_sha256,origin,security_no,provider_no,lastUpdateUser)
-  SELECT '{VIEW}',555005,734001,'rourke-2009','2009',
-         UNHEX('{release}'),'OSCAR19',security_no,'999998','999998'
-    FROM security WHERE provider_no='999998' AND security_no>0;
-  UPDATE native_form_partition_profile SET phase='READY'
-    WHERE logical_name='{VIEW}' AND phase='PREPARING' AND projection_sha256 IS NOT NULL;
-  COMMIT;
-END //
-DELIMITER ;
-
-SELECT phase, archive_max, archive_rows FROM native_form_partition_profile;""")
-    (target / "fixture.sql").write_text("\n\n".join(blocks) + "\n", encoding="ascii")
+ WHERE logical_name='{VIEW}' AND phase='PREPARING';""")
+    return blocks
