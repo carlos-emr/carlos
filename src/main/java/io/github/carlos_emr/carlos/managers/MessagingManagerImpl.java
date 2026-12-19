@@ -373,6 +373,11 @@ public class MessagingManagerImpl implements MessagingManager {
         String delegateName = "";
         ProviderDataDao dao = SpringUtils.getBean(ProviderDataDao.class);
         ProviderData pd = dao.findByProviderNo(delegate);
+        // The lab recall delegate is a saved preference and can name a provider record that has
+        // since been removed; opening Lab Recall then failed with HTTP 500 (#6934, BUG-D14-07).
+        if (pd == null) {
+            return delegateName;
+        }
 
         delegateName = pd.getLastName() + ", " + pd.getFirstName();
 
@@ -397,6 +402,10 @@ public class MessagingManagerImpl implements MessagingManager {
         String[] recipients = removeDuplicates(systemMessage.getRecipients());
 
         ArrayList<MsgProviderData> providerListing = messageData.getProviderStructure(loggedInInfo, recipients);
+        if (providerListing.isEmpty()) {
+            // Every recipient is deactivated or unknown: there is no one to deliver to.
+            return null;
+        }
         String sentToWho = messageData.createSentToString(providerListing);
         Integer messageIdInteger = null;
         String messageId = messageData.sendMessageReview(

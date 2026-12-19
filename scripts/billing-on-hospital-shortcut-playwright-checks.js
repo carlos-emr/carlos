@@ -15,7 +15,8 @@
  * service date) and closes the window; page 1 reopened lists that claim in the patient's history;
  * Save and Back writes a second claim and returns the window to page 1 for the same patient; a
  * French (fr-CA) browser's page 1 shows a translated Next that still posts "Next", so its bill is
- * priced and saved.
+ * priced and saved; in a browser west of Greenwich (America/Toronto) the service date survives Back
+ * to Edit and a later open and close of the calendar, where it used to move back one day (#7299).
  * Before #5055 the Master Record had no Hospital Billing link (#654 removed it), so this check failed
  * at its first step; the service-date calendar then threw on open ("Maximum call stack size
  * exceeded"), Save reopened page 1 instead of closing, and a translated Next posted its label, which
@@ -289,6 +290,50 @@ async function workflow(s) {
       await closed;
     } finally {
       await fr.close();
+    }
+  });
+
+  await s.step('a browser west of Greenwich keeps the service date through Back to Edit and the calendar (#7299)', async () => {
+    // Page 1 is handed its service dates back as YYYY-MM-DD text, which new Date() reads as midnight
+    // UTC: the evening before in Toronto. Closing the calendar after Back to Edit then rewrote every
+    // date one day earlier. The main context may run in UTC, where the two readings agree.
+    const before = claims().length;
+    const west = await h.newContext(s.context.browser(), s.config, { timezoneId: 'America/Toronto' });
+    west.setDefaultTimeout(20000);
+    west.on('page', page => h.wireStrictPage(page, 'hospital-billing-west', s.recorder));
+    try {
+      const schedule = await h.login(west, s.config, s.recorder, { label: 'login-west' });
+      const { masterPage } = await openMasterRecord(west, schedule, s.recorder, {
+        searchTerm: marker, preferredDemographicNo: patient, timeout: 20000,
+      });
+      const page = await ui.clickOpensPopup(masterPage, masterPage.locator('#hospitalBillingLink'), {
+        context: west, recorder: s.recorder, label: 'hospital-billing-west', timeout: 20000,
+      });
+      h.assert(await page.evaluate(() => new Date().getTimezoneOffset()) > 0, 'The browser is not west of Greenwich');
+      const localToday = await page.evaluate(() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      });
+      const billDate = async () => (await page.locator('textarea[name="billDate"]').inputValue()).trim();
+      await pickServiceDate(page);
+      h.assert(await billDate() === localToday, `The calendar recorded ${await billDate()}, not the picked day ${localToday}`);
+      const filled = await fillBill(page, { admission, provider });
+      if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
+      await next(page);
+      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await h.assertNotErrorPage(page, 'shortcut page 1 after Back to Edit west of Greenwich');
+      h.assert(await billDate() === localToday, `Back to Edit returned the service date as ${await billDate()}, not ${localToday}`);
+      // Open the calendar and close it without picking: closing rewrites the box from its selected days.
+      await page.locator('#trigger').click();
+      const calendar = page.locator('.flatpickr-calendar.open');
+      await calendar.waitFor({ state: 'visible' });
+      await page.locator('form[name="titlesearch"] b').first().click();
+      await calendar.waitFor({ state: 'hidden' });
+      h.assert(await billDate() === localToday,
+        `Closing the calendar after Back to Edit moved the service date from ${localToday} to ${await billDate()}`);
+      h.assert(claims().length === before, 'Next and Back to Edit wrote a claim');
+    } finally {
+      await west.close();
     }
   });
 }

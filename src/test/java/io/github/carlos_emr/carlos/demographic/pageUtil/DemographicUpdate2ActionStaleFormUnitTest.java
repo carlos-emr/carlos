@@ -489,6 +489,46 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
                 .singleElement().extracting(DemographicExt::getValue).isEqualTo("");
     }
 
+    @Test
+    void shouldKeepStoredAnswers_whenPrimaryCareAndEmploymentSelectsAreNotShown() throws Exception {
+        databaseAfterAnotherSave();
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(
+                new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100"),
+                new DemographicExt(81, "999998", PATIENT, "HasPrimaryCarePhysician", "Yes"),
+                new DemographicExt(82, "999998", PATIENT, "EmploymentStatus", "FAKE-EMPLOYED"))));
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DemographicExt::getKey)
+                .doesNotContain("HasPrimaryCarePhysician", "EmploymentStatus");
+        // The save's history records the kept answers, not a blank.
+        ArgumentCaptor<DemographicExtArchive> archived = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(archived.capture());
+        assertThat(archived.getAllValues())
+                .filteredOn(row -> Set.of("HasPrimaryCarePhysician", "EmploymentStatus").contains(row.getKey()))
+                .extracting(DemographicExtArchive::getKey, DemographicExtArchive::getValue)
+                .containsExactlyInAnyOrder(Tuple.tuple("HasPrimaryCarePhysician", "Yes"),
+                        Tuple.tuple("EmploymentStatus", "FAKE-EMPLOYED"));
+    }
+
+    @Test
+    void shouldSaveTheChosenAnswers_whenPrimaryCareAndEmploymentSelectsAreShown() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("HasPrimaryCarePhysician", "Yes");
+        request.setParameter("EmploymentStatus", "N/A");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).filteredOn(row -> "HasPrimaryCarePhysician".equals(row.getKey()))
+                .singleElement().extracting(DemographicExt::getValue).isEqualTo("Yes");
+        assertThat(saved.getAllValues()).filteredOn(row -> "EmploymentStatus".equals(row.getKey()))
+                .singleElement().extracting(DemographicExt::getValue).isEqualTo("N/A");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
     void shouldSaveTheStoredForm_forEachUsualStyle(String phone) throws Exception {
@@ -698,6 +738,224 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         // A key the patient has no row for yet is inserted once, as a new row.
         assertThat(saved.getAllValues()).filteredOn(extension -> "hPhoneExt".equals(extension.getKey()))
                 .singleElement().satisfies(extension -> assertThat(extension.getId()).isNull());
+    }
+
+    /** The patient as stored, with values in the controls a clinic may lock (#6919). */
+    private static Demographic storedWithLockableValues() {
+        Demographic patient = stored("555-0187");
+        patient.setLastName("FAKE-STORED");
+        patient.setHin("FAKE1234");
+        patient.setVer("AB");
+        patient.setChartNo("FAKE-CHART");
+        patient.setFamilyDoctor("<rdohip>123456</rdohip><rd>FAKE-REFERRER,Pat</rd>");
+        patient.setEffDate(new Date(1_600_000_000_000L));
+        patient.setHcRenewDate(new Date(1_650_000_000_000L));
+        return patient;
+    }
+
+    /** A clinic configuration that locks the named Master Record controls. */
+    private static CarlosProperties lockingConfiguration(String... controls) {
+        CarlosProperties configuration = mock(CarlosProperties.class);
+        for (String control : controls) {
+            when(configuration.getProperty(eq("demographic.edit." + control), anyString())).thenReturn("disabled");
+        }
+        return configuration;
+    }
+
+    @Test
+    void shouldKeepTheStoredValues_whenLockedControlsAreOmitted() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithLockableValues());
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        when(customs.find(PATIENT)).thenAnswer(inv -> {
+            DemographicCust cust = storedCust();
+            cust.setNurse("999001");
+            cust.setResident("999002");
+            cust.setMidwife("999003");
+            return cust;
+        });
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(
+                new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100"),
+                new DemographicExt(80, "999998", PATIENT, "cytolNum", "FAKE-CYTOLOGY"))));
+        // A browser never posts a disabled control: these arrive without any of the locked ones.
+        request.removeParameter("last_name");
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("eff_date_month", "01");
+        request.setParameter("eff_date_date", "02");
+        request.setParameter("resident", "");
+        CarlosProperties configuration = lockingConfiguration("last_name", "hin", "ver", "chart_no", "r_doctor",
+                "eff_date_year", "hc_renew_date_year", "hc_renew_date_month", "hc_renew_date_date",
+                "nurse", "midwife", "cytolNum");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        Demographic patient = saved.getValue();
+        assertThat(patient.getLastName()).isEqualTo("FAKE-STORED");
+        assertThat(patient.getHin()).isEqualTo("FAKE1234");
+        assertThat(patient.getVer()).isEqualTo("AB");
+        assertThat(patient.getChartNo()).isEqualTo("FAKE-CHART");
+        // The locked name part is kept; the editable number part takes the posted value.
+        assertThat(patient.getFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFERRER,Pat</rd>");
+        assertThat(patient.getEffDate()).isEqualTo(new Date(1_600_000_000_000L));
+        assertThat(patient.getHcRenewDate()).isEqualTo(new Date(1_650_000_000_000L));
+        // An unlocked control the form posted is applied as before.
+        assertThat(patient.getCity()).isEqualTo("CITY-A");
+
+        ArgumentCaptor<DemographicCust> cust = ArgumentCaptor.forClass(DemographicCust.class);
+        verify(customs).merge(cust.capture());
+        assertThat(cust.getValue().getNurse()).isEqualTo("999001");
+        assertThat(cust.getValue().getMidwife()).isEqualTo("999003");
+        assertThat(cust.getValue().getResident()).isEmpty();
+
+        ArgumentCaptor<DemographicExt> written = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(written.capture());
+        assertThat(written.getAllValues()).extracting(DemographicExt::getKey).doesNotContain("cytolNum");
+        ArgumentCaptor<DemographicExtArchive> archived = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(archived.capture());
+        assertThat(archived.getAllValues()).filteredOn(row -> "cytolNum".equals(row.getKey()))
+                .singleElement().extracting(DemographicExtArchive::getValue).isEqualTo("FAKE-CYTOLOGY");
+    }
+
+    @Test
+    void shouldKeepTheWholeReferralDoctor_whenBothOfItsControlsAreLocked() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithLockableValues());
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+
+        CarlosProperties configuration = lockingConfiguration("r_doctor", "r_doctor_ohip");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE-REFERRER,Pat</rd>");
+    }
+
+    /** The patient as stored, with a family doctor beside the referral doctor (an import wrote it): 73 characters. */
+    private static Demographic storedWithFamilyDoctor() {
+        Demographic patient = storedWithLockableValues();
+        patient.setFamilyDoctor("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,Doc</family_doc>");
+        return patient;
+    }
+
+    /** The row read before the lock and the locked row are both {@link #storedWithFamilyDoctor()}. */
+    private void storedFamilyDoctor() {
+        databaseAfterAnotherSave();
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithFamilyDoctor());
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithFamilyDoctor());
+    }
+
+    private String savedFamilyDoctor() {
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        return saved.getValue().getFamilyDoctor();
+    }
+
+    @Test
+    void shouldKeepTheStoredFamilyDoctor_whenTheColumnStillHoldsItBesideTheReferralDoctor() throws Exception {
+        storedFamilyDoctor();
+        // The Master Record form posts the referral doctor and has no family doctor control. With this
+        // name the column is exactly full.
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("r_doctor", "FAKE-REFER,Pats");
+
+        new DemographicUpdate2Action().execute();
+
+        String column = savedFamilyDoctor();
+        assertThat(column).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFER,Pats</rd><family_doc>FAKE,Doc</family_doc>");
+        assertThat(column).hasSize(Demographic.FAMILY_DOCTOR_MAX_LENGTH);
+    }
+
+    @Test
+    void shouldLeaveOutTheStoredFamilyDoctor_whenItNoLongerFitsBesideTheReferralDoctor() throws Exception {
+        storedFamilyDoctor();
+        // One character more than the column holds with the stored family doctor: the save goes
+        // ahead without it, as every save did before, rather than being refused as too long.
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("r_doctor", "FAKE-REFER,Patsy");
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isNotEqualTo("validationError");
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFER,Patsy</rd>");
+    }
+
+    @Test
+    void shouldKeepTheStoredFamilyDoctor_whenOneReferralDoctorControlIsLocked() throws Exception {
+        storedFamilyDoctor();
+        request.setParameter("r_doctor_ohip", "654321");
+        CarlosProperties configuration = lockingConfiguration("r_doctor");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,Doc</family_doc>");
+    }
+
+    @Test
+    void shouldWriteThePostedFamilyDoctor_whenTheRequestHasOne() throws Exception {
+        storedFamilyDoctor();
+        request.setParameter("r_doctor_ohip", "123456");
+        request.setParameter("r_doctor", "FAKE,Pat");
+        request.setParameter("family_doc", "FAKE,New");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,New</family_doc>");
+    }
+
+    @Test
+    void shouldWriteNoFamilyDoctor_whenNeitherTheRequestNorTheRecordHasOne() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("r_doctor", "FAKE-OTHER,Ref");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-OTHER,Ref</rd>");
+    }
+
+    @Test
+    void shouldApplyAPostedValue_whenItsControlIsLocked() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        request.setParameter("hin", "FAKE5678");
+
+        CarlosProperties configuration = lockingConfiguration("hin");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getHin()).isEqualTo("FAKE5678");
+    }
+
+    @Test
+    void shouldStillClearAnOmittedField_whenItsControlIsNotLocked() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getHin()).isNull();
+        // The entity stores an absent chart number as an empty one.
+        assertThat(saved.getValue().getChartNo()).isEmpty();
     }
 
     @ParameterizedTest

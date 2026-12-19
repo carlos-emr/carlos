@@ -38,6 +38,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -110,6 +113,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isEqualTo(4242);
     }
 
     @Test
@@ -120,6 +124,9 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        // The page uses this number, not the posted text, which it could not parse with the spaces.
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE))
+                .isEqualTo(Integer.MAX_VALUE);
     }
 
     @Test
@@ -129,6 +136,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -137,6 +145,24 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isNull();
+    }
+
+    @ParameterizedTest(name = "billing_no=[{0}]")
+    @NullSource
+    @ValueSource(strings = {" ", "abc", "12a", "-5", "1.5", "+7"})
+    void shouldReadNoInvoice_whenTheNumberIsAbsentOrNotDigits(String billingNo) throws Exception {
+        if (billingNo != null) {
+            request.setParameter("billing_no", billingNo);
+        }
+
+        // The page then only asks for an invoice. When it parsed the text itself, most of these failed
+        // with HTTP 500; "-5" showed the empty page and "+7" opened invoice 7.
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
     }
 
     @Test

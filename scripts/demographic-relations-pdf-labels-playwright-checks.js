@@ -14,13 +14,22 @@
  * Asserts: compose and the chooser are scoped to the owned patient; the preview
  * request carries the item key and no page HTML; the preview response is a
  * complete PDF whose text (pdftotext) carries the patient's name and address;
- * previewing persists nothing (no message, no patient link); and, last, that the
- * address is reproduced literally, markup-like characters included (the label
- * page now encodes patient fields).
+ * previewing persists nothing (no message, no patient link); the patient's nurse,
+ * resident and roster date are printed under Nurse, Resident and Enrolment Date
+ * (#6919: OSCAR 19 swapped the first two and printed the health card renewal date);
+ * the address is reproduced literally, markup-like characters included (the label
+ * page now encodes patient fields); and, last, that the summary label and the label
+ * print page still open for the patient once its date of birth is removed (#6919:
+ * both failed with HTTP 500).
  *
  * Fixtures and cleanup: the owned FAKE- patient from runWorkflow, given a
- * synthetic address; it is removed by the workflow session, after any messenger
- * rows a defective preview linked to it or marked with the run marker. Nothing is sent.
+ * synthetic address, a roster date, a different health card renewal date and a
+ * care team of two throwaway FAKE- providers (a demographiccust row); it is removed
+ * by the workflow session, after the care team and any messenger rows a defective
+ * preview linked to it or marked with the run marker. Nothing is sent. The label
+ * reads the care team from the five-minute active-provider cache, which a provider
+ * seeded by SQL does not evict, so the check first waits (up to 5.5 minutes) until
+ * the summary label lists both providers.
  *
  * Not covered here: demographic/AddRelation and DeleteRelation have no UI entry
  * while NEW_CONTACTS_UI is on (the Master Record's "Add Relation" pill is rendered
@@ -29,17 +38,33 @@
  * pdftotext by demographic-label-content.
  */
 const { execFileSync } = require('node:child_process');
+const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const { assertIsPdf } = require('./demographic-labels-playwright-checks');
 const { runWorkflow } = require('./lib/workflow-session');
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 
 const TIMEOUT = 30000;
 const compact = text => text.replace(/\s+/g, '');
 
-function pdfText(bytes) {
-  return execFileSync('pdftotext', ['-', '-'], {
+function pdfText(bytes, layout = false) {
+  return execFileSync('pdftotext', [...(layout ? ['-layout'] : []), '-', '-'], {
     input: bytes, encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
   });
+}
+
+function pickUnusedProviderNo(sql, taken = []) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = String(randomInt(700000, 999000));
+    const quoted = h.sqlString(candidate);
+    if (taken.includes(candidate)) continue;
+    const used = sql.value(`SELECT (SELECT COUNT(*) FROM provider WHERE provider_no=${quoted})
+      + (SELECT COUNT(*) FROM demographic WHERE provider_no=${quoted})
+      + (SELECT COUNT(*) FROM demographiccust WHERE ${quoted} IN (cust1,cust2,cust4))`);
+    if (used === '0') return candidate;
+  }
+  h.assert(false, 'No unused provider number was found in the fixture range');
+  return null;
 }
 
 async function workflow(s) {
@@ -73,7 +98,51 @@ async function workflow(s) {
     + (SELECT COUNT(*) FROM messagetbl WHERE thesubject LIKE ${markerLike} OR themessage LIKE ${markerLike})`);
   h.assert(persisted() === '0', 'The owned patient already has messenger rows');
 
+  // The care team and the enrolment (roster) date the label must print under their own headings
+  // (#6919, W2B-D07-06). The names stay distinct within the 20 characters the label prints; the
+  // health card renewal date differs from the roster date, which is what the label printed before.
+  const suffix = s.marker.slice(-6);
+  const nurseName = `FAKE-N${suffix}`;
+  const residentName = `FAKE-R${suffix}`;
+  const nurse = pickUnusedProviderNo(s.sql);
+  const resident = pickUnusedProviderNo(s.sql, [nurse]);
+  const careTeam = `${h.sqlString(nurse)},${h.sqlString(resident)}`;
+  const careTeamNames = `${h.sqlString(nurseName)},${h.sqlString(residentName)}`;
+  s.cleanup(() => {
+    s.sql.execute(`DELETE FROM demographiccust WHERE demographic_no=${s.patient};
+      DELETE FROM provider WHERE provider_no IN (${careTeam}) AND last_name IN (${careTeamNames})`);
+    h.assert(s.sql.value(`SELECT (SELECT COUNT(*) FROM demographiccust WHERE demographic_no=${s.patient})
+      + (SELECT COUNT(*) FROM provider WHERE provider_no IN (${careTeam}))`) === '0',
+    'The care team fixture (demographiccust row and providers) was not removed');
+  });
+  for (const [number, name, type] of [[nurse, nurseName, 'nurse'], [resident, residentName, 'resident']]) {
+    s.sql.execute(`INSERT INTO provider (provider_no,last_name,first_name,provider_type,specialty,sex,status,lastUpdateUser,lastUpdateDate)
+      VALUES (${h.sqlString(number)},${h.sqlString(name)},'Fake',${h.sqlString(type)},'','F','1',${h.sqlString(s.provider)},NOW())`);
+  }
+  s.sql.execute(`INSERT INTO demographiccust (demographic_no,cust1,cust2,cust3,cust4,content)
+      VALUES (${s.patient},${h.sqlString(nurse)},${h.sqlString(resident)},'','','');
+    UPDATE demographic SET roster_status='RO',roster_date='2019-03-14',hc_renew_date='2031-11-27'
+      WHERE demographic_no=${s.patient} AND last_name=${h.sqlString(s.marker)}`);
+
   let compose;
+  const labelPage = route => authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/demographic/${route}`),
+    { params: { demographic_no: s.patient } });
+  await s.step('the summary label lists the owned care team once the active-provider cache holds it', async () => {
+    // The label finds the care team in ProviderDao.getActiveProviders(), a five-minute Spring cache
+    // that only the application's own provider saves evict, so providers seeded by SQL are listed
+    // once the entry written before the insert expires.
+    const deadline = Date.now() + 330000;
+    for (;;) {
+      const response = await labelPage('DemographicPdfLabel');
+      h.assert(response.status() === 200, `The summary label answered HTTP ${response.status()}`);
+      const body = await response.text();
+      if (body.includes(nurseName) && body.includes(residentName)) break;
+      h.assert(Date.now() < deadline, 'The summary label never listed the owned nurse and resident after the '
+        + 'five-minute active-provider cache expired');
+      await new Promise(resolve => setTimeout(resolve, 15000));
+    }
+  });
+
   await s.step('E-Chart ▸ Messenger + opens compose with the owned patient linked', async () => {
     const chart = await s.chart();
     compose = await s.popup(chart, chart.locator('a[onclick*="/messenger/SendDemoMessage?demographic_no="]').first(),
@@ -133,6 +202,7 @@ async function workflow(s) {
   });
 
   let text;
+  let layout;
   await s.step('the preview answers with a complete PDF carrying the patient and persists nothing', async () => {
     // Fetched through the held route: a PDF frame navigation has no readable body in
     // Chromium (the response seen by the page is the built-in viewer's wrapper HTML).
@@ -146,15 +216,57 @@ async function workflow(s) {
     h.assert(response.status() === 200, `messenger/Doc2PDF answered HTTP ${response.status()} instead of the preview PDF`);
     assertIsPdf({ label: 'Demographic information preview' }, response.status(), response.headers()['content-type'] || '', bytes);
     text = pdfText(bytes);
+    layout = pdfText(bytes, true);
     h.assert(compact(text).includes(compact(`${s.marker},`)) && text.includes('Workflow'),
       'The preview PDF does not carry the owned patient\'s name');
     h.assert(text.includes(city) && text.includes('K1A0B1'), 'The preview PDF does not carry the patient\'s city and postal code');
   });
 
-  // Last on purpose: an encoding regression must not hide the facts above.
+  await s.step('the PDF prints the nurse, the resident and the enrolment date under their own headings (#6919)', async () => {
+    // Read with -layout: each label row of the page is one line, so a value is read beside its
+    // heading. OSCAR 19 printed the resident under Nurse, the nurse under Resident and the health
+    // card renewal date as the Enrolment Date.
+    const lines = layout.split('\n');
+    const lineWith = heading => {
+      const found = lines.filter(line => line.includes(heading));
+      h.assert(found.length === 1, `The patient-information PDF has ${found.length} lines headed "${heading}" instead of one`);
+      return found[0];
+    };
+    const nurseLine = lineWith('Nurse:');
+    h.assert(nurseLine.includes(nurseName) && !nurseLine.includes(residentName),
+      `The patient-information PDF does not print the patient's nurse under Nurse: "${nurseLine.trim()}"`);
+    const residentLine = lineWith('Resident:');
+    h.assert(residentLine.includes(residentName) && !residentLine.includes(nurseName),
+      `The patient-information PDF does not print the patient's resident under Resident: "${residentLine.trim()}"`);
+    const enrolmentLine = lineWith('Enrolment Date:');
+    h.assert(/2019\s+03\s+14/.test(enrolmentLine) && !/2031\s+11\s+27/.test(enrolmentLine),
+      `The patient-information PDF does not print the roster date as the Enrolment Date: "${enrolmentLine.trim()}"`);
+  });
+
+  // After the content facts on purpose: an encoding regression must not hide them.
   await s.step('the PDF reproduces the patient\'s address literally', async () => {
     h.assert(compact(text).includes(compact(address)),
       'The patient-information PDF lost markup-like characters of the address: DemographicPdfLabel no longer encodes patient fields');
+  });
+
+  // Last: it removes the owned patient's date of birth, which the steps above print.
+  await s.step('a patient saved without a date of birth still gets the summary label and the label print page (#6919)', async () => {
+    s.sql.execute(`UPDATE demographic SET year_of_birth=NULL,month_of_birth=NULL,date_of_birth=NULL
+      WHERE demographic_no=${s.patient} AND last_name=${h.sqlString(s.marker)}`);
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=${s.patient}
+      AND year_of_birth IS NULL AND month_of_birth IS NULL AND date_of_birth IS NULL`) === '1',
+    'The owned patient\'s date of birth was not removed');
+    // The pages a clinician reaches from the Master Record's Print Label item and through the
+    // Demographic information attachment; both failed with HTTP 500 for such a patient.
+    for (const [label, route] of [['the summary label (demographic/DemographicPdfLabel)', 'DemographicPdfLabel'],
+      ['the label print page (demographic/ViewDemographicLabelPrintSetting)', 'ViewDemographicLabelPrintSetting']]) {
+      const response = await labelPage(route);
+      h.assert(response.status() === 200, `${label} answered HTTP ${response.status()} for a patient without a date of birth`);
+      const body = await response.text();
+      // The name is printed after the birth date is read, so a page cut short by a late failure
+      // is caught too.
+      h.assert(body.includes(s.marker), `${label} does not show the patient without a date of birth`);
+    }
   });
 }
 
