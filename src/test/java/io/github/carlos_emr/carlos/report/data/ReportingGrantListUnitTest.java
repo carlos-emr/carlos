@@ -79,9 +79,10 @@ class ReportingGrantListUnitTest {
     @Test
     @DisplayName("should match only the reserved OSCAR archive prefix regardless of case")
     void shouldHideVendorColumns_whenClinicAddsFieldsDuringImport() {
-        var table = parse("('EFormDocs', 'reportable', 'import_archived_*', 'OSCAR preservation');")
+        var table = parse("('EFormDocs', 'reportable', 'import_archived_,otherSecret', 'OSCAR preservation');")
                 .entries().get("EFormDocs");
         assertThat(table.hides("IMPORT_ARCHIVED_localField")).isTrue();
+        assertThat(table.hides("otherSecret")).isTrue();
         assertThat(table.hides("importXarchived_localField")).isFalse();
         assertThat(table.hides("document_no")).isFalse();
         assertThatThrownBy(() -> parse("('EFormDocs', 'reportable', 'document_*', 'Unknown rule');"))

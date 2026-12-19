@@ -9,7 +9,7 @@ import unittest
 import unittest.mock as mock
 import uuid
 
-from carlos_ctl import o19etl, o19import, o19map_schema, o19roles
+from carlos_ctl import o19etl, o19import, o19map_schema, o19roles, reporting
 
 
 DDL = Path(__file__).resolve().parents[1] / "fixtures/stable-tables.sql"
@@ -66,6 +66,23 @@ INSERT INTO formBCAR2020Data (form_id, provider_no, page_no, field, val)
 INSERT INTO formBCAR2020Text (form_id, provider_no, page_no, field, val)
     VALUES (17, '999901', 2, 'notes', 'Example');
 """
+
+
+class TestStableTableGrantList(unittest.TestCase):
+    def test_pinned_cli_recognizes_all_known_preservation_columns(self):
+        grants = reporting.read_grant_list(str(GRANTS))
+        self.assertIsNotNone(grants)
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        for province in ("on", "bc"):
+            o19map_schema.bind(province)
+            for table in ("CVCImmunization", "DHIRSubmissionLog"):
+                with self.subTest(province=province, table=table):
+                    # carlos-ctl 1.5.2 checks literal names, even for columns
+                    # that MariaDB and the application hide by prefix.
+                    hidden = {"import_archived_" + name.lower()
+                              for name in o19map_schema.TABLES[table]["dropped"]}
+                    self.assertTrue(hidden)
+                    self.assertEqual(grants.reportable[table], hidden | {"import_archived_"})
 
 
 @unittest.skipUnless(os.environ.get("CARLOS_TEST_MARIADB_SOCKET") and
