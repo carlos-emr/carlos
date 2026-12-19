@@ -1434,3 +1434,28 @@ with no failures, errors or skips. It executed every changed line and branch of
 both managers, which keep their 100% floors, now bound to the corrected
 sources.
 [Measured evidence](../../scripts/coverage/evidence/20a5d489364afa1ece85548c5681c746907fa0e0313d0569500684ec8e18de40.json)
+
+`11b79fb5d` splits two combined privilege checks so that each refusal names
+the object that was missing: `BpmhFormRetrieve2Action`'s re-check before a
+draft, history or print, and `CaseManagementEntry2Action`'s issue write gate.
+Both faults were older than this PR. `bdbbb6cc8` adds a comment and a Semgrep
+suppression to `BulkPatientDashboard2Action`, which moves its lines. A focused
+run at `bdbbb6cc8` of the 29 test classes that name any of the three passed
+1,521 tests, with no failures, errors or skips.
+
+The split changed which of `BpmhFormRetrieve2Action`'s lines differ from the
+comparison base, and that run measured it just under its floor: 0.02 points
+on lines and 0.03 on instructions. `6afecb0ff` adds tests for two refusals the
+action already made, which no test reached. A run at that commit of the two
+test classes that name the action passed 392 tests. It measured 94.97% of
+lines, 94.52% of instructions and 86.46% of branches, all above the old floor,
+and those values are the new floor.
+
+These commits leave no changed line or branch unexecuted.
+`CaseManagementEntry2Action` keeps its 100% seed floors. This run reached
+91.60% of its lines, 91.00% of its instructions and 80.75% of its branches,
+and every line it missed was written by another pull request.
+`BulkPatientDashboard2Action` keeps 97.78%, 99.16% and 95.83%, now bound to the
+moved source. No floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/a37333bfe8e53ba69ec3a66936a331bd59b6631393579b2f8c6e336a6610b8f4.json)
+and [the second run](../../scripts/coverage/evidence/c9fd7140c73c26575957dad20baef63bc9e1e46d0610020c6bf079d11bea4be8.json)
