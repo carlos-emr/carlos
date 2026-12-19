@@ -1025,6 +1025,18 @@ class BpmhForm2HandlerUnitTest {
         assertHistoryRequiresReview("[]", stored);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"time\":1797656400000,\"timezoneOffset\":300}",
+            "{\"time\":1797656400000,\"timezoneOffset\":300,\"date\":18,\"month\":11,\"year\":126,\"day\":6}",
+            "{\"time\":1797656400000,\"timezoneOffset\":300,\"date\":19,\"month\":11,\"year\":126,\"day\":6,\"nanos\":1000000}",
+            "{\"time\":1797656400000,\"timezoneOffset\":4294967596,\"date\":19,\"month\":11,\"year\":126,\"day\":6}"
+    })
+    void shouldRequireReview_whenOscarAllergyDateIsPartialOrContradictory(String date) {
+        assertHistoryRequiresReview("[]", "[{\"entryDate\":" + date + "}]");
+    }
+
     private static void assertHistoryRequiresReview(String medications, String allergies) {
         var saved = new FormBPMH();
         saved.setId(42);
@@ -1176,6 +1188,27 @@ class BpmhForm2HandlerUnitTest {
         assertThat(loader.getBpmhFormBean().getAllergies()).extracting(Allergy::getDescription)
                 .containsExactly("First archived allergen", "Second archived allergen");
         assertThat(saved.getAllergies()).isEqualTo(archivedAllergies);
+
+        // OSCAR 19 json-lib encoded Date and Timestamp as nested JavaBeans, in local time.
+        String oscar19 = """
+                [{"description":"NKDA","allergyId":1,"id":1,"typeCode":0,"reaction":"","auditString":"NKDA",
+                  "entryDate":{"date":19,"day":6,"month":11,"time":1797656400000,"timezoneOffset":300,"year":126},
+                  "startDate":null,
+                  "lastUpdateDate":{"date":19,"day":6,"month":11,"nanos":123456789,"time":1797661767123,
+                                    "timezoneOffset":300,"year":126}},
+                 {"description":"Second","startDate":1797656400000,"entryDate":"2026-12-19T05:00:00Z"}]
+                """;
+        saved.setAllergies(oscar19);
+        loader.populateFormBean();
+        var dates = loader.getBpmhFormBean().getAllergies();
+        assertThat(dates).extracting(Allergy::getDescription).containsExactly("NKDA", "Second");
+        assertThat(dates.getFirst().getEntryDate().getTime()).isEqualTo(1797656400000L);
+        assertThat(dates.getFirst().getStartDate()).isNull();
+        assertThat(dates.getFirst().getLastUpdateDate().toInstant())
+                .isEqualTo(java.time.Instant.ofEpochSecond(1797661767L, 123456789L));
+        assertThat(dates.getLast().getStartDate()).isEqualTo(dates.getFirst().getEntryDate());
+        assertThat(dates.getLast().getEntryDate()).isEqualTo(dates.getFirst().getEntryDate());
+        assertThat(saved.getAllergies()).isEqualTo(oscar19);
 
         for (String legacyAllergies : new String[] {originalAllergies, "", null}) {
             saved.setAllergies(legacyAllergies);
