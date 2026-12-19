@@ -1,10 +1,12 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
-"""Authoritative Track 1 inventory, Tier B/C partition, and F1/F6 clean-room rules for release/2026.08."""
+"""Authoritative Track 1 + Option B (r2.1) inventory, Tier B/C partition, and F1/F6 clean-room rules."""
 from __future__ import annotations
 
+# Full-file clean-room targets (Tier B stubbed or excised completely in CLEAN_BASE_SHA)
 TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
     "1": (
         "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DemographicExtKey.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDataDao.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDataDaoImpl.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicNbr.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicNbrDao.java",
@@ -17,11 +19,14 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
         "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java",
         "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp",
         "src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp",
+        "src/main/webapp/billing/CA/ON/ES.xsl",
+        "src/main/webapp/billing/CA/ON/OU.xsl",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2ActionUnitTest.java",
     ),
     "2": (
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextMessageInfo.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextMessageInfo2.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderLabRoutingModel.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDaoImpl.java",
@@ -40,6 +45,10 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
         "src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp",
         "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
         "src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp",
+        "src/main/webapp/library/eforms/APCache.js",
+        "src/main/webapp/share/css/TabletSignature.css",
+        "src/main/webapp/library/eforms/imageControl.js",
+        "src/main/webapp/library/eforms/printControl.js",
     ),
     "5": (
         "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
@@ -75,10 +84,15 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
         "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocumentPdfWork.java",
         "src/main/webapp/WEB-INF/jsp/oscarMDS/Split.jsp",
         "src/main/webapp/WEB-INF/jsp/oscarMDS/Splitclose.jsp",
+        "src/main/webapp/WEB-INF/jsp/documentManager/documentUploader.jsp",
+        "src/main/webapp/share/javascript/sorter.js",
+        "src/main/webapp/share/css/sorter.css",
     ),
     "6b": (
         "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp",
         "src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp",
+        "src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java",
+        "src/main/java/io/github/carlos_emr/carlos/mds/data/PatientInfo.java",
     ),
     "7": (
         "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java",
@@ -87,24 +101,87 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
         "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMReportCriteria.java",
         "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp",
         "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp",
+        "src/main/webapp/hospitalReportManager/hrmActions.js",
+    ),
+    "8b1": (
+        "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+        "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java",
+    ),
+    "8b2": (
+        "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateBillingController.java",
+        "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateBillingDAO.java",
+        "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateBillingModel.java",
+        "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/GstReport.java",
+        "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp",
+        "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp",
+        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/tagLib/FormRourkeDiscussionRadioSelect.java",
+        "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2017Constants.java",
+        "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2020Constants.java",
+        "src/main/java/io/github/carlos_emr/carlos/form/model/FormValuePK.java",
+        "src/main/webapp/share/javascript/forms/forms-timed-autosave.js",
+        "src/main/webapp/WEB-INF/rourke-tag.tld",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/oceanEReferal/pageUtil/OceanEReferralAttachmentUtil.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDao.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDaoImpl.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachment.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachmentData.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachmentDataCompositeKey.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/oceanEReferal/pageUtil/ERefer2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/managers/NoteManager.java",
+        "src/main/resources/oscar/encounter/oscarMeasurements/flowsheets/diabetesQueensFlowsheet.xml",
     ),
 }
 
-# Strict acyclic PR merge order: PR #7339 (1, 2) -> PR #7340 (4a, 4b, 5) -> PR #7341 (3a, 3b, 6a, 6b, 7)
-TRACK1_BATCH_ORDER: tuple[str, ...] = ("1", "2", "4a", "4b", "5", "3a", "3b", "6a", "6b", "7")
+# Partial-excision files whose contaminated blocks are surgically stubbed in CLEAN_BASE_SHA
+TRACK1_PARTIAL_BATCHES: dict[str, tuple[str, ...]] = {
+    "2": (
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java",
+    ),
+    "6b": (
+        "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java",
+        "src/main/webapp/share/javascript/oscarMDSIndex.js",
+    ),
+    "8b1": (
+        "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java",
+        "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
+        "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java",
+    ),
+    "8b2": (
+        "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp",
+        "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp",
+        "src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp",
+        "src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp",
+        "src/main/webapp/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp",
+        "src/main/webapp/WEB-INF/jsp/documentManager/incomingDocs.jsp",
+        "src/main/webapp/css/showDocument.css",
+    ),
+}
+
+# Strict acyclic PR merge order:
+#   PR #7339 (1, 2) -> PR #7340 (4a, 4b, 5) -> PR #7341 (3a, 3b, 6a, 6b, 7) -> PR #4 (8b1, 8b2)
+TRACK1_BATCH_ORDER: tuple[str, ...] = (
+    "1", "2", "4a", "4b", "5", "3a", "3b", "6a", "6b", "7", "8b1", "8b2",
+)
 
 TRACK1_PR_BATCHES: dict[str, tuple[str, ...]] = {
     "track1-pr1": ("1", "2"),
     "track1-pr2": ("4a", "4b", "5"),
     "track1-pr3": ("3a", "3b", "6a", "6b", "7"),
+    "track1-pr4": ("8b1", "8b2"),
 }
 
 TRACK1_TARGETS: tuple[str, ...] = tuple(
     path for batch in TRACK1_BATCH_ORDER for path in TRACK1_BATCHES[batch]
 )
 
+TRACK1_PARTIAL_TARGETS: tuple[str, ...] = tuple(
+    path for batch in TRACK1_BATCH_ORDER for path in TRACK1_PARTIAL_BATCHES.get(batch, ())
+)
+
 TARGET_TO_BATCH: dict[str, str] = {
-    path: batch for batch, paths in TRACK1_BATCHES.items() for path in paths
+    **{path: batch for batch, paths in TRACK1_BATCHES.items() for path in paths},
+    **{path: batch for batch, paths in TRACK1_PARTIAL_BATCHES.items() for path in paths},
 }
 
 # 2 files explicitly contaminated by explicit GPL-2.0-only SplitDocumentAction.java
@@ -113,12 +190,17 @@ GPL2_DERIVATIVE_TARGETS: tuple[str, ...] = (
     "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocumentPdfWork.java",
 )
 
+# 5 verified @phc007 SQL files (written relicense grant in Batch 8a)
 BATCH8_PHC_GPL2_FILES: tuple[str, ...] = (
     "release/demo.sql",
     "release/unDemo.sql",
     "scripts/migration/o19/fixtures/demo-data/demo.sql",
     "release/OfficeCodes.sql",
     "database/mysql/OfficeCodes.sql",
+)
+
+# 1 reclassified DELETE file (+746L by third-party jswart in 2017; cannot be relicensed by PHC)
+BATCH8_DELETE_FILES: tuple[str, ...] = (
     "archive/release/config",
 )
 
@@ -130,12 +212,107 @@ BATCH8_METADATA_TEMPLATE_FILES: tuple[str, ...] = (
     "CONTRIBUTING.md",
 )
 
-ALL_ALLOWLISTED_PATHS: tuple[str, ...] = (
-    TRACK1_TARGETS + BATCH8_PHC_GPL2_FILES + BATCH8_METADATA_TEMPLATE_FILES
+BATCH8_UI_NOTICE_FILES: tuple[str, ...] = (
+    "src/main/resources/oscarResources_en.properties",
+    "src/main/resources/oscarResources_es.properties",
+    "src/main/resources/oscarResources_fr.properties",
+    "src/main/resources/oscarResources_pt_BR.properties",
+    "src/main/webapp/gpl.htm",
 )
 
-# 29 Tier B Java classes (external non-target production callers; minimal ABI stubs in CLEAN_BASE_SHA)
+# Exact 91 paths detected by scripts/ci/check_gpl2_only_compliance.py (must match gpl2_only_allowlist.json)
+COMPLIANCE_TRACK1_EXPLICIT_PATHS: tuple[str, ...] = (
+    # Original 65 explicit GPL-2.0-only targets
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DemographicExtKey.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDataDaoImpl.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicNbr.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicNbrDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicNbrDaoImpl.java",
+    "src/main/webapp/WEB-INF/jsp/admin/clinicNbrManage.jsp",
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/ON/util/EDTFolder.java",
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingLegacyReportViewModel.java",
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/ViewMohFilesViewModel.java",
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java",
+    "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp",
+    "src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp",
+    "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2ActionUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2ActionUnitTest.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextMessageInfo.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderLabRoutingModel.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDaoImpl.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/RouteReportResults.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/CreateLabLabel2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMCategory.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocument.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentComment.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentSubClass.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToDemographic.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToProvider.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMSubClass.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMCategoryDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentCommentDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentSubClassDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToDemographicDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMSubClassDao.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java",
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java",
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
+    "src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp",
+    "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
+    "src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocumentPdfWork.java",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/Split.jsp",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/Splitclose.jsp",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDisplayReport2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMModifyDocument2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMReportCriteria.java",
+    "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp",
+    "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp",
+    # 7 copied-method regression fingerprints
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java",
+    "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java",
+    "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java",
+    # 3 unlicensed vendor copyright files
+    "src/main/webapp/library/eforms/APCache.js",
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp",
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp",
+)
+
+ALL_ALLOWLISTED_PATHS: tuple[str, ...] = (
+    COMPLIANCE_TRACK1_EXPLICIT_PATHS
+    + BATCH8_PHC_GPL2_FILES
+    + BATCH8_DELETE_FILES
+    + BATCH8_METADATA_TEMPLATE_FILES
+    + BATCH8_UI_NOTICE_FILES
+)
+
+# 46 Tier B Java classes (external non-target production callers; minimal zero-taint ABI stubs in CLEAN_BASE_SHA)
 TIER_B_CLASSES: tuple[str, ...] = (
+    # Original 29 Track 1 Tier B classes
     "DemographicExtKey",
     "EReferAttachmentDataDaoImpl",
     "ClinicNbr",
@@ -165,9 +342,27 @@ TIER_B_CLASSES: tuple[str, ...] = (
     "ImagePDFCreator",
     "ConsultationPDFCreator",
     "EctDisplayHRM2Action",
+    # 17 Option B Tier B classes (external non-target production / JSP / Hibernate callers)
+    "EReferAttachmentDataDao",
+    "Hl7TextMessageInfo2",
+    "CategoryData",
+    "PatientInfo",
+    "AlphaHandler",
+    "CDLHandler",
+    "GstReport",
+    "FormRourkeDiscussionRadioSelect",
+    "FormRourke2017Constants",
+    "FormRourke2020Constants",
+    "FormValuePK",
+    "OceanEReferralAttachmentUtil",
+    "EReferAttachmentDao",
+    "EReferAttachment",
+    "EReferAttachmentData",
+    "EReferAttachmentDataCompositeKey",
+    "NoteManager",
 )
 
-# 22 Tier C Java classes (ZERO non-target production callers; ZERO legacy stubs; banned in specs/char tests/CLEAN_BASE_SHA)
+# 27 Tier C Java classes (ZERO non-target production callers; ZERO legacy stubs; banned in specs/char tests/CLEAN_BASE_SHA)
 TIER_C_CLASSES: tuple[str, ...] = (
     # Group 1 (5 zero-ref classes)
     "EDTFolder",
@@ -195,9 +390,15 @@ TIER_C_CLASSES: tuple[str, ...] = (
     # Group 4 (2 mapped web.xml servlets)
     "EFormImageViewForPdfGenerationServlet",
     "EFormSignatureViewForPdfGenerationServlet",
+    # Group 5 (5 Option B zero-external-caller classes)
+    "PrivateBillingController",
+    "PrivateBillingDAO",
+    "PrivateBillingModel",
+    "EReferAttachmentDaoImpl",
+    "ERefer2Action",
 )
 
-# 9 target JSPs present in src/test/resources/policy/jsp-raw-scriptlet-baseline.txt
+# 11 excised target JSPs present in src/test/resources/policy/jsp-raw-scriptlet-baseline.txt
 TARGET_JSPS_IN_RAW_SCRIPTLET_BASELINE: tuple[str, ...] = (
     "src/main/webapp/WEB-INF/jsp/admin/clinicNbrManage.jsp",
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp",
@@ -208,9 +409,11 @@ TARGET_JSPS_IN_RAW_SCRIPTLET_BASELINE: tuple[str, ...] = (
     "src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp",
     "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp",
     "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp",
+    "src/main/webapp/WEB-INF/jsp/documentManager/documentUploader.jsp",
+    "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp",
 )
 
-# 22 quarantined guardrail/privilege/regression Java tests (F6)
+# 24 quarantined guardrail/privilege/regression Java tests (F6)
 QUARANTINED_JAVA_TESTS: tuple[str, ...] = (
     "src/test/java/io/github/carlos_emr/carlos/admin/web/ClinicNbrManage2ActionUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
@@ -220,6 +423,8 @@ QUARANTINED_JAVA_TESTS: tuple[str, ...] = (
     "src/test/java/io/github/carlos_emr/carlos/commn/web/SpringXmlClassReferenceUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolverUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPdfUnicodeUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/DiabetesFlowsheetNeurologicalExamUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/ShippedFlowsheetRuleTextGoldenUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayStoredTitleEncodingUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/InboxAcknowledgeNotificationRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/lab/gate/LabPatientReadSecurityUnitTest.java",
@@ -236,7 +441,13 @@ QUARANTINED_JAVA_TESTS: tuple[str, ...] = (
     "src/test/java/io/github/carlos_emr/carlos/web/XssSinkEncodingJspRegressionTest.java",
 )
 
-# 15 quarantined Node tests/scripts (F6)
+# Tests quarantined out of CLEAN_BASE_SHA that Role B IS permitted to author/seal fresh clean replacements for
+ROLE_B_SEALABLE_TESTS: frozenset[str] = frozenset({
+    "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPdfUnicodeUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/mds/data/CategoryDataNullHinCountUnitTest.java",
+})
+
+# 16 quarantined Node tests/scripts (F6)
 QUARANTINED_NODE_TESTS: tuple[str, ...] = (
     "scripts/jsp-inline-scripts.test.js",
     "scripts/typed-text-request-encoding.test.js",
@@ -253,6 +464,7 @@ QUARANTINED_NODE_TESTS: tuple[str, ...] = (
     "scripts/clinical-calculators.test.js",
     "scripts/waf-clinical-text-corpus.test.js",
     "scripts/billing-on-clinic-nbr-playwright-checks.js",
+    "scripts/forms-timed-autosave.test.js",
 )
 
 # 7 quarantined Python script-tests (F6)
@@ -266,9 +478,32 @@ QUARANTINED_PYTHON_TESTS: tuple[str, ...] = (
     "scripts/ci/test_release_publication.py",
 )
 
+# Dead/unattributed Option B binary icons, GIFs, and orphaned scripts/CSS/XSD excised from CLEAN_BASE_SHA
+OPTION_B_DELETED_ASSETS: tuple[str, ...] = (
+    "src/main/webapp/share/javascript/jquery/jquery.rotate.1-1.js",
+    "src/main/webapp/share/javascript/forms/forms-quill-template-editor.css",
+    "src/main/webapp/images/icons/071.png",
+    "src/main/webapp/images/icons/101.png",
+    "src/main/webapp/images/icons/103.png",
+    "src/main/webapp/images/icons/104.png",
+    "src/main/webapp/images/icons/114.png",
+    "src/main/webapp/images/icons/131.png",
+    "src/main/webapp/images/icons/132.png",
+    "src/main/webapp/images/icons/172.png",
+    "src/main/webapp/images/DMSLoader.gif",
+    "src/main/webapp/images/loader.gif",
+    "src/main/webapp/images/notprintable.png",
+    "src/main/webapp/images/printable.png",
+    "src/main/webapp/images/icon-new-window.gif",
+    "src/main/resources/org/oscarehr/olis/response.xsd",
+    "src/test/resources/flowsheet/shipped-rule-text.golden.txt",
+)
+
 # F1 docs/configs/fixtures/Batch-8-GPL2/cleanroom-tooling excised from Track 1 CLEAN_BASE_SHA
 F1_EXCISED_EXACT_PATHS: tuple[str, ...] = (
     *BATCH8_PHC_GPL2_FILES,
+    *BATCH8_DELETE_FILES,
+    *OPTION_B_DELETED_ASSETS,
     "utils/headers/indivica.txt",
     "utils/headers/well_emr.txt",
     "scripts/ci/check_gpl2_only_compliance.py",
@@ -345,7 +580,8 @@ TIER_A_SERVLET_URL_ALLOWLIST_PATHS: frozenset[str] = frozenset({
 })
 
 # Phase C files excluded from Role B's batchPaths(k) T_1(k) seal (F2(4))
-# NOTE: Never place Role B sealed files (e.g., EFormViewRoutes.java, ViewSignatureControl2Action.java) here!
+# NOTE: Never place Role B sealed files (e.g., EFormViewRoutes.java, ViewSignatureControl2Action.java,
+# DisplayImage2Action.java, EFormAssetContentType.java, hrmActions.js, ConsultationPdfUnicodeUnitTest.java) here!
 PHASE_C_EXCLUDED_EXACT: frozenset[str] = frozenset({
     "src/main/webapp/WEB-INF/web.xml",
     "src/main/resources/applicationContext.xml",
@@ -365,8 +601,6 @@ PHASE_C_EXCLUDED_EXACT: frozenset[str] = frozenset({
     "scripts/ci/verify-mariadb-dao-reports.py",
     "scripts/lint/annotate-improper-unicode.py",
     ".semgrep/README.md",
-    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
-    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java",
     "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSResultsData.java",
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java",
@@ -375,9 +609,7 @@ PHASE_C_EXCLUDED_EXACT: frozenset[str] = frozenset({
     "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
     "src/main/webapp/WEB-INF/jsp/documentManager/documentMutationScripts.jspf",
     "src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp",
-    "src/main/webapp/hospitalReportManager/hrmActions.js",
     "src/test/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDaoIntegrationTest.java",
-    "src/test/java/io/github/carlos_emr/carlos/mds/data/CategoryDataNullHinCountUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/EFormJspMigrationRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRuntimeNormalizationCacheUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/web/InlineScriptJspRegressionTest.java",
@@ -388,7 +620,7 @@ PHASE_C_EXCLUDED_EXACT: frozenset[str] = frozenset({
     "scripts/document-upload-playwright-checks.js",
     "scripts/inbox-acknowledge-in-place.test.js",
     "scripts/lib/hrm-report-list.js",
-    *QUARANTINED_JAVA_TESTS,
+    *(p for p in QUARANTINED_JAVA_TESTS if p not in ROLE_B_SEALABLE_TESTS),
     *QUARANTINED_NODE_TESTS,
     *QUARANTINED_PYTHON_TESTS,
 })

@@ -1,16 +1,12 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
-"""Declarative, strictly alphabetical, zero-taint minimal ABI stubs for all 29 Track 1 Tier B classes.
+"""Declarative, strictly alphabetical, zero-taint minimal ABI stubs for all 46 Track 1 + Option B Tier B classes.
 
-Every stub here was empirically verified against all non-target src/main, surviving src/test,
-and slimmed Batch*CharacterizationTest callers on OpenJDK 25 + Hibernate 7.2.7:
+Every stub here was empirically verified via JVM bytecode constant-pool and JSP/Hibernate analysis
+against all non-target src/main callers on OpenJDK 25 + Hibernate 7.2.7:
+  - ZERO dead or cross-batch-only members (all 59 zero-external-caller members and the
+    InboxResultsDao.readDocumentResults executable default body from r2 were stripped under Delrina AFC).
   - ZERO private methods, ZERO private inner classes, ZERO non-@Id private fields/initializers,
     ZERO legacy constructor bodies (only synthetic `super(Entity.class);` on AbstractDaoImpl).
-  - EXACTLY TWO package-private members across all 29 classes:
-      1. EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM
-      2. EFormRenderPdfHtmlComposer.referencedApCacheKeys(String)
-  - ZERO non-contract protected members.
-  - Strict @Id-only fields for 8 JPA entities + explicit 5-public-field exception on Hl7TextMessageInfo
-    (direct public field reads in BioTestHandler & GDMLHandler).
   - Strictly alphabetical ordering of all enum constants, fields/constants, constructors, and methods.
 """
 from __future__ import annotations
@@ -37,7 +33,7 @@ def _stub(body: str) -> str:
 
 
 TIER_B_MINIMAL_STUBS: dict[str, str] = {
-    # ------------------------------------------------------------------ Batch 1 (4)
+    # ------------------------------------------------------------------ Batch 1 (5)
     "DemographicExtKey": _stub("""
 package io.github.carlos_emr.carlos.commn.model.enumerator;
 
@@ -49,6 +45,20 @@ public enum DemographicExtKey {
     public String getKey() {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
+}
+"""),
+    "EReferAttachmentDataDao": _stub("""
+package io.github.carlos_emr.carlos.commn.dao;
+
+import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
+import java.util.Date;
+
+public interface EReferAttachmentDataDao extends AbstractDao<EReferAttachmentData> {
+    EReferAttachmentData getRecentByDocumentId(Integer docId, String type, Integer demographicNo, Date expiry);
+
+    void removeFromPendingQueue(EReferAttachmentData data);
+
+    int removeRecentByDocumentId(int docId, String type, int demographicNo, Date expiry);
 }
 """),
     "EReferAttachmentDataDaoImpl": _stub("""
@@ -125,7 +135,7 @@ public interface ClinicNbrDao extends AbstractDao<ClinicNbr> {
     Integer removeEntry(Integer id);
 }
 """),
-    # ------------------------------------------------------------------ Batch 2 (5)
+    # ------------------------------------------------------------------ Batch 2 (6)
     "Hl7TextMessageInfo": _stub("""
 package io.github.carlos_emr.carlos.commn.model;
 
@@ -147,6 +157,29 @@ public class Hl7TextMessageInfo extends AbstractModel<Integer> {
     public String message;
 
     public Hl7TextMessageInfo() {
+    }
+
+    @Override
+    public Integer getId() {
+        return id;
+    }
+}
+"""),
+    "Hl7TextMessageInfo2": _stub("""
+package io.github.carlos_emr.carlos.commn.model;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+
+@Entity
+public class Hl7TextMessageInfo2 extends AbstractModel<Integer> {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
+
+    public Hl7TextMessageInfo2() {
     }
 
     @Override
@@ -255,11 +288,7 @@ public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingMod
     }
 
     enum STATUS {
-        A,
-        D,
-        F,
-        N,
-        X
+        N
     }
 
     List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType);
@@ -306,53 +335,37 @@ import java.util.List;
 
 public interface InboxResultsDao {
     List<LabResultData> populateDocumentResultsData(
-            String providerNo,
-            String demographicNo,
-            String patientFirstName,
-            String patientLastName,
-            String patientHealthNumber,
-            String status,
-            boolean isPaged,
-            Integer page,
-            Integer pageSize,
-            boolean mixLabsAndDocs,
-            Boolean isAbnormal,
-            Date startDate,
-            Date endDate,
-            Date acknowledgedSince);
+            String p0,
+            String p1,
+            String p2,
+            String p3,
+            String p4,
+            String p5,
+            boolean p6,
+            Integer p7,
+            Integer p8,
+            boolean p9,
+            Boolean p10,
+            Date p11,
+            Date p12,
+            Date p13);
 
     default InboxDocumentResults readDocumentResults(
-            String providerNo,
-            String demographicNo,
-            String firstName,
-            String lastName,
-            String healthNumber,
-            String status,
-            boolean paged,
-            Integer page,
-            Integer pageSize,
-            boolean mixed,
-            Boolean abnormal,
-            Date start,
-            Date end,
-            Date acknowledgedSince) {
-        return new InboxDocumentResults(
-                populateDocumentResultsData(
-                        providerNo,
-                        demographicNo,
-                        firstName,
-                        lastName,
-                        healthNumber,
-                        status,
-                        paged,
-                        page,
-                        pageSize,
-                        mixed,
-                        abnormal,
-                        start,
-                        end,
-                        acknowledgedSince),
-                0);
+            String p0,
+            String p1,
+            String p2,
+            String p3,
+            String p4,
+            String p5,
+            boolean p6,
+            Integer p7,
+            Integer p8,
+            boolean p9,
+            Boolean p10,
+            Date p11,
+            Date p12,
+            Date p13) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 }
 """),
@@ -484,23 +497,7 @@ public class HRMCategory extends AbstractModel<Integer> {
         return id;
     }
 
-    public String getSendingFacilityId() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public String getSubClassNameMnemonic() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setCategoryName(String categoryName) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setSendingFacilityId(String sendingFacilityId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setSubClassNameMnemonic(String subClassNameMnemonic) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 }
@@ -515,14 +512,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.List;
 import java.util.Set;
 
 @Entity
 public class HRMDocument extends AbstractModel<Integer> {
-    public static final int DESCRIPTION_MAX_LENGTH = 255;
-    public static final Comparator<HRMDocument> HRM_DATE_COMPARATOR = null;
-    public static final Comparator<HRMDocument> HRM_TYPE_COMPARATOR = null;
     public static final Comparator<HRMDocument> REPORT_DATE_COMPARATOR = null;
 
     @Id
@@ -530,10 +523,6 @@ public class HRMDocument extends AbstractModel<Integer> {
     private Integer id;
 
     public HRMDocument() {
-    }
-
-    public static boolean descriptionFits(String description) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
     public Set<HRMDocumentSubClass> getAccompanyingSubClasses() {
@@ -577,14 +566,6 @@ public class HRMDocument extends AbstractModel<Integer> {
         return id;
     }
 
-    public List<HRMDocumentToDemographic> getMatchedDemographics() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public Set<HRMDocumentToProvider> getMatchedProviders() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public String getRecipientName() {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
@@ -621,15 +602,7 @@ public class HRMDocument extends AbstractModel<Integer> {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public void setGender(String gender) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public void setHrmCategoryId(Integer hrmCategoryId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setMatchedDemographics(List<HRMDocumentToDemographic> matchedDemographics) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -638,14 +611,6 @@ public class HRMDocument extends AbstractModel<Integer> {
     }
 
     public void setReportFile(String reportFile) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setReportStatus(String reportStatus) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setReportType(String reportType) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -680,29 +645,9 @@ public class HRMDocumentComment extends AbstractModel<Integer> {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public Integer getHrmDocumentId() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     @Override
     public Integer getId() {
         return id;
-    }
-
-    public String getProviderNo() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public boolean isDeleted() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setHrmDocumentId(Integer hrmDocumentId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setProviderNo(String providerNo) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 }
 """),
@@ -725,17 +670,9 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
     public HRMDocumentSubClass() {
     }
 
-    public Integer getHrmDocumentId() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     @Override
     public Integer getId() {
         return id;
-    }
-
-    public String getSendingFacilityId() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
     public String getSubClass() {
@@ -755,18 +692,6 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
     }
 
     public boolean isActive() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setActive(boolean active) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setHrmDocumentId(Integer hrmDocumentId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setSendingFacilityId(String sendingFacilityId) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 }
@@ -855,10 +780,6 @@ public class HRMDocumentToProvider extends AbstractModel<Integer> {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public Integer getViewed() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public void setHrmDocumentId(Integer hrmDocumentId) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
@@ -894,10 +815,6 @@ public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
         super(HRMCategory.class);
     }
 
-    public List<HRMCategory> findById(int id) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public List<HRMCategory> search(String q) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
@@ -915,10 +832,6 @@ import org.springframework.stereotype.Repository;
 public class HRMDocumentCommentDao extends AbstractDaoImpl<HRMDocumentComment> {
     public HRMDocumentCommentDao() {
         super(HRMDocumentComment.class);
-    }
-
-    public void deleteComment(Integer commentId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
     public List<HRMDocumentComment> getCommentsForDocument(Integer documentId) {
@@ -940,15 +853,7 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         super(HRMDocument.class);
     }
 
-    public List<HRMDocument> findAll() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public List<HRMDocument> findAll(int offset, int limit) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public List<Integer> findAllWithSameNoDemographicInfoHash(String hash) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -1049,9 +954,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvider> {
-    public record PatientSearch(String firstName, String lastName, String hin) {
-        public static PatientSearch from(String firstName, String lastName, String hin) {
-            throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    public static final class PatientSearch {
+        private PatientSearch() {
         }
     }
 
@@ -1103,40 +1007,11 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
     "HRMReport": _stub("""
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
-import java.util.Calendar;
-import java.util.List;
-
 public class HRMReport {
-    public HRMReport(OmdCds hrmReport) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public HRMReport(OmdCds root, String hrmReportFileLocation, String fileData) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public List<List<Object>> getAccompanyingSubclassList() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getAddressCity() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getAddressLine1() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getAddressLine2() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    private HRMReport() {
     }
 
     public byte[] getBinaryContent() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getCountrySubDivisionCode() {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -1148,19 +1023,7 @@ public class HRMReport {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public String getDeliveryToUserIdFormattedName() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public String getFileExtension() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getFirstAccompanyingSubClass() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getFirstAccompanyingSubClassDateTime() {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -1180,19 +1043,7 @@ public class HRMReport {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public Calendar getHCNExpiryDate() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getHCNProvinceCode() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public String getHCNVersion() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public Integer getHrmDocumentId() {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -1212,10 +1063,6 @@ public class HRMReport {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public String getPostalCode() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public String getResultStatus() {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
@@ -1232,15 +1079,7 @@ public class HRMReport {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public String getZipCode() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public boolean isBinary() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setHrmDocumentId(Integer hrmDocumentId) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 }
@@ -1253,7 +1092,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.xml.bind.JAXBException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.List;
 import javax.xml.parsers.ParserConfigurationException;
 import org.xml.sax.SAXException;
 
@@ -1265,15 +1103,7 @@ public class HRMReportParser {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
-    public static HRMReport parseReport(LoggedInInfo loggedInInfo, Integer hrmDocumentId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
     public static HRMReport parseReport(LoggedInInfo loggedInInfo, String hrmReportFileLocation) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public static HRMReport parseReport(LoggedInInfo loggedInInfo, String hrmReportFileLocation, List<Throwable> errors) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -1298,9 +1128,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 public class HRMUtil {
-    public static final String DATE = null;
-    public static final String TYPE = null;
-
     private HRMUtil() {
     }
 
@@ -1385,20 +1212,123 @@ public class HRMResultsData {
     }
 }
 """),
+    # ------------------------------------------------------------------ Batch 6b (2)
+    "CategoryData": _stub("""
+package io.github.carlos_emr.carlos.mds.data;
+
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.function.IntPredicate;
+
+public class CategoryData {
+    public CategoryData(
+            String p0,
+            String p1,
+            String p2,
+            boolean p3,
+            boolean p4,
+            String p5,
+            String p6,
+            String p7,
+            String p8,
+            String p9) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getMatchedHRMCount() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public List<PatientInfo> getPatientList() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getTotalDocs() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getTotalLabs() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getUnmatchedDocs() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getUnmatchedHRMCount() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getUnmatchedLabs() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void populateCountsAndPatients() throws SQLException {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setHrmPatientReadable(IntPredicate readable) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setPatientFilter(InboxPatientFilter visibility) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public static InboxPatientFilter visibilityFor(SecurityInfoManager security, LoggedInInfo actor) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "PatientInfo": _stub("""
+package io.github.carlos_emr.carlos.mds.data;
+
+public class PatientInfo implements Comparable<PatientInfo> {
+    public PatientInfo(int id, String firstName, String lastName) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    @Override
+    public int compareTo(PatientInfo other) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getDocCount() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public String getFirstName() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getHrmCount() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getId() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public int getLabCount() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public String getLastName() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
     # ------------------------------------------------------------------ Batch 7 (1)
     "EctDisplayHRM2Action": _stub("""
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 
 public class EctDisplayHRM2Action extends EctDisplayAction {
     public EctDisplayHRM2Action() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public EctDisplayHRM2Action(SecurityInfoManager securityInfoManager, OscarLogDao oscarLogDao) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 
@@ -1413,6 +1343,276 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    # ------------------------------------------------------------------ Batch 8b1 (2)
+    "AlphaHandler": _stub("""
+package io.github.carlos_emr.carlos.lab.ca.all.parsers;
+
+public class AlphaHandler extends DefaultGenericHandler {
+    public AlphaHandler() {
+    }
+
+    public String getObxSetId(int i, int j) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "CDLHandler": _stub("""
+package io.github.carlos_emr.carlos.lab.ca.all.parsers;
+
+public class CDLHandler extends DefaultGenericHandler {
+    public CDLHandler() {
+    }
+}
+"""),
+    # ------------------------------------------------------------------ Batch 8b2 (11)
+    "GstReport": _stub("""
+package io.github.carlos_emr.carlos.billings.ca.bc.administration;
+
+public class GstReport {
+    public GstReport() {
+    }
+}
+"""),
+    "FormRourkeDiscussionRadioSelect": _stub("""
+package io.github.carlos_emr.carlos.form.pageUtil.tagLib;
+
+import jakarta.servlet.jsp.tagext.TagSupport;
+import java.util.Properties;
+
+public class FormRourkeDiscussionRadioSelect extends TagSupport {
+    public FormRourkeDiscussionRadioSelect() {
+    }
+
+    @Override
+    public int doStartTag() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setFormProperties(Properties formProperties) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setSectionName(String sectionName) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setShowNoOption(Boolean showNoOption) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setShowNotDiscussedOption(Boolean showNotDiscussedOption) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "FormRourke2017Constants": _stub("""
+package io.github.carlos_emr.carlos.form.model;
+
+public class FormRourke2017Constants {
+    public static final String[] BOOLEAN_FIELD_NAMES = new String[0];
+    public static final String[] BOOLEAN_FIELD_SUFFIXES = new String[0];
+
+    private FormRourke2017Constants() {
+    }
+}
+"""),
+    "FormRourke2020Constants": _stub("""
+package io.github.carlos_emr.carlos.form.model;
+
+public class FormRourke2020Constants {
+    public static final String[] BOOLEAN_FIELD_NAMES = new String[0];
+    public static final String[] BOOLEAN_FIELD_SUFFIXES = new String[0];
+
+    private FormRourke2020Constants() {
+    }
+}
+"""),
+    "FormValuePK": _stub("""
+package io.github.carlos_emr.carlos.form.model;
+
+import jakarta.persistence.Embeddable;
+import java.io.Serializable;
+
+@Embeddable
+public class FormValuePK implements Serializable {
+    private String fieldName;
+    private Integer formId;
+    private String formName;
+
+    public FormValuePK() {
+    }
+
+    public FormValuePK(String formName, Integer formId, String fieldName) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public String getFieldName() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    @Override
+    public int hashCode() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setFormId(Integer formId) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public void setFormName(String formName) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "OceanEReferralAttachmentUtil": _stub("""
+package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
+
+public class OceanEReferralAttachmentUtil {
+    private OceanEReferralAttachmentUtil() {
+    }
+
+    public static void attachOceanEReferralConsult(String documentId, Integer demographicNo, String type) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public static void detachOceanEReferralConsult(String docId, Integer demographicNo, String type) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "EReferAttachmentDao": _stub("""
+package io.github.carlos_emr.carlos.commn.dao;
+
+import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
+import java.util.Date;
+
+public interface EReferAttachmentDao extends AbstractDao<EReferAttachment> {
+    EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry);
+
+    EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry);
+}
+"""),
+    "EReferAttachment": _stub("""
+package io.github.carlos_emr.carlos.commn.model;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import java.util.List;
+
+@Entity
+public class EReferAttachment extends AbstractModel<Integer> {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
+
+    public EReferAttachment() {
+    }
+
+    public List<EReferAttachmentData> getAttachments() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public Integer getDemographicNo() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    @Override
+    public Integer getId() {
+        return id;
+    }
+
+    public void setArchived(boolean archived) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "EReferAttachmentData": _stub("""
+package io.github.carlos_emr.carlos.commn.model;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.ManyToOne;
+
+@Entity
+@IdClass(EReferAttachmentDataCompositeKey.class)
+public class EReferAttachmentData extends AbstractModel<EReferAttachmentDataCompositeKey> {
+    @Id
+    @ManyToOne
+    private EReferAttachment eReferAttachment;
+
+    @Id
+    private Integer labId;
+
+    @Id
+    private String labType;
+
+    public EReferAttachmentData() {
+    }
+
+    @Override
+    public EReferAttachmentDataCompositeKey getId() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public Integer getLabId() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    public String getLabType() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "EReferAttachmentDataCompositeKey": _stub("""
+package io.github.carlos_emr.carlos.commn.model;
+
+import java.io.Serializable;
+
+public class EReferAttachmentDataCompositeKey implements Serializable {
+    private EReferAttachment eReferAttachment;
+    private Integer labId;
+    private String labType;
+
+    public EReferAttachmentDataCompositeKey() {
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+
+    @Override
+    public int hashCode() {
+        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    }
+}
+"""),
+    "NoteManager": _stub("""
+package io.github.carlos_emr.carlos.managers;
+
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+@Service
+public class NoteManager {
+    public NoteManager() {
+    }
+
+    public List<NoteTo1> getActiveCppNotes(LoggedInInfo loggedInInfo, Integer demographicNo, String[] newCppCodes) {
         throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
     }
 }

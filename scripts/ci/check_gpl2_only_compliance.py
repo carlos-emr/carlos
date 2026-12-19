@@ -46,7 +46,6 @@ VERBATIM_EXEMPT_PATHS: frozenset[str] = frozenset({
     "COPYING.md",
     "src/main/webapp/gpl.txt",
     "src/main/webapp/GPL-pt_BR.txt",
-    "src/main/webapp/gpl.htm",
     "docs/archive/3RDPARTYLICENSES",
     "src/main/webapp/library/eforms/pdf/vendor/standard_fonts/LICENSE_LIBERATION",
     "src/main/resources/fonts/liberation/LICENSE.txt",
@@ -61,24 +60,42 @@ VERBATIM_EXEMPT_PREFIXES: tuple[str, ...] = (
     "scripts/ci/cleanroom/",
 )
 
-# Known explicit GPL-2.0-only derivatives (derived from Indivica's GPL-2.0-only SplitDocumentAction)
+# Known explicit GPL-2.0-only Tier C derivative file pending deletion in Batch 6a
 EXPLICIT_GPL2_DERIVATIVES: frozenset[str] = frozenset({
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
     "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocumentPdfWork.java",
 })
+
+# Content-based regression fingerprints catching confirmed copied GPL-2.0-only / unlicensed blocks
+# (automatically clear once the file is excised/clean-room replaced)
+COPIED_GPL2_FINGERPRINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("copied-indivica-pdf-table", re.compile(r"Add's the table 'add' to the table 'main'")),
+    ("copied-indivica-note-perms", re.compile(r"formerly in NotePermissions2Action \(GPL2-only\)|This role definitely has access")),
+    ("copied-indivica-clinic-logo", re.compile(r"\bbyte\[\]\s+faxLogImage\b")),
+    ("copied-indivica-medvue-cdl", re.compile(r"Error getting OBX-11 observation status\"\s*\+\s*e")),
+    ("copied-indivica-icl-alpha", re.compile(r"getOBXAbnormalFlag\(i,\s*\n\s*j\)\.equals\(\"L\"\)")),
+    ("copied-indivica-inbox-sql", re.compile(r"else if \(patientSearch\) \{ // N\b")),
+)
+
+# Unlicensed explicit Indivica / WELL copyright headers lacking any GPL-2.0-or-later / MIT grant
+UNLICENSED_VENDOR_COPYRIGHT_RE = re.compile(
+    r"(?:copyright|©|\(c\)|company\s*:).{0,80}(?:indivica|well\s+emr|well\s+health)",
+    re.I | re.S,
+)
 
 # Non-code metadata files inspected beyond leading header lines
 TOP_LEVEL_METADATA_FILES: frozenset[str] = frozenset({
     "pom.xml",
     "README.md",
     "CONTRIBUTING.md",
+    "src/main/webapp/gpl.htm",
 })
 
-# Code/config/template extensions inspected for leading license headers (up to first 80 lines)
+# Code/config/template extensions inspected for leading license headers and full-body hard markers
 HEADER_SCAN_EXTENSIONS: frozenset[str] = frozenset({
-    ".java", ".jsp", ".jspf", ".js", ".mjs", ".cjs", ".ts", ".css", ".scss",
+    ".java", ".jsp", ".jspf", ".jspx", ".js", ".mjs", ".cjs", ".ts", ".css", ".scss",
     ".sql", ".sh", ".py", ".xml", ".xsl", ".xslt", ".properties", ".txt", ".conf",
     ".rb", ".pl", ".vm", ".ftl", ".html", ".htm", ".cfg", ".ini", ".yml", ".yaml",
+    ".tag", ".tagx", ".tld",
 })
 
 # Extensionless executable/config files that carry license headers
@@ -100,7 +117,7 @@ HARD_GPL2_ONLY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("well-emr-gplv2", re.compile(r"well\s+emr\s+group.{0,400}general\s+public\s+license.{0,120}version\s+2\b", re.I)),
 )
 
-# Valid GPL-2.0-or-later markers (English + Spanish + French + Polish)
+# Valid GPL-2.0-or-later markers (English + Spanish + French + Polish + Portuguese)
 GPL2_OR_LATER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-or-later\b", re.I),
     re.compile(r"\bgpl-2\.0-or-later\b", re.I),
@@ -109,15 +126,21 @@ GPL2_OR_LATER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"general\s+public\s+license[^.;\n]{0,80}(?:version\s+2|v2)(?:\.0)?[^.;\n]{0,80}or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later(?:\s+version)?\b", re.I),
     re.compile(r"version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}or\s*\(?at\s+your\s+option\)?\s*any\s+later\s+version", re.I),
     re.compile(r"either\s+version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}any\s+later\s+version", re.I),
-    # Spanish / French / Polish GPLv2+ equivalents (oscarResources_{es,fr,pl}.properties)
+    # Spanish / French / Polish / Portuguese GPLv2+ equivalents (oscarResources_*.properties)
     re.compile(r"versi[oó]n\s+2(?:\.0)?\s+de\s+la\s+licencia[^.;\n]{0,100}(?:cualquier\s+versi[oó]n\s+posterior|o\s+posterior)", re.I),
     re.compile(r"version\s+2(?:\.0)?\s+de\s+la\s+licence[^.;\n]{0,100}(?:toute\s+version\s+ult[eé]rieure|ou\s+ult[eé]rieure)", re.I),
     re.compile(r"wersj[ia]\s+2(?:\.0)?\s+licencji[^.;\n]{0,100}(?:p[oó][zź]niejsz|kolejn)", re.I),
+    re.compile(r"vers[aã]o\s+2(?:\.0)?\s+da\s+licen[cç]a[^.;\n]{0,100}(?:qualquer\s+vers[aã]o\s+posterior|ou\s+posterior)", re.I),
+    re.compile(r"(?:licen[cç]a\s+p[uú]blica\s+geral|general\s+public\s+license)[^.;\n]{0,80}vers[aã]o\s+2(?:\.0)?[^.;\n]{0,80}posterior", re.I),
+    re.compile(r"licence\s+publique\s+g[eé]n[eé]rale[^.;\n]{0,80}version\s+2(?:\.0)?[^.;\n]{0,80}ult[eé]rieure", re.I),
+    re.compile(r"version\s+2(?:\.0)?\s+de\s+la\s+licence\s+publique\s+g[eé]n[eé]rale[^.;\n]{0,120}(?:toute\s+version\s+ult[eé]rieure|ou\s+ult[eé]rieure)", re.I),
+    re.compile(r"licencia\s+p[uú]blica\s+general[^.;\n]{0,80}versi[oó]n\s+2(?:\.0)?[^.;\n]{0,80}posterior", re.I),
 )
 
 # Dual / other non-GPL-2.0-only licenses explicitly out of scope
 OTHER_LICENSE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bmit\b.{0,40}\bgpl\b|\bgpl\b.{0,40}\bmit\b", re.I),
+    re.compile(r"\bmit\s+license\b", re.I),
     re.compile(r"\bdual\s+licensed\b", re.I),
     re.compile(r"\bagpl\b|\baffero\s+general\s+public\s+license\b", re.I),
     re.compile(r"\blgpl\b|\blesser\s+general\s+public\s+license\b", re.I),
@@ -130,6 +153,15 @@ OTHER_LICENSE_PATTERNS: tuple[re.Pattern[str], ...] = (
 GPL2_ONLY_HEADER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("gpl-version-2-only", re.compile(r"(?:gnu\s+)?general\s+public\s+license[^.\n]{0,80}(?:version\s+2(?:\.0)?|v2(?:\.0)?)\b", re.I)),
     ("released-under-gpl-v2", re.compile(r"released\s+under\s+(?:the\s+)?gpl\s*v?2(?:\.0)?\b", re.I)),
+)
+
+# Runtime UI license notices inside .properties key=value lines (English + Spanish + French + Portuguese)
+PROPS_UI_GPL2_RE = re.compile(
+    r"(?:(?:general\s+public\s+license|licencia\s+p[uú]blica\s+general|licence\s+publique\s+g[eé]n[eé]rale|licen[cç]a\s+p[uú]blica\s+geral)"
+    r"[^.\n]{0,80}(?:version|versi[oó]n|vers[aã]o)\s+2(?:\.0)?\b"
+    r"|(?:version|versi[oó]n|vers[aã]o)\s+2(?:\.0)?\s+(?:de\s+la|of\s+the|da)\s+"
+    r"(?:general\s+public\s+license|licencia\s+p[uú]blica\s+general|licence\s+publique\s+g[eé]n[eé]rale|licen[cç]a\s+p[uú]blica\s+geral))",
+    re.I,
 )
 
 METADATA_GPL2_RE = re.compile(
@@ -169,28 +201,43 @@ def normalize_header(text: str, max_lines: int = 80) -> str:
 def is_verbatim_exempt(rel_path: str) -> bool:
     if rel_path in VERBATIM_EXEMPT_PATHS:
         return True
-    return any(rel_path.startswith(prefix) for prefix in VERBATIM_EXEMPT_PREFIXES)
+    if any(rel_path.startswith(prefix) for prefix in VERBATIM_EXEMPT_PREFIXES):
+        # Restrict docs/ exemptions strictly to non-code files
+        if rel_path.startswith(("docs/legal/relicensing/", "docs/security/cleanroom/")):
+            if Path(rel_path).suffix.lower() in (".java", ".jsp", ".jspf", ".js", ".py"):
+                return False
+        return True
+    return False
 
 
 def check_metadata_file(rel_path: str, text: str) -> str | None:
     if rel_path == "pom.xml":
         m = re.search(r"<licenses>(.*?)</licenses>", text, re.S | re.I)
-        if m:
-            block = re.sub(r"\s+", " ", m.group(1))
-            if not any(p.search(block) for p in GPL2_OR_LATER_PATTERNS) and METADATA_GPL2_RE.search(block):
-                return "pom-license-gpl-2.0-only"
+        if not m:
+            return "pom-missing-licenses-block"
+        block = re.sub(r"\s+", " ", m.group(1))
+        if not any(p.search(block) for p in GPL2_OR_LATER_PATTERNS) and METADATA_GPL2_RE.search(block):
+            return "pom-license-gpl-2.0-only"
         return None
     if rel_path == "README.md":
         for idx, line in enumerate(text.splitlines(), 1):
-            low = line.lower()
             if METADATA_GPL2_RE.search(line) and not any(p.search(line) for p in GPL2_OR_LATER_PATTERNS):
-                if "later" not in low and "gplv2+" not in low and "gpl-2.0+" not in low:
-                    return f"readme-gpl-2.0-only:L{idx}"
+                return f"readme-gpl-2.0-only:L{idx}"
         return None
     if rel_path == "CONTRIBUTING.md":
         for idx, line in enumerate(text.splitlines(), 1):
             if METADATA_GPL2_RE.search(line) and not any(p.search(line) for p in GPL2_OR_LATER_PATTERNS):
                 return f"contributing-gpl-2.0-only:L{idx}"
+        return None
+    if rel_path == "src/main/webapp/gpl.htm":
+        # Inspect custom OSCAR/CARLOS preamble before verbatim FSF GPLv2 text
+        split_m = re.search(r"<h2[^>]*>\s*GNU GENERAL PUBLIC LICENSE", text, re.I)
+        preamble = text[:split_m.start()] if split_m else text
+        # Strip leading HTML license comment (lines 1-25) so we inspect the rendered preamble body
+        body_m = re.search(r"<body[^>]*>([\s\S]*)", preamble, re.I)
+        body_txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body_m.group(1))) if body_m else preamble
+        if METADATA_GPL2_RE.search(body_txt) and not any(p.search(body_txt) for p in GPL2_OR_LATER_PATTERNS):
+            return "gpl-htm-preamble-gpl-2.0-only"
         return None
     return None
 
@@ -215,23 +262,36 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
     if suffix not in HEADER_SCAN_EXTENSIONS and rel_path not in HEADER_SCAN_EXACT_NAMES:
         return None
 
-    # Cap non-metadata header reads at 64 KiB
-    bounded = raw[:HEADER_READ_CAP]
     is_props = suffix == ".properties"
-    text = decode_text(bounded, is_properties=is_props)
+    full_text = decode_text(raw, is_properties=is_props)
+
+    # 1. Unbounded full-body check for hard GPL-2.0-only markers and copied-method regression fingerprints
+    for label, pattern in HARD_GPL2_ONLY_PATTERNS:
+        if pattern.search(full_text):
+            return label
+    for label, pattern in COPIED_GPL2_FINGERPRINTS:
+        if pattern.search(full_text):
+            return label
+
+    # 2. Check runtime UI license strings inside .properties key=value lines
     if is_props:
-        comment_lines = [ln for ln in text.splitlines()[:80] if ln.lstrip().startswith(("#", "!"))]
+        for idx, ln in enumerate(full_text.splitlines(), 1):
+            stripped = ln.lstrip()
+            if not stripped or stripped.startswith(("#", "!", "/*", "*")) or "=" not in stripped:
+                continue
+            if PROPS_UI_GPL2_RE.search(stripped) and not any(p.search(stripped) for p in GPL2_OR_LATER_PATTERNS):
+                return f"properties-ui-gpl-2.0-only:L{idx}"
+
+    # 3. Leading header check (first 80 lines)
+    bounded_text = full_text[:HEADER_READ_CAP]
+    if is_props:
+        comment_lines = [ln for ln in bounded_text.splitlines()[:80] if ln.lstrip().startswith(("#", "!"))]
         header = normalize_header("\n".join(comment_lines), max_lines=80)
     else:
-        header = normalize_header(text, max_lines=80)
+        header = normalize_header(bounded_text, max_lines=80)
 
     if not header:
         return None
-
-    # Evaluate hard explicit GPL-2.0-only markers FIRST (fail closed on dual-header contamination)
-    for label, pattern in HARD_GPL2_ONLY_PATTERNS:
-        if pattern.search(header):
-            return label
 
     if any(p.search(header) for p in GPL2_OR_LATER_PATTERNS):
         return None
@@ -241,14 +301,19 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
     for label, pattern in GPL2_ONLY_HEADER_PATTERNS:
         if pattern.search(header):
             return label
+
+    # 4. Unlicensed explicit Indivica / WELL copyright header without any license grant
+    if UNLICENSED_VENDOR_COPYRIGHT_RE.search(header):
+        return "unlicensed-vendor-copyright"
+
     return None
 
 
 def _read_bounded_bytes(rel_path: str, abs_path: Path) -> bytes:
-    if rel_path in TOP_LEVEL_METADATA_FILES:
-        return abs_path.read_bytes()
-    with abs_path.open("rb") as fh:
-        return fh.read(HEADER_READ_CAP)
+    # Unbounded read for all non-binary scanned text files so late-file hard markers/fingerprints cannot hide
+    if Path(rel_path).suffix.lower() in BINARY_EXTENSIONS:
+        return b""
+    return abs_path.read_bytes()
 
 
 def iter_tracked_files(repo_root: Path) -> list[str]:

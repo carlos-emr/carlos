@@ -39,6 +39,7 @@ if str(SCRIPT_DIR.parent) not in sys.path:
 import check_gpl2_only_compliance as compliance  # noqa: E402
 from cleanroom.git_env import clean_git_env  # noqa: E402
 from cleanroom.inventory import (  # noqa: E402
+    BATCH8_UI_NOTICE_FILES,
     F1_EXCISED_EXACT_PATHS,
     F1_EXCISED_PREFIXES,
     QUARANTINED_JAVA_TESTS,
@@ -49,11 +50,47 @@ from cleanroom.inventory import (  # noqa: E402
     TIER_A_SQL_TABLE_ALLOWLIST_PREFIXES,
     TIER_B_CLASSES,
     TIER_C_CLASSES,
+    TRACK1_PARTIAL_TARGETS,
     TRACK1_TARGETS,
 )
 from cleanroom.tier_b_abi import STUB_HEADER, TIER_B_MINIMAL_STUBS  # noqa: E402
 
 CARLOS_HEADER = STUB_HEADER
+
+ROURKE_TLD_STUB = """<?xml version="1.0" encoding="UTF-8"?>
+<taglib xmlns="https://jakarta.ee/xml/ns/jakartaee"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-jsptaglibrary_3_0.xsd"
+        version="3.0">
+    <tlib-version>1.0</tlib-version>
+    <short-name>rourke</short-name>
+    <tag>
+        <name>discussionRadioSelect</name>
+        <tag-class>io.github.carlos_emr.carlos.form.pageUtil.tagLib.FormRourkeDiscussionRadioSelect</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>formProperties</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <attribute>
+            <name>sectionName</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <attribute>
+            <name>showNoOption</name>
+            <required>false</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <attribute>
+            <name>showNotDiscussedOption</name>
+            <required>false</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+    </tag>
+</taglib>
+"""
 
 NEUTRAL_PLACEHOLDERS: dict[str, str] = {
     "src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingAction.java": CARLOS_HEADER
@@ -118,6 +155,33 @@ public class CleanRoomPendingClinicNbrDao extends AbstractDaoImpl<ClinicNbr> imp
     }
 }
 """,
+    "src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingEReferAttachmentDao.java": CARLOS_HEADER
+    + """package io.github.carlos_emr.carlos.cleanroom;
+
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
+import java.util.Date;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class CleanRoomPendingEReferAttachmentDao extends AbstractDaoImpl<EReferAttachment>
+        implements EReferAttachmentDao {
+    public CleanRoomPendingEReferAttachmentDao() {
+        super(EReferAttachment.class);
+    }
+
+    @Override
+    public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry) {
+        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+    }
+
+    @Override
+    public EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry) {
+        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+    }
+}
+""",
     "src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingProviderLabRoutingDao.java": CARLOS_HEADER
     + """package io.github.carlos_emr.carlos.cleanroom;
 
@@ -174,20 +238,20 @@ public class CleanRoomPendingInboxResultsDao implements InboxResultsDao {
 
     @Override
     public List<LabResultData> populateDocumentResultsData(
-            String providerNo,
-            String demographicNo,
-            String patientFirstName,
-            String patientLastName,
-            String patientHealthNumber,
-            String status,
-            boolean isPaged,
-            Integer page,
-            Integer pageSize,
-            boolean mixLabsAndDocs,
-            Boolean isAbnormal,
-            Date startDate,
-            Date endDate,
-            Date acknowledgedSince) {
+            String p0,
+            String p1,
+            String p2,
+            String p3,
+            String p4,
+            String p5,
+            boolean p6,
+            Integer p7,
+            Integer p8,
+            boolean p9,
+            Boolean p10,
+            Date p11,
+            Date p12,
+            Date p13) {
         throw pending();
     }
 }
@@ -195,7 +259,7 @@ public class CleanRoomPendingInboxResultsDao implements InboxResultsDao {
 }
 
 TIER_C_CLASS_REPLACEMENTS: dict[str, str] = {
-    # 9 Struts actions -> neutral CleanRoomPendingAction
+    # 10 Struts actions -> neutral CleanRoomPendingAction
     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingLegacyReport2Action":
         "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction",
     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action":
@@ -214,14 +278,18 @@ TIER_C_CLASS_REPLACEMENTS: dict[str, str] = {
         "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction",
     "io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2Action":
         "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction",
+    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action":
+        "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction",
     # 2 web.xml servlets -> neutral CleanRoomPendingServlet
     "io.github.carlos_emr.carlos.eform.util.EFormImageViewForPdfGenerationServlet":
         "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingServlet",
     "io.github.carlos_emr.carlos.eform.util.EFormSignatureViewForPdfGenerationServlet":
         "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingServlet",
-    # InboxResultsDaoImpl bean -> neutral CleanRoomPendingInboxResultsDao
+    # DAO beans -> neutral CleanRoomPending*Daos
     "io.github.carlos_emr.carlos.commn.dao.InboxResultsDaoImpl":
         "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingInboxResultsDao",
+    "io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDaoImpl":
+        "io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingEReferAttachmentDao",
 }
 
 COMMENT_REDACTION_FILES: tuple[str, ...] = (
@@ -244,12 +312,13 @@ COMMENT_REDACTION_FILES: tuple[str, ...] = (
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
     "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java",
     "src/main/webapp/WEB-INF/jsp/inboxhub/InboxhubForm.jsp",
-    "src/main/webapp/hospitalReportManager/hrmActions.js",
     "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRuntimeNormalizationCacheUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/RichTextLetterTemplateRegressionTest.java",
+    *BATCH8_UI_NOTICE_FILES,
 )
 
 # Match ONLY genuine HTTP URL-pattern literals (reject package/directory prefixes and file extensions)
@@ -547,6 +616,12 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
             lines.append(ln)
         text = "\n".join(lines) + "\n"
     elif rel_path.startswith("src/main/webapp/WEB-INF/classes/struts-") or rel_path == "src/main/resources/applicationContext.xml":
+        if rel_path == "src/main/resources/applicationContext.xml":
+            text = re.sub(
+                r"[ \t]*<value>classpath:oscar/encounter/oscarMeasurements/flowsheets/diabetesQueensFlowsheet\.xml</value>\r?\n?",
+                "",
+                text,
+            )
         for fqcn, repl in TIER_C_CLASS_REPLACEMENTS.items():
             text = text.replace(fqcn, repl)
         for ident in TIER_C_CLASSES:
@@ -584,6 +659,23 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
             else:
                 out_lines.append(ln)
         text = "\n".join(out_lines) + "\n"
+    elif rel_path in BATCH8_UI_NOTICE_FILES:
+        if rel_path == "src/main/webapp/gpl.htm":
+            text = re.sub(
+                r"(GNU General Public License version 2)(\s+as published by the Free Software\s+Foundation\.)",
+                r"\1 or (at your option) any later version\2",
+                text,
+                count=1,
+                flags=re.I,
+            )
+        else:
+            text = re.sub(
+                r"^loginApplication\.leftRmk2=.*$",
+                "loginApplication.leftRmk2=CARLOS EMR is free software licensed under the GNU General Public License version 2 or (at your option) any later version.",
+                text,
+                count=1,
+                flags=re.M,
+            )
     elif rel_path == ".github/spotbugs/spotbugs-exclude.xml":
         text = re.sub(r"<Match>[\s\S]*?</Match>", lambda m: "" if tier_c_re.search(m.group(0)) else m.group(0), text)
         text = re.sub(
@@ -629,6 +721,292 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
 
     if text != orig:
         path.write_text(text, encoding="utf-8")
+
+
+def _replace_once(text: str, pattern: str, replacement: str, label: str, *, flags: int = re.S) -> str:
+    new_text, count = re.subn(pattern, replacement, text, count=1, flags=flags)
+    if count != 1:
+        raise RuntimeError(f"Partial excision pattern failed to match exactly once for {label} (count={count})")
+    return new_text
+
+
+def _prune_unused_java_imports(src: str) -> str:
+    """Remove Java import lines whose imported simple name no longer appears in the file body."""
+    lines = src.splitlines()
+    body_lines = [ln for ln in lines if not ln.strip().startswith(("import ", "package "))]
+    body_no_comments = strip_comments_preserving_strings("\n".join(body_lines))
+    body_no_strings = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', body_no_comments)
+    out: list[str] = []
+    for ln in lines:
+        m_imp = re.match(r"^\s*import\s+(?:static\s+)?([\w.]+)\.([A-Za-z_]\w*)\s*;\s*$", ln)
+        if m_imp and not re.search(rf"\b{re.escape(m_imp.group(2))}\b", body_no_strings):
+            continue
+        out.append(ln)
+    return "\n".join(out) + ("\n" if src.endswith("\n") else "")
+
+
+def apply_partial_excisions(out_dir: Path) -> list[str]:
+    """Surgically replace contaminated blocks in all 14 partial-excision files with clean pending stubs."""
+    excised_partial: list[str] = []
+    pending_stmt = 'throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");'
+
+    # 1. Hl7TextInfoDaoImpl.java (Batch 2: L226-241, L298-314, L430-682)
+    rel = "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"(@Override\s+public List<Hl7TextMessageInfo> getMatchingLabs\(String hl7msg\)\s*\{)[\s\S]*?(?=\n    @Override\s+public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo)",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:getMatchingLabs",
+        )
+        t = _replace_once(
+            t,
+            r"(@Override\s+public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus\(\)\s*\{)[\s\S]*?(?=\n    @Override\s+public void updateResultStatusByLabId)",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:getAllLabsByLabNumberResultStatus",
+        )
+        t = _replace_once(
+            t,
+            r"(@Override\s+public void updateResultStatusByLabId\(String resultStatus, int labNumber\)\s*\{)[\s\S]*?(?=\n    @Override\s+)",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:updateResultStatusByLabId",
+        )
+        t = _replace_once(
+            t,
+            r"(@Override\s+public List<Object\[\]> findLabAndDocsViaMagic\([^)]*Date acknowledgedSince\)\s*\{)[\s\S]*?(?=\n    /\*\*\s*\n     \* The Normal/Abnormal filter)",
+            rf"\1\n        {pending_stmt}\n    }}\n",
+            f"{rel}:findLabAndDocsViaMagic",
+        )
+        p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 2. DmsInboxManage2Action.java (Batch 6b: L290-340, L394-500)
+    rel = "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"        boolean providerSearch = !\"-1\"\.equals\(searchProviderNo\);[\s\S]*?(?=\n    \}\n\n    /\*\*\s*\n     \* Loads inbox report rows)",
+            f"        {pending_stmt}",
+            f"{rel}:prepareForIndex",
+        )
+        t = _replace_once(
+            t,
+            r"        boolean mixLabsAndDocs = \"normal\"\.equals\(view\) \|\| \"all\"\.equals\(view\);[\s\S]*?(?=\n        Collections\.sort\(labdocs\);)",
+            "        ArrayList<LabResultData> labdocs = new ArrayList<>();\n"
+            "        boolean documentPageOccupied = false;\n"
+            "        Date oldestLab = null;\n"
+            "        Date newestLab = null;\n"
+            "        Date startDate = null;\n"
+            "        Date endDate = null;\n"
+            "        Boolean isAbnormal = null;\n"
+            f"        if (true) {{ {pending_stmt} }}",
+            f"{rel}:prepareForPage",
+        )
+        p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 3. oscarMDSIndex.js (Batch 6b: re_bold, updateGlobalDataAndSideNav, addDocToList..refreshView)
+    rel = "src/main/webapp/share/javascript/oscarMDSIndex.js"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"function re_bold\(id\) \{[\s\S]*?\n\}",
+            "function re_bold(id) {\n    /* Clean-Room v2 pending batch implementation */\n}",
+            f"{rel}:re_bold",
+        )
+        t = _replace_once(
+            t,
+            r"/\*\*\*methos for showDocument\.jsp\*\*\*/\s*function updateGlobalDataAndSideNav\(doclabid, patientId\) \{[\s\S]*?\n\}",
+            "function updateGlobalDataAndSideNav(doclabid, patientId) {\n    /* Clean-Room v2 pending batch implementation */\n}",
+            f"{rel}:updateGlobalDataAndSideNav",
+        )
+        t = _replace_once(
+            t,
+            r"function addDocToList\(provNo, provName, docId\) \{[\s\S]*?(?=\nfunction getWidth\(\))",
+            "/* Clean-Room v2 pending batch implementation (Batch 6b inbox helper functions) */\n",
+            f"{rel}:addDocToList..refreshView",
+        )
+        p.write_text(t, encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 4. PdfCoverPageCreator.java (Batch 8b1: L170-178 & L364-430)
+    rel = "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"            // Set the letterhead\s*if \(oscarProperties\.getProperty\(\"faxLogoInCoverPage\"\) != null\) \{[\s\S]*?\} else \{",
+            f"            if (oscarProperties.getProperty(\"faxLogoInCoverPage\") != null) {{\n                {pending_stmt}\n            }} else {{",
+            f"{rel}:letterhead",
+        )
+        t = _replace_once(
+            t,
+            r"    /\*\*\s*\n     \* Add's the table 'add'[\s\S]*?(?=\n\}\s*$)",
+            "    private PdfPCell addTable(PdfPTable parent, PdfPTable child) {\n"
+            f"        {pending_stmt}\n"
+            "    }\n\n"
+            "    private PdfPCell addToTable(PdfPTable parent, PdfPTable child, boolean border) {\n"
+            f"        {pending_stmt}\n"
+            "    }\n\n"
+            "    private PdfPCell addToTable(PdfPTable parent, PdfPTable child, int[] borders, int[] padding) {\n"
+            f"        {pending_stmt}\n"
+            "    }\n",
+            f"{rel}:addToTable",
+        )
+        p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 5. ClinicLogoUtility.java (Batch 8b1: L237-258)
+    rel = "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"(private static void addImage\(PdfPTable pdfPTable, File logoFile, float width, float height\) \{)[\s\S]*?(?=\n\}\s*$)",
+            rf"\1\n        {pending_stmt}\n    }}",
+            f"{rel}:addImage",
+        )
+        p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 6. CaseManagementEntry2Action.java (Batch 8b1: L1370-1384, L4734-4748, L5425-5482)
+    rel = "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"            List<ProviderDefaultProgram> programs = defaultProgramDao\.getProgramByProviderNo\(providerNo\);\s*HashMap<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo\(providerNo, demographicNo\);[\s\S]*?(?=\n            if \(!programSet && !rolesForDemo\.isEmpty\(\)\))",
+            "            HashMap<Program, List<Secrole>> rolesForDemo = new HashMap<>();\n"
+            f"            if (true) {{ {pending_stmt} }}\n",
+            f"{rel}:defaultProgramBlock1",
+        )
+        t = _replace_once(
+            t,
+            r"        if \(!programSet\) \{\s*List<ProviderDefaultProgram> programs = defaultProgramDao\.getProgramByProviderNo\(providerNo\);\s*HashMap<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo\(providerNo, demographicNo\);[\s\S]*?(?=\n        return programSet;)",
+            f"        if (!programSet) {{\n            {pending_stmt}\n        }}",
+            f"{rel}:defaultProgramBlock2",
+        )
+        t = _replace_once(
+            t,
+            r"    /\*\*\n     \* Returns a map of programs and accessible roles for a given provider and demographic\.[\s\S]*?private static HashMap<Program, List<Secrole>> getAllProviderAccessibleRolesForDemo\(String providerNo, String demoNo\) \{[\s\S]*?(?=\n\}\s*$)",
+            "    private static HashMap<Program, List<Secrole>> getAllProviderAccessibleRolesForDemo(String providerNo, String demoNo) {\n"
+            f"        {pending_stmt}\n"
+            "    }\n",
+            f"{rel}:getAllProviderAccessibleRolesForDemo",
+        )
+        p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 7. NotesService.java (Batch 8b1: L1809-1880)
+    rel = "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"        if \(!programSet\) \{\s*List<ProviderDefaultProgram> programs = defaultProgramDao\.getProgramByProviderNo\(providerNo\);\s*Map<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo\(providerNo, demographicNo\);[\s\S]*?(?=\n        return programSet;)",
+            f"        if (!programSet) {{\n            {pending_stmt}\n        }}",
+            f"{rel}:defaultProgramBlock",
+        )
+        t = _replace_once(
+            t,
+            r"    private Map<Program, List<Secrole>> getAllProviderAccessibleRolesForDemo\(String providerNo, String demoNo\) \{[\s\S]*?(?=\n    @POST\s*\n    @Path\(\"/searchIssues\"\))",
+            "    private Map<Program, List<Secrole>> getAllProviderAccessibleRolesForDemo(String providerNo, String demoNo) {\n"
+            f"        {pending_stmt}\n"
+            "    }\n",
+            f"{rel}:getAllProviderAccessibleRolesForDemo",
+        )
+        p.write_text(_prune_unused_java_imports(t), encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 8. billingPreferences.jsp (Batch 8b2: L182-195 & L219-260)
+    rel = "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"                                Provider payeeProvider = providerDao\.getProvider[\s\S]*?                                \}\n",
+            "                                String payeeInfo = \"\"; /* Clean-Room v2 pending */\n",
+            f"{rel}:payeeInfoScriptlet",
+        )
+        t = _replace_once(
+            t,
+            r"                            <tr class=\"secHead\">\s*<td height=\"14\">Please Make Cheque Payable To:</td>\s*</tr>[\s\S]*?                            <% \} %>",
+            "                            <%-- Clean-Room v2 pending batch implementation --%>",
+            f"{rel}:payeeTableRows",
+        )
+        p.write_text(t, encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 9. billReceipt.jsp (Batch 8b2: L149-152 & L581-618)
+    rel = "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp"
+    p = out_dir / rel
+    if p.is_file():
+        t = p.read_text(encoding="utf-8")
+        t = _replace_once(
+            t,
+            r"            \.payeeInfo \{\s*white-space:\s*pre-line;\s*\}",
+            "            /* Clean-Room v2 pending */",
+            f"{rel}:payeeInfoCss",
+        )
+        t = _replace_once(
+            t,
+            r"                                                            <c:if test=\"\$\{ not empty billingViewBean\.defaultPayeeInfo \}\">[\s\S]*?                                                            <% \} %>",
+            "                                                            <%-- Clean-Room v2 pending batch implementation --%>",
+            f"{rel}:payeeClinicBlock",
+        )
+        p.write_text(t, encoding="utf-8")
+        excised_partial.append(rel)
+
+    # 10 & 11. provideraddarecordhtm.jsp & providerupdateprovider.jsp (Batch 8b2: ClinicNbrDao loop)
+    for rel in (
+        "src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp",
+        "src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp",
+    ):
+        p = out_dir / rel
+        if p.is_file():
+            t = p.read_text(encoding="utf-8")
+            t = _replace_once(
+                t,
+                r"<select name=\"xml_p_nbr\">[\s\S]*?</select>",
+                '<select name="xml_p_nbr"><%-- Clean-Room v2 pending --%></select>',
+                f"{rel}:clinicNbrSelect",
+            )
+            p.write_text(t, encoding="utf-8")
+            excised_partial.append(rel)
+
+    # 12-14. MultiPageDocDisplay.jsp, incomingDocs.jsp, showDocument.css (Batch 8b2: .multiPage CSS)
+    for rel in (
+        "src/main/webapp/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp",
+        "src/main/webapp/WEB-INF/jsp/documentManager/incomingDocs.jsp",
+        "src/main/webapp/css/showDocument.css",
+    ):
+        p = out_dir / rel
+        if p.is_file():
+            t = p.read_text(encoding="utf-8")
+            t = _replace_once(
+                t,
+                r"\.multiPage\s*\{[^}]*\}",
+                "/* Clean-Room v2 pending */",
+                f"{rel}:multiPageCss",
+            )
+            p.write_text(t, encoding="utf-8")
+            excised_partial.append(rel)
+
+    missing = set(TRACK1_PARTIAL_TARGETS) - set(excised_partial)
+    if missing:
+        raise RuntimeError(f"Missing partial excision target(s) in CLEAN_BASE_SHA: {sorted(missing)}")
+    return sorted(excised_partial)
 
 
 def run_tier_c_grep_gate(clean_dir: Path) -> list[str]:
@@ -750,13 +1128,19 @@ def prepare_track1_clean_base(
         if not p.exists():
             raise FileNotFoundError(f"Expected Track 1 target missing from source repo: {rel}")
         stem = p.stem
-        if rel.startswith("src/main/java/") and stem in tier_b_set:
+        if rel == "src/main/webapp/WEB-INF/rourke-tag.tld":
+            p.write_text(ROURKE_TLD_STUB, encoding="utf-8")
+            tier_b_stubs_written.append(rel)
+        elif rel.startswith("src/main/java/") and stem in tier_b_set:
             stub_src = generate_body_free_tier_b_stub(p.read_text(encoding="utf-8", errors="replace"), class_stem=stem)
             p.write_text(stub_src, encoding="utf-8")
             tier_b_stubs_written.append(rel)
         else:
             p.unlink()
             excised_targets.append(rel)
+
+    # 1b. Surgically excise contaminated blocks in all 14 partial-excision files
+    partial_excisions = apply_partial_excisions(out_dir)
 
     # 2. Delete F1 target-leaking docs/configs/fixtures, Batch 8 GPL-2.0-only files, and cleanroom tooling
     excised_f1: list[str] = []
@@ -775,7 +1159,7 @@ def prepare_track1_clean_base(
             except OSError:
                 pass
 
-    # 3. Quarantine all repo-wide guardrail tests (22 Java + 15 Node + 7 Python)
+    # 3. Quarantine all repo-wide guardrail tests (24 Java + 16 Node + 7 Python)
     quarantined: list[str] = []
     for rel in (*QUARANTINED_JAVA_TESTS, *QUARANTINED_NODE_TESTS, *QUARANTINED_PYTHON_TESTS):
         p = out_dir / rel
@@ -829,7 +1213,7 @@ def prepare_track1_clean_base(
             tf.unlink()
             deleted_coupled_tests.append(rel)
 
-    # 5. Strip the 9 target JSPs from jsp-raw-scriptlet-baseline.txt (tab-column aware!)
+    # 5. Strip the 11 excised target JSPs from jsp-raw-scriptlet-baseline.txt (tab-column aware!)
     baseline_path = out_dir / "src/test/resources/policy/jsp-raw-scriptlet-baseline.txt"
     if baseline_path.is_file():
         strip_set = set(TARGET_JSPS_IN_RAW_SCRIPTLET_BASELINE)
@@ -913,11 +1297,13 @@ def prepare_track1_clean_base(
         "cleanBaseSha": clean_base_sha,
         "excisedTargetsCount": len(excised_targets),
         "tierBStubsCount": len(tier_b_stubs_written),
+        "partialExcisionsCount": len(partial_excisions),
         "excisedF1FilesCount": len(excised_f1),
         "quarantinedGuardrailTestsCount": len(quarantined),
         "deletedTargetCoupledTestsCount": len(deleted_coupled_tests),
         "neutralPlaceholders": sorted(NEUTRAL_PLACEHOLDERS.keys()),
         "tierBStubs": sorted(tier_b_stubs_written),
+        "partialExcisions": partial_excisions,
         "excisedTargets": sorted(excised_targets),
         "quarantinedGuardrailTests": sorted(quarantined),
         "deletedTargetCoupledTests": sorted(deleted_coupled_tests),
@@ -961,6 +1347,7 @@ def main(argv: list[str] | None = None) -> int:
             f"prepare_cleanroom_tree: cleanBaseSha={manifest['cleanBaseSha']}, "
             f"manifestSha256={manifest['cleanBaseManifestSha256']}, "
             f"excisedTargets={manifest['excisedTargetsCount']}, tierBStubs={manifest['tierBStubsCount']}, "
+            f"partialExcisions={manifest['partialExcisionsCount']}, "
             f"quarantined={manifest['quarantinedGuardrailTestsCount']}, "
             f"coupledTestsDeleted={manifest['deletedTargetCoupledTestsCount']}, "
             f"tierCGrepViolations={len(manifest['tierCGrepViolations'])}, "

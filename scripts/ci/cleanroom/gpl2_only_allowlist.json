@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "expectedCount": 76,
+  "expectedCount": 91,
   "entries": [
     {
       "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DemographicExtKey.java",
@@ -104,6 +104,11 @@
     },
     {
       "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java",
       "batch": "2",
       "category": "track1-cleanroom"
     },
@@ -243,6 +248,11 @@
       "category": "track1-cleanroom"
     },
     {
+      "path": "src/main/webapp/library/eforms/APCache.js",
+      "batch": "4b",
+      "category": "track1-cleanroom"
+    },
+    {
       "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
       "batch": "5",
       "category": "track1-cleanroom"
@@ -328,6 +338,46 @@
       "category": "track1-cleanroom"
     },
     {
+      "path": "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp",
+      "batch": "8b2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp",
+      "batch": "8b2",
+      "category": "track1-cleanroom"
+    },
+    {
       "path": "release/demo.sql",
       "batch": "8",
       "category": "batch8-phc-relicense"
@@ -355,7 +405,7 @@
     {
       "path": "archive/release/config",
       "batch": "8",
-      "category": "batch8-phc-relicense"
+      "category": "batch8-delete"
     },
     {
       "path": "utils/headers/indivica.txt",
@@ -381,6 +431,31 @@
       "path": "CONTRIBUTING.md",
       "batch": "8",
       "category": "batch8-metadata-template"
+    },
+    {
+      "path": "src/main/resources/oscarResources_en.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/resources/oscarResources_es.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/resources/oscarResources_fr.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/resources/oscarResources_pt_BR.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/webapp/gpl.htm",
+      "batch": "8",
+      "category": "batch8-ui-notice"
     }
   ]
 }

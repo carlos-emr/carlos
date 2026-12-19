@@ -265,7 +265,7 @@ def cmd_relay_submit(
     rekor_obj: dict | None = None
     if sigstore_path.is_file():
         try:
-            _idx, t_rekor = verify_rekor_entry(
+            _idx, t_rekor, _body = verify_rekor_entry(
                 sigstore_path,
                 expected_subject_sha,
                 rekor_pub,
@@ -292,7 +292,7 @@ def cmd_relay_submit(
             tfh.write(json.dumps(rekor_obj, indent=2, sort_keys=True) + "\n")
             tmp_sig = Path(tfh.name)
         try:
-            _idx, t_rekor = verify_rekor_entry(
+            _idx, t_rekor, _body = verify_rekor_entry(
                 tmp_sig,
                 expected_subject_sha,
                 rekor_pub,

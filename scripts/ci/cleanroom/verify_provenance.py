@@ -485,9 +485,40 @@ def verify_pr_base_immutability(
     ])
     if tr_proc.returncode == 0:
         for status, path in _git_parse_z_name_status(tr_proc.stdout):
-            if path.startswith("scripts/ci/cleanroom/trust-roots/enrolled-keys/") and path.endswith(".pem"):
+            if path in (
+                "scripts/ci/cleanroom/trust-roots/rekor-pubkey.pem",
+                "scripts/ci/cleanroom/trust-roots/tsa-root-ca.pem",
+            ):
+                errors.append(f"pr_base_immutability violation: pinned trust root altered ({status} {path})")
+            elif path.startswith("scripts/ci/cleanroom/trust-roots/enrolled-keys/") and path.endswith(".pem"):
                 if not status.startswith("A"):
                     errors.append(f"pr_base_immutability violation: existing enrolled key mutated ({status} {path})")
+            elif path == "scripts/ci/cleanroom/trust-roots/rekor-trusted-roots.json":
+                if status.startswith("D"):
+                    errors.append(f"pr_base_immutability violation: trust-roots manifest deleted ({path})")
+                elif not status.startswith("A"):
+                    try:
+                        base_roots = json.loads(_git_show_bytes(repo_root, pr_base_sha, path).decode("utf-8"))
+                        head_roots = json.loads(_git_show_bytes(repo_root, head_ref, path).decode("utf-8"))
+                    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+                        errors.append(f"pr_base_immutability violation: unreadable trust-roots manifest ({exc})")
+                        continue
+                    for fixed_key in ("rekor", "tsa", "oneid6440RunPubkeys", "enrolledKeysDir"):
+                        if base_roots.get(fixed_key) != head_roots.get(fixed_key):
+                            errors.append(f"pr_base_immutability violation: trust-roots '{fixed_key}' mutated")
+                    base_enrolled = base_roots.get("enrolledRunKeys", {})
+                    head_enrolled = head_roots.get("enrolledRunKeys", {})
+                    for kname, base_pol in base_enrolled.items():
+                        if kname not in head_enrolled:
+                            errors.append(f"pr_base_immutability violation: enrolled key '{kname}' removed")
+                        else:
+                            head_pol = head_enrolled[kname]
+                            # Allow ONLY retirement/revocation status transitions; forbid altering sha256/enrolledAt/scopes
+                            for imm_field in ("sha256", "enrolledAt", "allowedStems", "allowedPackageDirs"):
+                                if base_pol.get(imm_field) != head_pol.get(imm_field):
+                                    errors.append(
+                                        f"pr_base_immutability violation: enrolled key '{kname}' field '{imm_field}' mutated"
+                                    )
 
     return errors
 
@@ -748,6 +779,14 @@ def verify_package_dir(
     return errors
 
 
+_ONEID_HEADER_PREFIXES: tuple[str, ...] = (
+    "oneid-6440-postflight-v",
+    "oneid-6440-preflight-v",
+    "slice=",
+    "slice_base_sha=",
+)
+
+
 def _parse_oneid_subject(subject_text: str, label: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
     """Parse both `oneid-6440-postflight-v1` (`tree A/M/D <sha> <path>`, `provenance <sha> <path>`) and standard `<sha>  <path>`."""
     tree_entries: list[tuple[str, str, str]] = []
@@ -755,6 +794,8 @@ def _parse_oneid_subject(subject_text: str, label: str) -> tuple[list[tuple[str,
     for line in subject_text.splitlines():
         s = line.strip()
         if not s or s.startswith("#"):
+            continue
+        if any(s.startswith(pfx) for pfx in _ONEID_HEADER_PREFIXES):
             continue
         if s.startswith("tree "):
             parts = s.split(None, 3)
@@ -828,15 +869,16 @@ def verify_backport_manifest(
             errors.append(f"Non-disjoint backport buckets ({name_a} ∩ {name_b}): {overlap[:5]}")
 
     diff_proc = run_cmd([
-        "git", "-C", str(repo_root), "diff", "--name-only", "--no-renames", f"{pr_base_sha}..{head_ref}",
+        "git", "-C", str(repo_root), "diff", "--name-status", "--no-renames", "-z", f"{pr_base_sha}..{head_ref}",
     ])
     if diff_proc.returncode != 0:
         errors.append("Failed to compute git diff for backport manifest")
         return errors
-    changed_non_prov = {
-        p for p in diff_proc.stdout.decode("utf-8", errors="replace").splitlines()
-        if p and not p.startswith("docs/security/cleanroom/")
-    }
+    changed_status_map: dict[str, str] = {}
+    for st, p in _git_parse_z_name_status(diff_proc.stdout):
+        if p and not p.startswith("docs/security/cleanroom/"):
+            changed_status_map[p] = st
+    changed_non_prov = set(changed_status_map)
     union = set(b1) | set(b2) | set(b3)
     if union != changed_non_prov:
         missing = sorted(changed_non_prov - union)
@@ -850,6 +892,8 @@ def verify_backport_manifest(
     oneid_prefix = "docs/security/cleanroom/oneid-6440"
     pinned_oneid_keys = roots.get("oneid6440RunPubkeys", {})
     latest_slice_hash: dict[str, tuple[str, str]] = {}
+    prev_slice_idx = -1
+    prev_slice_tsa = -1
 
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
@@ -889,7 +933,7 @@ def verify_backport_manifest(
             tsr_tmp.write_bytes(tsr_bytes)
 
             try:
-                _idx, t_rekor, _k = verify_rekor_bundle(
+                idx1, t_rekor, _k = verify_rekor_bundle(
                     sig_tmp, subj_tmp, slice_keys, rekor_pub,
                     roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"],
                 )
@@ -897,7 +941,7 @@ def verify_backport_manifest(
                 if abs(t_rekor - t_tsa) > max_skew:
                     errors.append(f"Slice {sl}: Rekor/TSA clock skew {abs(t_rekor - t_tsa)}s > {max_skew}s")
 
-                # Verify preflight seal if present
+                # Verify preflight seal if present, enforcing T_0 < T_1, skew, and inter-slice monotonicity
                 pre_subj_rel = f"{oneid_prefix}/seals/slice-{sl}-preflight-subject.sha256"
                 pre_sig_rel = f"{oneid_prefix}/seals/slice-{sl}-preflight.sigstore.json"
                 pre_tsr_rel = f"{oneid_prefix}/seals/slice-{sl}-preflight.tsr"
@@ -908,8 +952,28 @@ def verify_backport_manifest(
                     ps.write_bytes(_git_show_bytes(repo_root, head_ref, pre_subj_rel))
                     pg.write_bytes(_git_show_bytes(repo_root, head_ref, pre_sig_rel))
                     pt.write_bytes(_git_show_bytes(repo_root, head_ref, pre_tsr_rel))
-                    verify_rekor_bundle(pg, ps, slice_keys, rekor_pub, roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"])
-                    verify_tsr(pt, ps, tsa_ca)
+                    idx0, t0_rekor, _k0 = verify_rekor_bundle(
+                        pg, ps, slice_keys, rekor_pub,
+                        roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"],
+                    )
+                    t0_tsa = verify_tsr(pt, ps, tsa_ca)
+                    if abs(t0_rekor - t0_tsa) > max_skew:
+                        errors.append(f"Slice {sl}: preflight Rekor/TSA skew {abs(t0_rekor - t0_tsa)}s > {max_skew}s")
+                    if not (idx0 < idx1):
+                        errors.append(f"Slice {sl}: preflight Rekor index {idx0} >= postflight {idx1}")
+                    if t0_rekor > t_rekor or t0_tsa > t_tsa:
+                        errors.append(f"Slice {sl}: preflight timestamp exceeds postflight timestamp")
+                    if prev_slice_idx >= 0 and idx0 <= prev_slice_idx:
+                        errors.append(f"Slice {sl}: non-monotonic preflight Rekor index {idx0} <= previous {prev_slice_idx}")
+                    if prev_slice_tsa >= 0 and t0_tsa < prev_slice_tsa:
+                        errors.append(f"Slice {sl}: non-monotonic preflight TSA {t0_tsa} < previous {prev_slice_tsa}")
+                else:
+                    if prev_slice_idx >= 0 and idx1 <= prev_slice_idx:
+                        errors.append(f"Slice {sl}: non-monotonic postflight Rekor index {idx1} <= previous {prev_slice_idx}")
+                    if prev_slice_tsa >= 0 and t_tsa < prev_slice_tsa:
+                        errors.append(f"Slice {sl}: non-monotonic postflight TSA {t_tsa} < previous {prev_slice_tsa}")
+                prev_slice_idx = idx1
+                prev_slice_tsa = t_tsa
 
                 tree_entries, prov_entries = _parse_oneid_subject(subj_bytes.decode("utf-8"), subj_rel)
                 for want_sha, prov_rel in prov_entries:
@@ -938,6 +1002,10 @@ def verify_backport_manifest(
 
     # Verify Bucket 1 blobs byte-for-byte against latest verified slice hash
     for rel_path, item in sorted(b1.items()):
+        if changed_status_map.get(rel_path, "").startswith("D"):
+            if rel_path in latest_slice_hash:
+                errors.append(f"Bucket 1 path deleted at {head_ref} but expected present by Slice A..F seals: {rel_path}")
+            continue
         if rel_path not in latest_slice_hash:
             errors.append(f"Bucket 1 path not found in verified Slice A..F seals: {rel_path}")
             continue
@@ -951,13 +1019,20 @@ def verify_backport_manifest(
         if actual_sha != sealed_sha or actual_sha != item.get("sha256"):
             errors.append(f"Bucket 1 SHA-256 mismatch for {rel_path} (slice {sl})")
 
-    # Verify Bucket 2 & Bucket 3 schema, SHA-256 against head_ref, and non-empty justification
+    # Verify Bucket 2 & Bucket 3 schema, SHA-256 against head_ref (or deletion), and non-empty justification
     for bname, bucket in (("bucket2", b2), ("bucket3", b3)):
         for rel_path, item in sorted(bucket.items()):
             want_sha = item.get("sha256", "")
             reason = item.get("justification") or item.get("reason") or ""
             if not isinstance(reason, str) or not reason.strip():
                 errors.append(f"{bname} entry missing justification/reason: {rel_path}")
+            is_deleted = changed_status_map.get(rel_path, "").startswith("D")
+            if is_deleted:
+                if item.get("deleted") is not True and want_sha not in ("", "DELETED", None):
+                    errors.append(f"{bname} deleted path must set deleted=true: {rel_path}")
+                if run_cmd(["git", "-C", str(repo_root), "cat-file", "-e", f"{head_ref}:{rel_path}"]).returncode == 0:
+                    errors.append(f"{bname} deleted path still exists at {head_ref}: {rel_path}")
+                continue
             if not HEX64_RE.fullmatch(str(want_sha)):
                 errors.append(f"{bname} entry missing valid sha256: {rel_path}")
                 continue

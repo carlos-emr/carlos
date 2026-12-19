@@ -276,11 +276,18 @@ def audit_and_export(
                     harness_written_paths.add(p_res.relative_to(clean_root_res).as_posix())
 
             # Audit pattern/glob/include arguments and all string leaves for dirty roots or traversal escapes
+            is_text_search_tool = norm in ("grep_search", "grep")
             for leaf in patterns:
                 for droot in dirty_res:
                     if str(droot) in leaf:
                         violations.append(f"transcript:{lineno}: tool '{raw_name}' argument references dirty root '{droot}'")
-                if ".." in Path(leaf).parts or (leaf.startswith("/") and not leaf.startswith(str(clean_root_res))):
+                # For text-search queries (e.g., grep_search Query="/EFormImageView..."), only check filesystem-like paths
+                looks_like_fs_path = (
+                    ".." in Path(leaf).parts
+                    or leaf.startswith(("/home/", "/Users/", "/etc/", "/var/", "/opt/", "/usr/", "/root/", "/srv/"))
+                    or (not is_text_search_tool and leaf.startswith("/"))
+                )
+                if looks_like_fs_path and not leaf.startswith(str(clean_root_res)):
                     try:
                         p_leaf = _resolve_tool_path(leaf, clean_root_res)
                         if not _is_within_allowed(p_leaf, clean_root_res, extra_res, tmp_res):
@@ -293,8 +300,16 @@ def audit_and_export(
                     if pat.search(cmd):
                         violations.append(f"transcript:{lineno}: prohibited command ({label}) in '{cmd[:120]}'")
                 for droot in dirty_res:
-                    if str(droot) in cmd:
-                        violations.append(f"transcript:{lineno}: command references dirty root '{droot}'")
+                    droot_s = str(droot)
+                    if droot_s in cmd:
+                        # Allow ONLY Step-0 destructive teardown / absence assertion on the dirty root
+                        teardown_only = bool(re.fullmatch(
+                            r"\s*(?:rm\s+-rf\s+[^;&|]*" + re.escape(droot_s) + r"[^;&|]*|test\s+!\s+-e\s+" + re.escape(droot_s) + r")"
+                            r"(?:\s*(?:&&|;|\n)\s*(?:rm\s+-rf\s+[^;&|]+|test\s+!\s+-e\s+[^;&|]+))*\s*",
+                            cmd,
+                        ))
+                        if not teardown_only:
+                            violations.append(f"transcript:{lineno}: command references dirty root '{droot}'")
 
         scrubbed_rec = scrub_object_leaves(rec)
         scrubbed_lines.append(json.dumps(scrubbed_rec, sort_keys=True, separators=(",", ":")))
@@ -302,9 +317,10 @@ def audit_and_export(
     if harness_tool_calls == 0:
         violations.append("transcript: ZERO harness tool calls extracted (fail-closed per F7)")
 
-    # Bidirectional write cross-check with VM file monitor ledger (if supplied)
+    # Bidirectional write cross-check with VM file monitor ledger (and seal-timing ledger telemetry)
     ledger_written_paths: set[str] = set()
     shell_attributed_writes: list[str] = []
+    seal_ledger_events = 0
     if vm_ledger_path is not None:
         for lineno, raw in enumerate(vm_ledger_path.read_text(encoding="utf-8").splitlines(), 1):
             if not raw.strip():
@@ -313,6 +329,9 @@ def audit_and_export(
                 entry = json.loads(raw)
             except json.JSONDecodeError as exc:
                 violations.append(f"vm_ledger:{lineno}: invalid JSON ({exc})")
+                continue
+            if "rekorLogIndex" in entry and "batch" in entry and not entry.get("path"):
+                seal_ledger_events += 1
                 continue
             op = str(entry.get("op") or entry.get("action") or entry.get("event") or "").lower()
             p_str = str(entry.get("path", ""))
@@ -351,6 +370,7 @@ def audit_and_export(
         "harnessToolCalls": harness_tool_calls,
         "harnessWrittenCount": len(harness_written_paths),
         "ledgerWrittenCount": len(ledger_written_paths),
+        "sealLedgerEvents": seal_ledger_events,
         "shellAttributedWrites": sorted(set(shell_attributed_writes)),
         "outputSha256": hashlib.sha256(output_gz.read_bytes()).hexdigest(),
         "violations": violations,
