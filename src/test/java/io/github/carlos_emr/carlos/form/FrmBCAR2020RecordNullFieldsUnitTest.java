@@ -93,6 +93,22 @@ class FrmBCAR2020RecordNullFieldsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void chartPrefillKeepsPartialAndImpossibleBirthDatesInsteadOfRollingIntoAnotherMonth() {
+        var record = new FrmBCAR2020Record();
+        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "04/03/1985");
+        patient.setMonthOfBirth("2");
+        patient.setDateOfBirth("31");
+        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "31/02/1985");
+        patient.setDateOfBirth("xx");
+        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "xx/02/1985");
+        patient.setDateOfBirth(null);
+        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "/02/1985");
+        patient.setMonthOfBirth(null);
+        patient.setYearOfBirth(null);
+        assertThat(record.getChartProperties(null, PATIENT)).containsEntry("t_patientDOB", "");
+    }
+
+    @Test
     void shouldFillANewForm_whenTheChartFieldsAreNull() throws Exception {
         Properties props = new FrmBCAR2020Record().getFormRecord(null, PATIENT, 0, 1);
 

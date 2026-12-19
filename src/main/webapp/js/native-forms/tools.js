@@ -66,7 +66,7 @@ class NativeTools {
         }
         if ((ctx.measurementsUrl || ctx.importUrl) && String(ctx.demographicNo) !== form.elements.namedItem('demographic_no').value)
             throw new Error('Invalid measurement context');
-        this.ageIndex = 0;
+        this.ageIndex = NativeTools.ageUnitIndex(ctx.initialAgeUnit);
         this.showAge();
         this.shortcuts();
         this.imports();
@@ -100,6 +100,11 @@ class NativeTools {
     static today() {
         const now = new Date();
         return new Date(now.valueOf() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+    static ageUnitIndex(unit = 'day') {
+        const index = ['day', 'week', 'month', 'year'].indexOf(unit);
+        if (index < 0) throw new Error('Invalid age unit');
+        return index;
     }
     // Same completed civil units as CivilAgeCalculator. Use date-only UTC
     // arithmetic to keep days stable at daylight saving time boundaries.
@@ -413,3 +418,4 @@ class NativeTools {
         }
     }
 }
+if (typeof module !== 'undefined') module.exports = NativeTools;

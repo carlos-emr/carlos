@@ -112,6 +112,47 @@ class BcarRepositoryIntegrationTest extends CarlosTestBase {
         });
     }
 
+    @Test void undatedAnswersCopyExactlyUntilTheSpecificAnswerIsEdited() {
+        var repository = new BcarRepository(versions, data, text, security);
+        var ordinary = new Key(new Coordinate(2, "t_legacy"), false);
+        var narrative = new Key(new Coordinate(6, "mt_legacy"), true);
+        var old = new Stored("999997", Instant.parse("2020-02-02T12:00:00Z"), "  Original  ");
+        int patient = 6125;
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            int source = repository.append(patient, "999997", Map.of(ordinary, old, narrative, old));
+            // The H2 fixture models a MariaDB zero TIMESTAMP as the null exposed by its JDBC driver.
+            for (String table : List.of("formBCAR2020Data", "formBCAR2020Text")) {
+                assertThat(em.createNativeQuery("UPDATE " + table + " SET field_edited = NULL WHERE form_id = :id")
+                        .setParameter("id", source).executeUpdate()).isOne();
+            }
+            em.clear();
+            var rows = repository.rows(source);
+            assertThat(rows).hasSize(2);
+            var undated = new Stored("999997", null, old.text(), source);
+            assertThat(rows.values()).containsOnly(undated);
+            var props = new Properties();
+            props.setProperty("demographic_no", Integer.toString(patient));
+            var field = new Field("t_legacy", Kind.TEXT, 2, false, null, List.of());
+            var layout = new BcarLayout(Map.of(field.key(), new BcarLayout.Binding(field, ordinary.at())),
+                    Map.of(2, List.of()), new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(2, Map.of()), Map.of()));
+            var snapshot = BcarSnapshot.project(layout, patient, source, source, "", "999997", rows, props);
+            assertThat(snapshot.fingerprint(2)).isNotBlank();
+            int next = repository.append(patient, "999998", rows);
+            assertThat(repository.rows(next).values()).containsOnly(new Stored("999997", null, old.text(), next));
+            int changed = repository.append(patient, "999998", snapshot.apply(layout, 2, Map.of("t_legacy", "Edit"), "999998"));
+            var updated = repository.rows(changed);
+            assertThat(updated.get(ordinary).edited()).isNotNull();
+            assertThat(updated.get(ordinary).text()).isEqualTo("Edit");
+            assertThat(updated.get(narrative)).isEqualTo(new Stored("999997", null, old.text(), changed));
+            assertThat(repository.rows(source)).isEqualTo(rows);
+            int otherChart = repository.append(patient + 1, "999998", Map.of());
+            assertThatThrownBy(() -> versions.copyUndatedField(patient, source, otherChart, 2, "t_legacy", false))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(repository.rows(otherChart)).isEmpty();
+        });
+    }
+
     @Test void rollsBackBothChildTablesAfterAReceiptFailure() {
         var tx = new TransactionTemplate(transactions);
         var repository = new BcarRepository(versions, data, text, security);

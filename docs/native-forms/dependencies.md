@@ -55,21 +55,21 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | Package ID | JSPs | Counts | Shared | Optional | Replace | Signals | Package | Retirement check |
 |---|---:|---|---|---|---|---|---|---|
 | `2minwalk` | 1 | 1/1/5/0 | global | – | study | index, dialog, print | 16, layout | Change one Q2 comment containing both quote types. |
-| `caregiver` | 1 | 1/6/22/0 | global | – | study | index, calculate, print | 47, 4 pending | Move backward through all three screens. |
+| `caregiver` | 1 | 1/6/22/0 | global | – | study | index, calculate, print | 47, layout | Move backward through all three screens. |
 | `caregiver-sf36` | 1 | 1/11/15/0 | global | – | study | print | 204, layout | Enter opposite answers on both SF36 forms for one chart. |
 | `cesd` | 1 | 1/4/8/0 | global | – | study | index, calculate, print | 81, layout | Exercise all four alternatives in a forward and reverse item, incomplete page transitions, back edits, independent score vectors and reprint without recalculation. |
-| `cost-questionnaire` | 1 | 1/6/12/0 | global | – | study | index, print | 59, 4 pending | Exercise numeric limits, half-unit rounding, Yes/No branches, Back and incomplete completion across three pages. |
+| `cost-questionnaire` | 1 | 1/6/12/0 | global | – | study | index, print | 59, layout | Exercise numeric limits, half-unit rounding, Yes/No branches, Back and incomplete completion across three pages. |
 | `falls-history` | 1 | 1/1/5/0 | global | – | study | print | 11, layout, rules | Exercise all three histories, blank follow-ups, contradictory imported flags and completion prompts. |
-| `fdi-disability` | 1 | 1/9/13/0 | global | – | study | popup, print | 160, 3 pending | Set opposite end points for each scale on one activity. |
-| `fdi-function` | 1 | 1/17/19/0 | global | – | study | index, popup, calculate, print | 200, 4 pending | Compare low and high score vectors, vary only a device response, open each illustrated aid and go back from the score page before saving. |
-| `grip-strength` | 1 | 1/2/11/0 | global | – | study | eval, index, calculate, print | 8, 3 pending | Test unequal and fractional trials, zero, missing trials and nonnumeric text. |
+| `fdi-disability` | 1 | 1/9/13/0 | global | – | study | popup, print | 160, layout | Set opposite end points for each scale on one activity. |
+| `fdi-function` | 1 | 1/17/19/0 | global | – | study | index, popup, calculate, print | 200, layout | Compare low and high score vectors, vary only a device response, open each illustrated aid and go back from the score page before saving. |
+| `grip-strength` | 1 | 1/2/11/0 | global | – | study | eval, index, calculate, print | 8, layout | Test unequal and fractional trials, zero, missing trials and nonnumeric text. |
 | `home-fast` | 1 | 1/9/13/0 | global | – | study | print | 63, layout | Exercise floor, lighting, bathroom and mobility items across page boundaries. |
-| `intake-information` | 1 | 1/9/13/0 | global | – | study | print | 150, 4 pending | Use an out-of-range value, correct it after the prompt, then update one multi-select answer. |
+| `intake-information` | 1 | 1/9/13/0 | global | – | study | print | 150, layout | Use an out-of-range value, correct it after the prompt, then update one multi-select answer. |
 | `internet-access` | 1 | 1/0/5/0 | global | – | study | print | 12, layout | Try both exclusive pairs, concurrent locations and boundary decimals. |
 | `risk-assessment` | 1 | 1/1/5/0 | global | – | study | print | 27, layout, rules | Exercise zero versus missing visits, the highest visit band and separate cardiac diagnoses. |
 | `satisfaction-scale` | 1 | 1/5/9/0 | global | – | study | print | 27, layout | Move back from the ratings to change treatment type. |
-| `self-efficacy` | 1 | 1/26/52/0 | global | – | study | eval, index, calculate, print | 43, 5 pending | Use complete, just-allowed and too-many-missing vectors for each domain. |
-| `self-management` | 1 | 1/21/53/0 | global | – | study | eval, index, calculate, print | 49, 5 pending | Test category boundaries, missing Other details, all six cognitive inputs and the communication average. |
+| `self-efficacy` | 1 | 1/26/52/0 | global | – | study | eval, index, calculate, print | 43, layout | Use complete, just-allowed and too-many-missing vectors for each domain. |
+| `self-management` | 1 | 1/21/53/0 | global | – | study | eval, index, calculate, print | 49, layout | Test category boundaries, missing Other details, all six cognitive inputs and the communication average. |
 | `sf36` | 1 | 1/11/15/0 | global | – | study | print | 204, layout | Test every page transition, an incomplete group, a Q9 comment and the last Q12 response. |
 | `treatment-preference` | 1 | 1/0/5/0 | global | – | study | print | 3, layout | Choose treatment, control, then either on successive versions. |
 | `adfv2` | 1 | 1/19/12/0 | global | – | – | index, popup, dialog, print | 62, exit only, 6 pending | Toggle capacity and a linked control, enter a leap-day date, then use Save and Save and Exit. |
@@ -99,7 +99,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `rourke-2006` | 5 | 8/68/1043/4 | global | counter, dates, setup, locale | hover | index, popup, dialog, print, timer | 618, report, no action list | Test invalid and leap dates, reset one group, switch pages and reopen a signed visit. |
 | `rourke-2009` | 5 | 5/29/1712/0 | global | counter, dates, setup, locale | hover | index, popup, dialog, calculate, print, timer | 1217, report, no action list | Restore populated extra columns and compare the OSCAR and CARLOS page III separately. |
 | `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, layout, report | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
-| `rourke-2020` | 5 | 7/32/1175/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1551, report, no action list | Change one field after bulk selection and verify unrelated visits, saved units and date resets. |
+| `rourke-2020` | 5 | 7/32/1175/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1551, layout, report | Change one field after bulk selection and verify unrelated visits, saved units and date resets. |
 | `bc-inr` | 1 | 2/24/11/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 157, exit only, 6 pending | Try missing, duplicate and another patient's results. |
 | `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59, exit only, 6 pending | Exercise each action under authorized and denied billing roles. |
 | `bpmh` | 1 | 1/4/0/3 | jQuery, compat | – | – | popup | 5, exit only, 6 pending | Add, edit and remove a reported medicine. |
@@ -120,20 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `action-specific-completion` | 8 |
-| `average-precision` | 1 |
-| `calculation` | 6 |
 | `conditional-rendering` | 37 |
-| `immutable-demographic-copy` | 1 |
 | `locale-parity` | 37 |
-| `missing-score-marker-capacity` | 2 |
 | `native-actions` | 37 |
-| `native-navigation` | 7 |
 | `print` | 37 |
-| `range-validation` | 5 |
 | `validation` | 37 |
 | `value-bindings` | 37 |
-| `visual-aid-popups` | 2 |
 
 ## Reproduce
 

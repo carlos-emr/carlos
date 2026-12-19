@@ -31,10 +31,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
@@ -52,7 +52,23 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         String tag() { return (longText ? "long" : "short") + "/" + at.page() + "/" + at.name(); }
     }
 
-    record Stored(String provider, Instant edited, String text) {
+    /** Source is set only for a historical zero or null timestamp. New edits get the current timestamp. */
+    record Stored(String provider, Instant edited, String text, int undatedSource) {
+        Stored(String provider, Instant edited, String text) {
+            this(provider, edited, text, 0);
+        }
+
+        Stored {
+            if (undatedSource < 0 || undatedSource > 0 && edited != null) {
+                throw new IllegalArgumentException("Invalid BC-AR timestamp origin");
+            }
+        }
+
+        static Stored imported(int source, String provider, java.util.Date edited, String text) {
+            return edited == null ? new Stored(provider, null, text, source)
+                    : new Stored(provider, edited.toInstant(), text);
+        }
+
         @Override public String toString() { return "Stored[redacted]"; }
     }
 
@@ -88,6 +104,9 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 if (!"X".equals(shown) && !"".equals(shown)) issues.putIfAbsent(key, Issue.UNRECOGNIZED.code());
             } else {
                 text.put(key, shown);
+                if ("t_patientDOB".equals(name) && !shown.isEmpty() && birthDate(shown) == null) {
+                    issues.putIfAbsent(key, Issue.UNRECOGNIZED.code());
+                }
             }
         }
         if (layout.bindings().containsKey(BcarLayout.COPY)) {
@@ -114,10 +133,20 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         metadata.put("created", created);
         raw.forEach((key, row) -> {
             metadata.put("author/" + key.tag(), row.provider());
-            metadata.put("edited/" + key.tag(), row.edited().toString());
+            metadata.put("edited/" + key.tag(), row.edited() == null ? "undated" : row.edited().toString());
             metadata.put("text/" + key.tag(), row.text());
         });
         return SubmissionFingerprint.snapshot(new LegacyFormValues(values.columns(), values.flags(), metadata));
+    }
+
+    private static LocalDate birthDate(String value) {
+        if (value.isEmpty()) return null;
+        try {
+            var parsed = LocalDate.parse(value, DOB);
+            return parsed.getYear() > 0 && !parsed.isAfter(LocalDate.now()) ? parsed : null;
+        } catch (DateTimeParseException invalid) {
+            return null; // Keep the original visible and flagged, without calculating a misleading age.
+        }
     }
 
     Opening opening(BcarLayout layout, int page) {
@@ -126,8 +155,8 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
             context.put("demographicNo", patient);
             context.put("measurementsUrl", "/encounter/MeasurementData");
             context.put("today", LocalDate.now().toString());
-            String dob = values.columns().getOrDefault("t_patientDOB", "");
-            if (!dob.isEmpty()) context.put("birthDate", LocalDate.parse(dob, DOB).toString());
+            var dob = birthDate(values.columns().getOrDefault("t_patientDOB", ""));
+            if (dob != null) context.put("birthDate", dob.toString());
         }
         return new Opening(created, "", fingerprint(page), values, Set.of(), context, issues, false);
     }

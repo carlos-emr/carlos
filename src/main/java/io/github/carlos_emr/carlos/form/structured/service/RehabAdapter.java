@@ -43,7 +43,7 @@ public final class RehabAdapter implements NativeFormAdapter {
     private static final Set<String> WORKFLOW_KEYS = Set.of("format", "form", "edition", "sourceRevision",
             "studyId", "demographicPrefill", "pages", "completionActions", "forwardNavigationPrompts",
             "ranges", "calculations", "corrections", "pendingHostCapabilities", "current",
-            "sourceSpecificHistory", "selection");
+            "sourceSpecificHistory", "selection", "guide", "stepLabels");
 
     @Override public Set<String> capabilities() {
         return Set.of(
@@ -51,7 +51,9 @@ public final class RehabAdapter implements NativeFormAdapter {
                 "demographic-prefill", "edition-layout", "exclusive-choice", "historical-provenance",
                 "multi-page", "multi-select", "numeric-precision", "page-completion",
                 "repeat-groups", "sequential-pages", "shared-grid", "static-fields",
-                "study-enrolment", "variant-storage", "weighted-sum");
+                "study-enrolment", "variant-storage", "weighted-sum", "helper-images", "range-validation",
+                "count-checked", "arithmetic-mean", "missing-value-policy", "round-decimal",
+                "mapped-sum", "band-score", "transient-result");
     }
 
     @Override public String legacyRoute(FrmRecord record) {
@@ -87,12 +89,7 @@ public final class RehabAdapter implements NativeFormAdapter {
         if (!workflow.propertyStream().allMatch(entry -> WORKFLOW_KEYS.contains(entry.getKey()))) {
             throw new IOException("Unknown rehabilitation workflow property");
         }
-        for (String name : Set.of("calculations", "ranges")) {
-            var declarations = workflow.get(name);
-            if (declarations != null && (!declarations.isArray() || !declarations.isEmpty())) {
-                throw new IOException("Unsupported rehabilitation workflow " + name);
-            }
-        }
+        RehabWorkflow.verify(d);
         if ((workflow.has("form") || workflow.has("edition"))
                 && (!d.bindings().id().equals(workflow.path("form").textValue())
                 || !d.bindings().edition().equals(workflow.path("edition").textValue()))) {
@@ -134,19 +131,24 @@ public final class RehabAdapter implements NativeFormAdapter {
         }
     }
 
-    @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view) {
-        return opening(SpringUtils.getBean(RehabStudyFormService.class).openStructured(actor, d, patient, source));
+    @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view) throws IOException {
+        return opening(SpringUtils.getBean(RehabStudyFormService.class).openStructured(actor, d, patient, source),
+                RehabWorkflow.read(d).context());
     }
 
     public static Opening opening(RehabSnapshot source) {
-        var issues = new HashMap<String,String>();
+        return opening(source, Map.of());
+    }
+
+    private static Opening opening(RehabSnapshot source, Map<String, Object> context) {
+        var issues = new HashMap<String, String>();
         source.nonstandard().keySet().forEach(key -> issues.put(key, Issue.UNRECOGNIZED.code()));
         return new Opening(source.created(), source.studyId(), source.fingerprint(), source.values(),
-                Set.of(), Map.of(), issues, false);
+                Set.of(), context, issues, false);
     }
 
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint,
-                              Map<String,String> posted) {
+                              Map<String, String> posted) {
         return SpringUtils.getBean(RehabStudyFormService.class).saveStructured(actor, d, patient, source,
                 new RehabSubmission(fingerprint, posted));
     }

@@ -32,7 +32,7 @@ const scripts = [...jsp.matchAll(/src="[^"]*?\}\/([^"]+)"/g)].map(m => m[1]);
 const styles = [...jsp.matchAll(/href="[^"]*?\}\/([^"]+\.css)"/g)].map(m => m[1]);
 const hostStyles = readFileSync(join(root, 'WEB-INF/jsp/includes/global-head.jspf'), 'utf8');
 const bootstrap = hostStyles.match(/href="[^"]*?\}\/(library\/bootstrap\/[^"]+\/bootstrap\.min\.css)"/)?.[1];
-const icons = new Set(['/images/cal.gif', '/form/graphics/Checkmark_L.gif', '/form/graphics/Checkmark_Lwhite.gif']);
+const icons = new Set(['/images/clear.png', '/images/cal.gif', '/form/graphics/Checkmark_L.gif', '/form/graphics/Checkmark_Lwhite.gif']);
 
 // Only the host's fixed pictograms can use a relative URL. Clinical images
 // must come from the digest-verified package, never an external HTTP request.
@@ -82,7 +82,7 @@ const synthetic = () => ({
     context: {...context}, images: {'assets/scale.png': png}, banner: png, readOnly: false
 });
 
-async function mount(browser, payload, {xhr, clock = false, invalid = false, audit = false} = {}) {
+async function mount(browser, payload, {xhr, clock = false, invalid = false, audit = false, dismiss} = {}) {
     const page = await browser.newPage();
     const errors = [];
     const dialogs = [];
@@ -90,7 +90,8 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     page.on('pageerror', err => errors.push(err.message));
     page.on('dialog', async dialog => {
         dialogs.push(dialog.message());
-        await dialog.accept();
+        if (dismiss?.(dialog.message())) await dialog.dismiss();
+        else await dialog.accept();
     });
     await page.route('**/*', async route => {
         if (route.request().url() === 'http://fixture.invalid/form/launch')
@@ -171,6 +172,39 @@ async function geometryChecks(browser) {
     const saved = await tabs.submit('#native-page-2 .native-actions:last-child [data-action="save"]');
     assert.deepEqual(JSON.parse(saved.nativePatch), {date: '2024/02/29', note: 'Composed'});
     await tabs.close();
+
+    const grouped = structuredClone(data);
+    const label = 'Select all positive answers in this column';
+    grouped.context.bulkChoices = [{keys: ['a', 'c'], before: 'a', label}];
+    grouped.context.geometry.pages[0].items.push({kind: 'bulk', target: 'a'});
+    grouped.context.geometry.navigation.bannerWidth = '80%';
+    const pristine = await mount(browser, grouped);
+    assert(await pristine.page.locator('#item-b').isChecked());
+    await pristine.page.getByRole('button', {name: label}).click();
+    assert.deepEqual(pristine.dialogs, [], 'The initial empty-state hint is not an answer');
+    assert(await pristine.page.locator('#item-a').isChecked());
+    await pristine.close();
+    Object.assign(grouped.record, {a: false, b: true, c: false, d: false, today: '29/02/2024'});
+    const group = await mount(browser, grouped, {dismiss: msg => msg.startsWith('Replace')});
+    const button = group.page.getByRole('button', {name: label});
+    await button.press('Enter');
+    assert.match(group.dialogs.at(-1), /Replace/);
+    assert(await group.page.locator('#item-b').isChecked());
+    assert.equal(await group.page.locator('#item-c').isChecked(), false, 'Decline must cancel the whole group');
+    await group.close();
+    const confirmed = await mount(browser, grouped);
+    const mark = confirmed.page.getByRole('button', {name: label});
+    await confirmed.page.locator('#item-d').evaluate(node => { node.disabled = true; });
+    await mark.click();
+    assert.match(confirmed.dialogs.at(-1), /inactive/);
+    assert.equal(await confirmed.page.locator('#item-a').isChecked(), false, 'A locked peer must block all edits');
+    await confirmed.page.locator('#item-d').evaluate(node => { node.disabled = false; });
+    await mark.click();
+    assert.match(confirmed.dialogs.at(-1), /Replace/);
+    await confirmed.page.locator('[data-date-action="clear"]').click();
+    const changes = JSON.parse((await confirmed.submit()).nativePatch);
+    assert.deepEqual(changes, {a: true, b: false, c: true, d: false, today: ''});
+    await confirmed.close();
 
     spec.navigation = {mode: 'rows', label: 'Edit', labels: ['One', 'Two', 'Three'], rows: [[1], [3, 2]]};
     Object.assign(data.context, {pageNumber: 1, pageUrls: ['/one', '/two', '/three']});
@@ -360,6 +394,77 @@ async function workflowChecks(browser) {
         ['first', 'second', 'third']);
     await history.close();
     console.log('PASS per-page navigation, pre-save acknowledgement, linked answers, dependent imports, history and print selection');
+}
+
+async function rehabCalculationChecks(browser) {
+    const data = synthetic();
+    const trials = ['trial1', 'trial2', 'trial3'];
+    const prompt = 'Confirm an unusually large household?';
+    const field = {type: 'text', valueType: 'decimal', page: 1};
+    const choice = {type: 'checkbox', group: 'answer', page: 2};
+    const fields = {trial1: field, trial2: field, trial3: field, average: {...field, readOnly: true, maxlength: 5},
+        household: field, cost: field, yes: choice, no: choice, total: {...field, readOnly: true, page: 2}};
+    data.definition.actions = ['save', 'exit'];
+    delete data.definition.visits;
+    delete data.definition.completion;
+    data.definition.fields = fields;
+    data.definition.pages = ['One', 'Two'].map((label, index) => ({
+        label, items: Object.keys(fields).filter(key => fields[key].page === index + 1).map(key => ({kind: 'field', key}))
+    }));
+    data.context = {layout: {sequential: 1}, studyID: 'Example', completionActions: [], rehab: {
+        stepLabels: [{next: 'Next Page >>'}, {previous: 'Previous Page'}], numbers: {household: 'integer'},
+        ranges: [{minimum: 0, maximum: 5, confirmation: prompt, fields: ['household']},
+            {minimum: 0, maximum: 9999, fields: ['cost']}],
+        calculations: [
+            {operation: 'mean', inputs: trials, output: 'average', maximumMissing: 0, divisor: 3,
+                digits: 2, missingValue: 'blank', trigger: 'change'},
+            {operation: 'round', inputs: ['cost'], output: 'cost', digits: 0, trigger: 'change'},
+            {operation: 'countChecked', inputs: ['yes'], output: 'total', trigger: 'change'}
+        ]
+    }};
+    data.record = {trial1: '1', trial2: '2', trial3: '4', average: '2.3'};
+    let attempts = 0;
+    const {page, submit, close, dialogs} = await mount(browser, data, {
+        dismiss: text => text === prompt && ++attempts === 1
+    });
+    const input = key => page.locator('#item-' + key);
+    const next = page.locator('[data-step="next"]');
+    const previous = page.locator('[data-step="previous"]');
+    assert.equal(await next.textContent(), 'Next Page >>');
+    assert.equal((await submit()).average, '2.3', 'Imported precision must survive an unrelated save');
+    assert.equal(await input('average').isEditable(), false);
+    await input('trial1').fill('2');
+    assert.equal(await input('average').inputValue(), '2.67');
+    await input('trial1').fill('');
+    assert.equal(await input('average').inputValue(), '');
+    await input('trial1').fill('invalid');
+    assert.equal(await submit(), undefined);
+    await input('trial1').fill('1');
+    assert.equal(await input('average').inputValue(), '2.3', 'Reverting the edit must restore the original score');
+    await input('cost').fill('10000');
+    await next.click();
+    assert.match(dialogs.at(-1), /9999/);
+    await input('cost').fill('12.50');
+    await input('household').fill('7');
+    assert.equal(await input('cost').inputValue(), '13');
+    await next.click();
+    assert.equal(attempts, 1);
+    assert(await input('household').evaluate(node => node === document.activeElement));
+    await next.click();
+    assert.equal(await previous.textContent(), 'Previous Page');
+    await input('yes').check();
+    assert.equal(await input('total').inputValue(), '1');
+    await input('yes').uncheck();
+    await input('no').check();
+    const confirmed = await submit();
+    assert.equal(confirmed.total, '0');
+    assert.equal(confirmed.confirmedRanges, 'household');
+    assert.equal(attempts, 2, 'An unchanged accepted range was prompted twice');
+    await previous.click();
+    await input('household').fill('2');
+    assert.equal((await submit()).confirmedRanges, undefined);
+    await close();
+    console.log('PASS imported precision, step labels, range rejection and retry, rounding and score recalculation');
 }
 
 async function rehabChecks(browser) {
@@ -693,6 +798,7 @@ async function nativeBrowserChecks(browser) {
     await patchChecks(browser);
     await textCounterChecks(browser);
     await workflowChecks(browser);
+    await rehabCalculationChecks(browser);
     await rehabChecks(browser);
     await autosaveChecks(browser);
     await measurementChecks(browser);

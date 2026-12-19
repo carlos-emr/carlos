@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
@@ -102,6 +103,8 @@ public final class RourkeReport {
                 }
             }
         }
+        var supplemental = supplementalFields(definition, layout);
+        notes.removeAll(supplemental);
         if (!notes.isEmpty()) throw new IOException("Missing report notes");
         verifyOmissions(definition, layout);
         for (String name : List.of("page1", "page2", "page3", "page4", "check", "cross")) {
@@ -109,6 +112,40 @@ public final class RourkeReport {
                 throw new IOException("Missing report asset");
             }
         }
+    }
+
+    /** Supplemental note sheets belong to one clinical page, never to an unrelated visit. */
+    private static Set<String> supplementalFields(Definition definition, JsonNode layout) throws IOException {
+        var eligible = new java.util.HashMap<String, Integer>();
+        for (var field : definition.bindings().fields()) {
+            if (field.kind() == FormBindings.Kind.TEXTAREA) {
+                eligible.put(field.key(), field.page());
+            }
+        }
+        var seen = new HashSet<String>();
+        var sheets = layout.path("supplemental");
+        if (!sheets.isMissingNode() && (!sheets.isArray() || sheets.size() > 4)) {
+            throw new IOException("Invalid supplemental report sheets");
+        }
+        var pages = new HashSet<Integer>();
+        for (var sheet : sheets) {
+            int page = sheet.path("page").asInt();
+            if (!pages.add(page) || page < 1 || page > 4 || !sheet.path("items").isArray()
+                    || sheet.path("items").isEmpty() || !label(sheet.path("title"))) {
+                throw new IOException("Invalid supplemental report page");
+            }
+            for (var item : sheet.required("items")) {
+                String key = item.path("field").textValue();
+                if (!Integer.valueOf(page).equals(eligible.get(key)) || !seen.add(key)
+                        || !label(item.path("label"))) throw new IOException("Invalid supplemental field");
+            }
+        }
+        return seen;
+    }
+
+    private static boolean label(JsonNode node) {
+        return node.isTextual() && !node.textValue().isBlank() && node.textValue().length() <= 120
+                && node.textValue().chars().noneMatch(Character::isISOControl);
     }
 
     private static Set<String> mapped(JsonNode layout) {
@@ -120,6 +157,9 @@ public final class RourkeReport {
                     for (var key : item.path(kind)) keys.add(key.textValue());
                 }
             }
+        }
+        for (var sheet : layout.path("supplemental")) {
+            for (var item : sheet.path("items")) keys.add(item.required("field").textValue());
         }
         return keys;
     }
@@ -151,6 +191,19 @@ public final class RourkeReport {
     static List<String> omissions(Definition definition, LegacyFormValues values) {
         var layout = definition.asset("assets/print.json");
         var mapped = mapped(layout);
+        // A composite symbol is printed only when all its answers agree. Alert
+        // clinicians to a selected component that cannot be represented alone.
+        for (var page : layout.path("pages")) {
+            for (var item : page.path("placements")) {
+                for (String kind : List.of("check", "cross")) {
+                    var keys = item.path(kind);
+                    if (keys.size() <= 1) continue;
+                    boolean complete = true;
+                    for (var node : keys) complete &= Boolean.TRUE.equals(values.flags().get(node.textValue()));
+                    if (!complete) for (var node : keys) mapped.remove(node.textValue());
+                }
+            }
+        }
         var labels = layout.path("unplacedLabels");
         var remaining = new HashSet<>(values.flags().keySet());
         var result = new LinkedHashSet<String>();
@@ -172,6 +225,10 @@ public final class RourkeReport {
             result.add("Page " + field.page() + " – " + label);
         }
         if (FieldValueRules.hasText(values.columns().get("c_riskFactors"))) result.add("Historical risk factors");
+        if (values.columns().entrySet().stream().anyMatch(entry ->
+                entry.getKey().startsWith("p5_") && FieldValueRules.hasText(entry.getValue()))) {
+            result.add("Historical Guide V immunization data");
+        }
         if (remaining.stream().anyMatch(key -> Boolean.TRUE.equals(values.flags().get(key)))) {
             result.add("Additional historical selections");
         }
@@ -189,10 +246,11 @@ public final class RourkeReport {
                 throw new IOException("Conflicting report selections");
             }
         }
-        var layout = definition.asset("assets/print.json").required("pages");
+        var specification = definition.asset("assets/print.json");
+        var layout = specification.required("pages");
         var buffer = new ByteArrayOutputStream();
         try (var document = new PDDocument(); var stream = RourkeReport.class.getResourceAsStream(FONT)) {
-            if (stream == null) throw new RenderingException(Reason.FONT_UNAVAILABLE, "Rourke 2017");
+            if (stream == null) throw new RenderingException(Reason.FONT_UNAVAILABLE, "Rourke Baby Record");
             var font = PDType0Font.load(document, stream);
             var check = image(document, definition, "check.png");
             var cross = image(document, definition, "cross.png");
@@ -223,11 +281,61 @@ public final class RourkeReport {
                     }
                 }
             }
+            for (var sheet : specification.path("supplemental")) {
+                if (pages.contains(sheet.required("page").intValue())) writeNotes(document, font, sheet, values);
+            }
             document.save(buffer);
         } catch (IllegalArgumentException _) {
-            throw new RenderingException(Reason.UNSUPPORTED_CHARACTER, "Rourke 2017");
+            throw new RenderingException(Reason.UNSUPPORTED_CHARACTER, "Rourke Baby Record");
         }
         buffer.writeTo(output);
+    }
+
+    /** Render complete notes on extra sheets with repeated identifiers and continuation labels. */
+    private static void writeNotes(PDDocument document, PDType0Font font, JsonNode sheet, Properties values)
+            throws IOException {
+        final int width = 540;
+        final int size = 11;
+        final int capacity = 43;
+        var lines = new ArrayList<String>();
+        int number = 1;
+        for (var item : sheet.required("items")) {
+            var text = values.getProperty(item.required("field").textValue(), "");
+            if (!FieldValueRules.hasText(text)) continue;
+            var content = wrap(font, text.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    "),
+                    1000f * width / size, 65536);
+            if (content == null) throw new RenderingException(Reason.TEXT_OVERFLOW, "Rourke Baby Record");
+            boolean heading = true;
+            for (String line : content) {
+                if (lines.size() + (heading ? 2 : 1) > capacity) {
+                    writeSheet(document, font, sheet, values, number++, lines);
+                    lines.clear();
+                    heading = true;
+                }
+                if (heading) lines.add(item.required("label").textValue());
+                heading = false;
+                lines.add(line);
+            }
+            if (lines.size() < capacity) lines.add("");
+        }
+        if (!lines.isEmpty()) writeSheet(document, font, sheet, values, number, lines);
+    }
+
+    private static void writeSheet(PDDocument document, PDType0Font font, JsonNode sheet, Properties values,
+                                   int number, List<String> lines) throws IOException {
+        var page = new PDPage(PDRectangle.LETTER);
+        document.addPage(page);
+        try (var canvas = new PDPageContentStream(document, page)) {
+            draw(canvas, font, 14, sheet.required("title").textValue(), 36, 736, 540, 20);
+            draw(canvas, font, 11, values.getProperty("c_pName", ""), 36, 712, 540, 18);
+            draw(canvas, font, 11, "Date of birth: " + values.getProperty("c_birthDate", ""), 36, 692, 540, 18);
+            int y = 666;
+            for (String line : lines) {
+                if (!line.isEmpty()) draw(canvas, font, 11, line, 36, y, 540, 14);
+                y -= 14;
+            }
+            draw(canvas, font, 9, "Notes " + number, 36, 36, 540, 16);
+        }
     }
 
     private static boolean allSelected(JsonNode keys, Properties values) {
@@ -261,7 +369,7 @@ public final class RourkeReport {
             canvas.endText();
             return;
         }
-        throw new RenderingException(Reason.TEXT_OVERFLOW, "Rourke 2017");
+        throw new RenderingException(Reason.TEXT_OVERFLOW, "Rourke Baby Record");
     }
 
     private static List<String> wrap(PDType0Font font, String text, float width, int maxLines) throws IOException {

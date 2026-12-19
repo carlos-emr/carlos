@@ -1,0 +1,109 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+#sheet.with-guide {display: block}
+#sheet.guide-popup {
+    --native-font: Verdana, helvetica, sans-serif;
+    --native-font-size: 16px;
+    --native-sheet-width: 600px;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+}
+#sheet .guide-page,
+#sheet .guide-page table {
+    color: #000;
+    font: var(--native-font-size, 16px) var(--native-font, Verdana, helvetica, sans-serif);
+}
+#sheet .guide-page {width: var(--native-sheet-width); height: 95vh; border-spacing: 1px}
+#sheet .guide-page :is(.guide-header, .guide-menu, .guide-content, .guide-footer) {vertical-align: top}
+#sheet .guide-header > table {min-width: var(--native-sheet-width); height: 10%}
+#sheet .guide-page .cf-subject {height: auto}
+#sheet .guide-page tr.cf-subject {height: 18px}
+#sheet .guide-header .cf-subject > table {display: block}
+#sheet .guide-menu {width: 17%; background: darkgrey; border-right: 2px solid darkgrey}
+#sheet.with-guide .study-guide {padding: 3px 0; width: max-content; margin: auto}
+#sheet.with-guide .guide-link,
+#sheet .guide-steps .native-button {
+    all: unset;
+    display: block;
+    color: #0000ee;
+    text-decoration: underline;
+    cursor: pointer;
+}
+#sheet .guide-steps .native-button[hidden] {display: none}
+#sheet :is(.guide-link, .guide-steps .native-button):focus-visible {outline: 2px solid #0055ab}
+#sheet.with-guide .study-guide > .guide-link + .guide-link {margin-top: 8px}
+#sheet.with-guide .guide-sections {font-size: 100%; padding: 7px 0 0 .7375em}
+#sheet.with-guide .guide-sections .guide-link {font-size: 100%; line-height: normal; margin-bottom: 4px}
+#sheet.with-guide .guide-sections .guide-link span {font-size: 70%}
+#sheet .guide-inner {height: 100%; width: 100%}
+#sheet .guide-content > table {height: 85%}
+#sheet .guide-footer > table {height: 15%}
+#sheet .guide-questions :is(.guide-content, .guide-footer) > table {display: block}
+#sheet .guide-page .native-steps {width: 100%; justify-content: space-between}
+#sheet .guide-page .native-steps [data-step=next] {margin-left: auto}
+#sheet .guide-page .native-actions {width: auto; margin: 0}
+#sheet .guide-page .study-id {white-space: nowrap}
+#sheet .guide-page td:has(>input[type=checkbox]) + td {padding-top: 0}
+#sheet .guide-page td:has(>input[type=checkbox]) input[type=checkbox] {vertical-align: top}
+#sheet .guide-page :is(td, th):has(>span:is(.cf-compact, .cf-tiny)) {line-height: 0}
+#sheet .guide-page span.cf-compact {font-size: 70%; line-height: normal; padding: 0}
+#sheet .guide-page span.cf-tiny {font-size: 65%; line-height: normal; padding: 0}
+#sheet .guide-page .guide-total {all: revert}
+#sheet .guide-page img.form-asset {max-width: none}
+#sheet .guide-page :is(.guide-actions, .guide-study) {padding: 1px}
+#sheet .guide-page .ruled {border-color: black}
+#sheet .guide-page table.ruled {margin-inline: auto}
+#sheet .guide-page .ruled > tr > td {border: 0}
+#sheet .guide-page :is(td, th).has-text:has(>span:is(.cf-compact, .cf-tiny)) {line-height: normal}
+#sheet .guide-page .cf-section-title span.cf-compact {font-size: 80%}
+#sheet .guide-page span.cf-tiny.cf-limit,
+#sheet .guide-page .guide-header .cf-subject span.cf-tiny {font-size: 60%}
+#sheet .guide-page .cf-division {border-right: 2px solid #f2f2f2}
+#sheet.guide-popup tr.cf-fixed {height: 80px}
+#sheet.guide-popup tr.cf-fixed:has(img) {height: 150px}
+
+#sheet.with-workflow .legacy:not(:first-child) .step-body > table {
+    max-width: var(--native-sheet-width, 740px);
+}
+
+#sheet.with-workflow .step-sheet input.cf-data[type=text] {background-color: white}
+
+#sheet.with-workflow .step-sheet .native-steps {
+    width: 100%;
+    min-width: var(--native-sheet-width, 740px);
+}
+
+#sheet .step-footer .attribution-grid {
+    display: grid;
+    width: max-content;
+    grid-template-columns: max-content max-content;
+    align-items: center;
+    column-gap: 4px;
+    margin-left: 3px;
+}
+
+#sheet .attribution-grid .native-actions {height: 27px; padding: 0}
+#sheet .step-sheet .attribution-grid span.step-attribution {
+    font-size: 70%;
+    line-height: normal;
+    padding: 1px 0 3px;
+}

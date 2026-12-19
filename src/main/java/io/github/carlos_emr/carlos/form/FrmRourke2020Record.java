@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -64,6 +66,12 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     private String graphType;
 
     public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
+        if (existingID > 0) {
+            var installed = RourkeAdapter.selected2020(loggedInInfo, demographicNo, existingID);
+            if (installed.isPresent()) {
+                return RourkeAdapter.report(loggedInInfo, installed.get(), demographicNo, existingID);
+            }
+        }
         Properties props = new Properties();
 
         Demographic demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
@@ -412,8 +420,17 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     public void PrintJasperPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo,
                                Integer formId, List<Integer> pagesToPrint) {
         try {
+            if (formId != null && formId > 0) {
+                var release = RourkeAdapter.selected2020(loggedInInfo, demographicNo, formId);
+                if (release.isPresent()) {
+                    var definition = release.get();
+                    RourkeReport.write(os, definition, RourkeAdapter.report(loggedInInfo, definition,
+                            demographicNo, formId), pagesToPrint);
+                    return;
+                }
+            }
             Rourke2020PdfReport.write(os, getFormRecord(loggedInInfo, demographicNo, formId), pagesToPrint);
-        } catch (JRException e) {
+        } catch (JRException | java.io.IOException e) {
             throw new IllegalStateException("Could not print the Rourke 2020 form", e);
         }
     }

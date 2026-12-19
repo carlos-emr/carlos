@@ -76,10 +76,15 @@ function packages(roots) {
 }
 
 async function run() {
-    const inputs = packages(process.argv.slice(2));
+    const args = process.argv.slice(2);
+    const preview = args[0] === '--preview' ? args.splice(0, 2)[1] : undefined;
+    if (preview !== undefined) fs.mkdirSync(preview, {recursive: true});
+    assert(args.length, 'Provide at least one package root');
+    const inputs = packages(args);
+    assert(inputs.size, 'No native forms found');
     const browser = await chromium.launch(process.env.CHROMIUM ? {executablePath: process.env.CHROMIUM} : {});
     try {
-        const page = await browser.newPage({offline: true, viewport: {width: 1280, height: 900}});
+        const page = await browser.newPage({offline: true, viewport: {width: 1280, height: 960}});
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         let composed = false;
@@ -176,9 +181,28 @@ async function run() {
                             view.beforePrint();
                             view.afterPrint();
                         }
+                        window.previewForm = view;
                         return {pages: view.panels.length, fields: view.inputs.size, readOnly: view.readOnly};
                     }, {definition: doc, images: pictures, banner: composed ? banner : undefined,
                         context: composed ? context : {scoring: context.scoring}});
+                    if (preview && name === 'form.json') {
+                        // Separate empty review screens from round-trip assertions and clinical evidence.
+                        // These are layout previews with no chart endpoints or write access.
+                        assert(/^[a-z0-9][a-z0-9-]*$/.test(id));
+                        for (let number = 1; number <= result.pages; number++) {
+                            await page.evaluate(async index => {
+                                const view = window.previewForm;
+                                view.refresh(Object.create(null));
+                                view.select(index);
+                                await document.fonts.ready;
+                                window.scrollTo(0, 0);
+                            }, number - 1);
+                            const suffix = number === 1 ? '' : '--p' + number;
+                            const file = path.join(preview, id + suffix + '.png');
+                            const bytes = await page.screenshot({fullPage: true, animations: 'disabled'});
+                            fs.writeFileSync(file, bytes, {flag: 'wx'});
+                        }
+                    }
                     console.log(JSON.stringify({id, name, ...result}));
                 } catch (error) {
                     errors.push(id + '/' + name + ' ' + error.message.slice(0, 240));

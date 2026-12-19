@@ -62,6 +62,7 @@ final class NativeGeometry {
     private final Set<String> placed = new HashSet<>();
     private final Set<String> mirrors = new HashSet<>();
     private final Set<String> slots = new HashSet<>();
+    private final Set<String> clearButtons = new HashSet<>();
     private final Set<String> expected = new HashSet<>();
     private int nodes;
 
@@ -102,7 +103,11 @@ final class NativeGeometry {
         if ("tabs".equals(nav.path("mode").textValue())) {
             text(nav.path("allLabel"), 128);
             var tail = nav.path("trailingNodes");
-            check(nav.size() == 3 && tail.isInt() && tail.intValue() >= 0 && tail.intValue() <= 64,
+            if (nav.has("bannerWidth")) {
+                check(text(nav.path("bannerWidth"), 4).matches("(?:[1-9][0-9]?|100)%"), "Invalid banner width");
+            }
+            check(nav.size() == (nav.has("bannerWidth") ? 4 : 3)
+                    && tail.isInt() && tail.intValue() >= 0 && tail.intValue() <= 64,
                     "Invalid tab configuration");
             return false;
         }
@@ -124,7 +129,25 @@ final class NativeGeometry {
 
     private void expect(JsonNode page, int number) throws IOException {
         for (var action : page.path("bulkChoices")) {
-            expect("bulk", text(action.path("keys").path(0), 128), number);
+            var keys = action.path("keys");
+            String first = text(keys.path(0), 128);
+            expect("bulk", first, number);
+            String type = text(fields.path(first).path("type"), 16);
+            check(Set.of("checkbox", "radio").contains(type) && keys.isArray(), "Invalid bulk target");
+            var members = new HashSet<String>();
+            var groups = new HashSet<String>();
+            for (var key : keys) {
+                String name = text(key, 128);
+                var field = fields.path(name);
+                check(members.add(name) && type.equals(field.path("type").textValue())
+                        && field.path("page").intValue() == number && !field.path("readOnly").asBoolean(),
+                        "Invalid bulk member");
+                if ("radio".equals(type)) {
+                    check(groups.add(text(field.path("group"), 128)), "Conflicting bulk choices");
+                }
+            }
+            check(members.contains(text(action.path("before"), 128)), "Missing bulk anchor");
+            text(action.path("label"), 256);
         }
         if (page.has("multiSelect")) expect("multi", text(page.path("multiSelect").path("key"), 128), number);
         for (var entry : page.path("imports").properties()) expect("imports", entry.getKey(), number);
@@ -180,11 +203,28 @@ final class NativeGeometry {
                     text(node.path("alt"), 1024);
                 }
                 case "icon" -> {
-                    if ("calendar".equals(node.path("icon").textValue())) addSlot(node, "calendar");
-                    else check("check".equals(node.path("icon").textValue()) && !node.has("target"), "Unknown icon");
+                    switch (node.path("icon").asText("")) {
+                        case "check" -> check(!node.has("target"), "Unexpected check target");
+                        case "calendar", "clear" -> {
+                            String target = text(node.path("target"), 128);
+                            var field = fields.path(target);
+                            check(field.path("page").intValue() == page && "date".equals(field.path("valueType").textValue()),
+                                    "Date action requires a date on this page");
+                            if ("clear".equals(node.path("icon").textValue())) {
+                                check(clearButtons.add(target), "Repeated date clear");
+                            } else {
+                                addSlot(node, "calendar");
+                            }
+                        }
+                        default -> throw new IOException("Unknown icon");
+                    }
                 }
                 case "bulk", "multi", "imports" -> {
                     if (node.has("value")) text(node.get("value"), 128);
+                    if ("bulk".equals(kind)) {
+                        check(fields.path(node.path("target").asText()).path("page").intValue() == page,
+                                "Displaced bulk action");
+                    }
                     addSlot(node, kind);
                 }
                 case "notice" -> text(node.path("value"), 8192);

@@ -31,7 +31,7 @@ import java.util.Set;
 /** Only host-owned implementations can read and append to clinical storage. */
 public interface NativeFormAdapter {
     record Opening(String created, String studyId, String fingerprint, LegacyFormValues values,
-                   Set<String> extensionKeys, Map<String,Object> context, Map<String,String> issues,
+                   Set<String> extensionKeys, Map<String, Object> context, Map<String, String> issues,
                    boolean readOnly) {
         public Opening {
             extensionKeys = Set.copyOf(extensionKeys);
@@ -48,7 +48,7 @@ public interface NativeFormAdapter {
     void verify(Definition definition) throws IOException;
     Opening open(LoggedInInfo actor, Definition definition, int patient, int source, String view) throws IOException;
     int save(LoggedInInfo actor, Definition definition, int patient, int source, String fingerprint,
-             Map<String,String> posted);
+             Map<String, String> posted);
     default boolean supportsCompletionRules() { return false; }
     /** Additional transactional child tables. Identifiers are compiled into the storage service. */
     default Set<String> childTables() { return Set.of(); }

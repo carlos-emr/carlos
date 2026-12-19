@@ -36,7 +36,7 @@ import java.util.function.Function;
  */
 public final class NativeFormRules {
     private record Scope(String action, LegacyFormValues values) {}
-    private record Expression(boolean logical, Function<Scope,Object> read) {
+    private record Expression(boolean logical, Function<Scope, Object> read) {
         boolean test(Scope scope) { return Boolean.TRUE.equals(read.apply(scope)); }
     }
 
@@ -56,7 +56,7 @@ public final class NativeFormRules {
         return compile(rules.get("completionWhen"), flags);
     }
 
-    static NativeFormRules compile(JsonNode expression, Map<String,Boolean> flags) {
+    static NativeFormRules compile(JsonNode expression, Map<String, Boolean> flags) {
         return new NativeFormRules(new Compiler(flags).node(expression, 1));
     }
 
@@ -66,10 +66,10 @@ public final class NativeFormRules {
     }
 
     private static final class Compiler {
-        private final Map<String,Boolean> fields;
+        private final Map<String, Boolean> fields;
         private int nodes;
 
-        Compiler(Map<String,Boolean> fields) { this.fields = fields; }
+        Compiler(Map<String, Boolean> fields) { this.fields = fields; }
 
         Expression node(JsonNode n, int depth) {
             require(depth <= 12 && ++nodes <= 128);

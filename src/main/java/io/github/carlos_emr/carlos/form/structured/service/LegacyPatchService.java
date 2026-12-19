@@ -156,6 +156,7 @@ public final class LegacyPatchService {
                         case FALSE -> choices.put(key, false);
                         case SQL_NULL -> choices.put(key, null);
                         case REMOVE_ROW -> choices.remove(key);
+                        default -> throw new Rejected(Reason.FORBIDDEN);
                     }
                 }
             }

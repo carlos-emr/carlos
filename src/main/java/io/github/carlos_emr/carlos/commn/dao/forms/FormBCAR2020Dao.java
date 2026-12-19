@@ -36,6 +36,32 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
         super(FormBCAR2020.class);
     }
 
+    /**
+     * Copy an unchanged answer whose original timestamp cannot round-trip through JDBC.
+     * MariaDB exposes a zero timestamp to Hibernate as null. Passing it to the entity
+     * constructor would cause @PrePersist to replace it with today's timestamp.
+     * Keep the exact stored value in the database and require both headers on this chart.
+     */
+    public void copyUndatedField(int patient, int source, int destination, int page, String field, boolean longText) {
+        if (source <= 0 || destination <= source || patient <= 0) {
+            throw new IllegalArgumentException("Invalid BC-AR copy identity");
+        }
+        String table = longText ? "formBCAR2020Text" : "formBCAR2020Data";
+        int count = entityManager.createNativeQuery("""
+                INSERT INTO %1$s (form_id, provider_no, page_no, field, val, field_edited)
+                SELECT dst.id, answer.provider_no, answer.page_no, answer.field, answer.val, answer.field_edited
+                FROM %1$s answer
+                JOIN formBCAR2020 src ON src.id = answer.form_id
+                JOIN formBCAR2020 dst ON dst.demographic_no = src.demographic_no
+                WHERE src.demographic_no = :patient AND src.id = :source AND dst.id = :destination
+                  AND answer.page_no = :page AND answer.field = :field
+                """.formatted(table))
+                .setParameter("patient", patient).setParameter("source", source)
+                .setParameter("destination", destination).setParameter("page", page)
+                .setParameter("field", field).executeUpdate();
+        if (count != 1) throw new IllegalStateException("Missing or ambiguous BC-AR answer");
+    }
+
     /** BC-AR stores one immutable header per version. Neither native schema has an active column. */
     public Integer getLatestActiveFormIdByDemographic(Integer demographicNo) {
         return entityManager.createQuery(

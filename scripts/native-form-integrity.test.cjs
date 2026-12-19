@@ -35,16 +35,16 @@ test('the form host pins every external script and the form stylesheet to the sh
         'library/flatpickr/l10n/fr.js',
         'library/flatpickr/l10n/pl.js',
         'library/flatpickr/l10n/pt.js',
-        'css/native-forms/screen.css', 'css/native-forms/geometry.css', 'css/native-forms/navigation.css',
+        'css/native-forms/screen.css', 'css/native-forms/geometry.css', 'css/native-forms/navigation.css', 'css/native-forms/rehab.css',
         'js/native-forms/definition.js', 'js/native-forms/geometry.js', 'js/native-forms/navigation.js',
-        'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js',
+        'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js', 'js/native-forms/rehab.js',
         'js/native-forms/calendar.js', 'js/native-forms/tools.js', 'js/native-forms/actions.js', 'js/native-forms/native.js'
     ]);
     for (const [, file, attributes] of assets) {
         const sha = createHash('sha384').update(fs.readFileSync(path.join(base, file))).digest('base64');
         assert.ok(attributes.includes('integrity="sha384-' + sha + '"'), file);
     }
-    assert.equal((host.match(/<script\b/g) ?? []).length, 15);
+    assert.equal((host.match(/<script\b/g) ?? []).length, 16);
     assert.ok(host.includes('data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"'));
     assert.doesNotMatch(host, /\son[a-z]+\s*=|javascript:/i);
 });

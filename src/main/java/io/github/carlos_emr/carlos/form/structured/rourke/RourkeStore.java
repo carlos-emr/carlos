@@ -38,14 +38,11 @@ import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
  * Read the persisted candidate back before commit to catch truncation even under permissive SQL modes.
  */
 final class RourkeStore {
-    private static final String APPEND = "INSERT INTO formRourke2017 (" + String.join(",", INSERT)
-            + ",formEdited) VALUES (" + String.join(",", Collections.nCopies(INSERT.size(), "?"))
-            + ",CURRENT_TIMESTAMP)";
     private static final String CHECK_TABLES = """
             SELECT t.TABLE_NAME,t.ENGINE,c.COLUMN_NAME,c.COLUMN_TYPE,c.COLUMN_KEY,c.EXTRA
             FROM information_schema.TABLES t JOIN information_schema.COLUMNS c
               ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
-            WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN ('formRourke2017','form_boolean_value','native_form_note')
+            WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN (?, 'form_boolean_value', ?)
             """;
     private static final Map<String, String> FLAGS = Map.of("form_name", "varchar(50)", "form_id", "int",
             "field_name", "varchar(50)", "value", "tinyint(1)");
@@ -54,35 +51,52 @@ final class RourkeStore {
 
     private final Connection connection;
 
+    private final RourkeEdition edition;
+
     RourkeStore(Connection connection) {
+        this(connection, RourkeEdition.GUIDE_2017);
+    }
+
+    RourkeStore(Connection connection, RourkeEdition edition) {
+        this.edition = Objects.requireNonNull(edition);
         this.connection = Objects.requireNonNull(connection);
+    }
+
+    RourkeEdition edition() {
+        return edition;
     }
 
     /** OSCAR source dumps can use MyISAM. They must never be targets of multi-table appends. */
     boolean transactional() throws SQLException {
-        var remaining = Map.of(TABLE, new HashMap<>(TYPES), "form_boolean_value", new HashMap<>(FLAGS),
-                "native_form_note", new HashMap<>(EXTENSIONS));
+        var remaining = new HashMap<String, Map<String, String>>();
+        remaining.put(edition.table, new HashMap<>(edition.types));
+        remaining.put("form_boolean_value", new HashMap<>(FLAGS));
+        if (!edition.noteKeys.isEmpty()) remaining.put("native_form_note", new HashMap<>(EXTENSIONS));
         boolean atomic = true;
-        try (var statement = connection.prepareStatement(CHECK_TABLES); var rows = statement.executeQuery()) {
-            while (rows.next()) {
-                String table = rows.getString(1);
-                String name = rows.getString(3);
-                String type = rows.getString(4);
-                var columns = remaining.get(table);
-                String expected = columns == null ? null : columns.remove(name);
-                boolean primary = switch (table) {
-                    case TABLE -> "ID".equals(name);
-                    case "form_boolean_value" -> !"value".equals(name);
-                    case "native_form_note" -> !"note_text".equals(name);
-                    default -> false;
-                };
-                if (expected == null || !type.replaceFirst("^int[(][0-9]+[)]$", "int")
-                        .equals(expected.replaceFirst("^int[(][0-9]+[)]$", "int"))
-                        || primary != "PRI".equals(rows.getString(5))
-                        || ("ID".equals(name) && !"auto_increment".equals(rows.getString(6)))) {
-                    throw new IllegalStateException("Unrecognized form storage layout");
+        try (var statement = connection.prepareStatement(CHECK_TABLES)) {
+            statement.setString(1, edition.table);
+            statement.setString(2, edition.noteKeys.isEmpty() ? null : "native_form_note");
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    String table = rows.getString(1);
+                    String name = rows.getString(3);
+                    String type = rows.getString(4);
+                    var columns = remaining.get(table);
+                    String expected = columns == null ? null : columns.remove(name);
+                    boolean primary = switch (table) {
+                        case TABLE, "formRourke2020" -> "ID".equals(name);
+                        case "form_boolean_value" -> !"value".equals(name);
+                        case "native_form_note" -> !"note_text".equals(name);
+                        default -> false;
+                    };
+                    if (expected == null || !type.replaceFirst("^int[(][0-9]+[)]$", "int")
+                            .equals(expected.replaceFirst("^int[(][0-9]+[)]$", "int"))
+                            || primary != "PRI".equals(rows.getString(5))
+                            || ("ID".equals(name) && !"auto_increment".equals(rows.getString(6)))) {
+                        throw new IllegalStateException("Unrecognized form storage layout");
+                    }
+                    atomic &= "InnoDB".equals(rows.getString(2));
                 }
-                atomic &= "InnoDB".equals(rows.getString(2));
             }
         }
         if (remaining.values().stream().anyMatch(map -> !map.isEmpty())) {
@@ -104,7 +118,7 @@ final class RourkeStore {
                 }
             }
         }
-        String query = "SELECT ID FROM formRourke2017 WHERE demographic_no=? ORDER BY ID DESC LIMIT 1";
+        String query = "SELECT ID FROM " + edition.table + " WHERE demographic_no=? ORDER BY ID DESC LIMIT 1";
         try (var statement = connection.prepareStatement(lock ? query + " FOR UPDATE" : query)) {
             statement.setInt(1, patient);
             try (var row = statement.executeQuery()) {
@@ -120,25 +134,28 @@ final class RourkeStore {
         var notes = new HashMap<String, String>();
         String suffix = lock ? " FOR UPDATE" : "";
         try (var statement = connection.prepareStatement(
-                "SELECT * FROM formRourke2017 WHERE demographic_no=? AND ID=?" + suffix)) {
+                "SELECT * FROM " + edition.table + " WHERE demographic_no=? AND ID=?" + suffix)) {
             statement.setInt(1, patient);
             statement.setInt(2, id);
             try (var row = statement.executeQuery()) {
                 if (!row.next() || row.getInt("ID") != id || row.getInt("demographic_no") != patient) {
                     throw new SecurityException("Exact form revision unavailable");
                 }
-                for (String key : TYPES.keySet()) columns.put(binding(key), display(key, row.getString(key)));
+                for (String key : edition.types.keySet()) {
+                    columns.put(binding(key), display(edition.types, key, row.getString(key)));
+                }
                 if (row.next()) throw new IllegalStateException("Duplicate form revision");
             }
         }
         try (var statement = connection.prepareStatement("""
                 SELECT form_name, field_name, CAST(value AS SIGNED) FROM form_boolean_value
-                WHERE form_name='formRourke2017' AND form_id=?""" + suffix)) {
-            statement.setInt(1, id);
+                WHERE form_name=? AND form_id=?""" + suffix)) {
+            statement.setString(1, edition.table);
+            statement.setInt(2, id);
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
                     String key = rows.getString(2);
-                    if (!TABLE.equals(rows.getString(1)) || key == null || flags.containsKey(key)) {
+                    if (!edition.table.equals(rows.getString(1)) || key == null || flags.containsKey(key)) {
                         throw new IllegalStateException("Ambiguous native flag");
                     }
                     int value = rows.getInt(3);
@@ -148,22 +165,24 @@ final class RourkeStore {
                 }
             }
         }
-        try (var statement = connection.prepareStatement("""
-                SELECT note_key, note_text FROM native_form_note
-                WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?""" + suffix)) {
-            statement.setInt(1, patient);
-            statement.setInt(2, id);
-            try (var rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    String key = rows.getString(1);
-                    String value = rows.getString(2);
-                    if (!NOTES.contains(key) || value == null || notes.put(key, value) != null) {
-                        throw new IllegalStateException("Ambiguous native note");
+        if (!edition.noteKeys.isEmpty()) {
+            try (var statement = connection.prepareStatement("""
+                    SELECT note_key, note_text FROM native_form_note
+                    WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?""" + suffix)) {
+                statement.setInt(1, patient);
+                statement.setInt(2, id);
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        String key = rows.getString(1);
+                        String value = rows.getString(2);
+                        if (!edition.noteKeys.contains(key) || value == null || notes.put(key, value) != null) {
+                            throw new IllegalStateException("Ambiguous native note");
+                        }
                     }
                 }
             }
         }
-        return new RourkeSnapshot(patient, id, latest, new LegacyFormValues(columns, flags, notes), unusual);
+        return new RourkeSnapshot(patient, id, latest, new LegacyFormValues(columns, flags, notes), unusual, edition);
     }
 
     int append(RourkeSnapshot old, RourkeSnapshot.Revision revision, String provider)
@@ -175,16 +194,25 @@ final class RourkeStore {
         if (provider == null || provider.isBlank() || provider.length() > 6 || patient <= 0) {
             throw new IllegalArgumentException("Invalid native identity");
         }
+        if (old.edition() != edition || edition.archived(old.values().columns())) {
+            throw new IllegalArgumentException("Revision belongs to an unavailable edition");
+        }
         var candidate = revision.values();
+        if (!edition.noteKeys.containsAll(candidate.extensions().keySet())) {
+            throw new IllegalArgumentException("Unexpected supplemental notes");
+        }
         var columns = new HashMap<>(candidate.columns());
         columns.put("provider_no", provider);
         columns.put("demographic_no", Integer.toString(patient));
         int id;
-        try (var statement = connection.prepareStatement(APPEND, Statement.RETURN_GENERATED_KEYS)) {
+        String append = "INSERT INTO " + edition.table + " (" + String.join(",", edition.insert)
+                + ",formEdited) VALUES (" + String.join(",", Collections.nCopies(edition.insert.size(), "?"))
+                + ",CURRENT_TIMESTAMP)";
+        try (var statement = connection.prepareStatement(append, Statement.RETURN_GENERATED_KEYS)) {
             int index = 1;
-            for (String column : INSERT) {
+            for (String column : edition.insert) {
                 String value = columns.get(binding(column));
-                if (value != null && "date".equals(TYPES.get(column))) {
+                if (value != null && "date".equals(edition.types.get(column))) {
                     // Some historical rows contain a MySQL zero date. Preserve it only unchanged
                     // and let the exact read-back check reject any database coercion.
                     boolean historical = old.source() > 0 && value.equals(old.values().columns().get(binding(column)));
@@ -202,27 +230,30 @@ final class RourkeStore {
         var unusual = revision.unusual();
         try (var statement = connection.prepareStatement("""
                 INSERT INTO form_boolean_value(form_name,form_id,field_name,value)
-                VALUES ('formRourke2017',?,?,?)""")) {
+                VALUES (?,?,?,?)""")) {
             for (var entry : candidate.flags().entrySet()) {
-                statement.setInt(1, id);
-                statement.setString(2, entry.getKey());
-                if (entry.getValue() == null) statement.setNull(3, Types.TINYINT);
-                else statement.setInt(3, unusual.getOrDefault(entry.getKey(), entry.getValue() ? 1 : 0));
+                statement.setString(1, edition.table);
+                statement.setInt(2, id);
+                statement.setString(3, entry.getKey());
+                if (entry.getValue() == null) statement.setNull(4, Types.TINYINT);
+                else statement.setInt(4, unusual.getOrDefault(entry.getKey(), entry.getValue() ? 1 : 0));
                 statement.addBatch();
             }
             verifyBatch(statement, candidate.flags().size());
         }
-        try (var statement = connection.prepareStatement("""
-                INSERT INTO native_form_note(form_class,demographic_no,form_id,note_key,note_text)
-                VALUES ('Rourke2017',?,?,?,?)""")) {
-            for (var entry : candidate.extensions().entrySet()) {
-                statement.setInt(1, patient);
-                statement.setInt(2, id);
-                statement.setString(3, entry.getKey());
-                statement.setString(4, entry.getValue());
-                statement.addBatch();
+        if (!edition.noteKeys.isEmpty()) {
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO native_form_note(form_class,demographic_no,form_id,note_key,note_text)
+                    VALUES ('Rourke2017',?,?,?,?)""")) {
+                for (var entry : candidate.extensions().entrySet()) {
+                    statement.setInt(1, patient);
+                    statement.setInt(2, id);
+                    statement.setString(3, entry.getKey());
+                    statement.setString(4, entry.getValue());
+                    statement.addBatch();
+                }
+                verifyBatch(statement, candidate.extensions().size());
             }
-            verifyBatch(statement, candidate.extensions().size());
         }
         var persisted = read(patient, id, id, true);
         columns.put("ID", Integer.toString(id));

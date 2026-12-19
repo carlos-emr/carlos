@@ -42,7 +42,12 @@ import java.util.Set;
 import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
 
 /** One authorized version, including columns that have no corresponding screen control. */
-record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues values, Map<String, Integer> unusual) {
+record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues values,
+                      Map<String, Integer> unusual, RourkeEdition edition) {
+    RourkeSnapshot(int patient, int source, int latest, LegacyFormValues values, Map<String, Integer> unusual) {
+        this(patient, source, latest, values, unusual, RourkeEdition.GUIDE_2017);
+    }
+
     private static final Set<String> HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
             "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
 
@@ -76,6 +81,9 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
 
     /** The host decoded duplicate-free sparse edits. An unchecked member of a touched group is explicit. */
     Revision patch(FormBindings bindings, String expected, Map<String, String> posted) {
+        if (!edition.year.equals(bindings.edition()) || edition.archived(values.columns())) {
+            throw new IllegalArgumentException("Unavailable edition or archived record");
+        }
         if (!fingerprint().equals(expected)) throw new RehabSubmission.Stale();
         if (!created().equals(posted.get("formCreated")) || !"".equals(posted.get("studyID"))
                 || !Set.of("", "true").contains(posted.get("confirmedIncomplete"))) {
@@ -90,7 +98,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         for (var field : bindings.fields()) {
             var key = field.key();
             if (field.kind().flag()) flags.add(key);
-            else if (!LOCKED.contains(key) && !NOTES.contains(key)) columns.add(key);
+            else if (!edition.preserved(key) && !LOCKED.contains(key) && !edition.noteKeys.contains(key)) columns.add(key);
             if (!pending.remove(key)) continue;
             var value = posted.get(key);
             if (field.kind().flag()) {
@@ -102,18 +110,18 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
                 edits.add(new FlagEdit(key, state));
                 // A header or scalar name can also occur in imported flags. Only a flag edit replaces its raw value.
                 retained.remove(key);
-            } else if (NOTES.contains(key)) {
-                edits.add(new ExtensionEdit(key, normalize(key, value)));
+            } else if (edition.noteKeys.contains(key)) {
+                edits.add(new ExtensionEdit(key, normalize(edition, key, value)));
             } else {
                 if (!columns.contains(key)) throw new IllegalArgumentException("Read-only column");
-                edits.add(new ColumnEdit(key, normalize(key, value)));
+                edits.add(new ColumnEdit(key, normalize(edition, key, value)));
             }
         }
         if (!pending.isEmpty()) throw new IllegalArgumentException("Unknown native edit");
-        var policy = new LegacyPatchService(columns, flags, bindings.groups(), NOTES);
+        var policy = new LegacyPatchService(columns, flags, bindings.groups(), edition.noteKeys);
         var candidate = policy.apply(values, fingerprint(), expected, edits);
         FormSubmissionValidator.validate(bindings, values, candidate, source == 0,
-                "true".equals(posted.get("confirmedIncomplete")), NOTES);
+                "true".equals(posted.get("confirmedIncomplete")), edition.noteKeys);
         String start = candidate.columns().get("c_startOfGestation");
         String birth = candidate.columns().get("c_birthDate");
         if (start != null && birth != null && !Objects.equals(start, values.columns().get("c_startOfGestation"))) {
@@ -130,7 +138,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
             if (field.kind().flag()) {
                 if (Boolean.TRUE.equals(values.flags().get(key))) result.setProperty(key, "checked='checked'");
             } else {
-                var sourceValues = NOTES.contains(key) ? values.extensions() : values.columns();
+                var sourceValues = edition.noteKeys.contains(key) ? values.extensions() : values.columns();
                 result.setProperty(key, Objects.toString(sourceValues.get(key), ""));
             }
         }

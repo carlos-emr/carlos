@@ -143,7 +143,7 @@ public final class InstalledFormService {
     }
 
     /** Both projections originate from the same bytes verified against the manifest. */
-    record Verified(InstalledForm form, JsonNode definition, String manifestDigest, Map<String,String> assets) {}
+    record Verified(InstalledForm form, JsonNode definition, String manifestDigest, Map<String, String> assets) {}
 
     /** Resolve just the trusted route's package, independent of unrelated staged definitions. */
     Verified load(Path root, String id) throws IOException {
@@ -164,7 +164,7 @@ public final class InstalledFormService {
         byte[] raw = read(dir.resolve("manifest.json"), MAX_MANIFEST_BYTES);
         String manifestDigest = HexFormat.of().formatHex(sha256().digest(raw));
         var manifest = FormBindingParser.parse(raw);
-        var assets = new HashMap<String,String>();
+        var assets = new HashMap<String, String>();
         var resources = new HashMap<String, byte[]>();
         require(manifest.isObject() && manifest.size() == MANIFEST_KEYS.size()
                 && manifest.propertyStream().allMatch(e -> MANIFEST_KEYS.contains(e.getKey())),

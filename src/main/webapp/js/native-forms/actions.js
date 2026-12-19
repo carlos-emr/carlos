@@ -179,14 +179,34 @@ class NativeActions {
         }
     }
     bulk({keys, label, before}) {
-        if (!this.fields.has(before) || !label || !Array.isArray(keys) || !keys.length ||
-                !keys.every(key => this.checkbox(key))) throw new Error('Invalid bulk choice');
+        if (!Array.isArray(keys) || !keys.includes(before) || new Set(keys).size !== keys.length ||
+                typeof label !== 'string' || !label.trim()) throw new Error('Invalid bulk choice');
+        const first = this.fields.get(keys[0]);
+        const radio = first?.type === 'radio';
+        const groups = new Set();
+        const targets = keys.map(key => {
+            const field = this.fields.get(key);
+            if (!field || field.readOnly || !this.changes.active(key) || field.page !== first?.page ||
+                    (radio ? field.type !== 'radio' : !this.checkbox(key))) throw new Error('Invalid bulk member');
+            const group = radio ? this.view.model.groups.get(field.group) : this.changes.exclusive.get(key) ?? [key];
+            if (!group?.includes(key) || groups.has(group)) throw new Error('Conflicting bulk choices');
+            groups.add(group);
+            return {key, group};
+        });
         const button = makeButton(label, null, () => {
-            if (keys.some(key => !this.changes.editable(key))) return window.alert('Check the inactive choices first.');
-            const replaces = keys.some(key => (this.changes.exclusive.get(key) ?? [])
-                .some(peer => peer !== key && this.view.read(peer)));
+            // Check the entire operation before changing anything. In particular,
+            // a locked historical answer must not be cleared by selecting its peer.
+            if (targets.some(({group}) => group.some(k => !this.changes.editable(k))))
+                return window.alert('Check the inactive choices first.');
+            // A visual empty-state hint is never persisted or treated as a prior answer.
+            // Once the group has been saved or touched, protect the clinician's choice.
+            const replaces = targets.some(({key, group}) => {
+                const answered = group.some(k => Object.hasOwn(this.changes.record, k) || this.changes.pending.has(k));
+                return group.some(k => k !== key && this.view.read(k) && (answered || !this.fields.get(k).emptyHint));
+            });
             if (replaces && !window.confirm('Replace the existing selections?')) return;
-            for (const key of keys) {
+            for (const {key, group} of targets) {
+                if (this.view.read(key) && !group.some(k => k !== key && this.view.read(k))) continue;
                 this.view.inputs.get(key).checked = true;
                 this.changes.change(key);
             }
@@ -194,6 +214,20 @@ class NativeActions {
         button.disabled = this.view.readOnly;
         if (this.view.geometry) this.view.geometry.slot('bulk', keys[0], button);
         else this.view.inputs.get(before).before(button);
+        if (radio) {
+            button.classList.add('native-bulk-mark');
+            button.setAttribute('aria-label', label);
+            const mark = element('img');
+            mark.alt = '';
+            mark.width = 20;
+            mark.height = 15;
+            mark.src = '../form/graphics/Checkmark_L.gif';
+            mark.addEventListener('error', () => {
+                button.classList.remove('native-bulk-mark');
+                button.textContent = label;
+            });
+            button.replaceChildren(mark);
+        }
     }
     multi({key, label, options}) {
         const field = this.fields.get(key);

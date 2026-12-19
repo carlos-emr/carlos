@@ -58,6 +58,24 @@ class NativeFormControllerUnitTest {
                 .containsEntry("submit", action).doesNotContainKey("CSRF-TOKEN");
     }
 
+    @Test
+    void rangeAcknowledgementIsAvailableOnlyWhenTheWorkflowOffersConfirmation() {
+        var request = request();
+        request.setParameter("confirmedRanges", "distance");
+        var d = definition();
+        assertThatThrownBy(() -> NativeFormController.parameters(request, d))
+                .isInstanceOf(IllegalArgumentException.class);
+        var workflow = """
+                {"format":1,"ranges":[{"minimum":0,"maximum":100,"fields":["distance"],"confirmation":"Confirm?"}]}
+                """;
+        var withConfirmation = new Definition(d.family(), d.view(), d.formClass(), d.table(), d.bindings(),
+                d.digest(), d.title(), d.json(), Map.of("assets/workflow.json", workflow), null, d.views());
+        assertThat(NativeFormController.parameters(request, withConfirmation)).containsEntry("confirmedRanges", "distance");
+        request.addParameter("confirmedRanges", "distance");
+        assertThatThrownBy(() -> NativeFormController.parameters(request, withConfirmation))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"update", "c_lastVisited", "ID", "demographicNo", "provider_no",
             "formId", "demographic_no", "submit", "distance"})

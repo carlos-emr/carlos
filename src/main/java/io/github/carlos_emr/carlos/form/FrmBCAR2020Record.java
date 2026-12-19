@@ -66,6 +66,71 @@ public class FrmBCAR2020Record extends FrmRecord {
     private static List<String> globalFields = Arrays.asList("t_patientSurname", "t_patientGivenName", "t_patientAddress", "t_patientCity", "t_patientProvince", "t_patientPostal", "t_patientPhone", "t_patientHIN",
             "t_patientPhoneWork", "t_patientPhoneCell", "d_confirmedEDD");
 
+    /**
+     * The native host needs the chart fields only. Reading the raw date parts avoids
+     * GregorianCalendar rolling a partial or impossible imported date into another day.
+     * The BC-AR snapshot validates this display text before any age calculation.
+     */
+    public Properties getChartProperties(LoggedInInfo actor, int demographicNo) {
+        setDemographic(actor, demographicNo);
+        var props = new Properties();
+        props.setProperty("demographic_no", demographic.getDemographicNo().toString());
+        String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
+        String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
+        String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
+        String dob = day.isEmpty() && month.isEmpty() && year.isEmpty() ? ""
+                : datePart(day) + "/" + datePart(month) + "/" + year;
+        populateChartValues(props, demographicNo, dob);
+        return props;
+    }
+
+    private static String datePart(String part) {
+        return part.matches("[0-9]") ? "0" + part : part;
+    }
+
+    private void populateChartValues(Properties props, int demographicNo, String birthDate) {
+        //Set custom prop values. Properties refuses null, and these chart fields can be null: NULL in the chart
+        //(an imported patient), or a blank province, which Demographic.setProvince turns into null. A missing
+        //value is written as "" (issue #4920). getPhone(), getPhone2() and getPronoun() already return "".
+        props.setProperty("t_patientSurname", StringUtils.trimToEmpty(demographic.getLastName()));
+        props.setProperty("t_patientGivenName", StringUtils.trimToEmpty(demographic.getFirstName()));
+        props.setProperty("t_patientHIN", StringUtils.defaultString(demographic.getHin()));
+        props.setProperty("t_patientDOB", birthDate);
+        Provider p = demographic.getProvider();
+        String providerName = "";
+        if (p != null) {
+            providerName = p.getFormattedName();
+        }
+        props.setProperty("t_primaryCareProvider", providerName);
+        String fd = SxmlMisc.getXmlContent(demographic.getFamilyPhysician(), "fd");
+        fd = fd != null ? fd : "";
+        props.setProperty("t_familyPhysician", fd);
+        props.setProperty("t_patientAddress", StringUtils.defaultString(demographic.getAddress()));
+        props.setProperty("t_patientCity", StringUtils.defaultString(demographic.getCity()));
+        props.setProperty("t_patientProvince", StringUtils.defaultString(demographic.getProvince()));
+        props.setProperty("t_patientPostal", StringUtils.defaultString(demographic.getPostal()));
+        props.setProperty("t_patientPhone", demographic.getPhone());
+        props.setProperty("t_patientPreferredName", preferredName(demographic.getPrefName(), demographic.getPronoun()));
+        props.setProperty("t_patientPhoneWork", demographic.getPhone2());
+        String cell = demographicExtDao.getValueForDemoKey(demographicNo, "demo_cell");
+        if (cell != null) {
+            props.setProperty("t_patientPhoneCell", cell);
+        }
+
+        //Currently Unused
+        props.setProperty("t_hinVer", StringUtils.defaultString(demographic.getVer()));
+
+        if ("ON".equals(demographic.getHcType())) {
+            props.setProperty("t_hinType", "OHIP");
+        } else if ("QC".equals(demographic.getHcType())) {
+            props.setProperty("t_hinType", "RAMQ");
+        } else if ("BC".equals(demographic.getHcType())) {
+            props.setProperty("t_hinType", "PHN");
+        } else {
+            props.setProperty("t_hinType", "OTHER");
+        }
+    }
+
     public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) throws SQLException {
         return getFormRecord(loggedInInfo, demographicNo, existingID, 1);
     }
@@ -84,47 +149,7 @@ public class FrmBCAR2020Record extends FrmRecord {
             //Set default prop values
             this.setDemoProperties(loggedInInfo, demographicNo, props);
 
-            //Set custom prop values. Properties refuses null, and these chart fields can be null: NULL in the chart
-            //(an imported patient), or a blank province, which Demographic.setProvince turns into null. A missing
-            //value is written as "" (issue #4920). getPhone(), getPhone2() and getPronoun() already return "".
-            props.setProperty("t_patientSurname", StringUtils.trimToEmpty(demographic.getLastName()));
-            props.setProperty("t_patientGivenName", StringUtils.trimToEmpty(demographic.getFirstName()));
-            props.setProperty("t_patientHIN", StringUtils.defaultString(demographic.getHin()));
-            dob = UtilDateUtilities.calcDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth());
-            props.setProperty("t_patientDOB", UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
-            Provider p = demographic.getProvider();
-            String providerName = "";
-            if (p != null) {
-                providerName = p.getFormattedName();
-            }
-            props.setProperty("t_primaryCareProvider", providerName);
-            String fd = SxmlMisc.getXmlContent(demographic.getFamilyPhysician(), "fd");
-            fd = fd != null ? fd : "";
-            props.setProperty("t_familyPhysician", fd);
-            props.setProperty("t_patientAddress", StringUtils.defaultString(demographic.getAddress()));
-            props.setProperty("t_patientCity", StringUtils.defaultString(demographic.getCity()));
-            props.setProperty("t_patientProvince", StringUtils.defaultString(demographic.getProvince()));
-            props.setProperty("t_patientPostal", StringUtils.defaultString(demographic.getPostal()));
-            props.setProperty("t_patientPhone", demographic.getPhone());
-            props.setProperty("t_patientPreferredName", preferredName(demographic.getPrefName(), demographic.getPronoun()));
-            props.setProperty("t_patientPhoneWork", demographic.getPhone2());
-            String cell = demographicExtDao.getValueForDemoKey(demographicNo, "demo_cell");
-            if (cell != null) {
-                props.setProperty("t_patientPhoneCell", cell);
-            }
-
-            //Currently Unused
-            props.setProperty("t_hinVer", StringUtils.defaultString(demographic.getVer()));
-
-            if ("ON".equals(demographic.getHcType())) {
-                props.setProperty("t_hinType", "OHIP");
-            } else if ("QC".equals(demographic.getHcType())) {
-                props.setProperty("t_hinType", "RAMQ");
-            } else if ("BC".equals(demographic.getHcType())) {
-                props.setProperty("t_hinType", "PHN");
-            } else {
-                props.setProperty("t_hinType", "OTHER");
-            }
+            populateChartValues(props, demographicNo, UtilDateUtilities.DateToString(date, "dd/MM/yyyy"));
 
         } else {
             // The pages and print name the patient and the stored form separately.

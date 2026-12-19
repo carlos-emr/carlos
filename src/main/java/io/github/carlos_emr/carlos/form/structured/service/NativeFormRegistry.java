@@ -48,13 +48,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
-            List.of(new RehabAdapter(), new RourkeAdapter(), new BcarAdapter());
+            List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
-    private final LinkedHashMap<String,Definition> pinned = new LinkedHashMap<>(64, .75f, true);
+    private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);
 
     public record Definition(String family, String view, String formClass, String table, FormBindings bindings,
-                             String digest, String title, String json, Map<String,String> assets, String unmarked, List<String> views) {
+                             String digest, String title, String json, Map<String, String> assets, String unmarked, List<String> views) {
         public Definition { assets = Map.copyOf(assets); views = List.copyOf(views); }
 
         public JsonNode asset(String name) {

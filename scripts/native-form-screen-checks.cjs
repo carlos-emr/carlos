@@ -141,6 +141,10 @@ function load(dir) {
         completionActions: workflow?.completionActions,
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
     };
+    if (!paged && (workflow?.ranges?.length || workflow?.calculations?.length || workflow?.guide || workflow?.stepLabels)) {
+        const {ranges, calculations, guide, stepLabels} = workflow;
+        context.rehab = {ranges, calculations, guide, stepLabels};
+    }
     if (assets.has('assets/scoring.json')) context.scoring = assets.get('assets/scoring.json');
     if (assets.has('assets/rules.json')) context.rules = assets.get('assets/rules.json');
     if (workflow?.referenceNotes) {
@@ -150,7 +154,10 @@ function load(dir) {
     if (workflow?.banner) assert(assets.has(workflow.banner), 'Missing approved banner');
     for (const graph of context.graphs ?? []) context[graph.urlKey] = '/report';
     const opening = {definition, context, record: {}, images, readOnly: false, banner: assets.get(workflow?.banner)};
-    if (!paged) return [opening];
+    if (!paged) {
+        if (geometry) context.bulkChoices = (workflow.pages ?? []).flatMap(page => page.bulkChoices ?? []);
+        return [opening];
+    }
     return workflow.pages.map((screen, index) => {
         const imports = Object.fromEntries(Object.entries(screen.imports ?? {}).map(([key, options]) =>
             [key, options.map(button => button.code ? {label: button.label, note: 'Synthetic'} : button)]));
@@ -173,6 +180,7 @@ async function inspect(page, index, data) {
     const {definition, context} = data;
     const expected = Object.entries(definition.fields).filter(([, field]) => field.page === index + 1);
     const original = components(definition.pages[index]);
+    const bulkChoices = (context.bulkChoices ?? []).filter(choice => definition.fields[choice.keys[0]].page === index + 1);
     const nodes = context.geometry ? components(context.geometry.pages[index]) : original;
     const assets = nodes.filter(n => n.kind === 'image').map(n => data.images[n.asset]);
     if (context.geometry) {
@@ -186,7 +194,7 @@ async function inspect(page, index, data) {
         assert.deepEqual(nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort(),
             original.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort());
         assert.deepEqual(nodes.filter(n => n.kind === 'bulk').map(n => n.target).sort(),
-            (context.bulkChoices ?? []).map(choice => choice.keys[0]).sort());
+            bulkChoices.map(choice => choice.keys[0]).sort());
         assert.deepEqual(nodes.filter(n => n.kind === 'multi').map(n => n.target),
             context.multiSelect ? [context.multiSelect.key] : []);
         assert.deepEqual(nodes.filter(n => n.kind === 'imports').map(n => n.target).sort(), Object.keys(context.imports ?? {}).sort());
@@ -309,7 +317,7 @@ async function inspect(page, index, data) {
         await Promise.all(all('img').map(image => image.decode()));
         return {
             errors, text: root.textContent,
-            bulk: all('.native-bulk').map(n => n.textContent),
+            bulk: all('.native-bulk').map(n => n.getAttribute('aria-label') || n.textContent),
             choices: all('.native-multi').map(n => n.textContent),
             shortcuts: Array.from(shortcuts).filter(k => fields.has(k)).length,
             controls: all('[id^="item-"]').length,
@@ -353,7 +361,7 @@ async function inspect(page, index, data) {
     for (const [property, kind] of [['mirrors', 'mirror'], ['assets', 'image'], ['resets', 'reset']])
         assert.equal(result[property], nodes.filter(n => n.kind === kind).length, property);
     const label = (kind, target, fallback) => nodes.find(n => n.kind === kind && n.target === target)?.value ?? fallback;
-    assert.deepEqual(result.bulk.sort(), (context.bulkChoices ?? []).map(choice => label('bulk', choice.keys[0], choice.label)).sort());
+    assert.deepEqual(result.bulk.sort(), bulkChoices.map(choice => label('bulk', choice.keys[0], choice.label)).sort());
     const multi = context.multiSelect;
     assert.deepEqual(result.choices, multi ? [label('multi', multi.key, multi.label)] : []);
     assert.deepEqual(result.scores, nodes.filter(n => n.kind === 'calculate').map(n => n.target));
@@ -388,6 +396,42 @@ async function inspect(page, index, data) {
         measurements: result.measurements.length, notes: result.notes, actions: result.toolbars[0].actions.length};
 }
 
+async function guideSection(page, number) {
+    const destination = page.locator('.study-guide [aria-controls="native-page-' + number + '"]');
+    if (await destination.isHidden()) await page.locator('.study-guide [aria-expanded]').click();
+    await destination.click();
+}
+
+async function guideHistoryChecks(browser, data, total) {
+    const section = data.context.rehab.guide.sections.find(item => item.pages.includes(total.resultPage));
+    assert(section && section.pages.at(-1) === total.resultPage);
+    const [key] = total.inputs;
+    const other = total.inputs.find(name => name !== key &&
+        data.definition.fields[name].group === data.definition.fields[key].group);
+    assert(other, 'Missing choice group on the transient score');
+    for (const scenario of ['ordinary', 'conflict', 'unrecognized']) {
+        const record = {[key]: true, [other]: scenario === 'conflict'};
+        const issues = scenario === 'unrecognized' ? {[other]: 'unrecognized'} : {};
+        const {page, close} = await mount(browser, {...data, record, issues, readOnly: true});
+        try {
+            await guideSection(page, section.pages[0]);
+            for (const number of section.pages.slice(1)) {
+                const next = page.locator('[data-step="next"]');
+                if (number === total.resultPage) assert.equal(await next.textContent(), total.label);
+                await next.click();
+            }
+            const result = page.locator('.guide-total');
+            assert(await result.isVisible());
+            assert.equal(await result.isEditable(), false);
+            assert.equal(await result.getAttribute('name'), null);
+            assert.equal(await result.inputValue(), scenario === 'ordinary' ? String(total.weights[0]) : '');
+            assert.equal(await page.locator('.guide-warning').isVisible(), scenario !== 'ordinary');
+        } finally {
+            await close();
+        }
+    }
+}
+
 async function run(dirs) {
     assert(dirs.length, 'Pass one or more installed native package directories');
     for (const bad of ['type="text/javascript">', '<script>', '<% request', '<fmt:message />', '${key}', 'onclick="call()"'])
@@ -404,9 +448,33 @@ async function run(dirs) {
                 try {
                     for (let index = 0; index < definition.pages.length; index++) {
                         if (data.context.pageNumber && data.context.pageNumber !== index + 1) continue;
-                        if (!data.context.pageNumber && index > 0) {
+                        const guide = data.context.rehab?.guide;
+                        if (guide?.aids.some(aid => aid.page === index + 1)) {
+                            const [popup] = await Promise.all([page.waitForEvent('popup'),
+                                page.locator('[data-aid="' + (index + 1) + '"]').click()]);
+                            const images = components(definition.pages[index]).filter(node => node.kind === 'image');
+                            const root = popup.locator('#native-page-' + (index + 1));
+                            await root.waitFor();
+                            assert.equal(await root.locator('input,select,textarea,button').count(), 0);
+                            assert.doesNotMatch(await root.textContent(), artifact);
+                            const sources = await root.locator('img').evaluateAll(async nodes => {
+                                await Promise.all(nodes.map(img => img.decode()));
+                                return nodes.map(img => img.src);
+                            });
+                            assert.deepEqual(sources, images.map(image => data.images[image.asset]));
+                            await popup.close();
+                            checks.push({page: index + 1, controls: 0, accessibleNames: 0, textCounters: 0, images: images.length});
+                            continue;
+                        }
+                        if (guide?.sections.some(section => section.pages[0] === index + 1)) {
+                            await guideSection(page, index + 1);
+                        } else if (!data.context.pageNumber && index > 0) {
                             if (data.context.layout.sequential) await page.locator('[data-step="next"]').click();
                             else await page.locator('#pages button').nth(index).click();
+                        }
+                        const labels = data.context.rehab?.stepLabels?.[index];
+                        for (const [step, label] of Object.entries(labels ?? {})) {
+                            assert.equal(await page.locator('[data-step="' + step + '"]').textContent(), label);
                         }
                         checks.push(await inspect(page, index, data));
                     }
@@ -422,6 +490,9 @@ async function run(dirs) {
                     }
                 } finally {
                     await close();
+                }
+                for (const rule of data.context.rehab?.calculations ?? []) {
+                    if (rule.transient) await guideHistoryChecks(browser, data, rule);
                 }
             }
             assert.equal(checks.reduce((n, info) => n + info.controls, 0), Object.keys(definition.fields).length);

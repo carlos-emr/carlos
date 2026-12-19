@@ -44,7 +44,7 @@ public final class NativeFormPageAssembler {
     }
 
     public NativeFormPage assemble(Definition d, Opening source, int patient, int version, String editor,
-                                   Locale locale, Map<String,Object> links) throws IOException {
+                                   Locale locale, Map<String, Object> links) throws IOException {
         var readable = new HashSet<String>();
         d.bindings().fields().forEach(field -> readable.add(field.key()));
         var model = new StructuredFormViewModelAssembler().assemble(d.bindings(), source.values(), readable,
@@ -56,7 +56,7 @@ public final class NativeFormPageAssembler {
         var display = (ObjectNode) JSON.readTree(d.json());
         var presentation = d.asset("assets/presentation.json");
         labels.localize(display, presentation);
-        var context = new HashMap<String,Object>(source.context());
+        var context = new HashMap<String, Object>(source.context());
         context.putAll(links);
         context.putAll(NativeScreenSpecification.project(d.asset("assets/screen.json"), display));
         context.put("studyID", source.studyId());
@@ -68,7 +68,7 @@ public final class NativeFormPageAssembler {
         if (rules == null) context.put("completionActions", d.completionActions());
         else context.put("rules", rules);
         context.put("sparse", d.adapter().sparse());
-        var images = new HashMap<String,String>();
+        var images = new HashMap<String, String>();
         for (String key : d.bindings().imageKeys()) images.put(key, d.assets().get(key));
         var geometry = d.asset("assets/geometry.json");
         if (geometry != null) {

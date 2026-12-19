@@ -19,6 +19,33 @@
  */
 /* Visit grids use the native input metrics and separate table rules. */
 #sheet.visit-grid .form-grid {
+    & .gl-body .native-bulk-mark img {
+        width: 20px;
+        height: 15px;
+    }
+    & .gl-body button.native-bulk-mark {
+        display: block;
+        position: relative;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        width: 100%;
+        height: 15px;
+        line-height: 0;
+        text-align: left;
+        cursor: pointer;
+    }
+    & .native-bulk-mark::after {
+        content: "";
+        position: absolute;
+        bottom: 2px;
+        left: 6px;
+        width: 10px;
+        height: 1px;
+        background-color: black;
+    }
     & .gl-body {
         font: var(--native-font-size, 10pt) Arial, Helvetica, sans-serif;
         line-height: normal;
@@ -60,6 +87,13 @@
     & .gl-body td:has(> :is(input[type=radio], img.tick):only-child) {line-height: 0}
     & .gl-body .tick {width: 20px; height: 15px}
     & .gl-body .date-tool {display: inline-block; cursor: pointer; vertical-align: middle; line-height: 0}
+    & .gl-body .date-tool.gl-inline {
+        background: transparent;
+        padding: 0;
+        border: 0;
+        vertical-align: baseline;
+    }
+    & .gl-body label {display: inline}
     & .gl-body .gl-visit span {color:#333}
     & .gl-body .gl-link {display: inline; text-align: inherit; color: #486ebd; cursor: pointer; text-decoration: underline}
     & .gl-body .gl-ink {color: #000}
@@ -70,6 +104,13 @@
     & p.gl-body, & .gl-body p {margin-block: 1em}
     & .gl-body td > p:first-child {margin-top: 0}
     & .gl-body td > p:last-child {margin-bottom: 0}
+}
+
+/* A spread keeps the final panel gutter when multiple visit pages are displayed together. */
+#sheet.visit-grid.with-tabs:has(> .form-grid:not([hidden]) + .form-grid:not([hidden]) > .gl-body.gl-spread)::after {
+    content: "";
+    font-size: var(--native-font-size, 10pt);
+    padding-inline: 1.4em;
 }
 
 /* Responsive tables, ruled sections and side-by-side controls for paged questionnaires. */

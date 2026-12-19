@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -64,13 +63,9 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
             author = header.getProviderNo();
         }
         Integer latest = versions.getLatestActiveFormIdByDemographic(patient);
-        try {
-            var chart = new FrmBCAR2020Record().getFormRecord(actor, patient, 0, 1);
-            return BcarSnapshot.project(layout, patient, source, latest == null ? 0 : latest, created, author,
-                    source == 0 ? Map.of() : rows(source), chart);
-        } catch (SQLException ex) {
-            throw new IllegalStateException("Cannot load BC-AR chart", ex);
-        }
+        var chart = new FrmBCAR2020Record().getChartProperties(actor, patient);
+        return BcarSnapshot.project(layout, patient, source, latest == null ? 0 : latest, created, author,
+                source == 0 ? Map.of() : rows(source), chart);
     }
 
     private boolean allowed(LoggedInInfo actor, int patient, String right) {
@@ -78,15 +73,15 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
                 && security.hasPrivilege(actor, "_demographic", right, patient);
     }
 
-    private Map<Key, Stored> rows(int source) {
+    Map<Key, Stored> rows(int source) {
         var values = new HashMap<Key, Stored>();
         for (var row : data.findFields(source)) {
             var key = new Key(new Coordinate(row.getPageNo(), row.getField()), false);
-            values.put(key, new Stored(row.getProviderNo(), row.getFieldEdited().toInstant(), row.getValue()));
+            values.put(key, Stored.imported(source, row.getProviderNo(), row.getFieldEdited(), row.getValue()));
         }
         for (var row : text.findFields(source)) {
             var key = new Key(new Coordinate(row.getPageNo(), row.getField()), true);
-            values.put(key, new Stored(row.getProviderNo(), row.getFieldEdited().toInstant(), row.getValue()));
+            values.put(key, Stored.imported(source, row.getProviderNo(), row.getFieldEdited(), row.getValue()));
         }
         return values;
     }
@@ -103,7 +98,9 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
         var large = new ArrayList<FormBCAR2020Text>();
         candidate.forEach((key, value) -> {
             var at = key.at();
-            if (key.longText()) {
+            if (value.undatedSource() != 0) {
+                versions.copyUndatedField(patient, value.undatedSource(), id, at.page(), at.name(), key.longText());
+            } else if (key.longText()) {
                 var row = new FormBCAR2020Text(id, value.provider(), at.page(), at.name(), value.text());
                 if (value.edited() != null) row.setFieldEdited(Date.from(value.edited()));
                 large.add(row);
@@ -121,6 +118,7 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
         candidate.forEach((key, value) -> {
             var saved = stored.get(key);
             if (!value.text().equals(saved.text()) || !value.provider().equals(saved.provider())
+                    || (value.undatedSource() != 0) != (saved.undatedSource() != 0)
                     || value.edited() != null && !value.edited().equals(saved.edited())) {
                 throw new IllegalStateException("BC-AR copy verification failed");
             }

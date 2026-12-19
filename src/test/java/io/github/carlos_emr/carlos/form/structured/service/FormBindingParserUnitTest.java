@@ -77,6 +77,19 @@ class FormBindingParserUnitTest {
     }
 
     @Test
+    void shouldRejectFieldsThatWouldCollideWithSubmissionMetadata() throws IOException {
+        var names = new java.util.HashSet<>(FormBindingParser.SUBMISSION_HEADERS);
+        names.addAll(List.of("nextPage", "appointmentNo", "nativePatch", "confirmedRanges", "CSRF-TOKEN"));
+        assertThat(names).contains("submit");
+        var json = sample().toString();
+        for (var name : names) {
+            var modified = json.replace("\"other\"", "\"" + name + "\"");
+            var input = new java.io.ByteArrayInputStream(modified.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThatIllegalArgumentException().isThrownBy(() -> PARSER.load(input)).withMessage("Reserved form metadata");
+        }
+    }
+
+    @Test
     void shouldRejectAmbiguousOrOutOfScopeLayoutActions() throws IOException {
         ObjectNode sample = sample();
         reject(sample, d -> item(d, 2, 0).put("key", "a"));

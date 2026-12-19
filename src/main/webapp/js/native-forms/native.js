@@ -132,6 +132,7 @@
             view.inputs.get(key).after(button);
         }
         const interactions = new NativeActions(changes);
+        const rehab = context.rehab ? new NativeRehab(changes, context.rehab) : null;
         view.geometry?.verifyActions();
         function dirtyControls(dirty) {
             for (const button of form.querySelectorAll('[data-action]')) {
@@ -157,10 +158,12 @@
             const next = view.index + delta;
             if (sending || form.inert || next < 0 || next >= view.panels.length) return;
             if (delta > 0 && !view.readOnly) {
-                const error = changes.validationError(header('formId').value === '0', view.index + 1) ?? interactions.conflict(view.index + 1);
+                const error = rehab?.validate(view.index + 1)
+                    ?? changes.validationError(header('formId').value === '0', view.index + 1)
+                    ?? interactions.conflict(view.index + 1);
                 if (error) {
                     highlight(error);
-                    window.alert(error.message);
+                    if (!error.cancelled) window.alert(error.message);
                     return view.focus(error.key);
                 }
                 if (!checkPage(view.index + 1)) return;
@@ -179,12 +182,12 @@
             location.assign(NativeTools.local(context.pageUrls[page - 1]));
         }
         function prepare(action, auto = false) {
-            const error = changes.validationError(header('formId').value === '0') ?? interactions.conflict();
+            const error = rehab?.validate() ?? changes.validationError(header('formId').value === '0') ?? interactions.conflict();
             if (error) {
                 highlight(error);
                 if (auto) message('Unable to autosave. ' + error.message, true);
                 else {
-                    window.alert(error.message);
+                    if (!error.cancelled) window.alert(error.message);
                     view.focus(error.key);
                 }
                 return false;
@@ -200,6 +203,10 @@
                 view.select(original);
                 if (changes.incomplete(action, 0) && !confirmIncomplete()) return false;
             } else if (incomplete && !confirmIncomplete()) return false;
+            if (rehab) {
+                header('confirmedRanges')?.remove();
+                if (rehab.confirmed.size) hidden('confirmedRanges').value = Array.from(rehab.confirmed.keys()).sort().join(',');
+            }
             header('confirmedIncomplete').value = incomplete ? 'true' : '';
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';
             return true;

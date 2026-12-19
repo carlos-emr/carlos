@@ -192,6 +192,132 @@
       ],
       "required": true,
       "active": "545d5f52d0510394ab2ef5f34f7c7c2613265ac4c0bbe129e7d32c8209d280db"
+    },
+    {
+      "id": "caregiver",
+      "views": [
+        "formcaregiver"
+      ],
+      "formClass": "Caregiver",
+      "table": "formCaregiver",
+      "family": "rehab",
+      "manifests": [
+        "4160d2c4d2ab883bbd8bca645a6ae71cb498d364c79ea6160a01b38968c716ac"
+      ],
+      "required": true,
+      "active": "4160d2c4d2ab883bbd8bca645a6ae71cb498d364c79ea6160a01b38968c716ac"
+    },
+    {
+      "id": "cost-questionnaire",
+      "views": [
+        "formcostquestionnaire"
+      ],
+      "formClass": "CostQuestionnaire",
+      "table": "formCostQuestionnaire",
+      "family": "rehab",
+      "manifests": [
+        "30d8476de686a136f76beaee2700ca8caec5af89ad024927f52abfccc171d3ce"
+      ],
+      "required": true,
+      "active": "30d8476de686a136f76beaee2700ca8caec5af89ad024927f52abfccc171d3ce"
+    },
+    {
+      "id": "fdi-disability",
+      "views": [
+        "formlatelifeFDIdisability"
+      ],
+      "formClass": "LateLifeFDIDisability",
+      "table": "formLateLifeFDIDisability",
+      "family": "rehab",
+      "manifests": [
+        "420caea64686881d267f1d9639d487eb23c79eed41d0fbaa7c5b26bf0bafc0d7"
+      ],
+      "required": true,
+      "active": "420caea64686881d267f1d9639d487eb23c79eed41d0fbaa7c5b26bf0bafc0d7"
+    },
+    {
+      "id": "fdi-function",
+      "views": [
+        "formlatelifeFDIfunction"
+      ],
+      "formClass": "LateLifeFDIFunction",
+      "table": "formLateLifeFDIFunction",
+      "family": "rehab",
+      "manifests": [
+        "c907184489157936594cc9cc4642da658612762c8fb01c305d00e2ba13967087"
+      ],
+      "required": true,
+      "active": "c907184489157936594cc9cc4642da658612762c8fb01c305d00e2ba13967087"
+    },
+    {
+      "id": "grip-strength",
+      "views": [
+        "formgripstrength"
+      ],
+      "formClass": "GripStrength",
+      "table": "formGripStrength",
+      "family": "rehab",
+      "manifests": [
+        "c6917e5b47946c9b83d6617d79e19b210d38823ef6637c34aed5f1b843024f51"
+      ],
+      "required": true,
+      "active": "c6917e5b47946c9b83d6617d79e19b210d38823ef6637c34aed5f1b843024f51"
+    },
+    {
+      "id": "intake-information",
+      "views": [
+        "formintakeinfo"
+      ],
+      "formClass": "IntakeInfo",
+      "table": "formIntakeInfo",
+      "family": "rehab",
+      "manifests": [
+        "99c3ab32db769fd8446cde6b8846c237fc49ebf155d3427407b2ba3d9f3159d4"
+      ],
+      "required": true,
+      "active": "99c3ab32db769fd8446cde6b8846c237fc49ebf155d3427407b2ba3d9f3159d4"
+    },
+    {
+      "id": "self-efficacy",
+      "views": [
+        "formselfefficacy"
+      ],
+      "formClass": "SelfEfficacy",
+      "table": "formSelfEfficacy",
+      "family": "rehab",
+      "manifests": [
+        "2eef63bda6695bdabaaea3864ccc82f8afe51f9ae5f6bb244c657f07189934b1"
+      ],
+      "required": true,
+      "active": "2eef63bda6695bdabaaea3864ccc82f8afe51f9ae5f6bb244c657f07189934b1"
+    },
+    {
+      "id": "self-management",
+      "views": [
+        "formselfmanagement"
+      ],
+      "formClass": "SelfManagement",
+      "table": "formSelfManagement",
+      "family": "rehab",
+      "manifests": [
+        "4256b8e6ce77812db005f0114ee41528dd994c229365a8a12e17d0351f36e56b"
+      ],
+      "required": true,
+      "active": "4256b8e6ce77812db005f0114ee41528dd994c229365a8a12e17d0351f36e56b"
+    },
+    {
+      "id": "rourke-2020",
+      "views": [
+        "formrourke2020complete"
+      ],
+      "formClass": "Rourke2020",
+      "table": "formRourke2020",
+      "family": "native-row-and-flags",
+      "manifests": [
+        "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
+      ],
+      "required": true,
+      "active": "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
     }
   ]
 }

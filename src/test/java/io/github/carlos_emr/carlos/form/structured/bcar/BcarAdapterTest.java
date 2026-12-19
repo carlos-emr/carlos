@@ -143,6 +143,23 @@ class BcarAdapterTest {
         assertThat(source.raw()).isEqualTo(raw);
     }
 
+    @Test void ambiguousBirthDatesRemainVisibleWithoutAnAgeCalculation() {
+        var field = new Field("t_patientDOB", Kind.TEXT, 1, true, null, List.of());
+        var layout = new BcarLayout(Map.of(field.key(), new BcarLayout.Binding(field, new Coordinate(0, field.key()))),
+                Map.of(1, List.of()), new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(1, Map.of()), Map.of()));
+        var props = chart();
+        var valid = BcarSnapshot.project(layout, 9, 42, 42, "", "888888", Map.of(), props).opening(layout, 1);
+        assertThat(valid.context()).containsEntry("birthDate", "1984-02-03");
+        for (String date : List.of("31/02/1984", "00/00/0000", "01/01/0000", "invalid", "/02/1984", "01/01/9999", "")) {
+            props.setProperty(field.key(), date);
+            var opening = BcarSnapshot.project(layout, 9, 42, 42, "", "888888", Map.of(), props).opening(layout, 1);
+            assertThat(opening.values().columns()).containsEntry(field.key(), date);
+            assertThat(opening.context()).doesNotContainKey("birthDate");
+            if (date.isEmpty()) assertThat(opening.issues()).isEmpty();
+            else assertThat(opening.issues()).containsEntry(field.key(), "unrecognized");
+        }
+    }
+
     @Test void clearingAnExistingSharedAnswerRetainsTheNativeEmptyRow() {
         var shared = new Coordinate(0, "t_patientAddress");
         var local = new Coordinate(2, "t_signOffsName1");

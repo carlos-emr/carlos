@@ -53,7 +53,9 @@ class NativeNavigation {
     static tabStrip(view, spec) {
         if (view.model.context.pageNumber !== undefined || view.tabs.length !== view.panels.length + 1 ||
                 !Number.isSafeInteger(spec.trailingNodes) || spec.trailingNodes < 0 ||
-                spec.trailingNodes > 64 || Object.keys(spec).length !== 3) {
+                spec.trailingNodes > 64 || Object.keys(spec).length !== (Object.hasOwn(spec, 'bannerWidth') ? 4 : 3) ||
+                (Object.hasOwn(spec, 'bannerWidth') && (!view.model.banner || typeof spec.bannerWidth !== 'string' ||
+                    !/^(?:[1-9][0-9]?|100)%$/.test(spec.bannerWidth)))) {
             throw new Error('Invalid tab strip');
         }
         const actions = view.model.definition.actions;
@@ -66,7 +68,9 @@ class NativeNavigation {
             panel.insertBefore(view.footer(actions), last);
             panel.prepend(view.footer(actions));
             if (view.model.banner) {
-                panel.prepend(view.image(view.model.banner, view.model.definition.title, 'native-banner'));
+                const banner = view.image(view.model.banner, view.model.definition.title, 'native-banner');
+                if (spec.bannerWidth) banner.style.width = spec.bannerWidth;
+                panel.prepend(banner);
             }
         });
         // Preserve the familiar single tab stop and arrow-key page selection.

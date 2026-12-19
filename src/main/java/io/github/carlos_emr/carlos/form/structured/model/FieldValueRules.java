@@ -30,7 +30,10 @@ import java.time.format.ResolverStyle;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Evaluate declared scalar rules without consulting or changing the rendered controls. */
+/**
+ * Evaluate declared scalar rules without consulting or changing the rendered controls.
+ * @since 2026-12-19
+ */
 public final class FieldValueRules {
     private static final Pattern LOCAL = Pattern.compile("[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}");
     private static final Pattern YEAR_FIRST = Pattern.compile("[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}");
@@ -44,6 +47,14 @@ public final class FieldValueRules {
 
     private FieldValueRules() {}
 
+    /**
+     * Check requiredness, option membership, length and scalar format. Null is allowed for
+     * optional fields. Empty text is allowed when optional. An empty select value must be listed.
+     * @param field scalar binding
+     * @param value candidate value, possibly null
+     * @return whether the value satisfies the declared constraints
+     * @throws IllegalArgumentException for a checkbox or radio field
+     */
     public static boolean valid(Field field, String value) {
         if (field.kind().flag()) throw new IllegalArgumentException("Expected a scalar field");
         var semantics = field.semantics();
@@ -58,6 +69,12 @@ public final class FieldValueRules {
         };
     }
 
+    /**
+     * @param semantics zero integer digits selects {@link #number}, otherwise a fixed scale applies
+     * @param value candidate decimal
+     * @return whether the input matches the chosen format. Fixed decimals use unsigned digits,
+     *         a point and exactly the specified number of fractional digits.
+     */
     public static boolean decimal(Semantics semantics, String value) {
         if (value == null) return false;
         if (semantics.integerDigits() == 0) return number(value);
@@ -72,10 +89,15 @@ public final class FieldValueRules {
         return Character.isSpaceChar(c) || (c >= 9 && c <= 13) || c == 0xfeff;
     }
 
+    /** @return whether the supplied value contains a non-whitespace character under browser trim rules */
     public static boolean hasText(String value) {
         return value != null && value.codePoints().anyMatch(c -> !whitespace(c));
     }
 
+    /**
+     * @param value decimal text with optional sign, point and surrounding browser whitespace
+     * @return whether it contains at least one digit, excludes exponents and parses to a finite double
+     */
     public static boolean number(String value) {
         if (value == null) return false;
         int start = 0, end = value.length();
@@ -85,10 +107,16 @@ public final class FieldValueRules {
         return NUMBER.matcher(number).matches() && Double.isFinite(Double.parseDouble(number));
     }
 
+    /** @return whether the value is a real day in d/M/yyyy or ISO yyyy-MM-dd format, years 1 through 9999 */
     public static boolean date(String value) {
         return date(Semantics.PLAIN, value);
     }
 
+    /**
+     * @param semantics calendar order and inclusive year bounds
+     * @param value yyyy/M/d for year-first fields, otherwise d/M/yyyy or yyyy-MM-dd
+     * @return whether the day exists and falls within the configured bounds
+     */
     public static boolean date(Semantics semantics, String value) {
         if (value == null) return false;
         try {

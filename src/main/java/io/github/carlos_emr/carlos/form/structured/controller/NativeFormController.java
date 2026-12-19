@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Ope
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.report.ReportPdfResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -90,10 +91,9 @@ public final class NativeFormController {
             response.setHeader("Cache-Control", "no-store");
             String pdf = d.assets().get("assets/notes.pdf");
             if (!notes.equals(d.digest()) || pdf == null) throw new RehabSubmission.Stale();
-            response.setContentType("application/pdf");
-            response.setHeader("Content-Disposition", "inline; filename=\"notes.pdf\"");
             response.setHeader("X-Content-Type-Options", "nosniff");
-            response.getOutputStream().write(Base64.getDecoder().decode(pdf));
+            ReportPdfResponse.write(response, "inline; filename=\"notes.pdf\"",
+                    output -> output.write(Base64.getDecoder().decode(pdf)));
             response.flushBuffer();
             return true;
         }
@@ -128,8 +128,8 @@ public final class NativeFormController {
         return true;
     }
 
-    private static Map<String,Object> links(HttpServletRequest request, Opening snapshot) {
-        var result = new HashMap<String,Object>();
+    private static Map<String, Object> links(HttpServletRequest request, Opening snapshot) {
+        var result = new HashMap<String, Object>();
         snapshot.context().forEach((key, value) -> {
             if (key.endsWith("Url") && value instanceof String path && path.startsWith("/")) {
                 result.put(key, request.getContextPath() + path);
@@ -266,9 +266,9 @@ public final class NativeFormController {
         return new Saved(result, patient, link, "exit".equals(raw.get("submit")), appended.get(), autosave, appointment);
     }
 
-    private static Map<String,String> posted(HttpServletRequest request) {
+    private static Map<String, String> posted(HttpServletRequest request) {
         if (!"POST".equals(request.getMethod())) throw new IllegalArgumentException("POST required");
-        var values = new HashMap<String,String>();
+        var values = new HashMap<String, String>();
         request.getParameterMap().forEach((key, supplied) -> {
             if ("CSRF-TOKEN".equals(key)) return;
             if (supplied.length != 1 || supplied[0] == null) throw new IllegalArgumentException("Ambiguous field");
@@ -278,11 +278,11 @@ public final class NativeFormController {
         return Map.copyOf(values);
     }
 
-    static Map<String,String> parameters(HttpServletRequest request, Definition definition) {
+    static Map<String, String> parameters(HttpServletRequest request, Definition definition) {
         return parameters(posted(request), definition);
     }
 
-    private static Map<String,String> parameters(Map<String,String> raw, Definition d) {
+    private static Map<String, String> parameters(Map<String, String> raw, Definition d) {
         if (!d.formClass().equals(raw.get("form_class")) || !(d.view() + ".jsp").equals(raw.get("form_link"))) {
             throw new IllegalArgumentException("Invalid native form route");
         }
@@ -320,6 +320,11 @@ public final class NativeFormController {
             }
         } else {
             allowed.addAll(HEADERS);
+            if ("rehab".equals(d.family()) && values.containsKey("confirmedRanges")) {
+                var workflow = d.asset("assets/workflow.json");
+                if (workflow != null && workflow.path("ranges").valueStream().anyMatch(rule -> rule.has("confirmation")))
+                    allowed.add("confirmedRanges");
+            }
             if (!allowed.containsAll(values.keySet())) throw new IllegalArgumentException("Unknown form field");
         }
         return Map.copyOf(values);

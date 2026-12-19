@@ -217,6 +217,9 @@ def geometry(payload, assets):
         require(all(type(link) is int for link in links) and sorted(links) == list(range(1, count + 1)),
                 'Repeated or unreachable geometry page')
     else:
+        if 'bannerWidth' in nav:
+            require(workflow.get('banner') in assets and re.fullmatch(r'(?:[1-9][0-9]?|100)%', nav['bannerWidth']),
+                    'Missing banner or invalid banner width')
         tail = nav['trailingNodes']
         require(type(tail) is int and all(tail <= len(page['items']) for page in pages), 'Invalid footer position')
 
@@ -235,6 +238,7 @@ def geometry(payload, assets):
     placed = set()
     mirrors = set()
     slots = Counter()
+    clear_buttons = set()
     total = 0
     for number, page in enumerate(pages, 1):
         for node in geometry_items(page['items']):
@@ -268,6 +272,10 @@ def geometry(payload, assets):
                         f'Unknown measurement for {target}')
             elif kind == 'image':
                 require(node['asset'] in assets, f'Unknown geometry image {node["asset"]}')
+            elif kind == 'icon' and node['icon'] == 'clear':
+                require(target in fields and fields[target].get('valueType') == 'date' and target not in clear_buttons,
+                        'Repeated or invalid clear button')
+                clear_buttons.add(target)
             elif kind == 'icon' and node['icon'] == 'calendar':
                 slots[number, 'calendar', target] += 1
             elif kind in ('bulk', 'multi', 'imports'):
@@ -302,7 +310,10 @@ def candidate_assets(payload, features):
             require(section.get('pendingHostCapabilities', []) == [], 'Unresolved host requirements')
     screen = payload.get('assets/screen.json', {})
     require(('character-count' in features) == bool(screen.get('textCounters')), 'Counter declaration mismatch')
-    require(('weighted-sum' in features) == ('assets/scoring.json' in payload), 'Scoring declaration mismatch')
+    scores = [rule for rule in flow.get('calculations', []) if rule.get('operation') == 'weightedSum']
+    require(all(rule.get('transient') is True for rule in scores), 'Expected a transient weighted sum')
+    require(len(scores) + ('assets/scoring.json' in payload) == int('weighted-sum' in features),
+            'Scoring declaration mismatch')
     require('assets/rules.json' not in payload or 'action-completion' in features, 'Undeclared completion rules')
     require('sourceSpecificHistory' not in flow or 'historical-provenance' in features, 'Undeclared historical variants')
     if 'assets/scoring.json' in payload:

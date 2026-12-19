@@ -50,6 +50,22 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
 
     public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings,
                                      java.util.function.Predicate<LegacyFormValues> completion) {
+        return validate(snapshot, bindings, completion, null);
+    }
+
+    public LegacyFormValues validate(RehabSnapshot snapshot, NativeFormRegistry.Definition definition) {
+        try {
+            return validate(snapshot, definition.bindings(),
+                    values -> definition.requiresCompletion("exit".equals(posted.get("submit"))
+                            ? "saveExit" : "save", values), RehabWorkflow.read(definition));
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("Cannot load questionnaire rules", ex);
+        }
+    }
+
+    private LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings,
+                                      java.util.function.Predicate<LegacyFormValues> completion,
+                                      RehabWorkflow workflow) {
         if (!snapshot.fingerprint().equals(fingerprint)) throw new Stale();
         if (!snapshot.created().equals(posted.get("formCreated"))
                 || !snapshot.studyId().equals(posted.get("studyID"))) {
@@ -92,8 +108,10 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
             }
         }
         var candidate = new LegacyFormValues(text, flags, Map.of());
+        var verified = workflow == null ? java.util.Set.<String>of()
+                : workflow.validate(snapshot, candidate, posted.get("confirmedRanges"));
         FormSubmissionValidator.validate(bindings, previous, candidate, snapshot.source() == 0,
-                !completion.test(candidate) || "true".equals(acknowledgement));
+                !completion.test(candidate) || "true".equals(acknowledgement), java.util.Set.of(), verified);
         return candidate;
     }
 

@@ -43,6 +43,7 @@
       "properties": {
         "mode": {"const": "tabs"},
         "allLabel": {"$ref": "#/$defs/label"},
+        "bannerWidth": {"type": "string", "pattern": "^(?:[1-9][0-9]?|100)%$"},
         "trailingNodes": {"type": "integer", "minimum": 0, "maximum": 64}
       }
     },
@@ -197,7 +198,7 @@
         "alt": {"$ref": "#/$defs/text", "maxLength": 1024},
         "notes": {"type": "boolean"},
         "hint": {"$ref": "#/$defs/text", "maxLength": 1024},
-        "icon": {"enum": ["calendar", "check"]}
+        "icon": {"enum": ["calendar", "clear", "check"]}
       },
       "anyOf": [
         {"properties": {"kind": {"const": "element"}}, "required": ["tag", "items"]},

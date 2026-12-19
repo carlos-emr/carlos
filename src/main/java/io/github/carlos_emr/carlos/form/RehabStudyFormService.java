@@ -172,9 +172,7 @@ public class RehabStudyFormService {
         Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
                 forms.lockAndFindEditsSince(type.entity(), patient, now));
         var baseline = snapshot(actor, type, patient, source);
-        var candidate = submission.validate(baseline, definition.bindings(),
-                values -> definition.requiresCompletion("exit".equals(submission.posted().get("submit"))
-                        ? "saveExit" : "save", values));
+        var candidate = submission.validate(baseline, definition);
         NativeFormScore.configured(definition).ifPresent(score -> score.validate(baseline, candidate));
         var form = baseline.version(type, candidate);
         form.setFormEdited(edited);

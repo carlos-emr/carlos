@@ -23,7 +23,7 @@
 // Local synthetic fixture. No running application, database, credentials or clinical content required.
 const assert = require('node:assert/strict');
 const {join, resolve} = require('node:path');
-const {launchBrowser} = require('./lib/playwright-harness');
+const {launchBrowser, runCheck} = require('./lib/playwright-harness');
 const root = resolve(__dirname, '../src/main/webapp/js/native-forms');
 const fixture = require('../src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features.json');
 const Definition = require(join(root, 'definition.js'));
@@ -98,7 +98,14 @@ async function viewChecks(browser) {
   page.on('request', request => errors.push('Unexpected network request ' + request.resourceType()));
   await page.setContent('<nav id="pages"></nav><div id="warnings"></div><form id="sheet"></form>');
   await page.addStyleTag({path: join(root, '../../css/native-forms/screen.css')});
-  for (const name of ['definition', 'view']) await page.addScriptTag({path: join(root, name + '.js')});
+  for (const name of ['definition', 'view', 'rehab']) await page.addScriptTag({path: join(root, name + '.js')});
+  const numericCases = [
+    ['0', 'integer', true], ['-2147483648', 'integer', true], ['2147483648', 'integer', false],
+    ['1.00000000000000001', 'integer', false], ['2.5', 'integer', false],
+    ['0.0000001', 'double', true], ['12.5000', 'double', true], ['1.0000000000000001', 'double', false]
+  ];
+  const actual = await page.evaluate(cases => cases.map(([value, type]) => NativeRehab.fitsStorage(value, type)), numericCases);
+  assert.deepEqual(actual, numericCases.map(([, , valid]) => valid));
   await page.evaluate(({fixture, png, initial}) => {
     const model = {...Definition.load(fixture), images: {'assets/scale.png': png}};
     const changes = [];
@@ -208,15 +215,19 @@ async function printMarkChecks(browser) {
   console.log('PASS printed checked and blank answers in editable and historical modes');
 }
 
-async function main() {
-  parserChecks();
-  const browser = await launchBrowser({chromePath: process.env.CHROME_PATH});
-  try {
-    await viewChecks(browser);
-    await printMarkChecks(browser);
-    await require('./lib/native-form-browser-checks.cjs')(browser);
-  } finally {
-    await browser.close();
-  }
+if (require.main === module) {
+  let browser;
+  runCheck({
+    name: 'structured-forms',
+    async run({throwIfCancelled}) {
+      parserChecks();
+      throwIfCancelled();
+      browser = await launchBrowser({chromePath: process.env.CHROME_PATH});
+      for (const check of [viewChecks, printMarkChecks, require('./lib/native-form-browser-checks.cjs')]) {
+        throwIfCancelled();
+        await check(browser);
+      }
+    },
+    cleanup: () => browser?.close()
+  });
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });

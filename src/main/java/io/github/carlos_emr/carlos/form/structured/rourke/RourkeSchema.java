@@ -25,7 +25,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -46,8 +45,6 @@ final class RourkeSchema {
             .withResolverStyle(ResolverStyle.STRICT);
 
     static final Map<String, String> TYPES = columns();
-    static final List<String> INSERT = TYPES.keySet().stream().sorted()
-            .filter(key -> !"ID".equals(key) && !"formEdited".equals(key)).toList();
 
     private static Map<String, String> columns() {
         var types = new LinkedHashMap<String, String>();
@@ -92,6 +89,47 @@ final class RourkeSchema {
         return Map.copyOf(types);
     }
 
+    /** The 2020 table widens the base varchar columns and adds two notes and Guide V. */
+    static Map<String, String> columns2020() {
+        var types = new LinkedHashMap<>(TYPES);
+        types.replaceAll((key, type) -> type.startsWith("varchar(") ? "text" : type);
+        add(types, "tinyint(1)", "archived");
+        add(types, "date", """
+                p5_1GiveDtRota p5_1ExpDtRota p5_1GiveDtHib p5_1ExpDtHib p5_1GiveDtPneu p5_1ExpDtPneu p5_1GiveDtMenCon
+                p5_1ExpDtMenCon p5_1GiveDtHepa p5_1ExpDtHepa p5_1GiveDtMMR p5_1ExpDtMMR p5_1GiveDtVaricella
+                p5_1ExpDtVaricella p5_1GiveDtdTapIpv p5_1ExpDtdTapIpv p5_1GiveDtdTap p5_1ExpDtdTap
+                p5_1GiveDtInfluenza p5_1ExpDtInfluenza p5_1GiveDtHpv p5_1ExpDtHpv p5_1GiveDtOther p5_1ExpDtOther
+                p5_2GiveDtRota p5_2ExpDtRota p5_2GiveDtHib p5_2ExpDtHib p5_2GiveDtPneu p5_2ExpDtPneu p5_2GiveDtMenCon
+                p5_2ExpDtMenCon p5_2GiveDtHepa p5_2ExpDtHepa p5_2GiveDtMMR p5_2ExpDtMMR p5_2GiveDtVaricella
+                p5_2ExpDtVaricella p5_2GiveDtInfluenza p5_2ExpDtInfluenza p5_2GiveDtHpv p5_2ExpDtHpv p5_3GiveDtRota
+                p5_3ExpDtRota p5_3GiveDtHib p5_3ExpDtHib p5_3GiveDtPneu p5_3ExpDtPneu p5_3GiveDtMenCon
+                p5_3ExpDtMenCon p5_3GiveDtHepa p5_3ExpDtHepa p5_3GiveDtInfluenza p5_3ExpDtInfluenza p5_3GiveDtHpv
+                p5_3ExpDtHpv p5_4GiveDtHib p5_4ExpDtHib p5_4GiveDtPneu p5_4ExpDtPneu""");
+        add(types, "text", """
+                p5_1InjeRota p5_1LotNRota p5_1InitialRota p5_1CommentsRota p5_1InjeHib p5_1LotNHib p5_1InitialHib
+                p5_1CommentsHib p5_1InjePneu p5_1LotNPneu p5_1InitialPneu p5_1CommentsPneu p5_1InjeMenCon
+                p5_1LotNMenCon p5_1InitialMenCon p5_1CommentsMenCon p5_1InjeHepa p5_1LotNHepa p5_1InitialHepa
+                p5_1CommentsHepa p5_1InjeMMR p5_1LotNMMR p5_1InitialMMR p5_1CommentsMMR p5_1InjeVaricella
+                p5_1LotNVaricella p5_1InitialVaricella p5_1CommentsVaricella p5_1InjeDTaPIpv p5_1LotNDTaPIpv
+                p5_1InitialDTaPIpv p5_1CommentsDTaPIpv p5_1InjeDTap p5_1LotNDTap p5_1InitialDTap p5_1CommentsDTap
+                p5_1NaciInfluenza p5_1InjeInfluenza p5_1LotNInfluenza p5_1InitialInfluenza p5_1CommentsInfluenza
+                p5_1InjeHPV p5_1LotNHPV p5_1InitialHPV p5_1CommentsHPV p5_1InjeOther p5_1LotNOther p5_1InitialOther
+                p5_1CommentsOther p5_1NaciOther p5_2InjeRota p5_2LotNRota p5_2InitialRota p5_2CommentsRota
+                p5_2InjeHib p5_2LotNHib p5_2InitialHib p5_2CommentsHib p5_2InjePneu p5_2LotNPneu p5_2InitialPneu
+                p5_2CommentsPneu p5_2InjeMenCon p5_2LotNMenCon p5_2InitialMenCon p5_2CommentsMenCon p5_2InjeHepa
+                p5_2LotNHepa p5_2InitialHepa p5_2CommentsHepa p5_2InjeMMR p5_2LotNMMR p5_2InitialMMR p5_2CommentsMMR
+                p5_2InjeVaricella p5_2LotNVaricella p5_2InitialVaricella p5_2CommentsVaricella p5_2NaciInfluenza
+                p5_2InjeInfluenza p5_2LotNInfluenza p5_2InitialInfluenza p5_2CommentsInfluenza p5_2InjeHPV
+                p5_2LotNHPV p5_2InitialHPV p5_2CommentsHPV p5_3InjeRota p5_3LotNRota p5_3InitialRota p5_3CommentsRota
+                p5_3InjeHib p5_3LotNHib p5_3InitialHib p5_3CommentsHib p5_3InjePneu p5_3LotNPneu p5_3InitialPneu
+                p5_3CommentsPneu p5_3InjeMenCon p5_3LotNMenCon p5_3InitialMenCon p5_3CommentsMenCon p5_3InjeHepa
+                p5_3LotNHepa p5_3InitialHepa p5_3CommentsHepa p5_3NaciInfluenza p5_3InjeInfluenza p5_3LotNInfluenza
+                p5_3InitialInfluenza p5_3CommentsInfluenza p5_3InjeHPV p5_3LotNHPV p5_3InitialHPV p5_3CommentsHPV
+                p5_4InjeHib p5_4LotNHib p5_4InitialHib p5_4CommentsHib p5_4InjePneu p5_4LotNPneu p5_4InitialPneu
+                p5_4CommentsPneu p3_immunization p4_immunization""");
+        return Map.copyOf(types);
+    }
+
     private static void add(Map<String, String> types, String type, String names) {
         for (String name : names.split("\\s+")) {
             if (types.put(name, type) != null) throw new IllegalStateException("Duplicate native column");
@@ -116,7 +154,11 @@ final class RourkeSchema {
 
     /** An import can contain zero dates. Keep the original spelling visible for review. */
     static String display(String name, String raw) {
-        if (raw == null || !"date".equals(TYPES.get(name))) return raw;
+        return display(TYPES, name, raw);
+    }
+
+    static String display(Map<String, String> types, String name, String raw) {
+        if (raw == null || !"date".equals(types.get(name))) return raw;
         try {
             var date = LocalDate.parse(raw);
             return date.getYear() < 1 ? raw : DISPLAY.format(date);
@@ -126,10 +168,17 @@ final class RourkeSchema {
     }
 
     static String normalize(String key, String value) {
+        return normalize(RourkeEdition.GUIDE_2017, key, value);
+    }
+
+    static String normalize(RourkeEdition edition, String key, String value) {
         if (value == null || value.indexOf(0) >= 0 || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
             throw new IllegalArgumentException("Invalid text input");
         }
-        String type = NOTES.contains(key) ? "mediumtext" : TYPES.get(column(key));
+        String type = edition.noteKeys.contains(key) ? "mediumtext" : edition.types.get(column(key));
+        if (type == null || edition.preserved(key)) {
+            throw new IllegalArgumentException("Unknown or preserved column");
+        }
         if ("date".equals(type)) {
             if (value.isEmpty()) return null;
             var parsed = parseDate(value);

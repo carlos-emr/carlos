@@ -87,7 +87,18 @@ final class NativeFormRequirements {
                 FormBindingParser.parse(form.json().getBytes(StandardCharsets.UTF_8)));
         require(features.contains("character-count") == screen.containsKey("textCounters"),
                 "Counter requirements do not match the mounted screen");
-        require(features.contains("weighted-sum") == form.assets().containsKey("assets/scoring.json"),
+        // A displayed calculation has no persistent column. Require exactly one
+        // source of scoring rules and leave type and weight checks to the adapter.
+        boolean persistedScore = form.assets().containsKey("assets/scoring.json");
+        boolean displayScore = false;
+        for (var rule : workflow.path("calculations")) {
+            if ("weightedSum".equals(rule.path("operation").textValue())) {
+                require(!displayScore && rule.path("transient").isBoolean() && rule.path("transient").booleanValue(),
+                        "Expected one transient weighted sum");
+                displayScore = true;
+            }
+        }
+        require(!(persistedScore && displayScore) && features.contains("weighted-sum") == (persistedScore || displayScore),
                 "Score requirements do not match the mounted screen");
         if (form.assets().containsKey("assets/rules.json")
                 || (workflow.has("completionActions") && !form.completionActions().isEmpty())) {

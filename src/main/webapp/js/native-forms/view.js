@@ -276,8 +276,9 @@ class FormView {
     const assessment=page.querySelector(':scope > .cf-assessment');
     if(!assessment)throw new Error('Missing questionnaire');
     if(!assessment.querySelector(':scope > .step-sheet')) {
-      const [header,body]=assessment.children;
-      if(assessment.children.length!==2 || header.tagName!=='TABLE' || body.tagName!=='TABLE') {
+      const [header,body,attribution]=assessment.children;
+      if(assessment.children.length>3 || header?.tagName!=='TABLE' || body?.tagName!=='TABLE'
+          || (attribution && !attribution.matches('span.cf-compact'))) {
         throw new Error('Invalid step table');
       }
       const table=element('table','step-sheet');
@@ -297,12 +298,28 @@ class FormView {
       cell.colSpan=2;
       nav.append(cell);
       body.append(nav);
-      assessment.append(table);
+      assessment.prepend(table);
+      if(attribution)attribution.classList.add('step-attribution');
     }
     if(assessment.querySelector('.native-steps'))return;
     const sheet=document.getElementById('sheet');
     assessment.querySelector('.step-actions').append(sheet.querySelector('.native-steps'));
-    assessment.querySelector('.step-footer').append(sheet.querySelector('.native-actions'));
+    // Move the single set of actions and the study ID together when the
+    // questionnaire also displays a per-page attribution below the buttons.
+    const footer=assessment.querySelector('.step-footer');
+    const actions=sheet.querySelector('.native-actions');
+    const study=sheet.querySelector('.study-id');
+    const attribution=assessment.querySelector('.step-attribution');
+    if(attribution) {
+      const box=footer.querySelector('.attribution-grid')??element('div','attribution-grid');
+      box.append(actions);
+      if(study)box.append(study);
+      box.append(attribution);
+      footer.append(box);
+    } else {
+      footer.append(actions);
+      if(study && !actions.contains(study))actions.append(study);
+    }
   }
   select(index) {
     this.stepLayout(index);
@@ -310,6 +327,11 @@ class FormView {
     if(this.previous) {
       this.previous.hidden=index===0;
       this.next.hidden=index===this.panels.length-1;
+      const context=this.model.context;
+      const labels=context?.rehab?.stepLabels?.[index];
+      this.previous.textContent=labels?.previous??context?.labels?.previous??'Previous';
+      this.next.textContent=labels?.next??context?.labels?.next??'Next';
+      this.guide?.selected(index);
     }
     const sheet=document.getElementById('sheet');
     sheet.classList.toggle('all-visits',index===-1 && this.model.definition.profile==='visit-grid');
@@ -418,6 +440,7 @@ class FormView {
     this.presentation(panels);
     panels.dataset.form=doc.id;
     panels.classList.toggle('simple',doc.profile==='simple');
+    panels.classList.toggle('with-workflow',!!this.model.context?.rehab);
     panels.replaceChildren(...nodes);
     panels.classList.toggle('visit-grid',!!this.geometry && !paged);
     panels.classList.toggle('composed',!!this.geometry);

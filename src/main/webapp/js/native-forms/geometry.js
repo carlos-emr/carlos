@@ -52,7 +52,9 @@ class NativeGeometry {
             const input = this.view.inputs.get(button.dataset.target);
             const name = input?.getAttribute('aria-label');
             if (!name) throw new Error('Calendar without a labelled field');
-            button.setAttribute('aria-label', 'Set ' + name);
+            const label = (button.dataset.dateAction === 'clear' ? 'Clear ' : 'Set ') + name;
+            button.title = label;
+            button.setAttribute('aria-label', label);
         }
         if (this.lists.length) panels.append(...this.lists);
     }
@@ -186,11 +188,16 @@ class NativeGeometry {
                     el.src = n.classes?.includes('light') ? '../form/graphics/Checkmark_Lwhite.gif' : '../form/graphics/Checkmark_L.gif';
                 } else {
                     el = view.layout(n, page);
-                    if (n.icon === 'calendar') {
-                        const icon = element('img');
-                        icon.alt = '';
-                        icon.src = '../images/cal.gif';
-                        el.replaceChildren(icon);
+                    const clear = n.icon === 'clear';
+                    if ((!clear && n.icon !== 'calendar') || view.model.fields.get(n.target)?.valueType !== 'date')
+                        throw new Error('Invalid date action');
+                    const icon = element('img');
+                    icon.alt = '';
+                    icon.src = clear ? '../images/clear.png' : '../images/cal.gif';
+                    el.replaceChildren(icon);
+                    if (clear) {
+                        el.dataset.dateAction = 'clear';
+                    } else {
                         if (this.calendars.has(n.target)) throw new Error('Duplicate calendar');
                         this.calendars.add(n.target);
                     }

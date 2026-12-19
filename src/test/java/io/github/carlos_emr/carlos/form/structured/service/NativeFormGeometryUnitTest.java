@@ -49,12 +49,12 @@ class NativeFormGeometryUnitTest {
                 {"pages":[{},{}],"fields":{
                   "name":{"page":1,"type":"text"},
                   "visit":{"page":1,"type":"text","valueType":"date"},
-                  "result":{"page":1,"type":"select"},
+                  "result":{"page":1,"type":"checkbox"},
                   "summary":{"page":2,"type":"textarea"},
                   "history":{"page":2,"type":"text"}}}
                 """, ObjectNode.class);
         workflow = JSON.readValue("""
-                {"pages":[{"bulkChoices":[{"keys":["result"]}]},
+                {"pages":[{"bulkChoices":[{"keys":["result"],"before":"result","label":"Set all"}]},
                   {"multiSelect":{"key":"summary"},"imports":{"history":[]}}]}
                 """, ObjectNode.class);
         layout = JSON.readValue("""
@@ -159,7 +159,40 @@ class NativeFormGeometryUnitTest {
     @Test
     void rejectsActionOnAnExistingButUnconfiguredTarget() {
         first.addObject().put("kind", "icon").put("icon", "calendar").put("target", "name");
-        rejects("Layout and workflow actions differ");
+        rejects("Date action requires a date");
+    }
+
+    @Test
+    void supportsOneClearButtonPerDateAlongsideItsCalendar() throws IOException {
+        var clear = first.addObject().put("kind", "icon").put("icon", "clear").put("target", "visit");
+        verify();
+        first.add(clear.deepCopy());
+        rejects("Repeated date clear");
+    }
+
+    @Test
+    void rejectsConflictingOrCrossPageBulkAnswers() throws IOException {
+        var fields = (ObjectNode) definition.get("fields");
+        ((ObjectNode) fields.get("result")).put("type", "radio").put("group", "a");
+        var field = fields.putObject("second").put("page", 1).put("type", "radio").put("group", "b");
+        first.addObject().put("kind", "field").put("key", "second");
+        ((ArrayNode) workflow.at("/pages/0/bulkChoices/0/keys")).add("second");
+        verify();
+        field.put("group", "a");
+        rejects("Conflicting bulk choices");
+        field.put("page", 2);
+        rejects("Invalid bulk member");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0%", "101%", "80px", "auto", " 50%", "1.1%"})
+    void limitsBannerSizingToValidPercentages(String width) throws IOException {
+        var nav = layout.putObject("navigation").put("mode", "tabs").put("allLabel", "All")
+                .put("trailingNodes", 0).put("bannerWidth", "80%");
+        workflow.put("banner", "assets/chart.png");
+        verify();
+        nav.put("bannerWidth", width);
+        rejects("Invalid banner width");
     }
 
     @ParameterizedTest

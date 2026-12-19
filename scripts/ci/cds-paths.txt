@@ -28,6 +28,9 @@ src/*/java/io/github/carlos_emr/CarlosProperties.java
 src/*/java/*/commn/dao/*
 src/*/java/*/commn/model/*
 src/*/java/*/commn/dto/*
+# Historical charts select the native edition before composing the exported report.
+src/*/java/*/form/structured/*
+src/main/resources/native-forms/*
 # Phone storage/display and standards adapters feed CDS clinical projections.
 src/*/java/*/phone/*
 src/*/java/*/commn/IsPropertiesOn.java

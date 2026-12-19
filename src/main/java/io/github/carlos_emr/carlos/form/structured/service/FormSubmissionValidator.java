@@ -71,6 +71,13 @@ public final class FormSubmissionValidator {
 
     public static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
                                 boolean firstSave, boolean confirmedIncomplete, Set<String> extensionKeys) {
+        validate(bindings, previous, candidate, firstSave, confirmedIncomplete, extensionKeys, Set.of());
+    }
+
+    /** Only independently recomputed outputs may change despite a read-only browser control. */
+    static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
+                         boolean firstSave, boolean confirmedIncomplete, Set<String> extensionKeys,
+                         Set<String> verifiedOutputs) {
         if (bindings.schema() != 2 || (!bindings.actions().isEmpty()
                 && !bindings.actions().contains(Action.SAVE) && !bindings.actions().contains(Action.SAVE_EXIT))) {
             throw new Rejected(Reason.HISTORICAL_ONLY);
@@ -107,7 +114,8 @@ public final class FormSubmissionValidator {
             }
             String value = current.get(key);
             boolean changed = old.containsKey(key) != current.containsKey(key) || !Objects.equals(old.get(key), value);
-            if (changed && field.readOnly() && field.semantics().valueType() != FormBindings.ValueType.DATE) {
+            if (changed && field.readOnly() && field.semantics().valueType() != FormBindings.ValueType.DATE
+                    && !verifiedOutputs.contains(key)) {
                 throw new Rejected(Reason.READ_ONLY, key);
             }
             if ((firstSave || changed) && !FieldValueRules.valid(field, value)) {

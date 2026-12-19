@@ -19,7 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.structured.service.CivilAgeCalculator;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
@@ -52,75 +54,141 @@ import java.util.Properties;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
+import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
 
 import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
 
 /**
- * Adapter for the 2017 row, discriminator-bound flags and revision-bound notes. The host authenticates
+ * Adapter for revisioned visit grids with owned rows and sparse flags. The host authenticates
  * the release, scope, editor and retry identity. All native writes join that same transaction.
  */
 public final class RourkeAdapter implements NativeFormAdapter {
+    private final RourkeEdition edition;
+
+    public RourkeAdapter() {
+        this(RourkeEdition.GUIDE_2017);
+    }
+
+    private RourkeAdapter(RourkeEdition edition) {
+        this.edition = edition;
+    }
+
+    public static RourkeAdapter for2020() {
+        return new RourkeAdapter(RourkeEdition.GUIDE_2020);
+    }
+
     @Override public java.util.Set<String> capabilities() {
-        return java.util.Set.of(
+        var features = new java.util.HashSet<>(java.util.Set.of(
                 "age-display", "appointment-context", "autosave", "character-count",
                 "choice-group", "clear-group", "conditional-requirement", "date-normalization",
                 "date-picker", "date-shortcut", "demographic-prefill", "edition-layout",
                 "explicit-defaults", "gestational-age", "growth-graph", "historical-provenance",
                 "measurement-read", "measurement-write", "multi-page", "reference-document",
                 "signature-text", "sparse-flags", "supplemental-notes", "tab-navigation",
-                "template-print", "unit-conversion", "visit-grid");
+                "template-print", "unit-conversion", "visit-grid"));
+        if (edition == RourkeEdition.GUIDE_2020) features.add("bulk-choice");
+        return java.util.Set.copyOf(features);
     }
 
     @Override public java.util.Set<String> childTables() {
-        return java.util.Set.of("form_boolean_value", "native_form_note");
+        return edition.noteKeys.isEmpty() ? java.util.Set.of("form_boolean_value")
+                : java.util.Set.of("form_boolean_value", "native_form_note");
     }
     @Override public String legacyRoute(FrmRecord record) {
-        return record instanceof FrmRourke2017Record ? VIEW : null;
+        boolean matches = switch (edition) {
+            case GUIDE_2017 -> record instanceof FrmRourke2017Record;
+            case GUIDE_2020 -> record instanceof FrmRourke2020Record;
+        };
+        return matches ? edition.view : null;
     }
     @Override public java.util.Set<String> legacyReports() {
         return java.util.Set.of("graph", "printAllJasperReport");
     }
-    @Override public String legacyTable(String view) { return VIEW.equals(view) ? TABLE : null; }
+    @Override public String legacyTable(String view) { return edition.view.equals(view) ? edition.table : null; }
     @Override public String family() { return "native-row-and-flags"; }
     @Override public boolean autosave() { return true; }
 
     @Override public boolean supports(String view, String formClass, String table) {
-        return VIEW.equals(view) && FORM.equals(formClass) && TABLE.equals(table);
+        return edition.view.equals(view) && edition.form.equals(formClass) && edition.table.equals(table);
     }
 
     @Override public void verify(Definition definition) throws IOException {
         if (!supports(definition.view(), definition.formClass(), definition.table())) {
             throw new IOException("Inconsistent form route");
         }
-        verifyBindings(definition.bindings());
+        verifyBindings(definition.bindings(), edition);
         RourkeReport.verify(definition);
         var workflow = definition.asset("assets/workflow.json");
         if (workflow == null || !"start_of_gestation".equals(workflow.at("/columnAliases/c_startOfGestation").asText())
-                || !"native_form_note".equals(workflow.at("/noteStorage/storage").asText())
+                || !(edition.noteKeys.isEmpty() ? edition.table : "native_form_note")
+                        .equals(workflow.at("/noteStorage/storage").asText())
                 || !workflow.path("toCentimetres").isArray()
                 || !"https://www.rourkebabyrecord.ca/".equals(workflow.path("about").asText())) {
             throw new IOException("Missing native workflow contract");
         }
+        if (edition == RourkeEdition.GUIDE_2020) {
+            AgeDisplay.read(workflow.path("ageDisplay"));
+            var pages = workflow.path("pages");
+            var positives = new HashSet<String>();
+            int actions = 0;
+            for (var page : pages) {
+                for (var action : page.path("bulkChoices")) {
+                    actions++;
+                    for (var member : action.path("keys")) {
+                        String key = member.asText();
+                        if (!key.endsWith("Ok") || !positives.add(key)) {
+                            throw new IOException("Invalid or repeated positive choice");
+                        }
+                    }
+                }
+            }
+            // The source contains one additional positive response outside any column with a bulk header.
+            if (pages.size() != 4 || actions != 60 || positives.size() != 449
+                    || positives.contains("p3_firearmSafetyOk")) {
+                throw new IOException("Incomplete visit column actions");
+            }
+        }
     }
 
-    static void verifyBindings(FormBindings bindings) throws IOException {
-        if (!"rourke-2017".equals(bindings.id()) || !"2017".equals(bindings.edition())
-                || bindings.schema() != 2 || bindings.fields().size() != 1505 || bindings.groups().size() != 435
+    /** Thresholds are expressed in completed civil months and apply only to the initial display. */
+    record AgeDisplay(int monthsFrom, int yearsFromMonths) {
+        static AgeDisplay read(JsonNode rules) throws IOException {
+            var months = rules.path("monthsFrom");
+            var years = rules.path("yearsFromMonths");
+            if (!rules.isObject() || rules.size() != 2 || !months.isInt() || !years.isInt()
+                    || months.intValue() < 1 || years.intValue() < 12 || years.intValue() > 1200
+                    || years.intValue() <= months.intValue()) {
+                throw new IOException("Invalid age display rules");
+            }
+            return new AgeDisplay(months.intValue(), years.intValue());
+        }
+
+        String unit(LocalDate birth, LocalDate today) {
+            if (birth == null || birth.isAfter(today)) return "day";
+            long months = CivilAgeCalculator.calculate(birth, today).orElseThrow().months();
+            return months < monthsFrom ? "day" : months < yearsFromMonths ? "month" : "year";
+        }
+    }
+
+    static void verifyBindings(FormBindings bindings, RourkeEdition edition) throws IOException {
+        if (!("rourke-" + edition.year).equals(bindings.id()) || !edition.year.equals(bindings.edition())
+                || bindings.schema() != 2 || bindings.fields().size() != edition.fields
+                || bindings.groups().size() != edition.groups
                 || bindings.visits().size() != 12 || !bindings.actions().containsAll(
                         List.of(FormBindings.Action.SAVE, FormBindings.Action.SAVE_EXIT))) {
-            throw new IOException("Incomplete 2017 form definition");
+            throw new IOException("Incomplete visit grid form definition");
         }
-        var pending = new HashSet<>(TYPES.keySet());
-        pending.removeAll(HIDDEN);
-        var notes = new HashSet<>(NOTES);
+        var pending = new HashSet<>(edition.types.keySet());
+        pending.removeIf(edition::preserved);
+        var notes = new HashSet<>(edition.noteKeys);
         var names = new HashSet<String>();
         for (var field : bindings.fields()) {
             String key = field.key();
-            if (!names.add(key) || HIDDEN.contains(key) || "start_of_gestation".equals(key)) {
+            if (!names.add(key) || edition.preserved(key) || "start_of_gestation".equals(key)) {
                 throw new IOException("Ambiguous form identifier");
             }
             if (field.kind().flag()) {
-                if (key.length() > 50 || TYPES.containsKey(column(key)) || NOTES.contains(key)) {
+                if (key.length() > 50 || edition.types.containsKey(column(key)) || edition.noteKeys.contains(key)) {
                     throw new IOException("Invalid native flag");
                 }
             } else if (notes.remove(key)) {
@@ -129,7 +197,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
                 if (!pending.remove(column(key)) || (LOCKED.contains(key) && !field.readOnly())) {
                     throw new IOException("Invalid native column");
                 }
-                String type = TYPES.get(column(key));
+                String type = edition.types.get(column(key));
                 boolean day = "date".equals(type) && !"c_birthDate".equals(key);
                 if (day != (field.semantics().valueType() == FormBindings.ValueType.DATE)
                         || "int(11)".equals(type) != (field.kind() == FormBindings.Kind.SELECT)) {
@@ -137,7 +205,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
                 }
             }
         }
-        if (!pending.isEmpty() || !notes.isEmpty()) throw new IOException("Missing 2017 bindings");
+        if (!pending.isEmpty() || !notes.isEmpty()) throw new IOException("Missing visit grid bindings");
     }
 
     @Override public Opening open(LoggedInInfo actor, Definition definition, int patient, int source, String view)
@@ -154,9 +222,9 @@ public final class RourkeAdapter implements NativeFormAdapter {
         return opening(actor, definition, patient, saved, false, true);
     }
 
-    private static Opening opening(LoggedInInfo actor, Definition definition, int patient, int source,
+    private Opening opening(LoggedInInfo actor, Definition definition, int patient, int source,
                                    boolean readOnly, boolean resume) {
-        return transaction(actor, patient, source, false, store -> {
+        return transaction(edition, actor, patient, source, false, store -> {
             boolean atomic = store.transactional();
             var snapshot = load(actor, store, patient, source, resume);
             if (resume && (!atomic || snapshot.latest() != snapshot.source())) throw new RehabSubmission.Stale();
@@ -166,8 +234,8 @@ public final class RourkeAdapter implements NativeFormAdapter {
             }
             var context = context(definition, snapshot, actor.getLocale());
             if (!atomic) context.put("storageReadOnly", true);
-            return new Opening(snapshot.created(), "", snapshot.fingerprint(), snapshot.values(), NOTES,
-                    context, issues, !atomic || readOnly);
+            return new Opening(snapshot.created(), "", snapshot.fingerprint(), snapshot.values(), edition.noteKeys,
+                    context, issues, !atomic || readOnly || edition.archived(snapshot.values().columns()));
         });
     }
 
@@ -176,7 +244,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
         if (!supports(definition.view(), definition.formClass(), definition.table())) {
             throw new IllegalArgumentException("Invalid form route");
         }
-        return transaction(actor, patient, source, true, store -> {
+        return transaction(edition, actor, patient, source, true, store -> {
             var baseline = load(actor, store, patient, source, true);
             var candidate = baseline.patch(definition.bindings(), fingerprint, posted);
             return store.append(baseline, candidate, actor.getLoggedInProviderNo());
@@ -184,10 +252,19 @@ public final class RourkeAdapter implements NativeFormAdapter {
     }
 
     public static java.util.Optional<Definition> selected(LoggedInInfo actor, int patient, int source) {
+        return selected(actor, patient, source, RourkeEdition.GUIDE_2017);
+    }
+
+    public static java.util.Optional<Definition> selected2020(LoggedInInfo actor, int patient, int source) {
+        return selected(actor, patient, source, RourkeEdition.GUIDE_2020);
+    }
+
+    private static java.util.Optional<Definition> selected(LoggedInInfo actor, int patient, int source,
+                                                            RourkeEdition edition) {
         try {
-            var installed = NativeFormRegistry.resolve(VIEW);
+            var installed = NativeFormRegistry.resolve(edition.view);
             if (installed.isEmpty() || source <= 0) return installed;
-            var release = SpringUtils.getBean(NativeFormLedger.class).provenance(actor, TABLE, patient, source);
+            var release = SpringUtils.getBean(NativeFormLedger.class).provenance(actor, edition.table, patient, source);
             return java.util.Optional.of(NativeFormRegistry.historical(installed.get(), release));
         } catch (IOException _) {
             throw new IllegalStateException("Cannot resolve form release");
@@ -197,7 +274,10 @@ public final class RourkeAdapter implements NativeFormAdapter {
     /** Same exact revision as the screen. Never mix present-day demographics into a stored report. */
     public static Properties report(LoggedInInfo actor, Definition definition, int patient, int source) {
         if (source <= 0) throw new IllegalArgumentException("Save the form before printing");
-        return transaction(actor, patient, source, false, store -> {
+        if (!(definition.adapter() instanceof RourkeAdapter adapter)) {
+            throw new IllegalArgumentException("Wrong native report adapter");
+        }
+        return transaction(adapter.edition, actor, patient, source, false, store -> {
             store.transactional();
             return load(actor, store, patient, source, false).report(definition.bindings());
         });
@@ -208,7 +288,8 @@ public final class RourkeAdapter implements NativeFormAdapter {
         T run(RourkeStore store) throws SQLException;
     }
 
-    private static <T> T transaction(LoggedInInfo actor, int patient, int source, boolean writing,
+    private static <T> T transaction(RourkeEdition edition, LoggedInInfo actor, int patient, int source,
+                                     boolean writing,
                                      Operation<T> operation) {
         if (patient <= 0 || source < 0) throw new IllegalArgumentException("Invalid record identity");
         if (writing && !TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -225,7 +306,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
                 if (!DataSourceUtils.isConnectionTransactional(connection, dataSource) || connection.getAutoCommit()) {
                     throw new IllegalStateException("Form storage is outside the host transaction");
                 }
-                return operation.run(new RourkeStore(connection));
+                return operation.run(new RourkeStore(connection, edition));
             } catch (SQLException failure) {
                 // Database diagnostics can contain raw form values.
                 throw new IllegalStateException("Native revision storage failed (" + failure.getSQLState() + ")");
@@ -244,7 +325,9 @@ public final class RourkeAdapter implements NativeFormAdapter {
             throw new SecurityException("Chart unavailable");
         }
         var columns = new HashMap<String, String>();
-        for (String name : TYPES.keySet()) columns.put(binding(name), null);
+        var edition = store.edition();
+        for (String name : edition.types.keySet()) columns.put(binding(name), null);
+        if (edition.types.containsKey("archived")) columns.put("archived", "0");
         columns.put("demographic_no", Integer.toString(patient));
         columns.put("formCreated", DISPLAY.format(LocalDate.now()));
         columns.put("c_pName", chart.getFormattedName());
@@ -256,7 +339,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
         columns.put("c_fsa", postal.length() >= 6 ? postal.substring(0, 3) : "");
         columns.put("c_APGAR1min", "-1");
         columns.put("c_APGAR5min", "-1");
-        return new RourkeSnapshot(patient, 0, latest, new LegacyFormValues(columns, Map.of(), Map.of()), Map.of());
+        return new RourkeSnapshot(patient, 0, latest, new LegacyFormValues(columns, Map.of(), Map.of()), Map.of(), edition);
     }
 
     private static ResourceBundle resources(Locale locale, ResourceBundle english) {
@@ -268,7 +351,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
         }
     }
 
-    private static Map<String, Object> context(Definition definition, RourkeSnapshot snapshot, Locale locale) {
+    private Map<String, Object> context(Definition definition, RourkeSnapshot snapshot, Locale locale) {
         var english = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
         var labels = resources(locale, english);
         java.util.function.Function<String, String> label = key ->
@@ -280,9 +363,17 @@ public final class RourkeAdapter implements NativeFormAdapter {
         result.put("measurementsUrl", "/encounter/MeasurementData");
         result.put("printOmissions", RourkeReport.omissions(definition, snapshot.values()));
         result.put("demographicNo", snapshot.patient());
-        result.put("today", LocalDate.now().toString());
+        LocalDate today = LocalDate.now();
+        result.put("today", today.toString());
         result.put("aboutUrl", workflow.required("about").textValue());
         result.put("toCentimetres", workflow.required("toCentimetres"));
+        if (edition == RourkeEdition.GUIDE_2020) {
+            var choices = new java.util.ArrayList<JsonNode>();
+            for (var page : workflow.path("pages")) {
+                for (var choice : page.path("bulkChoices")) choices.add(choice);
+            }
+            result.put("bulkChoices", List.copyOf(choices));
+        }
         // The original release predates declarative graph labels. Preserve its native resource keys.
         result.put("graphs", workflow.has("graphs") ? workflow.required("graphs") : List.of(
                 Map.of("label", label.apply("encounter.formRourke1.btnGraphLenghtWeight"),
@@ -291,17 +382,26 @@ public final class RourkeAdapter implements NativeFormAdapter {
                         "urlKey", "headCircumferenceUrl")));
         var columns = snapshot.values().columns();
         String dob = columns.get("c_birthDate");
-        result.put("birthDate", dob == null || !dob.contains("/") ? "" : parseDate(dob).toString());
+        LocalDate birth = dob == null || !dob.contains("/") ? null : parseDate(dob);
+        result.put("birthDate", Objects.toString(birth, ""));
+        if (edition == RourkeEdition.GUIDE_2020) {
+            try {
+                result.put("initialAgeUnit", AgeDisplay.read(workflow.path("ageDisplay")).unit(birth, today));
+            } catch (IOException ex) {
+                throw new IllegalStateException("Invalid verified age display rules", ex);
+            }
+        }
         boolean female = "x".equalsIgnoreCase(columns.get("c_female"));
         boolean male = "x".equalsIgnoreCase(columns.get("c_male"));
         result.put("sex", female == male ? "" : "(" + label.apply(female
                 ? "encounter.formRourke1.msgFemale" : "encounter.formRourke1.msgMale") + ")");
         if (snapshot.source() > 0) {
-            String base = "/form/formname?form_class=Rourke2017&demographic_no=" + snapshot.patient()
+            String base = "/form/formname?form_class=" + edition.form + "&demographic_no=" + snapshot.patient()
                     + "&formId=" + snapshot.source();
-            result.put("printUrl", base + "&submit=printAllJasperReport"
-                    + "&__cfgfile=rourke2017printCfgPg1&__cfgfile=rourke2017printCfgPg2"
-                    + "&__cfgfile=rourke2017printCfgPg3&__cfgfile=rourke2017printCfgPg4");
+            String config = "&__cfgfile=" + (edition == RourkeEdition.GUIDE_2020 ? "Rourke2020" : "rourke2017")
+                    + "printCfgPg";
+            result.put("printUrl", base + "&submit=printAllJasperReport" + config + "1" + config + "2"
+                    + config + "3" + config + "4");
             if (female != male) {
                 String prefix = "GrowthChartRourke2009" + (female ? "Girl" : "Boy");
                 String graph = base + "&submit=graph&__cfgfile=" + prefix + "s";

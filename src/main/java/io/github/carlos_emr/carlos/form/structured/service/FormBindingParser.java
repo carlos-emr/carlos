@@ -50,8 +50,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Extract bindings after package integrity checks. No executable content or Java class names are resolved. */
+/**
+ * Extract declarative bindings after package integrity checks.
+ * @since 2026-12-19
+ */
 public final class FormBindingParser {
+    /** Mandatory post metadata shared with the controller. These names cannot identify fields. */
+    public static final Set<String> SUBMISSION_HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
+            "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
+    private static final Set<String> OPTIONAL_HEADERS = Set.of("nextPage", "appointmentNo", "nativePatch",
+            "confirmedRanges", "CSRF-TOKEN");
     static final int BYTE_LIMIT = 2 * 1024 * 1024;
     private static final Pattern IMAGE = Pattern.compile("assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[.]png");
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
@@ -87,7 +95,13 @@ public final class FormBindingParser {
                     .maxNameLength(128).maxNumberLength(16).maxTokenCount(20_002).build()).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    /** Text columns can be longer than template labels. The storage adapter enforces byte widths. */
+    /**
+     * Parse a change set. The caller must validate the allowed keys and types of values,
+     * and the storage adapter must enforce column widths.
+     * @param payload JSON submitted for one edit
+     * @return a JSON object with the submitted entries
+     * @throws IllegalArgumentException for malformed, duplicate, oversized or non-object input
+     */
     public static JsonNode parseChanges(String payload) {
         require(payload.length() <= BYTE_LIMIT, "Change set too large");
         var bytes = payload.getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -101,6 +115,13 @@ public final class FormBindingParser {
         }
     }
 
+    /**
+     * Read one bounded package definition. The caller owns the stream.
+     * @param input UTF-8 definition stream
+     * @return immutable bindings in display order
+     * @throws IOException when reading the stream fails
+     * @throws IllegalArgumentException for malformed, oversized or unsupported definitions
+     */
     public FormBindings load(InputStream input) throws IOException {
         byte[] bytes = input.readNBytes(BYTE_LIMIT + 1);
         return project(parse(bytes));
@@ -139,6 +160,7 @@ public final class FormBindingParser {
         for (var entry : fields.properties()) {
             String key = entry.getKey();
             require(validId(key), "Invalid key");
+            require(!SUBMISSION_HEADERS.contains(key) && !OPTIONAL_HEADERS.contains(key), "Reserved form metadata");
             var node = entry.getValue();
             keys(node, FIELD);
             Kind kind = switch (text(node.path("type"))) {
