@@ -26,12 +26,12 @@ The original applications and the release candidate ran on isolated synthetic ch
 | FDI Disability | 6 | 6 | reopened | lost checks | 332 GUI | update reopened (160 controls) |
 | FDI Function | 9 | 9 | reopened | lost checks | 412 GUI | update reopened (200 controls) |
 | Grip Strength | 1 | 1 | reopened | reopened | 14 GUI | update reopened (8 controls) |
-| Growth 0-36m | 1 | 1 | reopened | reopened | 131 GUI | candidate pending live verification |
-| Growth Charts | 1 | 1 | reopened | reopened | 261 GUI | candidate pending live verification |
-| Health Passport | 2 | 2 | reopened | reopened | 265 GUI | candidate pending live verification |
+| Growth 0-36m | 1 | 1 | reopened | reopened | 131 GUI | update reopened (126 controls) |
+| Growth Charts | 1 | 1 | reopened | reopened | 261 GUI | update reopened (256 controls) |
+| Health Passport | 2 | 2 | reopened | reopened | 265 GUI | update reopened (259 controls) |
 | ImmunAllergies | 1 | 1 | reopened | reopened | 25 GUI | update reopened (18 controls) |
 | Intake Information | 5 | 5 | reopened | reopened | 156 GUI | update reopened (150 controls) |
-| Invoice | 1 | 1 | failed | table absent | — | candidate pending live verification |
+| Invoice | 1 | 1 | failed | table absent | — | synthetic schema only (16 controls) |
 | Lab Req | 1 | 1 | reopened | reopened | 70 GUI | update reopened |
 | Lab Req 2007 | 1 | 1 | whitespace differs | whitespace differs | 121 GUI | update reopened |
 | Lab Req 2010 | 1 | 1 | whitespace differs | whitespace differs | 137 GUI | update reopened |

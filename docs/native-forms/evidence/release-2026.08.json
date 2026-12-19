@@ -1968,7 +1968,15 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "updatedControlsChecked": 126,
+        "originalControlsChecked": 126,
+        "pdfs": 18,
+        "vectors": 180,
+        "maxErrorPt": 0.005935678216779553
       },
       "qualificationDigest": "0fd63208dee1f7e9b7a04e71358544e55aea5d5f60590635afd760bf856731c2",
       "screens": [
@@ -1987,9 +1995,12 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "a12b327f5595a6bbc8c96e2a1fd6f95c2047190ebf1aeb3da0dd6e1fbc33913c"
+            "sha256": "ca98b6bddb0e9a88222e289ef14ddf71c84a26b5f0cfd75b66a1ecead8a24002"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0
         }
       ]
     },
@@ -2022,7 +2033,15 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "updatedControlsChecked": 256,
+        "originalControlsChecked": 256,
+        "pdfs": 36,
+        "vectors": 360,
+        "maxErrorPt": 0.006024702030819948
       },
       "qualificationDigest": "17944560b9ff0b5592043530baa0d0ddd834151ff721f54fa17169f137c51361",
       "screens": [
@@ -2041,9 +2060,12 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "ddb4ba9dfffebcbb5c704cbd36db410372e912c8250564e31d87e48e440eee1f"
+            "sha256": "3c024f64b16e0ffe77a08fbeeb8fc4bf9cbb70224f25a4c296d59bf0d90b4ed9"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0
         }
       ]
     },
@@ -2076,7 +2098,12 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 2,
+        "updatedControlsChecked": 259,
+        "originalControlsChecked": 259
       },
       "qualificationDigest": "124049fa18d31363a5508fd272e6898b60dd2c1fc83a08f7830f3ecc9cc77439",
       "screens": [
@@ -2094,10 +2121,13 @@
           },
           "render": {
             "width": 1280,
-            "height": 998,
-            "sha256": "bb21075c854c224dcd65b7a07b73c8fef5affd74395536d2b10792d03a372d1d"
+            "height": 1076,
+            "sha256": "c0f7c5e51daa9f43bf3d1d8a71724b9d248ddc61ceaede39af383336d18a41cf"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 2255
         },
         {
           "view": "health-passport--p2",
@@ -2114,9 +2144,12 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "5a534ba232f9083c27ce42d5a6faee3c420ba6692a2fbdb28eecdecd2f404530"
+            "sha256": "dc91abb95ed69b574b02ffd79dc55f5aa4f3852aaff4efefda493ea22b27fef4"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 1457
         }
       ]
     },
@@ -2346,7 +2379,16 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "synthetic schema only",
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "updatedControlsChecked": 16,
+        "originalControlsChecked": 16,
+        "providerRefusal": 403,
+        "chartRefusal": 403,
+        "unavailableSchema": 503,
+        "reportCases": 4
       },
       "qualificationDigest": "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84",
       "screens": [
@@ -2363,11 +2405,14 @@
             "sha256": "5a99b2359646d640104757b21e285bb1025fc4888da5383b720e38c62f915151"
           },
           "render": {
-            "width": 1280,
+            "width": 1285,
             "height": 960,
-            "sha256": "9acabfd62197e5e402ea114a38737c9faec893eaa5aab016e441e679fb4382ed"
+            "sha256": "0e17e64d68024bed622040380374ae31b450f513d9fdf83b46c301eb50d843ba"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 352
         }
       ]
     },
@@ -3540,10 +3585,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 2104,
-            "sha256": "ea7e13a94a280235aeb92fc313cb1411c0e723ca64e1ca1f015f36db748a5452"
+            "height": 960,
+            "sha256": "55bc5a6c24ed09048df1e55c33ed6f2b749518ea395b60dffd17b0788a470c7a"
           },
-          "evidence": "layout-only"
+          "evidence": "FHIR browser replay only",
+          "carlosPixels": 0
         },
         {
           "view": "rourke-2009--p2",
@@ -3559,10 +3605,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 1876,
-            "sha256": "486c2f8dfd1a971163df8f172eb38f66ded6b8d24766fca9482349f5c7d5411b"
+            "height": 960,
+            "sha256": "c8659d46f4e94e7c9be9ff5460fa4d17f64289256daae5d19d04497ef7e1ded8"
           },
-          "evidence": "layout-only"
+          "evidence": "FHIR browser replay only",
+          "carlosPixels": 0
         },
         {
           "view": "rourke-2009--p3",
@@ -3578,10 +3625,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 1946,
-            "sha256": "cdfd4666f9af0d03311710e85c2b74523e68405d55d8d4e29a45d69839376fc9"
+            "height": 960,
+            "sha256": "f19c20dcd50ba11a497d64727be3c5a0032174e4e75d64571989ba720663cd66"
           },
-          "evidence": "layout-only"
+          "evidence": "FHIR browser replay only",
+          "carlosPixels": 0
         },
         {
           "view": "rourke-2009--p4",
@@ -3597,10 +3645,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 2225,
-            "sha256": "60e0b645727714c89ef0502490958d7f32e44d63dec79d2e8994863e8093aac4"
+            "height": 960,
+            "sha256": "708da703f060f630570f54c370a8ab33f694b2e6f8ec304c5d07078c083abe07"
           },
-          "evidence": "layout-only"
+          "evidence": "FHIR browser replay only",
+          "carlosPixels": 0
         },
         {
           "view": "rourke-2009--all",
@@ -3610,8 +3659,13 @@
             "height": 2669,
             "sha256": "5d2f6ff82c3ab49a1a348d1da856571f2ca17a2a43dd70caca6d482f468571c2"
           },
-          "render": null,
-          "evidence": "absent"
+          "render": {
+            "width": 3792,
+            "height": 2725,
+            "sha256": "51de65885d338a5bc4b151f90201a086c23b8efbebbd0dd94607d73cd2d8b054"
+          },
+          "evidence": "FHIR browser replay only",
+          "carlosPixels": 0
         }
       ]
     },

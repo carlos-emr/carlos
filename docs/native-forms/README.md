@@ -14,7 +14,7 @@ The [earlier qualification report](qualification.md) covers the first twelve for
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
 | [carlos-forms 989f456](https://github.com/carlos-emr/carlos-forms/tree/989f456cca82c1c23f0b10951c750970c4ce61f0) | 56 non-Rourke package directories |
-| [carlos-forms-rourke a03722a](https://github.com/carlos-emr/carlos-forms-rourke/tree/a03722a625f1f1ea69e216d88925fee068c30e68) | Five separately licensed Rourke packages |
+| [carlos-forms-rourke c2896fb](https://github.com/carlos-emr/carlos-forms-rourke/tree/c2896fb79d09fc8f77aee373f16a282028299149) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 
 The two provincial registries have 150 entries before grouping. There are 55 destinations with a native target and one unresolved BC ECARES registration. The 55 laboratory presets share existing destinations. Add the six direct workflows Internet Access, Satisfaction Scale, Invoice, Counseling, Self Assessment and Rh Immune Globulin. Include suppressed entries when checking a clinic's saved records. Resolve site-defined shortcuts and unmatched registrations during preflight. Keep a historical reader for any local removed form still in use.
