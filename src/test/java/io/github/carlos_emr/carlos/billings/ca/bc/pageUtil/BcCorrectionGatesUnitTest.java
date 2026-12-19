@@ -156,7 +156,8 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
             request.setParameter("billing_no", billingNo);
         }
 
-        // The page then only asks for an invoice; it failed with HTTP 500 on each of these before.
+        // The page then only asks for an invoice. When it parsed the text itself, most of these failed
+        // with HTTP 500; "-5" showed the empty page and "+7" opened invoice 7.
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());

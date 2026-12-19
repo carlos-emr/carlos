@@ -199,7 +199,7 @@
     String billNo = request.getParameter("billing_no");
     // The invoice number as ViewBillingCorrection2Action read it (trimmed digits), never parsed here. With
     // none (absent, empty as "Correct Another One" sends it, not digits, or too large) the page only asks
-    // for one; each of those failed with HTTP 500 before, as in OSCAR 19.
+    // for one. When it parsed the text itself, most of those failed with HTTP 500, as in OSCAR 19.
     Integer invoiceNo = (Integer) request.getAttribute(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE);
     if (invoiceNo == null) {
         bFlag = 0;
