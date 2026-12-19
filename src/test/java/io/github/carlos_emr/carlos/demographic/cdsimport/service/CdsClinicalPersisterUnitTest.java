@@ -598,10 +598,12 @@ class CdsClinicalPersisterUnitTest {
         generic.setSnomedConceptId("123");
         generic.setPicklistName("Tdap");
         when(vaccines.findAllGeneric()).thenReturn(java.util.List.of(generic));
-        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Tdap");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
 
+        generic.setPicklistName("Local booster");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
         generic.setPicklistName("Generic Tdap");
-        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Generic Tdap");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
         generic.setPicklistName("Tdap");
         generic.setSnomedConceptId("456");
         assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");

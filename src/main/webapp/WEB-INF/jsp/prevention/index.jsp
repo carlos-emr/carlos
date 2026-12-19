@@ -705,7 +705,7 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
-                                    if (!prevName.equals(pdc.preferredName(prevName))) {
+                                    if (!pdc.isOffered(prevName)) {
                                         continue;
                                     }
                                     String displayName = StringUtils.isNotBlank(h.get("displayName")) ? h.get("displayName") : prevName;
@@ -733,7 +733,7 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
-                                    if (!prevName.equals(pdc.preferredName(prevName))) {
+                                    if (!pdc.isOffered(prevName)) {
                                         continue;
                                     }
                                     String displayName = StringUtils.isNotBlank(h.get("displayName")) ? h.get("displayName") : prevName;
@@ -767,7 +767,7 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
-                                    if (!prevName.equals(pdc.preferredName(prevName))) {
+                                    if (!pdc.isOffered(prevName)) {
                                         continue;
                                     }
                                     String displayName = StringUtils.isNotBlank(h.get("displayName")) ? h.get("displayName") : prevName;
@@ -941,7 +941,8 @@
                   		HashMap<String,String> h = prevList.get(i);
                         String prevName = h.get("name");
                         ArrayList<Map<String,Object>> alist = pageData.getPreventionData(prevName);
-                        if (alist.isEmpty() && !prevName.equals(pdc.preferredName(prevName))) {
+                        boolean offered = pdc.isOffered(prevName);
+                        if (alist.isEmpty() && !offered) {
                             continue;
                         }
 
@@ -977,11 +978,13 @@
                                 </div>
                                 <div class="headPrevention">
                                     <p>
+                                        <% if (offered) { %>
                                         <a href="javascript: function myFunction() {return false; }"
                                            onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?1=1&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                        <% } %>
                                             <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                   style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1 %></span>
-                                        </a>
+                                        <% if (offered) { %></a><% } %>
                                         <br/>
                                     </p>
                                 </div>
@@ -1046,6 +1049,7 @@
                                         Map<String, Object> h2 = hiddenlist.get(i);
                                         HashMap<String, String> h = (HashMap<String, String>) h2.get("prev");
                                         String prevName = h.get("name");
+                                        boolean offered = pdc.isOffered(prevName);
                                         ArrayList<HashMap<String, String>> alist = (ArrayList<HashMap<String, String>>) h2.get("list");
                                 %>
                                 <div class="preventionSection">
@@ -1070,11 +1074,13 @@
                                         %>
                                         </div>
                                         <div class="headPrevention">
-                                            <p><a href="javascript: function myFunction() {return false; }"
+                                            <p><% if (offered) { %>
+                                                <a href="javascript: function myFunction() {return false; }"
                                                   onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?2=2&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                                <% } %>
                                                 <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                       style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1 %></span>
-                                            </a>
+                                                <% if (offered) { %></a><% } %>
 
                                                 <br/>
                                             </p>
@@ -1151,20 +1157,25 @@
                                             if (h == null) {
                                                 continue;
                                             }
+                                            String prevType = h.get("name");
+                                            ArrayList<Map<String, Object>> alist = pageData.getPreventionData(prevType);
+                                            boolean offered = pdc.isOffered(prevType);
+                                            if (alist.isEmpty() && !offered) {
+                                                continue;
+                                            }
                                     %>
                                     <div class="preventionSection">
                                         <div class="headPrevention">
-                                            <p><a href="javascript: function myFunction() {return false; }"
+                                            <p><% if (offered) { %>
+                                                <a href="javascript: function myFunction() {return false; }"
                                                   onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(h.get("name")) %>' context="uriComponent"/>?3=3&prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(h.get("name").hashCode())%>')">
+                                                <% } %>
                                                 <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                       style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/></span>
-                                            </a> <br/>
+                                                <% if (offered) { %></a><% } %> <br/>
                                             </p>
                                         </div>
                                         <%
-                                            String prevType = h.get("name");
-                                            ArrayList<Map<String, Object>> alist = pageData.getPreventionData(prevType);
-
                                             String result;
                                             for (int k = 0; k < alist.size(); k++) {
                                                 Map<String, Object> hdata = alist.get(k);

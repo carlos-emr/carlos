@@ -390,7 +390,10 @@ FK_REMAP = {
 
 # Preserve established OAuth 1.0a grants across a clinic migration. Browser/security
 # sessions and unfinished authorization handshakes still stay in the archive.
-ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken"}
+# Keep the complete checkbox set in its verified archive. At clinical
+# startup only rows tied to an imported 2017 parent enter form_boolean_value.
+# Other editions can reuse the very same ID for another patient.
+ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken", "form_boolean_value"}
 
 # Copied verbatim, including access-token secrets. The existing carry-credentials
 # acknowledgement covers these; migration does not rotate or renew credentials.
@@ -1039,7 +1042,28 @@ CARLOSDOC_SEED_DELETES = [
 # CARLOS-added NOT NULL columns without defaults: the value the import
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
+# The CLI keeps these original values in import_archived_<column> as well
+# as writing the curated expression. The parent ID proves which Rourke
+# rows came from this import, even if a later form reuses a missing ID.
+PRESERVE_EXPRESSION_INPUTS = {
+    "formRourke2017": {"ID"},
+    "erefer_attachment": {"archived"},
+    "DHIRSubmissionLog": {"status"},
+}
+
 VALUE_EXPRS = {
+    "formRourke2017": {"ID": "s.`ID`"},
+    # Never deliver a source referral's documents with a new Ocean referral.
+    "erefer_attachment": {"archived": "1"},
+    # OSCAR persisted Error + bundleId after HTTP 201, then recorded the
+    # client request and Submitted in a separate write. An interruption
+    # between writes needs the existing pending hold before any retry.
+    "DHIRSubmissionLog": {
+        "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'error' "
+                  "AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL "
+                  "AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL "
+                  "THEN 'pending' ELSE s.`status` END",
+    },
     # Preserve the bare OSCAR reference as explicitly unresolved. The
     # existing attachment API treats a legacy CARLOS NULL as eligible for
     # lookup by current patient route, which cannot prove the original lab.

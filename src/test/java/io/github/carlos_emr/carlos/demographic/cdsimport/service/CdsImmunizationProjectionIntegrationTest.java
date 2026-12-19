@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImmunizationFieldReconcilerUnitTest;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import jakarta.persistence.EntityManager;
@@ -85,13 +86,14 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @CsvSource({
-        "NONE,unused,Local booster",
-        "123,Generic Tdap,Generic Tdap",
-        "456,Tdap,Local booster"
+        "Tdap,,unused,Local booster",
+        "Tdap,123,Generic Tdap,Local booster",
+        "Tdap,456,Tdap,Local booster",
+        "DTaP,456,DTaP,DTaP"
     })
     void shouldStoreRecognizedType_whenImportedPreferenceNeedsACatalogueMatch(
-            String catalogueId, String picklist, String expected) throws Exception {
-        try (var ignored = new NativeCatalogueScope(true)) {
+            String type, String catalogueId, String picklist, String expected) throws Exception {
+        try (var _ = new NativeCatalogueScope(true)) {
             Path configured = directory.resolve("preventions.xml");
             java.nio.file.Files.writeString(configured,
                     "<preventions><item name='Local booster' healthCanadaType='Tdap' layout='injection'/>"
@@ -103,7 +105,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
             preference.setCvcSnomedId("123");
             preference.setPreferCVC(true);
             mappings.persist(preference);
-            if (!"NONE".equals(catalogueId)) {
+            if (catalogueId != null) {
                 var vaccine = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
                 vaccine.setSnomedConceptId(catalogueId);
                 vaccine.setPicklistName(picklist);
@@ -119,7 +121,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
                     configured.toString(), mappings, vaccines);
             var source = normalization.immunization(CdsClinicalFixture.record(
                     directory, "Immunizations", Map.of("ImmunizationName", "Synthetic vaccine",
-                            "ImmunizationType", "Tdap", "Date/YearOnly", "2019", "RefusedFlag/ynIndicatorsimple", "N")));
+                            "ImmunizationType", type, "Date/YearOnly", "2019", "RefusedFlag/ynIndicatorsimple", "N")));
             assertThat(source.nativeType()).isNull();
             writer.validate(source);
             var receipt = writer.write(974235, "999998", source);
@@ -129,6 +131,9 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
 
             var stored = preventions.find(Integer.parseInt(receipt.get("preventions")));
             assertThat(stored.getPreventionType()).isEqualTo(expected);
+            CdsExportImmunizationFieldReconcilerUnitTest.assertReexportable(
+                    directory, source, stored.getPreventionType(), java.nio.file.Files.readString(configured),
+                    picklist, catalogueId);
             var display = PreventionDisplayConfig.getInstance();
             assertThat(display.getPrevention(stored.getPreventionType())).containsEntry("name", expected);
             assertThat(display.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce(expected);
@@ -138,7 +143,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
     @Test
     void shouldReadBackConfiguredTypesAndSourceNames_forEverySchemaImmunizationType()
             throws Exception {
-        try (var ignored = new NativeCatalogueScope(true)) {
+        try (var _ = new NativeCatalogueScope(true)) {
             readBackConfiguredTypesAndSourceNames();
         }
     }
@@ -211,7 +216,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldUseCurrentCatalogue_andRestoreDelegatesAfterAnEarlierContext() throws Exception {
-        try (var original = new NativeCatalogueScope(false)) {
+        try (var _ = new NativeCatalogueScope(false)) {
             var stale =
                     org.mockito.Mockito.mock(
                             CVCMappingDao.class,
@@ -220,7 +225,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
                                         "Previous test application context is closed");
                             });
             field("cvcMapping").set(null, stale);
-            try (var current = new NativeCatalogueScope(true)) {
+            try (var _ = new NativeCatalogueScope(true)) {
                 var display = PreventionDisplayConfig.getInstance();
                 display.loadPreventions();
                 assertThat(display.getPrevention("BCG"))

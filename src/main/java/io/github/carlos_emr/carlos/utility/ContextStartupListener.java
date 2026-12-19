@@ -53,13 +53,14 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportServic
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public class ContextStartupListener implements jakarta.servlet.ServletContextListener {
     private static final Logger logger = MiscUtils.getLogger();
-    private static final Logger linkCountsLogger = LogManager.getLogger(ContextStartupListener.class.getName() + ".linkCounts");
     private static final CarlosProperties oscarProperties = CarlosProperties.getInstance();
 
     private ClinicalStartupCoordinator clinicalStartup;
@@ -149,18 +150,50 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
                 createDefaultProgramIfNecessary(facilityId);
             }
             createDefaultSiteIfNecessary();
-            return linkCounts(new JdbcTemplate(SpringUtils.getBean(DataSource.class)));
+            var jdbc = new JdbcTemplate(SpringUtils.getBean(DataSource.class));
+            importRourkeAnswers(jdbc);
+            return linkCounts(jdbc);
         }));
-        // Report only committed counts, never patient or registry identifiers.
-        final String message = "Clinical startup unresolved_lab_links={} pending_dhir_submissions={}";
-        if (checks.unresolvedLabs() > 0 || checks.pendingDhir() > 0) {
-            linkCountsLogger.warn(message, checks.unresolvedLabs(), checks.pendingDhir());
-        } else {
-            linkCountsLogger.info(message, checks.unresolvedLabs(), checks.pendingDhir());
-        }
+        checks.report();
     }
 
-    private record LinkCounts(long unresolvedLabs, long pendingDhir) {}
+    /**
+     * The importer preserves every edition in a verified archive. Promote only
+     * checkboxes with a proven imported parent, once, before opening charts.
+     * Older installs without the parent provenance column keep their archives.
+     * The completion marker commits in the same transaction as the answers.
+     */
+    private static void importRourkeAnswers(JdbcTemplate jdbc) {
+        boolean ready = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                               WHERE table_schema = SCHEMA() AND LOWER(table_name) = 'formrourke2017'
+                                 AND LOWER(column_name) = 'import_archived_id')
+                   AND EXISTS (SELECT 1 FROM information_schema.tables
+                               WHERE table_schema = SCHEMA() AND LOWER(table_name) = 'import_archived_form_boolean_value')
+                """, Boolean.class));
+        if (!ready) return;
+        String marker = "O19Import.Rourke2017Answers";
+        if (Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM property WHERE name = ? AND provider_no IS NULL AND value = 'done')",
+                Boolean.class, marker))) return;
+        new ResourceDatabasePopulator(new ClassPathResource("db/o19/import-rourke-answers.sql"))
+                .execute(Objects.requireNonNull(jdbc.getDataSource()));
+        jdbc.update("INSERT INTO property (name, value, provider_no) VALUES (?, 'done', NULL)", marker);
+    }
+
+    private record LinkCounts(long unresolvedLabs, long pendingDhir) {
+        private static final Logger LOG = LogManager.getLogger(ContextStartupListener.class.getName() + ".linkCounts");
+
+        // Only committed counts belong in the journal, never patient or registry identifiers.
+        private void report() {
+            final String message = "Clinical startup unresolved_lab_links={} pending_dhir_submissions={}";
+            if (unresolvedLabs > 0 || pendingDhir > 0) {
+                LOG.warn(message, unresolvedLabs, pendingDhir);
+            } else {
+                LOG.info(message, unresolvedLabs, pendingDhir);
+            }
+        }
+    }
 
     /** A current patient route cannot prove which independently numbered result was attached. */
     private static LinkCounts linkCounts(JdbcTemplate jdbc) {

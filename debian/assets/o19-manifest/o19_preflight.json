@@ -2,7 +2,7 @@
  "format": 2,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+b9669358",
+ "SCHEMA_MAP_VERSION": "o19map-11+1091415e",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",
@@ -413,7 +413,7 @@
   "formTreatmentPref": "copy",
   "formType2Diabetes": "archive",
   "formVTForm": "copy",
-  "form_boolean_value": "copy",
+  "form_boolean_value": "archive",
   "form_hsfo2_visit": "copy",
   "form_hsfo_visit": "archive",
   "formchf": "copy",
@@ -1177,7 +1177,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+af69d816",
+   "SCHEMA_MAP_VERSION": "o19map-11+1fcd5854",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",
@@ -1581,7 +1581,7 @@
     "formType2Diabetes": "archive",
     "formVTForm": "copy",
     "formWCB": "copy",
-    "form_boolean_value": "copy",
+    "form_boolean_value": "archive",
     "form_hsfo2_visit": "copy",
     "form_hsfo_visit": "archive",
     "formchf": "copy",

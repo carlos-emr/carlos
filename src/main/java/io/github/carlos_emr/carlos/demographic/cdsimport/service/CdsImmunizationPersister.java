@@ -194,13 +194,16 @@ public class CdsImmunizationPersister {
                 String name = item.getAttributeValue("name"), type = item.getAttributeValue("healthCanadaType");
                 if (name != null && type != null && !type.isBlank()
                         && "injection".equals(item.getAttributeValue("layout"))) {
-                    mapped.put(type, catalogue.replacements().getOrDefault(name, name));
+                    // The XML declaration proves this projection when an imported
+                    // occurrence is re-exported. A preferred picklist label has
+                    // no such declaration and is only a choice for new entries.
+                    mapped.put(type, name);
                 }
             }
-            // A coincidental picklist name must not overwrite a configured
-            // Health Canada type. Only the verified replacement above can.
+            // A generic can supply its own type only outside the configured keys.
             for (var vaccine : catalogue.generics()) {
-                mapped.putIfAbsent(vaccine.getPicklistName(), vaccine.getPicklistName());
+                String name = vaccine.getPicklistName();
+                if (!names.contains(name)) mapped.putIfAbsent(name, name);
             }
             if (!fallback) throw new IOException("Prevention fallback unavailable");
             preventionTypes.set(Map.copyOf(mapped));

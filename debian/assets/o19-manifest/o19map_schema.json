@@ -2,7 +2,7 @@
  "format": 6,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+b9669358",
+ "SCHEMA_MAP_VERSION": "o19map-11+1091415e",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -256,9 +256,15 @@
     "clientResponseId"
    ],
    "dropped": {
+    "status": {
+     "nondefault": "s.`status` IS NOT NULL AND s.`status` <> ''"
+    },
     "contentLocation": {
      "nondefault": "s.`contentLocation` IS NOT NULL AND s.`contentLocation` <> ''"
     }
+   },
+   "value_exprs": {
+    "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'error' AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL THEN 'pending' ELSE s.`status` END"
    }
   },
   "DemographicContact": {
@@ -3632,7 +3638,15 @@
     "demographic_no",
     "created",
     "archived"
-   ]
+   ],
+   "dropped": {
+    "archived": {
+     "nondefault": "s.`archived` IS NOT NULL AND s.`archived` <> 0"
+    }
+   },
+   "value_exprs": {
+    "archived": "1"
+   }
   },
   "erefer_attachment_data": {
    "class": "copy",
@@ -9597,7 +9611,15 @@
     "p4_physical24m",
     "p4_physical48m",
     "p4_nippisingattained"
-   ]
+   ],
+   "dropped": {
+    "ID": {
+     "nondefault": "s.`ID` IS NOT NULL AND s.`ID` <> 0"
+    }
+   },
+   "value_exprs": {
+    "ID": "s.`ID`"
+   }
   },
   "formSF36": {
    "class": "copy",
@@ -10502,13 +10524,7 @@
    ]
   },
   "form_boolean_value": {
-   "class": "copy",
-   "cols": [
-    "form_name",
-    "form_id",
-    "field_name",
-    "value"
-   ]
+   "class": "archive"
   },
   "form_hsfo2_visit": {
    "class": "copy",
@@ -22682,12 +22698,6 @@
    "WHRBLastData",
    "WHRBLastDataEnteredDate"
   ],
-  "form_boolean_value": [
-   "form_name",
-   "form_id",
-   "field_name",
-   "value"
-  ],
   "form_hsfo2_visit": [
    "ID",
    "demographic_no",
@@ -26753,7 +26763,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+af69d816",
+   "SCHEMA_MAP_VERSION": "o19map-11+1fcd5854",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27005,9 +27015,15 @@
       "clientResponseId"
      ],
      "dropped": {
+      "status": {
+       "nondefault": "s.`status` IS NOT NULL AND s.`status` <> ''"
+      },
       "contentLocation": {
        "nondefault": "s.`contentLocation` IS NOT NULL AND s.`contentLocation` <> ''"
       }
+     },
+     "value_exprs": {
+      "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'error' AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL THEN 'pending' ELSE s.`status` END"
      }
     },
     "DemographicContact": {
@@ -30353,7 +30369,15 @@
       "demographic_no",
       "created",
       "archived"
-     ]
+     ],
+     "dropped": {
+      "archived": {
+       "nondefault": "s.`archived` IS NOT NULL AND s.`archived` <> 0"
+      }
+     },
+     "value_exprs": {
+      "archived": "1"
+     }
     },
     "erefer_attachment_data": {
      "class": "copy",
@@ -41141,7 +41165,15 @@
       "p4_physical24m",
       "p4_physical48m",
       "p4_nippisingattained"
-     ]
+     ],
+     "dropped": {
+      "ID": {
+       "nondefault": "s.`ID` IS NOT NULL AND s.`ID` <> 0"
+      }
+     },
+     "value_exprs": {
+      "ID": "s.`ID`"
+     }
     },
     "formSF36": {
      "class": "copy",
@@ -42096,13 +42128,7 @@
      ]
     },
     "form_boolean_value": {
-     "class": "copy",
-     "cols": [
-      "form_name",
-      "form_id",
-      "field_name",
-      "value"
-     ]
+     "class": "archive"
     },
     "form_hsfo2_visit": {
      "class": "copy",
@@ -58725,12 +58751,6 @@
      "w_payeename",
      "w_pracno",
      "w_pracname"
-    ],
-    "form_boolean_value": [
-     "form_name",
-     "form_id",
-     "field_name",
-     "value"
     ],
     "form_hsfo2_visit": [
      "ID",

@@ -778,7 +778,10 @@ public class DocumentPreview2Action extends ActionSupport {
         ArrayList<HashMap<String, ? extends Object>> allHRMDocuments = hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, demographicNo)
                 ? HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, demographicNo, true)
                 : new ArrayList<>();
-        List<AttachmentLabResultData> allLabsSortedByVersions = hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, demographicNo)
+        // The picker needs the lab read decision even when no results remain to offer.
+        boolean canReadLabs = hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, demographicNo);
+        request.setAttribute("canReadLabs", canReadLabs);
+        List<AttachmentLabResultData> allLabsSortedByVersions = canReadLabs
                 ? documentAttachmentManager.getAllLabsSortedByVersions(loggedInInfo, demographicNo)
                 : new ArrayList<>();
         List<EctFormData.PatientForm> allForms = hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
@@ -886,6 +889,7 @@ public class DocumentPreview2Action extends ActionSupport {
         request.setAttribute("canManageAttachments", false);
         request.setAttribute("allDocuments", new ArrayList<>());
         request.setAttribute("allHRMDocuments", new ArrayList<>());
+        request.setAttribute("canReadLabs", false);
         request.setAttribute("allLabsSortedByVersions", new ArrayList<>());
         request.setAttribute("allForms", new ArrayList<>());
         request.setAttribute("allEForms", new ArrayList<>());

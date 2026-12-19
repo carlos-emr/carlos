@@ -49,6 +49,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
@@ -520,10 +522,13 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                     .containsEntry("snomedConceptCode", "FAKE-Flu")
                     .containsEntry("cvcName", "FAKE-Flu-picklist");
             assertThat(config.getPreventions()).extracting(item -> item.get("name"))
-                    .containsOnlyOnce("Inf").doesNotContain("FAKE-Flu-picklist");
+                    .containsOnlyOnce("Inf", "FAKE-Flu-picklist");
             assertThat(config.getPrevention("Td")).containsEntry("snomedConceptCode", "FAKE-Td")
                     .containsEntry("cvcName", "FAKE-Td-picklist");
-            assertThat(config.getPrevention("FAKE-Td-picklist")).isNull();
+            assertThat(config.getPrevention("FAKE-Td-picklist")).containsEntry("snomedConceptCode", "FAKE-Td");
+            assertThat(config.isOffered("FAKE-Td-picklist")).isFalse();
+            assertThat(config.isOffered("Td")).isTrue();
+            assertThat(config.isOffered(null)).isFalse();
             assertThat(config.getPrevention("MMR")).containsEntry("name", "MMR");
             assertThat(config.preferredName("MMR")).isEqualTo("FAKE-MMR-picklist");
             assertThat(config.preferredName("Inf")).isEqualTo("Inf");
@@ -536,32 +541,40 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should show vaccinations saved under both the imported and the preferred name")
-    void shouldKeepBothHistories_whenThePreferredVaccineHasADifferentName() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"Inf", "Flu"})
+    @DisplayName("should show both histories once with a current or retired preference")
+    void shouldKeepBothHistories_whenThePreferredVaccineHasADifferentName(String mappedName) throws Exception {
         var config = newDisplayConfig();
         var savedMappings = PreventionDisplayConfig.cvcMapping;
+        var savedImmunizations = PreventionDisplayConfig.cvcImmunizationDao;
         var savedCatalogue = PreventionDisplayConfig.cvcManager;
         var mappings = mock(CVCMappingDao.class);
+        var immunizations = mock(CVCImmunizationDao.class);
         var catalogue = mock(CanadianVaccineCatalogueManager.class);
         var mapping = new CVCMapping();
-        mapping.setOscarName("Inf");
+        mapping.setOscarName(mappedName);
         mapping.setPreferCVC(true);
         mapping.setCvcSnomedId("123");
         when(mappings.findByPreventionType("Inf")).thenReturn(mapping);
         var vaccine = new CVCImmunization();
         vaccine.setPicklistName("Generic influenza");
         vaccine.setSnomedConceptId("123");
-        when(catalogue.getGenericImmunizationList()).thenReturn(List.of(vaccine));
+        when(immunizations.findBySnomedConceptId("123")).thenReturn(vaccine);
+        when(catalogue.getGenericImmunizationList()).thenReturn(List.of(vaccine, vaccine));
         Prevention imported = prevention(11, "Inf", 2022);
         Prevention recent = prevention(12, "Generic influenza", 2024);
         when(preventionDao.findByTypeAndDemoNo("Inf", 7)).thenReturn(List.of(imported));
         when(preventionDao.findByTypeAndDemoNo("Generic influenza", 7)).thenReturn(List.of(recent));
         try {
             PreventionDisplayConfig.cvcMapping = mappings;
+            PreventionDisplayConfig.cvcImmunizationDao = immunizations;
             PreventionDisplayConfig.cvcManager = catalogue;
             config.loadPreventions();
-            assertThat(config.preferredName("Inf")).isEqualTo("Generic influenza");
+            boolean currentPreference = "Inf".equals(mappedName);
+            assertThat(config.preferredName("Inf")).isEqualTo(currentPreference ? "Generic influenza" : "Inf");
+            assertThat(config.isOffered("Inf")).isEqualTo(!currentPreference);
+            assertThat(config.isOffered("Generic influenza")).isEqualTo(currentPreference);
             var page = new PreventionPageData(user, PATIENT, demographicManager);
             // The modern view and print loader enumerate the configured types.
             var names = config.getPreventions().stream().map(item -> item.get("name")).toList();
@@ -587,8 +600,35 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                     .containsOnlyOnce("Inf").doesNotContain("Flu", "Generic influenza");
         } finally {
             PreventionDisplayConfig.cvcMapping = savedMappings;
+            PreventionDisplayConfig.cvcImmunizationDao = savedImmunizations;
             PreventionDisplayConfig.cvcManager = savedCatalogue;
         }
+    }
+
+    @Test
+    @DisplayName("should not overwrite a configured key with history for a shared vaccine code")
+    void shouldKeepConfiguredKeys_whenAMappedVaccineIsAlsoPreferredByAnotherItem() {
+        var mappings = mock(CVCMappingDao.class);
+        var vaccines = mock(CVCImmunizationDao.class);
+        var preferred = new CVCMapping();
+        preferred.setOscarName("Inf");
+        preferred.setPreferCVC(true);
+        preferred.setCvcSnomedId("123");
+        var mapped = new CVCMapping();
+        mapped.setOscarName("Local influenza");
+        mapped.setCvcSnomedId("123");
+        when(mappings.findByPreventionType("Inf")).thenReturn(preferred);
+        when(mappings.findByPreventionType("Local influenza")).thenReturn(mapped);
+        var vaccine = new CVCImmunization();
+        vaccine.setPicklistName("Inf");
+        vaccine.setSnomedConceptId("123");
+        when(vaccines.findBySnomedConceptId("123")).thenReturn(vaccine);
+
+        var result = PreventionCatalogue.resolve(Set.of("Inf", "Local influenza"), mappings, vaccines, List.of(vaccine));
+        assertThat(result.historyOnly()).isEmpty();
+        assertThat(result.generics()).isEmpty();
+        assertThat(result.replacements()).isEmpty();
+        assertThat(result.details()).containsOnlyKeys("Local influenza");
     }
 
     @Test

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSourceSchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportReviewException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -393,7 +394,7 @@ class CdsExportSchemaPassMariaDbIntegrationTest {
             }
             var receipt = CdsExportNativeMetadataReadSupport.read(
                     em, CdsExportNativeMetadataReadSupport.Table.CVC_IMMUNIZATION);
-            assertThat(receipt).extracting(column -> column.name()).containsExactlyInAnyOrderElementsOf(fields);
+            assertThat(receipt).extracting(Column::name).containsExactlyInAnyOrderElementsOf(fields);
             var rows = CdsExportPatientTableReadSupport.page(em, plan, 27, null, 1);
             assertThat(rows).hasSize(1);
             assertThat(rows.getFirst().cells()).containsOnlyKeys(fields);

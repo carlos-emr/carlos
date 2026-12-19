@@ -73,9 +73,10 @@ class CdsExportNativeMetadataReadSupportUnitTest {
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         when(statement.executeQuery()).thenReturn(result);
         when(result.getMetaData()).thenReturn(metadata);
+        var query = mock(Query.class);
         try (var reads = mockStatic(CdsExportPatientTableReadSupport.class)) {
             reads.when(() -> CdsExportPatientTableReadSupport.query(eq(session), anyString()))
-                    .thenReturn(mock(Query.class));
+                    .thenReturn(query);
             return CdsExportNativeMetadataReadSupport.read(session, table);
         }
     }

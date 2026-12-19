@@ -1,8 +1,8 @@
 OSCAR -> CARLOS import: adaptation ledger (experimental)
-manifest o19map-11+b9669358, province on
+manifest o19map-11+1091415e, province on
 source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
 tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown
-columns: 11 adaptive, 7 needs-ruling, 0 archived, 14 dropped, 4 absent
+columns: 11 adaptive, 7 needs-ruling, 0 archived, 15 dropped, 4 absent
 
 Decisions only: names, declared types and dated OSCAR scripts; no row is read.
 adaptive      copied into CARLOS's column of the same name
@@ -150,6 +150,7 @@ desannualreviewplan                      copy       copied id for id
 desaprisk                                copy       copied id for id
 DHIRSubmissionLog                        copy       copied id for id
   DHIRSubmissionLog.contentLocation      dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_contentLocation
+  DHIRSubmissionLog.status               dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_status
 diagnosticcode                           reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.diagnosticcode
 DigitalSignature                         copy       copied id for id
   DigitalSignature.ModuleType            absent       mapped, but not in this dump: the CARLOS column takes its default

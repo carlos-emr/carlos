@@ -874,8 +874,9 @@ gate has no override.
 
 ## Tables from OSCAR stable
 
-With `o19map-11`, both provinces import 18 additional tables from OSCAR's
-June 2026 `stable` schema into live CARLOS tables. These include consultation
+With `o19map-11`, both provinces recognize 18 additional tables from OSCAR's
+June 2026 `stable` schema. The importer copies 17 directly and CARLOS loads
+eligible Rourke answers from the remaining table at first clinical startup. These include consultation
 history and its extensions, eForm document links, additional document
 reviewers, Rourke 2017 records, CVC vaccine data, DHIR submission logs and
 eReferral attachments. BC also imports `formBCAR2020`, `formBCAR2020Data`
@@ -886,13 +887,16 @@ assessing the source. Check the adaptation ledger for the expected
 `copy` entries and spot-check linked records after import. The five
 additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
 have no native destination and remain available as archived columns.
+The importer also preserves the original Rourke ID, submission status and
+referral archive flag in `import_archived_ID`, `import_archived_status`
+and `import_archived_archived` on their respective tables.
 On these new live tables Query by Example excludes all `import_archived_`
 columns, including additional fields from clinic-specific forks. It grants
 only named live columns on reportable tables, even before import. On a
 manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
 before import. Reports on those tables should list the live columns they use.
 
-CDS export accepts the six reviewed preservation fields with their expected
+CDS export accepts the nine reviewed preservation fields with their expected
 definitions and reads only native vaccine fields. Other schema differences,
 including additional clinic fields, can still stop export with
 `CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW` or
@@ -905,6 +909,21 @@ preserved data when an older package refreshes reporting grants. Follow the
 before changing versions on an imported database.
 
 ### Check for exceptions before cutover
+
+The packaged import and the normal post-import startup handle the following
+safeguards automatically. Clinics do not need to run a conversion script.
+
+- The adaptation ledger shows `form_boolean_value` as archived. Both archive
+  copies retain the original answers. CARLOS loads only answers whose form
+  edition and ID match an imported Rourke 2017 record. An archived 2020
+  form or an answer without a matching parent stays in the archive, even if
+  a new patient later gets the same form number. Spot-check a 2017 form
+  with known answers in the chart after startup. Preserve the archive for
+  access to other editions.
+- CARLOS keeps imported Ocean attachment batches as history. It never sends
+  them with a new referral. For a referral that was in progress at cutover,
+  check its delivery status in Ocean before continuing. If still unsent,
+  review and select the intended attachments on that referral.
 
 CARLOS automatically checks for unconfirmed imported eForm lab attachments and
 pending DHIR submissions at every clinical startup. The import operator
@@ -937,9 +956,10 @@ SELECT
   `UNRESOLVED` until confirmed. The count excludes older native CARLOS links
   with a null source, which retain their existing behavior. A clinic fork's
   extra `lab_type` column stays in `import_archived_lab_type` for review.
-  - The attachment screen flags the unavailable lab. Have the clinician
-    compare the original result with the chart, select the confirmed lab
-    and source, and remove the unresolved entry. If the original cannot be
+  - Both attachment pickers show the original lab number to authorized
+    users and label candidates with their source and number. Compare the
+    original result with the chart. Select the verified result and uncheck
+    only its matching unavailable entry. Leave other unresolved links checked. If the original cannot be
     verified, leave the link unresolved. An API revision rolls back in full,
     preserving the previous form and all its attachments.
   - If the correct patient route is missing, reconcile it with the clinic's lab team
@@ -952,7 +972,11 @@ SELECT
   before resuming submissions for the affected immunizations. Use the
   original request or bundle identifiers and registry records to verify
   delivery through an authorized channel. A pending row may represent a
-  request that reached the registry. CARLOS blocks a new submission for
+  request that reached the registry. OSCAR could record `Error` with a
+  bundle ID after HTTP 201 and stop before saving the client request ID.
+  The importer treats that combination as pending and preserves the
+  original status. Confirmed CARLOS rejections remain retryable.
+  CARLOS blocks a new submission for
   that immunization, even if a later log entry exists. Leave the block in
   place while delivery is uncertain. If accepted, reconcile the local
   acknowledgement without resending. If the registry confirms non-delivery,
@@ -965,11 +989,10 @@ SELECT
   A preference under the current name replaces the configured choice only when
   the matching vaccine is available without a picklist name conflict. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
-  CDS import uses the same choices. It matches the preferred vaccine by
-  SNOMED ID even if the picklist name differs from the Health Canada type.
-  Without a unique eligible match, it keeps the configured name. Existing
-  records remain visible under their stored name when new entries use a
-  different picklist name. Reconcile conflicting mappings with the clinic
+  A flowsheet keeps its canonical prevention key when using preferred vaccine
+  details. CDS import retains the configured key for the declared Health
+  Canada type so that export can verify it. Existing doses remain visible
+  under their original names, including retired and generic picklist names. Reconcile conflicting mappings with the clinic
   before clinical use.
 
 Populated tables outside the manifest still require review, including

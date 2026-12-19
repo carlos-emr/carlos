@@ -79,13 +79,17 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
             for name in sorted(expected):
                 with self.subTest(province=province, table=name):
                     entry = profile["TABLES"][name]
+                    if name == "form_boolean_value":
+                        self.assertEqual(entry, {"class": "archive"})
+                        continue
                     self.assertEqual(entry["class"], "copy")
                     source = stable.tables[name].keys()
                     target = profile["CARLOS_COLUMNS"][name]
-                    derived = {"lab_type"} if name == "EFormDocs" else set()
-                    self.assertEqual(set(entry.get("value_exprs", {})), derived)
+                    derived = overlay.VALUE_EXPRS.get(name, {})
+                    self.assertEqual(entry.get("value_exprs", {}), derived)
                     self.assertEqual(entry["cols"], [c for c in target if c in source or c in derived])
-                    self.assertEqual(set(entry.get("dropped", {})), source - set(target))
+                    self.assertEqual(set(entry.get("dropped", {})),
+                                     (source - set(target)) | overlay.PRESERVE_EXPRESSION_INPUTS.get(name, set()))
                     self.assertFalse(entry.get("replace_seed"))
             self.assertEqual(profile["TABLES"]["consultationRequestsArchive"]["fk_remap"],
                              {"serviceId": "consultationServices"})
@@ -299,7 +303,7 @@ class TestSchemaManifest(unittest.TestCase):
             if entry["class"] not in ("copy", "merge"):
                 continue
             sources = {entry.get("renames", {}).get(c, c)
-                       for c in entry["cols"]}
+                       for c in entry["cols"] if c not in entry.get("value_exprs", {})}
             for col in entry.get("dropped", {}):
                 self.assertNotIn(col, sources,
                                  "{}.{} is both copied and dropped"

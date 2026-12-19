@@ -218,64 +218,55 @@
 
     String prevResultDesc = request.getParameter("prevResultDesc");
 
-    String errorsToShow = "";
-    boolean foundByLotNumber = false;
-    CVCImmunization brandName = null;
-    CVCImmunization generic = null;
-
     String addByLotNbr = request.getParameter("lotNumber");
-    if (existingPrevention == null && StringUtils.isNotEmpty(addByLotNbr)) {
-        CVCMedicationLotNumber medLot = cvcManager.findByLotNumber(loggedInInfo, addByLotNbr);
-        if (medLot != null) {
-            String snomedCodeForMedication = medLot.getMedication().getSnomedCode();
-            brandName = cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, snomedCodeForMedication);
-            generic = cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, brandName.getParentConceptId());
-            //Is there an OSCAR mapping for the prevention type
-            CVCMapping mapping1 = cvcMappingDao.findBySnomedId(generic.getSnomedConceptId());
-            if (mapping1 != null) {
-                prevention = mapping1.getOscarName();
-            } else {
-                prevention = generic.getPicklistName();
-            }
-            snomedId = generic.getSnomedConceptId();
-            foundByLotNumber = true;
-        } else {
-            errorsToShow = "Could not find this lot number in the system.";
+    boolean lotLookup = existingPrevention == null && StringUtils.isNotBlank(addByLotNbr);
+    boolean foundByLotNumber = lotLookup
+            || (existingPrevention == null && StringUtils.isNotEmpty(request.getParameter("search")));
+    CVCImmunization brandName = null;
+    if (foundByLotNumber) {
+        String brandCode = request.getParameter("brandSnomedId");
+        if (lotLookup) {
+            CVCMedicationLotNumber medLot = cvcManager.findByLotNumber(loggedInInfo, addByLotNbr);
+            brandCode = medLot == null || medLot.getMedication() == null
+                    ? null : medLot.getMedication().getSnomedCode();
         }
-    }
-
-    String addByLotNbr2 = request.getParameter("search");
-    if (existingPrevention == null && StringUtils.isNotEmpty(addByLotNbr2)) {
-        String brandSnomedId = request.getParameter("brandSnomedId");
-
-        generic = cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, snomedId);
-        if (generic != null) {
-            brandName = cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, brandSnomedId);
-            prevention = generic.getPicklistName();
-            CVCMapping mapping1 = cvcMappingDao.findBySnomedId(generic.getSnomedConceptId());
-            if (mapping1 != null) {
-                prevention = mapping1.getOscarName();
-            } else {
-                prevention = generic.getPicklistName();
-            }
-            foundByLotNumber = true;
-        } else {
-            errorsToShow = "Could not find this prevention in the system.";
+        if (StringUtils.isNotBlank(brandCode)) {
+            brandName = cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, brandCode);
         }
+        // An imported lot may have a brand but no parent in the clinic's catalogue.
+        CVCImmunization generic = null;
+        if (brandName != null) {
+            String parentCode = brandName.isGeneric() ? brandName.getSnomedConceptId() : brandName.getParentConceptId();
+            if (StringUtils.isNotBlank(parentCode) && (lotLookup || parentCode.equals(snomedId))) {
+                generic = brandName.isGeneric() ? brandName
+                        : cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, parentCode);
+            }
+        }
+        if (generic == null || StringUtils.isBlank(generic.getSnomedConceptId())) {
+%>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<head><title><fmt:message key="oscarprevention.index.oscarpreventiontitre"/></title></head>
+<body><p role="alert"><fmt:message key="prevention.cvc.selectionUnavailable"/></p></body>
+</html>
+<%
+            return;
+        }
+        snomedId = generic.getSnomedConceptId();
+        CVCMapping mapping1 = cvcMappingDao.findBySnomedId(snomedId);
+        prevention = mapping1 == null ? generic.getPicklistName() : mapping1.getOscarName();
     }
 
     // Resolve after the lot and catalogue lookups, which can return an
     // imported mapping under its retired OSCAR name.
     prevention = PreventionTypeAliases.current(prevention);
     PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
-    // A saved entry and an explicit pick from the chooser keep their own identity.
-    boolean usePreference = existingPrevention == null && StringUtils.isBlank(snomedId);
-    if (usePreference) {
-        prevention = pdc.preferredName(prevention);
-    }
+    // Keep the flowsheet's canonical history key. A preferred catalogue entry
+    // supplies vaccine details for a new dose without renaming the stored type.
     HashMap<String, String> prevHash = pdc.getPrevention(prevention);
-    if (usePreference && prevHash != null) {
-        snomedId = prevHash.get("snomedConceptCode");
+    if (existingPrevention == null && StringUtils.isBlank(snomedId) && prevHash != null) {
+        Map<String, String> preferred = pdc.getPrevention(pdc.preferredName(prevention));
+        snomedId = preferred == null ? null : preferred.get("snomedConceptCode");
     }
     PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
     List<String> lotNrList = PreventionsLotNrsDao.findLotNrs(prevention, false);
@@ -1594,7 +1585,10 @@
                         Consent ispaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_ispa_consent");
                         Consent nonIspaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_non_ispa_consent");
 
-                        boolean ispa = Boolean.valueOf((String) prevHash.get("ispa"));
+                        // Match AddPrevention2Action's consent check for the selected vaccine.
+                        CVCImmunization selectedVaccine = StringUtils.isBlank(snomedId) ? null
+                                : cvcImmunizationDao.findBySnomedConceptId(snomedId);
+                        boolean ispa = selectedVaccine != null && selectedVaccine.isIspa();
 
                         boolean isSSOLoggedIn = session.getAttribute("oneIdEmail") != null;
                         boolean hasIspaConsent = ispaConsent != null && !ispaConsent.isOptout();

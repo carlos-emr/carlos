@@ -92,8 +92,42 @@ class ClinicalStartupCountsIntegrationTest {
         }
     }
 
+    @Test void shouldPromoteOnlyAnswersWithImportedParents_onceAndAtomically() {
+        try (var db = new StartupDatabase()) {
+            db.jdbc.execute("CREATE TABLE formRourke2017(ID INT PRIMARY KEY, import_archived_ID INT)");
+            db.jdbc.execute("CREATE TABLE formRourke2020(ID INT PRIMARY KEY)");
+            db.jdbc.execute("CREATE TABLE form_boolean_value(form_name VARCHAR(50), form_id INT, "
+                    + "field_name VARCHAR(50), value BOOLEAN, PRIMARY KEY(form_name, form_id, field_name))");
+            db.jdbc.execute("CREATE TABLE property(name VARCHAR(255), value VARCHAR(50), provider_no VARCHAR(6))");
+            db.start(); // A dump without the optional table has no answers to load.
+            db.jdbc.execute("CREATE TABLE import_archived_form_boolean_value AS SELECT * FROM form_boolean_value");
+            db.jdbc.update("INSERT INTO formRourke2017 VALUES (15, 15), (16, NULL)");
+            db.jdbc.update("INSERT INTO import_archived_form_boolean_value VALUES "
+                    + "('formRourke2017',15,'checked',1),('formRourke2017',15,'unchecked',0),"
+                    + "('formRourke2017',15,'absent',NULL),('formrourke2017',15,'other',1),"
+                    + "('formRourke2017',16,'no_provenance',1),('formRourke2017',17,'missing',1),"
+                    + "('formRourke2020',1,'other_patient',1)");
+            db.jdbc.execute("DROP TABLE DHIRSubmissionLog");
+            assertThatThrownBy(db::start).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(db.jdbc.queryForList("SELECT * FROM property")).isEmpty();
+            assertThat(db.jdbc.queryForList("SELECT * FROM form_boolean_value")).isEmpty();
+            db.jdbc.execute("CREATE TABLE DHIRSubmissionLog(status VARCHAR(255))");
+            db.start();
+            assertThat(db.jdbc.queryForList("SELECT value FROM form_boolean_value ORDER BY field_name", Boolean.class))
+                    .containsExactly(null, true, false);
+            db.jdbc.update("INSERT INTO formRourke2020 VALUES (1)");
+            db.jdbc.update("INSERT INTO formRourke2017 VALUES (17, NULL)");
+            db.jdbc.update("DELETE FROM form_boolean_value WHERE field_name = 'checked'");
+            db.start();
+            assertThat(db.jdbc.queryForList("SELECT field_name FROM form_boolean_value ORDER BY field_name", String.class))
+                    .containsExactly("absent", "unchecked");
+            assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM import_archived_form_boolean_value", Integer.class))
+                    .isEqualTo(7);
+        }
+    }
+
     private static final class StartupDatabase implements AutoCloseable {
-        private final SingleConnectionDataSource source = new SingleConnectionDataSource("jdbc:h2:mem:;MODE=MariaDB", true);
+        private final SingleConnectionDataSource source = new SingleConnectionDataSource("jdbc:h2:mem:;MODE=MariaDB;NON_KEYWORDS=VALUE", true);
         private final JdbcTemplate jdbc = new JdbcTemplate(source);
         private final ContextStartupListener listener = new ContextStartupListener();
 

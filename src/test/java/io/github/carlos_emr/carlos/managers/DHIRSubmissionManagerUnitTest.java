@@ -78,6 +78,42 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldHoldAnIncompleteOscarAcknowledgement_evenWhenANativeRejectionIsRetryable() {
+        var dhirSubmissionDao = mock(DHIRSubmissionLogDao.class);
+        var consents = mock(ConsentDao.class);
+        var immunizations = mock(CVCImmunizationDao.class);
+        var manager = new DHIRSubmissionManager(dhirSubmissionDao, consents, immunizations);
+        var record = new Prevention();
+        record.setDemographicId(91);
+        record.setSnomedId("code");
+        when(dhirSubmissionDao.lockPrevention(37)).thenReturn(record);
+        when(immunizations.findBySnomedConceptId("code")).thenReturn(mock(CVCImmunization.class));
+        when(consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(new Consent());
+
+        // The importer preserves OSCAR's bundle ID and marks its interrupted HTTP 201 save pending.
+        var interrupted = new DHIRSubmissionLog();
+        interrupted.setPreventionId(37);
+        interrupted.setBundleId("oscar-bundle");
+        interrupted.setStatus("pending");
+        var refused = new DHIRSubmissionLog();
+        refused.setPreventionId(37);
+        refused.setBundleId("carlos-bundle");
+        refused.setClientRequestId("carlos-bundle");
+        manager.reject(List.of(refused));
+        when(dhirSubmissionDao.findByPreventionId(37)).thenReturn(List.of(refused, interrupted));
+        var retry = new DHIRSubmissionLog();
+        retry.setPreventionId(37);
+        retry.setDemographicNo(91);
+        assertThat(manager.claim(List.of(retry))).isFalse();
+        verify(dhirSubmissionDao, never()).persist(any());
+
+        // Only a confirmed refusal of the outstanding bundle clears the remaining hold.
+        manager.reject(List.of(interrupted));
+        assertThat(manager.claim(List.of(retry))).isTrue();
+        verify(dhirSubmissionDao).persist(retry);
+    }
+
+    @Test
     void shouldLetTheSameImmunizationBeSentAgain_afterReleasingAnUndeliveredClaim() {
         var dhirSubmissionDao = mock(DHIRSubmissionLogDao.class);
         var consents = mock(ConsentDao.class);

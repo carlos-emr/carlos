@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
@@ -40,7 +41,13 @@ import org.apache.commons.lang3.StringUtils;
  */
 public record PreventionCatalogue(Map<String, CVCImmunization> details,
                                   Map<String, String> replacements,
-                                  List<CVCImmunization> generics) {
+                                  List<CVCImmunization> generics,
+                                  List<CVCImmunization> historyOnly) {
+    public PreventionCatalogue(Map<String, CVCImmunization> details, Map<String, String> replacements,
+                               List<CVCImmunization> generics) {
+        this(details, replacements, generics, List.of());
+    }
+
     public static PreventionCatalogue resolve(Set<String> configured, CVCMappingDao mappings,
                                                CVCImmunizationDao vaccines, List<CVCImmunization> generics) {
         Map<String, CVCImmunization> details = new HashMap<>();
@@ -65,20 +72,32 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
             }
         }
 
+        var offered = uniqueGenerics(configured, preferred, generics);
+        // A mapped concept already has an add option. OSCAR could have saved
+        // earlier doses under its generic label, so retain that label for reads.
+        // Never create a second lookup for an existing configured key.
+        var historyOnly = offered.values().stream()
+                .filter(vaccine -> used.contains(vaccine.getSnomedConceptId()))
+                .filter(vaccine -> !configured.contains(vaccine.getPicklistName()))
+                .toList();
+        offered.values().removeIf(vaccine -> used.contains(vaccine.getSnomedConceptId()));
+        var replacements = uniqueReplacements(offered, preferred);
+        // Two picklist names for one code leave the configured item in place.
+        // Do not append a generic with that same name and overwrite its lookup.
+        offered.keySet().removeIf(name -> configured.contains(name) && !replacements.containsKey(name));
+        return new PreventionCatalogue(Map.copyOf(details), Map.copyOf(replacements),
+                List.copyOf(offered.values()), historyOnly);
+    }
+
+    private static Map<String, CVCImmunization> uniqueGenerics(Set<String> configured,
+                                                               Map<String, String> preferred,
+                                                               List<CVCImmunization> generics) {
         Map<String, CVCImmunization> offered = new LinkedHashMap<>();
         Set<String> ambiguous = new HashSet<>();
         for (var vaccine : generics) {
             String code = vaccine.getSnomedConceptId();
             String name = vaccine.getPicklistName();
-            if (StringUtils.isBlank(name) || StringUtils.isBlank(code) || used.contains(code)) {
-                continue;
-            }
-            // The add form resolves retired spellings to the current name.
-            // A generic stored under a retired spelling would be unreachable.
-            if (!name.equals(PreventionTypeAliases.current(name))) {
-                continue;
-            }
-            if (configured.contains(name) && !code.equals(preferred.get(name))) {
+            if (!isEligible(name, code, configured, preferred)) {
                 continue;
             }
             var previous = offered.putIfAbsent(name, vaccine);
@@ -89,10 +108,25 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         // Never pick an identity by catalogue row order. Keep the configured
         // item when its replacement is missing or has no unique display key.
         offered.keySet().removeAll(ambiguous);
+        return offered;
+    }
+
+    private static boolean isEligible(String name, String code, Set<String> configured, Map<String, String> preferred) {
+        if (StringUtils.isBlank(name) || StringUtils.isBlank(code)) {
+            return false;
+        }
+        // The add form resolves retired spellings to the current name.
+        // A generic stored under a retired spelling would be unreachable.
+        return name.equals(PreventionTypeAliases.current(name))
+                && (!configured.contains(name) || code.equals(preferred.get(name)));
+    }
+
+    private static Map<String, String> uniqueReplacements(Map<String, CVCImmunization> offered,
+                                                           Map<String, String> preferred) {
         Map<String, List<String>> namesByCode = offered.values().stream().collect(
-                java.util.stream.Collectors.groupingBy(CVCImmunization::getSnomedConceptId,
-                        java.util.stream.Collectors.mapping(CVCImmunization::getPicklistName,
-                                java.util.stream.Collectors.toList())));
+                Collectors.groupingBy(CVCImmunization::getSnomedConceptId,
+                        Collectors.mapping(CVCImmunization::getPicklistName,
+                                Collectors.toList())));
         Map<String, String> replacements = new HashMap<>();
         preferred.forEach((name, code) -> {
             var names = namesByCode.getOrDefault(code, List.of());
@@ -100,9 +134,6 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
                 replacements.put(name, names.getFirst());
             }
         });
-        // Two picklist names for one code leave the configured item in place.
-        // Do not append a generic with that same name and overwrite its lookup.
-        offered.keySet().removeIf(name -> configured.contains(name) && !replacements.containsKey(name));
-        return new PreventionCatalogue(Map.copyOf(details), Map.copyOf(replacements), List.copyOf(offered.values()));
+        return replacements;
     }
 }

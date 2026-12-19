@@ -113,7 +113,7 @@ MariaDB block that rebuilds the account's privileges from that list:
    The reserved entry `import_archived_` on reportable OSCAR stable tables hides every
    column whose name starts with `import_archived_`, including fields added by clinics.
    These tables receive named grants before the import, so new columns cannot inherit access.
-   The list also names the six known preservation columns individually because
+   The list also names the nine known preservation columns individually because
    `carlos-ctl check` in 1.5.2 matches exact names. On a fork with extra preserved
    columns, it can report a missing grant for an `import_archived_` field. Verify
    that the field contains only archived data and keep it excluded from reports.

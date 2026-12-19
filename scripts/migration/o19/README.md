@@ -136,6 +136,20 @@ The excerpt supplies only the source declarations. The Flyway schema
 determines which columns have a live destination. Older dumps can omit
 any of these tables.
 
+The pinned CLI copies whole tables. Mixed Rourke editions share the same
+checkbox table and can reuse the same numeric IDs, so the manifest archives
+`form_boolean_value` intact. During the first clinical startup, a transaction
+copies answers with an exact edition and an imported Rourke 2017 parent,
+then records completion in `property`. Neither the archive nor a newly
+created form can supply an imported parent ID. Verification and cleanup
+continue to compare the full original archive.
+
+`PRESERVE_EXPRESSION_INPUTS` keeps the original Rourke ID, Ocean queue flag
+and DHIR status alongside their live values. The derived values keep old
+attachments out of new referrals and hold incomplete registry acknowledgements
+for reconciliation. Include each new twin in the reporting exclusions and
+review its exact schema before admitting it to the CDS inventory.
+
 When changing the list, check both provincial installs for seed rows and
 review foreign keys into merge tables. For example, both current and
 historical consultations must remap `serviceId` through

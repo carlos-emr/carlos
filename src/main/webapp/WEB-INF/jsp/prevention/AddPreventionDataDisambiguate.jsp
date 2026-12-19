@@ -111,6 +111,8 @@
 
     List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevention);
     Map<String, String> choices = new LinkedHashMap<>();
+    Set<String> names = new HashSet<>();
+    Set<String> repeatedNames = new HashSet<>();
     boolean unavailable = mappings.isEmpty();
     for (CVCMapping mapping : mappings) {
         String code = mapping.getCvcSnomedId();
@@ -127,7 +129,11 @@
             unavailable = true;
             continue;
         }
-        choices.put(code, vaccine.getPicklistName());
+        String name = vaccine.getPicklistName().strip();
+        choices.put(code, name);
+        if (!names.add(name)) {
+            repeatedNames.add(name);
+        }
     }
 
 //calc age at time of prevention
@@ -349,7 +355,7 @@
                 <ul>
                     <% for (Map.Entry<String, String> choice : choices.entrySet()) { %>
                     <li>
-                        <a href="${pageContext.request.contextPath}/prevention/ViewAddPreventionData?snomedId=<carlos:encode value='<%= choice.getKey() %>' context="uriComponent"/>&amp;prevention=<carlos:encode value='<%= prevention %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>&amp;prevResultDesc=<carlos:encode value='<%= prevResultDesc %>' context="uriComponent"/>"><carlos:encode value='<%= choice.getValue() %>' context="html"/></a>
+                        <a href="${pageContext.request.contextPath}/prevention/ViewAddPreventionData?snomedId=<carlos:encode value='<%= choice.getKey() %>' context="uriComponent"/>&amp;prevention=<carlos:encode value='<%= prevention %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>&amp;prevResultDesc=<carlos:encode value='<%= prevResultDesc %>' context="uriComponent"/>"><carlos:encode value='<%= choice.getValue() %>' context="html"/><% if (repeatedNames.contains(choice.getValue())) { %> (SNOMED CT <carlos:encode value='<%= choice.getKey() %>' context="html"/>)<% } %></a>
                     </li>
                     <% } %>
                     <% if (choices.isEmpty()) { %>

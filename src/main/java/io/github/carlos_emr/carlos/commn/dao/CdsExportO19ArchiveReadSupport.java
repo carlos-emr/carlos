@@ -27,17 +27,22 @@ import java.util.Map;
 
 /** Exact OSCAR stable columns preserved for recovery outside the native CDS capture. */
 public final class CdsExportO19ArchiveReadSupport {
+    private static final String TEXT_255 = "varchar(255)";
+
     // carlos-ctl adds a nullable twin only for columns present in the source dump.
     private static final Map<String, Map<String, String>> TYPES =
             Map.of(
                     "CVCImmunization",
                     Map.of(
                             "import_archived_route", "varchar(10)",
-                            "import_archived_shelfStatus", "varchar(255)",
-                            "import_archived_strength", "varchar(255)",
-                            "import_archived_typicalDose", "varchar(255)",
-                            "import_archived_typicalDoseUofM", "varchar(255)"),
-                    "DHIRSubmissionLog", Map.of("import_archived_contentLocation", "varchar(255)"));
+                            "import_archived_shelfStatus", TEXT_255,
+                            "import_archived_strength", TEXT_255,
+                            "import_archived_typicalDose", TEXT_255,
+                            "import_archived_typicalDoseUofM", TEXT_255),
+                    "DHIRSubmissionLog",
+                    Map.of("import_archived_contentLocation", TEXT_255, "import_archived_status", TEXT_255),
+                    "formRourke2017", Map.of("import_archived_ID", "int(10)"),
+                    "erefer_attachment", Map.of("import_archived_archived", "tinyint(1)"));
 
     // The importer preserves the source encoding. Pin each reviewed collation to its charset.
     private static final Map<String, String> ENCODINGS =
@@ -60,8 +65,11 @@ public final class CdsExportO19ArchiveReadSupport {
         var nativeColumns = new ArrayList<>(actual.columns());
         nativeColumns.removeIf(column -> {
             String type = types.get(column.name());
-            return type != null
-                    && ENCODINGS.entrySet().stream()
+            if (type == null) return false;
+            if (!type.startsWith("varchar(")) {
+                return column.equals(new CdsExportTableSchemaDto.Column(column.name(), type, "YES", null, null, null));
+            }
+            return ENCODINGS.entrySet().stream()
                             .anyMatch(encoding -> column.equals(new CdsExportTableSchemaDto.Column(
                                     column.name(), type, "YES", encoding.getValue(), encoding.getKey(), null)));
         });

@@ -162,7 +162,7 @@ class QueryByExampleReportingClassificationUnitTest {
                     .collect(Collectors.toSet());
             // Grant sync runs both before and after import. A table-wide grant would
             // immediately expose the new columns as soon as the importer adds them.
-            if (Set.of("CVCImmunization", "DHIRSubmissionLog").contains(entry.table())) {
+            if (Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment", "formRourke2017").contains(entry.table())) {
                 JsonNode table = tables.path(entry.table());
                 assertThat(table.isObject()).as("Hidden columns require %s TABLES.%s", O19_SCHEMA, entry.table())
                         .isTrue();

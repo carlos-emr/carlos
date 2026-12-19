@@ -16,7 +16,7 @@ from carlos_ctl import o19etl, o19import, o19map_schema, o19roles, reporting
 DDL = Path(__file__).resolve().parents[1] / "fixtures/stable-tables.sql"
 GRANTS = Path(__file__).resolve().parents[4] / "src/main/resources/db/reporting/carlos_report_grants.sql"
 
-# One synthetic row per table. Keep related ids distinct so that a swapped
+# Synthetic rows for each table. Keep related ids distinct so that a swapped
 # column or a missing consultation-service remap shows up in the joins.
 ROWS = """
 INSERT INTO AppointmentSearch (id, searchName, fileContents, active) VALUES (1, 'Demo', X'00FF', 1);
@@ -28,6 +28,10 @@ INSERT INTO CVCMedicationGTIN VALUES (5, 4, '00001234');
 INSERT INTO CVCMedicationLotNumber VALUES (6, 4, 'LOT-7', '2026-01-01');
 INSERT INTO DHIRSubmissionLog (id, preventionId, status, clientRequestId, response, contentLocation)
     VALUES (7, 44, 'pending', 'request-7', 'ok', 'demo');
+INSERT INTO DHIRSubmissionLog (id, preventionId, status, bundleId, clientRequestId) VALUES
+    (31, 45, 'Error', 'accepted', NULL), (32, 46, ' error ', 'partial', '   '),
+    (33, 47, 'Error', NULL, NULL), (34, 48, 'Error', 'rejected', 'request-34'),
+    (35, 49, 'Submitted', 'sent', 'request-35'), (36, 50, 'Error', '', NULL);
 INSERT INTO DocumentExtraReviewer (id, documentNo, reviewerProviderNo) VALUES (8, 77, '999901');
 INSERT INTO EFormDocs VALUES
     (9, 66, 77, 'D', NULL, '2026-01-01', '999901'),
@@ -56,11 +60,15 @@ INSERT INTO consultationRequestsArchive (Id, requestId, serviceId, reason, lastU
 ALTER TABLE consultationRequestsArchive ADD COLUMN clinicField VARCHAR(32);
 UPDATE consultationRequestsArchive SET clinicField = 'preserve only' WHERE Id = 12;
 INSERT INTO consultationRequestExtArchive VALUES (13, 55, 88, 'note', 'Demo', '2026-01-01', 12);
-INSERT INTO erefer_attachment (id, demographic_no) VALUES (14, 999901);
+INSERT INTO erefer_attachment (id, demographic_no, created, archived)
+    VALUES (14, 999901, NOW() - INTERVAL 20 MINUTE, 0), (15, 999901, NOW(), 1), (16, 999901, NOW(), NULL);
 INSERT INTO erefer_attachment_data VALUES (14, 42, 'DOC');
 INSERT INTO formRourke2017 (ID, demographic_no, c_birthRemarks, formEdited)
     VALUES (15, 999901, 'Example', '2026-01-01');
-INSERT INTO form_boolean_value VALUES ('formRourke2017', 15, 'sample', 1);
+INSERT INTO form_boolean_value VALUES
+    ('formRourke2017', 15, 'p1_alcohol', 1), ('formRourke2017', 15, 'p1_smoking', 0),
+    ('formRourke2017', 15, 'p1_other', NULL), ('formRourke2017', 16, 'p1_alcohol', 1),
+    ('formRourke2020', 1, 'p1_alcohol', 1), ('formrourke2017', 15, 'p1_otherName', 1);
 INSERT INTO rbt_groups VALUES (16, 45, 'Reports');
 INSERT INTO formBCAR2020 (id, demographic_no, provider_no) VALUES (17, 999901, '999901');
 INSERT INTO formBCAR2020Data (form_id, provider_no, page_no, field, val)
@@ -77,7 +85,7 @@ class TestStableTableGrantList(unittest.TestCase):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         for province in ("on", "bc"):
             o19map_schema.bind(province)
-            for table in ("CVCImmunization", "DHIRSubmissionLog"):
+            for table in ("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment", "formRourke2017"):
                 with self.subTest(province=province, table=table):
                     # carlos-ctl 1.5.2 checks literal names, even for columns
                     # that MariaDB and the application hide by prefix.
@@ -126,7 +134,8 @@ class TestStableTableImport(unittest.TestCase):
         # exclusions are optional. Exercise MariaDB's actual expansion.
         self.assertEqual(reporter("SELECT m.* FROM CVCMapping m JOIN CVCImmunization c "
                                   "ON m.id = c.id LIMIT 0", dst), [])
-        for table in ("CVCImmunization", "DHIRSubmissionLog", "consultationRequestsArchive"):
+        for table in ("CVCImmunization", "DHIRSubmissionLog", "consultationRequestsArchive",
+                      "erefer_attachment", "formRourke2017"):
             with self.assertRaises(o19etl.QueryError) as denial:
                 reporter(f"SELECT * FROM {table} LIMIT 0", dst)
             self.assertRegex(denial.exception.stderr, r"ERROR 114[23] ")
@@ -136,7 +145,10 @@ class TestStableTableImport(unittest.TestCase):
                                         "AND FIND_IN_SET('Select', Table_priv)"), [])
             readable = self.query(f"SELECT Column_name FROM mysql.columns_priv WHERE {where} "
                                   "AND FIND_IN_SET('Select', Column_priv)")
-            expected = [] if table == "AppointmentSearch" else o19map_schema.CARLOS_COLUMNS[table]
+            if table == "form_boolean_value":
+                expected = ["form_name", "form_id", "field_name", "value"]
+            else:
+                expected = [] if table == "AppointmentSearch" else o19map_schema.CARLOS_COLUMNS[table]
             self.assertCountEqual([r[0] for r in readable], expected, table)
 
     def test_live_rows_and_source_only_values_survive_the_copy(self):
@@ -214,8 +226,16 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(self.query(f"SELECT displayName, import_archived_route FROM {dst}.CVCImmunization"),
                                  [["Example", "IM"]])
                 self.assertEqual(self.query(f"SELECT preventionId, status, clientRequestId, response, "
-                                            f"import_archived_contentLocation FROM {dst}.DHIRSubmissionLog"),
+                                            f"import_archived_contentLocation FROM {dst}.DHIRSubmissionLog WHERE id = 7"),
                                  [["44", "pending", "request-7", "ok", "demo"]])
+                self.assertEqual(self.query(f"SELECT id, status, import_archived_status FROM {dst}.DHIRSubmissionLog "
+                                            "WHERE id >= 31 ORDER BY id"),
+                                 [["31", "pending", "Error"], ["32", "pending", " error "],
+                                  ["33", "Error", "Error"], ["34", "Error", "Error"],
+                                  ["35", "Submitted", "Submitted"], ["36", "Error", "Error"]])
+                self.assertEqual(self.query(f"SELECT id, archived, IFNULL(import_archived_archived, '-') "
+                                            f"FROM {dst}.erefer_attachment ORDER BY id"),
+                                 [["14", "1", "0"], ["15", "1", "1"], ["16", "1", "-"]])
                 source = o19etl.introspect_columns(self.query, src)
                 target = o19etl.introspect_columns(self.query, dst)
                 copied = [t for t in tables if t in source and o19map_schema.TABLES[t]["class"] == "copy"]
@@ -231,4 +251,30 @@ class TestStableTableImport(unittest.TestCase):
                                             "WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED'), "
                                             f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
                                             "WHERE LOWER(status) = 'pending')"),
-                                 [["3", "1"]])
+                                 [["3", "3"]])
+                self.check_ocean_queue(dst)
+                self.check_rourke_answers(dst, archive)
+
+    def check_ocean_queue(self, dst):
+        # Ocean takes the oldest unexpired active batch for the patient.
+        self.query(f"INSERT INTO {dst}.erefer_attachment (id, demographic_no, created) VALUES (17, 999901, NOW()); "
+                   f"INSERT INTO {dst}.erefer_attachment_data VALUES (17, 43, 'DOC')")
+        self.assertEqual(self.query(f"SELECT d.lab_id FROM {dst}.erefer_attachment a "
+                                    f"JOIN {dst}.erefer_attachment_data d ON a.id = d.erefer_attachment_id "
+                                    "WHERE a.demographic_no = 999901 AND a.archived = 0 "
+                                    "AND a.created > NOW() - INTERVAL 1 HOUR ORDER BY a.created, a.id"),
+                         [["43"]])
+
+    def check_rourke_answers(self, dst, archive):
+        self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.form_boolean_value"), [["0"]])
+        for table in (f"{dst}.import_archived_form_boolean_value", f"{archive}.form_boolean_value"):
+            self.assertEqual(self.query(f"SELECT COUNT(*) FROM {table}"), [["6"]])
+        startup = GRANTS.parents[1] / "o19/import-rourke-answers.sql"
+        self.query(f"USE {dst};\n" + startup.read_text(encoding="utf-8"))
+        self.query(f"INSERT INTO {dst}.formRourke2017 (ID, demographic_no, formEdited) VALUES (16, 999902, NOW()); "
+                   f"CREATE TABLE {dst}.formRourke2020 (ID INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT); "
+                   f"INSERT INTO {dst}.formRourke2020 (demographic_no) VALUES (999902)")
+        self.assertEqual(self.query(f"SELECT form_name, form_id, field_name, IFNULL(value, '-') "
+                                    f"FROM {dst}.form_boolean_value ORDER BY field_name"),
+                         [["formRourke2017", "15", "p1_alcohol", "1"], ["formRourke2017", "15", "p1_other", "-"],
+                          ["formRourke2017", "15", "p1_smoking", "0"]])

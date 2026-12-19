@@ -1728,6 +1728,12 @@ def _shared_table_columns(t, o19, carlos, r):
             raise SystemExit("optional source column has no target: {}.{}".format(t, col))
         if col not in cols:
             cols.append(col)
+    # A derived destination can also need a lossless source twin. Leave
+    # that source for the CLI's normal dropped-column preservation path.
+    for source in sorted(getattr(r.ov, "PRESERVE_EXPRESSION_INPUTS", {}).get(t, ())):
+        if source not in mapped_sources or source not in value_exprs.get(t, {}):
+            raise SystemExit("missing preserved expression input: {}.{}".format(t, source))
+        mapped_sources.remove(source)
     return cols, ren_out, mapped_sources
 
 

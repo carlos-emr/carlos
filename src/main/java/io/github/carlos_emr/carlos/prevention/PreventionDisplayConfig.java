@@ -39,6 +39,8 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
@@ -69,6 +71,8 @@ public class PreventionDisplayConfig {
     private HashMap<String, HashMap<String, String>> prevHash = null;
     private ArrayList<HashMap<String, String>> prevList = null;
     private Map<String, String> preferredNames = Map.of();
+    private Set<String> historyOnly = Set.of();
+    private Map<String, List<String>> historicalNames = Map.of();
 
     private HashMap<String, Map<String, Object>> configHash = null;
     private ArrayList<Map<String, Object>> configList = null;
@@ -102,6 +106,11 @@ public class PreventionDisplayConfig {
         return name == null ? null : preferredNames.getOrDefault(name, name);
     }
 
+    /** A historical picklist key remains readable without creating a duplicate add option. */
+    public boolean isOffered(String name) {
+        return name != null && name.equals(preferredName(name)) && !historyOnly.contains(name);
+    }
+
     public HashMap<String, String> getPrevention(String s) {
         if (prevHash == null) {
             loadPreventions();
@@ -116,6 +125,8 @@ public class PreventionDisplayConfig {
         prevList = new ArrayList<HashMap<String, String>>();
         prevHash = new HashMap<String, HashMap<String, String>>();
         preferredNames = Map.of();
+        historyOnly = Set.of();
+        historicalNames = Map.of();
         // The classic sets also depend on the current vaccine catalogue.
         configList = null;
         configHash = null;
@@ -168,7 +179,14 @@ public class PreventionDisplayConfig {
     }
 
     private void applyCatalogue(PreventionCatalogue catalogue) {
+        historyOnly = catalogue.historyOnly().stream().map(CVCImmunization::getPicklistName)
+                .collect(Collectors.toUnmodifiableSet());
+        var historyByCode = catalogue.historyOnly().stream().collect(Collectors.groupingBy(
+                CVCImmunization::getSnomedConceptId,
+                Collectors.mapping(CVCImmunization::getPicklistName, Collectors.toList())));
+        historicalNames = new HashMap<>();
         catalogue.details().forEach((name, vaccine) -> {
+            historicalNames.put(name, historyByCode.getOrDefault(vaccine.getSnomedConceptId(), List.of()));
             var prevention = prevHash.get(name);
             prevention.put("snomedConceptCode", vaccine.getSnomedConceptId());
             prevention.put("cvcName", vaccine.getPicklistName());
@@ -179,7 +197,9 @@ public class PreventionDisplayConfig {
         // Only the generic with the very same name takes its place.
         preferredNames = catalogue.replacements();
         prevList.removeIf(item -> item.get("name").equals(preferredNames.get(item.get("name"))));
-        for (CVCImmunization imm : catalogue.generics()) {
+        var generics = new ArrayList<>(catalogue.generics());
+        generics.addAll(catalogue.historyOnly());
+        for (CVCImmunization imm : generics) {
             HashMap<String, String> h = new HashMap<String, String>();
             h.put("resultDesc", "");
             h.put("desc", imm.getDisplayName());
@@ -230,27 +250,8 @@ public class PreventionDisplayConfig {
             SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
             Document doc = parser.build(is);
             Element root = doc.getRootElement();
-            List items = root.getChildren("set");
-            for (int i = 0; i < items.size(); i++) {
-                Element e = (Element) items.get(i);
-                List attr = e.getAttributes();
-                Map<String, Object> h = new HashMap<String, Object>();
-                for (int j = 0; j < attr.size(); j++) {
-                    Attribute att = (Attribute) attr.get(j);
-                    if (att.getName().equals("prevList")) {
-                        // Classic view starts from XML sets, not the entire
-                        // catalogue. Include history under both names exactly once.
-                        var names = new LinkedHashSet<String>();
-                        for (String name : att.getValue().split(",")) {
-                            names.add(name);
-                            names.add(preferredName(name));
-                        }
-                        h.put(att.getName(), names.toArray(String[]::new));
-                    } else {
-                        h.put(att.getName(), att.getValue());
-                    }
-
-                }
+            for (Element set : root.getChildren("set")) {
+                Map<String, Object> h = configurationSet(set);
                 configList.add(h);
                 configHash.put((String) h.get("title"), h);
             }
@@ -266,6 +267,25 @@ public class PreventionDisplayConfig {
 
     }
 
+
+    private Map<String, Object> configurationSet(Element set) {
+        Map<String, Object> values = new HashMap<>();
+        for (Attribute attribute : set.getAttributes()) {
+            if ("prevList".equals(attribute.getName())) {
+                // Classic view starts from XML sets. Keep each stored history key once.
+                var names = new LinkedHashSet<String>();
+                for (String name : attribute.getValue().split(",")) {
+                    names.add(name);
+                    names.add(preferredName(name));
+                    names.addAll(historicalNames.getOrDefault(name, List.of()));
+                }
+                values.put(attribute.getName(), names.toArray(String[]::new));
+            } else {
+                values.put(attribute.getName(), attribute.getValue());
+            }
+        }
+        return values;
+    }
 
     /**
      * Returns the style attribute for a configuration set on the prevention page.

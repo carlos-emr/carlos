@@ -75,8 +75,19 @@ class CdsExportSourceSchemaValidatorUnitTest {
                 "latin1", "latin1_swedish_ci", null);
         for (var profile : CdsExportSourceCatalogue.current().profiles()) {
             var dhir = profile.tables().get("DHIRSubmissionLog");
-            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(dhir, location)))
+            var status = new Column("import_archived_status", "varchar(255)", "YES",
+                    "latin1", "latin1_swedish_ci", null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(withColumn(dhir, location), status)))
                     .isEqualTo(dhir);
+            var form = profile.tables().get("formRourke2017");
+            var id = new Column("import_archived_ID", "int(10)", "YES", null, null, null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(form, id))).isEqualTo(form);
+            var unexpected = new Column("import_archived_ID", "int(10)", "NO", null, null, null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(form, unexpected)))
+                    .isEqualTo(withColumn(form, unexpected));
+            var queue = profile.tables().get("erefer_attachment");
+            var flag = new Column("import_archived_archived", "tinyint(1)", "YES", null, null, null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(queue, flag))).isEqualTo(queue);
             var stock = profile.tables().get("CVCImmunization");
             var digest = validator.verify(stock, fields);
             var archived = new Column(route, "varchar(10)", "YES", "utf8mb4", "utf8mb4_general_ci", null);

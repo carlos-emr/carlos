@@ -6,19 +6,31 @@ package io.github.carlos_emr.carlos.prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
+import io.github.carlos_emr.carlos.commn.model.CVCMedication;
+import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
+import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -26,7 +38,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.jsoup.nodes.Document;
@@ -36,6 +50,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Renders the vaccine-choice popup, the {@code success} result of
@@ -60,6 +76,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("prevention")
 class AddPreventionDataDisambiguateJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp";
+    private static final String ADD = "/WEB-INF/jsp/prevention/AddPreventionData.jsp";
     private static final int MARKUP_PATIENT = 1001;
     private static final int ACCENTED_PATIENT = 1002;
     private static final String MARKUP_LAST_NAME = "FAKE<b>&amp;";
@@ -99,8 +116,41 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         CVCImmunizationDao vaccines = mock(CVCImmunizationDao.class);
         when(vaccines.findBySnomedConceptId(SNOMED_ID)).thenReturn(vaccine);
 
+        vaccine.setIspa(true);
+        for (String code : List.of("123", "456")) {
+            CVCImmunization item = new CVCImmunization();
+            item.setSnomedConceptId(code);
+            item.setPicklistName("Generic influenza");
+            when(vaccines.findBySnomedConceptId(code)).thenReturn(item);
+        }
+        CVCMapping inf = new CVCMapping();
+        inf.setCvcSnomedId("123");
+        CVCMapping flu = new CVCMapping();
+        flu.setCvcSnomedId("456");
+        when(mappings.findMultipleByOscarName("Flu")).thenReturn(List.of(inf, flu));
+        CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
+        CVCMedication medication = new CVCMedication();
+        medication.setSnomedCode("200");
+        CVCMedicationLotNumber lot = new CVCMedicationLotNumber();
+        lot.setMedication(medication);
+        CVCImmunization brand = new CVCImmunization();
+        brand.setSnomedConceptId("200");
+        brand.setParentConceptId("100");
+        when(catalogue.findByLotNumber(any(), eq("LOT-7"))).thenReturn(lot);
+        when(catalogue.getBrandNameImmunizationBySnomedCode(any(), eq("200"))).thenReturn(brand);
+        ConsentDao consents = mock(ConsentDao.class);
+        when(consents.findByDemographicAndConsentType(MARKUP_PATIENT, "dhir_ispa_consent")).thenReturn(new Consent());
+        when(consents.findByDemographicAndConsentType(ACCENTED_PATIENT, "dhir_non_ispa_consent")).thenReturn(new Consent());
+
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
+                .jsp(ADD)
+                .bean(CanadianVaccineCatalogueManager.class, catalogue)
+                .bean(DemographicExtDao.class, mock(DemographicExtDao.class))
+                .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
+                .bean(PreventionsLotNrsDao.class, mock(PreventionsLotNrsDao.class))
+                .bean(ConsentDao.class, consents)
+                .bean(PlatformTransactionManager.class, mock(PlatformTransactionManager.class))
                 .grantRole("doctor", "x")
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
@@ -174,6 +224,78 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 + ACCENTED_PATIENT + "&prevResultDesc=");
     }
 
+    @Test
+    void shouldShowEachConceptId_whenTheDisplayedVaccineNamesMatch() throws Exception {
+        var choices = openPicker(ACCENTED_PATIENT, "Flu").document().select("td.MainTableRightColumn li a");
+        assertThat(choices.eachText()).containsExactly(
+                "Generic influenza (SNOMED CT 123)", "Generic influenza (SNOMED CT 456)");
+    }
+
+    @Test
+    void shouldRefuseTheLot_whenItsBrandHasNoParentVaccine() throws Exception {
+        Document html = server.request(ADD).parameter("demographic_no", String.valueOf(ACCENTED_PATIENT))
+                .parameter("lotNumber", "LOT-7").render(AddPreventionDataDisambiguateJspIntegrationTest::signIn)
+                .assertOk().document();
+        assertThat(html.select("[role=alert]").text()).isNotBlank().doesNotContain("???");
+        assertThat(html.select("form")).isEmpty();
+    }
+
+    @Test
+    void shouldUseTheSelectedVaccinesConsent_whenTheConfiguredItemHasNoIspaChoice() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String old = (String) properties.setProperty("dhir.enabled", "true");
+        try {
+            for (int patient : List.of(MARKUP_PATIENT, ACCENTED_PATIENT)) {
+                Document html = server.request(ADD).parameter("demographic_no", String.valueOf(patient))
+                        .parameter("prevention", "Tdap").parameter("snomedId", SNOMED_ID)
+                        .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+                assertThat(html.select("input[name=snomedId]").val()).isEqualTo(SNOMED_ID);
+                assertThat(html.select("input[name=action]")).hasSize(patient == MARKUP_PATIENT ? 2 : 1);
+            }
+        } finally {
+            if (old == null) properties.remove("dhir.enabled");
+            else properties.setProperty("dhir.enabled", old);
+        }
+    }
+
+    @Test
+    void shouldReopenTheRecordedDose_whenTheFlowsheetNamesFluAndThePreferredPicklistDiffers() throws Exception {
+        Object oldConfig = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
+        Object oldDao = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
+        PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
+        when(config.getPrevention("Inf")).thenReturn(new HashMap<>(Map.of("layout", "injection")));
+        when(config.preferredName("Inf")).thenReturn("Generic influenza");
+        when(config.getPrevention("Generic influenza")).thenReturn(
+                new HashMap<>(Map.of("layout", "injection", "snomedConceptCode", "123")));
+        PreventionDao dao = mock(PreventionDao.class);
+        List<Prevention> saved = new ArrayList<>();
+        doAnswer(call -> {
+            Prevention dose = call.getArgument(0);
+            ReflectionTestUtils.setField(dose, "id", 17);
+            saved.add(dose);
+            return null;
+        }).when(dao).persist(any(Prevention.class));
+        when(dao.findByTypeAndDemoNo("Inf", ACCENTED_PATIENT)).thenReturn(saved);
+        try {
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
+            Document html = server.request(ADD).parameter("demographic_no", String.valueOf(ACCENTED_PATIENT))
+                    .parameter("prevention", "Flu").render(AddPreventionDataDisambiguateJspIntegrationTest::signIn)
+                    .assertOk().document();
+            String type = html.select("input[name=prevention]").val();
+            String code = html.select("input[name=snomedId]").val();
+            assertThat(type).isEqualTo("Inf");
+            assertThat(code).isEqualTo("123");
+            PreventionData.insertPreventionData("999998", String.valueOf(ACCENTED_PATIENT), "2026-01-15 12:00",
+                    "999998", "", type, "0", "", "0", new ArrayList<>(), code, null);
+            assertThat(PreventionData.getPrevention(new LoggedInInfo(), "Flu", ACCENTED_PATIENT))
+                    .extracting(Prevention::getSnomedId).containsExactly("123");
+        } finally {
+            ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", oldConfig);
+            ReflectionTestUtils.setField(PreventionData.class, "preventionDao", oldDao);
+        }
+    }
+
     /** What ViewAddPreventionDataDisambiguate forwards: the patient and the prevention type. */
     private static JspRenderServer.RenderedPage openPicker(int demographicNo) throws Exception {
         return openPicker(demographicNo, "Tdap");
@@ -213,6 +335,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     private static void signIn(HttpServletRequest request) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
+        session.setAttribute("oneIdEmail", "test@example.invalid");
         session.setAttribute("user", "999998");
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));

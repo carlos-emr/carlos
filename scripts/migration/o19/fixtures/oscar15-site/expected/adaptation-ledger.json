@@ -4,7 +4,7 @@
    "absent": 4,
    "adaptive": 11,
    "archived": 0,
-   "dropped": 14,
+   "dropped": 15,
    "needs-ruling": 7
   },
   "manifest_tables_absent": 81,
@@ -105,7 +105,7 @@
  ],
  "manifest_tables_absent_cleared": [],
  "province": "on",
- "schema_map_version": "o19map-11+b9669358",
+ "schema_map_version": "o19map-11+1091415e",
  "source_fingerprint": {
   "absent_before_level": [
    "update-2008-04-22.sql",
@@ -1076,6 +1076,12 @@
      "decision": "dropped",
      "preserved_as": "the live column import_archived_contentLocation",
      "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_contentLocation"
+    },
+    {
+     "column": "status",
+     "decision": "dropped",
+     "preserved_as": "the live column import_archived_status",
+     "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_status"
     }
    ],
    "decision": "copy",

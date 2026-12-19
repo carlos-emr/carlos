@@ -1,0 +1,145 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.documentManager;
+
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
+import io.github.carlos_emr.carlos.managers.FormsManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.file.Path;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import org.jsoup.nodes.FormElement;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** The imported letter has three unresolved links, and two sources both reporting lab 77. */
+@Tag("integration")
+@Tag("documentManager")
+class AttachEformJspIntegrationTest {
+    private static final String LETTER = "/WEB-INF/jsp/eform/attachEform.jsp";
+    private static final String PICKER = "/WEB-INF/jsp/documentManager/attachDocument.jsp";
+    private static final LoggedInInfo READER = new LoggedInInfo();
+    private static final LoggedInInfo RESTRICTED = new LoggedInInfo();
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void start(@TempDir Path directory) throws Exception {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        EFormDataDao forms = mock(EFormDataDao.class);
+        DocumentAttachmentManager attachments = mock(DocumentAttachmentManager.class);
+        EFormData form = new EFormData();
+        form.setDemographicId(123);
+        when(forms.find(66)).thenReturn(form);
+        EFormData otherPatient = new EFormData();
+        otherPatient.setDemographicId(456);
+        when(forms.find(67)).thenReturn(otherPatient);
+        for (LoggedInInfo user : List.of(READER, RESTRICTED)) {
+            when(security.hasPrivilege(user, "_eform", "r", null)).thenReturn(true);
+            when(security.hasPrivilege(user, "_eform", "r", 123)).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
+            when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(true);
+            when(attachments.getEFormAttachments(user, 66, DocumentType.LAB, 123))
+                    .thenReturn(List.of("UNRESOLVED:77", "UNRESOLVED:78", "UNRESOLVED:79"));
+        }
+        when(security.hasPrivilege(READER, "_lab", "r", 123)).thenReturn(true);
+        when(attachments.getAllLabsSortedByVersions(READER, "123")).thenReturn(labs());
+        server = JspRenderServer.builder(directory).jsp(LETTER).jsp(PICKER)
+                .grantRole("doctor", "x", security)
+                .bean(EFormDataDao.class, forms)
+                .bean(FormsManager.class, mock(FormsManager.class))
+                .bean(DocumentAttachmentManager.class, attachments)
+                .start();
+    }
+
+    private static List<AttachmentLabResultData> labs() {
+        var hl7 = new AttachmentLabResultData("77", "Synthetic panel", new Date(0), "HL7");
+        hl7.getLabVersionIds().put("42", "Earlier panel");
+        return List.of(hl7, new AttachmentLabResultData("77", "Synthetic panel", new Date(0), "MDS"));
+    }
+
+    @AfterAll
+    static void stop() throws Exception {
+        if (server != null) server.close();
+    }
+
+    private static JspRenderServer.RenderedPage letter(LoggedInInfo user, String fdid, String language) throws Exception {
+        return server.request(LETTER).parameter("demo", "123").parameter("requestId", fdid)
+                .header("Accept-Language", language)
+                .render(request -> LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr-CA"})
+    void shouldKeepOtherUnresolvedLinks_whenReplacingOnlyLab77OnTheLetter(String language) throws Exception {
+        var html = letter(READER, "66", language).assertOk().document();
+        for (String key : List.of("HL7:77", "HL7:42", "MDS:77")) {
+            var input = html.selectFirst("input[value='" + key + "']");
+            assertThat(html.getElementById(input.attr("aria-labelledby").split(" ")[0]).text()).contains(key);
+        }
+        var labels = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
+        for (String id : List.of("77", "78", "79")) {
+            var input = html.selectFirst("input[value='UNRESOLVED:" + id + "']");
+            assertThat(input.hasAttr("checked")).isTrue();
+            assertThat(input.parent().text()).isEqualTo(labels.getString("eform.attachment.unavailableLab").replace("{0}", id));
+        }
+        html.selectFirst("input[value='UNRESOLVED:77']").removeAttr("checked");
+        html.selectFirst("input[value='MDS:77']").attr("checked", true);
+        var form = (FormElement) html.selectFirst("form");
+        assertThat(form.formData().stream().filter(field -> field.key().equals("labNo")).map(field -> field.value()))
+                .containsExactlyInAnyOrder("MDS:77", "UNRESOLVED:78", "UNRESOLVED:79");
+    }
+
+    @Test
+    void shouldHideLabNumbers_whenTheLetterUserLacksPatientLabAccess() throws Exception {
+        var html = letter(RESTRICTED, "66", "en").assertOk().document();
+        assertThat(html.select("input[name=labNo][checked]")).hasSize(3);
+        assertThat(html.select("label").text()).doesNotContain("77", "78", "79", "HL7", "MDS");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"67", "68"})
+    void shouldDenyTheLetter_whenTheFormDoesNotBelongToThePatient(String fdid) throws Exception {
+        assertThat(letter(READER, fdid, "en").status()).isEqualTo(403);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldGateToolbarLabLabels_whenThePickerLoads(boolean canReadLabs) throws Exception {
+        var html = server.request(PICKER).header("Accept-Language", "en").render(request -> {
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", "999998");
+            request.setAttribute("demographicNo", "123");
+            request.setAttribute("attachmentSecurityObject", "_eform");
+            request.setAttribute("canManageAttachments", true);
+            request.setAttribute("canReadLabs", canReadLabs);
+            request.setAttribute("allLabsSortedByVersions", canReadLabs ? labs() : List.of());
+        }).assertOk().document();
+        var form = html.getElementById("attachDocumentsForm");
+        var labels = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
+        assertThat(form.attr("data-unavailable-attachment")).isEqualTo(labels.getString("eform.attachment.unavailable"));
+        assertThat(form.attr("data-unavailable-lab"))
+                .isEqualTo(canReadLabs ? labels.getString("eform.attachment.unavailableLab") : "");
+        if (canReadLabs) {
+            assertThat(form.select("label[for=labNoHL777]").text()).contains("HL7:77");
+            assertThat(form.select("label[for=labNoMDS77]").text()).contains("MDS:77");
+            assertThat(form.select("label[for=labNoHL742]").text()).contains("HL7:42");
+        } else {
+            assertThat(form.select(".lab_check")).isEmpty();
+        }
+    }
+}

@@ -230,17 +230,59 @@ class CdsExportPreventionClassifierUnitTest {
     }
 
     @Test
-    void shouldVerifyDuplicatePhysicalRowsAndAmbiguousOldNameMappingsAreRejected_forPreventionClassifierContract() {
+    void shouldRejectMalformedRows_whenIdentityIsDuplicatedOrTheMappingNameIsMissing() {
         var row = vaccine(1, "Vaccine", "123456789");
         assertThatThrownBy(() -> from(XML, List.of(row, row))).isInstanceOf(IOException.class);
-        assertThatThrownBy(
-                        () ->
-                                from(
-                                        XML,
-                                        List.of(
-                                                mapping(1, "old", "123456789"),
-                                                mapping(2, "old", "123456789"))))
-                .isInstanceOf(IOException.class);
+        for (String name : Arrays.asList(null, ""))
+            assertThatThrownBy(() -> from(XML, List.of(mapping(1, name, "123"))))
+                    .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldUseOnlyExactUnambiguousGenericNames_whenProvingAnImportedType() throws Exception {
+        var value = from(XML, List.of(
+                vaccine(1, "DTaP", "123"), vaccine(2, "DTaP", "123"),
+                vaccine(3, "Flu", "123"), vaccine(4, "Flu", "456"),
+                vaccine(5, "H1N1", "123"), vaccine(6, "PAP", "123"),
+                vaccine(7, "Unresolved", "123"), mapping(8, "Unresolved", "789"),
+                changed(vaccine(9, "Trade", "123"), "generic", "0"),
+                vaccine(10, "MissingCode", null), vaccine(11, " ", "123"),
+                mapping(12, "Alias", "123")));
+        assertThat(value.importedType("DTaP")).isEqualTo("DTaP");
+        assertThat(value.definition("DTaP")).isEmpty();
+        assertThat(value.importedType("H1N1")).isEqualTo("Inf");
+        for (String name : Arrays.asList(null, "Flu", "PAP", "Unresolved", "Trade", "MissingCode",
+                " ", "Alias", "dtap"))
+            assertThat(value.importedType(name)).as(name).isNull();
+    }
+
+    @Test
+    void shouldBindEveryMappingRowToTheDigest_whenDuplicateNamesAgree() throws Exception {
+        var first = mapping(1, "Flu", "123");
+        var second = mapping(2, "Flu", "123");
+        var vaccine = vaccine(3, "Generic flu", "123");
+        var value = from(XML, List.of(first, second, vaccine));
+        assertThat(value.classify("Flu", null).rule()).isEqualTo(CVC_IMMUNIZATION);
+        assertThat(value.catalogueSha256())
+                .isNotEqualTo(from(XML, List.of(first, vaccine)).catalogueSha256())
+                .isEqualTo(from(XML, List.of(vaccine, second, first)).catalogueSha256());
+    }
+
+    @Test
+    void shouldLeaveOnlyTheAliasUnresolved_whenCodesOrNullablePreferencesDisagree() throws Exception {
+        var first = mapping(1, "Flu", "123");
+        var second = mapping(2, "Flu", "123");
+        for (var conflict : List.of(
+                mapping(2, "Flu", "456"),
+                changed(second, "preferCVC", "1"),
+                changed(second, "preferCVC", null))) {
+            var value = from(XML, List.of(
+                    first, conflict, mapping(3, "Flu", "123"),
+                    vaccine(4, "Generic flu", "123"), vaccine(5, "Other vaccine", "456")));
+            assertThat(value.classify("Flu", null).rule()).isEqualTo(UNRESOLVED_CVC_MAPPING);
+            assertThat(value.place("Flu", null).rule()).isEqualTo(UNCONFIGURED_TYPE);
+            assertThat(value.classify("PAP", null).rule()).isEqualTo(CONFIGURED_NON_IMMUNIZATION);
+        }
     }
 
     @Test
@@ -348,7 +390,7 @@ class CdsExportPreventionClassifierUnitTest {
         assertThat(value.classify("ambiguous", null).rule()).isEqualTo(CONFLICTING_CATEGORY);
     }
 
-    private static CdsExportCapturedTextRowDto vaccine(int id, String name, String code) {
+    static CdsExportCapturedTextRowDto vaccine(int id, String name, String code) {
         var fields = new TreeMap<String, String>();
         fields.put("id", Integer.toString(id));
         fields.put("picklistName", name);

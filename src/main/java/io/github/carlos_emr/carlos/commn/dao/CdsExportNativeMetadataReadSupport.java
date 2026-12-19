@@ -117,9 +117,9 @@ public final class CdsExportNativeMetadataReadSupport {
                 }
                 for (int i = 1; i <= metadata.getColumnCount(); i++) {
                     String name = metadata.getColumnName(i);
-                    if (!CdsNativeRowDigest.usesColumn(table.name, name)) continue;
                     // The physical schema check verifies these before the receipt is read.
-                    if (CdsExportO19ArchiveReadSupport.isArchived(table.name, name)) continue;
+                    if (!CdsNativeRowDigest.usesColumn(table.name, name)
+                            || CdsExportO19ArchiveReadSupport.isArchived(table.name, name)) continue;
                     columns.add(
                             new Column(
                                     name,
