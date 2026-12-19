@@ -28,39 +28,27 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import net.sf.jasperreports.engine.JREmptyDataSource;
-import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JasperCompileManager;
-import net.sf.jasperreports.engine.JasperFillManager;
-import net.sf.jasperreports.engine.JasperPrint;
-import net.sf.jasperreports.engine.JasperReport;
-import net.sf.jasperreports.pdf.JRPdfExporter;
-import net.sf.jasperreports.export.SimpleExporterInput;
-import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.PrintResourceLogDao;
 import io.github.carlos_emr.carlos.commn.model.PrintResourceLog;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
-import io.github.carlos_emr.carlos.form.util.LanguageUtil;
+import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
+import java.io.ByteArrayOutputStream;
+import java.io.UncheckedIOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.net.URISyntaxException;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -73,8 +61,6 @@ public class FrmBCAR20202Action extends ActionSupport {
     private final transient FormBCAR2020Dao bcar2020Dao;
     private final transient BCAR2020FormSaveService formSaveService;
     private final transient SecurityInfoManager securityInfoManager;
-    private final Logger logger = MiscUtils.getLogger();
-    private final String RECORD_NAME = "BCAR2020";
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
@@ -106,7 +92,8 @@ public class FrmBCAR20202Action extends ActionSupport {
         }
         if ("save".equals(request.getParameter("method"))) {
             return save();
-        }if ("print".equals(request.getParameter("method"))) {
+        }
+        if ("print".equals(request.getParameter("method"))) {
             return print();
         }
         return "pg1";
@@ -143,6 +130,12 @@ public class FrmBCAR20202Action extends ActionSupport {
         int demographicNo = StringUtils.isNotEmpty(request.getParameter("demographicNo")) ? Integer.parseInt(request.getParameter("demographicNo")) : 0;
         int page = StringUtils.isNotEmpty(request.getParameter("pageNo")) ? Integer.parseInt(request.getParameter("pageNo")) : 1;
         int forwardTo = StringUtils.isNotEmpty(request.getParameter("forwardTo")) ? Integer.parseInt(request.getParameter("forwardTo")) : page;
+        if (page < 1 || page > 6 || forwardTo < 1 || forwardTo > 6) {
+            throw new IllegalArgumentException("Unknown BC-AR page");
+        }
+        io.github.carlos_emr.carlos.form.structured.controller.NativeFormController.checkLegacyWindow(
+                request, LoggedInInfo.getLoggedInInfoFromSession(request),
+                pageRoute(page).substring("/form/".length()), demographicNo, formId);
         Map<String, String> values = new HashMap<>();
         for (String key : request.getParameterMap().keySet()) {
             values.put(key, request.getParameter(key));
@@ -169,13 +162,17 @@ public class FrmBCAR20202Action extends ActionSupport {
             }
         }
 
+        var output = new ByteArrayOutputStream();
+        printPdf(output, loggedInInfo, demographicNo, formId, pagesToPrint);
+        response.setHeader("Cache-Control", "private, no-store");
         response.setContentType("application/pdf");
+        response.setContentLength(output.size());
         response.setHeader("Content-Disposition", "attachment; filename=\"BCAR2020_" + formId + ".pdf\"");
 
         try {
-            printPdf(response.getOutputStream(), loggedInInfo, demographicNo, formId, pagesToPrint);
+            output.writeTo(response.getOutputStream());
         } catch (IOException e) {
-            logger.error("Could not retrieve OutputStream from the response to print the perinatal form", e);
+            throw new UncheckedIOException("BC-AR download failed", e);
         }
 
         return null;
@@ -197,6 +194,10 @@ public class FrmBCAR20202Action extends ActionSupport {
 
     public void printPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo, Integer formId, List<Integer> pagesToPrint) {
 
+        var record = new FrmBCAR2020Record();
+        byte[] pdf = BcarPdf.render(pagesToPrint,
+                page -> record.getFormRecord(loggedInInfo, demographicNo, formId, page));
+
         // Creates a new print resource log item so we can track who has printed the perinatal form
         PrintResourceLog item = new PrintResourceLog();
         item.setDateTime(new Date());
@@ -210,43 +211,10 @@ public class FrmBCAR20202Action extends ActionSupport {
         printLogDao.persist(item);
 
 
-        final String RESOURCE_PATH = "/oscar/form/bcar2020/BCAR2020_pg";
-        ClassLoader cl = getClass().getClassLoader();
-
         try {
-            FrmBCAR2020Record bcar2020Record = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(RECORD_NAME);
-
-            try {
-                List<JasperPrint> pages = new ArrayList<>();
-                for (Integer pageNumber : pagesToPrint) {
-                    String pageImage = RESOURCE_PATH + pageNumber + ".png";
-                    String reportUri = RESOURCE_PATH + pageNumber + ".jrxml";
-
-                    Properties recordData = bcar2020Record.getFormRecord(loggedInInfo, demographicNo, formId, pageNumber);
-                    recordData.setProperty("background_image", cl.getResource(pageImage).toString());
-                    recordData.setProperty("s_languagePreferred", LanguageUtil.getLanguage(recordData.getProperty("s_languagePreferred", "")));
-
-                    JasperReport report = JasperCompileManager.compileReport(cl.getResource(reportUri).toURI().getPath());
-                    JasperPrint jasperPrint = JasperFillManager.fillReport(report, (Map) recordData, new JREmptyDataSource());
-
-                    pages.add(jasperPrint);
-                }
-
-                JRPdfExporter exporter = new JRPdfExporter();
-                exporter.setExporterInput(SimpleExporterInput.getInstance(pages));
-                exporter.setExporterOutput(new SimpleOutputStreamExporterOutput(os));
-                exporter.exportReport();
-
-            } catch (URISyntaxException e) {
-                logger.error("Could not get URI of the BCAR2020 pages for " + pagesToPrint.toString(), e);
-            }
-        } catch (NumberFormatException e) {
-            logger.error("Could not parse formId for " + formId);
-        } catch (JRException e) {
-            MiscUtils.getLogger().error("Could not parse Report Template for the BCAR2020 form", e);
-        } catch (SQLException e) {
-            logger.error("Could not retrieve record for BCAR2020 form", e);
+            os.write(pdf);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("BC-AR export failed", ex);
         }
     }
-
 }

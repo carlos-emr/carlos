@@ -1,0 +1,415 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+// Only host-authorized application paths are used for chart data, never
+// URLs embedded in definitions. POST via XHR uses the CARLOS CSRF interceptor.
+class NativeTools {
+    constructor(form, changes, message) {
+        this.form = form;
+        this.changes = changes;
+        this.view = changes.view;
+        this.context = this.view.model.context;
+        this.message = message;
+        this.calendar = new NativeCalendar(this.context.today, message);
+        const ctx = this.context;
+        this.reportKeys = new Set(['printUrl']);
+        if (Object.hasOwn(ctx, 'printOmissions')) NativeTools.validateOmissions(ctx.printOmissions);
+        const graphs = ctx.graphs ?? [];
+        if (!Array.isArray(graphs) || graphs.length > 32) throw new Error('Invalid graph list');
+        for (const {label, urlKey} of graphs) {
+            if (typeof label !== 'string' || !label.trim() || label.length > 256 ||
+                    typeof urlKey !== 'string' || !/^[A-Za-z][A-Za-z0-9]{0,63}Url$/.test(urlKey) ||
+                    this.reportKeys.has(urlKey) || ['notesUrl', 'measurementsUrl', 'importUrl', 'aboutUrl'].includes(urlKey))
+                throw new Error('Invalid graph binding');
+            this.reportKeys.add(urlKey);
+        }
+        for (const key of ['notesUrl', 'measurementsUrl', 'importUrl', ...this.reportKeys]) {
+            if (ctx[key]) NativeTools.local(ctx[key]);
+        }
+        if (ctx.printPages) {
+            const {submitMethod, pageKeys} = ctx.printDialog ?? {};
+            const reserved = ['method', 'demographicNo', 'formId', 'CSRF-TOKEN', 'action', 'requestSubmit', 'elements'];
+            const token = key => typeof key === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(key);
+            if (!token(submitMethod) || !Array.isArray(pageKeys) || pageKeys.length !== ctx.pageUrls?.length ||
+                    new Set(pageKeys).size !== pageKeys.length || pageKeys.some(key => !token(key) || reserved.includes(key)))
+                throw new Error('Invalid print selection');
+        }
+        if (ctx.aboutUrl) {
+            const link = new URL(ctx.aboutUrl);
+            if (link.protocol !== 'https:' || link.username || link.password || link.search || link.hash)
+                throw new Error('Invalid information link');
+        }
+        if (ctx.pageNumber !== undefined) {
+            const pages = this.view.panels.length;
+            if (!Number.isSafeInteger(ctx.pageNumber) || ctx.pageNumber < 1 || ctx.pageNumber > pages ||
+                    !Array.isArray(ctx.pageUrls) || ![pages, pages + 1].includes(ctx.pageUrls.length))
+                throw new Error('Invalid page route');
+            ctx.pageUrls.forEach(NativeTools.local);
+        }
+        if ((ctx.measurementsUrl || ctx.importUrl) && String(ctx.demographicNo) !== form.elements.namedItem('demographic_no').value)
+            throw new Error('Invalid measurement context');
+        this.ageIndex = 0;
+        this.showAge();
+        this.shortcuts();
+        this.imports();
+    }
+    static local(path) {
+        if (typeof path !== 'string' || !/^\/(?!\/)/.test(path) || /[\\\s]/.test(path) ||
+            new URL(path, location.origin).origin !== location.origin) throw new Error('Invalid local route');
+        return path;
+    }
+    static post(url, params, autosave = false) {
+        return new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open('POST', NativeTools.local(url));
+            request.timeout = 60000;
+            request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
+            if (autosave) request.setRequestHeader('X-Native-Autosave', '1');
+            request.onload = () => {
+                if (request.status !== 200) return reject(new Error('Request rejected'));
+                try {
+                    const data = JSON.parse(request.responseText);
+                    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Missing result');
+                    resolve(data);
+                } catch {
+                    reject(new Error('Invalid server response'));
+                }
+            };
+            request.onerror = request.onabort = request.ontimeout = () => reject(new Error('Request failed'));
+            request.send(new URLSearchParams(params).toString());
+        });
+    }
+    static today() {
+        const now = new Date();
+        return new Date(now.valueOf() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+    // Same completed civil units as CivilAgeCalculator. Use date-only UTC
+    // arithmetic to keep days stable at daylight saving time boundaries.
+    static age(birth, reference) {
+        if (!birth || !reference || Definition.calendarDate(birth) !== birth ||
+                Definition.calendarDate(reference) !== reference || reference < birth) return null;
+        const days = (Date.parse(reference) - Date.parse(birth)) / 86400000;
+        const [y, m, d] = birth.split('-').map(Number);
+        const [year, month, day] = reference.split('-').map(Number);
+        const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+        const months = (year - y) * 12 + month - m - (day < Math.min(d, last) ? 1 : 0);
+        const labels = ['day', 'week', 'month', 'year'];
+        return [days, Math.floor(days / 7), months, Math.floor(months / 12)]
+            .map((n, index) => n + ' ' + labels[index] + (n === 1 ? '' : 's'));
+    }
+    showAge() {
+        const values = NativeTools.age(this.context.birthDate, this.context.today);
+        for (const node of this.form.querySelectorAll('.age-unit'))
+            node[node.tagName === 'INPUT' ? 'value' : 'textContent'] = values?.[this.ageIndex] ?? this.context.age ?? 'N/A';
+        this.ageIndex = (this.ageIndex + 1) % 4;
+    }
+    date(key, action) {
+        if (!this.changes.editable(key)) return;
+        const field = this.view.model.fields.get(key);
+        const current = this.view.read(key);
+        if (action === 'clear' || action === 'toggle') {
+            const today = this.context.today || NativeTools.today();
+            this.changes.setText(key, action === 'toggle' && !current ? Definition.formatDate(today, field) : '');
+            return;
+        }
+        this.calendar.open({
+            value: Definition.calendarDate(current, field),
+            bounds: field,
+            apply: iso => {
+                if (this.changes.editable(key) && !this.form.inert)
+                    this.changes.setText(key, Definition.formatDate(iso, field));
+            }
+        });
+    }
+    shortcuts() {
+        const {measurements = {}, toCentimetres = [], toKilograms = []} = this.context;
+        const fields = this.view.model.fields;
+        for (const key of [...toCentimetres, ...toKilograms, ...Object.keys(measurements)]) {
+            if (fields.get(key)?.type !== 'text' || fields.get(key).readOnly) throw new Error('Invalid shortcut target');
+        }
+        for (const [key, field] of fields) {
+            const measure = measurements[key];
+            const weight = field.measurement === 'WT' || toKilograms.includes(key);
+            const length = ['HT', 'HEAD'].includes(field.measurement) || toCentimetres.includes(key);
+            if (!measure && !weight && !length) continue;
+            for (const input of this.view.controls(key)) input.addEventListener('dblclick', () => {
+                if (!this.changes.editable(key) || input.readOnly) return;
+                if (measure) return this.measure(key, measure);
+                this.convert(key, weight);
+            });
+        }
+    }
+    convert(key, weight) {
+        const raw = this.view.read(key).trim();
+        let result;
+        if (weight) {
+            if (!NativeChanges.decimal(raw, {}) || Number(raw) < 0) return window.alert('Enter a value in pounds.');
+            result = Math.round(Number(raw) * 0.4536 * 10) / 10;
+        } else {
+            const parts = /^(\d+)'(\d+(?:\.\d+)?)?"?$/.exec(raw);
+            if (!parts || Number(parts[2]) >= 12) return window.alert("Enter height in feet'inches format.");
+            result = Math.round((Number(parts[1]) * 30.48 + Number(parts[2] ?? 0) * 2.54) * 10) / 10;
+        }
+        if (!Number.isFinite(result)) return window.alert('Enter a valid measurement.');
+        if (window.confirm('Change ' + raw + (weight ? ' pounds' : '') + ' to ' + result + (weight ? ' kg?' : ' cm?')))
+            this.changes.setText(key, String(result));
+    }
+    help(node) {
+        if (node.notes) return this.popup(this.context.notesUrl);
+        this.measure(node.target, this.view.model.fields.get(node.target).measurement);
+    }
+    popup(url, external = false) {
+        if (!url) return window.alert('This reference is unavailable. Please contact support.');
+        if (external) return window.open(url, '_blank', 'noopener,noreferrer');
+        const opened = window.open(NativeTools.local(url), '_blank');
+        if (!opened) return window.alert('The window was blocked. Allow pop-ups for this site and try again.');
+        opened.opener = null;
+    }
+    static validateOmissions(labels) {
+        if (!Array.isArray(labels) || labels.length > 10000 ||
+                labels.some(label => typeof label !== 'string' || !label.trim() || label.length > 8192))
+            throw new Error('Invalid print coverage');
+    }
+    report(key) {
+        if (this.changes.pending.size)
+            return window.alert('Save your changes before opening a report for this record.');
+        if (!this.reportKeys.has(key)) return window.alert('Report unavailable.');
+        const url = this.context[key];
+        if (!url) return window.alert('Save and reopen this record to view the report.');
+        if (key !== 'printUrl') return this.popup(url);
+        const print = () => this.context.printPages ? this.printPages(url) : this.popup(url);
+        if (!this.context.printOmissions?.length) return print();
+        // This revision's adapter supplies field labels only. Never send the
+        // answers, modify the clinical report or append an unofficial page.
+        const box = makeDialog('print-coverage', 'Some answers will not appear in the report');
+        const list = element('ul');
+        for (const label of this.context.printOmissions) list.append(element('li', null, label));
+        const footer = element('footer');
+        footer.append(makeButton('Cancel', null, () => box.close()), makeButton('Continue to print', 'print', () => {
+            box.close();
+            print();
+        }));
+        box.append(element('p', null, 'The following answers are saved in the chart. The official print template has no space for them.'),
+            list, footer);
+        box.showModal();
+    }
+    printPages(url) {
+        const {title = 'Print', reminder, selectAll = 'All pages'} = this.context.printDialog ?? {};
+        const box = makeDialog('print-pages', title);
+        if (reminder) box.append(element('p', null, reminder));
+        const target = element('form');
+        target.method = 'post';
+        target.target = '_blank';
+        target.action = NativeTools.local(url);
+        const add = (name, value) => {
+            const node = element('input');
+            node.type = 'hidden';
+            node.name = name;
+            node.value = value;
+            target.append(node);
+        };
+        add('method', this.context.printDialog.submitMethod);
+        add('formId', this.form.elements.namedItem('formId').value);
+        add('demographicNo', this.form.elements.namedItem('demographic_no').value);
+        const choice = (text, name) => {
+            const label = element('label');
+            const node = element('input');
+            node.type = 'checkbox';
+            node.className = 'form-check-input';
+            if (name) {
+                node.name = name;
+                node.value = 'true';
+            }
+            label.append(node, ' ', text);
+            target.append(label);
+            return node;
+        };
+        const all = choice(selectAll);
+        const pages = this.context.pageUrls.map((_, i) =>
+            choice(this.context.pageLabels?.[i] ?? 'Page ' + (i + 1), this.context.printDialog.pageKeys[i]));
+        all.addEventListener('change', () => pages.forEach(p => {p.checked = all.checked;}));
+        for (const page of pages) page.addEventListener('change', () => {all.checked = pages.every(p => p.checked);});
+        const footer = element('footer');
+        footer.append(makeButton('Cancel', null, () => box.close()), makeButton('Print', 'print', () => {
+            if (!pages.some(p => p.checked)) return window.alert('Choose at least one page.');
+            const csrf = this.form.elements.namedItem('CSRF-TOKEN');
+            if (csrf && !target.elements.namedItem('CSRF-TOKEN')) add('CSRF-TOKEN', csrf.value);
+            target.requestSubmit();
+            box.close();
+        }));
+        box.append(target, footer);
+        box.showModal();
+    }
+    imports() {
+        const {imports = {}, importUrl, demographicNo} = this.context;
+        for (const [key, options] of Object.entries(imports)) {
+            if (this.view.model.fields.get(key)?.type !== 'textarea' || !Array.isArray(options))
+                throw new Error('Invalid import destination');
+            const actions = element('div', 'native-imports');
+            for (const {label, note, method} of options) {
+                if (!label || (method && !importUrl) || (Boolean(method) === (typeof note === 'string')))
+                    throw new Error('Invalid import option');
+                const button = makeButton(label, null, async () => {
+                    if (!this.changes.editable(key) || this.form.inert) return;
+                    const box = makeDialog('importing', label);
+                    box.append(element('p', null, 'Retrieving chart information…'));
+                    box.showModal();
+                    try {
+                        const text = method ? (await NativeTools.post(importUrl, {method, demographicNo})).note : note;
+                        if (!box.open) return;
+                        if (!this.changes.editable(key) || typeof text !== 'string') throw new Error('Invalid note');
+                        if (!text.trim()) return this.message('No matching chart information was found.');
+                        const prior = this.view.read(key);
+                        const separator = prior && !prior.endsWith('\n') ? '\n' : '';
+                        const result = prior + separator + text;
+                        const limit = this.view.model.fields.get(key).maxlength;
+                        if (limit && result.length > limit)
+                            return this.message('The chart text would exceed the field size. No changes were made.');
+                        this.changes.setText(key, result);
+                    } catch {
+                        this.message('Chart information could not be imported. Check your access and try again.');
+                    } finally {
+                        box.close();
+                    }
+                });
+                button.dataset.import = key;
+                button.disabled = !this.changes.editable(key);
+                actions.append(button);
+            }
+            if (this.view.geometry) this.view.geometry.slot('imports', key, actions);
+            else this.view.inputs.get(key).before(actions);
+        }
+    }
+    async measure(key, type) {
+        const {measurementsUrl, demographicNo, appointmentNo = 0, birthDate, today} = this.context;
+        const kinds = {
+            WT: ['Weight', 'in kg'], HT: ['Height', 'in cm'], HEAD: ['Head circumference', 'in cm'],
+            BP: ['Blood pressure', ''], HR: ['Heart rate', 'in BPM']
+        };
+        if (!Object.hasOwn(kinds, type) || !measurementsUrl)
+            return window.alert('Measurements are unavailable. Please contact support.');
+        const [name, units] = kinds[type];
+        const box = makeDialog('measurements', name);
+        const notice = element('p', 'text-body-secondary', 'Loading measurements…');
+        notice.setAttribute('role', 'status');
+        const cancel = makeButton('Cancel', 'xmark', () => box.close());
+        box.append(notice, cancel);
+        box.showModal();
+        const query = (action, args) => measurementsUrl + '?' + new URLSearchParams({action, demographicNo, ...args});
+        try {
+            const data = await NativeTools.post(query('getMeasurementsByType', {measurementType: type}), {});
+            if (!box.open) return;
+            const observations = element('div', 'observations');
+            const value = element('input', 'form-control form-control-sm');
+            value.type = 'text';
+            value.value = this.view.read(key);
+            value.id = 'currentMeasurementValue';
+            const instruction = element('span', null, units);
+            const observed = element('input', 'form-control form-control-sm');
+            observed.placeholder = 'YYYY-MM-DD';
+            observed.autocomplete = 'off';
+            const observationRange = {minYear: 1000, maxYear: 9999};
+            observed.required = true;
+            observed.id = 'currentMeasurementObservationDate';
+            observed.value = today || NativeTools.today();
+            const current = element('label', null, 'Current value ');
+            current.append(value, ' ', instruction);
+            const date = element('label', null, 'Observation date ');
+            date.append(observed);
+            let selected = false;
+            value.addEventListener('input', () => {
+                instruction.textContent = units;
+                selected = false;
+            });
+            observed.addEventListener('input', () => {selected = false;});
+            const chooseDate = makeButton('Select observation date', 'calendar-days', () => {
+                if (!this.changes.editable(key)) return;
+                this.calendar.open({
+                    value: observed.value, bounds: observationRange,
+                    apply: iso => {
+                        if (observed.value === iso) return;
+                        observed.value = iso;
+                        selected = false;
+                    }
+                });
+            });
+            chooseDate.disabled = !this.changes.editable(key);
+            if (!Object.keys(data).length) throw new Error('Missing measurements');
+            for (const [id, row] of Object.entries(data)) {
+                if (id === '-1' && row === 'No Results Found') continue;
+                if (!row || typeof row.dataField !== 'string') throw new Error('Invalid measurement');
+                const when = row.dateObservedLocal ?? '';
+                const age = NativeTools.age(birthDate, when);
+                const ageText = age ? age.find((label, i) => parseInt(label, 10) <= [7, 4, 12, Infinity][i]) : '';
+                const label = row.dataField + ' ' + (row.measuringInstruction ?? '') +
+                    (when ? ' (' + when + (ageText ? ' - Age: ' + ageText : '') + ')' : '');
+                observations.append(makeButton(label, null, () => {
+                    value.value = row.dataField;
+                    observed.value = when;
+                    instruction.textContent = row.measuringInstruction ?? units;
+                    selected = true;
+                }, 'observation'));
+            }
+            notice.textContent = '';
+            const editable = this.changes.editable(key);
+            const footer = element('footer');
+            footer.append(cancel);
+            value.disabled = observed.disabled = !editable;
+            const accept = async save => {
+                if (!this.changes.editable(key) || this.form.inert) return;
+                if (value.value && type !== 'BP' && !NativeChanges.decimal(value.value, {})) {
+                    notice.textContent = 'Enter a numeric measurement.';
+                    return;
+                }
+                if (save && !selected) {
+                    if (!value.value.trim() || !NativeCalendar.valid(observed.value, observationRange)) {
+                        notice.textContent = 'Enter a measurement and a valid observation date (YYYY-MM-DD).';
+                        return;
+                    }
+                    const lock = event => event.preventDefault();
+                    box.addEventListener('cancel', lock);
+                    box.inert = true;
+                    notice.textContent = 'Saving measurement…';
+                    try {
+                        const response = await NativeTools.post(query('saveMeasurement', {appointmentNo, type}), {
+                            value: value.value, instruction: instruction.textContent, dateObserved: observed.value
+                        });
+                        if (response.success !== true) throw new Error('Measurement rejected');
+                        this.message('Measurement saved. Save the form to record this answer.');
+                    } catch {
+                        notice.textContent = 'Could not confirm that the measurement was saved. Check the chart before retrying.';
+                        return;
+                    } finally {
+                        box.inert = false;
+                        box.removeEventListener('cancel', lock);
+                    }
+                }
+                if (value.value !== this.view.read(key)) this.changes.setText(key, value.value);
+                box.close();
+            };
+            if (editable) footer.append(makeButton('Okay', 'check', () => accept(false)),
+                makeButton('Save', 'floppy-disk', () => accept(true), 'btn btn-sm btn-primary'));
+            box.append(current, date, chooseDate, observations, footer);
+        } catch {
+            notice.textContent = 'Unable to load measurements. Check your access and try again.';
+        }
+    }
+}

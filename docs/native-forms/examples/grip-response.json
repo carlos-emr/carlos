@@ -1,0 +1,65 @@
+{
+  "resourceType": "QuestionnaireResponse",
+  "id": "grip-example-response",
+  "questionnaire": "https://example.org/fhir/Questionnaire/grip-example|1.0.0",
+  "status": "completed",
+  "item": [
+    {
+      "linkId": "dominant-series",
+      "item": [
+        {
+          "linkId": "dom1",
+          "answer": [
+            {
+              "valueQuantity": {
+                "value": 10,
+                "unit": "kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dom2",
+          "answer": [
+            {
+              "valueQuantity": {
+                "value": 20,
+                "unit": "kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dom3",
+          "answer": [
+            {
+              "valueQuantity": {
+                "value": 30,
+                "unit": "kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "domAvg",
+          "answer": [
+            {
+              "valueQuantity": {
+                "value": 20,
+                "unit": "kg",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

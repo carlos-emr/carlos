@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/v1/manifest.schema.json",
+  "title": "CARLOS native form package manifest, format 1",
+  "description": "One release and its exact payload inventory. CARLOS verifies directory identity, sizes, hashes, metadata, required assets and approval by the host separately.",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "edition", "language", "region", "release", "license", "sha256"],
+  "properties": {
+    "format": {"const": 1},
+    "id": {"$ref": "#/$defs/token"},
+    "edition": {"$ref": "#/$defs/token"},
+    "language": {"$ref": "#/$defs/token"},
+    "region": {"$ref": "#/$defs/token"},
+    "release": {"$ref": "#/$defs/token"},
+    "license": {"$ref": "#/$defs/token"},
+    "sha256": {
+      "type": "object",
+      "required": ["form.json", "LICENSE.md"],
+      "maxProperties": 128,
+      "additionalProperties": false,
+      "properties": {
+        "form.json": {"$ref": "#/$defs/digest"},
+        "LICENSE.md": {"$ref": "#/$defs/digest"}
+      },
+      "patternProperties": {
+        "^assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[.](png|pdf|json)(?![\\s\\S])": {"$ref": "#/$defs/digest"}
+      }
+    }
+  },
+  "$defs": {
+    "token": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?![\\s\\S])"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"}
+  }
+}

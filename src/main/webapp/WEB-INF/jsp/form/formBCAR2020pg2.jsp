@@ -87,9 +87,8 @@
                 src="<%=request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-                type="text/javascript"></script>
+        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
+        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" type="text/javascript"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
 
         <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
@@ -1072,7 +1071,7 @@
                             <table width="100%" class="outside-border">
                                 <tr>
                                     <td colspan="2">
-                                        <span class="title">16.</span> <span class="title"><fmt:message key="form.formBCAR2020pg3.section.perinatalConsiderationsAndReferrals"/></span>
+                                        <span class="title"><fmt:message key="form.formBCAR2020pg3.section.perinatalConsiderationsAndReferrals"/></span>
                                     </td>
                                 </tr>
                                 <tr>

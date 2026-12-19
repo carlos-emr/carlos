@@ -1,0 +1,197 @@
+{
+  "format": 2,
+  "releases": [
+    {
+      "id": "2minwalk",
+      "views": [
+        "form2minwalk"
+      ],
+      "formClass": "2MinWalk",
+      "table": "form2MinWalk",
+      "family": "rehab",
+      "manifests": [
+        "f8020f8e2ed7f16ae4fd46c87318feb1c2b7db5d64cf4da69f0abc9b4ecd884f",
+        "f73103098971ce97ba0fdd3e3b64ab87be815820dd0ac0b37642dd5c5c004ab4",
+        "1b4d798f9172d4a9aa02ac96d4f24cc465ca9a941884ca2129f8f05e470847f5"
+      ],
+      "required": true,
+      "unmarked": "current",
+      "active": "f8020f8e2ed7f16ae4fd46c87318feb1c2b7db5d64cf4da69f0abc9b4ecd884f"
+    },
+    {
+      "id": "internet-access",
+      "views": [
+        "formInternetAccess"
+      ],
+      "formClass": "InternetAccess",
+      "table": "formInternetAccess",
+      "family": "rehab",
+      "manifests": [
+        "fb0add9a38fe5d5efb2154aa7257fe869c62b55ee5c403b08f987f8f31685ce9",
+        "caadc8405ad0ef7c026b8c298f7a9f1609f68ff911f307833c22c4af4a23a10b",
+        "2e1b06f6031966713e2d009a8307f889b4a7999e5540623c30e9dbf96e8aff9d"
+      ],
+      "required": true,
+      "active": "fb0add9a38fe5d5efb2154aa7257fe869c62b55ee5c403b08f987f8f31685ce9"
+    },
+    {
+      "id": "treatment-preference",
+      "views": [
+        "formtreatmentpref"
+      ],
+      "formClass": "TreatmentPref",
+      "table": "formTreatmentPref",
+      "family": "rehab",
+      "manifests": [
+        "27d8ff5af7f179c416a699b1534c02095e3b5a64c87c61102d56d48922f6bf72",
+        "be82cff9715c29fdc50fd69770c8bcf7336b9be5bf13b81ce9946c85403f6387",
+        "e564039401f6e693755a6add7236458926268c49dbf2d79820b8ac43c67c9f8c"
+      ],
+      "required": true,
+      "active": "27d8ff5af7f179c416a699b1534c02095e3b5a64c87c61102d56d48922f6bf72"
+    },
+    {
+      "id": "falls-history",
+      "views": [
+        "formfalls"
+      ],
+      "formClass": "Falls",
+      "table": "formFalls",
+      "family": "rehab",
+      "manifests": [
+        "a5d7e41edf25c4ca7d1ba6ee02c542ce09ccab7ec3a215cc64ad8e7242cf7a08",
+        "fe25c79c74232b53ed9a8c2cd380b7dc18467d3614944785f973a4843845c60f"
+      ],
+      "required": true,
+      "active": "a5d7e41edf25c4ca7d1ba6ee02c542ce09ccab7ec3a215cc64ad8e7242cf7a08"
+    },
+    {
+      "id": "rourke-2017",
+      "views": [
+        "formrourke2017complete"
+      ],
+      "formClass": "Rourke2017",
+      "table": "formRourke2017",
+      "family": "native-row-and-flags",
+      "manifests": [
+        "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
+        "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137",
+        "f103eec9cab21a6076ba3f0cf9bacdf5cf9937dbfddb7534e013ca327a3a0df7"
+      ],
+      "required": true,
+      "active": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d"
+    },
+    {
+      "id": "bc-ar-2020",
+      "views": [
+        "formBCAR2020pg1",
+        "formBCAR2020pg2",
+        "formBCAR2020pg3",
+        "formBCAR2020pg4",
+        "formBCAR2020pg5",
+        "formBCAR2020Attachments"
+      ],
+      "formClass": "BCAR2020",
+      "table": "formBCAR2020",
+      "family": "page-value-service",
+      "manifests": [
+        "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466",
+        "851c9371c6f6f51149405425a1114aaba9aa4762cee5c8e9b470a1496245c283",
+        "4e11935f64538c7ea985beba7239370e221248d3b6f2e2a14e4f90b5e92a833d",
+        "fe517f6ded038424b3e9bd539226236214070413464408199b9faea2b785ccab"
+      ],
+      "required": true,
+      "active": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466"
+    },
+    {
+      "id": "risk-assessment",
+      "views": [
+        "formselfadministered"
+      ],
+      "formClass": "SelfAdministered",
+      "table": "formSelfAdministered",
+      "family": "rehab",
+      "manifests": [
+        "4773e12b19cc0decc78a863dfe10f65bc77f47fc680abcff05f30a89021d60c2",
+        "3f5546978cec2e3513219f415f4c39860871a55f6dc0b697448fa99bcf05261e"
+      ],
+      "required": true,
+      "active": "4773e12b19cc0decc78a863dfe10f65bc77f47fc680abcff05f30a89021d60c2"
+    },
+    {
+      "id": "satisfaction-scale",
+      "views": [
+        "formSatisfactionScale"
+      ],
+      "formClass": "SatisfactionScale",
+      "table": "formSatisfactionScale",
+      "family": "rehab",
+      "manifests": [
+        "ded79a1e91d403736386c75875f2a8584e327954e871115c82bde77078cae78f",
+        "98967a55d0481c0e1c4c40cbf4661a4068a6c515f5fc06fe722beed8ac4ef576"
+      ],
+      "required": true,
+      "active": "ded79a1e91d403736386c75875f2a8584e327954e871115c82bde77078cae78f"
+    },
+    {
+      "id": "home-fast",
+      "views": [
+        "formhomefalls"
+      ],
+      "formClass": "HomeFalls",
+      "table": "formHomeFalls",
+      "family": "rehab",
+      "manifests": [
+        "6ea6a83605068a66465457694a8240d86a5e4453e3fb25dcf67467dc96083a20",
+        "b803cc43a70481b1fb3e3e9507cd2dbc99c61b0cf224e9ec61cd4a627f8aed9c"
+      ],
+      "required": true,
+      "active": "6ea6a83605068a66465457694a8240d86a5e4453e3fb25dcf67467dc96083a20"
+    },
+    {
+      "id": "sf36",
+      "views": [
+        "formSF36"
+      ],
+      "formClass": "SF36",
+      "table": "formSF36",
+      "family": "rehab",
+      "manifests": [
+        "030654e839777847aff388e1399404d72ae7bd94a6c9a91afe769da64f403003",
+        "a50d95e4bff950a1d4f2db02c7d9b9cafd07ef80e3fc8cdcf3d9a03cf1877f32"
+      ],
+      "required": true,
+      "active": "030654e839777847aff388e1399404d72ae7bd94a6c9a91afe769da64f403003"
+    },
+    {
+      "id": "caregiver-sf36",
+      "views": [
+        "formSF36caregiver"
+      ],
+      "formClass": "SF36Caregiver",
+      "table": "formSF36Caregiver",
+      "family": "rehab",
+      "manifests": [
+        "201daaa04e9f59be5a03872e5803305d73926e952e406f8b8d9fedadc44d0f59",
+        "d9e70aa2c5e2f61e18dff15e92085323ebb5626977028a53ca33838b82b74e6e"
+      ],
+      "required": true,
+      "active": "201daaa04e9f59be5a03872e5803305d73926e952e406f8b8d9fedadc44d0f59"
+    },
+    {
+      "id": "cesd",
+      "views": [
+        "formCESD"
+      ],
+      "formClass": "CESD",
+      "table": "formCESD",
+      "family": "rehab",
+      "manifests": [
+        "545d5f52d0510394ab2ef5f34f7c7c2613265ac4c0bbe129e7d32c8209d280db",
+        "5a476b91e108336ac6d15d74d554f572882bf9229cf86e068be0ea85971e5b77"
+      ],
+      "required": true,
+      "active": "545d5f52d0510394ab2ef5f34f7c7c2613265ac4c0bbe129e7d32c8209d280db"
+    }
+  ]
+}

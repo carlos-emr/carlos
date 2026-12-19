@@ -95,6 +95,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(DemographicDao.class, mock(DemographicDao.class));
         registerMock(FormBCAR2020Dao.class, formDao);

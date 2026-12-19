@@ -1,0 +1,82 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    SPDX-License-Identifier: AGPL-3.0-only
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as
+    published by the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<c:set var="frame" value="${requestScope.structuredForm}"/>
+<!doctype html>
+<html lang="${carlos:forHtmlAttribute(frame.language())}">
+<head>
+    <meta charset="utf-8">
+    <title><c:out value="${frame.title()}"/></title>
+    <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css" integrity="sha384-RkASv+6KfBMW9eknReJIJ6b3UnjKOKC5bOUaNgIY778NFbQ8MtWq9Lr/khUgqtTt">
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
+    <c:if test="${frame.language().split('-')[0] eq 'es'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/es.js" integrity="sha384-j/aEP2b+3OKmGqank2qCSosSrlrF9jpIpdgApXq2ryJYBpLSbEi63/PDdL+rKmcQ"></script>
+    </c:if>
+    <c:if test="${frame.language().split('-')[0] eq 'fr'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/fr.js" integrity="sha384-G+W4MJlWkqyxrTEDGqlYx0mcjIOCc60/SvgTHEM8GSs85gMIzcJ2FERdERxhEJ88"></script>
+    </c:if>
+    <c:if test="${frame.language().split('-')[0] eq 'pl'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pl.js" integrity="sha384-W0DNcxEk6/n5JfjgytuutdTkGD5dFcAQOqDuhxNIi3obt6P07XYspdjhAFJAA5f9"></script>
+    </c:if>
+    <c:if test="${frame.language().split('-')[0] eq 'pt'}">
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pt.js" integrity="sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"></script>
+    </c:if>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-tsXQE8r261/uOLkknD2xgVkKogaPcK8oJ9nrtb371AKfQ4fBZup7K/nLavTh/BFt">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-XPE0C4yhNnxyiOFIx7fnR8w7ivuWpbzKoe52/Z5b6PnhfaAx1llx0ciDk+kzc7Kz">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/navigation.css" integrity="sha384-pHhmv5P41cz3NWhrtO/bRGBAdlZ/I8PbEikWDs+S0pRNZUbhc1pk+koDJdvZHncJ">
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-XM1gH8EC4d/vbCndZBjFNxX+DNyw0HZNLBCF603BLtEU9aF01gMu7cjEBvuWbKA6"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-w35yoes+pEZ8tEnUHV5mQuSkv0DlW3nknDhoGKSNuMx0whjHATi0G5OeBVYPjMJ4"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-V1fgVl9kG97TxDG09rofhcQkVQmgNERoqd4LXkby7jf4VK2xzpvP60E3W6HbhbOC"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-0sZvcUm3IWBVvGJc8SspgIPkcBY0PhiqybRXV5fIYNB3ZoJ+UR+eb4zLqQ8+OPlq"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-KjolAAAWccW3HqQ9MoIu8EyaHcFMapbhLitPkNuJR34oCTTsZKKXKzIUK3Ivu2gk"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-MHxpgZNfGQ2jXe3+w7tk8eV4Bc+/DnVWNhGN3D8rwN+GNYtNJ/cTshzssCkl7Mp9"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-PEC0FRGM8DkwV86FXLoins/EDBXyHtDip6kLeatbCcNtyuFQsXqPCGfuH3BgflIW"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-02dV+EdAIEi/eFNt61ULGpc+eHXaYKagVkCblGnGUiTGIMJhdcNoZ8ZAc00NlYp/"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-FommpcNqkjzGkvGDPo8Ne6SFmt2NGJjrW4OiXJ9OCmJDvIBAb1z0bK1tjuuKwmY8"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-9eHLsKcfzdCQ6ctJE+2gluRZlbAEFNq4yes39h7dYsiNB6R/PCvYJsKQiPCt9iQr"></script>
+</head>
+<body>
+<main class="container-fluid p-0" aria-labelledby="form-title">
+    <h1 class="visually-hidden" id="form-title"><c:out value="${frame.title()}"/></h1>
+    <nav id="pages" class="nav" aria-label="Form pages" hidden></nav>
+    <div id="brand" hidden></div>
+    <aside id="warnings" class="alert alert-warning" aria-label="Stored answers" hidden></aside>
+    <div id="status" class="alert alert-info py-1 px-2 mb-1" role="alert">Loading the form. If this message remains, reopen the form or contact support.</div>
+    <noscript>This form requires JavaScript. No changes have been saved.</noscript>
+    <form id="native-form" aria-labelledby="form-title" method="post" action="${carlos:forHtmlAttribute(ctx)}/form/formname" autocomplete="off" inert>
+        <input type="hidden" name="demographic_no" value="${frame.patient()}">
+        <input type="hidden" name="formCreated" value="${carlos:forHtmlAttribute(frame.created())}">
+        <input type="hidden" name="form_class" value="${carlos:forHtmlAttribute(frame.formClass())}">
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(frame.link())}">
+        <input type="hidden" name="formId" value="${frame.source()}">
+        <input type="hidden" name="submit" value="exit">
+        <input type="hidden" name="studyID" value="${carlos:forHtmlAttribute(frame.studyId())}">
+        <input type="hidden" name="structuredEditor" value="${carlos:forHtmlAttribute(frame.editor())}">
+        <input type="hidden" name="confirmedIncomplete" value="">
+        <div id="sheet"></div>
+    </form>
+</main>
+<div id="structured-data" hidden data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"></div>
+</body>
+</html>

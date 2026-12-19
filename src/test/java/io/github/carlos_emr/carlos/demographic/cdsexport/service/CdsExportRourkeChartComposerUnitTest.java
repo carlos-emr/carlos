@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import jakarta.persistence.Column;
 import jakarta.persistence.Transient;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
+import org.junit.jupiter.api.BeforeEach;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +50,7 @@ import java.util.TreeSet;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -58,7 +62,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("unit")
 @Tag("cds-export")
 @Tag("report")
-class CdsExportRourkeChartComposerUnitTest {
+class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
+    @BeforeEach
+    void configureUninstalledReports() {
+        createAndRegisterMock(NativeFormLedger.class);
+    }
+
     private static Set<String> columns(String table) {
         var result = new TreeSet<String>();
         for (var column : CdsExportSourceCatalogue.current().physical(table).orElseThrow().columns())
@@ -203,6 +212,29 @@ class CdsExportRourkeChartComposerUnitTest {
                 1, 1, null, false);
 
         assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group, demographic("FIXTURE")))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
+                .hasMessage("FORM_MAPPING_MISMATCH");
+    }
+
+    @Test
+    void shouldPrintBothCapturedNotesAndStoredDemographics_onlyForTheirOriginalRevision() throws Exception {
+        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27",
+                "c_pName", "STORED, NAME", "c_birthDate", "2024-01-15", "start_of_gestation", "2023-04-10"));
+        var rows = new ArrayList<>(group.rows());
+        for (String key : List.of("p3_immunization", "p4_immunization")) {
+            rows.add(CdsExportDataSummaryPlannerUnitTest.row("native_form_note", key,
+                    "form_class", "Rourke2017", "demographic_no", "27", "form_id", "12",
+                    "note_key", key, "note_text", "Synthetic " + key));
+        }
+        var props = CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"), true);
+        assertThat(props.getProperty("c_pName")).isEqualTo("STORED, NAME");
+        assertThat(props.getProperty("c_gestationalAge")).isEqualTo("40 weeks");
+        assertThat(props.getProperty("p3_immunization")).isEqualTo("Synthetic p3_immunization");
+        assertThat(props.getProperty("p4_immunization")).isEqualTo("Synthetic p4_immunization");
+        rows.add(CdsExportDataSummaryPlannerUnitTest.row("native_form_note", "other",
+                "form_class", "Rourke2017", "demographic_no", "28", "form_id", "12",
+                "note_key", "p4_immunization", "note_text", "Other chart"));
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group.withRows(rows), demographic("NEW"), true))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
                 .hasMessage("FORM_MAPPING_MISMATCH");
     }

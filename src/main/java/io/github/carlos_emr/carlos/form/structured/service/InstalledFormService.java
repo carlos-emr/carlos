@@ -1,0 +1,312 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+
+/**
+ * Discover installed native form packages in an administrator-owned, read-only directory.
+ * Each child holds one complete release. Stage replacements outside the tree before publishing.
+ * Digests verify consistency with the local manifest. The installer establishes provenance.
+ */
+public final class InstalledFormService {
+    private static final int MAX_FORMS = 512;
+    private static final int MAX_FILES = 128;
+    private static final int MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
+    private static final int MAX_ASSET_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_MANIFEST_BYTES = 64 * 1024;
+    private static final Set<String> MANIFEST_KEYS = Set.of("format", "id", "edition", "language",
+            "region", "release", "license", "sha256");
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
+    private static final Pattern ASSET = Pattern.compile("assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[.](png|pdf|json)");
+    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+
+    private final FormBindingParser loader = new FormBindingParser();
+
+    public record InstalledForm(String id, String edition, String release, String language,
+                                String region, FormBindings bindings, String license,
+                                Map<String, String> sha256) {
+        public InstalledForm {
+            sha256 = Map.copyOf(sha256);
+        }
+    }
+
+    /** A bad edition stays unavailable, and its failure is separate from a missing installation. */
+    public record Discovery(Map<String, InstalledForm> forms, Map<String, String> failures) {
+        public Discovery {
+            forms = Map.copyOf(forms);
+            failures = Map.copyOf(failures);
+        }
+    }
+
+    /** Strict verification for a complete delivery before installation. */
+    public Map<String, InstalledForm> discover(Path root) throws IOException {
+        var result = inspect(root);
+        if (!result.failures().isEmpty()) {
+            throw new IOException("Invalid installed form(s): " + result.failures());
+        }
+        return result.forms();
+    }
+
+    /**
+     * Existing references are supplied by the trusted deployment or history inventory.
+     * These are availability checks only. They do not control whether a new form is installed.
+     * Historical release identity and digest checks still belong to the history resolver.
+     */
+    public Discovery inspect(Path root, Set<String> expectedIds) throws IOException {
+        var expected = Set.copyOf(expectedIds);
+        require(expected.size() <= MAX_FORMS && expected.stream().allMatch(TOKEN.asMatchPredicate()),
+                "Invalid expected form IDs");
+        var result = inspect(root);
+        var failures = new HashMap<>(result.failures());
+        for (String id : expected) {
+            if (!result.forms().containsKey(id)) {
+                failures.putIfAbsent(id, "Required package missing");
+            }
+        }
+        return new Discovery(result.forms(), failures);
+    }
+
+    /**
+     * A new site may have no installed packages. Pass known dependencies to the overload
+     * above when inspecting an existing site. Surface failures before routing any requests.
+     */
+    public Discovery inspect(Path root) throws IOException {
+        BasicFileAttributes attributes;
+        try {
+            attributes = attributes(root);
+        } catch (NoSuchFileException _) {
+            return new Discovery(Map.of(), Map.of());
+        }
+        require(attributes.isDirectory(), "Expected an installed forms directory");
+        var forms = new HashMap<String, InstalledForm>();
+        var failures = new HashMap<String, String>();
+        int invalidNames = 0;
+        try (var children = Files.newDirectoryStream(root)) {
+            for (var dir : children) {
+                String id = dir.getFileName().toString();
+                require(forms.size() + failures.size() < MAX_FORMS, "Too many installed forms");
+                if (!TOKEN.matcher(id).matches()) {
+                    // Report invalid entries without copying unsafe names or masking a valid package ID.
+                    failures.put("invalid entry #" + ++invalidNames, "Invalid name in forms directory");
+                    continue;
+                }
+                require(!forms.containsKey(id) && !failures.containsKey(id), "Duplicate package");
+                try {
+                    require(attributes(dir).isDirectory(), "Invalid package directory");
+                    forms.put(id, readPackage(dir, id).form());
+                } catch (IllegalArgumentException | IOException | DirectoryIteratorException failure) {
+                    failures.put(id, "Invalid or unreadable package");
+                }
+            }
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+        return new Discovery(forms, failures);
+    }
+
+    /** Both projections originate from the same bytes verified against the manifest. */
+    record Verified(InstalledForm form, JsonNode definition, String manifestDigest, Map<String,String> assets) {}
+
+    /** Resolve just the trusted route's package, independent of unrelated staged definitions. */
+    Verified load(Path root, String id) throws IOException {
+        require(root.isAbsolute() && attributes(root).isDirectory(), "Invalid forms root");
+        require(TOKEN.matcher(id).matches(), "Invalid package ID");
+        Path dir = root.resolve(id);
+        BasicFileAttributes entry;
+        try {
+            entry = attributes(dir);
+        } catch (NoSuchFileException _) {
+            return null;
+        }
+        require(entry.isDirectory(), "Invalid package directory");
+        return readPackage(dir, id);
+    }
+
+    private Verified readPackage(Path dir, String id) throws IOException {
+        byte[] raw = read(dir.resolve("manifest.json"), MAX_MANIFEST_BYTES);
+        String manifestDigest = HexFormat.of().formatHex(sha256().digest(raw));
+        var manifest = FormBindingParser.parse(raw);
+        var assets = new HashMap<String,String>();
+        var resources = new HashMap<String, byte[]>();
+        require(manifest.isObject() && manifest.size() == MANIFEST_KEYS.size()
+                && manifest.propertyStream().allMatch(e -> MANIFEST_KEYS.contains(e.getKey())),
+                "Unexpected manifest schema");
+        var format = manifest.path("format");
+        require(format.isInt() && format.intValue() == 1, "Unsupported manifest format");
+        require(id.equals(token(manifest, "id")), "Directory and manifest IDs differ");
+        String edition = token(manifest, "edition");
+        String language = token(manifest, "language");
+        String region = token(manifest, "region");
+        String release = token(manifest, "release");
+        String license = token(manifest, "license");
+
+        var hashes = manifest.path("sha256");
+        require(hashes.isObject() && hashes.size() <= MAX_FILES
+                && hashes.has("form.json") && hashes.has("LICENSE.md"), "Incomplete package inventory");
+        // Resolve only paths enumerated on disk. The manifest never supplies a filesystem path.
+        var files = inventory(dir);
+        require(hashes.size() == files.size(), "Missing or unexpected package files");
+        var digest = sha256();
+        var verified = new HashMap<String, String>();
+        var images = new HashSet<String>();
+        int remaining = MAX_PACKAGE_BYTES;
+        JsonNode definition = null;
+        for (var file : files.entrySet()) {
+            String name = file.getKey();
+            String expected = hashes.path(name).textValue();
+            require(expected != null && SHA256.matcher(expected).matches(), "Missing or invalid digest for " + name);
+            int limit = name.endsWith(".json") ? FormBindingParser.BYTE_LIMIT : MAX_ASSET_BYTES;
+            byte[] bytes = read(file.getValue(), Math.min(limit, remaining));
+            remaining -= bytes.length;
+            String actual = HexFormat.of().formatHex(digest.digest(bytes));
+            require(actual.equals(expected), "Digest mismatch for " + name);
+            verified.put(name, actual);
+            if (name.endsWith(".png") && pngHeader(bytes)) {
+                images.add(name);
+                assets.put(name, "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(bytes));
+            }
+            if (name.equals("assets/notes.pdf")) {
+                require(bytes.length >= 5 && new String(bytes, 0, 5, StandardCharsets.US_ASCII)
+                        .equals("%PDF-"), "Invalid reference document");
+                assets.put(name, java.util.Base64.getEncoder().encodeToString(bytes));
+            }
+            if (name.startsWith("assets/questionnaire") && name.endsWith(".json")) {
+                resources.put(name, bytes);
+            } else if (name.endsWith(".json")) {
+                var data = FormBindingParser.parse(bytes);
+                if (name.equals("form.json")) definition = data;
+                else assets.put(name, data.toString());
+            }
+        }
+        require(definition != null && id.equals(definition.path("id").textValue())
+                && edition.equals(definition.path("edition").textValue())
+                && language.equals(definition.path("locale").textValue())
+                && license.equals(definition.path("license").textValue()), "Manifest and form metadata differ");
+        definition = NativeQuestionnaire.project(id, release, definition, assets, resources);
+        var bindings = loader.project(definition);
+        if (assets.containsKey(NativeGeometry.ASSET)) {
+            require(resources.containsKey(NativeQuestionnaire.PRIMARY) && assets.containsKey("assets/workflow.json"),
+                    "Page geometry requires a verified Questionnaire and workflow");
+            var workflow = FormBindingParser.parse(assets.get("assets/workflow.json").getBytes(StandardCharsets.UTF_8));
+            require(!workflow.has("referenceNotes") || ("assets/notes.pdf".equals(workflow.get("referenceNotes").textValue())
+                    && assets.containsKey("assets/notes.pdf")), "Missing approved reference notes");
+            var geometry = FormBindingParser.parse(assets.get(NativeGeometry.ASSET).getBytes(StandardCharsets.UTF_8));
+            NativeGeometry.verify(geometry, definition, workflow, images);
+        }
+        if (assets.containsKey(NativeFormRequirements.ASSET)) {
+            NativeFormRequirements.read(FormBindingParser.parse(
+                    assets.get(NativeFormRequirements.ASSET).getBytes(StandardCharsets.UTF_8)), bindings);
+        }
+        require(images.containsAll(bindings.imageKeys()), "Missing or invalid form image");
+        return new Verified(new InstalledForm(id, edition, release, language, region, bindings,
+                license, verified), definition, manifestDigest, Map.copyOf(assets));
+    }
+
+    // Bound the decoded dimensions of declared PNG images before supplying verified bytes to the browser.
+    private static boolean pngHeader(byte[] bytes) {
+        if (bytes.length < 45) return false;
+        var buffer = ByteBuffer.wrap(bytes);
+        if (buffer.getLong() != 0x89504e470d0a1a0aL || buffer.getInt() != 13
+                || buffer.getInt() != 0x49484452) return false; // PNG signature and first IHDR chunk
+        int width = buffer.getInt();
+        int height = buffer.getInt();
+        return width > 0 && height > 0 && (long) width * height <= 16_777_216;
+    }
+
+    private static Map<String, Path> inventory(Path dir) throws IOException {
+        var files = new HashMap<String, Path>();
+        try (var children = Files.newDirectoryStream(dir)) {
+            for (var child : children) {
+                String name = child.getFileName().toString();
+                switch (name) {
+                    case "manifest.json" -> { /* Already read. */ }
+                    case "form.json", "LICENSE.md" -> files.put(name, child);
+                    case "assets" -> {
+                        require(attributes(child).isDirectory(), "Invalid assets directory");
+                        try (var assets = Files.newDirectoryStream(child)) {
+                            for (var asset : assets) {
+                                String key = "assets/" + asset.getFileName();
+                                require(files.size() < MAX_FILES && ASSET.matcher(key).matches(),
+                                        "Too many or unsupported assets");
+                                files.put(key, asset);
+                            }
+                        }
+                    }
+                    default -> throw new IOException("Unexpected package entry");
+                }
+            }
+        }
+        return files;
+    }
+
+    private static BasicFileAttributes attributes(Path path) throws IOException {
+        return Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+    }
+
+    static byte[] read(Path path, int limit) throws IOException {
+        var attributes = attributes(path);
+        require(attributes.isRegularFile() && attributes.size() > 0 && attributes.size() <= limit,
+                "Expected a nonempty regular file within limits: " + path.getFileName());
+        try (var input = Files.newInputStream(path, NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(limit + 1);
+            require(bytes.length == attributes.size(), "File changed during verification");
+            return bytes;
+        }
+    }
+
+    private static String token(JsonNode manifest, String key) throws IOException {
+        String value = manifest.path(key).textValue();
+        require(value != null && TOKEN.matcher(value).matches(), "Invalid metadata: " + key);
+        return value;
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("Required digest unavailable", failure);
+        }
+    }
+
+    private static void require(boolean condition, String diagnostic) throws IOException {
+        if (!condition) throw new IOException(diagnostic);
+    }
+}

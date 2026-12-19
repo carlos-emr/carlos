@@ -5,6 +5,12 @@ import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormType.Prefill;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormScore;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSnapshot;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -77,10 +83,16 @@ public class RehabStudyFormService {
             values.setProperty("formCreated",
                     UtilDateUtilities.DateToString(new Date(), RehabStudyFormValues.DATE_FORMAT));
             if (type.prefill().contains(Prefill.BIRTH_DATE)) {
-                Date birth = UtilDateUtilities.calcDate(StringUtils.trimToEmpty(demographic.getYearOfBirth()),
-                        StringUtils.trimToEmpty(demographic.getMonthOfBirth()),
-                        StringUtils.trimToEmpty(demographic.getDateOfBirth()));
-                values.setProperty("dob", UtilDateUtilities.DateToString(birth, RehabStudyFormValues.DATE_FORMAT));
+                String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
+                String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
+                String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
+                // A calendar must not silently roll an impossible date into a different copied birth date.
+                if (type.columns().stream().anyMatch(RehabStudyColumn.Day.class::isInstance)) {
+                    values.setProperty("dob", RehabSnapshot.birthDate(year, month, day));
+                } else {
+                    Date birth = UtilDateUtilities.calcDate(year, month, day);
+                    values.setProperty("dob", UtilDateUtilities.DateToString(birth, RehabStudyFormValues.DATE_FORMAT));
+                }
             }
             if (type.prefill().contains(Prefill.SEX)) {
                 values.setProperty("sex", StringUtils.trimToEmpty(demographic.getSex()));
@@ -132,6 +144,43 @@ public class RehabStudyFormService {
         return insert(actor, type, patient, sourceId, values);
     }
 
+    /** Load a reviewed native definition without the legacy HTML formatting or loss of SQL NULL. */
+    @Transactional
+    public RehabSnapshot openStructured(LoggedInInfo actor, Definition definition, int patient, int source) {
+        return snapshot(actor, RehabAdapter.type(definition), patient, source);
+    }
+
+    private <E extends RehabStudyAssessment> RehabSnapshot snapshot(LoggedInInfo actor, RehabStudyFormType<E> type,
+            int patient, int source) {
+        require(actor, patient, "r");
+        int latest = forms.latestId(type.entity(), patient);
+        return source == 0 ? RehabSnapshot.initial(type, patient, latest, load(actor, type, patient, 0))
+                : RehabSnapshot.saved(type, patient, source, latest, requireVersion(type, patient, source));
+    }
+
+    /**
+     * Recheck access and the exact opening under the same patient lock that serializes legacy
+     * saves. A deliberate edit of a historical row remains possible, but an intervening save
+     * invalidates the opening. Retries can never append a second version from the same page.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
+    public int saveStructured(LoggedInInfo actor, Definition definition, int patient, int source,
+            RehabSubmission submission) {
+        require(actor, patient, "w");
+        var type = RehabAdapter.type(definition);
+        Date now = FormXmlArchive.currentSecond();
+        Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
+                forms.lockAndFindEditsSince(type.entity(), patient, now));
+        var baseline = snapshot(actor, type, patient, source);
+        var candidate = submission.validate(baseline, definition.bindings(),
+                values -> definition.requiresCompletion("exit".equals(submission.posted().get("submit"))
+                        ? "saveExit" : "save", values));
+        NativeFormScore.configured(definition).ifPresent(score -> score.validate(baseline, candidate));
+        var form = baseline.version(type, candidate);
+        form.setFormEdited(edited);
+        return persist(actor, type, patient, form, edited);
+    }
+
     private <E extends RehabStudyAssessment> int insert(LoggedInInfo actor, RehabStudyFormType<E> type, int patient,
             int sourceId, Properties values) {
         if (sourceId > 0) requireVersion(type, patient, sourceId);
@@ -141,6 +190,11 @@ public class RehabStudyFormService {
         Date edited = FormXmlArchive.nextEditTime(type.table(), patient, now,
                 forms.lockAndFindEditsSince(type.entity(), patient, now));
         E form = RehabStudyFormValues.fromProperties(type, values, edited);
+        return persist(actor, type, patient, form, edited);
+    }
+
+    private int persist(LoggedInInfo actor, RehabStudyFormType<?> type, int patient,
+            RehabStudyAssessment form, Date edited) {
         form.setDemographicNo(patient);
         form.setProviderNo(Integer.valueOf(actor.getLoggedInProviderNo()));
         forms.persist(form);

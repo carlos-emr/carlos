@@ -200,7 +200,7 @@ public class FrmBCAR2020Record extends FrmRecord {
         return isGlobalFieldName(fieldName);
     }
 
-    static boolean isGlobalFieldName(String fieldName) {
+    public static boolean isGlobalFieldName(String fieldName) {
         return globalFields.contains(fieldName);
     }
 

@@ -1,0 +1,436 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+// Pass one or more package directories. Exercise the installed browser scripts
+// against synthetic authorized contexts without accessing clinical data or a
+// live server. The expected components come from the package, never from the DOM.
+const assert = require('node:assert/strict');
+const {readFileSync, lstatSync} = require('node:fs');
+const {join} = require('node:path');
+const {createHash} = require('node:crypto');
+const {launchBrowser} = require('./lib/playwright-harness');
+const {mount, projectGeometry} = require('./lib/native-form-browser-checks.cjs');
+const Definition = require('../src/main/webapp/js/native-forms/definition.js');
+
+// Mirror NativeScreenSpecification.project on the display supplied to this test.
+// A package can refer only to text nodes, never fields, arbitrary JSON or record data.
+const displayText = /^\/pages\/(?:0|[1-9][0-9]{0,4})(?:\/items\/(?:0|[1-9][0-9]{0,4})){1,48}$/;
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function projectScreen(screen, display) {
+    if (screen === undefined) return {};
+    assert(object(screen) && Object.keys(screen).length === 3 && screen.format === 1 &&
+        object(screen.accessibleNames) && object(screen.textCounters) &&
+        object(display?.fields) && Array.isArray(display.pages), 'Malformed native screen specification');
+    const count = Object.keys(display.fields).length;
+    assert(count <= 10000 && Object.keys(screen.accessibleNames).length <= count &&
+        Object.keys(screen.textCounters).length <= count, 'Too many screen bindings');
+    const names = Object.entries(screen.accessibleNames).map(([key, parts]) => {
+        assert(Object.hasOwn(display.fields, key) && object(display.fields[key]), 'Unknown accessible name field ' + key);
+        assert(Array.isArray(parts) && parts.length > 0 && parts.length <= 16 &&
+            new Set(parts).size === parts.length, 'Invalid accessible name parts for ' + key);
+        const name = parts.map(path => {
+            assert(typeof path === 'string' && displayText.test(path), 'Invalid accessible name path for ' + key);
+            const value = path.split('/').slice(1).reduce((node, part) => node?.[part], display);
+            assert(typeof value === 'string' && value.length <= 2048, 'Missing display text for ' + key);
+            const text = value.replace(/\p{White_Space}+/gu, ' ').replace(/^[ \u001c-\u001f]+|[ \u001c-\u001f]+$/gu, '');
+            assert(text && !/\p{Cc}/u.test(text), 'Invalid accessible name text for ' + key);
+            return text;
+        }).join(' ');
+        assert(name.length <= 2048, 'Accessible name too long for ' + key);
+        return [key, name];
+    });
+    const counters = Object.entries(screen.textCounters).map(([key, limits]) => {
+        assert(Object.hasOwn(display.fields, key) && display.fields[key]?.type === 'textarea' &&
+            object(limits) && Object.keys(limits).length === 2, 'Invalid text counter binding for ' + key);
+        const {characters, lines} = limits;
+        assert(Number.isSafeInteger(characters) && characters >= 1 && characters <= 65535 &&
+            Number.isSafeInteger(lines) && lines >= 1 && lines <= 1024, 'Invalid text counter limits for ' + key);
+        return [key, {characters, lines}];
+    });
+    const context = {};
+    if (names.length) context.accessibleNames = Object.fromEntries(names);
+    if (counters.length) context.textCounters = Object.fromEntries(counters);
+    return context;
+}
+
+function components(page) {
+    const nodes = [];
+    function visit(node) {
+        if (typeof node === 'string') return;
+        nodes.push(node);
+        node.items?.forEach(visit);
+    }
+    page.items.forEach(visit);
+    return nodes;
+}
+
+function load(dir) {
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json')));
+    const assets = new Map();
+    for (const [name, digest] of Object.entries(manifest.sha256)) {
+        assert(/^(LICENSE\.md|form\.json|assets\/[A-Za-z0-9][A-Za-z0-9_.-]*\.(json|png|pdf))$/.test(name));
+        assert(lstatSync(join(dir, name)).isFile());
+        const bytes = readFileSync(join(dir, name));
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, name);
+        if (name === 'assets/screen.json') {
+            // Jackson requires integer tokens. Check the token too on runtimes exposing JSON.parse source.
+            assets.set(name, JSON.parse(bytes, (_key, value, token) => {
+                if (typeof value === 'number' && token?.source)
+                    assert(/^[0-9]+$/.test(token.source), 'Expected integer screen parameter');
+                return value;
+            }));
+        } else if (name.endsWith('.json')) assets.set(name, JSON.parse(bytes));
+        else if (name.endsWith('.png')) assets.set(name, 'data:image/png;base64,' + bytes.toString('base64'));
+        else assets.set(name, true);
+    }
+    const definition = assets.get('form.json');
+    const model = Definition.load(definition);
+    assert.equal(definition.id, manifest.id);
+    const workflow = assets.get('assets/workflow.json');
+    const paged = workflow?.pages?.every(page => Array.isArray(page.controls));
+    const expected = new Map();
+    if (paged) {
+        assert.equal(definition.pages.length, workflow.pages.length);
+        for (const [index, page] of workflow.pages.entries()) {
+            assert.deepEqual(page.unresolvedLabels ?? [], [], 'Unresolved page labels');
+            for (const binding of page.controls) {
+                assert(!expected.has(binding.key), 'Duplicate workflow binding ' + binding.key);
+                expected.set(binding.key, {type: binding.type, page: index + 1});
+            }
+        }
+        assert.equal(expected.size, model.fields.size, 'Control inventory size mismatch');
+        for (const [key, field] of expected) {
+            assert.equal(model.fields.get(key)?.type, field.type, key);
+            assert.equal(model.fields.get(key).page, field.page, key);
+        }
+    }
+    const geometry = projectGeometry(assets);
+    const keys = new Set(model.imageKeys);
+    if (geometry) {
+        assert.equal(geometry.pages.length, definition.pages.length);
+        assert.equal(geometry.navigation.mode, paged ? 'rows' : 'tabs');
+        for (const node of geometry.pages.flatMap(components)) if (node.kind === 'image') keys.add(node.asset);
+    }
+    const images = Object.fromEntries([...keys].map(key => {
+        assert(key.endsWith('.png') && assets.has(key), 'Missing form image ' + key);
+        return [key, assets.get(key)];
+    }));
+    const context = {
+        sparse: Boolean(paged || workflow?.newRecord), demographicNo: 42, appointmentNo: 7,
+        birthDate: '2020-02-29', today: '2026-03-01', measurementsUrl: '/measurement',
+        geometry, layout: assets.get('assets/presentation.json')?.layout ?? {},
+        ...projectScreen(assets.get('assets/screen.json'), definition),
+        completionActions: workflow?.completionActions,
+        aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
+    };
+    if (assets.has('assets/scoring.json')) context.scoring = assets.get('assets/scoring.json');
+    if (assets.has('assets/rules.json')) context.rules = assets.get('assets/rules.json');
+    if (workflow?.referenceNotes) {
+        assert(assets.has(workflow.referenceNotes), 'Missing approved notes');
+        context.notesUrl = '/notes';
+    }
+    if (workflow?.banner) assert(assets.has(workflow.banner), 'Missing approved banner');
+    for (const graph of context.graphs ?? []) context[graph.urlKey] = '/report';
+    const opening = {definition, context, record: {}, images, readOnly: false, banner: assets.get(workflow?.banner)};
+    if (!paged) return [opening];
+    return workflow.pages.map((screen, index) => {
+        const imports = Object.fromEntries(Object.entries(screen.imports ?? {}).map(([key, options]) =>
+            [key, options.map(button => button.code ? {label: button.label, note: 'Synthetic'} : button)]));
+        return {...opening, context: {...context,
+            pageNumber: index + 1, pageUrls: workflow.pages.map((_, i) => '/screen/' + i), pageLabels: workflow.pageLabels,
+            printUrl: '/report', printPages: true, printDialog: {...workflow.printDialog,
+                submitMethod: 'print', pageKeys: workflow.pages.map((_, i) => 'page' + i)},
+            exclusiveGroups: screen.exclusiveGroups, copyFields: screen.copyFields, measurements: screen.measurements,
+            dateKeys: screen.controls.filter(binding => definition.fields[binding.key].valueType === 'date').map(item => item.key),
+            dependentFields: screen.dependentFields, imports, importUrl: '/imports', toKilograms: screen.toKilograms,
+            dependencies: screen.dependencies, calculations: screen.calculations, bulkChoices: screen.bulkChoices, multiSelect: screen.multiSelect
+        }};
+    });
+}
+
+// Deliberately reject visible orphan fragments from escaped JSP/HTML and
+// unexpanded templates. Clinical comparisons like "weight < 10" remain valid.
+const artifact = /<%|%>|\$\{|<\/?(?:[a-z]+:|script\b|style\b|iframe\b|input\b|textarea\b|option\b|select\b|button\b|form\b|div\b|span\b|table\b|tr\b|td\b|br\b)|\btype\s*=\s*["'](?:text\/javascript|application\/javascript)|\bon(?:click|change|blur|focus|keyup|keydown)\s*=|javascript:/i;
+async function inspect(page, index, data) {
+    const {definition, context} = data;
+    const expected = Object.entries(definition.fields).filter(([, field]) => field.page === index + 1);
+    const original = components(definition.pages[index]);
+    const nodes = context.geometry ? components(context.geometry.pages[index]) : original;
+    const assets = nodes.filter(n => n.kind === 'image').map(n => data.images[n.asset]);
+    if (context.geometry) {
+        // Check against the independent workflow and original template, not just
+        // the same geometry that is being rendered.
+        assert.deepEqual(nodes.filter(n => n.kind === 'field').map(n => n.key).sort(), expected.map(([key]) => key).sort());
+        for (const kind of ['reset', 'calculate']) {
+            assert.equal(nodes.filter(n => n.kind === kind).length, original.filter(n => n.kind === kind).length, kind);
+        }
+        assert.equal(nodes.filter(n => n.notes).length, original.filter(n => n.notes).length);
+        assert.deepEqual(nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort(),
+            original.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort());
+        assert.deepEqual(nodes.filter(n => n.kind === 'bulk').map(n => n.target).sort(),
+            (context.bulkChoices ?? []).map(choice => choice.keys[0]).sort());
+        assert.deepEqual(nodes.filter(n => n.kind === 'multi').map(n => n.target),
+            context.multiSelect ? [context.multiSelect.key] : []);
+        assert.deepEqual(nodes.filter(n => n.kind === 'imports').map(n => n.target).sort(), Object.keys(context.imports ?? {}).sort());
+    }
+    const mirrors = nodes.filter(node => node.kind === 'mirror').map(node => node.key);
+    const {geometry, ...controls} = context;
+    const result = await page.evaluate(async ({index, expected, context, navigation, pageCount, mirrors, assets, banner}) => {
+        const root = document.getElementById('native-page-' + (index + 1));
+        const errors = [];
+        // The proportional table layout uses a boxless display:contents panel.
+        // Require a painted child in that case, then check every control below.
+        const visible = node => getComputedStyle(node).visibility === 'visible' &&
+            Array.from(node.getClientRects()).some(rect => rect.width > 0 && rect.height > 0);
+        if (!root || root.hidden || !(getComputedStyle(root).display === 'contents'
+                ? Array.from(root.querySelectorAll('*')).some(visible) : visible(root)))
+            throw new Error('Page not visible');
+        const fields = new Map(expected);
+        const ids = new Set();
+        const names = context.accessibleNames ?? {};
+        const counters = context.textCounters ?? {};
+        const summary = document.querySelectorAll('.native-counter-summary');
+        if (summary.length !== (context.textCounters ? 1 : 0) ||
+                (summary.length && (!summary[0].hidden || summary[0].getAttribute('role') !== 'status')))
+            errors.push('Incorrect initial text counter summary');
+        function checkAids(node, key) {
+            if (!node) return errors.push('Missing control for ' + key);
+            const name = node.getAttribute('aria-label');
+            if (!name || (Object.hasOwn(names, key) && name !== names[key])) errors.push('Accessible name ' + node.id);
+            const counter = document.getElementById('counter-' + node.id);
+            if (!Object.hasOwn(counters, key)) {
+                if (counter) errors.push('Unexpected counter ' + node.id);
+                return;
+            }
+            const {characters, lines} = counters[key];
+            const description = (node.getAttribute('aria-describedby') ?? '').split(/\s+/);
+            if (!counter || !root.contains(counter) || !counter.hidden || !counter.classList.contains('d-print-none') ||
+                    !description.includes(counter.id) || !window.listens(node, 'focus') || !window.listens(node, 'blur') ||
+                    counter.textContent !== 'Chars left: ' + characters + ' · Lines: 1/' + lines)
+                errors.push('Incorrect text counter ' + node.id);
+        }
+        for (const key of mirrors) checkAids(document.getElementById('mirror-' + (index + 1) + '-' + key), key);
+        for (const node of document.querySelectorAll('[id]')) {
+            if (ids.has(node.id)) errors.push('Duplicate ' + node.id);
+            ids.add(node.id);
+        }
+        const shortcuts = new Set([...(context.toCentimetres ?? []), ...(context.toKilograms ?? []),
+            ...Object.keys(context.measurements ?? {}), ...(context.calculations ?? []).map(rule => rule.target)]);
+        for (const key of shortcuts) {
+            const input = document.getElementById('item-' + key);
+            if (!input || !window.listens(input, 'dblclick')) errors.push('Missing shortcut for ' + key);
+        }
+        const dependencies = context.dependencies ?? [];
+        for (const {target, all, none} of dependencies) {
+            const node = document.getElementById('item-' + target);
+            const checked = key => document.getElementById('item-' + key).checked;
+            const inactive = !all.every(checked) || none.some(checked);
+            if (node.disabled !== inactive) errors.push('Incorrect initial dependency ' + target);
+        }
+        for (const [key, field] of fields) {
+            const node = document.getElementById('item-' + key);
+            if (!node || !root.contains(node)) {
+                errors.push('Missing ' + key);
+                continue;
+            }
+            const rendered = node.closest('.static-text') ?? node;
+            if (!rendered.getClientRects().length || getComputedStyle(rendered).visibility === 'hidden') errors.push('Hidden ' + key);
+            if ((context.sparse ? node.dataset.binding : node.name) !== key) errors.push('Wrong binding ' + key);
+            const kind = node.tagName === 'INPUT' ? node.type : node.localName;
+            if (kind !== field.type && !(field.readOnly && kind === 'hidden' && rendered !== node)) errors.push('Type ' + key);
+            checkAids(node, key);
+            if (field.readOnly && !node.readOnly) errors.push('Editable protected field ' + key);
+            if (!field.readOnly && !window.listens(node, field.type === 'radio' ? 'click' : 'input')) errors.push('No edit handler ' + key);
+            if (field.enter && !window.listens(node, 'keydown')) errors.push('No keyboard handler ' + key);
+            if ((shortcuts.has(key) || field.doubleClick || field.measurement) && !window.listens(node, 'dblclick'))
+                errors.push('No shortcut ' + key);
+            if (field.options && node.options.length !== field.options.length) errors.push('Missing options ' + key);
+        }
+        for (const node of document.querySelectorAll('#sheet button, #pages button')) {
+            if (node.type !== 'button' || !window.listens(node, 'click')) errors.push('Missing action handler');
+            if (!node.getAttribute('aria-label') && !node.textContent.trim()) errors.push('Unlabelled button');
+        }
+        if (root.querySelector('script, style, iframe, embed, object, [onclick], [onload], [onerror]')) errors.push('Executable markup');
+        const all = selector => Array.from(root.querySelectorAll(selector));
+        const actions = navigation?.mode === 'tabs' ? all('.native-actions') :
+            Array.from(document.querySelectorAll('.native-actions'));
+        if (navigation) {
+            if (actions.length !== (navigation.mode === 'tabs' ? 2 : 1) || !actions.every(visible))
+                errors.push('Missing or hidden form actions');
+            const links = Array.from(document.querySelectorAll('#pages button.nav-link'));
+            if (links.some(link => !visible(link))) errors.push('Hidden page link');
+            const selected = links.filter(link => link.getAttribute('aria-pressed') === 'true');
+            if (selected.length !== 1 || selected[0].getAttribute('aria-controls') !== root.id)
+                errors.push('Wrong active page');
+            if (navigation.mode === 'rows') {
+                const rows = Array.from(document.querySelectorAll('#pages .native-link-cell'), cell =>
+                    Array.from(cell.querySelectorAll('button.nav-link'), button => button.getAttribute('aria-controls')));
+                const ids = navigation.rows.map(row => row.map(number => 'native-page-' + number));
+                if (JSON.stringify(rows) !== JSON.stringify(ids)) errors.push('Wrong page link targets');
+                for (const link of links) {
+                    const number = Number(link.getAttribute('aria-controls').split('-').at(-1));
+                    if (link.textContent !== navigation.labels[number - 1]) errors.push('Wrong page link label');
+                }
+            } else {
+                if (links.length !== pageCount + 1 || links.at(-1).textContent !== navigation.allLabel)
+                    errors.push('Wrong tab count or All label');
+                if (banner && all('img.native-banner').filter(img => img.src === banner && visible(img)).length !== 1)
+                    errors.push('Missing banner');
+            }
+            for (const node of all('input, select, textarea')) {
+                if (!node.id.startsWith('item-') && !node.id.startsWith('mirror-') && (!node.readOnly || node.name))
+                    errors.push('Unbound editable control');
+            }
+            for (const node of all('[role="button"]')) {
+                if (!window.listens(node, 'click') || !window.listens(node, 'keydown') || node.tabIndex !== 0)
+                    errors.push('Unreachable keyboard action');
+            }
+        }
+        const pictures = all('img.form-asset');
+        if (pictures.some((img, i) => img.src !== assets[i] || !visible(img))) errors.push('Wrong or hidden form image');
+        await Promise.all(all('img').map(image => image.decode()));
+        return {
+            errors, text: root.textContent,
+            bulk: all('.native-bulk').map(n => n.textContent),
+            choices: all('.native-multi').map(n => n.textContent),
+            shortcuts: Array.from(shortcuts).filter(k => fields.has(k)).length,
+            controls: all('[id^="item-"]').length,
+            counters: all('.native-counter').length,
+            mirrors: all('[id^="mirror-"]').length, assets: all('img.form-asset').length,
+            resets: all('.group-reset').length, scores: all('.calculate').map(n => n.dataset.target),
+            suggestions: all('input[list]').map(input => ({
+                key: input.id.slice('item-'.length),
+                options: Array.from(input.list.options, option => [option.value, option.label])
+            })),
+            checks: all('img.tick').map(img => new URL(img.src).pathname),
+            calendars: all('.date-tool > img[src="../images/cal.gif"]').map(img => img.parentElement.dataset.target),
+            dates: all('.date-tool').map(n => n.dataset.target), notes: all('[data-reference="notes"]').length,
+            measurements: all('[data-measurement]').map(n => n.dataset.measurement),
+            imports: all('[data-import]').map(n => n.dataset.import),
+            toolbars: actions.map(bar => ({
+                actions: Array.from(bar.querySelectorAll('[data-action]'), n => n.dataset.action),
+                reports: Array.from(bar.querySelectorAll('.reports button'), n => n.textContent)
+            }))
+        };
+    }, {index, expected, context: controls, navigation: geometry?.navigation, pageCount: definition.pages.length,
+        mirrors, assets, banner: data.banner});
+    assert.deepEqual(result.errors, []);
+    assert.doesNotMatch(result.text, artifact, 'Orphan markup or script fragment on page ' + (index + 1));
+    assert.equal(result.controls, expected.length);
+    const named = expected.filter(([key]) => Object.hasOwn(context.accessibleNames ?? {}, key));
+    const counted = expected.filter(([key]) => Object.hasOwn(context.textCounters ?? {}, key));
+    assert.equal(result.counters, counted.length + mirrors.filter(key => Object.hasOwn(context.textCounters ?? {}, key)).length);
+    for (const [key, field] of counted) {
+        const input = page.locator('[id="item-' + key + '"]');
+        if (field.readOnly || await input.isDisabled()) continue;
+        const counter = page.locator('[id="counter-item-' + key + '"]');
+        const {characters, lines} = context.textCounters[key];
+        await input.fill('A');
+        assert(await counter.isVisible(), 'Hidden active counter ' + key);
+        assert.equal(await counter.textContent(), 'Chars left: ' + (characters - 1) + ' · Lines: 1/' + lines);
+        await input.fill('');
+        await input.blur();
+        assert(await counter.isHidden(), 'Lingering counter ' + key);
+    }
+    for (const [property, kind] of [['mirrors', 'mirror'], ['assets', 'image'], ['resets', 'reset']])
+        assert.equal(result[property], nodes.filter(n => n.kind === kind).length, property);
+    const label = (kind, target, fallback) => nodes.find(n => n.kind === kind && n.target === target)?.value ?? fallback;
+    assert.deepEqual(result.bulk.sort(), (context.bulkChoices ?? []).map(choice => label('bulk', choice.keys[0], choice.label)).sort());
+    const multi = context.multiSelect;
+    assert.deepEqual(result.choices, multi ? [label('multi', multi.key, multi.label)] : []);
+    assert.deepEqual(result.scores, nodes.filter(n => n.kind === 'calculate').map(n => n.target));
+    const icons = original.filter(n => n.kind === 'icon' && n.target);
+    const extra = (context.dateKeys ?? []).filter(key => !icons.some(n => n.target === key && n.icon === 'calendar'));
+    assert.deepEqual(result.dates.sort(), [...icons.map(n => n.target), ...extra].sort());
+    if (context.geometry) {
+        const lists = nodes.filter(node => node.kind === 'field' && node.suggestions);
+        assert.deepEqual(result.suggestions, lists.map(node => ({
+            key: node.key,
+            options: node.suggestions.map(option => typeof option === 'string'
+                ? [option, option] : [option.value, option.label])
+        })), 'Suggestion labels and stored values must match the layout');
+        assert.deepEqual(result.checks, nodes.filter(n => n.kind === 'icon' && n.icon === 'check').map(n =>
+            n.classes?.includes('light') ? '/form/graphics/Checkmark_Lwhite.gif' : '/form/graphics/Checkmark_L.gif'));
+        assert.deepEqual(result.calendars.sort(), [...icons.filter(n => n.icon === 'calendar').map(n => n.target), ...extra].sort());
+        assert.equal(new Set(result.calendars).size, result.calendars.length, 'Duplicate calendar control');
+    }
+    assert.equal(result.notes, nodes.filter(n => n.notes).length);
+    if (result.notes) assert(context.notesUrl);
+    assert.deepEqual(result.measurements, nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target));
+    assert.deepEqual(result.imports.sort(), Object.entries(context.imports ?? {}).flatMap(([k, values]) => values.map(() => k)).sort());
+    assert(result.toolbars.length, 'Missing form actions');
+    for (const bar of result.toolbars) {
+        assert.deepEqual(bar.actions, definition.actions);
+        assert.deepEqual(bar.reports, (context.graphs ?? []).map(graph => graph.label));
+    }
+    return {page: index + 1, controls: result.controls, accessibleNames: named.length, textCounters: counted.length,
+        dates: result.dates.length, imports: result.imports.length,
+        shortcuts: result.shortcuts, calculations: context.calculations?.length ?? 0, scores: result.scores.length,
+        dependencies: context.dependencies?.length ?? 0, bulk: result.bulk.length, choices: result.choices.length,
+        measurements: result.measurements.length, notes: result.notes, actions: result.toolbars[0].actions.length};
+}
+
+async function run(dirs) {
+    assert(dirs.length, 'Pass one or more installed native package directories');
+    for (const bad of ['type="text/javascript">', '<script>', '<% request', '<fmt:message />', '${key}', 'onclick="call()"'])
+        assert.match(bad, artifact);
+    assert.doesNotMatch('A < 4 mm or > 12 mm', artifact);
+    const browser = await launchBrowser({chromePath: process.env.CHROME_PATH});
+    try {
+        for (const dir of dirs) {
+            const screens = load(dir);
+            const {definition} = screens[0];
+            const checks = [];
+            for (const data of screens) {
+                const {page, close} = await mount(browser, data, {audit: true});
+                try {
+                    for (let index = 0; index < definition.pages.length; index++) {
+                        if (data.context.pageNumber && data.context.pageNumber !== index + 1) continue;
+                        if (!data.context.pageNumber && index > 0) {
+                            if (data.context.layout.sequential) await page.locator('[data-step="next"]').click();
+                            else await page.locator('#pages button').nth(index).click();
+                        }
+                        checks.push(await inspect(page, index, data));
+                    }
+                    if (data.context.geometry?.navigation.mode === 'tabs') {
+                        const tabs = page.locator('#pages button.nav-link');
+                        await tabs.first().press('End');
+                        assert.equal(await tabs.last().getAttribute('aria-pressed'), 'true');
+                        assert.equal(await page.locator('.form-grid:visible').count(), definition.pages.length);
+                        assert.equal(await page.locator('.form-grid:visible .native-actions:visible').count(), definition.pages.length * 2);
+                        await tabs.last().press('ArrowRight');
+                        assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true');
+                        assert.equal(await page.locator('.form-grid:visible').count(), 1);
+                    }
+                } finally {
+                    await close();
+                }
+            }
+            assert.equal(checks.reduce((n, info) => n + info.controls, 0), Object.keys(definition.fields).length);
+            for (const aid of ['accessibleNames', 'textCounters'])
+                assert.equal(checks.reduce((n, info) => n + info[aid], 0), Object.keys(screens[0].context[aid] ?? {}).length);
+            console.log(JSON.stringify({id: definition.id, checks}));
+        }
+    } finally {
+        await browser.close();
+    }
+}
+run(process.argv.slice(2)).catch(error => {console.error(error); process.exitCode = 1;});

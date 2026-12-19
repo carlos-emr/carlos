@@ -45,11 +45,9 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# Clinic-customised appointment statuses now win over the CARLOS seed, and
-# lab test mappings and diagnosis codes the clinic added are carried
-# (issue #6479). Refuse resuming a partially applied import under the
-# previous rules.
-SCHEMA_MAP_VERSION = "o19map-9"
+# Format 7 copies complete Galaxy native form histories. Do not resume a
+# partial copy made when those records could have been archived instead.
+SCHEMA_MAP_VERSION = "o19map-11"
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2

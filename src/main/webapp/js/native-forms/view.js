@@ -1,0 +1,562 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+const element = (tag,css,text) => {
+  const node=document.createElement(tag);
+  if (css) node.className=css;
+  if (text!==undefined) node.textContent=text;
+  return node;
+};
+const makeButton=(text,icon,action,css='btn btn-sm btn-outline-secondary')=>{
+  const b=element('button',css);
+  b.type='button';
+  if(icon){
+    const i=element('i','fa-solid fa-'+icon);
+    i.setAttribute('aria-hidden','true');
+    b.append(i, ' ');
+  }
+  b.append(text);
+  b.addEventListener('click',action);
+  return b;
+};
+const makeDialog = (id, title) => {
+  const box = element('dialog', 'native-dialog rounded shadow');
+  box.id = id;
+  box.setAttribute('aria-label', title);
+  box.append(element('h2', 'h5', title));
+  box.addEventListener('close', () => box.remove(), {once: true});
+  document.body.append(box);
+  return box;
+};
+class FormView {
+  constructor(model,events) {
+    this.model=model;
+    this.events=events;
+    this.inputs=new Map();
+    this.mirrors=new Map();
+    this.resets=new Map();
+    this.tabs=[];
+    this.staticText=new Map();
+    this.panels=[];
+  }
+  // The host owns all CSS, units and font stacks. Packages supply only bounded numbers and named options.
+  presentation(sheet) {
+    const families={
+      arial:'Arial,sans-serif',
+      helvetica:'Helvetica,Arial,Verdana,Tahoma,sans-serif',
+      verdana:'Verdana,helvetica,sans-serif'
+    };
+    const metrics={
+      sheetWidth:[240,2400,'--native-sheet-width','px'],
+      minWidth:[240,2400,'--native-min-width','px'],
+      fontSizePt:[8,24,'--native-font-size','pt'],
+      actionWidth:[48,320,'--native-action-width','px'],
+      actionGap:[0,3200,'--native-action-gap','px',100],
+      subjectHeight:[10,120,'--subject-height','px'],
+      answerHeight:[3000,10000,'--answer-height','vh',100],
+      nestedHeight:[16,640,'--nested-height','px'],
+      studyOffset:[-4,4,'--study-offset','px'],
+      fluidWidth:[1,1],
+      staticText:[1,1],
+      sequential:[1,1],
+      stepTable:[1,1],
+      sheetHeight:[100,1200,'--sheet-height','px'],
+      inset:[1,1]
+    };
+    const layout=this.model.context?.layout??{};
+    if(typeof layout!=='object' || Array.isArray(layout))throw new Error('Invalid layout');
+    for(const [, ,css] of Object.values(metrics))if(css)sheet.style.removeProperty(css);
+    sheet.style.removeProperty('--native-font');
+    for(const [name,value] of Object.entries(layout)) {
+      if(name==='fontFamily') {
+        if(typeof value!=='string' || !Object.hasOwn(families,value))throw new Error('Invalid font family');
+        sheet.style.setProperty('--native-font',families[value]);
+        continue;
+      }
+      if(name==='actionPosition') {
+        if(!['top','bottom','both'].includes(value) || (layout.stepTable===1 && value!=='bottom'))
+          throw new Error('Invalid action position');
+        continue;
+      }
+      if(name==='actionWidth' && value==='auto') {
+        sheet.style.setProperty('--native-action-width','auto');
+        continue;
+      }
+      if(!Object.hasOwn(metrics,name))throw new Error('Unknown layout parameter');
+      const [min,max,css,unit,scale=1]=metrics[name];
+      if(!Number.isSafeInteger(value) || value<min || value>max)throw new Error('Invalid layout size');
+      if(css)sheet.style.setProperty(css,(value/scale)+unit);
+    }
+    sheet.classList.toggle('questionnaire',layout.answerHeight!==undefined);
+    sheet.classList.toggle('fluid',layout.fluidWidth===1);
+    sheet.classList.toggle('inset',layout.inset===1);
+    sheet.classList.toggle('paged',this.model.context?.pageNumber!==undefined);
+  }
+  // The canonical input is the single successful control for this field. Repeated views
+  // share its value and access policy without adding duplicate request parameters.
+  control(key,mirror=null,page=0) {
+    const f=this.model.fields.get(key);
+    const node=element(['select','textarea'].includes(f.type)?f.type:'input');
+    if(node.tagName==='INPUT')node.type=f.type;
+    if(mirror) {
+      node.id='mirror-'+page+'-'+key;
+      if(!this.mirrors.has(key))this.mirrors.set(key,[]);
+      this.mirrors.get(key).push(node);
+    } else {
+      // Sparse adapters send a single patch. Even implicit submission must never
+      // serialize visual hints, untouched defaults, or off-page historical values.
+      if(!this.model.context?.sparse)node.name=key;
+      else node.dataset.binding=key;
+      node.id='item-'+key;
+      this.inputs.set(key,node);
+    }
+    const names=this.model.context?.accessibleNames;
+    const name=names && Object.hasOwn(names,key) ? names[key] : undefined;
+    if(name!==undefined && (typeof name!=='string' || !name.trim()))throw new Error('Invalid accessible name');
+    node.setAttribute('aria-label',name??key.replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2'));
+    for(const k of ['maxlength','size','rows','cols']) {
+      const dimension=mirror?.[k]??f[k];
+      if(dimension!==undefined)node.setAttribute(k,dimension);
+    }
+    node.disabled=this.readOnly;
+    if (f.readOnly)node.readOnly=true;
+    if(f.options)for(const [code,label] of f.options)node.add(new Option(label,code));
+    // Activating a checked suggestion does not fire input. An explicit choice still matters.
+    node.addEventListener(f.type==='radio'?'click':'input',()=>{
+      const source=this.inputs.get(key);
+      if(this.readOnly || node.disabled || source.disabled || node.readOnly || f.readOnly)return;
+      if(this.mirrors.has(key))this.setText(key,node.value);
+      this.events.change(key);
+    });
+    if(f.enter==='shift-newline') node.addEventListener('keydown',event=>{
+      if(event.key==='Enter' && !event.shiftKey && !event.isComposing) event.preventDefault();
+    });
+    if(f.doubleClick==='toggle-today') node.addEventListener('dblclick',()=>this.events.date(key,'toggle'));
+    if(this.model.context?.layout?.staticText===1 && !mirror && f.readOnly && f.type==='text') {
+      if(this.model.definition.profile!=='simple' || f.valueType==='date')throw new Error('Invalid static field');
+      node.type='hidden';
+      const label=element('span','static-text');
+      const text=document.createTextNode('');
+      label.append(node,text);
+      this.staticText.set(key,text);
+      return label;
+    }
+    return node;
+  }
+  controls(key) {
+    return [this.inputs.get(key),...(this.mirrors.get(key)??[])];
+  }
+  setText(key,value) {
+    if(this.staticText.has(key))this.staticText.get(key).data=value;
+    for(const field of this.controls(key))if(field.value!==value)field.value=value;
+  }
+  image(source,alt,css) {
+    if(typeof source!=='string' || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(source)) {
+      throw new Error('Approved form image unavailable');
+    }
+    const el=element('img',css);
+    el.alt=alt;
+    el.addEventListener('error',()=>{
+      // A late error from a previously displayed form must not lock its replacement.
+      if(!el.isConnected)return;
+      const sheet=document.getElementById('sheet');
+      const host=sheet.closest('form')??sheet;
+      host.inert=true;
+      let notice=document.getElementById('status');
+      if(!notice || host.contains(notice)) {
+        notice=document.getElementById('form-image-error')??element('div','text-danger');
+        notice.id='form-image-error';
+        host.before(notice);
+      }
+      notice.setAttribute('role','alert');
+      notice.classList.remove('alert-info');
+      notice.classList.add('alert-danger','text-danger');
+      notice.hidden=false;
+      notice.textContent='Could not display an approved form image. Saving is blocked. Reopen the form or contact support.';
+    });
+    el.src=source;
+    return el;
+  }
+  layout(n,page) {
+    if(typeof n==='string')return document.createTextNode(n);
+    let el;
+    if(n.kind==='field') el=this.control(n.key);
+    else if(n.kind==='mirror')el=this.control(n.key,n,page);
+    else if(n.kind==='calculate') {
+      el=makeButton(this.scoring.label,null,()=>this.events.calculate(n.target),'native-button calculate');
+      el.dataset.target=n.target;
+      el.disabled=this.readOnly;
+      el.setAttribute('aria-controls','item-'+n.target);
+    }
+    else if(n.kind==='reset') {
+      if(!this.readOnly && !this.events.reset)throw new Error('Group reset unavailable');
+      el=makeButton(n.value,null,()=>{
+        if(!this.readOnly && !el.disabled && n.keys.every(key=>!this.inputs.get(key).disabled)) {
+          this.events.reset(n.keys);
+        }
+      },'group-reset');
+      el.disabled=this.readOnly;
+      this.resets.set(el,n.keys);
+    } else if(n.kind==='image') {
+      const images=this.model.images;
+      const source=images && Object.hasOwn(images,n.asset) ? images[n.asset] : null;
+      el=this.image(source,n.alt,'form-asset');
+    }
+    else if(n.kind==='display') {
+      if(n.value==='age' && this.events.age) {
+        el=makeButton(this.model.context.age??'—',null,event=>{
+          if(event.detail===0)this.events.age();
+        },'mirror age-unit');
+        el.addEventListener('dblclick',this.events.age);
+        el.title='Change age units';
+      } else el=element('span',n.value==='sex'?'context-label':'mirror',this.model.context?.[n.value] ?? '—');
+    } else if(n.kind==='icon') {
+      if(n.icon==='check')el=element('span','tick','✓');
+      else {
+        el=makeButton('',n.icon==='clear'?'circle-xmark':'calendar-days',()=>this.events.date(n.target,n.icon),'date-tool');
+        el.disabled=this.readOnly;
+        el.dataset.target=n.target;
+        el.title=(n.icon==='clear'?'Clear ':'Set ')+n.target;
+        el.setAttribute('aria-label',el.title);
+      }
+    } else {
+      el=element(Definition.tags[n.kind]);
+      // Preserve semantic header cells in clinical grids. Decorative layout
+      // grids should not be announced as separate tables by assistive tools.
+      if(n.kind==='grid' && !n.items?.some(row=>row.items?.some(cell=>cell.kind==='heading')))
+        el.setAttribute('role','presentation');
+      if(n.kind==='heading')el.scope='col';
+      if(n.kind==='label')el.htmlFor='item-'+n.target;
+      if(n.kind==='caption' && (n.notes||n.target)) {
+        el=makeButton('',null,()=>this.events.help(n),'ref-link');
+        if(n.target)el.dataset.measurement=n.target;
+        if(n.notes)el.dataset.reference='notes';
+      }
+      if(n.hint)el.title=n.hint;
+      // Adjacent translated and fixed text form a single run for spacing and kerning.
+      if(n.items)for(const child of n.items) {
+        if(typeof child==='string' && el.lastChild?.nodeType===Node.TEXT_NODE)el.lastChild.appendData(child);
+        else el.append(this.layout(child,page));
+      }
+    }
+    for(const token of n.styles||[]) el.classList.add('cf-'+token);
+    if(n.align)el.style.textAlign=n.align;
+    if(n.ruled)el.classList.add('ruled');
+    if(['cell','heading'].includes(n.kind) && n.items?.some(item=>typeof item==='string' && item.trim()))el.classList.add('has-text');
+    if(n.percent)el.style.width=n.percent+'%';
+    if(n.height)el.style.height=n.height+'px';
+    if(n.spacing!==undefined)el.style.borderSpacing=n.spacing+'px';
+    if(n.padding!==undefined)for(const row of el.rows)for(const cell of row.cells)cell.style.padding=n.padding+'px';
+    if(n.colspan)el.colSpan=n.colspan;
+    if(n.rowspan)el.rowSpan=n.rowspan;
+    return el;
+  }
+  // The original questionnaire measures the heading, answer area, navigation and footer
+  // together. Move the single action bar between sheets without cloning any controls.
+  stepLayout(index) {
+    if(this.model.context?.layout?.stepTable!==1)return;
+    const page=this.panels[index];
+    const assessment=page.querySelector(':scope > .cf-assessment');
+    if(!assessment)throw new Error('Missing questionnaire');
+    if(!assessment.querySelector(':scope > .step-sheet')) {
+      const [header,body]=assessment.children;
+      if(assessment.children.length!==2 || header.tagName!=='TABLE' || body.tagName!=='TABLE') {
+        throw new Error('Invalid step table');
+      }
+      const table=element('table','step-sheet');
+      table.setAttribute('role','presentation');
+      const row=(name,node)=>{
+        const tr=element('tr');
+        const td=element('td',name);
+        if(node)td.append(node);
+        tr.append(td);
+        table.append(tr);
+      };
+      row('step-header',header);
+      row('step-body',body);
+      row('step-footer');
+      const nav=element('tr');
+      const cell=element('td','step-actions');
+      cell.colSpan=2;
+      nav.append(cell);
+      body.append(nav);
+      assessment.append(table);
+    }
+    if(assessment.querySelector('.native-steps'))return;
+    const sheet=document.getElementById('sheet');
+    assessment.querySelector('.step-actions').append(sheet.querySelector('.native-steps'));
+    assessment.querySelector('.step-footer').append(sheet.querySelector('.native-actions'));
+  }
+  select(index) {
+    this.stepLayout(index);
+    this.index=index;
+    if(this.previous) {
+      this.previous.hidden=index===0;
+      this.next.hidden=index===this.panels.length-1;
+    }
+    const sheet=document.getElementById('sheet');
+    sheet.classList.toggle('all-visits',index===-1 && this.model.definition.profile==='visit-grid');
+    this.panels.forEach((p,i)=>{p.hidden=index!==i && index!==-1;});
+    sheet.scrollLeft=0;
+    this.tabs.forEach((t,i)=>{
+      const active=index===i || (index===-1 && i===this.panels.length);
+      t.classList.toggle('active',active);
+      t.setAttribute('aria-pressed',String(active));
+    });
+    if(this.geometry) {
+      NativeNavigation.select(this,index);
+      NativeRowHeights.align(this);
+    }
+  }
+  footer(actions) {
+    const labels={save:'Save',saveExit:'Save and Exit',exit:'Exit',browserPrint:'Print',studyId:'Study ID',
+      ...this.model.context?.labels};
+    const footer=element('footer','native-actions');
+    footer.setAttribute('role','group');
+    footer.setAttribute('aria-label','Form actions');
+    for(const action of actions) {
+      if(this.readOnly && ['save','saveExit'].includes(action)) continue;
+      const tone={save:'primary',exit:'danger'}[action]??'secondary';
+      const css=this.model.context?.pageNumber?'btn btn-'+tone:'native-button';
+      const button=makeButton(labels[action],null,()=>this.events.action(action),css);
+      button.dataset.action=action;
+      footer.append(button);
+    }
+    const context=this.model.context??{};
+    if(context.aboutUrl)footer.append(makeButton(labels.about??'About',null,this.events.about,'about'));
+    const reports=element('div','reports');
+    for(const {label,urlKey} of context.graphs??[]) {
+      if(context[urlKey])reports.append(makeButton(label,null,()=>this.events.report(urlKey),'report'));
+    }
+    if(reports.childElementCount)footer.append(reports);
+    if(!context.sparse && Object.hasOwn(context,'studyID')) {
+      const id=this.model.context.studyID;
+      if(typeof id!=='string' || id.length>20)throw new Error('Invalid study identifier');
+      footer.append(element('span','study-id',labels.studyId+': '+id));
+    }
+    return footer;
+  }
+  // A text input prints only its visible portion. Expand overflowing answers for print
+  // without changing the source value, focus, screen layout or keyboard handling.
+  beforePrint() {
+    if(!this.model.definition.actions?.includes('browserPrint'))return;
+    this.afterPrint();
+    for(const key of this.inputs.keys())for(const node of this.controls(key)) {
+      if(!['text','textarea'].includes(node.type) || !node.value || !node.offsetWidth)continue;
+      if(node.scrollWidth<=node.clientWidth && node.scrollHeight<=node.clientHeight)continue;
+      const full=element('span','print-answer',node.value);
+      full.style.width=node.offsetWidth+'px';
+      node.after(full);
+      node.classList.add('print-overflow');
+    }
+  }
+  afterPrint() {
+    for(const node of document.querySelectorAll('#sheet .print-overflow'))node.classList.remove('print-overflow');
+    for(const copy of document.querySelectorAll('#sheet .print-answer'))copy.remove();
+  }
+  build(readOnly=false) {
+    const doc=this.model.definition;
+    this.scoring=Definition.scoring(this.model,this.model.context?.scoring);
+    this.readOnly=readOnly || this.model.historicalOnly ||
+      (!!doc.actions && !doc.actions.some(a=>a==='save' || a==='saveExit'));
+    this.tabs=[];
+    this.inputs.clear();
+    this.staticText.clear();
+    this.mirrors.clear();
+    this.resets.clear();
+    const tabs=document.getElementById('pages');
+    const panels=document.getElementById('sheet');
+    const nodes=[];
+    const {pageNumber,pageUrls,pageLabels}=this.model.context??{};
+    const paged=pageNumber!==undefined;
+    const sequential=this.model.context?.layout?.sequential===1;
+    if(paged && sequential)throw new Error('Conflicting navigation');
+    if(this.model.context?.layout?.stepTable===1 && (!sequential || !doc.actions))throw new Error('Invalid step layout');
+    this.geometry=this.model.context?.geometry ? new NativeGeometry(this,this.model.context.geometry) : null;
+    this.previous=null;
+    doc.pages.forEach((page,index)=>{
+      this.tabs.push(makeButton(pageLabels?.[index]??page.label,null,()=>{
+        if(paged)this.events.navigate(index+1);
+        else this.select(index);
+      },'nav-link'));
+      const section=element('section',this.geometry?'form-grid':'legacy');
+      section.id='native-page-'+(index+1);
+      this.tabs.at(-1).setAttribute('aria-controls',section.id);
+      section.setAttribute('aria-label',page.label);
+      if(this.geometry)this.geometry.page(index,section);
+      else section.append(...page.items.map(n=>this.layout(n,index+1)));
+      nodes.push(section);
+    });
+    if(paged) {
+      for(let index=nodes.length;index<pageUrls.length;index++) {
+        this.tabs.push(makeButton(pageLabels?.[index]??'Attachments',null,()=>this.events.navigate(index+1),'nav-link'));
+      }
+    } else if(nodes.length>1)this.tabs.push(makeButton('All',null,()=>this.select(-1),'nav-link'));
+    this.panels=nodes;
+    if(!tabs && nodes.length>1)throw new Error('Page navigation unavailable');
+    if(tabs) {
+      tabs.replaceChildren(...this.tabs);
+      tabs.hidden=sequential || this.tabs.length===1;
+    }
+    this.presentation(panels);
+    panels.dataset.form=doc.id;
+    panels.classList.toggle('simple',doc.profile==='simple');
+    panels.replaceChildren(...nodes);
+    panels.classList.toggle('visit-grid',!!this.geometry && !paged);
+    panels.classList.toggle('composed',!!this.geometry);
+    if(this.geometry) {
+      this.geometry.verify(panels);
+      NativeNavigation.build(this,panels,tabs,this.model.context.geometry.navigation);
+      this.select((pageNumber??1)-1);
+      return;
+    }
+    if(sequential) {
+      const controls=element('nav','native-steps');
+      controls.setAttribute('aria-label','Form pages');
+      const labels=this.model.context.labels??{};
+      this.previous=makeButton(labels.previous??'Previous',null,()=>this.events.step(-1),'native-button');
+      this.next=makeButton(labels.next??'Next',null,()=>this.events.step(1),'native-button');
+      this.previous.dataset.step='previous';
+      this.next.dataset.step='next';
+      controls.append(this.previous,this.next);
+      panels.append(controls);
+    }
+    if(this.scoring) {
+      this.scoreWarning=element('span','text-danger score-warning');
+      this.scoreWarning.setAttribute('role','status');
+      this.inputs.get(this.scoring.output).after(this.scoreWarning);
+    }
+    if(doc.actions) {
+      const position=this.model.context?.layout?.actionPosition??
+        (paged?'top':doc.profile==='visit-grid'?'both':'bottom');
+      if(position!=='bottom') {
+        const header=this.footer(doc.actions);
+        if(paged)header.append(tabs);
+        panels.prepend(header);
+      }
+      if(position!=='top') {
+        const footer=this.footer(doc.actions);
+        if(paged && position==='bottom')footer.append(tabs);
+        panels.append(footer);
+      }
+    }
+    document.body.classList.toggle('printable',doc.actions?.includes('browserPrint')===true);
+    this.select((pageNumber??1)-1);
+    const brand=document.getElementById('brand');
+    if(brand)brand.hidden=!this.model.banner;
+    if(this.model.banner) {
+      if(!brand)throw new Error('Form banner unavailable');
+      brand.replaceChildren(this.image(this.model.banner,doc.title,'banner'));
+    } else brand?.replaceChildren();
+  }
+  read(key) {
+    const node=this.inputs.get(key);
+    if(node.selectedOptions?.[0]?.dataset.retained==='null')return null;
+    return ['checkbox','radio'].includes(node.type)?node.checked:node.value;
+  }
+  focus(key) {
+    const panel=this.model.fields.get(key).page-1;
+    if(this.panels[panel].hidden)this.select(panel);
+    this.inputs.get(key).focus();
+  }
+  refresh(values) {
+    for(const [key,node] of this.inputs) {
+      const f=this.model.fields.get(key);
+      const flag=['radio','checkbox'].includes(f.type);
+      if(flag) node.checked=values[key]===true;
+      else if(f.options) {
+        node.querySelector('[data-retained]')?.remove();
+        const value=Object.hasOwn(values,key) ? values[key] : f.options[0][0];
+        if(!f.options.some(([code])=>code===value)) {
+          const retained=new Option(value===null?'No stored value':'Stored code: '+value,value??'');
+          retained.disabled=true;
+          retained.dataset.retained=value===null?'null':'raw';
+          node.add(retained);
+          node.selectedIndex=node.options.length-1;
+        } else node.value=value;
+      } else this.setText(key,values[key]??'');
+    }
+    for(const group of this.model.groups.keys())this.decorate(group,values);
+  }
+  warnings(issues,unlocked) {
+    const summary=document.getElementById('warnings');
+    if(!summary) {
+      if(issues.length)throw new Error('Historical warnings unavailable');
+      return;
+    }
+    summary.hidden=issues.length===0;
+    summary.replaceChildren();
+    const locked=new Set();
+    if(issues.length) {
+      const details=element('details');
+      details.open=issues.length<=4;
+      details.append(element('summary',null,'Check stored answers ('+issues.length+'). Original values are retained.'));
+      const list=element('ul');
+      for(const issue of issues) {
+        const entry=element('li');
+        const [first]=issue.keys;
+        entry.id='warning-'+first;
+        const fields=issue.keys.map(k=>this.inputs.get(k).getAttribute('aria-label')).join(', ');
+        entry.append(document.createTextNode(fields+' — '+issue.reason+'. '));
+        if(!unlocked.has(first)) {
+          issue.keys.forEach(k=>locked.add(k));
+          if(!this.readOnly && issue.editable) {
+            const enable=makeButton('Review and edit',null,()=>this.events.unlock(issue),'warning-edit');
+            enable.dataset.key=first;
+            entry.append(enable);
+          }
+        } else entry.append('Review enabled. Only an explicit change replaces the stored answer.');
+        list.append(entry);
+      }
+      details.append(list);
+      summary.append(details);
+    }
+    for(const key of this.inputs.keys())for(const node of this.controls(key)) {
+      node.disabled=this.readOnly || locked.has(key);
+      if(node.selectedOptions?.[0] && !node.selectedOptions[0].dataset.retained)
+        node.querySelector('[data-retained]')?.remove();
+      node.classList.remove('historical');
+      node.removeAttribute('aria-describedby');
+    }
+    for(const issue of issues)for(const key of issue.keys)for(const node of this.controls(key)) {
+      node.classList.add('historical');
+      node.setAttribute('aria-describedby','warning-'+issue.keys[0]);
+    }
+    for(const button of document.querySelectorAll('#sheet .date-tool')) {
+      button.disabled=this.readOnly || locked.has(button.dataset.target);
+    }
+    for(const [button,keys] of this.resets) {
+      button.disabled=this.readOnly || keys.some(key=>locked.has(key));
+    }
+  }
+  decorate(group,values) {
+    const keys=this.model.groups.get(group);
+    const members=keys.map(k=>this.inputs.get(k));
+    const hint=keys.find(k=>this.model.fields.get(k).emptyHint);
+    if(hint && keys.every(k=>!Object.hasOwn(values,k)))this.inputs.get(hint).checked=true;
+    const selected=keys.filter(k=>this.inputs.get(k).checked);
+    if(this.model.fields.get(keys[0]).type!=='radio')return;
+    const cell=members.at(-1).closest('td')?.nextElementSibling;
+    if(!cell || cell.querySelector('input,textarea,select'))return;
+    cell.classList.remove('amber','red');
+    const tone=selected.length===1 ? this.model.fields.get(selected[0]).shade : null;
+    if(tone)cell.classList.add(tone);
+  }
+}

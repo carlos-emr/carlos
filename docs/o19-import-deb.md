@@ -81,6 +81,15 @@ Final verification checks the physical schema and declared foreign keys, then
 refreshes optimizer statistics. See [the collation and index policy](database-collation-policy.md)
 for the reviewed column exceptions and the forward migrations for existing hosts.
 
+### OSCAR Galaxy native form histories
+
+The [native form migration and recovery checks](native-forms/import-validation.md)
+apply to Rourke 2017 in Ontario and BC and BC-AR 2020 in BC. Schema format
+7 requires the matching carlos-ctl 1.5.4 candidate. The importer checks all
+five supported tables when present and blocks incomplete or changed histories.
+If an earlier import archived these rows, retain that archive and assess the
+old and live versions in isolation before any recovery.
+
 ### Beta8 package pair and a beta7 import already in progress
 
 CARLOS `2026.08.0-beta8` pairs with `carlos-ctl` 1.3.3 and schema manifest

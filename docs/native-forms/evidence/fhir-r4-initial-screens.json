@@ -1,0 +1,448 @@
+{
+  "scope": "Initial viewport only. Local synthetic data. Chromium 1280x960 at 1x, en-CA, America/Toronto, no masking. Distinct rendered RGBA pixels. No screenshots, answers, request headers or tokens in this artifact.",
+  "war": "2827700516d480eec201e1e8f3bbe08e6865804903ba93029fc91dfbe874c600",
+  "forms": {
+    "2minwalk": {
+      "release": "1.2.0",
+      "manifestSha256": "f8020f8e2ed7f16ae4fd46c87318feb1c2b7db5d64cf4da69f0abc9b4ecd884f",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/2minwalk",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 16,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "648ca3bc3d80150775700307201f92a44f7de3b9f03a1381878dfde3b377dc0d",
+        "candidateSha256": "648ca3bc3d80150775700307201f92a44f7de3b9f03a1381878dfde3b377dc0d"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 20783,
+        "boundingBox": [
+          56,
+          5,
+          576,
+          679
+        ],
+        "referenceSha256": "849f4071ea3691453cfeac3f14ce9362330f14c68799e98432cae0ce39cda45e",
+        "candidateSha256": "648ca3bc3d80150775700307201f92a44f7de3b9f03a1381878dfde3b377dc0d"
+      }
+    },
+    "bc-ar-2020": {
+      "release": "0.4.1",
+      "manifestSha256": "851c9371c6f6f51149405425a1114aaba9aa4762cee5c8e9b470a1496245c283",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/bc-ar-2020",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 1144,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 672245,
+        "boundingBox": [
+          10,
+          6,
+          1270,
+          960
+        ],
+        "referenceSha256": "f3b4af4975bad4469c1e0318b3bcb1500f47a0420f4df3fa6dff0498272c9244",
+        "candidateSha256": "fe3935df56e27805e159d11cd425beb4eeed3f3f269ececb85346734148d1f9c"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 641636,
+        "boundingBox": [
+          10,
+          6,
+          1270,
+          960
+        ],
+        "referenceSha256": "b65c52a578a2e45d00e8a11ff80ea364e2b40bac4a9d8ed435c7aecdf96c43a3",
+        "candidateSha256": "fe3935df56e27805e159d11cd425beb4eeed3f3f269ececb85346734148d1f9c"
+      }
+    },
+    "caregiver-sf36": {
+      "release": "1.2.0",
+      "manifestSha256": "201daaa04e9f59be5a03872e5803305d73926e952e406f8b8d9fedadc44d0f59",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/caregiver-sf36",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 204,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "1236e5ca7bb70598035b498ffc45865b8fe6772bc1534ef200ccb238469fc5ba",
+        "candidateSha256": "1236e5ca7bb70598035b498ffc45865b8fe6772bc1534ef200ccb238469fc5ba"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 64654,
+        "boundingBox": [
+          0,
+          99,
+          731,
+          683
+        ],
+        "referenceSha256": "ca3ce0ace9962f6a50761f0f8823d0947a006f48d5810b917d3c9dce0786c81f",
+        "candidateSha256": "1236e5ca7bb70598035b498ffc45865b8fe6772bc1534ef200ccb238469fc5ba"
+      }
+    },
+    "cesd": {
+      "release": "1.2.0",
+      "manifestSha256": "545d5f52d0510394ab2ef5f34f7c7c2613265ac4c0bbe129e7d32c8209d280db",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/cesd",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 81,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "fb851e42b34736c5d3ea1d22d27e25dcabe318e41ae50aac3f35eb39e5519e44",
+        "candidateSha256": "fb851e42b34736c5d3ea1d22d27e25dcabe318e41ae50aac3f35eb39e5519e44"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "fb851e42b34736c5d3ea1d22d27e25dcabe318e41ae50aac3f35eb39e5519e44",
+        "candidateSha256": "fb851e42b34736c5d3ea1d22d27e25dcabe318e41ae50aac3f35eb39e5519e44"
+      }
+    },
+    "falls-history": {
+      "release": "1.2.0",
+      "manifestSha256": "a5d7e41edf25c4ca7d1ba6ee02c542ce09ccab7ec3a215cc64ad8e7242cf7a08",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/falls-history",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 11,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "7bee217304506bf3b03a01c949f5c6d055f135acce6517dcdc1183a5829f2516",
+        "candidateSha256": "7bee217304506bf3b03a01c949f5c6d055f135acce6517dcdc1183a5829f2516"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "7bee217304506bf3b03a01c949f5c6d055f135acce6517dcdc1183a5829f2516",
+        "candidateSha256": "7bee217304506bf3b03a01c949f5c6d055f135acce6517dcdc1183a5829f2516"
+      }
+    },
+    "home-fast": {
+      "release": "1.2.0",
+      "manifestSha256": "6ea6a83605068a66465457694a8240d86a5e4453e3fb25dcf67467dc96083a20",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/home-fast",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 63,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "8f493fd809e617742802f1a32ba03d602874cf88a159b6aea606790629dddad4",
+        "candidateSha256": "8f493fd809e617742802f1a32ba03d602874cf88a159b6aea606790629dddad4"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 81225,
+        "boundingBox": [
+          4,
+          79,
+          705,
+          633
+        ],
+        "referenceSha256": "f9106c2ee52e57abecb6e73d382456dbb7eea0c014dba549f8a37742a53854d9",
+        "candidateSha256": "8f493fd809e617742802f1a32ba03d602874cf88a159b6aea606790629dddad4"
+      }
+    },
+    "internet-access": {
+      "release": "1.2.0",
+      "manifestSha256": "fb0add9a38fe5d5efb2154aa7257fe869c62b55ee5c403b08f987f8f31685ce9",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/internet-access",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 12,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "c55ae3830b34c3a4e14ac1a1ad822ac7502407377f955acfb35ccfa7c0cd9c59",
+        "candidateSha256": "c55ae3830b34c3a4e14ac1a1ad822ac7502407377f955acfb35ccfa7c0cd9c59"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 104,
+        "boundingBox": [
+          212,
+          235,
+          405,
+          256
+        ],
+        "referenceSha256": "4ec6737f3979a9db29f3214e95d74372db3d7c281163f667fa3e12fe249ad9ba",
+        "candidateSha256": "c55ae3830b34c3a4e14ac1a1ad822ac7502407377f955acfb35ccfa7c0cd9c59"
+      }
+    },
+    "risk-assessment": {
+      "release": "1.2.0",
+      "manifestSha256": "4773e12b19cc0decc78a863dfe10f65bc77f47fc680abcff05f30a89021d60c2",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/risk-assessment",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 27,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "9bdf1393eb7dee717a991f8809d0250c1db968049767b3fc3b9eece08617d503",
+        "candidateSha256": "9bdf1393eb7dee717a991f8809d0250c1db968049767b3fc3b9eece08617d503"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 47871,
+        "boundingBox": [
+          6,
+          2,
+          644,
+          588
+        ],
+        "referenceSha256": "ea11fa767619236e956b5149ea11a14ad74c40049c91a13981fadd6ac8973270",
+        "candidateSha256": "9bdf1393eb7dee717a991f8809d0250c1db968049767b3fc3b9eece08617d503"
+      }
+    },
+    "rourke-2017": {
+      "release": "2.1.0",
+      "manifestSha256": "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/rourke-2017",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 1505,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 243430,
+        "boundingBox": [
+          3,
+          3,
+          1277,
+          960
+        ],
+        "referenceSha256": "75dc2f2f461b157c2d86e123bb2bb2f7414fea32b4d26315e80e90a14a8fd928",
+        "candidateSha256": "e12f349c27029a92759cc52e1f0cd3993855d3b15867e7b52435e0ac2d792b8b"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 964144,
+        "boundingBox": [
+          0,
+          0,
+          1280,
+          960
+        ],
+        "referenceSha256": "1aaab2355abdfde1550ce8591a732542ed64414043d2fd0f6039d750581996e1",
+        "candidateSha256": "e12f349c27029a92759cc52e1f0cd3993855d3b15867e7b52435e0ac2d792b8b"
+      }
+    },
+    "satisfaction-scale": {
+      "release": "1.2.0",
+      "manifestSha256": "ded79a1e91d403736386c75875f2a8584e327954e871115c82bde77078cae78f",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/satisfaction-scale",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 27,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "a301c405a74720ef88ab7aa6b4b605bcf216afc4c2f017c8082f245599428912",
+        "candidateSha256": "a301c405a74720ef88ab7aa6b4b605bcf216afc4c2f017c8082f245599428912"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "a301c405a74720ef88ab7aa6b4b605bcf216afc4c2f017c8082f245599428912",
+        "candidateSha256": "a301c405a74720ef88ab7aa6b4b605bcf216afc4c2f017c8082f245599428912"
+      }
+    },
+    "sf36": {
+      "release": "1.2.0",
+      "manifestSha256": "030654e839777847aff388e1399404d72ae7bd94a6c9a91afe769da64f403003",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/sf36",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 204,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "a164dedcaacce57bd6ed0d5c67a3cf9c5ada20f12fdf8ad7b11a544de4df78ed",
+        "candidateSha256": "a164dedcaacce57bd6ed0d5c67a3cf9c5ada20f12fdf8ad7b11a544de4df78ed"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 9083,
+        "boundingBox": [
+          80,
+          7,
+          730,
+          503
+        ],
+        "referenceSha256": "9c87c52d1845bbf0b28b73a6b7b29a0f91f210c4cae5a10865e4e78ee1e78de7",
+        "candidateSha256": "a164dedcaacce57bd6ed0d5c67a3cf9c5ada20f12fdf8ad7b11a544de4df78ed"
+      }
+    },
+    "treatment-preference": {
+      "release": "1.2.0",
+      "manifestSha256": "27d8ff5af7f179c416a699b1534c02095e3b5a64c87c61102d56d48922f6bf72",
+      "url": "https://carlos-emr.github.io/native-forms/Questionnaire/treatment-preference",
+      "status": 200,
+      "definitionVerified": true,
+      "fieldCount": 3,
+      "browserErrors": 0,
+      "failedRequests": 0,
+      "stockCarlos": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "4f8eae4e7f012fe9e3a4bb220bcc414d0f3202e4fe52b84a4eced99ec17fb838",
+        "candidateSha256": "4f8eae4e7f012fe9e3a4bb220bcc414d0f3202e4fe52b84a4eced99ec17fb838"
+      },
+      "stockOscar19": {
+        "dimensions": [
+          1280,
+          960
+        ],
+        "differentPixels": 0,
+        "boundingBox": null,
+        "referenceSha256": "4f8eae4e7f012fe9e3a4bb220bcc414d0f3202e4fe52b84a4eced99ec17fb838",
+        "candidateSha256": "4f8eae4e7f012fe9e3a4bb220bcc414d0f3202e4fe52b84a4eced99ec17fb838"
+      }
+    }
+  },
+  "bcKeyboard": [
+    {
+      "page": 1,
+      "bindings": 349,
+      "tabStops": 240
+    },
+    {
+      "page": 2,
+      "bindings": 306,
+      "tabStops": 305
+    },
+    {
+      "page": 3,
+      "bindings": 369,
+      "tabStops": 369
+    },
+    {
+      "page": 4,
+      "bindings": 52,
+      "tabStops": 52
+    },
+    {
+      "page": 5,
+      "bindings": 52,
+      "tabStops": 52
+    },
+    {
+      "page": 6,
+      "bindings": 16,
+      "tabStops": 13
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.service;
+
+import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Validate an already authorized candidate after applying an explicit patch.
+ * The adapter resolves native types and names, handles scope and ownership,
+ * and must bind any incomplete-form acknowledgement to this exact submission.
+ */
+public final class FormSubmissionValidator {
+    private FormSubmissionValidator() {}
+
+    public enum Reason {
+        HISTORICAL_ONLY, INVALID_BINDING, READ_ONLY, INVALID_VALUE, CONFLICT, INVALID_VISIT, INCOMPLETE
+    }
+
+    /** A handler can distinguish a confirmation prompt from a hard failure without echoing submitted values. */
+    public static final class Rejected extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        private final Reason reason;
+        private final String field;
+
+        private Rejected(Reason reason) {
+            this(reason, null);
+        }
+
+        private Rejected(Reason reason, String field) {
+            super(reason.name());
+            this.reason = reason;
+            this.field = field;
+        }
+
+        public Reason reason() { return reason; }
+        public Optional<String> field() { return Optional.ofNullable(field); }
+    }
+
+    public static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
+                                boolean firstSave, boolean confirmedIncomplete) {
+        validate(bindings, previous, candidate, firstSave, confirmedIncomplete, Set.of());
+    }
+
+    public static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
+                                boolean firstSave, boolean confirmedIncomplete, Set<String> extensionKeys) {
+        if (bindings.schema() != 2 || (!bindings.actions().isEmpty()
+                && !bindings.actions().contains(Action.SAVE) && !bindings.actions().contains(Action.SAVE_EXIT))) {
+            throw new Rejected(Reason.HISTORICAL_ONLY);
+        }
+        var pending = new HashSet<>(Set.copyOf(extensionKeys));
+        var before = new HashMap<String, String>();
+        var after = new HashMap<String, String>();
+        var totals = new Counts();
+        var pages = new HashMap<Integer, Counts>();
+        var grouped = new HashMap<String, Counts>();
+        for (var field : bindings.fields()) {
+            String key = field.key();
+            boolean extension = pending.remove(key);
+            Counts local = pages.computeIfAbsent(field.page(), _ -> new Counts());
+            if (field.kind().flag()) {
+                if (extension || previous.columns().containsKey(key) || candidate.columns().containsKey(key)) {
+                    throw new Rejected(Reason.INVALID_BINDING, key);
+                }
+                if (field.group() != null) {
+                    grouped.put(key, local);
+                } else if (Boolean.TRUE.equals(candidate.flags().get(key))) {
+                    totals.checks++;
+                    local.checks++;
+                }
+                continue;
+            }
+            var old = extension ? previous.extensions() : previous.columns();
+            var current = extension ? candidate.extensions() : candidate.columns();
+            if (previous.flags().containsKey(key) || candidate.flags().containsKey(key)
+                    || (extension && (previous.columns().containsKey(key) || candidate.columns().containsKey(key)))
+                    || (!extension && (!old.containsKey(key) || !current.containsKey(key)))
+                    || (old.containsKey(key) && !current.containsKey(key))) {
+                throw new Rejected(Reason.INVALID_BINDING, key);
+            }
+            String value = current.get(key);
+            boolean changed = old.containsKey(key) != current.containsKey(key) || !Objects.equals(old.get(key), value);
+            if (changed && field.readOnly() && field.semantics().valueType() != FormBindings.ValueType.DATE) {
+                throw new Rejected(Reason.READ_ONLY, key);
+            }
+            if ((firstSave || changed) && !FieldValueRules.valid(field, value)) {
+                throw new Rejected(Reason.INVALID_VALUE, key);
+            }
+            if ((field.kind() == Kind.TEXT || field.kind() == Kind.TEXTAREA) && FieldValueRules.hasText(value)) {
+                totals.texts++;
+                local.texts++;
+            }
+            before.put(key, firstSave ? null : old.get(key));
+            after.put(key, value);
+        }
+        if (!pending.isEmpty()) throw new Rejected(Reason.INVALID_BINDING);
+        for (var group : bindings.groups()) {
+            long count = group.stream().filter(key -> Boolean.TRUE.equals(candidate.flags().get(key))).count();
+            if (count == 1) {
+                totals.checks++;
+                var local = grouped.get(group.iterator().next());
+                if (local == null) throw new Rejected(Reason.INVALID_BINDING);
+                local.checks++;
+            }
+            if (count > 1 && (firstSave || group.stream().anyMatch(key ->
+                    previous.flags().containsKey(key) != candidate.flags().containsKey(key)
+                    || !Objects.equals(previous.flags().get(key), candidate.flags().get(key))))) {
+                throw new Rejected(Reason.CONFLICT);
+            }
+        }
+        try {
+            VisitValidator.validateReferences(bindings, before, after);
+        } catch (IllegalArgumentException _) {
+            throw new Rejected(Reason.INVALID_VISIT);
+        }
+        if (!confirmedIncomplete) {
+            totals.verify(bindings.completion(), after);
+            for (var entry : bindings.pageCompletion().entrySet()) {
+                var local = pages.get(entry.getKey());
+                if (local == null) throw new Rejected(Reason.INVALID_BINDING);
+                local.verify(entry.getValue(), after);
+            }
+        }
+    }
+
+    /** Count one canonical answer per field or group. Layout mirrors do not contribute. */
+    private static final class Counts {
+        private int checks;
+        private int texts;
+
+        private void verify(FormBindings.Completion rule, Map<String, String> values) {
+            if (checks < rule.minimumChecks() || texts < rule.minimumTexts()
+                    || rule.expectedTextKeys().stream().anyMatch(key -> !FieldValueRules.hasText(values.get(key)))) {
+                throw new Rejected(Reason.INCOMPLETE);
+            }
+        }
+    }
+}

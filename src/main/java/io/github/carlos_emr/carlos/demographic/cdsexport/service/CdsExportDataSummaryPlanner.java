@@ -508,7 +508,7 @@ final class CdsExportDataSummaryPlanner {
                 var matches = new java.util.LinkedHashSet<Builder>();
                 for (var link : rule.links()) {
                     if (link.constantColumn() != null
-                            && !link.parent().equals(row.text(link.constantColumn()))) continue;
+                            && !link.discriminator().equals(row.text(link.constantColumn()))) continue;
                     var key = values(row, link.childColumns());
                     if (key == null) continue;
                     var index =

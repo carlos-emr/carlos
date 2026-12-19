@@ -24,6 +24,7 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
+    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -127,9 +128,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "demographic_no", "0") %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "formCreated") %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -179,7 +180,7 @@
                                         <td></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.distance"/>: <input type="text" size="10"
                                                                          name="distance"
-                                                                         value="<%= props.getProperty("distance", "") %>"/>
+                                                                         value="<%= FormPropertyEncoder.propAttr(props, "distance") %>"/>
                                             <fmt:message key="form.2MinWalk.unitMeter"/>
                                         </td>
                                     </tr>
@@ -225,7 +226,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
                                                                          name="Q1Cmt"
-                                                                         value="<%= props.getProperty("Q1Cmt", "") %>"/>
+                                                                         value="<%= FormPropertyEncoder.propAttr(props, "Q1Cmt") %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -253,7 +254,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="2">Time 1:<input type="text" size="10"
                                                                       name="Q2time1"
-                                                                      value="<%= props.getProperty("Q2time1", "") %>"/>
+                                                                      value="<%= FormPropertyEncoder.propAttr(props, "Q2time1") %>"/>
                                         </td>
                                         <td width="5%" align="right"></td>
                                         <td width="55%"></td>
@@ -262,7 +263,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="2">Time 2:<input type="text" size="10"
                                                                       name="Q2time2"
-                                                                      value="<%= props.getProperty("Q2time2", "") %>"/>
+                                                                      value="<%= FormPropertyEncoder.propAttr(props, "Q2time2") %>"/>
                                         </td>
                                         <td width="5%" align="right"></td>
                                         <td width="55%"></td>
@@ -271,7 +272,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
                                                                          name="Q2Cmt"
-                                                                         value="<%= props.getProperty("Q2Cmt", "") %>"/>
+                                                                         value="<%= FormPropertyEncoder.propAttr(props, "Q2Cmt") %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -326,7 +327,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
                                                                          name="Q3Cmt"
-                                                                         value="<%= props.getProperty("Q3Cmt", "") %>"/>
+                                                                         value="<%= FormPropertyEncoder.propAttr(props, "Q3Cmt") %>"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -354,9 +355,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right"><fmt:message key="form.common.studyId"/>: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right"><fmt:message key="form.common.studyId"/>: <%= FormPropertyEncoder.propHtml(props, "studyID", "N/A") %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= FormPropertyEncoder.propAttr(props, "studyID", "N/A") %>"/></td>
                         </tr>
                     </table>
                 </td>

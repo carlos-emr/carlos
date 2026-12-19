@@ -23,6 +23,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.structured.WalkFixture;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
+import io.github.carlos_emr.carlos.form.structured.viewmodel.NativeFormPage;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -75,6 +79,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
+        createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
@@ -121,6 +126,60 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
+    }
+
+    @Test
+    void installedNativeViewAddsItsScriptPolicyOnlyAfterThePatientAndVersionChecks() throws Exception {
+        ActionContext.of().withActionName("form/form2minwalk").bind();
+        var service = org.mockito.Mockito.mock(RehabStudyFormService.class);
+        registerMock(RehabStudyFormService.class, service);
+        var definition = WalkFixture.definition();
+        when(mockRequest.getParameter("formId")).thenReturn("0");
+        when(mockRequest.getParameter("view")).thenReturn("1");
+        when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/form2minwalk.jsp"))
+                .thenReturn(new ByteArrayInputStream(new byte[0]));
+        when(mockRequest.getRequestDispatcher(NativeFormController.VIEW)).thenReturn(mockDispatcher);
+        var snapshot = WalkFixture.display(123, 0);
+        when(service.openStructured(mockLoggedInInfo, definition, 123, 0)).thenReturn(snapshot);
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.resolve("form2minwalk")).thenReturn(java.util.Optional.of(definition));
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        var order = org.mockito.Mockito.inOrder(service, mockRequest, mockResponse, mockDispatcher);
+        order.verify(service).requireReadable(mockLoggedInInfo, RehabStudyForms.forView("form2minwalk").orElseThrow(), 123, 0);
+        order.verify(service).openStructured(mockLoggedInInfo, definition, 123, 0);
+        order.verify(mockRequest).setAttribute(eq("structuredForm"), any(NativeFormPage.class));
+        order.verify(mockResponse).addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
+        order.verify(mockResponse).setHeader("Cache-Control", "no-store");
+        order.verify(mockDispatcher).forward(mockRequest, mockResponse);
+        verify(mockRequest, never()).getSession(false);
+    }
+
+    @Test
+    void chartReaderNeverReceivesAnEditorOrAutosaveEvenWhenViewFlagIsNotSet() throws Exception {
+        ActionContext.of().withActionName("form/form2minwalk").bind();
+        var service = org.mockito.Mockito.mock(RehabStudyFormService.class);
+        registerMock(RehabStudyFormService.class, service);
+        var definition = WalkFixture.definition();
+        when(mockRequest.getParameter("formId")).thenReturn("0");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "w", "123")).thenReturn(false);
+        when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/form2minwalk.jsp"))
+                .thenReturn(new ByteArrayInputStream(new byte[0]));
+        when(mockRequest.getRequestDispatcher(NativeFormController.VIEW)).thenReturn(mockDispatcher);
+        var snapshot = WalkFixture.display(123, 0);
+        when(service.openStructured(mockLoggedInInfo, definition, 123, 0)).thenReturn(snapshot);
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.resolve("form2minwalk")).thenReturn(java.util.Optional.of(definition));
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        var order = org.mockito.Mockito.inOrder(service, mockRequest, mockResponse, mockDispatcher);
+        order.verify(service).requireReadable(mockLoggedInInfo, RehabStudyForms.forView("form2minwalk").orElseThrow(), 123, 0);
+        order.verify(service).openStructured(mockLoggedInInfo, definition, 123, 0);
+        order.verify(mockRequest).setAttribute(eq("structuredForm"), any(NativeFormPage.class));
+        order.verify(mockResponse).addHeader("Content-Security-Policy", "script-src 'self'; script-src-attr 'none'");
+        order.verify(mockResponse).setHeader("Cache-Control", "no-store");
+        order.verify(mockDispatcher).forward(mockRequest, mockResponse);
+        verify(mockRequest, never()).getSession(false);
     }
 
     @Test

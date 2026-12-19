@@ -113,7 +113,7 @@ public final class CdsExportDataSummaryRegistry {
     /**
      * A child row joins the record of {@code parent} whose {@code parentColumns} equal its
      * {@code childColumns} (exact captured text); {@code constantColumn}, when set, must hold the
-     * parent table's name. The parent is a root, or a child registered earlier (a PathNet result
+     * specified discriminator (by default the parent table name). The parent is a root, or a child registered earlier (a PathNet result
      * joins its OBR, which joins its PID, which joins the report): the row then joins whichever
      * record its parent row joined.
      */
@@ -121,8 +121,15 @@ public final class CdsExportDataSummaryRegistry {
             String parent,
             List<String> childColumns,
             List<String> parentColumns,
-            String constantColumn) {
+            String constantColumn,
+            String discriminator) {
+        public Link(String parent, List<String> childColumns, List<String> parentColumns, String constantColumn) {
+            this(parent, childColumns, parentColumns, constantColumn, constantColumn == null ? null : parent);
+        }
+
         public Link {
+            if ((constantColumn == null) != (discriminator == null))
+                throw new IllegalArgumentException("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
             Objects.requireNonNull(parent);
             childColumns = List.copyOf(childColumns);
             parentColumns = List.copyOf(parentColumns);
@@ -291,6 +298,13 @@ public final class CdsExportDataSummaryRegistry {
                 null,
                 new Link("formRourke2017", List.of("form_id"), List.of("ID"), "form_name"),
                 new Link("formRourke2020", List.of("form_id"), List.of("ID"), "form_name"));
+        child(
+                rules,
+                "native_form_note",
+                Kind.ENCOUNTER_FORM,
+                null,
+                new Link("formRourke2017", List.of("demographic_no", "form_id"),
+                        List.of("demographic_no", "ID"), "form_class", "Rourke2017"));
         child(
                 rules,
                 "formBCAR2020Data",

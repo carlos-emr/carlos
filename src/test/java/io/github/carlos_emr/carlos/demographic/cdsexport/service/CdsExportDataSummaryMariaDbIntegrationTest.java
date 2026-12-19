@@ -447,6 +447,37 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
     }
 
     @Test
+    void shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision() throws Exception {
+        String note = "Synthetic O'Brien, naïve <text>\r\nsecond line 😀";
+        try {
+            sql.update(
+                    "insert into formRourke2017(ID,demographic_no,provider_no,formCreated,formEdited)"
+                            + " values(?,?,'999998','2024-01-01',now())",
+                    patient, patient);
+            sql.update(
+                    "insert into native_form_note(form_class,demographic_no,form_id,note_key,note_text)"
+                            + " values('Rourke2017',?,?,'p3_immunization',?),"
+                            + "('Rourke2017',?,?,'p4_immunization','second note'),"
+                            + "('Rourke2017',?,?,'p3_immunization','other chart')",
+                    patient, patient, note, patient, patient, patient + 1, patient);
+
+            var captured = capture();
+            assertThat(captured.rows().get("native_form_note"))
+                    .extracting(row -> row.text("note_text"))
+                    .containsExactlyInAnyOrder(note, "second note");
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).hasSize(1);
+            assertThat(groups.getFirst().rows()).extracting(Row::table)
+                    .containsExactly("formRourke2017", "native_form_note", "native_form_note");
+            assertThat(emit(groups)).isEqualTo(1L);
+        } finally {
+            sql.update("delete from native_form_note where form_class='Rourke2017' and form_id=?"
+                    + " and demographic_no in (?,?)", patient, patient, patient + 1);
+            sql.update("delete from formRourke2017 where ID=? and demographic_no=?", patient, patient);
+        }
+    }
+
+    @Test
     void shouldExportAChartWithFormsTicklersMessagesAndPhoto_asDataSummaryReports() throws Exception {
         chart();
         var captured = capture();

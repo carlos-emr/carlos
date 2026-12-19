@@ -1,0 +1,716 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+// Exercise the actual inert JSP body, pinned scripts and native POST contract
+// without patient records, a database, clinical packages or external traffic.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const root = join(__dirname, '../../src/main/webapp');
+const jsp = readFileSync(join(root, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
+const fixture = require('../../src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features.json');
+const body = jsp.slice(jsp.indexOf('<body>'), jsp.indexOf('</body>')).replace(/\$\{[^}]+}/g, '');
+const scripts = [...jsp.matchAll(/src="[^"]*?\}\/([^"]+)"/g)].map(m => m[1]);
+const styles = [...jsp.matchAll(/href="[^"]*?\}\/([^"]+\.css)"/g)].map(m => m[1]);
+const hostStyles = readFileSync(join(root, 'WEB-INF/jsp/includes/global-head.jspf'), 'utf8');
+const bootstrap = hostStyles.match(/href="[^"]*?\}\/(library\/bootstrap\/[^"]+\/bootstrap\.min\.css)"/)?.[1];
+const icons = new Set(['/images/cal.gif', '/form/graphics/Checkmark_L.gif', '/form/graphics/Checkmark_Lwhite.gif']);
+
+// Only the host's fixed pictograms can use a relative URL. Clinical images
+// must come from the digest-verified package, never an external HTTP request.
+function iconPath(request) {
+    const url = new URL(request.url());
+    if (url.origin === 'http://fixture.invalid' && icons.has(url.pathname) && !url.search &&
+            request.resourceType() === 'image' && request.method() === 'GET') return join(root, url.pathname);
+}
+
+async function loadStyles(page, geometry) {
+    if (geometry) {
+        assert(bootstrap && ['geometry', 'navigation'].every(part =>
+            styles.includes('css/native-forms/' + part + '.css') && scripts.includes('js/native-forms/' + part + '.js')),
+            'Missing composed screen assets in JSP');
+        await page.addStyleTag({path: join(root, bootstrap)});
+    }
+    for (const file of styles) await page.addStyleTag({path: join(root, file)});
+}
+
+// Mirror the server's equality check before using the FHIR attachment.
+// The expected layout and its separately hashed projections must agree.
+function projectGeometry(assets) {
+    const path = 'assets/geometry.json';
+    const questionnaire = assets.get('assets/questionnaire.json');
+    if (!questionnaire && !assets.has(path)) return;
+    assert.equal(questionnaire?.resourceType, 'Questionnaire');
+    const extensions = questionnaire.extension.filter(item =>
+        item.url === 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout');
+    assert.equal(extensions.length, 1);
+    const attachment = extensions[0].valueAttachment;
+    assert.equal(attachment.contentType, 'application/json');
+    const layout = JSON.parse(Buffer.from(attachment.data, 'base64'));
+    assert.equal(layout.format, 1);
+    assert.equal(Object.hasOwn(layout, 'geometry'), assets.has(path), 'Geometry inventory drift');
+    if (!assets.has(path)) return;
+    assert.equal(layout.geometry?.format, 1);
+    for (const part of ['geometry', 'screen', 'presentation']) {
+        assert.deepEqual(layout[part], assets.get('assets/' + part + '.json'), 'Questionnaire drift: ' + part);
+    }
+    return layout.geometry;
+}
+
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const context = {sparse: true, today: '2024-02-29', birthDate: '2024-01-31', completionActions: []};
+const synthetic = () => ({
+    definition: structuredClone(fixture), record: {name: 'Example', note: 'Initial', other: null},
+    context: {...context}, images: {'assets/scale.png': png}, banner: png, readOnly: false
+});
+
+async function mount(browser, payload, {xhr, clock = false, invalid = false, audit = false} = {}) {
+    const page = await browser.newPage();
+    const errors = [];
+    const dialogs = [];
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', err => errors.push(err.message));
+    page.on('dialog', async dialog => {
+        dialogs.push(dialog.message());
+        await dialog.accept();
+    });
+    await page.route('**/*', async route => {
+        if (route.request().url() === 'http://fixture.invalid/form/launch')
+            return route.fulfill({contentType: 'text/html', body: '<!doctype html>' + body + '</body>'});
+        const file = payload.context.geometry && iconPath(route.request());
+        if (file) return route.fulfill({path: file});
+        if (xhr && route.request().method() === 'POST') return xhr(route);
+        errors.push('Unexpected request ' + route.request().resourceType());
+        await route.abort();
+    });
+    if (clock) await page.clock.install();
+    await page.goto('http://fixture.invalid/form/launch');
+    await loadStyles(page, payload.context.geometry);
+    await page.evaluate(data => {
+        document.getElementById('structured-data').dataset.payload = data;
+        const form = document.getElementById('native-form');
+        form.elements.namedItem('demographic_no').value = '42';
+        form.elements.namedItem('formId').value = '99';
+        form.elements.namedItem('structuredEditor').value = 'fixture';
+        window.posts = [];
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            window.posts.push(Object.fromEntries(new FormData(form)));
+        });
+    }, JSON.stringify(payload));
+    if (audit) await page.evaluate(() => {
+        // Inspect registrations, not just button text. This is isolated to the offline test document.
+        const events = new WeakMap();
+        const register = EventTarget.prototype.addEventListener;
+        EventTarget.prototype.addEventListener = function (name, listener, options) {
+            if (!events.has(this)) events.set(this, new Set());
+            if (listener) events.get(this).add(name);
+            return register.call(this, name, listener, options);
+        };
+        window.listens = (node, event) => events.get(node)?.has(event);
+    });
+    for (const file of scripts) await page.addScriptTag({path: join(root, file)});
+    assert.equal(await page.locator('#native-form').evaluate(node => node.inert), invalid,
+        'Unexpected startup result: ' + await page.locator('#status').textContent());
+    const submit = async (selector = '[data-action="save"]') => {
+        const count = await page.evaluate(() => posts.length);
+        await page.locator(selector).first().click();
+        return page.evaluate(count => posts[count], count);
+    };
+    const close = async () => {
+        assert.deepEqual(errors, []);
+        await page.close();
+    };
+    return {page, dialogs, submit, close};
+}
+
+async function geometryChecks(browser) {
+    const data = synthetic();
+    const calendar = {kind: 'icon', icon: 'calendar', target: 'date'};
+    const field = key => ({kind: 'field', key});
+    const spec = {
+        format: 1,
+        navigation: {mode: 'tabs', allLabel: 'All pages', trailingNodes: 0},
+        pages: [
+            {items: [{kind: 'element', tag: 'div', items: ['note', 'name', 'date', 'weight', 'today', 'a', 'b', 'c', 'd'].map(field)},
+                calendar, {...calendar, target: 'today'}, {kind: 'icon', icon: 'clear', target: 'today'}]},
+            {items: [field('other'), {kind: 'mirror', key: 'note'}, {kind: 'mirror', key: 'name'}]},
+            {items: [{kind: 'image', asset: 'assets/scale.png', alt: 'Example scale'}]}
+        ]
+    };
+    Object.assign(data.context, {geometry: spec, dateKeys: ['date']});
+    const tabs = await mount(browser, data);
+    assert.equal(await tabs.page.locator('.form-grid .native-banner').count(), 3);
+    assert.equal(await tabs.page.locator('.native-actions:visible').count(), 2);
+    await tabs.page.locator('[aria-label="Set date"]').click();
+    await tabs.page.locator('#calendar-date').fill('2024-02-29');
+    await tabs.page.locator('#calendar').getByRole('button', {name: 'Set date'}).click();
+    await tabs.page.locator('#pages .nav-link').first().press('ArrowRight');
+    await tabs.page.locator('#mirror-2-note').fill('Composed');
+    await tabs.page.getByRole('button', {name: 'All pages'}).click();
+    assert.equal(await tabs.page.locator('.form-grid:visible').count(), 3);
+    assert.equal(await tabs.page.locator('.native-actions:visible').count(), 6);
+    const saved = await tabs.submit('#native-page-2 .native-actions:last-child [data-action="save"]');
+    assert.deepEqual(JSON.parse(saved.nativePatch), {date: '2024/02/29', note: 'Composed'});
+    await tabs.close();
+
+    spec.navigation = {mode: 'rows', label: 'Edit', labels: ['One', 'Two', 'Three'], rows: [[1], [3, 2]]};
+    Object.assign(data.context, {pageNumber: 1, pageUrls: ['/one', '/two', '/three']});
+    const rows = await mount(browser, data);
+    assert.deepEqual(await rows.page.locator('#pages .nav-link').allTextContents(), ['One', 'Three', 'Two']);
+    assert.equal(await rows.page.locator('[data-action="save"]').isDisabled(), true);
+    await rows.page.locator('#item-note').fill('Next');
+    const next = await rows.submit('#pages [aria-controls="native-page-3"]');
+    assert.equal(next.nextPage, '3');
+    assert.deepEqual(JSON.parse(next.nativePatch), {note: 'Next'});
+    await rows.close();
+
+    // Clinical history remains readable without chart import access. Missing
+    // configuration alone must never be treated as an access decision.
+    const unavailable = structuredClone(data);
+    unavailable.context.geometry.pages[0].items.push({kind: 'imports', target: 'note'});
+    await (await mount(browser, unavailable, {invalid: true})).close();
+    unavailable.context.importsUnavailable = true;
+    const restricted = await mount(browser, unavailable);
+    assert(await restricted.page.getByRole('button', {name: 'Chart imports unavailable'}).isDisabled());
+    assert(await restricted.page.locator('#item-note').isEditable());
+    assert.equal(await restricted.page.locator('[data-import]').count(), 0);
+    await restricted.close();
+    unavailable.context.imports = {note: []};
+    await (await mount(browser, unavailable, {invalid: true})).close();
+
+    for (const corrupt of [
+        layout => { layout.navigation.rows = [[1, 1, 3]]; },
+        layout => { layout.navigation.rows = [[1, 3]]; },
+        layout => { layout.navigation.labels.pop(); },
+        layout => { layout.pages[0].items.push(calendar); },
+        layout => { layout.pages[0].items.splice(1, 1); },
+        layout => { layout.pages[0].items.push(field('note')); },
+        layout => { layout.pages[1].items.shift(); },
+        layout => { layout.pages[0].items[0].tag = 'script'; }
+    ]) {
+        const invalid = structuredClone(data);
+        corrupt(invalid.context.geometry);
+        await (await mount(browser, invalid, {invalid: true})).close();
+    }
+    console.log('PASS composed toolbar posts, keyboard navigation, calendar, mirrors, reordered routes and invalid layouts');
+}
+
+async function patchChecks(browser) {
+    const data = synthetic();
+    data.definition.fields.choice = {type: 'select', page: 1, options: [['', ''], ['Y', 'Yes']]};
+    data.definition.pages[0].items.push({kind: 'field', key: 'choice'}, {kind: 'display', value: 'age'});
+    data.record.choice = 'legacy';
+    data.issues = {choice: 'unrecognized'};
+    const {page, submit, close, dialogs} = await mount(browser, data);
+    assert.equal(await page.locator('.age-unit').textContent(), '29 days');
+    await page.locator('.age-unit').dblclick();
+    assert.equal(await page.locator('.age-unit').textContent(), '4 weeks');
+    await page.locator('.age-unit').press('Enter');
+    assert.equal(await page.locator('.age-unit').textContent(), '1 month');
+    assert.equal(await page.locator('.historical').count(), 1);
+    assert.equal(await page.locator('#sheet [name]').count(), 0);
+    assert(await page.locator('#item-b').isChecked());
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {});
+    await page.locator('#item-b').click();
+    await page.locator('#item-choice').selectOption('');
+    await page.locator('#item-weight').fill('12.5');
+    assert.equal(await submit(), undefined);
+    assert.match(dialogs.at(-1), /valid visit date/);
+    await page.locator('#item-date').fill('2023/2/29');
+    assert.equal(await submit(), undefined);
+    assert.match(dialogs.at(-1), /valid date/);
+    await page.locator('#item-date').fill('2024/2/29');
+    await page.locator('#item-today').dblclick();
+    assert.equal(await page.locator('#item-today').inputValue(), '29/02/2024');
+    await page.locator('[aria-label="Set today"]').click();
+    await page.locator('#calendar-date').fill('2024-01-31');
+    await page.getByRole('button', {name: 'Set date'}).click();
+    await page.locator('#pages button').nth(1).click();
+    await page.locator('#mirror-2-note').fill('Edited\n<inert>');
+    const post = await submit();
+    assert.deepEqual(JSON.parse(post.nativePatch), {a: false, b: true, choice: '', weight: '12.5',
+        date: '2024/2/29', today: '31/01/2024', note: 'Edited\n<inert>'});
+    assert.equal(post.confirmedIncomplete, '');
+    assert.equal(Object.keys(post).length, 10);
+    await page.locator('#pages button').first().click();
+    await page.locator('.group-reset').click();
+    const reset = JSON.parse((await submit()).nativePatch);
+    for (const key of ['a', 'b', 'c', 'd']) assert.equal(reset[key], false);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+    assert(await page.locator('#native-form').evaluate(n => n.inert));
+    await close();
+    console.log('PASS sparse patches, untouched nulls and suggestions, explicit groups, dates, age, mirrors and stale history');
+}
+
+async function textCounterChecks(browser) {
+    const data = synthetic();
+    const limits = {characters: 5, lines: 2};
+    data.context.textCounters = {note: limits};
+    data.record.note = 'Original\r\ntext\r\nretained';
+    data.issues = {note: 'historical'};
+    const {page, submit, close, dialogs} = await mount(browser, data);
+    const input = page.locator('#item-note');
+    const counter = page.locator('#counter-item-note');
+    const summary = page.locator('.native-counter-summary');
+    assert.equal(await input.getAttribute('aria-describedby'), 'warning-note counter-item-note');
+    assert.equal(await input.inputValue(), 'Original\ntext\nretained');
+    assert.equal(await input.evaluate(node => node.maxLength), 56);
+    assert(await counter.isVisible());
+    assert.match(await counter.textContent(), /Print limit exceeded.*Lines: 3\/2/);
+    assert.match(await summary.textContent(), /may not print in full.*\(1\)/);
+    assert.doesNotMatch(await summary.textContent(), /Original/);
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {});
+
+    await input.fill('ab\ncd');
+    assert(await summary.isHidden());
+    assert.equal(await counter.textContent(), 'Chars left: 0 · Lines: 2/2');
+    await input.blur();
+    assert(await counter.isHidden());
+    await input.focus();
+    assert(await counter.isVisible());
+    await input.press('End');
+    await input.press('x');
+    assert.equal(await input.inputValue(), 'ab\ncdx');
+    assert.match(await counter.textContent(), /Print limit exceeded.*Chars: 6\/5/);
+    await page.locator('#pages button').nth(1).click();
+    const mirror = page.locator('#mirror-2-note');
+    const mirrored = page.locator('#counter-mirror-2-note');
+    assert(await mirrored.isVisible());
+    assert.equal(await mirrored.textContent(), await counter.textContent());
+    await mirror.fill('a\nb');
+    await mirror.press('End');
+    await mirror.press('Enter');
+    await mirror.blur();
+    assert(await mirrored.isVisible());
+    assert.match(await mirrored.textContent(), /Print limit exceeded.*Chars: 4\/5.*Lines: 3\/2/);
+    assert.equal(await input.inputValue(), 'a\nb\n');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {note: 'a\nb\n'});
+    assert.deepEqual(dialogs, Array(2).fill('Are you sure you want to save this form?'));
+    await mirror.fill('');
+    assert(await summary.isHidden());
+    assert.equal(await mirrored.textContent(), 'Chars left: 5 · Lines: 1/2');
+    await close();
+
+    const history = await mount(browser, {...data, readOnly: true});
+    assert(await history.page.locator('#counter-item-note').isVisible());
+    assert.equal(await history.page.locator('#item-note').inputValue(), 'Original\ntext\nretained');
+    await history.close();
+    for (const textCounters of [null, [], {}, {missing: limits}, {name: limits}, {note: null},
+        {note: {characters: 0, lines: 1}}, {note: {characters: 65536, lines: 1}},
+        {note: {characters: 1, lines: 1025}}, {note: {characters: 1, lines: 1.5}},
+        {note: {characters: 1}}, {note: {...limits, truncate: true}}]) {
+        await (await mount(browser, {...data, context: {...context, textCounters}}, {invalid: true})).close();
+    }
+    console.log('PASS advisory print counters, unchanged history, mirrored typing, full saves and invalid limits');
+}
+
+async function workflowChecks(browser) {
+    const data = synthetic();
+    Object.assign(data.context, {pageNumber: 1, pageUrls: ['/one', '/two', '/three'], printPages: true,
+        printUrl: '/print', printDialog: {submitMethod: 'render', pageKeys: ['first', 'second', 'third']},
+        copyFields: {same: {source: 'target'}}, exclusiveGroups: [['yes', 'no']],
+        dependentFields: {yes: ['note']}, imports: {note: [{note: 'Existing', label: 'Append'}]},
+        textCounters: {note: {characters: 7, lines: 1}}});
+    for (const [key, type] of Object.entries({same: 'checkbox', source: 'text', target: 'text', yes: 'checkbox', no: 'checkbox'})) {
+        data.definition.fields[key] = {page: 1, type};
+        data.definition.pages[0].items.push({kind: 'field', key});
+    }
+    data.record.note = '';
+    const {page, submit, close} = await mount(browser, data);
+    assert(await page.locator('#item-target').evaluate(n => n.readOnly));
+    assert(await page.locator('[data-action="save"]').isDisabled());
+    assert(await page.locator('#item-note').isDisabled());
+    await page.locator('#item-source').fill('AAA');
+    await page.locator('#item-yes').check();
+    await page.locator('[data-import]').click();
+    assert.equal(await page.locator('#item-note').inputValue(), 'Existing');
+    assert.match(await page.locator('#counter-item-note').textContent(), /Print limit exceeded.*Chars: 8\/7/);
+    const post = await submit('#pages button:nth-child(2)');
+    assert.deepEqual(JSON.parse(post.nativePatch), {source: 'AAA', target: 'AAA', yes: true, no: false, note: 'Existing'});
+    assert.equal(post.nextPage, '2');
+    assert.equal((await submit()).nextPage, undefined);
+    await close();
+    const history = await mount(browser, {...data, readOnly: true});
+    assert.equal(await history.page.locator('[data-action="save"]').count(), 0);
+    assert.equal(await history.page.locator('#sheet :is(input,select,textarea):enabled').count(), 0);
+    await history.page.locator('[data-action="browserPrint"]').click();
+    assert.equal(await history.page.locator('#print-pages input[type=checkbox]').count(), 4);
+    await history.page.locator('#print-pages input[type=checkbox]').first().check();
+    assert.equal(await history.page.locator('#print-pages input:checked').count(), 4);
+    assert.deepEqual(await history.page.locator('#print-pages input:checked[name]').evaluateAll(nodes => nodes.map(n => n.name)),
+        ['first', 'second', 'third']);
+    await history.close();
+    console.log('PASS per-page navigation, pre-save acknowledgement, linked answers, dependent imports, history and print selection');
+}
+
+async function rehabChecks(browser) {
+    const data = synthetic();
+    data.context = {layout: {sequential: 1, subjectHeight: 19, staticText: 1}, completionActions: ['save'],
+        rules: {format: 1, language: 'json-logic', completionWhen: {'!==': [{var: 'action'}, 'save']}}};
+    data.definition.actions = ['save', 'saveExit', 'exit'];
+    delete data.definition.visits;
+    delete data.definition.completion;
+    Object.assign(data.definition.fields, {note: {type: 'text', page: 1}, a: {type: 'checkbox', group: 'one', page: 1}, b: {type: 'checkbox', group: 'one', page: 1}});
+    for (const key of ['date', 'today', 'weight', 'c', 'd']) delete data.definition.fields[key];
+    data.definition.pages[0].items = ['note', 'name', 'a', 'b'].map(key => ({kind: 'field', key}));
+    data.definition.pages[1].items = [{kind: 'field', key: 'other'}];
+    data.definition.pages.pop();
+    const {page, submit, dialogs, close} = await mount(browser, data);
+    assert.equal(await page.locator('.static-text').textContent(), 'Example');
+    assert.equal(await page.locator('#sheet').evaluate(n => n.style.getPropertyValue('--subject-height')), '19px');
+    assert.equal(await page.locator('#pages').isVisible(), false);
+    const ordinary = await submit();
+    assert.equal(ordinary.nativePatch, undefined);
+    assert.equal(ordinary.name, 'Example');
+    assert.equal(ordinary.confirmedIncomplete, '');
+    assert.equal(dialogs.length, 1);
+    await page.locator('[data-step="next"]').click();
+    assert.equal(dialogs.length, 2);
+    assert.equal(await page.locator('[data-step="next"]').isVisible(), false);
+    await page.locator('#item-other').check();
+    const exit = await submit('[data-action="saveExit"]');
+    assert.equal(exit.confirmedIncomplete, 'true');
+    assert.equal(exit.submit, 'exit');
+    assert.equal(dialogs.length, 3, 'Previously accepted page was confirmed twice');
+    await page.locator('[data-step="previous"]').click();
+    await page.locator('#item-note').fill('Changed');
+    await page.locator('[data-step="next"]').click();
+    assert.equal(dialogs.length, 4, 'A change must invalidate earlier acknowledgement');
+    await page.locator('[data-step="previous"]').click();
+    await page.locator('#item-a').check();
+    await page.locator('#item-b').check();
+    assert.equal(await submit(), undefined);
+    assert.equal(await page.locator('[aria-invalid=true]').count(), 2);
+    await page.locator('#item-a').uncheck();
+    assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
+    await close();
+    console.log('PASS ordinary posts, action-scoped completion, sequential page acknowledgement and revalidation');
+}
+
+async function autosaveChecks(browser) {
+    let release, received;
+    const started = new Promise(resolve => {received = resolve;});
+    const first = new Promise(resolve => {release = resolve;});
+    const requests = [];
+    const data = synthetic();
+    data.context.autosave = true;
+    data.context.graphs = [{label: 'Chart two', urlKey: 'chartBUrl'}, {label: 'Chart one', urlKey: 'chartAUrl'}];
+    const {page, close} = await mount(browser, data, {clock: true, xhr: async route => {
+        requests.push({headers: route.request().headers(), params: Object.fromEntries(new URLSearchParams(route.request().postData()))});
+        if (requests.length === 1) {
+            received();
+            await first;
+            return route.fulfill({json: {formId: 101, structuredEditor: 'second', printUrl: '/report?id=101',
+                chartAUrl: '/chart-a', chartBUrl: '/chart-b'}});
+        }
+        return route.fulfill({body: '<html>Expired</html>', contentType: 'text/html'});
+    }});
+    const note = page.locator('#item-note');
+    assert.equal(await page.locator('.report').count(), 0);
+    await note.fill('One');
+    const request = page.waitForRequest('**/form/formname');
+    await page.clock.runFor(20001);
+    await Promise.all([request, started]);
+    assert.equal(requests.length, 1);
+    await note.fill('Two');
+    await page.clock.runFor(20001);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers['x-native-autosave'], '1');
+    assert.deepEqual(JSON.parse(requests[0].params.nativePatch), {note: 'One'});
+    release();
+    await page.getByText(/New changes are still unsaved/).waitFor();
+    assert.deepEqual(await page.locator('.report').allTextContents(), ['Chart two', 'Chart one']);
+    await page.clock.runFor(10001);
+    await page.getByText(/Could not confirm autosave/).waitFor();
+    assert.equal(requests[1].params.formId, '101');
+    assert.equal(requests[1].params.structuredEditor, 'second');
+    assert.deepEqual(JSON.parse(requests[1].params.nativePatch), {note: 'Two'});
+    await page.clock.runFor(60001);
+    assert.equal(requests.length, 2, 'Do not blindly retry an ambiguous append');
+    assert.equal(await note.inputValue(), 'Two');
+    await close();
+    console.log('PASS autosave in-flight edits, rotated receipt, no concurrent writes and visible ambiguous failure');
+}
+
+async function calendarChecks(browser) {
+    const data = synthetic();
+    data.context.storageDateRange = {minYear: 1000, maxYear: 9999};
+    data.context.dateKeys = ['date'];
+    data.record.today = '29/02/2024';
+    data.record.date = '2024/2/29';
+    const {page, close, submit} = await mount(browser, data);
+    await page.evaluate(() => {document.documentElement.lang = 'fr-CA';});
+    const open = page.locator('[aria-label="Set today"]');
+    const dialog = page.locator('#calendar');
+    const draft = dialog.locator('#calendar-date');
+    const accept = dialog.getByRole('button', {name: 'Set date'});
+    await open.click();
+    assert.equal(await draft.inputValue(), '2024-02-29');
+    assert.equal(await dialog.locator('.flatpickr-day.selected').textContent(), '29');
+    assert.match(await dialog.locator('option:checked').textContent(), /février/i);
+    await dialog.locator('.flatpickr-day[aria-label*="28"]').first().click();
+    assert.equal(await draft.inputValue(), '2024-02-28');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state: 'detached'});
+    assert.equal(await page.locator('#item-today').inputValue(), '29/02/2024');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {});
+    await open.click();
+    for (const bad of ['2023-02-29', '0999-01-01', '', '2024-02-31', '2024-0', '2024-01-01x']) {
+        await draft.fill(bad);
+        await accept.click();
+        assert(await dialog.isVisible(), bad);
+        assert.equal(await draft.inputValue(), bad);
+    }
+    await draft.fill('2024-03-10');
+    await draft.press('Enter');
+    assert.equal(await page.locator('#item-today').inputValue(), '10/03/2024');
+    await page.locator('[aria-label="Set date"]').click();
+    assert.equal(await draft.inputValue(), '2024-02-29');
+    await draft.fill('1899-12-31');
+    await accept.click();
+    assert(await dialog.isVisible(), 'A storage range must not widen the package range');
+    await draft.fill('2024-03-09');
+    await accept.click();
+    assert.equal(await page.locator('#item-date').inputValue(), '2024/03/09');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {date: '2024/03/09', today: '10/03/2024'});
+    await page.evaluate(() => {window.flatpickr = undefined;});
+    await open.click();
+    await page.getByText(/calendar could not be loaded/).waitFor();
+    assert.equal(await page.locator('#item-today').inputValue(), '10/03/2024');
+    assert.equal(await page.locator('.flatpickr-calendar').count(), 0);
+    await close();
+    const history = await mount(browser, {...data, readOnly: true});
+    assert(await history.page.locator('[aria-label="Set today"]').isDisabled());
+    assert.equal(await history.page.locator('.flatpickr-calendar').count(), 0);
+    await history.close();
+    console.log('PASS shared Flatpickr, locale, leap day, both date formats, limits, cancel, read-only and missing library');
+}
+
+async function measurementChecks(browser) {
+    const data = synthetic();
+    data.definition.fields.weight.measurement = 'WT';
+    data.definition.pages[0].items.push({kind: 'caption', target: 'weight', items: ['Weight']});
+    Object.assign(data.context, {measurementsUrl: '/measurement', demographicNo: 42, appointmentNo: 123});
+    let saves = 0;
+    const {page, close} = await mount(browser, data, {xhr: async route => {
+        const req = route.request();
+        const query = new URL(req.url()).searchParams;
+        assert.equal(query.get('demographicNo'), '42');
+        if (query.get('action') === 'getMeasurementsByType') {
+            assert.equal(query.get('measurementType'), 'WT');
+            return route.fulfill({json: {'2': {dataField: '4.2', measuringInstruction: 'kg <inert>',
+                dateObserved: 1709164800000, dateObservedLocal: '2024-02-29'}}});
+        }
+        assert.equal(query.get('action'), 'saveMeasurement');
+        assert.equal(query.get('appointmentNo'), '123');
+        assert.equal(query.get('type'), 'WT');
+        const params = new URLSearchParams(req.postData());
+        assert.equal(params.get('value'), '5.2');
+        assert.equal(params.get('instruction'), 'in kg');
+        assert.equal(params.get('dateObserved'), '2024-02-29');
+        saves++;
+        return route.fulfill({json: {success: saves === 2}});
+    }});
+    const trigger = page.getByRole('button', {name: 'Weight', exact: true});
+    const weight = page.locator('#item-weight');
+    await trigger.click();
+    const dialog = page.locator('#measurements');
+    const prior = dialog.locator('.observation');
+    await prior.waitFor();
+    assert.match(await prior.textContent(), /kg <inert>.*2024-02-29/);
+    await prior.click();
+    await dialog.getByRole('button', {name: 'Save'}).click();
+    assert.equal(await weight.inputValue(), '4.2');
+    assert.equal(saves, 0, 'An imported observation must not be duplicated');
+    await trigger.click();
+    await dialog.locator('#currentMeasurementValue').fill('5.2');
+    const observed = dialog.locator('#currentMeasurementObservationDate');
+    await observed.fill('2024-02-31');
+    await dialog.getByRole('button', {name: 'Save'}).click();
+    await dialog.getByText(/valid observation date/).waitFor();
+    assert.equal(saves, 0);
+    await dialog.getByRole('button', {name: 'Select observation date'}).click();
+    await page.locator('#calendar-date').fill('2024-02-29');
+    await page.locator('#calendar').getByRole('button', {name: 'Set date'}).click();
+    assert.equal(await observed.inputValue(), '2024-02-29');
+    await dialog.getByRole('button', {name: 'Save'}).click();
+    await dialog.getByText(/Could not confirm/).waitFor();
+    assert.equal(await weight.inputValue(), '4.2');
+    await dialog.getByRole('button', {name: 'Save'}).click();
+    await dialog.waitFor({state: 'detached'});
+    assert.equal(await weight.inputValue(), '5.2');
+    await weight.fill('10');
+    await weight.dblclick();
+    assert.equal(await weight.inputValue(), '4.5');
+    await close();
+    console.log('PASS measured-value import without duplicate write, server calendar date, failed write recovery and conversion');
+}
+
+async function calculationChecks(browser) {
+    const data = synthetic();
+    const fields = {height: 'text', mass: 'text', index: 'text', anchor: 'text', due: 'text', birth: 'text',
+        age: 'text', gestation: 'text', custom: 'textarea', info: 'text', yes: 'checkbox', no: 'checkbox'};
+    for (const [key, type] of Object.entries(fields)) {
+        data.definition.fields[key] = {type, page: 1};
+        data.definition.pages[0].items.push({kind: 'field', key});
+    }
+    Object.assign(data.record, {height: '180', mass: '80', birth: '29/02/2000', anchor: '01/01/2024', custom: 'Prior text'});
+    data.context.calculations = [
+        {operation: 'bmi', target: 'index', inputs: ['height', 'mass']},
+        {operation: 'addDays', target: 'due', days: 280, inputs: ['anchor']},
+        {operation: 'ageInYears', target: 'age', inputs: ['birth', 'due']},
+        {operation: 'gestationalAge', target: 'gestation', inputs: ['due', 'anchor'], days: 280},
+        {operation: 'setText', target: 'info', inputs: [], text: 'Selected note'}
+    ];
+    data.context.multiSelect = {key: 'custom', label: 'Choose', options: [{label: 'Known', value: 'Known'}]};
+    data.context.exclusiveGroups = [['yes', 'no']];
+    data.context.bulkChoices = [{label: 'Set negative', before: 'no', keys: ['no']}];
+    data.context.dependencies = [{target: 'info', all: ['yes'], none: ['no']}];
+    const {page, dialogs, submit, close} = await mount(browser, data);
+    for (const [key, result] of Object.entries({index: '24.7', due: '07/10/2024', age: '24', gestation: '0w/0d'})) {
+        const control = page.locator('#item-' + key);
+        await control.dblclick();
+        assert.equal(await control.inputValue(), result);
+    }
+    await page.locator('#item-anchor').fill('31/12/2023');
+    await page.locator('#item-gestation').dblclick();
+    assert.match(dialogs.at(-1), /Cannot calculate/);
+    assert.equal(await page.locator('#item-gestation').inputValue(), '0w/0d');
+    await page.locator('.native-multi').click();
+    await page.locator('#multiple-choice input').check();
+    await page.getByRole('button', {name: 'Okay'}).click();
+    assert.equal(await page.locator('#item-custom').inputValue(), 'Prior text,Known');
+    const info = page.locator('#item-info');
+    assert(await info.isDisabled());
+    await page.locator('#item-yes').check();
+    await info.dblclick();
+    assert.equal(await info.inputValue(), 'Selected note');
+    await page.locator('.native-bulk').click();
+    assert(await page.locator('#item-no').isChecked());
+    assert.equal(await info.inputValue(), 'Selected note');
+    assert.equal(await submit(), undefined);
+    assert.match(dialogs.at(-1), /conflicts/);
+    await info.fill('');
+    assert(await info.isDisabled());
+    assert.equal(JSON.parse((await submit()).nativePatch).info, '');
+    await close();
+    console.log('PASS manual calculations, calendar boundaries, unknown choice preservation, dependencies and bulk changes');
+}
+
+async function scoreChecks(browser) {
+    const data = synthetic();
+    data.definition.pages = [{label: 'One', items: [
+        {kind: 'field', key: 'a'}, {kind: 'field', key: 'b'},
+        {kind: 'field', key: 'total'}, {kind: 'calculate', target: 'total'}
+    ]}];
+    data.definition.fields = {a: {type: 'checkbox', page: 1, group: 'one'},
+        b: {type: 'checkbox', page: 1, group: 'one'}, total: {type: 'text', page: 1, valueType: 'decimal', maxlength: 2}};
+    delete data.definition.completion;
+    delete data.definition.visits;
+    data.record = {a: false, b: false, total: '17'};
+    data.context = {scoring: {format: 1, operation: 'weightedSum', label: 'Calculate', output: 'total',
+        inputs: ['a', 'b'], weights: [3, 0]}};
+    const {page, submit, dialogs, close} = await mount(browser, data);
+    assert.equal((await submit()).total, '17', 'Preserve untouched historical score');
+    await page.locator('#item-a').check();
+    assert.equal(await submit(), undefined);
+    assert.match(dialogs.at(-1), /score differs/);
+    await page.locator('.calculate').click();
+    assert.equal((await submit()).total, '3');
+    await page.locator('#item-a').uncheck();
+    await page.locator('.calculate').click();
+    assert.equal((await submit()).total, '0');
+    await close();
+    const malformed = structuredClone(data);
+    malformed.context.scoring.inputs.pop();
+    malformed.context.scoring.weights.pop();
+    await (await mount(browser, malformed, {invalid: true})).close();
+    console.log('PASS explicit scoring, unchanged history, inconsistent results, partial groups and empty selection');
+}
+
+async function printCoverageChecks(browser) {
+    const data = synthetic();
+    data.record.note = 'Value must stay in chart';
+    Object.assign(data.context, {autosave: true, printUrl: '/reports/current', printOmissions: ['Answer <one>', 'Notes'],
+        graphs: [{label: 'Graph', urlKey: 'plotUrl'}], plotUrl: '/plot'});
+    const {page, close} = await mount(browser, data, {clock: true, xhr: route => route.fulfill({
+        json: {formId: 100, structuredEditor: 'new', printUrl: '/reports/new', printOmissions: []}
+    })});
+    await page.evaluate(() => {
+        window.requests = [];
+        window.open = url => {
+            window.requests.push(url);
+            return {};
+        };
+    });
+    await page.locator('.report').click();
+    assert.deepEqual(await page.evaluate(() => window.requests), ['/plot']);
+    const print = page.locator('[data-action="browserPrint"]');
+    await print.click();
+    const dialog = page.locator('#print-coverage');
+    assert.deepEqual(await dialog.locator('li').allTextContents(), ['Answer <one>', 'Notes']);
+    assert.doesNotMatch(await dialog.textContent(), /Value must stay in chart/);
+    await dialog.getByRole('button', {name: 'Cancel'}).click();
+    await dialog.waitFor({state: 'detached'});
+    assert.deepEqual(await page.evaluate(() => window.requests), ['/plot']);
+    await print.click();
+    await dialog.getByRole('button', {name: 'Continue to print'}).click();
+    await dialog.waitFor({state: 'detached'});
+    assert.deepEqual(await page.evaluate(() => window.requests), ['/plot', '/reports/current']);
+    await page.locator('#item-note').fill('');
+    await page.clock.runFor(20001);
+    await page.getByText(/Autosaved at/).waitFor();
+    await print.click();
+    assert.equal(await dialog.count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.requests), ['/plot', '/reports/current', '/reports/new']);
+    await close();
+    console.log('PASS conditional print coverage, no answer disclosure, cancellation, graph isolation and refreshed coverage');
+}
+
+async function nativeBrowserChecks(browser) {
+    await geometryChecks(browser);
+    await calendarChecks(browser);
+    await printCoverageChecks(browser);
+    await patchChecks(browser);
+    await textCounterChecks(browser);
+    await workflowChecks(browser);
+    await rehabChecks(browser);
+    await autosaveChecks(browser);
+    await measurementChecks(browser);
+    await calculationChecks(browser);
+    await scoreChecks(browser);
+    for (const bad of [{storageDateRange: {minYear: 1900, maxYear: 1600}},
+        {storageDateRange: {minYear: 1500, maxYear: 1700}}, {rules: {format: 1, language: 'json-logic', completionWhen: {var: 'fields.missing'}}},
+        {graphs: [{label: 'Unavailable', urlKey: 'notesUrl'}]},
+        {graphs: [{label: 'Report', urlKey: 'reportUrl'}], reportUrl: 'https://other.invalid'},
+        {layout: {subjectHeight: '19px'}}, {layout: {unknown: 1}}, {notesUrl: '//example.invalid/'},
+        {pageNumber: 0}, {printUrl: 'javascript:void(0)'}, {layout: {answerHeight: 10001}}]) {
+        const test = await mount(browser, {...synthetic(), context: {...context, ...bad}}, {invalid: true});
+        await test.close();
+    }
+    console.log('PASS invalid layout sizes, unknown metrics, page bounds and unsafe links fail closed');
+}
+module.exports = nativeBrowserChecks;
+module.exports.mount = mount;
+module.exports.projectGeometry = projectGeometry;
+module.exports.iconPath = iconPath;
+module.exports.loadStyles = loadStyles;
