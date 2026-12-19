@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -164,6 +165,12 @@ public final class Frm2Action extends ActionSupport {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
         try {
+            // Validate before checkLegacy, which consumes the open editor on a successful check.
+            var warning = LabCoverage.warning(formClassName, request::getParameter);
+            if (warning.isPresent()) {
+                response.sendError(422, warning.get());
+                return NONE;
+            }
             NativeFormController.checkLegacy(request, loggedInInfo, rec);
         } catch (SecurityException denied) {
             throw denied;

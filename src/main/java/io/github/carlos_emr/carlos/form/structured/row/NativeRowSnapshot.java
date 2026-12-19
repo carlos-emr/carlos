@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
+import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
 import io.github.carlos_emr.carlos.form.structured.viewmodel.StructuredFormViewModel.Issue;
@@ -193,6 +194,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             // The verified workflow permits both yyyy-M-d and yyyy/M/d in these text controls.
             context.put("yearFirstDates", Map.of("fields", form.dates.keySet().stream().sorted().toList(),
                     "minYear", 1900, "maxYear", form.maxYear()));
+            var coverage = LabCoverage.forEdition(form.formClass);
+            if (!coverage.isEmpty()) context.put("exclusiveGroups", coverage.stream().map(LabCoverage::fields).toList());
             var warnings = NativeOrderWorkflow.warnings(form, raw);
             if (!warnings.isEmpty()) context.put("launchWarnings", warnings);
         }
@@ -295,6 +298,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             candidate.put(column.name(), value);
         }
         if (form == NativeRowForm.CHF) NativeObservationWorkflow.checkRevisions(edits, candidate);
+        if (form.order()) LabCoverage.validateEdits(form.formClass, edits.keySet(), candidate);
         if (form.screening()) {
             NativeAntenatalScreening.apply(edits, raw, candidate);
         } else {

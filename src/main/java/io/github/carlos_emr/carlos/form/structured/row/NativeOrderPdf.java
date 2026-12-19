@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.form.LegacyLabOrder;
+import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue.Reason;
 import org.openpdf.text.Font;
@@ -148,7 +149,8 @@ final class NativeOrderPdf {
         if (!NativeOrderWorkflow.unmapped(row.form(), row.raw()).isEmpty()) {
             throw new NativeReportIssue(Reason.HISTORICAL_FIELDS);
         }
-        if (NativeOrderWorkflow.sexReview(row.form(), row.raw()) == LegacyLabOrder.SexReview.CONFLICT) {
+        if (NativeOrderWorkflow.sexReview(row.form(), row.raw()) == LegacyLabOrder.SexReview.CONFLICT
+                || LabCoverage.warning(row.form().formClass, row.raw()::get).isPresent()) {
             throw new NativeReportIssue(Reason.AMBIGUOUS_ORDER);
         }
         var values = new HashMap<>(row.raw());

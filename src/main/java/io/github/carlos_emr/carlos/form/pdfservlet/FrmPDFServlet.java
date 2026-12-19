@@ -60,6 +60,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
+import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
 import io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -283,6 +285,8 @@ public class FrmPDFServlet extends HttpServlet {
 
             LogAction.addLogSynchronous(loggedInInfo, "FrmPDFServlet", "formID=" + req.getParameter("formId") + ",form_class=" + req.getParameter("form_class"));
 
+        } catch (NativeReportIssue issue) {
+            res.sendError(422, "Review the payment choices for each test. The requisition could not be printed.");
         } catch (DocumentException dex) {
             log.error("Document error generating form PDF: {}", LogSafe.exceptionTrace(dex));
             if (!res.isCommitted()) {
@@ -426,12 +430,14 @@ public class FrmPDFServlet extends HttpServlet {
 
             String formClass = req.getParameter("form_class");
             FrmRecord record = (new FrmRecordFactory()).factory(formClass);
-            java.util.Properties props = new Properties();
+            Properties props = new Properties();
             if (record != null) {
                 try {
-                    props = record.getFormRecord(loggedInInfo, demoNo, formId);
+                    props = (Properties) record.getFormRecord(loggedInInfo, demoNo, formId).clone();
                 } catch (SQLException e) {
-                    MiscUtils.getLogger().error("Error", e);
+                    // A POST omits unchecked boxes and non-editable answers. Printing just the
+                    // submitted fields after a failed record read can issue an incomplete order.
+                    throw new DocumentException(e);
                 }
             }
 
@@ -542,6 +548,8 @@ public class FrmPDFServlet extends HttpServlet {
                 }
             }
 
+            // Check the final print projection after all stored, posted and forwarded fields are merged.
+            LabCoverage.preparePrint(formClass, props);
             document.addTitle(title);
             document.addSubject("");
             document.addKeywords("pdf");

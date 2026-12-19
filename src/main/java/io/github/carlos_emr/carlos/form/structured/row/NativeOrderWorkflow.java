@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.FrmLabReqRecord;
 import io.github.carlos_emr.carlos.form.LegacyLabOrder;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Launch;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
@@ -39,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -118,7 +120,12 @@ final class NativeOrderWorkflow {
         }
         var context = new HashMap<>(base.context());
         context.put("initialPatchKeys", initial.stream().sorted().toList());
-        context.put("launchWarnings", order.warnings());
+        var warnings = new ArrayList<String>();
+        if (context.get("launchWarnings") instanceof List<?> previous) {
+            previous.forEach(value -> warnings.add(String.class.cast(value)));
+        }
+        warnings.addAll(order.warnings());
+        context.put("launchWarnings", List.copyOf(warnings));
         return new Opening(base.created(), base.studyId(), base.fingerprint(),
                 new LegacyFormValues(scalars, flags, base.values().extensions()),
                 base.extensionKeys(), context, base.issues(), base.readOnly());
@@ -208,10 +215,11 @@ final class NativeOrderWorkflow {
     }
 
     static List<String> warnings(NativeRowForm form, Map<String, String> raw) {
-        var warnings = new java.util.ArrayList<String>();
+        var warnings = new ArrayList<String>();
         if (!unmapped(form, raw).isEmpty()) {
             warnings.add("Additional historical test fields have no place in this edition. Review the original before ordering. Printing is unavailable.");
         }
+        LabCoverage.warning(form.formClass, raw::get).ifPresent(note -> warnings.add(note + " Printing is unavailable."));
         var review = sexReview(form, raw);
         if (review != LegacyLabOrder.SexReview.NONE) {
             warnings.add(review.message() + (review == LegacyLabOrder.SexReview.CONFLICT ? " Printing is unavailable." : ""));

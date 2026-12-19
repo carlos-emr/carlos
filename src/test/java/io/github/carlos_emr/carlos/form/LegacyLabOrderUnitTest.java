@@ -22,6 +22,8 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.commn.model.FrmLabReqPreSet;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -121,6 +123,45 @@ class LegacyLabOrderUnitTest {
             var saved = new LegacyLabOrder("LabReq10", 3, history, false, false, field, dao);
             assertThat(saved.values()).containsExactlyEntriesOf(history);
             assertThat(saved.warnings()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldPromptOnlyOncePerTest_whenPresetsOrHandoffsContainCoverageFlags() {
+        for (String edition : List.of("LabReq07", "LabReq10")) {
+            for (String test : List.of("psa", "vitd")) {
+                String covered = test + "_insured";
+                String selfPay = test + "_uninsured";
+                var draft = new Properties();
+                draft.setProperty(covered, "checked='checked'");
+                draft.setProperty(selfPay, "on");
+                var handoff = new LegacyLabOrder(edition, 0, draft, true, true, null, dao);
+                assertThat(handoff.values().getProperty(covered, "")).isEmpty();
+                assertThat(handoff.values().getProperty(selfPay, "")).isEmpty();
+                assertThat(handoff.warnings()).hasSize(1);
+                assertThat(draft.getProperty(covered)).isEqualTo("checked='checked'");
+                when(dao.findActiveByLabType(edition)).thenReturn(List.of(new Row(covered, "1"), new Row(selfPay, "on")));
+                var preset = new LegacyLabOrder(edition, 0, new Properties(), false, false, edition, dao);
+                assertThat(preset.values()).doesNotContainKeys(covered, selfPay);
+                assertThat(preset.warnings()).hasSize(1);
+                boolean supported = !test.equals("vitd") || edition.equals("LabReq10");
+                String expected = supported ? "coverage manually" : "unavailable";
+                assertThat(preset.warnings().getFirst()).contains(expected);
+                assertThat(handoff.warnings().getFirst()).contains(expected);
+                var history = new LegacyLabOrder(edition, 3, draft, false, false, null, dao);
+                assertThat(history.values()).containsExactlyEntriesOf(draft);
+                assertThat(history.warnings()).hasSize(supported ? 1 : 0);
+            }
+        }
+    }
+
+    @Test
+    void shouldLeaveBothBoxesBlank_whenACoveragePresetIsOffOrUnknown() {
+        for (String value : List.of("", "off", "0", "unexpected")) {
+            when(dao.findActiveByLabType("request")).thenReturn(List.of(new Row("vitd_insured", value)));
+            var order = new LegacyLabOrder("LabReq10", 0, new Properties(), false, false, "request", dao);
+            assertThat(order.values()).doesNotContainKeys("vitd_insured", "vitd_uninsured");
+            assertThat(order.warnings()).hasSize("unexpected".equals(value) ? 1 : 0);
         }
     }
 
@@ -227,6 +268,49 @@ class LegacyLabOrderUnitTest {
         assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local",
                 new FormBindings("legacy", "one", List.of(), List.of()), Set.of("provider_no")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldPreservePartialDatesAndWarnAboutUnknownChartCodes_whenReviewingHistoricalAnswers() {
+        for (String year : List.of("", "2020")) {
+            assertThat(LegacyLabOrder.birthDateForPrint(null, year, "6", ""))
+                    .contains(Map.of("patientBirthYear", year, "patientBirthMth", "6", "patientBirthDay", ""));
+        }
+        for (String date : List.of("", " ")) {
+            assertThat(LegacyLabOrder.birthDateForPrint(date, "2020", "6", "3")).isPresent();
+        }
+        for (String field : List.of("male", "female")) {
+            var original = new Properties();
+            original.setProperty(field, "?");
+            var order = new LegacyLabOrder("LabReq10", 5, original, false, false, null, dao);
+            assertThat(order.values()).containsExactlyEntriesOf(original);
+            assertThat(order.warnings()).singleElement().asString().contains("sex fields", "conflict");
+        }
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldRejectUnknownEditionsOrUnsafeControls_beforeLoadingAPreset() {
+        assertThatThrownBy(() -> LegacyLabOrder.controls("LabReqUnrecognized"))
+                .isInstanceOf(IllegalArgumentException.class);
+        for (var field : List.of(new Field("protected", Kind.TEXT, 1, true, null, List.of()),
+                new Field("group", Kind.CHECKBOX, 1, false, "pair", List.of()),
+                new Field("menu", Kind.SELECT, 1, false, null, List.of("A", "B")))) {
+            var bindings = new FormBindings("legacy", "one", List.of(field), List.of());
+            assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local", bindings, Set.of(field.key())))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(LabOrderPresets.resolve(dao, 0, null, bindings, Set.of()).warnings()).isEmpty();
+        }
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    void shouldHonorExplicitOffValuesAndRejectLineBreaks_whenReadingSingleLineControls() {
+        when(dao.findActiveByLabType("Local")).thenReturn(List.of(new Row("h_hematocrit", "off"),
+                new Row("m_other", "a\rb")));
+        var order = new LegacyLabOrder("LabReq", 0, new Properties(), false, false, "Local", dao);
+        assertThat(order.values()).containsEntry("h_hematocrit", "").doesNotContainKey("m_other");
+        assertThat(order.warnings()).singleElement().asString().contains("Invalid default");
     }
 
     @Test

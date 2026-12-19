@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 
 import java.time.DateTimeException;
@@ -49,6 +50,7 @@ public final class LegacyLabOrder {
                           String preset, FrmLabReqPreSetDao dao) {
         values = (Properties) original.clone();
         if (source != 0) {
+            LabCoverage.warning(formClass, values::getProperty).ifPresent(warnings::add);
             if ("LabReq10".equals(formClass)) {
                 var review = reviewSex(values.getProperty("sex"), values.getProperty("male"), values.getProperty("female"));
                 if (review != SexReview.NONE) warnings.add(review.message());
@@ -62,6 +64,7 @@ public final class LegacyLabOrder {
         }
         var controls = controls(formClass);
         if (handoff) {
+            LabCoverage.reviewDraft(formClass, values, warnings);
             if (!draftFound) warnings.add("The prenatal order could not be loaded. Select the required tests manually.");
             if (preset != null) warnings.add("A preset cannot replace tests from a prenatal order.");
             for (var field : controls.entrySet()) {
@@ -191,6 +194,10 @@ public final class LegacyLabOrder {
                 if ("LabReq07".equals(formClass)) fields.put("o_otherTests10", Kind.TEXT);
             }
             default -> throw new IllegalArgumentException("Unknown lab edition");
+        }
+        // Both projections recognize the edition's coverage boxes, but neither may default them.
+        for (var coverage : LabCoverage.forEdition(formClass)) {
+            for (String field : coverage.fields()) fields.put(field, Kind.CHECKBOX);
         }
         return Map.copyOf(fields);
     }

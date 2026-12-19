@@ -21,6 +21,9 @@ package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +32,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.openpdf.text.pdf.PdfReader;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -218,12 +222,112 @@ class NativeOrderWorkflowUnitTest {
             String text = field.flag() ? "1" : "date".equals(field.type()) ? "2026-01-31" : "X";
             raw.put(field.name(), text);
         }
-        try (var reader = new PdfReader(NativeRowPdf.render(row(form, raw)))) {
-            assertEquals(1, reader.getNumberOfPages());
+        // Exercise both individually valid sets of coverage marks, on the same complete order.
+        for (String choice : List.of("insured", "uninsured")) {
+            for (String test : List.of("psa_", "vitd_")) {
+                if (!raw.containsKey(test + choice)) continue;
+                raw.put(test + "insured", choice.equals("insured") ? "1" : "0");
+                raw.put(test + "uninsured", choice.equals("uninsured") ? "1" : "0");
+            }
+            try (var reader = new PdfReader(NativeRowPdf.render(row(form, raw)))) {
+                assertEquals(1, reader.getNumberOfPages());
+            }
         }
         raw.put("b_glucose", "7");
         assertEquals(NativeReportIssue.Reason.AMBIGUOUS_ORDER,
                 assertThrows(NativeReportIssue.class, () -> NativeRowPdf.render(row(form, raw))).reason());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LAB_2007,psa_insured,441,484", "LAB_2007,psa_uninsured,441,495",
+            "LAB_2010,psa_insured,421,480", "LAB_2010,psa_uninsured,421,490",
+            "LAB_2010,vitd_insured,421,518", "LAB_2010,vitd_uninsured,421,549"})
+    void shouldPlaceExactlyOneMarkInTheCorrespondingBox_whenOrderingATest(
+            NativeRowForm form, String field, int x, int y) throws Exception {
+        var raw = order(form);
+        raw.put(field, "1");
+        try (var pdf = Loader.loadPDF(NativeRowPdf.render(row(form, raw)))) {
+            var marks = new ArrayList<Integer>();
+            new PDFTextStripper() {
+                @Override
+                protected void processTextPosition(TextPosition glyph) {
+                    if (Math.abs(glyph.getXDirAdj() - x) < 1f
+                            && glyph.getFont().getName().contains("ZapfDingbats")) {
+                        marks.add(Math.round(glyph.getYDirAdj()));
+                    }
+                    super.processTextPosition(glyph);
+                }
+            }.getText(pdf);
+            assertEquals(List.of(y), marks);
+        }
+    }
+
+    @Test
+    void shouldRetainOpeningWarnings_whenReviewingThePrenatalOrder() {
+        var form = NativeRowForm.LAB_2010;
+        var values = order(form);
+        values.put("patientBirthYear", "1988");
+        var base = new NativeRowSnapshot(form, 11, 0, 0, values, Map.of()).opening();
+        var draft = new Properties();
+        draft.setProperty("vitd_uninsured", "on");
+        var opened = NativeOrderWorkflow.initialize(form, base, null, true, draft, null);
+        String warnings = opened.context().get("launchWarnings").toString();
+        assertTrue(warnings.contains("Vitamin D"));
+        assertTrue(warnings.contains("birth date"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LAB_2007,psa,PSA", "LAB_2010,psa,PSA", "LAB_2010,vitd,Vitamin D"})
+    void shouldRetainTheOriginalAndRefuseAPrint_whenBothCoverageChoicesAreRecorded(
+            NativeRowForm form, String prefix, String label) throws Exception {
+        var raw = order(form);
+        String covered = prefix + "_insured";
+        String selfPay = prefix + "_uninsured";
+        raw.put(covered, "1");
+        raw.put(selfPay, "1");
+        var saved = row(form, raw);
+        var before = new HashMap<>(raw);
+        var opened = saved.opening();
+        assertTrue(opened.values().flags().get(covered));
+        assertTrue(opened.values().flags().get(selfPay));
+        assertEquals(NativeReportIssue.Reason.AMBIGUOUS_ORDER,
+                assertThrows(NativeReportIssue.class, () -> NativeRowPdf.render(saved)).reason());
+        assertTrue(opened.context().get("launchWarnings").toString().contains(label));
+        assertTrue(((List<?>) opened.context().get("exclusiveGroups")).contains(List.of(covered, selfPay)));
+        var fields = NativeRowStorageIntegrationTest.bindings(form);
+        var unchanged = saved.apply(fields, Map.of("aci", "Other edits"), "145");
+        assertEquals("1", unchanged.get(covered));
+        assertEquals("1", unchanged.get(selfPay));
+        var invalid = Map.of(covered, "on", selfPay, "on");
+        assertThrows(IllegalArgumentException.class, () -> saved.apply(fields, invalid, "145"));
+
+        for (String unset : List.of(covered, selfPay)) {
+            var next = saved.apply(fields, Map.of(unset, ""), "145");
+            assertEquals("0", next.get(unset));
+            assertEquals("1", next.get(unset.equals(covered) ? selfPay : covered));
+            var corrected = row(form, next);
+            assertFalse(corrected.opening().context().containsKey("launchWarnings"));
+            try (var report = new PdfReader(NativeRowPdf.render(corrected))) {
+                assertEquals(1, report.getNumberOfPages());
+            }
+        }
+        assertEquals(before, saved.raw());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LAB_2007,psa", "LAB_2010,psa", "LAB_2010,vitd"})
+    void shouldNeverPreselectCoverage_whenOpeningAPrenatalHandoff(NativeRowForm form, String prefix) {
+        var draft = new Properties();
+        draft.setProperty(prefix + "_insured", "checked='checked'");
+        draft.setProperty("b_vitaminB12", "checked");
+        var base = new NativeRowSnapshot(form, 11, 0, 0, order(form), Map.of()).opening();
+        var opened = NativeOrderWorkflow.initialize(form, base, null, true, draft, null);
+        assertEquals(List.of("b_vitaminB12"), opened.context().get("initialPatchKeys"));
+        assertTrue(opened.values().flags().get("b_vitaminB12"));
+        assertFalse(opened.values().flags().get(prefix + "_insured"));
+        assertFalse(opened.values().flags().get(prefix + "_uninsured"));
+        assertTrue(opened.context().get("launchWarnings").toString().contains("manually"));
+        assertEquals("checked='checked'", draft.getProperty(prefix + "_insured"));
     }
 
     @Test
