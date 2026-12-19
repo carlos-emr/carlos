@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.FrmRourke2006Record;
 import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
@@ -247,6 +248,19 @@ class NativeVisitRowIntegrationTest {
         var changed = new NativeVisitSnapshot(four, four.pages.getFirst(), PATIENT, 0, 0,
                 NativeVisitSnapshot.fresh(four, chart, today), "Female");
         assertThrows(ConcurrentModificationException.class, () -> changed.forEdit(opened.fingerprint()));
+    }
+
+    @Test
+    void fourPageGuideKeepsItsOwnPrintChoicesAndRejectsUndatedRoutes() {
+        var adapter = NativeVisitRowAdapter.fourGuide();
+        assertEquals(4, adapter.screenCount());
+        assertTrue(adapter.capabilities().containsAll(Set.of("growth-graph", "print-selection", "template-print")));
+        assertFalse(adapter.capabilities().contains("browser-print"));
+        assertEquals("formrourke2006", adapter.legacyRoute(mock(FrmRourke2006Record.class)));
+        assertNull(adapter.legacyRoute(mock(FrmRourkeRecord.class)));
+        assertEquals("formRourke2006", adapter.legacyTable("formrourke2006p4"));
+        assertNull(adapter.legacyTable("formrourke20061"));
+        assertNull(adapter.legacyTable("formrourkep1"));
     }
 
     @Test

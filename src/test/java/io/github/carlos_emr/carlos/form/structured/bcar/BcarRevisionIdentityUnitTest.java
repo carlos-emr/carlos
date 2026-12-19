@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.Map;
 
@@ -38,6 +40,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Tag("form")
 @Tag("unit")
 class BcarRevisionIdentityUnitTest {
+    @ParameterizedTest
+    @CsvSource({"0, 6, 7", "42, 0, 7", "42, 6, 6", "42, 6, 5"})
+    void undatedAnswersRequireAChartAndAForwardRevisionBeforeAnyQuery(int patient, int source, int destination) {
+        var versions = new FormBCAR2020Dao();
+        assertThatThrownBy(() -> versions.copyUndatedField(patient, source, destination, 2, "t_legacy", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid BC-AR copy identity");
+    }
+
     @Test
     void aMissingGeneratedIdStopsTheSaveBeforeEitherChildBatch() {
         var versions = mock(FormBCAR2020Dao.class);
