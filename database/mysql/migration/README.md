@@ -132,6 +132,7 @@ migration/
            V1.0.59.28__preserve_oscar19_text_capacity.sql
            V1.0.59.50.3__index_ohip_billing_file_owners.sql
            V1.0.59.64__widen_oscar_billing_fields.sql
+           V1.0.59.87__preserve_labreq07_order_fields.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -145,7 +146,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.86`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.87`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -197,7 +198,14 @@ It was renumbered from the unpublished `V1.0.59.84` after #6264. #7219 shares th
 `common/V1.0.59.86` adds the native form ledger and supplemental note tables. Run
 `sudo carlos-ctl db-migrate` before enabling the new routes. The migration performs
 no data copy. Keep these tables with the chart during backup, restore and rollback.
-The next available version is `V1.0.59.87`.
+
+`on/V1.0.59.87` adds ten nullable columns to `formLabReq07` for the clinician copy,
+PSA selections and coverage, and fecal occult blood tests. Run `sudo carlos-ctl db-migrate`
+before returning Ontario requisitions to service. Earlier rows retain their original data.
+Missing answers remain unknown. An older installation that discarded answers cannot recover
+them from the requisition row. British Columbia has no 2007 requisition table.
+
+The next available version is `V1.0.59.88`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

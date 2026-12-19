@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "a701965a4d7ac42957ce65c8fe5fb0dd04804b856bbd500541e2ced720fe1587",
+ "migration_sha256": "2490a5c51b1e5eeb8258c87a6601fee8311d379f95b0afe7b0f18eb44af73b87",
  "province": "on",
  "schema": {
   "checks": [
@@ -51005,6 +51005,54 @@
    ],
    [
     "formLabReq07",
+    "copy2clinician",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    122
+   ],
+   [
+    "formLabReq07",
+    "copyAddress",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    125
+   ],
+   [
+    "formLabReq07",
+    "copyFname",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    124
+   ],
+   [
+    "formLabReq07",
+    "copyLname",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    123
+   ],
+   [
+    "formLabReq07",
     "demographic_no",
     "int(11)",
     "YES",
@@ -51014,6 +51062,30 @@
     null,
     null,
     86
+   ],
+   [
+    "formLabReq07",
+    "fobt_CCC",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    131
+   ],
+   [
+    "formLabReq07",
+    "fobt_nonCCC",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    130
    ],
    [
     "formLabReq07",
@@ -51794,6 +51866,54 @@
     "utf8mb4_general_ci",
     null,
     83
+   ],
+   [
+    "formLabReq07",
+    "psa_free",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    126
+   ],
+   [
+    "formLabReq07",
+    "psa_insured",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    128
+   ],
+   [
+    "formLabReq07",
+    "psa_total",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    127
+   ],
+   [
+    "formLabReq07",
+    "psa_uninsured",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    129
    ],
    [
     "formLabReq07",

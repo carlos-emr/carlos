@@ -2,7 +2,7 @@
  "format": 7,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+fa4d3403",
+ "SCHEMA_MAP_VERSION": "o19map-11+80935397",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -5200,40 +5200,18 @@
     "v_immune_HepatitisC",
     "v_immune_HepatitisB",
     "v_immune_HepatitisA",
-    "patientChartNo"
-   ],
-   "dropped": {
-    "fobt_nonCCC": {
-     "nondefault": "s.`fobt_nonCCC` IS NOT NULL AND s.`fobt_nonCCC` <> ''"
-    },
-    "fobt_CCC": {
-     "nondefault": "s.`fobt_CCC` IS NOT NULL AND s.`fobt_CCC` <> ''"
-    },
-    "psa_total": {
-     "nondefault": "s.`psa_total` IS NOT NULL AND s.`psa_total` <> ''"
-    },
-    "psa_free": {
-     "nondefault": "s.`psa_free` IS NOT NULL AND s.`psa_free` <> ''"
-    },
-    "psa_insured": {
-     "nondefault": "s.`psa_insured` IS NOT NULL AND s.`psa_insured` <> ''"
-    },
-    "psa_uninsured": {
-     "nondefault": "s.`psa_uninsured` IS NOT NULL AND s.`psa_uninsured` <> ''"
-    },
-    "copy2clinician": {
-     "nondefault": "s.`copy2clinician` IS NOT NULL AND s.`copy2clinician` <> ''"
-    },
-    "copyLname": {
-     "nondefault": "s.`copyLname` IS NOT NULL AND s.`copyLname` <> ''"
-    },
-    "copyFname": {
-     "nondefault": "s.`copyFname` IS NOT NULL AND s.`copyFname` <> ''"
-    },
-    "copyAddress": {
-     "nondefault": "s.`copyAddress` IS NOT NULL AND s.`copyAddress` <> ''"
-    }
-   }
+    "patientChartNo",
+    "copy2clinician",
+    "copyLname",
+    "copyFname",
+    "copyAddress",
+    "psa_free",
+    "psa_total",
+    "psa_insured",
+    "psa_uninsured",
+    "fobt_nonCCC",
+    "fobt_CCC"
+   ]
   },
   "formLabReq10": {
    "class": "copy",
@@ -17204,7 +17182,17 @@
    "v_immune_HepatitisC",
    "v_immune_HepatitisB",
    "v_immune_HepatitisA",
-   "patientChartNo"
+   "patientChartNo",
+   "copy2clinician",
+   "copyLname",
+   "copyFname",
+   "copyAddress",
+   "psa_free",
+   "psa_total",
+   "psa_insured",
+   "psa_uninsured",
+   "fobt_nonCCC",
+   "fobt_CCC"
   ],
   "formLabReq10": [
    "ID",
