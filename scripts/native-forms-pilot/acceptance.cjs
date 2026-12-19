@@ -26,11 +26,11 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {chromium} = require('playwright');
+const {singleChart, source: src} = require('./single-chart.cjs');
 const base = 'http://127.0.0.1:13657/carlos';
 const origin = new URL(base).origin;
 const klass = 'Rourke2009',
   table = 'formRourke2009',
-  src = 734001,
   route = 'formrourke2009complete';
 const release = 'bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0';
 assert.equal(process.argv.length, 5, 'Pass fresh pilot directory, protected MariaDB client options and same-day stock reference directory');
@@ -98,7 +98,7 @@ function compareScreens() {
   });
   write();
 }
-let browser, ctx;
+let browser, ctx, revisions;
 
 // Printing opens Chromium's built-in PDF viewer. Its static resources have no HTTP origin.
 function isPdfViewerAsset(method, url) {
@@ -117,6 +117,11 @@ async function initialize() {
       "WHERE record_id=734001 AND origin='OSCAR19' AND demographic_no=555005");
   assert.equal(pin, release);
   assert.deepEqual(rows(), [src]);
+  const nextId = name => Number(sql('SELECT AUTO_INCREMENT FROM information_schema.TABLES ' +
+      "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" + name + "'"));
+  evidence.firstId = nextId('formRourke2009_archive');
+  revisions = singleChart(evidence.firstId);
+  assert.equal(nextId('native_rourke2009'), evidence.firstId, 'Unexpected partition sequence');
   assert.deepEqual(row(src, true), original);
   assert.deepEqual(row(src), original);
   browser = await chromium.launch({
@@ -174,27 +179,6 @@ async function initialize() {
   await login.close();
 }
 
-// Only the seven fixture views used below are navigable. A database result selects
-// an existing test case and is never a URL or a parameter in a browser request.
-function visitRevision(page, id, readOnly) {
-  assert.equal(typeof readOnly, 'boolean');
-  if (readOnly) {
-    switch (id) {
-      case 734001: return page.goto('?demographic_no=555005&formId=734001&provNo=999998&view=1');
-      case 734002: return page.goto('?demographic_no=555005&formId=734002&provNo=999998&view=1');
-      case 734003: return page.goto('?demographic_no=555005&formId=734003&provNo=999998&view=1');
-      default: throw new Error('Unknown synthetic history');
-    }
-  }
-  switch (id) {
-    case 0: return page.goto('?demographic_no=555005&formId=0&provNo=999998');
-    case 734001: return page.goto('?demographic_no=555005&formId=734001&provNo=999998');
-    case 734003: return page.goto('?demographic_no=555005&formId=734003&provNo=999998');
-    case 734004: return page.goto('?demographic_no=555005&formId=734004&provNo=999998');
-    default: throw new Error('Unknown synthetic editor');
-  }
-}
-
 async function open(id, name, readOnly = false) {
   const page = await ctx.newPage();
   page.on('pageerror', err => evidence.errors.push('script ' + err.message.slice(0, 95)));
@@ -207,7 +191,7 @@ async function open(id, name, readOnly = false) {
     if (d.type() !== 'confirm') evidence.errors.push('Unexpected dialog');
     return d.accept();
   });
-  const response = await visitRevision(page, id, readOnly);
+  const response = await page.goto(revisions.query(id, readOnly));
   assert.equal(response.status(), 200, 'Unexpected GET ' + id + ' status ' + response.status());
   return await verify(page, id, name, readOnly);
 }
@@ -355,6 +339,7 @@ async function save(page, source, changes, stale = false) {
   info.ledger = true;
   write();
   await verify(page, id, 'saved-' + id, false);
+  revisions.confirmAppend(id, after);
   return id;
 }
 
@@ -466,7 +451,7 @@ async function exercise() {
   await reportSaved(src, 'source');
   await reportSaved(changed, 'latest');
   const page = await open(0, 'new');
-  await save(page, 0, {
+  const created = await save(page, 0, {
     p1_pConcern1w: 'First visit',
     p2_pConcern4m: '4 months',
     p3_pConcern9m: '9 months',
@@ -474,7 +459,7 @@ async function exercise() {
   });
   await page.close();
   const ids = rows();
-  assert.deepEqual(ids, [734001, 734002, 734003, 734004]);
+  assert.deepEqual(ids, [src, updated, changed, created]);
   for (const id of ids) await (await open(id, 'release-' + id, id !== latest())).close();
   const wrong = await ctx.request.get(base + '/form/' + route + '?demographic_no=555005&formId=734000', {
     maxRedirects: 0
@@ -483,7 +468,7 @@ async function exercise() {
   assert.deepEqual(row(src, true), original);
   assert.deepEqual(row(src), original);
   for (const suffix of ['', '_p1', '_p2', '_p3', '_p4']) {
-    assert.equal(sql('SELECT ID FROM native_rourke2009' + suffix + ' ORDER BY ID'), '734002\n734003\n734004');
+    assert.equal(sql('SELECT ID FROM native_rourke2009' + suffix + ' ORDER BY ID'), ids.slice(1).join('\n'));
   }
   const pins = sql("SELECT COUNT(*) FROM native_form_ledger WHERE native_table='formRourke2009' " +
       "AND demographic_no=555005 AND lastUpdateUser='999998' AND LOWER(HEX(manifest_sha256))='" + release + "'");

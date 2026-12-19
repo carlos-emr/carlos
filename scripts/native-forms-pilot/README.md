@@ -149,6 +149,7 @@ For the visual baseline, capture the blank stock form from the unmodified CARLOS
 * Root metadata files `rourke-2009--p2.json`, `--p3.json` and `--p4.json` with HTTP status and actual scroll coordinates. For the original reference these held `{"status":200,"scroll":[1101,2]}`, `[1943,2]` and `[2512,2]` respectively.
 
 ```sh
+node --test "$KIT/single-chart.test.cjs"
 node "$KIT/acceptance.cjs" "$RUN" "$LOCAL_READ_OPTIONS" "$STOCK_REFERENCE"
 ```
 
@@ -156,7 +157,7 @@ Sign in once through the local window. The harness checks the synthetic database
 
 * The four blank viewport images and full combined document match stock CARLOS. OSCAR 19.5036 uses pale blue fields, different wrapping and a shorter document.
 * Every reopened row matches all 1,217 rendered answers. The archived 1,227 cells remain unchanged, including 14 SQL nulls and 124 empty strings.
-* Two edits preserve 1,211 and 1,222 untouched cells. A concurrent stale save returns HTTP 409. A new four-guide record opens as revision 734004. All earlier versions are locked. The ledger has four correct release pins and each physical table has three new rows.
+* Two edits preserve 1,211 and 1,222 untouched cells. A concurrent stale save returns HTTP 409. A new four-guide record opens at its generated revision. The first append must match the archived next ID. For a retained sequence of 799990 the expected three consecutive appends are 799990, 799991 and 799992. The harness verifies each actual allocation against the chart and ledger before reopening it. All earlier versions are locked. The ledger has four correct release pins and each physical table has three new rows.
 * Eleven PDF requests succeed. Preview contains unsaved notes and leaves stored values unchanged. Saved full reports include four template pages and seven labelled continuations for this vector. Check the two graph types, notes, dates, history and plotted values independently. Confirm that Guide III has all the printed labels and no text extraction warnings on historical and new visits.
 * An unknown record is refused. In the isolated test schema, a separate fault test can change the one profile from `READY` to `PREPARING` while no editor is active. Verify the same authorized GET returns HTTP 503, restore only that test profile, and confirm HTTP 200 and an unchanged revision count. End the trial on any discrepancy.
 

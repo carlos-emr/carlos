@@ -1,0 +1,68 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {singleChart, source} = require('./single-chart.cjs');
+
+for (const first of [734002, 799990, 586675958]) {
+  test('single-chart trial uses only confirmed saves from retained ID ' + first, () => {
+    const chart = singleChart(first);
+    const ids = [source];
+    assert.throws(() => chart.query(first, true));
+    assert.throws(() => chart.confirmAppend(first + 1, [source, first + 1]));
+    for (const id of [first, first + 1, first + 2]) {
+      assert.throws(() => chart.confirmAppend(id, [id]));
+      ids.push(id);
+      chart.confirmAppend(id, ids);
+      assert.throws(() => chart.confirmAppend(id, [...ids, id]));
+    }
+    for (const id of [0, ...ids]) {
+      for (const readOnly of [false, true]) {
+        const allowed = readOnly ? ids.slice(0, 3) : [0, source, first + 1, first + 2];
+        if (allowed.includes(id)) {
+          assert.equal(chart.query(id, readOnly),
+              '?demographic_no=555005&formId=' + id + '&provNo=999998' + (readOnly ? '&view=1' : ''));
+        } else {
+          assert.throws(() => chart.query(id, readOnly));
+        }
+      }
+    }
+    assert.throws(() => chart.confirmAppend(first + 3, [...ids, first + 3]));
+    for (const id of [first - 2, first + 3, undefined, -1, NaN, '0', String(first), '0&view=1']) {
+      assert.throws(() => chart.query(id, true));
+      assert.throws(() => chart.query(id, false));
+    }
+  });
+}
+
+test('single-chart trial rejects invalid or exhausted sequences and tracks allocated gaps', () => {
+  for (const next of [source, 0, -1, NaN, '799990', null, 1.25, 2147483646, 2147483648]) {
+    assert.throws(() => singleChart(next));
+  }
+  const chart = singleChart(799990);
+  chart.confirmAppend(799990, [source, 799990]);
+  chart.confirmAppend(799992, [source, 799990, 799992]);
+  assert.throws(() => chart.query(799991, true));
+  assert.throws(() => chart.confirmAppend(2147483648, [source, 799990, 799992, 2147483648]));
+  assert.throws(() => chart.query(799992, 'false'));
+  assert.equal(chart.query(799992, false), '?demographic_no=555005&formId=799992&provNo=999998');
+});
