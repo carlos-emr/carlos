@@ -163,9 +163,9 @@
     "bytes": 450652,
     "sha256": "b85199c2781ff11d90d97eaae42bddfc2ee3dacedf73ff48ba1fa748f2f6a845",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee"
+    "sourceCommit": "5da93998a79f741752f9b6c120d86c25c6bbf439"
   },
   "candidateCliEvidence": {
-    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.4 (04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee) with format-7 OSCAR 19 native form history import and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
+    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.4 (5da93998a79f741752f9b6c120d86c25c6bbf439) with format-7 OSCAR 19 native form history import and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

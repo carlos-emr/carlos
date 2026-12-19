@@ -14,7 +14,7 @@
 
 ## What the importer does
 
-Use the paired CARLOS schema map `o19map-11`, schema format 7, and the [carlos-ctl 1.5.4 candidate](https://github.com/carlos-emr/carlos-ctl/tree/04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee). The CARLOS package includes the mappings. The CLI implements the checks in [o19forms.py](https://github.com/carlos-emr/carlos-ctl/blob/04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee/carlos_ctl/o19forms.py). Keep the installer, migration manifests and CLI together. No additional form activation command is required.
+Use the paired CARLOS schema map `o19map-11`, schema format 7, and the [carlos-ctl 1.5.4 candidate](https://github.com/carlos-emr/carlos-ctl/tree/5da93998a79f741752f9b6c120d86c25c6bbf439). The CARLOS package includes the mappings. The CLI implements the checks in [o19forms.py](https://github.com/carlos-emr/carlos-ctl/blob/5da93998a79f741752f9b6c120d86c25c6bbf439/carlos_ctl/o19forms.py). Keep the installer, migration manifests and CLI together. No additional form activation command is required.
 
 * The upstream OSCAR snapshot predates the five Galaxy tables. The [schema supplement](../../scripts/migration/o19/fixtures/galaxy-native-tables.sql) supplies the reviewed definitions. The old importer classified the populated tables as unknown. Accepting archive-only storage could then leave the clinical tables empty.
 * P2 checks the staged inventory and profile. A family may be completely absent. Once present, Rourke requires both the 161-column parent and the shared flag table. BC-AR requires the header and both child tables. The target must have a complete copy rule for each table. Rourke is mapped in Ontario and BC. The reviewed Ontario CARLOS schema has no BC-AR tables. Populated BC-AR tables on that path block the import even if an operator accepts unknown tables for archiving. Verify the intended province and obtain a reviewed live destination before proceeding.
@@ -31,7 +31,7 @@ Use the paired CARLOS schema map `o19map-11`, schema format 7, and the [carlos-c
 5. For BC-AR, read all seven original revisions on all six pages. Exercise each page's Save, navigation with unsaved answers, deliberate discard, stale editor, invalid date and shared versus local clearing. The 401-character Unicode note retained CRLF bytes through five unrelated saves. On deliberate editing, the browser normalized line breaks to LF in the new revision. The final clear retained the existing shared row as an explicit blank and removed the cleared local row from the new revision. Original header, answer and author timestamps remained exact.
 6. Repeat the new-chart screenshot run. The 22 full-page and viewport PNGs matched the earlier candidate. The [visual report](visual-parity.md) separates the five BC-AR corrections from comparisons to the original CARLOS screens. The historic browser trial checked answer values, with no claim of pixel equivalence to OSCAR.
 
-In additional disposable database tests, introduce missing children, orphaned references, an incorrect flag discriminator, an invalid page, changed text and NULL-to-blank substitutions. Force an explicit failure for each loss. Retain valid zero dates and nullable, unusual or false flags exactly. Verify the CLI's optional [MariaDB tests](https://github.com/carlos-emr/carlos-ctl/blob/04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee/tests/test_o19_native_forms_mariadb.py) with a disposable test server. The browser fixture had no null BC header creation date. Repository and database tests cover that case separately.
+In additional disposable database tests, introduce missing children, orphaned references, an incorrect flag discriminator, an invalid page, changed text and NULL-to-blank substitutions. Force an explicit failure for each loss. Retain valid zero dates and nullable, unusual or false flags exactly. Verify the CLI's optional [MariaDB tests](https://github.com/carlos-emr/carlos-ctl/blob/5da93998a79f741752f9b6c120d86c25c6bbf439/tests/test_o19_native_forms_mariadb.py) with a disposable test server. The browser fixture had no null BC header creation date. Repository and database tests cover that case separately.
 
 ## Build and regression evidence
 
@@ -42,11 +42,15 @@ optional prerequisites. The CARLOS migration suite passed 368 tests and
 skipped 22. Four dedicated CLI database tests passed separately on
 MariaDB 11.8.10. These counts describe separate runs and overlap.
 
-Two clean Ubuntu 26.04 builds of the CLI produced identical Debian
+Three clean Ubuntu 26.04 builds of the CLI produced identical Debian
 packages. The [candidate package identity](../testing/release-2026.08-lifecycle-baselines.json)
 pins the exact source and package digest. The installed CLI library
 generated a byte-identical standalone assessment script. The packaged
-modules repeated the checks against both imported datasets. The separate
+modules repeated the checks against both imported datasets. An additional
+BC transfer used the packaged CLI with both form families together.
+All 4,897 cells in the five tables matched the original OSCAR export.
+The [installed-package CI job](https://github.com/carlos-emr/carlos-ctl/blob/5da93998a79f741752f9b6c120d86c25c6bbf439/.github/workflows/ci.yml)
+also runs the four dedicated database tests. The separate
 CLI-only container correctly refused the application-dependent preflight
 command without a CARLOS Debian installation. The application itself ran
 from the Java 25 WAR in the two browser trials.

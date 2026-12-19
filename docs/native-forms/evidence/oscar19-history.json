@@ -232,7 +232,7 @@
   "version_receipts_after_edits": 10,
   "war_sha256": "50ada177d75ac7151e5cb1268ed1832d65270adb60a45c0ae72efb2d5e1363f1",
   "source_json_sha256": "c51cca89d8872bb4f9ad0117dbf1f9144845f8a9ab554251a7e17bde334d65b4",
-  "carlos_ctl": "04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee",
+  "carlos_ctl": "5da93998a79f741752f9b6c120d86c25c6bbf439",
   "package_sha256": {
     "rourke-2017": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
     "bc-ar-2020": "1b8a125c9cfa6b4fd96a6d3aea151ebf6984f93a57cd41713bca3912c3d2b466"
@@ -459,5 +459,15 @@
       "scope": "Both native child tables disallow NULL values. No imported header had a NULL creation date. True NULL headers were not exercised. All data is synthetic."
     }
   },
-  "matching_new_chart_pngs": 22
+  "matching_new_chart_pngs": 22,
+  "combined_bc_rehearsal": {
+    "source": "OSCAR 19.5036 original native exports, one shared synthetic chart",
+    "destination": "isolated BC schema with five CARLOS table definitions",
+    "cli_package_sha256": "b85199c2781ff11d90d97eaae42bddfc2ee3dacedf73ff48ba1fa748f2f6a845",
+    "cells_compared": 4897,
+    "different_cells": 0,
+    "extra_or_missing_rows": 0,
+    "row_and_value_checks": "passed",
+    "both_families_in_one_transfer": true
+  }
 }
