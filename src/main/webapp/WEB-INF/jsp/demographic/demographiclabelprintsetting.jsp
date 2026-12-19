@@ -132,6 +132,8 @@
         int curMonth = (now.get(Calendar.MONTH) + 1);
         int curDay = now.get(Calendar.DAY_OF_MONTH);
         int age = 0, dob_year = 0, dob_month = 0, dob_date = 0;
+        // The age as posted for the labels: nothing without a whole date of birth, so a record without one never prints 0.
+        String ageText = "";
         String first_name = "", last_name = "", chart_no = "", address = "", city = "", province = "", postal = "", phone = "", phone2 = "", dob = "", sex = "", hin = "";
         String refDoc = "";
         String providername = "";
@@ -161,6 +163,7 @@
             dob_date = birthPart(demo.getDateOfBirth());
             if (dob_year != 0 && dob_month != 0 && dob_date != 0) {
                 age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+                ageText = String.valueOf(age);
                 dob = dob_year + "/" + demo.getMonthOfBirth().trim() + "/" + demo.getDateOfBirth().trim();
             }
 
@@ -204,7 +207,7 @@
                         <input type="hidden" name="providername" value="<carlos:encode value='<%= providername %>' context="htmlAttribute"/>">
                         <input type="hidden" name="province" value="<carlos:encode value='<%= province %>' context="htmlAttribute"/>">
                         <input type="hidden" name="sex" value="<carlos:encode value='<%= sex %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="age" value="<carlos:encode value='<%= String.valueOf(age) %>' context="htmlAttribute"/>">
+                        <input type="hidden" name="age" value="<carlos:encode value='<%= ageText %>' context="htmlAttribute"/>">
                     </th>
                 </tr>
                 <tr>

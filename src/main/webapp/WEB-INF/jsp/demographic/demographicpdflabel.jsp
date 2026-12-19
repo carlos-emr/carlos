@@ -183,6 +183,8 @@
         int curDay = now.get(Calendar.DAY_OF_MONTH);
         String dateString = curYear + "-" + curMonth + "-" + curDay;
         int age = 0, dob_year = 0, dob_month = 0, dob_date = 0;
+        // The age as shown: nothing without a whole date of birth, so a record without one never reads 0.
+        String ageText = "";
 
         int param = Integer.parseInt(demographic_no);
 
@@ -209,11 +211,14 @@
             //----------------------------REFERRAL DOCTOR --------------end-----------
 
             // A record can be saved with no date of birth; the summary then shows no age instead of
-            // failing with HTTP 500 (#6919, W2B-D07-06).
+            // failing with HTTP 500 (#6919, W2B-D07-06). A baby under one still shows an age of 0.
             dob_year = birthPart(d.getYearOfBirth());
             dob_month = birthPart(d.getMonthOfBirth());
             dob_date = birthPart(d.getDateOfBirth());
-            if (dob_year != 0 && dob_month != 0 && dob_date != 0) age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+            if (dob_year != 0 && dob_month != 0 && dob_date != 0) {
+                age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+                ageText = String.valueOf(age);
+            }
             WaitingList wL = WaitingList.getInstance();
     %>
 
@@ -226,7 +231,7 @@
                 <td class="RowTop" colspan="3" align="center" bgcolor="#EEEEFF">
                     <b>Record</b> (<%=h(d.getDemographicNo())%>) <%=h(d.getLastName())%>,
                     <%=h(d.getFirstName())%> <%=h(d.getSex())%>
-                    <%=h(age)%> years
+                    <%=h(ageText.isEmpty() ? "" : ageText + " years")%>
                 </td>
             </tr>
             <tr>
@@ -268,7 +273,7 @@
             <tr valign="top">
                 <td align="left"><b><fmt:message key="demographic.demographiceditdemographic.formDOB"/></b><fmt:message key="demographic.demographiceditdemographic.formDOBDetais"/><b>:
                 </b> <%=h(d.getYearOfBirth())%>/ <%=h(d.getMonthOfBirth())%>/
-                    <%=h(d.getDateOfBirth())%> <b>Age: </b> <%=h(age)%>
+                    <%=h(d.getDateOfBirth())%> <b>Age: </b> <%=h(ageText)%>
                 </td>
                 <td align="left" nowrap><b><fmt:message key="demographic.demographiceditdemographic.formSex"/>:</b></td>
                 <td align="left"><%=h(d.getSex())%>
