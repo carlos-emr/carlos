@@ -1058,8 +1058,12 @@ VALUE_EXPRS = {
     # OSCAR persisted Error + bundleId after HTTP 201, then recorded the
     # client request and Submitted in a separate write. An interruption
     # between writes needs the existing pending hold before any retry.
+    # Normalize both blocking states for the claim and startup checks.
+    # The archive keeps the exact source spelling, including padding.
     "DHIRSubmissionLog": {
-        "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'error' "
+        "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'submitted' THEN 'Submitted' "
+                  "WHEN LOWER(TRIM(s.`status`)) = 'pending' THEN 'pending' "
+                  "WHEN LOWER(TRIM(s.`status`)) = 'error' "
                   "AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL "
                   "AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL "
                   "THEN 'pending' ELSE s.`status` END",

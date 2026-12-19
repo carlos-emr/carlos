@@ -113,8 +113,9 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         verify(dhirSubmissionDao).persist(retry);
     }
 
-    @Test
-    void shouldAllowASeparateDoseReview_whenOneDoseInABundleHasAnImportedHold() {
+    @ParameterizedTest
+    @ValueSource(strings = {"pending", "Submitted", " pending ", " Submitted ", " PeNdInG ", " sUbMiTtEd "})
+    void shouldAllowASeparateDoseReview_whenOneDoseInABundleHasAnImportedHold(String status) {
         var logs = mock(DHIRSubmissionLogDao.class);
         var consents = mock(ConsentDao.class);
         var vaccines = mock(CVCImmunizationDao.class);
@@ -127,11 +128,16 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         }
         when(vaccines.findBySnomedConceptId("code")).thenReturn(mock(CVCImmunization.class));
         when(consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(new Consent());
-        var interrupted = new DHIRSubmissionLog();
-        interrupted.setPreventionId(37);
-        interrupted.setBundleId("oscar-bundle");
-        interrupted.setStatus("pending");
-        when(logs.findByPreventionId(37)).thenReturn(List.of(interrupted));
+        var prior = new DHIRSubmissionLog();
+        prior.setPreventionId(37);
+        prior.setBundleId("oscar-bundle");
+        prior.setStatus(status);
+        when(logs.findByPreventionId(37)).thenReturn(List.of(prior));
+        var refused = new DHIRSubmissionLog();
+        refused.setPreventionId(36);
+        refused.setStatus(" Error ");
+        refused.setClientRequestId("request-36");
+        when(logs.findByPreventionId(36)).thenReturn(List.of(new DHIRSubmissionLog(), refused));
         var eligible = new DHIRSubmissionLog();
         eligible.setPreventionId(36);
         eligible.setDemographicNo(91);
@@ -146,7 +152,8 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         verify(logs).persist(eligible);
         assertThat(manager.claim(List.of(held))).isFalse();
         verify(logs, never()).persist(held);
-        assertThat(interrupted.getStatus()).isEqualTo("pending");
+        assertThat(prior.getStatus()).isEqualTo(status);
+        assertThat(refused.getStatus()).isEqualTo(" Error ");
     }
 
     @Test

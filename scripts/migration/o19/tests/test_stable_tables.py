@@ -31,7 +31,10 @@ INSERT INTO DHIRSubmissionLog (id, preventionId, status, clientRequestId, respon
 INSERT INTO DHIRSubmissionLog (id, preventionId, status, bundleId, clientRequestId) VALUES
     (31, 45, 'Error', 'accepted', NULL), (32, 46, ' error ', 'partial', '   '),
     (33, 47, 'Error', NULL, NULL), (34, 48, 'Error', 'rejected', 'request-34'),
-    (35, 49, 'Submitted', 'sent', 'request-35'), (36, 50, 'Error', '', NULL);
+    (35, 49, 'Submitted', 'sent', 'request-35'), (36, 50, 'Error', '', NULL),
+    (37, 51, ' Submitted ', 'sent', 'request-37'), (38, 52, ' pending ', 'awaiting', NULL),
+    (39, 53, ' sUbMiTtEd ', NULL, NULL), (40, 54, ' PeNdInG ', NULL, NULL),
+    (41, 55, ' Error ', 'rejected', 'request-41');
 INSERT INTO DocumentExtraReviewer (id, documentNo, reviewerProviderNo) VALUES (8, 77, '999901');
 INSERT INTO EFormDocs VALUES
     (9, 66, 77, 'D', NULL, '2026-01-01', '999901'),
@@ -232,7 +235,10 @@ class TestStableTableImport(unittest.TestCase):
                                             "WHERE id >= 31 ORDER BY id"),
                                  [["31", "pending", "Error"], ["32", "pending", " error "],
                                   ["33", "Error", "Error"], ["34", "Error", "Error"],
-                                  ["35", "Submitted", "Submitted"], ["36", "Error", "Error"]])
+                                  ["35", "Submitted", "Submitted"], ["36", "Error", "Error"],
+                                  ["37", "Submitted", " Submitted "], ["38", "pending", " pending "],
+                                  ["39", "Submitted", " sUbMiTtEd "], ["40", "pending", " PeNdInG "],
+                                  ["41", " Error ", " Error "]])
                 self.assertEqual(self.query(f"SELECT id, archived, IFNULL(import_archived_archived, '-') "
                                             f"FROM {dst}.erefer_attachment ORDER BY id"),
                                  [["14", "1", "0"], ["15", "1", "1"], ["16", "1", "-"]])
@@ -250,8 +256,8 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
                                             "WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED'), "
                                             f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
-                                            "WHERE LOWER(status) = 'pending')"),
-                                 [["3", "3"]])
+                                            "WHERE LOWER(TRIM(status)) = 'pending')"),
+                                 [["3", "5"]])
                 self.check_ocean_queue(dst)
                 self.check_rourke_answers(dst, archive)
 

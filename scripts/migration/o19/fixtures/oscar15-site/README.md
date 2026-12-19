@@ -169,7 +169,7 @@ assumptions:
 ## What the run reports
 
 The figures below come from carlos-ctl `4d2d2e9` with this repository's manifest
-`o19map-11+1091415e`, province `on`. Both modes use the same table classifications.
+`o19map-11+12b76bac`, province `on`. Both modes use the same table classifications.
 
 ### Ledger summary
 

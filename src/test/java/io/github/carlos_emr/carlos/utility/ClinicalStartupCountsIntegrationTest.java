@@ -76,11 +76,12 @@ class ClinicalStartupCountsIntegrationTest {
     @Test void shouldReportZeroAndPendingCounts_withoutReadingPatientRoutes() {
         try (var db = new StartupDatabase(); var log = LogCapture.forLogger(COUNTS_LOG)) {
             db.start();
-            db.jdbc.update("INSERT INTO DHIRSubmissionLog VALUES ('Pending'), ('Complete')");
+            db.jdbc.update("INSERT INTO DHIRSubmissionLog VALUES ('Pending'), (' pEnDiNg '),"
+                    + " (' Submitted '), ('Complete'), ('Error'), (NULL)");
             db.start();
             assertThat(log.messages()).containsExactly(
                     "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=0",
-                    "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=1");
+                    "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=2");
         }
     }
 

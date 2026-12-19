@@ -2,7 +2,7 @@
  "format": 6,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+1091415e",
+ "SCHEMA_MAP_VERSION": "o19map-11+12b76bac",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -264,7 +264,7 @@
     }
    },
    "value_exprs": {
-    "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'error' AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL THEN 'pending' ELSE s.`status` END"
+    "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'submitted' THEN 'Submitted' WHEN LOWER(TRIM(s.`status`)) = 'pending' THEN 'pending' WHEN LOWER(TRIM(s.`status`)) = 'error' AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL THEN 'pending' ELSE s.`status` END"
    }
   },
   "DemographicContact": {
@@ -26763,7 +26763,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+1fcd5854",
+   "SCHEMA_MAP_VERSION": "o19map-11+09a0f6b5",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27023,7 +27023,7 @@
       }
      },
      "value_exprs": {
-      "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'error' AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL THEN 'pending' ELSE s.`status` END"
+      "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'submitted' THEN 'Submitted' WHEN LOWER(TRIM(s.`status`)) = 'pending' THEN 'pending' WHEN LOWER(TRIM(s.`status`)) = 'error' AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL THEN 'pending' ELSE s.`status` END"
      }
     },
     "DemographicContact": {

@@ -958,7 +958,7 @@ SELECT
     (SELECT COUNT(*) FROM EFormDocs
      WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED') AS unresolved_lab_links,
     (SELECT COUNT(*) FROM DHIRSubmissionLog
-     WHERE LOWER(status) = 'pending') AS pending_dhir_submissions;
+     WHERE LOWER(TRIM(status)) = 'pending') AS pending_dhir_submissions;
 ```
 
 - If `unresolved_lab_links` is positive, confirm the affected attachments
@@ -1006,8 +1006,10 @@ SELECT
   delivery through an authorized channel. A pending row may represent a
   request that reached the registry. OSCAR could record `Error` with a
   bundle ID after HTTP 201 and stop before saving the client request ID.
-  The importer treats that combination as pending and preserves the
-  original status. Confirmed CARLOS rejections remain retryable.
+  The importer treats that combination as pending. It also recognizes
+  `pending` and `Submitted` with mixed case or extra spaces, preserving
+  the exact source text in `import_archived_status`. Confirmed CARLOS
+  rejections remain retryable.
   CARLOS blocks a new submission for that immunization, even if a later
   log entry exists. Leave the block in place while delivery is uncertain.
   Do not edit or re-enter the held dose to bypass it. An unrelated eligible
@@ -1023,12 +1025,14 @@ SELECT
   A preference under the current name replaces the configured choice only when
   the matching vaccine is available without a picklist name conflict. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
-  When one configured type has a unique preferred replacement, the chart
-  and flowsheet show the vaccine details and save the configured type.
-  For example, a dose entered as **Generic influenza** for `Inf` counts
-  toward the flu reminder. CDS import retains the configured key for the
-  declared Health Canada type so that export can verify it. Existing doses
-  keep their recorded names, including retired and generic picklist names.
+  When a code identifies one configured vaccine type, all picklist
+  labels for that code save a new dose under that type. Earlier generic doses count toward reminders when the saved
+  label and code together identify that same type unambiguously. For
+  example, **Generic influenza** can count toward the `Inf` reminder
+  without renaming the original record. CDS import retains the configured
+  key for the declared Health Canada type so that export can verify it.
+  Existing doses keep their recorded names, including retired and generic
+  picklist names.
 
 Populated tables outside the manifest still require review, including
 `SystemPreferences`. CARLOS derives its [clinic settings](#clinic-settings)
