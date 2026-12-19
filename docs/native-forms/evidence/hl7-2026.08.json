@@ -128,7 +128,7 @@
     {
       "resource": "carlos-forms/bc-ar-2007/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "17f36bb4a7de9c21a248d5e557885f0891dfef9324cd7f1427b430a665368a42",
+      "sha256": "35714c7c7587dabe59019b98db6bf2f76726258263b9f159d8e5f800491418ee",
       "counts": {
         "information": 83,
         "warning": 2
@@ -137,7 +137,7 @@
     {
       "resource": "carlos-forms/bc-ar-2007/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "17f36bb4a7de9c21a248d5e557885f0891dfef9324cd7f1427b430a665368a42",
+      "sha256": "35714c7c7587dabe59019b98db6bf2f76726258263b9f159d8e5f800491418ee",
       "counts": {
         "information": 2,
         "warning": 2
@@ -146,7 +146,7 @@
     {
       "resource": "carlos-forms/bc-ar-2012/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "e8af7ce3531058a191fc042fb1ad3ff53245521f77682f50785a92bf07f106ef",
+      "sha256": "1cb2cc443eb3476461cadd8649021230be94c7772cfcb758e6096657812158fd",
       "counts": {
         "information": 79,
         "warning": 2
@@ -155,7 +155,7 @@
     {
       "resource": "carlos-forms/bc-ar-2012/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "e8af7ce3531058a191fc042fb1ad3ff53245521f77682f50785a92bf07f106ef",
+      "sha256": "1cb2cc443eb3476461cadd8649021230be94c7772cfcb758e6096657812158fd",
       "counts": {
         "information": 2,
         "warning": 2
@@ -182,7 +182,7 @@
     {
       "resource": "carlos-forms/bc-ar/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "46437555a14c6130e9e31bce86eac3204a7330c4ec0281aa347b717ad2266de1",
+      "sha256": "a386fd0df3cd99df9fac957894cace553e917a272bc07c9093a2065b42673072",
       "counts": {
         "information": 46,
         "warning": 2
@@ -191,7 +191,7 @@
     {
       "resource": "carlos-forms/bc-ar/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "46437555a14c6130e9e31bce86eac3204a7330c4ec0281aa347b717ad2266de1",
+      "sha256": "a386fd0df3cd99df9fac957894cace553e917a272bc07c9093a2065b42673072",
       "counts": {
         "information": 2,
         "warning": 2
@@ -398,7 +398,7 @@
     {
       "resource": "carlos-forms/chf/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "f4156bb388229ad11d2a89817da53d68d59d753e3832bb6cbcdc87dbc55cabb4",
+      "sha256": "2824212b199950e02187cc983e90c800592f12ca02a8026b77809490c6d4f3cd",
       "counts": {
         "information": 1,
         "warning": 2
@@ -407,7 +407,7 @@
     {
       "resource": "carlos-forms/chf/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "f4156bb388229ad11d2a89817da53d68d59d753e3832bb6cbcdc87dbc55cabb4",
+      "sha256": "2824212b199950e02187cc983e90c800592f12ca02a8026b77809490c6d4f3cd",
       "counts": {
         "information": 2,
         "warning": 2

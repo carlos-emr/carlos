@@ -77,7 +77,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `annual` | 3 | 2/24/25/0 | global | – | – | popup, dialog, print | 184 | Test both branches and page print. |
 | `annual-v2` | 3 | 2/26/24/0 | global | – | – | popup, dialog, print | 367 | Exercise each variant, open and return from consultation, compare new-record defaults with V1 and verify no implicit reuse or conversion of earlier answers. |
 | `chart-checklist` | 1 | 2/20/23/0 | global | dates, setup, locale | – | eval, popup, dialog, calculate, print | 325 | Open an empty checklist and compare every status. |
-| `chf` | 1 | 3/21/117/0 | global | dates, setup, English | – | index, popup, dialog, calculate, print | 181, exit only, 6 pending | Check all five corrected aliases, units, visit isolation and print. |
+| `chf` | 1 | 3/21/117/0 | global | dates, setup, English | – | index, popup, dialog, calculate, print | 181, layout | Check all five corrected aliases, units, visit isolation and print. |
 | `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259 | Change the last second-page medication and an Other vaccine date. |
 | `immunallergies` | 1 | 1/20/5/0 | global | – | – | index, popup, dialog, print | 18 | Test both routes, Other volume, left/right sites and dates. |
 | `mmse` | 1 | 1/4/8/0 | global | – | – | popup, dialog, print | 21 | Reopen an existing row with a missing item and recorded total. |
@@ -85,9 +85,9 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `perimenopausal` | 1 | 1/12/8/0 | global | – | – | popup, dialog, print | 208 | Exercise Yes/No/blank, variable-length Other values and a fourth-visit change. |
 | `position-hazard` | 1 | 1/3/8/0 | global | – | – | popup, dialog, print | 91, layout | Combine an exposure and free-text biological hazard, print and return to editing. |
 | `self-assessment` | 1 | 1/3/4/0 | – | – | – | dialog | 93 | Use multiple simultaneous history flags and a blank quantity. |
-| `bc-ar` | 3 | 9/89/453/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 844, exit only, 6 pending | Change a late visit and a risk flag after entering the first page. |
-| `bc-ar-2007` | 3 | 9/107/603/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 930, exit only, 6 pending | Reopen a long single-line urine culture entry without truncating its stored value, vary one screening answer and check score boundaries. |
-| `bc-ar-2012` | 3 | 8/114/602/9 | global, jQuery, compat | dates, setup, locale | dirty | eval, index, popup, dialog, calculate, print | 959, exit only, 6 pending | Change only ultrasound four and a screening result. |
+| `bc-ar` | 3 | 9/89/453/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 844 | Change a late visit and a risk flag after entering the first page. |
+| `bc-ar-2007` | 3 | 9/107/603/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 930 | Reopen a long single-line urine culture entry without truncating its stored value, vary one screening answer and check score boundaries. |
+| `bc-ar-2012` | 3 | 8/114/602/9 | global, jQuery, compat | dates, setup, locale | dirty | eval, index, popup, dialog, calculate, print | 959 | Change only ultrasound four and a screening result. |
 | `bc-ar-2020` | 6 | 7/2/123/12 | global, jQuery, compat, Bootstrap | multi, UI, dates, setup, locale, modal | antenatal, dirty | request, dialog, calculate, print | 1144, layout | Check first and last pages, long text, duplicate coordinates, other-patient attachments, stale saves and failed child inserts. |
 | `bc-labourbirth` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 205 | Cross midnight and a month boundary for rupture, birth and discharge. |
 | `bc-birth-sum-2008` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 213 | Exercise multiple analgesia choices, delivery method, missing times, out-of-order dates and a twin reference. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 8 |
-| `locale-parity` | 8 |
-| `native-actions` | 8 |
-| `print` | 8 |
-| `validation` | 8 |
-| `value-bindings` | 8 |
+| `conditional-rendering` | 4 |
+| `locale-parity` | 4 |
+| `native-actions` | 4 |
+| `print` | 4 |
+| `validation` | 4 |
+| `value-bindings` | 4 |
 
 ## Reproduce
 

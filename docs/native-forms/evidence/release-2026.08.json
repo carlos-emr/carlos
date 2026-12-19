@@ -319,8 +319,9 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2",
       "screens": [
         {
           "view": "bc-ar",
@@ -400,8 +401,9 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210",
       "screens": [
         {
           "view": "bc-ar-2007",
@@ -481,8 +483,9 @@
         "observation": "GUI failed, source table absent"
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446",
       "screens": [
         {
           "view": "bc-ar-2012",
@@ -1295,8 +1298,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce",
       "screens": [
         {
           "view": "chf",

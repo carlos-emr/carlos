@@ -8,9 +8,9 @@ The original applications and the release candidate ran on isolated synthetic ch
 | ALPHA | 1 | 1 | reopened | reopened | 48 GUI | update reopened (42 controls) |
 | Annual | 2 | 2 | reopened | failed | 119 SQL | update reopened |
 | Annual V2 | 2 | 2 | reopened | failed | 198 SQL | update reopened |
-| BC-AR | 3 | 3 | reopened | table absent | — | layout only |
-| BC-AR 2007 | 3 | 3 | reopened | table absent | — | layout only |
-| BC-AR 2012 | 3 | 3 | reopened | table absent | — | layout only |
+| BC-AR | 3 | 3 | reopened | table absent | — | candidate pending live verification |
+| BC-AR 2007 | 3 | 3 | reopened | table absent | — | candidate pending live verification |
+| BC-AR 2012 | 3 | 3 | reopened | table absent | — | candidate pending live verification |
 | BC Birth Sum 2008 | 1 | 1 | reopened | reopened | 218 GUI | update reopened (213 controls) |
 | BC-INR | 1 | 1 | reopened | reopened | 168 GUI | update reopened (157 controls) |
 | BC-LabourBirth | 1 | 1 | reopened | reopened | 210 GUI | update reopened (205 controls) |
@@ -20,7 +20,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | BPMH | 1 | 1 | reopened | reopened | 11 GUI | layout only |
 | Caregiver | 3 | 3 | reopened | reopened | 53 GUI | update reopened (47 controls) |
 | Chart Checklist | 1 | 1 | reopened | reopened | 333 GUI | update reopened (325 controls) |
-| CHF | 1 | 1 | reopened | reopened | 189 GUI | layout only |
+| CHF | 1 | 1 | reopened | reopened | 189 GUI | candidate pending live verification |
 | Cost Questionnaire | 3 | 3 | reopened | reopened | 65 GUI | update reopened (59 controls) |
 | Counseling | 1 | 1 | reopened | reopened | 26 GUI | update reopened (8 controls) |
 | FDI Disability | 6 | 6 | reopened | lost checks | 332 GUI | update reopened (160 controls) |
