@@ -116,6 +116,7 @@ class AddEFormDownloadApprovalRegressionTest {
     void shouldPassTemplateId_toApprovalPage() throws IOException {
         String source = Files.readString(ADD_EFORM_ACTION, StandardCharsets.UTF_8);
 
-        assertThat(source).contains("requestFdid, demographicNo, request.getParameter(\"efmfid\"), operation, null, false,");
+        assertThat(source).contains("FORM_ID_PARAMETER = \"efmfid\";",
+                "requestFdid, demographicNo, request.getParameter(FORM_ID_PARAMETER), operation, null, false,");
     }
 }
