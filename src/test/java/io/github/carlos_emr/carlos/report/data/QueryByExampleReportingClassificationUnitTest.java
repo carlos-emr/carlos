@@ -153,19 +153,30 @@ class QueryByExampleReportingClassificationUnitTest {
     }
 
     @Test
-    void shouldRetainEveryNativeColumnInOrder_whenKnownArchiveColumnsAreAdded() throws Exception {
+    void shouldRetainEveryNativeColumnInOrder_whenCopiedTablesCanGainArchiveColumns() throws Exception {
         var root = new ObjectMapper().readTree(O19_SCHEMA.toFile());
         var props = new java.util.Properties();
         props.setProperty("db_name", "carlos");
-        for (String table : Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment", "formRourke2017")) {
-            String sql = "SELECT * FROM " + table;
-            for (var profile : java.util.List.of(root, root.path("PROFILES").path("bc"))) {
+        // Forks can add source-only fields even on tables without a stock dropped column.
+        for (var entry : classified.values()) {
+            if (!entry.reportable() || !entry.hidesOnlyImportArchives()) continue;
+            String table = entry.table();
+            if (table.equals("form_boolean_value")) continue; // archived in full, never copied
+            boolean copied = false;
+            for (var profile : List.of(root, root.path("PROFILES").path("bc"))) {
+                if (!profile.path("TABLES").has(table)) continue; // BC-only forms
+                assertThat(profile.path("TABLES").path(table).path("class").asText()).as(table).isEqualTo("copy");
+                var columns = profile.path("CARLOS_COLUMNS").path(table);
+                assertThat(columns.isArray() && !columns.isEmpty()).as(table).isTrue();
                 var names = new java.util.StringJoiner(", ");
-                profile.path("CARLOS_COLUMNS").path(table).forEach(column -> names.add(column.asText()));
+                columns.forEach(column -> names.add(column.asText()));
+                String sql = "SELECT * FROM " + table;
                 String projection = "SELECT " + names + " FROM " + table;
                 assertThat(QueryByExampleSqlValidator.validate(sql, props).sql()).isEqualTo(projection);
                 assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, props).sql()).isEqualTo(projection);
+                copied = true;
             }
+            assertThat(copied).as("No packaged schema for %s", table).isTrue();
         }
     }
 

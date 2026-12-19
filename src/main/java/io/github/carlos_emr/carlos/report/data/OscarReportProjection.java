@@ -4,35 +4,61 @@ package io.github.carlos_emr.carlos.report.data;
 import static io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator.unquoteIdentifier;
 
 import com.google.common.base.Ascii;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.TreeMap;
-import java.util.stream.Stream;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.Join;
+import net.sf.jsqlparser.statement.select.ParenthesedFromItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SelectItem;
 
 /** Preserve the native report column order when an import adds private preservation columns. */
 final class OscarReportProjection {
-    // Pinned to the ordered Flyway columns for tables with known import twins in both profiles.
-    private static final Map<String, String> NATIVE = Map.of(
-            "cvcimmunization", """
+    // Every reportable live copy can gain preservation columns on a clinic fork. Keep both
+    // profiles in Flyway order, checked against the packaged ON and BC import manifests.
+    private static final Map<String, String> NATIVE = Map.ofEntries(
+            Map.entry("consultationrequestextarchive", """
+                id originalId requestId name value dateCreated consultationRequestArchiveId
+                """),
+            Map.entry("consultationrequestsarchive", """
+                Id referalDate serviceId specId appointmentDate appointmentTime reason clinicalInfo currentMeds
+                allergies providerNo demographicNo status statusText sendTo requestId concurrentProblems urgency
+                appointmentInstructions patientWillBook followUpDate site_name signature_img letterheadName
+                letterheadAddress letterheadPhone letterheadFax lastUpdateDate fdid source
+                """),
+            Map.entry("cvcimmunization", """
                 id versionId snomedConceptId displayName picklistName generic prevalence parentConceptId ispa
-                """,
-            "dhirsubmissionlog", """
+                """),
+            Map.entry("cvcmapping", "id oscarName cvcSnomedId preferCVC"),
+            Map.entry("cvcmedication", """
+                id versionId din dinDisplayName snomedCode snomedDisplay status isBrand manufacturerId
+                manufacturerDisplay
+                """),
+            Map.entry("cvcmedicationgtin", "id cvcMedicationId gtin"),
+            Map.entry("cvcmedicationlotnumber", "id cvcMedicationId lotNumber expiryDate"),
+            Map.entry("dhirsubmissionlog", """
                 id demographicNo preventionId submitterProviderNo status dateCreated transactionId bundleId
                 response clientRequestId clientResponseId
-                """,
-            "erefer_attachment", """
+                """),
+            Map.entry("documentextrareviewer", "id documentNo reviewerProviderNo reviewDateTime"),
+            Map.entry("eformdocs", "id fdid document_no doctype deleted attach_date provider_no lab_type"),
+            Map.entry("erefer_attachment", """
                 id demographic_no created archived
-                """,
-            "formrourke2017", """
+                """),
+            Map.entry("erefer_attachment_data", "erefer_attachment_id lab_id lab_type"),
+            Map.entry("formbcar2020", "id demographic_no provider_no formCreated formEdited"),
+            Map.entry("formbcar2020data", "form_id provider_no page_no field val field_edited"),
+            Map.entry("formbcar2020text", "form_id provider_no page_no field val field_edited"),
+            Map.entry("formrourke2017", """
                 ID demographic_no c_male c_female provider_no formCreated formEdited c_lastVisited
                 c_birthRemarks c_riskFactors c_famHistory c_pName c_birthDate c_length c_headCirc
                 c_birthWeight c_dischargeWeight c_fsa start_of_gestation c_APGAR1min c_APGAR5min p1_date1w
@@ -57,7 +83,12 @@ final class OscarReportProjection {
                 p4_education24m p4_education48m p4_development18m p4_development24m p4_development48m
                 p4_development36m p4_development60m p4_physical18m p4_physical24m p4_physical48m
                 p4_nippisingattained
-                """);
+                """),
+            Map.entry("iso36612", "id code province country"),
+            Map.entry("preventionreport", """
+                id providerNo reportName json updateDate createDate active archived uuid
+                """),
+            Map.entry("rbt_groups", "id tid group_name"));
 
     private OscarReportProjection() {}
 
@@ -66,11 +97,12 @@ final class OscarReportProjection {
         var replacements = new TreeMap<Integer, String>(Comparator.reverseOrder());
         int length = sql.length();
         for (var block : blocks) {
-            var tables = tablesWithArchives(block);
-            if (tables.isEmpty()) continue;
+            var sources = new Sources();
+            sources.collect(block.getFromItem(), block.getJoins());
+            if (sources.archived.isEmpty()) continue;
             for (var item : block.getSelectItems()) {
                 if (!(item.getExpression() instanceof AllColumns star)) continue;
-                String projection = columns(block, tables, star, item, sql);
+                String projection = columns(sources, star, item, sql);
                 if (projection != null) {
                     length = expandedLength(length, projection);
                     replacements.put(starPosition(sql, item), projection);
@@ -90,14 +122,32 @@ final class OscarReportProjection {
         return expanded;
     }
 
-    private static Stream<FromItem> sources(PlainSelect block) {
-        var joined = Stream.ofNullable(block.getJoins()).flatMap(List::stream).map(Join::getRightItem);
-        return Stream.concat(Stream.ofNullable(block.getFromItem()), joined);
-    }
+    /** Parentheses group joins within a SELECT. A subquery has its own independently validated block. */
+    private static final class Sources {
+        private final List<FromItem> items = new ArrayList<>();
+        private final List<Table> archived = new ArrayList<>();
+        private boolean coalesces;
+        private boolean aliasedGroup;
 
-    private static List<Table> tablesWithArchives(PlainSelect block) {
-        return sources(block).filter(Table.class::isInstance).map(Table.class::cast)
-                .filter(table -> NATIVE.containsKey(key(table))).toList();
+        private void collect(FromItem first, List<Join> joins) {
+            add(first);
+            if (joins == null) return;
+            for (var join : joins) {
+                if (join.isNatural() || !join.getUsingColumns().isEmpty()) coalesces = true;
+                add(join.getRightItem());
+            }
+        }
+
+        private void add(FromItem source) {
+            if (source == null) return;
+            if (source instanceof ParenthesedFromItem group) {
+                if (group.getAlias() != null) aliasedGroup = true;
+                collect(group.getFromItem(), group.getJoins());
+            } else {
+                items.add(source);
+                if (source instanceof Table table && NATIVE.containsKey(key(table))) archived.add(table);
+            }
+        }
     }
 
     private static String key(Table table) {
@@ -110,17 +160,20 @@ final class OscarReportProjection {
     }
 
     /** Include ordinary and derived tables when deciding which source owns a qualified star. */
-    private static FromItem resolveSource(PlainSelect block, String name) {
-        var matches = sources(block).filter(source -> Ascii.equalsIgnoreCase(reference(source), name)).toList();
+    private static FromItem resolveSource(Sources sources, String name) {
+        var matches = sources.items.stream().filter(source -> Ascii.equalsIgnoreCase(reference(source), name)).toList();
         if (matches.size() == 1) return matches.getFirst();
         return matches.stream().filter(source -> reference(source).equals(name)).findFirst().orElse(null);
     }
 
-    private static String columns(PlainSelect block, List<Table> tables, AllColumns star, SelectItem<?> item, String sql)
+    private static String columns(Sources sources, AllColumns star, SelectItem<?> item, String sql)
             throws QueryByExampleValidationException {
+        if (sources.aliasedGroup) {
+            throw new QueryByExampleValidationException("Name the report columns for an aliased table group");
+        }
         if (star instanceof AllTableColumns qualified) {
-            var source = resolveSource(block, unquoteIdentifier(qualified.getTable().getName()));
-            for (var table : tables) {
+            var source = resolveSource(sources, unquoteIdentifier(qualified.getTable().getName()));
+            for (var table : sources.archived) {
                 if (table == source) {
                     // The original qualifier remains immediately before the first replacement.
                     int start = item.getASTNode().jjtGetFirstToken().absoluteBegin - 1;
@@ -130,14 +183,30 @@ final class OscarReportProjection {
             }
             return null;
         }
-        var first = tables.getFirst();
+        var first = sources.archived.getFirst();
         String names = String.join(", ", names(first));
-        if (block.getJoins() != null) {
-            // An unqualified join star may coalesce USING columns. Do not change its result shape.
-            throw new QueryByExampleValidationException(
-                    "Qualify the wildcard or name the columns for " + first.getName() + " (" + names + ")");
+        if (sources.items.size() == 1) return names;
+        return joinedColumns(sources,
+                "Qualify the wildcard or name the columns for " + first.getName() + " (" + names + ")");
+    }
+
+    private static String joinedColumns(Sources sources, String guidance) throws QueryByExampleValidationException {
+        // ON joins concatenate the physical tables in source order. USING and NATURAL
+        // instead coalesce common columns, so expanding each source would change the result.
+        if (sources.coalesces) {
+            throw new QueryByExampleValidationException(guidance);
         }
-        return names;
+        var projection = new StringJoiner(", ");
+        var references = new HashSet<String>();
+        for (var source : sources.items) {
+            if (!(source instanceof Table table)) throw new QueryByExampleValidationException(guidance);
+            String name = table.getAlias() == null ? table.getUnquotedName() : table.getAlias().getUnquotedName();
+            if (!references.add(name)) throw new QueryByExampleValidationException(guidance);
+            String qualifier = "`" + name.replace("`", "``") + "`.";
+            String fields = NATIVE.containsKey(key(table)) ? String.join(", " + qualifier, names(table)) : "*";
+            projection.add(qualifier + fields);
+        }
+        return projection.toString();
     }
 
     private static String[] names(Table table) {
