@@ -134,6 +134,10 @@ public class WCBAction22Action extends ActionSupport {
             return NONE;
         }
 
+        return afterSave(wcb);
+    }
+
+    private String afterSave(WCB wcb) throws java.io.IOException {
         if (request.getParameter("saveAndClose") != null) {
             MiscUtils.getLogger().debug("QUITINN");
             request.setAttribute("WCBFormId", wcb.getId());
@@ -144,22 +148,20 @@ public class WCBAction22Action extends ActionSupport {
             request.setAttribute("WCBFormId", wcb.getId());
             request.setAttribute("icd9", wcb.getW_icd9());
             request.setAttribute("serviceDate", UtilDateUtilities.DateToString(wcb.getW_servicedate()));
-            List list = new ArrayList();
+            List<String> list = new ArrayList<>();
             String feeitem = wcb.getW_feeitem();
             String xfeeitem = wcb.getW_extrafeeitem();
 
-            if (feeitem != null && !feeitem.trim().equals("")) {
+            if (feeitem != null && !feeitem.trim().isEmpty()) {
                 list.add(feeitem);
             }
-            if (xfeeitem != null && !xfeeitem.trim().equals("")) {
+            if (xfeeitem != null && !xfeeitem.trim().isEmpty()) {
                 list.add(xfeeitem);
             }
             request.setAttribute("billingcodes", list);
 
-
             return "newbill";
         }
-
 
         MiscUtils.getLogger().debug("OVER AND OUT.");
         // Plain Save shows the form just saved, for viewing (#4947). The bare route named no form, so the

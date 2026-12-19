@@ -52,7 +52,7 @@ public final class NativeFormArchive {
 
     /** Allocate the same unoccupied edit second used by other native XML archives under the chart lock. */
     public static NativeFormArchive reserve(String table, int patient, Timestamp now, List<Date> occupied) {
-        if (patient <= 0 || !table.matches("form[A-Za-z0-9_]+")
+        if (patient <= 0 || !table.matches("form\\w+")
                 || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()) {
             throw new IllegalStateException("Archive reservation requires a native transaction");

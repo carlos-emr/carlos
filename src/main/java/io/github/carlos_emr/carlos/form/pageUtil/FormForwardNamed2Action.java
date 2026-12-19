@@ -78,23 +78,33 @@ public class FormForwardNamed2Action extends ActionSupport {
         // without its token. Keep the HTML media type explicit as well.
         response.setContentType("text/html;charset=UTF-8");
         if ("true".equals(request.getParameter("saved"))) {
-            String formId = request.getParameter("formId");
-            if (formId == null || !formId.matches("[1-9]\\d{0,9}")) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            // The successful POST redirects here. Refresh its own chart before redisplaying
-            // the saved record, without another POST or a full chart reload that loses drafts.
-            String appointment = request.getParameter("appointmentNo");
-            String context = appointment != null && appointment.matches("[1-9][0-9]{0,8}")
-                    ? "&appointmentNo=" + appointment : "";
-            request.setAttribute("savedFormUrl", request.getContextPath() + "/form/forwardname?form_link="
-                    + URLEncoder.encode(formLink, StandardCharsets.UTF_8)
-                    + "&demographic_no=" + demographicNo + "&formId=" + formId + context);
-            request.getRequestDispatcher("/WEB-INF/jsp/form/formSaved.jsp").forward(request, response);
+            forwardSaved(request, response, formLink, demographicNo);
             return NONE;
         }
 
+        return redisplay(request, response, loggedInInfo, internalView, demographicNo);
+    }
+
+    private static void forwardSaved(HttpServletRequest request, HttpServletResponse response, String formLink,
+                                     String demographicNo) throws ServletException, IOException {
+        String formId = request.getParameter("formId");
+        if (formId == null || !formId.matches("[1-9]\\d{0,9}")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        // The successful POST redirects here. Refresh its own chart before redisplaying
+        // the saved record, without another POST or a full chart reload that loses drafts.
+        String appointment = request.getParameter("appointmentNo");
+        String context = appointment != null && appointment.matches("[1-9]\\d{0,8}")
+                ? "&appointmentNo=" + appointment : "";
+        request.setAttribute("savedFormUrl", request.getContextPath() + "/form/forwardname?form_link="
+                + URLEncoder.encode(formLink, StandardCharsets.UTF_8)
+                + "&demographic_no=" + demographicNo + "&formId=" + formId + context);
+        request.getRequestDispatcher("/WEB-INF/jsp/form/formSaved.jsp").forward(request, response);
+    }
+
+    private String redisplay(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
+                             String internalView, String demographicNo) throws ServletException, IOException {
         // The post-save redisplay dispatches straight to the JSP. Check typed forms before rendering.
         if (internalView.endsWith(".jsp")) {
             String view = internalView.substring(internalView.lastIndexOf('/') + 1, internalView.lastIndexOf('.'));

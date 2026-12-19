@@ -65,6 +65,10 @@ import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public final class Frm2Action extends ActionSupport {
+    private static final String SAVE_SUCCESS = "saveSuccess";
+    private static final String FORM_CLASS_PARAMETER = "form_class";
+    private static final String PATIENT_PARAMETER = "demographic_no";
+    private static final String FORM_PRIVILEGE = "_form";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -78,7 +82,7 @@ public final class Frm2Action extends ActionSupport {
 
         String submitType = request.getParameter("submit");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
-                "_form", isReadOnlySubmit(submitType) ? "r" : "w", null)) {
+                FORM_PRIVILEGE, isReadOnlySubmit(submitType) ? "r" : "w", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
 
@@ -97,18 +101,18 @@ public final class Frm2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         int newID = -1;
         if (request.getParameter("structuredEditor") != null || request.getParameter("nativePatch") != null) {
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, request.getParameter("demographic_no"),
-                    "_form", "w");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, request.getParameter(PATIENT_PARAMETER),
+                    FORM_PRIVILEGE, "w");
             try {
                 var saved = NativeFormController.submit(request, response, loggedInInfo);
                 if (saved.appended()) {
                     LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD,
-                            request.getParameter("form_class"), Integer.toString(saved.id()),
+                            request.getParameter(FORM_CLASS_PARAMETER), Integer.toString(saved.id()),
                             request.getRemoteAddr(), Integer.toString(saved.patient()));
                 }
                 if (saved.responseWritten()) return NONE;
                 if (saved.exit()) {
-                    request.setAttribute("saveSuccess", true);
+                    request.setAttribute(SAVE_SUCCESS, true);
                     return "exit";
                 }
                 sendForwardNameRedirect(forwardNameRedirectUrl(request.getContextPath(), saved.link(),
@@ -126,7 +130,7 @@ public final class Frm2Action extends ActionSupport {
         String where = "failure";
         String actionForward = where;
         boolean saveSuccess = Boolean.FALSE;
-        String formClassName = request.getParameter("form_class");
+        String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
         try {
             rec = new FrmRecordFactory().factory(formClassName);
         } catch (RuntimeException ex) {
@@ -135,7 +139,7 @@ public final class Frm2Action extends ActionSupport {
             // That used to be caught by the method-level catch and forwarded to "failure";
             // keep that outcome now that the lookup runs ahead of the try block.
             log.error("Could not instantiate form {}", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            request.setAttribute("saveSuccess", saveSuccess);
+            request.setAttribute(SAVE_SUCCESS, saveSuccess);
             return actionForward;
         }
 
@@ -163,7 +167,7 @@ public final class Frm2Action extends ActionSupport {
         }
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
-                request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
+                request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, isReadOnlySubmit(submitType) ? "r" : "w");
         try {
             // Validate before checkLegacy, which consumes the open editor on a successful check.
             var warning = LabCoverage.warning(formClassName, request::getParameter);
@@ -192,7 +196,7 @@ public final class Frm2Action extends ActionSupport {
 
         try {
 
-            Integer demographicNo = Integer.parseInt(request.getParameter("demographic_no").trim());
+            Integer demographicNo = Integer.parseInt(request.getParameter(PATIENT_PARAMETER).trim());
 
             Properties props = new Properties();
 
@@ -220,11 +224,7 @@ public final class Frm2Action extends ActionSupport {
                 if (rec instanceof JasperReportPdfPrint report) {
                     List<Integer> pagesToPrint = jasperPages(formClassName, request.getParameterValues("__cfgfile"));
                     if (pagesToPrint.isEmpty()) {
-                        try {
-                            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report page selection");
-                        } catch (IOException sendError) {
-                            log.error("Could not send invalid report selection response", sendError);
-                        }
+                        rejectReportPage();
                         return NONE;
                     }
                     response.setContentType("application/pdf");
@@ -237,7 +237,7 @@ public final class Frm2Action extends ActionSupport {
                     writeJasperPdf(report, loggedInInfo, demographicNo, formId, pagesToPrint);
                     return NONE;
                 } else {
-                    props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter("demographic_no")), formId);
+                    props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
 
                     String name;
                     for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
@@ -281,7 +281,7 @@ public final class Frm2Action extends ActionSupport {
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
                 newID = rec.saveFormRecord(loggedInInfo, props);
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
-                        .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
+                        .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
             } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
                 quickSaveForm(rec, request, response);
                 return null;
@@ -295,7 +295,7 @@ public final class Frm2Action extends ActionSupport {
                 }
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
-                        .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
+                        .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
 
                 return null;
             } else {
@@ -396,7 +396,7 @@ public final class Frm2Action extends ActionSupport {
 
         log.info("Forwarding form {} to {}", LogSafe.sanitize(formClassName), LogSafe.sanitize(actionForward)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
-        request.setAttribute("saveSuccess", saveSuccess);
+        request.setAttribute(SAVE_SUCCESS, saveSuccess);
 
         return actionForward;
     }
@@ -495,12 +495,12 @@ public final class Frm2Action extends ActionSupport {
         try {
             int newFormId = formRecord.saveFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), props);
             LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
-                    LogConst.ADD, request.getParameter("form_class"), String.valueOf(newFormId),
-                    request.getRemoteAddr(), request.getParameter("demographic_no"));
+                    LogConst.ADD, request.getParameter(FORM_CLASS_PARAMETER), String.valueOf(newFormId),
+                    request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
 
 
-            String newUrl = "?formname=" + props.getProperty("form_class") +
-                    "&demographic_no=" + props.getProperty("demographic_no") +
+            String newUrl = "?formname=" + props.getProperty(FORM_CLASS_PARAMETER) +
+                    "&demographic_no=" + props.getProperty(PATIENT_PARAMETER) +
                     (StringUtils.isNotEmpty(props.getProperty("appointmentNo")) ? "&appointmentNo=" + props.getProperty("appointmentNo") : "") +
                     "&formId=" + newFormId;
 
@@ -522,5 +522,13 @@ public final class Frm2Action extends ActionSupport {
      */
     private static boolean isReadOnlySubmit(String submit) {
         return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
+    }
+
+    private void rejectReportPage() {
+        try {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report page selection");
+        } catch (IOException sendError) {
+            log.error("Could not send invalid report selection response", sendError);
+        }
     }
 }

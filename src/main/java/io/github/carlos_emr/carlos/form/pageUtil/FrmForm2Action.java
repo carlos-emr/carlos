@@ -81,6 +81,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmForm2Action extends ActionSupport {
+    private static final String VASCULAR_TRACKER = "VTForm";
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -228,7 +230,7 @@ public class FrmForm2Action extends ActionSupport {
 
         String submit = request.getParameter("submit");
 
-        if ("VTForm".equals(trustedFormName)) {
+        if (VASCULAR_TRACKER.equals(trustedFormName)) {
             try {
                 int patient = Integer.parseInt(demographicNo);
                 int source = Integer.parseInt(formId);
@@ -239,10 +241,10 @@ public class FrmForm2Action extends ActionSupport {
                 if (binding.isPresent()) {
                     return submitWorksheet(loggedInInfo, binding.get(), measurementTypes, today, "exit".equals(submit));
                 }
-            } catch (RehabSubmission.Stale | NativeFormLedger.Conflict stale) {
+            } catch (RehabSubmission.Stale | NativeFormLedger.Conflict _) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "The form changed. Reopen it from the chart.");
                 return NONE;
-            } catch (IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException _) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid observation submission.");
                 return NONE;
             }
@@ -411,6 +413,22 @@ public class FrmForm2Action extends ActionSupport {
         return finish(trustedFormName, demographicNo, submit, savedFormId, saveAndExit);
     }
 
+    private void collectMeasurement(EctMeasurementTypesBean measurement, ObservationForms.Edit edit, String today,
+                                    boolean saveAndExit, List<PendingMeasurement> writes) {
+        String type = measurement.getType();
+        if (isRetainedVtType(VASCULAR_TRACKER, type) || !edit.active(type) || !(saveAndExit || edit.changed(type))) return;
+        String value = edit.measurement(type);
+        if (StringUtils.isBlank(value)) return;
+        Properties row = edit.row();
+        String date = StringUtils.defaultIfBlank(row.getProperty(type + "Date"), today);
+        var rules = measurement.getValidationRules().firstElement();
+        if (!ObservationForms.date(date)) {
+            addValidationError("errors.invalidDate", measurement.getTypeDesc());
+        } else if (validate(value, date, measurement, rules, request) && saveAndExit) {
+            writes.add(new PendingMeasurement(measurement, value, date, row.getProperty(type + "Comments", "")));
+        }
+    }
+
     private String submitWorksheet(LoggedInInfo actor, SpecializedForms.Binding binding,
                                    List<EctMeasurementTypesBean> types, String today, boolean saveAndExit)
             throws ServletException, IOException {
@@ -423,17 +441,7 @@ public class FrmForm2Action extends ActionSupport {
         }
         List<PendingMeasurement> writes = new ArrayList<>();
         for (var measurement : types) {
-            String type = measurement.getType();
-            if (isRetainedVtType("VTForm", type) || !edit.active(type) || !(saveAndExit || edit.changed(type))) continue;
-            String value = edit.measurement(type);
-            if (StringUtils.isBlank(value)) continue;
-            String date = StringUtils.defaultIfBlank(row.getProperty(type + "Date"), today);
-            var rules = (EctValidationsBean) measurement.getValidationRules().firstElement();
-            if (!ObservationForms.date(date)) {
-                addValidationError("errors.invalidDate", measurement.getTypeDesc());
-            } else if (validate(value, date, measurement, rules, request) && saveAndExit) {
-                writes.add(new PendingMeasurement(measurement, value, date, row.getProperty(type + "Comments", "")));
-            }
+            collectMeasurement(measurement, edit, today, saveAndExit, writes);
         }
         if (hasActionErrors()) {
             request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
@@ -451,7 +459,7 @@ public class FrmForm2Action extends ActionSupport {
         row.setProperty("provider_no", provider);
         final int saved;
         try {
-            saved = saveFormAndMeasurements("VTForm", row, patient, provider, writes, edit);
+            saved = saveFormAndMeasurements(VASCULAR_TRACKER, row, patient, provider, writes, edit);
         } catch (NativeFormLedger.Conflict | RehabSubmission.Stale | SecurityException failure) {
             throw failure;
         } catch (SQLException | RuntimeException failure) {
@@ -460,7 +468,7 @@ public class FrmForm2Action extends ActionSupport {
                     "Unable to save form record. No measurements were saved.");
             return NONE;
         }
-        return finish("VTForm", patient, saveAndExit ? "exit" : "save", saved, saveAndExit);
+        return finish(VASCULAR_TRACKER, patient, saveAndExit ? "exit" : "save", saved, saveAndExit);
     }
 
     private String finish(String trustedFormName, String demographicNo, String submit, int savedFormId,
@@ -675,7 +683,7 @@ public class FrmForm2Action extends ActionSupport {
     }
 
     private static boolean isRetainedVtType(String formName, String type) {
-        return "VTForm".equals(formName) && ("iEx".equals(type) || "WHR".equals(type));
+        return VASCULAR_TRACKER.equals(formName) && ("iEx".equals(type) || "WHR".equals(type));
     }
 
     private static void retainStoredTriplet(Properties target, Properties currentRecord, String type) {

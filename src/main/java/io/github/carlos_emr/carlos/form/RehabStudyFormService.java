@@ -71,6 +71,10 @@ public class RehabStudyFormService {
      */
     @Transactional
     public Properties load(LoggedInInfo actor, RehabStudyFormType<?> type, int patient, int id) {
+        return loadValues(actor, type, patient, id);
+    }
+
+    private Properties loadValues(LoggedInInfo actor, RehabStudyFormType<?> type, int patient, int id) {
         require(actor, patient, "r");
         if (id > 0) {
             return savedValues(type, patient, id);
@@ -154,7 +158,7 @@ public class RehabStudyFormService {
             int patient, int source) {
         require(actor, patient, "r");
         int latest = forms.latestId(type.entity(), patient);
-        return source == 0 ? RehabSnapshot.initial(type, patient, latest, load(actor, type, patient, 0))
+        return source == 0 ? RehabSnapshot.initial(type, patient, latest, loadValues(actor, type, patient, 0))
                 : RehabSnapshot.saved(type, patient, source, latest, requireVersion(type, patient, source));
     }
 

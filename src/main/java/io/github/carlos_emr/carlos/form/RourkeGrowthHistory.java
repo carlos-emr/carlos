@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
 /** Project the saved revision and optional Growth 0–36 history into the PDF graph fields. */
 final class RourkeGrowthHistory {
     private static final Pattern FIELD = Pattern.compile(
-            "c_(pName|birthWeight|headCirc|length)|p[1-4]_(date|wt|ht|hc)[0-9]+[wm]");
+            "c_(pName|birthWeight|headCirc|length)|p[1-4]_(date|wt|ht|hc)\\d+[wm]");
     private static final DateTimeFormatter PRIOR_DATE = DateTimeFormatter.ofPattern("uuuu/MM/dd", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
     private static final DateTimeFormatter PLOT_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT)
@@ -57,7 +57,7 @@ final class RourkeGrowthHistory {
         try {
             return LocalDate.of(Integer.parseInt(demo.getYearOfBirth()), Integer.parseInt(demo.getMonthOfBirth()),
                     Integer.parseInt(demo.getDateOfBirth()));
-        } catch (NumberFormatException | DateTimeException invalid) {
+        } catch (NumberFormatException | DateTimeException _) {
             throw new IllegalStateException("A valid birth date is required to plot growth");
         }
     }
@@ -78,7 +78,7 @@ final class RourkeGrowthHistory {
             graph.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
             graph.setProperty("__startDate", birth.plusYears(2).format(PLOT_DATE));
             return birth;
-        } catch (DateTimeException invalid) {
+        } catch (DateTimeException _) {
             throw new IllegalStateException("A valid date is required to plot growth");
         }
     }
@@ -104,10 +104,10 @@ final class RourkeGrowthHistory {
                     graph.setProperty(key, value);
                 }
             }
-        } catch (SQLException | PersistenceException | DataAccessException unavailable) {
+        } catch (SQLException | PersistenceException | DataAccessException _) {
             // The form action logs exception details. Database diagnostics can contain clinical data.
             throw new IllegalStateException("Could not load prior growth history");
-        } catch (DateTimeException invalid) {
+        } catch (DateTimeException _) {
             throw new IllegalStateException("A valid visit date is required to plot prior growth history");
         }
     }

@@ -200,6 +200,34 @@ public class JDBCUtil {
 
     private static void collectSingleRow(Element root, Map<String, String> values, boolean explicitNulls)
             throws XmlImportException {
+        Element row = requireSingleRow(root, explicitNulls);
+        var checksum = FormXmlChecksum.startRow();
+        var seen = new java.util.HashSet<String>();
+        for (Node child = row.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element field) {
+                collectField(field, seen, values, explicitNulls, checksum);
+            } else requireWhitespace(child);
+        }
+        if (values.isEmpty()) throw new XmlImportException("Empty native form XML row");
+        if (explicitNulls && !FormXmlChecksum.finish(checksum).equals(row.getAttribute(ROW_CHECKSUM))) {
+            throw new XmlImportException("Incomplete or altered native XML row. Verify the original database.");
+        }
+    }
+
+    private static void collectField(Element field, Set<String> seen, Map<String, String> values,
+                                     boolean explicitNulls, java.security.MessageDigest checksum)
+            throws XmlImportException {
+        String name = importColumnName(field);
+        if (!seen.add(name.toLowerCase(java.util.Locale.ROOT))) throw new XmlImportException("Duplicate native form XML field");
+        if (!explicitNulls && field.hasAttribute(NULL_ATTRIBUTE)) {
+            throw new XmlImportException("Missing native XML archive version");
+        }
+        String value = archiveValue(field);
+        if (explicitNulls) FormXmlChecksum.field(checksum, name, value);
+        if (!"id".equals(name.toLowerCase(java.util.Locale.ROOT)) && !isImportTargetManagedField(name)) values.put(name, value);
+    }
+
+    private static Element requireSingleRow(Element root, boolean explicitNulls) throws XmlImportException {
         Element row = null;
         for (Node child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element element && "row".equals(element.getTagName().toLowerCase(java.util.Locale.ROOT)) && row == null) row = element;
@@ -212,24 +240,7 @@ public class JDBCUtil {
         if (row.getAttributes().getLength() != (explicitNulls ? 1 : 0)) {
             throw new XmlImportException("Unexpected native XML row attributes");
         }
-        var checksum = FormXmlChecksum.startRow();
-        var seen = new java.util.HashSet<String>();
-        for (Node child = row.getFirstChild(); child != null; child = child.getNextSibling()) {
-            if (child instanceof Element field) {
-                String name = importColumnName(field);
-                if (!seen.add(name.toLowerCase(java.util.Locale.ROOT))) throw new XmlImportException("Duplicate native form XML field");
-                if (!explicitNulls && field.hasAttribute(NULL_ATTRIBUTE)) {
-                    throw new XmlImportException("Missing native XML archive version");
-                }
-                String value = archiveValue(field);
-                if (explicitNulls) FormXmlChecksum.field(checksum, name, value);
-                if (!"id".equals(name.toLowerCase(java.util.Locale.ROOT)) && !isImportTargetManagedField(name)) values.put(name, value);
-            } else requireWhitespace(child);
-        }
-        if (values.isEmpty()) throw new XmlImportException("Empty native form XML row");
-        if (explicitNulls && !FormXmlChecksum.finish(checksum).equals(row.getAttribute(ROW_CHECKSUM))) {
-            throw new XmlImportException("Incomplete or altered native XML row. Verify the original database.");
-        }
+        return row;
     }
 
     private static String archiveValue(Element field) throws XmlImportException {

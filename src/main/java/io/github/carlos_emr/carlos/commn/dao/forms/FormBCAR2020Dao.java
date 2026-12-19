@@ -32,6 +32,8 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 
 public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
+    private static final String PATIENT_PARAMETER = "patient";
+
     public FormBCAR2020Dao() {
         super(FormBCAR2020.class);
     }
@@ -57,8 +59,8 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
         if (source <= 0 || destination <= source || patient <= 0) {
             throw new IllegalArgumentException("Invalid BC-AR copy identity");
         }
-        var copy = longText
-                ? entityManager.createNativeQuery("""
+        var copy = entityManager.createNativeQuery(longText
+                ? """
                     INSERT INTO formBCAR2020Text (form_id, provider_no, page_no, field, val, field_edited)
                     SELECT dst.id, answer.provider_no, answer.page_no, answer.field, answer.val, answer.field_edited
                     FROM formBCAR2020Text answer
@@ -66,8 +68,8 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
                     JOIN formBCAR2020 dst ON dst.demographic_no = src.demographic_no
                     WHERE src.demographic_no = :patient AND src.id = :source AND dst.id = :destination
                       AND answer.page_no = :page AND answer.field = :field
-                    """)
-                : entityManager.createNativeQuery("""
+                    """
+                : """
                     INSERT INTO formBCAR2020Data (form_id, provider_no, page_no, field, val, field_edited)
                     SELECT dst.id, answer.provider_no, answer.page_no, answer.field, answer.val, answer.field_edited
                     FROM formBCAR2020Data answer
@@ -77,7 +79,7 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
                       AND answer.page_no = :page AND answer.field = :field
                     """);
         int count = copy
-                .setParameter("patient", patient).setParameter("source", source)
+                .setParameter(PATIENT_PARAMETER, patient).setParameter("source", source)
                 .setParameter("destination", destination).setParameter("page", page)
                 .setParameter("field", field).executeUpdate();
         if (count != 1) throw new IllegalStateException("Missing or ambiguous BC-AR answer");
@@ -94,11 +96,11 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
     public int lockLatestRevision(int demographicNo) {
         var patient = entityManager.createNativeQuery(
                 "SELECT demographic_no FROM demographic WHERE demographic_no = :patient FOR UPDATE")
-                .setParameter("patient", demographicNo).getResultList();
+                .setParameter(PATIENT_PARAMETER, demographicNo).getResultList();
         if (patient.size() != 1) throw new SecurityException("Unknown BC-AR patient");
         var latest = entityManager.createNativeQuery("""
                 SELECT id FROM formBCAR2020 WHERE demographic_no = :patient ORDER BY id DESC LIMIT 1 FOR UPDATE
-                """).setParameter("patient", demographicNo).getResultList();
+                """).setParameter(PATIENT_PARAMETER, demographicNo).getResultList();
         return latest.isEmpty() ? 0 : ((Number) latest.getFirst()).intValue();
     }
 

@@ -82,7 +82,7 @@ public final class JasperTextGuard {
             return family;
         } catch (RenderingFailure e) {
             throw e;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             // Jasper may throw when the font extension or one of its resources is unavailable.
             throw new RenderingFailure(Reason.FONT_UNAVAILABLE);
         }

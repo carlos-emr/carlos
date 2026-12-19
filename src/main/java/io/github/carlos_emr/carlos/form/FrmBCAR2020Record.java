@@ -88,7 +88,7 @@ public class FrmBCAR2020Record extends FrmRecord {
     }
 
     private static String datePart(String part) {
-        return part.matches("[0-9]") ? "0" + part : part;
+        return part.matches("\\d") ? "0" + part : part;
     }
 
     private void populateChartValues(Properties props, int demographicNo, String birthDate) {

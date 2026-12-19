@@ -36,6 +36,12 @@ import java.util.Properties;
 
 /** Temporary bridge for the three original lab JSPs. A stored order always wins over launch parameters. */
 public final class LegacyLabOrder {
+    private static final String FORM_2007 = "LabReq07";
+
+    private static final String FEMALE_MARKER = "female";
+
+    private static final String FORM_2010 = "LabReq10";
+
     public static final String BIRTH_DATE_WARNING =
             "The saved birth date fields on this requisition conflict or are invalid. Verify the original before ordering.";
 
@@ -50,39 +56,47 @@ public final class LegacyLabOrder {
                           String preset, FrmLabReqPreSetDao dao) {
         values = (Properties) original.clone();
         if (source != 0) {
-            LabCoverage.warning(formClass, values::getProperty).ifPresent(warnings::add);
-            if ("LabReq10".equals(formClass)) {
-                var review = reviewSex(values.getProperty("sex"), values.getProperty("male"), values.getProperty("female"));
-                if (review != SexReview.NONE) warnings.add(review.message());
-            }
-            if (("LabReq07".equals(formClass) || "LabReq10".equals(formClass))
-                    && birthDateForPrint(values.getProperty("birthDate"), values.getProperty("patientBirthYear"),
-                    values.getProperty("patientBirthMth"), values.getProperty("patientBirthDay")).isEmpty()) {
-                warnings.add(BIRTH_DATE_WARNING);
-            }
+            reviewSavedOrder(formClass);
             return;
         }
         var controls = controls(formClass);
         if (handoff) {
-            LabCoverage.reviewDraft(formClass, values, warnings);
-            if (!draftFound) warnings.add("The prenatal order could not be loaded. Select the required tests manually.");
-            if (preset != null) warnings.add("A preset cannot replace tests from a prenatal order.");
-            for (var field : controls.entrySet()) {
-                String key = field.getKey();
-                String value = values.getProperty(key);
-                if (field.getValue() != Kind.CHECKBOX || value == null) continue;
-                Boolean flag = LabOrderPresets.flag(value);
-                if (flag == null) {
-                    warnings.add("The prenatal selection for " + key + " could not be read. Review it manually.");
-                } else {
-                    setFlag(key, flag);
-                }
-            }
+            reviewHandoff(formClass, draftFound, preset, controls);
         } else {
             var projection = LabOrderPresets.resolve(dao, source, preset, controls);
             warnings.addAll(projection.warnings());
             values.putAll(projection.defaults().columns());
             projection.defaults().flags().forEach(this::setFlag);
+        }
+    }
+
+    private void reviewSavedOrder(String formClass) {
+        LabCoverage.warning(formClass, values::getProperty).ifPresent(warnings::add);
+        if (FORM_2010.equals(formClass)) {
+            var review = reviewSex(values.getProperty("sex"), values.getProperty("male"), values.getProperty(FEMALE_MARKER));
+            if (review != SexReview.NONE) warnings.add(review.message());
+        }
+        if ((FORM_2007.equals(formClass) || FORM_2010.equals(formClass))
+                && birthDateForPrint(values.getProperty("birthDate"), values.getProperty("patientBirthYear"),
+                values.getProperty("patientBirthMth"), values.getProperty("patientBirthDay")).isEmpty()) {
+            warnings.add(BIRTH_DATE_WARNING);
+        }
+    }
+
+    private void reviewHandoff(String formClass, boolean draftFound, String preset, Map<String, Kind> controls) {
+        LabCoverage.reviewDraft(formClass, values, warnings);
+        if (!draftFound) warnings.add("The prenatal order could not be loaded. Select the required tests manually.");
+        if (preset != null) warnings.add("A preset cannot replace tests from a prenatal order.");
+        for (var field : controls.entrySet()) {
+            String key = field.getKey();
+            String value = values.getProperty(key);
+            if (field.getValue() != Kind.CHECKBOX || value == null) continue;
+            Boolean flag = LabOrderPresets.flag(value);
+            if (flag == null) {
+                warnings.add("The prenatal selection for " + key + " could not be read. Review it manually.");
+            } else {
+                setFlag(key, flag);
+            }
         }
     }
 
@@ -92,7 +106,7 @@ public final class LegacyLabOrder {
     /** The 2010 report has only two boxes. An unrecognized chart code cannot select either. */
     public static String sexMarker(String sex) {
         return switch (sex == null ? "" : sex.strip().toUpperCase(java.util.Locale.ROOT)) {
-            case "F", "FEMALE" -> "female";
+            case "F", "FEMALE" -> FEMALE_MARKER;
             case "M", "MALE" -> "male";
             default -> null;
         };
@@ -112,11 +126,15 @@ public final class LegacyLabOrder {
     public static SexReview reviewSex(String sex, String male, String female) {
         var m = male == null ? Boolean.FALSE : LabOrderPresets.flag(male);
         var f = female == null ? Boolean.FALSE : LabOrderPresets.flag(female);
-        if (m == null || f == null || m && f) return SexReview.CONFLICT;
-        if (!m && !f) return SexReview.NONE;
+        if (m == null || f == null) return SexReview.CONFLICT;
+        boolean maleSelected = m;
+        boolean femaleSelected = f;
+        if (maleSelected && femaleSelected) return SexReview.CONFLICT;
+        if (!maleSelected && !femaleSelected) return SexReview.NONE;
         String expected = sexMarker(sex);
         if (expected == null) return SexReview.UNCONFIRMED;
-        return expected.equals(m ? "male" : "female") ? SexReview.NONE : SexReview.CONFLICT;
+        String selected = maleSelected ? "male" : FEMALE_MARKER;
+        return expected.equals(selected) ? SexReview.NONE : SexReview.CONFLICT;
     }
 
     /**
@@ -128,14 +146,22 @@ public final class LegacyLabOrder {
         String m = month == null ? "" : month.strip();
         String d = day == null ? "" : day.strip();
         if (birth != null && !birth.isBlank()) {
-            if (!birth.matches("[0-9]{4}(-[0-9]{2}-|/[0-9]{2}/)[0-9]{2}")) return Optional.empty();
+            if (!birth.matches("\\d{4}(-\\d{2}-|/\\d{2}/)\\d{2}")) return Optional.empty();
             if (y.isEmpty()) y = birth.substring(0, 4);
             if (m.isEmpty()) m = birth.substring(5, 7);
             if (d.isEmpty()) d = birth.substring(8);
         }
-        if (!y.isEmpty() && (!y.matches("[0-9]{4}") || y.equals("0000"))
+        if (invalidBirthParts(y, m, d)) return Optional.empty();
+        return checkedBirthDate(birth, y, m, d);
+    }
+
+    private static boolean invalidBirthParts(String y, String m, String d) {
+        return !y.isEmpty() && (!y.matches("\\d{4}") || y.equals("0000"))
                 || !m.isEmpty() && !m.matches("0?[1-9]|1[0-2]")
-                || !d.isEmpty() && !d.matches("0?[1-9]|[12][0-9]|3[01]")) return Optional.empty();
+                || !d.isEmpty() && !d.matches("0?[1-9]|[12]\\d|3[01]");
+    }
+
+    private static Optional<Map<String, String>> checkedBirthDate(String birth, String y, String m, String d) {
         try {
             // A missing year permits February 29. It can never make February 31 a valid day.
             if (y.isEmpty() && !m.isEmpty() && !d.isEmpty()
@@ -149,7 +175,7 @@ public final class LegacyLabOrder {
                 }
             }
             return Optional.of(Map.of("patientBirthYear", y, "patientBirthMth", m, "patientBirthDay", d));
-        } catch (DateTimeException invalid) {
+        } catch (DateTimeException _) {
             return Optional.empty();
         }
     }
@@ -174,7 +200,7 @@ public final class LegacyLabOrder {
                         i_vdrl i_otherC m_cervicalVaginal m_sputum m_throat m_urine m_stoolCulture m_otherSwabs
                         """);
             }
-            case "LabReq07", "LabReq10" -> {
+            case FORM_2007, FORM_2010 -> {
                 add(fields, Kind.CHECKBOX, """
                         b_glucose b_glucose_random b_glucose_fasting b_hba1c b_tsh b_creatinine b_uricAcid
                         b_sodium b_potassium b_chloride b_ck b_alt b_alkPhosphatase b_bilirubin b_albumin
@@ -191,7 +217,7 @@ public final class LegacyLabOrder {
                         m_otherSwabsSource m_blankText o_otherTests1 o_otherTests2 o_otherTests3
                         o_otherTests4 o_otherTests5 o_otherTests6 o_otherTests7 o_otherTests8 o_otherTests9
                         """);
-                if ("LabReq07".equals(formClass)) fields.put("o_otherTests10", Kind.TEXT);
+                if (FORM_2007.equals(formClass)) fields.put("o_otherTests10", Kind.TEXT);
             }
             default -> throw new IllegalArgumentException("Unknown lab edition");
         }

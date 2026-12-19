@@ -286,7 +286,7 @@ public class FrmRourke2009Record extends FrmRecord {
                 props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
 
                 return props;
-            } catch (java.time.DateTimeException invalidDate) {
+            } catch (java.time.DateTimeException _) {
                 throw new IllegalStateException("A valid date is required to plot growth");
             }
         }

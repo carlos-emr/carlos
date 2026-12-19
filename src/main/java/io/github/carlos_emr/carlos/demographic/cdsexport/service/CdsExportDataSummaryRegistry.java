@@ -47,6 +47,8 @@ import java.util.Set;
  * @since 2026-11-13
  */
 public final class CdsExportDataSummaryRegistry {
+    private static final String ROURKE_2017_TABLE = "formRourke2017";
+
     /** One exported record kind: its SubClass label and its CDS 5.2 ReportClass. */
     public enum Kind {
         ENCOUNTER_FORM("Encounter form", "Medical Records Report"),
@@ -236,7 +238,7 @@ public final class CdsExportDataSummaryRegistry {
                     "formRourke",
                     "formRourke2006",
                     "formRourke2009",
-                    "formRourke2017",
+                    ROURKE_2017_TABLE,
                     "formRourke2020",
                     "formSatisfactionScale",
                     "formSelfAdministered",
@@ -297,14 +299,14 @@ public final class CdsExportDataSummaryRegistry {
                 "form_boolean_value",
                 Kind.ENCOUNTER_FORM,
                 null,
-                new Link("formRourke2017", List.of("form_id"), List.of("ID"), "form_name"),
+                new Link(ROURKE_2017_TABLE, List.of("form_id"), List.of("ID"), "form_name"),
                 new Link("formRourke2020", List.of("form_id"), List.of("ID"), "form_name"));
         child(
                 rules,
                 "native_form_note",
                 Kind.ENCOUNTER_FORM,
                 null,
-                new Link("formRourke2017", List.of("demographic_no", "form_id"),
+                new Link(ROURKE_2017_TABLE, List.of("demographic_no", "form_id"),
                         List.of("demographic_no", "ID"), "form_class", "Rourke2017"));
         child(
                 rules,

@@ -65,7 +65,7 @@ public class FormXmlImportService {
                 throw new XmlImportException("Ambiguous or missing local edit time. Reconcile with the source database.");
             }
             return time;
-        } catch (DateTimeParseException failure) {
+        } catch (DateTimeParseException _) {
             throw new XmlImportException("Invalid local form edit time");
         }
     }

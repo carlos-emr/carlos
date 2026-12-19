@@ -168,13 +168,13 @@ public class AddPrevention2Action extends ActionSupport {
             return NONE;
         }
         String preventionType = request.getParameter("prevention");
-        String demographic_no = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
-        if (demographic_no == null) {
+        String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        if (demographicNo == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
-                demographic_no, "_prevention", "w");
+                demographicNo, "_prevention", "w");
         String id = request.getParameter("id");
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
@@ -183,7 +183,7 @@ public class AddPrevention2Action extends ActionSupport {
         if (RH_INJECTION_TYPE.equals(preventionType) || request.getParameter("structuredEditor") != null) {
             try {
                 authorized = RhForm.authorizeEvent(request, LoggedInInfo.getLoggedInInfoFromSession(request),
-                        Integer.parseInt(demographic_no), deleting).orElse(null);
+                        Integer.parseInt(demographicNo), deleting).orElse(null);
             } catch (SecurityException denied) {
                 throw denied;
             } catch (java.io.IOException | RuntimeException failure) {
@@ -298,14 +298,14 @@ public class AddPrevention2Action extends ActionSupport {
         String submissionToken = request.getParameter(PreventionSubmissionGuard.PARAMETER);
         if (submissionToken != null) {
             PreventionSubmissionGuard.Attempt attempt = PreventionSubmissionGuard.attempt(request.getSession(),
-                    submissionToken, demographic_no, id, REPEAT_WAIT_MILLIS);
+                    submissionToken, demographicNo, id, REPEAT_WAIT_MILLIS);
             switch (attempt.verdict()) {
                 case PROCEED -> claim = attempt.claim();
                 // The first submission of this form saved: end as that save would have, the DHIR
                 // review of a repeated "Save & Submit" included, without writing again.
                 case ALREADY_SAVED -> {
                     return attempt.savedId() == null ? SUCCESS
-                            : dhirResult(submitToDhir, snomedId, demographic_no, given, attempt.savedId());
+                            : dhirResult(submitToDhir, snomedId, demographicNo, given, attempt.savedId());
                 }
                 case IN_PROGRESS -> {
                     return refuseSubmission("oscarprevention.addpreventiondata.submitInProgress");
@@ -317,7 +317,7 @@ public class AddPrevention2Action extends ActionSupport {
         }
 
         //let's do some validation
-        List<String> valid = validate(preventionType, demographic_no, id, deleting);
+        List<String> valid = validate(preventionType, demographicNo, id, deleting);
         if (valid != null && valid.size() > 0) {
             closeClaim(claim);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -335,10 +335,10 @@ public class AddPrevention2Action extends ActionSupport {
             final PreventionSubmissionGuard.Claim reservation = claim;
             java.util.function.Supplier<Integer> save = () -> {
                 if (recordId == null) {
-                    return PreventionData.insertPreventionData(sessionUser, demographic_no, prevDate,
+                    return PreventionData.insertPreventionData(sessionUser, demographicNo, prevDate,
                             providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId, null);
                 } else if (deleting) {
-                    PreventionData.deletePreventionData(recordId, demographic_no);
+                    PreventionData.deletePreventionData(recordId, demographicNo);
                     return Integer.valueOf(recordId);
                 }
                 String storedDose = PreventionData.getPreventionKeyValues(recordId).get("dose");
@@ -349,7 +349,7 @@ public class AddPrevention2Action extends ActionSupport {
                     }
                 }
                 addHashtoArray(extraData, recordId, "previousId");
-                return PreventionData.updatetPreventionData(recordId, sessionUser, demographic_no, prevDate,
+                return PreventionData.updatetPreventionData(recordId, sessionUser, demographicNo, prevDate,
                         providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId);
             };
             final RhForm.Event event = authorized;
@@ -393,7 +393,7 @@ public class AddPrevention2Action extends ActionSupport {
         }
         PreventionManager prvMgr = SpringUtils.getBean(PreventionManager.class);
         try {
-            prvMgr.removePrevention(demographic_no);
+            prvMgr.removePrevention(demographicNo);
         } finally {
             // Released only after the cached chart summary is cleared, so a waiting repeat that
             // closes the popup refreshes the opener with the new record in it.
@@ -407,9 +407,9 @@ public class AddPrevention2Action extends ActionSupport {
         // An edit stores a new row and retires the edited one: name the row it replaces.
         String auditData = id != null && !deleting ? "previousId=" + id : null;
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request), auditAction, LogConst.CON_PREVENTION,
-                String.valueOf(preventionId), demographic_no, auditData);
+                String.valueOf(preventionId), demographicNo, auditData);
 
-        return dhirResult(submitToDhir, snomedId, demographic_no, given, preventionId);
+        return dhirResult(submitToDhir, snomedId, demographicNo, given, preventionId);
     }
 
 

@@ -89,6 +89,12 @@ public class ViewForm2Action extends ActionSupport {
             return NONE;
         }
 
+        dispatch(request, response, internalView);
+        return NONE;
+    }
+
+    private static void dispatch(HttpServletRequest request, HttpServletResponse response, String internalView)
+            throws ServletException, IOException {
         if (request.getDispatcherType() == DispatcherType.INCLUDE) {
             request.getRequestDispatcher(internalView).include(request, response);
         } else {
@@ -107,7 +113,6 @@ public class ViewForm2Action extends ActionSupport {
                 throw refusal;
             }
         }
-        return NONE;
     }
 
     /** The SecurityException that caused a failed forward, or {@code null} for any other failure. */

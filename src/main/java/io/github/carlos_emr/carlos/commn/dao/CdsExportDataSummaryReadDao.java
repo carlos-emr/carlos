@@ -65,6 +65,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
 public class CdsExportDataSummaryReadDao {
+    private static final String PATIENT_PARAMETER = "patient";
+
     /** Sentinel engine of a profile table this installation does not have. */
     public static final String ABSENT = "ABSENT";
 
@@ -299,7 +301,7 @@ public class CdsExportDataSummaryReadDao {
                  ORDER BY f.ID DESC LIMIT 1
                 """.formatted(root);
         var result = rows(CdsExportPatientTableReadSupport.query(entityManager, statement)
-                .setParameter("table", root).setParameter("patient", patient));
+                .setParameter("table", root).setParameter(PATIENT_PARAMETER, patient));
         if (result.size() != 1) throw invalid();
         var row = result.getFirst();
         return new ReportRevision(patient, root, Math.toIntExact(number(row[0])),
@@ -319,7 +321,7 @@ public class CdsExportDataSummaryReadDao {
                                                 + plan.table()
                                                 + "` d where "
                                                 + predicate(plan.table()))
-                                .setParameter("patient", patient));
+                                .setParameter(PATIENT_PARAMETER, patient));
         if (found.size() != 1) throw invalid();
         long count = number(found.getFirst()[0]);
         if (count < 0) throw invalid();
@@ -349,7 +351,7 @@ public class CdsExportDataSummaryReadDao {
         keyQuery.append(" order by ").append(keyList);
         var query =
                 CdsExportPatientTableReadSupport.query(entityManager, keyQuery.toString())
-                        .setParameter("patient", patient)
+                        .setParameter(PATIENT_PARAMETER, patient)
                         .setMaxResults(limit);
         if (after != null) bind(query, plan, "a", after);
         var keys = new ArrayList<List<Object>>();
@@ -393,7 +395,7 @@ public class CdsExportDataSummaryReadDao {
                     .append(keyList);
             var values =
                     CdsExportPatientTableReadSupport.query(entityManager, projection.toString())
-                            .setParameter("patient", patient)
+                            .setParameter(PATIENT_PARAMETER, patient)
                             .setParameter("inline", inline)
                             .setMaxResults(keys.size() + 1);
             bind(values, plan, "f", keys.getFirst());
@@ -470,7 +472,7 @@ public class CdsExportDataSummaryReadDao {
                 rows(
                         CdsExportPatientTableReadSupport.query(
                                         entityManager, projection.toString())
-                                .setParameter("patient", patient)
+                                .setParameter(PATIENT_PARAMETER, patient)
                                 .setFirstResult((int) offset)
                                 .setMaxResults(limit));
         var result = new ArrayList<Row>();
@@ -541,7 +543,7 @@ public class CdsExportDataSummaryReadDao {
                                         + compare(plan, "=", "k"))
                         .setParameter("position", offset + 1)
                         .setParameter("length", length)
-                        .setParameter("patient", patient)
+                        .setParameter(PATIENT_PARAMETER, patient)
                         .setMaxResults(2);
         bind(query, plan, "k", key);
         var found = rows(query);
@@ -575,7 +577,7 @@ public class CdsExportDataSummaryReadDao {
                                                     + table
                                                     + "` d where "
                                                     + predicate(table))
-                                    .setParameter("patient", patient));
+                                    .setParameter(PATIENT_PARAMETER, patient));
             if (found.size() != 1) throw invalid();
             long count = number(found.getFirst()[0]);
             if (count > 0) result.add(new CdsExportListedSourceDto(table, count));

@@ -78,7 +78,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     private static final String BPMH_PDF_TEMPLATE = "/WEB-INF/classes/oscar/form/prop/bpmh_template_marked.pdf";
     private BpmhForm2Handler bpmhFormHandler;
 
-    private SpecializedForms.Binding installed;
+    // Selected afresh in execute() for this request's chart, revision and operation only.
+    private transient SpecializedForms.Binding installed;
 
     public String execute() {
         try {
@@ -90,7 +91,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                 return "specialized";
             }
             return result;
-        } catch (RehabSubmission.Stale | NativeFormLedger.Conflict expired) {
+        } catch (RehabSubmission.Stale | NativeFormLedger.Conflict _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return "submissionRefused";
         } catch (IOException unavailable) {
@@ -137,77 +138,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return NONE;
         }
         if (reload || "save".equals(method) || "print".equals(method)) {
-            if (form == null || org.apache.commons.lang3.math.NumberUtils.toInt(form.getDemographicNo(), -1) != requestedPatient
-                    || "print".equals(method) && org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1) < 0) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            if ("0".equals(form.getFormId()) && !readSubmittedRowText()) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            int source = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1);
-            if (source < 0) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            installed = SpecializedForms.select(request, loggedInInfo, MedicationReview.VIEW,
-                    requestedPatient, source, method).orElse(null);
-            if (reload) {
-                if (!"0".equals(form.getFormId())) {
-                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    return NONE;
-                }
-                requirePatientRead(loggedInInfo, requestedPatient);
-                request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
-                        FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, requestedPatient)));
-                return redisplayDraft(loggedInInfo, requestedPatient, true);
-            }
-            String[] stage = {"prepare"};
-            try {
-                return submitReviewedForm(loggedInInfo, "print".equals(method), stage);
-            } catch (MissingHistory missing) {
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            } catch (ReviewChanged changed) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                request.setAttribute("bpmhReviewChanged", true);
-                request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
-                return SUCCESS;
-            } catch (BpmhForm2Handler.HistoryCapacityExceeded oversized) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                request.setAttribute("bpmhHistoryTooLarge", true);
-                request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
-                return SUCCESS;
-            } catch (BpmhForm2Handler.MissingHistoryProvider missing) {
-                request.setAttribute("bpmhMissingProvider", true);
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
-                return SUCCESS;
-            } catch (InvalidReportedMedication invalid) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                request.setAttribute("bpmhInvalidReportedMedication", true);
-                request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
-                return SUCCESS;
-            } catch (SecurityException | PatientDirectiveException | BpmhForm2Handler.UnreadableMedicationHistory refusal) {
-                throw refusal;
-            } catch (NativeFormLedger.Conflict conflicting) {
-                throw conflicting;
-            } catch (IOException | RuntimeException error) {
-                if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
-                    return redisplayDraft(loggedInInfo, requestedPatient, false);
-                }
-                Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
-                        ? wrapped.getCause() : error;
-                logger.error("BPMH {} failed at stage {} ({})",
-                        "save".equals(method) ? "save" : "print", stage[0], io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(cause));
-                try {
-                    if (!response.isCommitted()) response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                } catch (IOException failure) {
-                    logger.error("BPMH error response failed ({})", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
-                }
-                return NONE;
-            }
+            return handleSubmission(loggedInInfo, requestedPatient, method, reload);
         }
         int source = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("formId"), -1);
         if (source >= 0) {
@@ -215,6 +146,90 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
                     requestedPatient, source, "open").orElse(null);
         }
         return fetch(loggedInInfo);
+    }
+
+    private String handleSubmission(LoggedInInfo loggedInInfo, int requestedPatient, String method, boolean reload)
+            throws IOException {
+        if (form == null || org.apache.commons.lang3.math.NumberUtils.toInt(form.getDemographicNo(), -1) != requestedPatient
+                || "print".equals(method) && org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1) < 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if ("0".equals(form.getFormId()) && !readSubmittedRowText()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        int source = org.apache.commons.lang3.math.NumberUtils.toInt(form.getFormId(), -1);
+        if (source < 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        installed = SpecializedForms.select(request, loggedInInfo, MedicationReview.VIEW,
+                requestedPatient, source, method).orElse(null);
+        if (reload) {
+            if (!"0".equals(form.getFormId())) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            requirePatientRead(loggedInInfo, requestedPatient);
+            request.setAttribute("bpmhSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
+                    FormSubmissionGuard.Scope.BPMH_REVIEW, submissionBinding(loggedInInfo, requestedPatient)));
+            return redisplayDraft(loggedInInfo, requestedPatient, true);
+        }
+        return saveOrPrint(loggedInInfo, requestedPatient, method);
+    }
+
+    private String saveOrPrint(LoggedInInfo loggedInInfo, int requestedPatient, String method) throws IOException {
+        String[] stage = {"prepare"};
+        try {
+            return submitReviewedForm(loggedInInfo, "print".equals(method), stage);
+        } catch (MissingHistory missing) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        } catch (ReviewChanged changed) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute("bpmhReviewChanged", true);
+            request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+            return SUCCESS;
+        } catch (BpmhForm2Handler.HistoryCapacityExceeded oversized) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("bpmhHistoryTooLarge", true);
+            request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+            return SUCCESS;
+        } catch (BpmhForm2Handler.MissingHistoryProvider missing) {
+            request.setAttribute("bpmhMissingProvider", true);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+            return SUCCESS;
+        } catch (InvalidReportedMedication invalid) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("bpmhInvalidReportedMedication", true);
+            request.setAttribute("bpmh", bpmhFormHandler.getBpmhFormBean());
+            return SUCCESS;
+        } catch (SecurityException | PatientDirectiveException | BpmhForm2Handler.UnreadableMedicationHistory refusal) {
+            throw refusal;
+        } catch (NativeFormLedger.Conflict conflicting) {
+            throw conflicting;
+        } catch (IOException | RuntimeException error) {
+            return submissionFailure(loggedInInfo, requestedPatient, method, stage[0], error);
+        }
+    }
+
+    private String submissionFailure(LoggedInInfo loggedInInfo, int requestedPatient, String method, String stage,
+                                     Exception error) {
+        if (io.github.carlos_emr.carlos.utility.DatabaseWriteConflict.isConflict(error)) {
+            return redisplayDraft(loggedInInfo, requestedPatient, false);
+        }
+        Throwable cause = error instanceof UncheckedIOException wrapped && wrapped.getCause() != null
+                ? wrapped.getCause() : error;
+        logger.error("BPMH {} failed at stage {} ({})",
+                "save".equals(method) ? "save" : "print", stage, io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(cause));
+        try {
+            if (!response.isCommitted()) response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        } catch (IOException failure) {
+            logger.error("BPMH error response failed ({})", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
+        }
+        return NONE;
     }
 
     /** Read aligned medication controls. Already-open drafts can still submit the indexed form. */

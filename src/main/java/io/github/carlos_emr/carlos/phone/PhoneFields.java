@@ -29,7 +29,7 @@ import java.util.Optional;
  * table row by row.
  */
 public final class PhoneFields {
-
+    private static final String FORM_PHONE_COLUMN = "c_phone";
     private static final String MODEL = "io.github.carlos_emr.carlos.commn.model.";
     private static final String DEMOGRAPHIC = MODEL + "Demographic";
     private static final String DEMOGRAPHIC_EXT = MODEL + "DemographicExt";
@@ -299,20 +299,20 @@ public final class PhoneFields {
 
         // Form tables. Filled: prefilled by the form's record class or page with a patient's,
         // clinic's, specialist's or contact's number.
-        list.add(record("formBCAR", "c_phone", PATIENT, true));
-        list.add(record("formBCAR2007", "c_phone", PATIENT, true));
+        list.add(record("formBCAR", FORM_PHONE_COLUMN, PATIENT, true));
+        list.add(record("formBCAR2007", FORM_PHONE_COLUMN, PATIENT, true));
         list.add(record("formBCAR2007", "c_phoneAlt1", PATIENT, true));
         list.add(record("formBCAR2007", "c_phoneAlt2", PATIENT, true));
-        list.add(record("formBCAR2012", "c_phone", PATIENT, true));
+        list.add(record("formBCAR2012", FORM_PHONE_COLUMN, PATIENT, true));
         list.add(record("formBCAR2012", "c_phoneAlt1", PATIENT, true));
         list.add(record("formBCAR2012", "c_phoneAlt2", PATIENT, true));
         list.add(recordKey("formBCAR2020Data", "val", "t_patientPhone", PATIENT, true));
         list.add(recordKey("formBCAR2020Data", "val", "t_patientPhoneWork", PATIENT, true));
         list.add(recordKey("formBCAR2020Data", "val", "t_patientPhoneCell", PATIENT, true));
-        list.add(record("formBCBirthSumMo", "c_phone", PATIENT, true));
-        list.add(record("formBCBirthSumMo2008", "c_phone", PATIENT, true));
-        list.add(record("formBCNewBorn", "c_phone", PATIENT, true));
-        list.add(record("formBCNewBorn2008", "c_phone", PATIENT, true));
+        list.add(record("formBCBirthSumMo", FORM_PHONE_COLUMN, PATIENT, true));
+        list.add(record("formBCBirthSumMo2008", FORM_PHONE_COLUMN, PATIENT, true));
+        list.add(record("formBCNewBorn", FORM_PHONE_COLUMN, PATIENT, true));
+        list.add(record("formBCNewBorn2008", FORM_PHONE_COLUMN, PATIENT, true));
         // pg1_phone joins the home and work numbers; the other two are typed.
         list.add(record("formBCHP", "pg1_phone", PATIENT, true));
         list.add(record("formBCHP", "pg1_mdPhone", PHONE, false));
@@ -341,7 +341,7 @@ public final class PhoneFields {
         list.add(record("formDischargeSummary", "phoneNumber4", PHONE, false));
         // RehabStudyFormService prefills the home phone.
         list.add(record("formIntakeInfo", "phone", PATIENT, true));
-        list.add(record("formInvoice", "c_phone", PATIENT, true));
+        list.add(record("formInvoice", FORM_PHONE_COLUMN, PATIENT, true));
         list.add(record("formLabReq", "phoneNumber", PATIENT, true));
         list.add(record("formLabReq07", "phoneNumber", PATIENT, true));
         list.add(record("formLabReq07", "b_cliniciansTelNo", PHONE, false));

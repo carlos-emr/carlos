@@ -131,20 +131,7 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
         try {
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-            Integer formId = transaction.execute(status -> {
-                try {
-                    var installed = RhForm.save(request, info, Integer.parseInt(patient));
-                    if (installed.isPresent()) {
-                        request.setAttribute("nativeRhSave", Boolean.TRUE);
-                        return installed.get();
-                    }
-                    return saveInTransaction(patient, info.getLoggedInProviderNo());
-                } catch (java.io.IOException unavailable) {
-                    throw new java.io.UncheckedIOException(unavailable);
-                } catch (SQLException failure) {
-                    throw new IllegalStateException("Unable to save RH form", failure);
-                }
-            });
+            Integer formId = transaction.execute(status -> saveRevision(info, patient));
             request.setAttribute("demographic_no", patient);
             request.setAttribute("savedRhFormId", String.valueOf(formId));
             LogAction.addLog(info.getLoggedInProviderNo(), LogConst.ADD, "RhImmuneGlobulin",
@@ -176,6 +163,21 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
             MiscUtils.getLogger().error("RH form save failed", failure);
             RhFormRequestGuard.rejectSaveFailure(response);
             return NONE;
+        }
+    }
+
+    private int saveRevision(LoggedInInfo info, String patient) {
+        try {
+            var installed = RhForm.save(request, info, Integer.parseInt(patient));
+            if (installed.isPresent()) {
+                request.setAttribute("nativeRhSave", Boolean.TRUE);
+                return installed.get();
+            }
+            return saveInTransaction(patient, info.getLoggedInProviderNo());
+        } catch (java.io.IOException unavailable) {
+            throw new java.io.UncheckedIOException(unavailable);
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Unable to save RH form", failure);
         }
     }
 

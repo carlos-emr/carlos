@@ -285,7 +285,7 @@ public class FrmPDFServlet extends HttpServlet {
 
             LogAction.addLogSynchronous(loggedInInfo, "FrmPDFServlet", "formID=" + req.getParameter("formId") + ",form_class=" + req.getParameter("form_class"));
 
-        } catch (NativeReportIssue issue) {
+        } catch (NativeReportIssue _) {
             // Establish the refusal status even if the container cannot render its error page.
             res.setStatus(422);
             try {

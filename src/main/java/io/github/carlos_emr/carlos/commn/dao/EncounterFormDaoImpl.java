@@ -50,6 +50,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> implements EncounterFormDao {
+    private static final String SELECT_ALL_FROM = "SELECT * FROM ";
 
     public EncounterFormDaoImpl() {
         super(EncounterForm.class);
@@ -159,7 +160,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @SuppressWarnings("java:S2077")
     private static java.sql.PreparedStatement prepareImportComparison(java.sql.Connection connection,
             String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE demographic_no=? AND formEdited=? FOR UPDATE");
+        return connection.prepareStatement(SELECT_ALL_FROM + trustedTable + " WHERE demographic_no=? AND formEdited=? FOR UPDATE");
     }
 
     @Override
@@ -242,7 +243,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @SuppressWarnings("java:S2077") // Same audited identifier and binding boundary as the FindSecBugs exception.
     private static java.sql.PreparedStatement preparePatientRecordSelect(java.sql.Connection connection,
             String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE ID=? AND demographic_no=?");
+        return connection.prepareStatement(SELECT_ALL_FROM + trustedTable + " WHERE ID=? AND demographic_no=?");
     }
 
     // The form registry and ASCII identifier check guard this private metadata read.
@@ -252,7 +253,7 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
     @SuppressWarnings("java:S2077") // Same audited identifier boundary as the FindSecBugs exception.
     private static java.sql.PreparedStatement prepareFormSchemaSelect(java.sql.Connection connection,
             String trustedTable) throws java.sql.SQLException {
-        return connection.prepareStatement("SELECT * FROM " + trustedTable + " WHERE 1=0");
+        return connection.prepareStatement(SELECT_ALL_FROM + trustedTable + " WHERE 1=0");
     }
 
     // The form registry and ASCII identifier check guard the table used by this private insert.

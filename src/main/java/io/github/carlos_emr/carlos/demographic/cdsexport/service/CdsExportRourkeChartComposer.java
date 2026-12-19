@@ -76,6 +76,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurrenceService.Printer {
+    private static final String DEMOGRAPHIC_COLUMN = "demographic_no";
+
     static final Map<String, String> SUB_CLASSES =
             Map.of(
                     FormRourke2017.FORM_TABLE, "Rourke Baby Record 2017",
@@ -115,8 +117,8 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         try {
             boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
             var revision = plan.reportRevisions().get(group.table());
-            String patient = root.text("demographic_no");
-            if (patient == null || !patient.equals(plan.demographic().get("demographic_no"))
+            String patient = root.text(DEMOGRAPHIC_COLUMN);
+            if (patient == null || !patient.equals(plan.demographic().get(DEMOGRAPHIC_COLUMN))
                     || !group.id().equals(root.text("ID"))) {
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             }
@@ -135,7 +137,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(refused.reason().name());
         } catch (CdsExportDataSummaryOccurrenceService.PrintRefusal refused) {
             throw refused;
-        } catch (JRException | IOException failed) {
+        } catch (JRException | IOException _) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
                     CdsExportDataSummaryOccurrenceService.RENDER_FAILED);
         }
@@ -162,7 +164,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         if (revision == null || !revision.table().equals(group.table())
                 || !group.id().equals(Integer.toString(revision.record()))
                 || !group.id().equals(root.text("ID"))
-                || !Integer.toString(revision.patient()).equals(root.text("demographic_no"))) {
+                || !Integer.toString(revision.patient()).equals(root.text(DEMOGRAPHIC_COLUMN))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
         // A null digest from the left join is explicit evidence of an unpinned row.
@@ -184,19 +186,13 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         return properties(group, demographic, null);
     }
 
-    /** A mounted release prints the captured revision exactly, including the two note extensions. */
-    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic,
-                                 FormBindings bindings)
+    private static Map<String, FormBooleanValue> capturedFlags(CdsExportDataSummaryPlanner.Group group,
+                                                               CdsExportDataSummaryPlanner.Row root,
+                                                               FormBindings bindings)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
-        var root = group.rows().getFirst();
         boolean mounted = bindings != null;
-        if (mounted && (!group.id().equals(root.text("ID")) || demographic.get("demographic_no") == null
-                || !demographic.get("demographic_no").equals(root.text("demographic_no")))) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        }
-        Set<String> allowed = !mounted ? Set.of() : bindings.fields().stream()
-                .filter(field -> field.kind().flag()).map(FormBindings.Field::key).collect(Collectors.toSet());
+        Set<String> allowed = mounted ? bindings.fields().stream()
+                .filter(field -> field.kind().flag()).map(FormBindings.Field::key).collect(Collectors.toSet()) : Set.of();
         var booleans = new HashMap<String, FormBooleanValue>();
         for (var row : group.rows()) {
             if (!"form_boolean_value".equals(row.table())) continue;
@@ -204,24 +200,65 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             if (key == null) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             // Unknown imported flags remain in the exact data summary. Never turn them into
             // arbitrary Jasper parameters, especially names that also denote captured scalars.
-            if (root.values().containsKey(key) || "c_startOfGestation".equals(key)
-                    || (mounted && !allowed.contains(key))) continue;
+            if (!printableFlag(root, key, mounted, allowed)) continue;
             String value = row.text("value");
             // A checkbox with no stored value prints as an empty box (the form's own properties
             // cannot hold it); the data summary still shows it as SQL NULL.
             if (value == null || (mounted && "0".equals(value))) continue;
-            if (mounted && (!"1".equals(value) || !group.id().equals(row.text("form_id"))
-                    || !group.table().equals(row.text("form_name")))) {
-                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            }
-            booleans.put(
-                    row.text("field_name"),
+            if (mounted) requireCapturedFlag(group, row, value);
+            booleans.put(key,
                     new FormBooleanValue(
                             group.table(),
                             Integer.valueOf(group.id()),
-                            row.text("field_name"),
+                            key,
                             !"0".equals(value)));
         }
+        return booleans;
+    }
+
+    private static boolean printableFlag(CdsExportDataSummaryPlanner.Row root, String key,
+                                         boolean mounted, Set<String> allowed) {
+        if (root.values().containsKey(key) || "c_startOfGestation".equals(key)) return false;
+        return !mounted || allowed.contains(key);
+    }
+
+    private static void requireCapturedFlag(CdsExportDataSummaryPlanner.Group group,
+                                            CdsExportDataSummaryPlanner.Row row, String value)
+            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
+        if (!"1".equals(value) || !group.id().equals(row.text("form_id"))
+                || !group.table().equals(row.text("form_name"))) {
+            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+        }
+    }
+
+    private static void addCapturedNotes(CdsExportDataSummaryPlanner.Group group,
+                                         CdsExportDataSummaryPlanner.Row root, Properties props)
+            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
+        for (var row : group.rows()) {
+            if (!"native_form_note".equals(row.table())) continue;
+            String key = row.text("note_key");
+            String value = row.text("note_text");
+            if (!"Rourke2017".equals(row.text("form_class")) || !group.id().equals(row.text("form_id"))
+                    || !root.text(DEMOGRAPHIC_COLUMN).equals(row.text(DEMOGRAPHIC_COLUMN))
+                    || !("p3_immunization".equals(key) || "p4_immunization".equals(key))
+                    || value == null || props.putIfAbsent(key, value) != null) {
+                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+            }
+        }
+    }
+
+    /** A mounted release prints the captured revision exactly, including the two note extensions. */
+    static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic,
+                                 FormBindings bindings)
+            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
+        boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
+        var root = group.rows().getFirst();
+        boolean mounted = bindings != null;
+        if (mounted && (!group.id().equals(root.text("ID")) || demographic.get(DEMOGRAPHIC_COLUMN) == null
+                || !demographic.get(DEMOGRAPHIC_COLUMN).equals(root.text(DEMOGRAPHIC_COLUMN)))) {
+            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+        }
+        var booleans = capturedFlags(group, root, bindings);
         Properties props;
         Date startOfGestation;
         if (edition2017) {
@@ -229,19 +266,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             form.setBooleanValueMap(booleans);
             props = form.toProperties();
             startOfGestation = form.getStartOfGestation();
-            if (mounted) {
-                for (var row : group.rows()) {
-                    if (!"native_form_note".equals(row.table())) continue;
-                    String key = row.text("note_key");
-                    String value = row.text("note_text");
-                    if (!"Rourke2017".equals(row.text("form_class")) || !group.id().equals(row.text("form_id"))
-                            || !root.text("demographic_no").equals(row.text("demographic_no"))
-                            || !("p3_immunization".equals(key) || "p4_immunization".equals(key))
-                            || value == null || props.putIfAbsent(key, value) != null) {
-                        throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-                    }
-                }
-            }
+            if (mounted) addCapturedNotes(group, root, props);
             setSavedAge(props, startOfGestation, form.getC_birthDate());
             return props;
         } else {

@@ -98,7 +98,7 @@ final class FormImportChecks {
     private static boolean sameNumber(String left, String right) {
         try {
             return new BigDecimal(left).compareTo(new BigDecimal(right.trim())) == 0;
-        } catch (NumberFormatException invalid) {
+        } catch (NumberFormatException _) {
             return false;
         }
     }

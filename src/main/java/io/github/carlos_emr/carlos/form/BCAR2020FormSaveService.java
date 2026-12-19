@@ -61,7 +61,7 @@ public class BCAR2020FormSaveService {
     @Transactional(rollbackFor = Exception.class)
     public FormBCAR2020 saveVersion(LoggedInInfo info, int formId, int demographicNo, int page,
             Map<String, String> values) {
-        return saveVersion(info, formId, demographicNo, page, values, false);
+        return appendVersion(info, formId, demographicNo, page, values, false);
     }
 
     /**
@@ -81,6 +81,11 @@ public class BCAR2020FormSaveService {
      */
     @Transactional(rollbackFor = Exception.class)
     public FormBCAR2020 saveVersion(LoggedInInfo info, int formId, int demographicNo, int page,
+            Map<String, String> values, boolean installed) {
+        return appendVersion(info, formId, demographicNo, page, values, installed);
+    }
+
+    private FormBCAR2020 appendVersion(LoggedInInfo info, int formId, int demographicNo, int page,
             Map<String, String> values, boolean installed) {
         if (!securityInfoManager.hasPrivilege(info, "_form", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_form)");
@@ -112,7 +117,23 @@ public class BCAR2020FormSaveService {
         bcar2020Dao.persist(formBCAR2020);
         formId = formBCAR2020.getId();
 
-        // copy all current values to new form
+        copyPageData(formId, page, values, currentRecords, addRecords);
+        copyPageText(formId, page, values, currentTextRecords, addTextRecords);
+        for (String key : keys) {
+            if (key.contains("mt_")) {
+                applyText(formId, providerNo, page, key, values, currentValues, addTextRecords);
+            } else if (key.contains("_")) {
+                applyData(formId, providerNo, page, key, values, currentValues, addRecords);
+            }
+        }
+
+        bcar2020DataDao.batchPersistAtomically(addRecords, 50);
+        bcar2020TextDao.batchPersistAtomically(addTextRecords, 50);
+        return formBCAR2020;
+    }
+
+    private static void copyPageData(int formId, int page, Map<String, String> values,
+                                     List<FormBCAR2020Data> currentRecords, List<FormBCAR2020Data> addRecords) {
         for (FormBCAR2020Data rec : currentRecords) {
             if ((rec.getPageNo() == null || !rec.getPageNo().equals(page)) || StringUtils.trimToNull(values.get(rec.getField())) != null) {
                 FormBCAR2020Data copy = new FormBCAR2020Data(formId, rec.getProviderNo(), rec.getPageNo(), rec.getField(), rec.getValue());
@@ -120,6 +141,10 @@ public class BCAR2020FormSaveService {
                 addRecords.add(copy);
             }
         }
+    }
+
+    private static void copyPageText(int formId, int page, Map<String, String> values,
+                                     List<FormBCAR2020Text> currentTextRecords, List<FormBCAR2020Text> addTextRecords) {
         for (FormBCAR2020Text rec : currentTextRecords) {
             if ((rec.getPageNo() == null || !rec.getPageNo().equals(page)) || StringUtils.trimToNull(values.get(rec.getField())) != null) {
                 FormBCAR2020Text copy = new FormBCAR2020Text(formId, rec.getProviderNo(), rec.getPageNo(), rec.getField(), rec.getValue());
@@ -127,56 +152,39 @@ public class BCAR2020FormSaveService {
                 addTextRecords.add(copy);
             }
         }
+    }
 
-        for (String key : keys) {
-            if (key.contains("mt_")) {
-                // Multi text field type (this gets stored in a different table due to the size requirements
-                String value = StringUtils.trimToNull(values.get(key));
-                // If the field is a global field (exists on all pages), set the page number to 0
-                Integer setPage = FrmBCAR2020Record.isGlobalFieldName(key) ? 0 : page;
-
-                if (currentValues.get(setPage + "_" + key) != null) {
-                    FormBCAR2020Text record = getTextRecordByKey(addTextRecords, key, setPage);
-
-                    if (record != null) {
-                        if (value != null && !value.equals(currentValues.get(setPage + "_" + key))) {
-                            record.setValue(value);
-                        } else if (value == null) {
-                            record.setValue("");
-                        }
-                    }
-
-                } else if (currentValues.get(setPage + "_" + key) == null && value != null) {
-                    addTextRecords.add(new FormBCAR2020Text(formId, providerNo, setPage, key, value));
-                }
-            } else if (key.contains("_")) {
-                String value = StringUtils.trimToNull(values.get(key));
-                // If the field is a global field (exists on all pages), set the page number to 0
-                Integer setPage = FrmBCAR2020Record.isGlobalFieldName(key) ? 0 : page;
-
-                if (currentValues.get(setPage + "_" + key) != null) {
-                    FormBCAR2020Data record = getRecordByKey(addRecords, key, setPage);
-
-                    if (record != null) {
-                        if (value != null && !value.equals(currentValues.get(setPage + "_" + key))) {
-                            value = ((key.startsWith("c_") && value.equals("checked")) || value.equals("on")) ? "X" : value;
-                            record.setValue(value);
-                        } else if (value == null) {
-                            record.setValue("");
-                        }
-                    }
-
-                } else if (currentValues.get(setPage + "_" + key) == null && value != null) {
-                    value = ((key.startsWith("c_") && value.equals("checked")) || value.equals("on")) ? "X" : value;
-
-                    addRecords.add(new FormBCAR2020Data(formId, providerNo, setPage, key, value));
-                }
-            }
+    private void applyText(int formId, String providerNo, int page, String key, Map<String, String> values,
+                           Map<String, String> current, List<FormBCAR2020Text> records) {
+        String value = StringUtils.trimToNull(values.get(key));
+        int fieldPage = FrmBCAR2020Record.isGlobalFieldName(key) ? 0 : page;
+        String previous = current.get(fieldPage + "_" + key);
+        if (previous == null) {
+            if (value != null) records.add(new FormBCAR2020Text(formId, providerNo, fieldPage, key, value));
+            return;
         }
+        FormBCAR2020Text copy = getTextRecordByKey(records, key, fieldPage);
+        if (copy != null && !previous.equals(value)) copy.setValue(value == null ? "" : value);
+    }
 
-        bcar2020DataDao.batchPersistAtomically(addRecords, 50);
-        bcar2020TextDao.batchPersistAtomically(addTextRecords, 50);
-        return formBCAR2020;
+    private void applyData(int formId, String providerNo, int page, String key, Map<String, String> values,
+                           Map<String, String> current, List<FormBCAR2020Data> records) {
+        String value = StringUtils.trimToNull(values.get(key));
+        int fieldPage = FrmBCAR2020Record.isGlobalFieldName(key) ? 0 : page;
+        String previous = current.get(fieldPage + "_" + key);
+        if (previous == null) {
+            if (value != null) {
+                records.add(new FormBCAR2020Data(formId, providerNo, fieldPage, key, dataValue(key, value)));
+            }
+            return;
+        }
+        FormBCAR2020Data copy = getRecordByKey(records, key, fieldPage);
+        if (copy != null && !previous.equals(value)) copy.setValue(value == null ? "" : dataValue(key, value));
+    }
+
+    private static String dataValue(String key, String value) {
+        boolean checked = (key.startsWith("c_") && value.equals("checked")) || value.equals("on");
+        return checked ? "X" : value;
     }
 
     private FormBCAR2020Data getRecordByKey(List<FormBCAR2020Data> records, String key, Integer pageNo) {

@@ -129,9 +129,8 @@ public class FrmRourke2006Record extends FrmRecord {
         }
         return retval;
     }
-///////////////////////////////////
 
-    /** Frm2Action has already authorized the chart and selected saved revision. */
+    /** Read growth data for the chart and saved revision already authorized by Frm2Action. */
     @Override
     public Properties getGraph(LoggedInInfo actor, int patient, int source) {
         if (actor == null || patient <= 0 || source <= 0) throw new IllegalArgumentException("Invalid growth chart");

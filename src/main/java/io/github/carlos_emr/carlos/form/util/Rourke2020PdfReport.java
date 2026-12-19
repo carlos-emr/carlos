@@ -163,7 +163,7 @@ public final class Rourke2020PdfReport {
     static FontFamily fontFamily(String form) {
         try {
             return JasperTextGuard.fontFamily(REPORT_CONTEXT);
-        } catch (JasperTextGuard.RenderingFailure e) {
+        } catch (JasperTextGuard.RenderingFailure _) {
             throw new RenderingException(RenderingException.Reason.FONT_UNAVAILABLE, form);
         }
     }

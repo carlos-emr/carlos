@@ -241,9 +241,9 @@ public class FrmBCAR20202Action extends ActionSupport {
 
     public void printPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo, Integer formId, List<Integer> pagesToPrint) {
 
-        var record = new FrmBCAR2020Record();
+        var formReader = new FrmBCAR2020Record();
         byte[] pdf = BcarPdf.render(pagesToPrint,
-                page -> record.getFormRecord(loggedInInfo, demographicNo, formId, page));
+                page -> formReader.getFormRecord(loggedInInfo, demographicNo, formId, page));
 
         // Creates a new print resource log item so we can track who has printed the perinatal form
         PrintResourceLog item = new PrintResourceLog();

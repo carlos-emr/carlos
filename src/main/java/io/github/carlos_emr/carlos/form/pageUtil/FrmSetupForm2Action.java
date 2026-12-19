@@ -37,6 +37,7 @@ import java.sql.SQLException;
 import java.util.*;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -179,7 +180,7 @@ public final class FrmSetupForm2Action extends ActionSupport {
     }
 
     private String render(LoggedInInfo loggedInInfo, String demo, String formId, String formName,
-                          Map<String, String> submitted, ObservationForms.Edit retry) throws Exception {
+                          Map<String, String> submitted, ObservationForms.Edit retry) throws IOException, ServletException {
         // An existing record must belong to the explicit patient before any clinical prefill.
         Properties currentRec;
         try {
@@ -201,7 +202,7 @@ public final class FrmSetupForm2Action extends ActionSupport {
             try {
                 worksheet = SpecializedForms.select(request, loggedInInfo, ObservationForms.VIEW,
                         Integer.parseInt(demo), Integer.parseInt(formId), "open").orElse(null);
-            } catch (RehabSubmission.Stale stale) {
+            } catch (RehabSubmission.Stale _) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "Reopen the form from the chart.");
                 return NONE;
             }
