@@ -2,7 +2,7 @@
 
 The release team should verify two ways of reopening a record after an edit. Open the receipt's exact ID, then follow the chart's **latest** shortcut. The two paths can disagree even after a successful SQL commit. Keep the original revision available during both checks.
 
-## What the repeated installation proved
+## What the earlier format 7 installation proved
 
 These trials used synthetic records only. The application was built from `e7a038cf1591ccaf9428639552a29d16d113c79c` with WAR SHA-256 `0568aa0e507fb23a2503990205f2bdd2372e62f5436aaf389d95917e7adea6f5`. The [qualification catalogue](qualification-catalog.json) had SHA-256 `f6f30dddf9f980c1c925961a63f3d892fcf61ece3ef9a9df5e0269a04a59cf88`. The time check described below was added after this trial. Repeat it on the proposed release artifact.
 
@@ -39,6 +39,12 @@ The shortcut orders ordinary clinical forms by `formEdited DESC, ID DESC`. XML r
 
 The revised row adapter tests the **actual reserved second** against the same transaction connection before an XML-bound append. If the driver or the database changes the instant or the wall time, the transaction fails with a specific HTTP 503 message. The old record remains readable. A repeated autumn clock hour is ambiguous if the driver resolves the reserved timestamp to the other occurrence. In that case, check both instants before retrying. The legacy filename has no offset. With XML disabled the row adapter retains the database timestamp path.
 
+### Check actual UTC offsets
+
+Before enabling writers, compare a known winter and summer instant and the current clock in the browser, JDK and MariaDB. A matching IANA name alone is insufficient. During a Vancouver rehearsal, the JDK carried 2026a and MariaDB carried 2026b. At 16:00 UTC on 19 December 2026 they disagreed by one hour. The installation was stopped before clinical writes. The rehearsal then ran Java 25 with updated 2026b rules. Chromium and MariaDB agreed on 08:00 local on 16 January, 09:00 on 16 July and 09:00 on 19 December, each for 16:00 UTC. Toronto returned 11:00, 12:00 and 11:00.
+
+For each clinic, compare `ZoneId.of(clinic).getRules().getOffset(instant)`, browser `Intl.DateTimeFormat` with the clinic zone and `CONVERT_TZ(utc_value,'UTC',@@session.time_zone)` on an application connection. A null conversion, unexpected offset or unresolved repeated hour blocks acceptance. Update the vendor JDK and MariaDB zone tables, restart connections and repeat. Never compensate by shifting a patient's historical timestamps.
+
 ## What to check after saving
 
 The row adapter compares the reserved second with the database projection twice on the same transaction connection. It tests the JDBC parameter before insertion, then selects both `UNIX_TIMESTAMP(formEdited)` and `CAST(formEdited AS CHAR(19))` alongside the saved answers by chart and new ID. A changed instant or clinic-local time aborts the transaction before any archive callback or receipt. The distinction matters on installations with a trigger that rewrites timestamps.
@@ -49,7 +55,7 @@ The WCB **Save and Bill** check needs its own synthetic chart. Use a local insta
 
 ## Confirm XML restore eligibility separately
 
-Use a disposable restore database. Never assume a working editor implies the legacy ZIP uploader accepts the table. In these trials, 52 XML names across 45 tables matched the saved SQL rows at clinic-local precision. The Java import registration check admitted 48 files. The other four belonged to direct forms with no matching `encounterForm` rows. An unregistered entry can roll back the entire upload.
+Use a disposable restore database. Never assume a working editor implies the legacy ZIP uploader accepts the table. In these trials, 52 XML names across 45 tables matched the saved SQL rows at clinic-local precision. The earlier Java import registration check admitted 48 files. The other four belonged to direct forms with no matching `encounterForm` rows. The revised importer recognizes those four physical targets explicitly. This grants no chart menu or browsing permissions. Other unknown destinations fail preflight.
 
 Run this read-only check in the target schema for those forms. Check every other actual archive table against the site's configuration too.
 
@@ -65,7 +71,7 @@ SELECT d.form_table,
          WHEN t.TABLE_NAME IS NULL THEN 'Table missing or not visible'
          WHEN t.TABLE_TYPE <> 'BASE TABLE' OR COALESCE(t.ENGINE,'') <> 'InnoDB'
            THEN 'Check transactional storage'
-         WHEN COUNT(e.form_value) = 0 THEN 'Registration missing'
+         WHEN COUNT(e.form_value) = 0 THEN 'Direct XML target, verify schema and route'
          ELSE 'Registered, verify schema and route'
        END AS restore_preflight,
        COUNT(e.form_value) AS registrations
@@ -77,11 +83,21 @@ GROUP BY d.form_table, t.TABLE_NAME, t.TABLE_TYPE, t.ENGINE
 ORDER BY d.form_table;
 ```
 
-For a missing registration, compare the original clinic's approved form registry and deployment configuration before attempting a restore. Confirm the exact controller route, table schema, privileges and visibility in the isolated target. Personal Invoice also needs the [optional table](storage/optional-invoice.sql) if it is absent. Do not create a placeholder route, bypass import restrictions or overwrite an existing table.
+For a missing registration, compare the original clinic's approved form registry and deployment configuration before attempting a restore. Confirm the exact controller route, table schema, privileges and visibility in the isolated target. Common migration 1.0.59.88 supplies an absent Personal Invoice table. Verify an existing clinic-specific Invoice schema independently. Do not create a placeholder route, bypass import restrictions or overwrite an existing table.
 
 Test the approved ZIP on a clean copy, compare every field using the legacy XML conventions and repeat the import to check duplicate handling. Test a failed entry and ensure the whole transaction rolls back. Keep an independent database backup. Legacy XML can collapse SQL nulls to empty text and cannot reconstruct all version pins, receipts, study links, Rh workflows or linked clinical events. This is a separate recovery path from an OSCAR database transfer. A full clinic restore remains a release requirement.
 
-## What the isolated ZIP restore preserved
+## Current XML restore rehearsal
+
+The [read-only companion](../../scripts/native-forms-recovery/README.md) covers the ledger and standard row copies. A full backup remains the source of truth for exact row IDs, associations, clinical side effects, notes, attachments and unpinned history.
+
+With the revised Java 25 importer, 52 files from 45 physical MariaDB tables restored without adding the four direct menu registrations. All 13,661 non-ID values matched, including 2,312 SQL nulls. This run regenerated XML from the original SQL rows using the new explicit null markers. Replaying the complete ZIP and individual entries left exactly 52 rows. The same test with the original XML still lost 1,006 text nulls. The earlier encoding contains no information that can recover those values.
+
+The importer validates all entries before writing, requires transactional MariaDB storage, checks local time against the database, compares stored answers after insertion, and rejects conflicting and ambiguous revisions. A missing or incompatible Invoice table failed before the control table allocated its first key. The repeated Toronto filename below was refused. JUnit additionally covers legacy whitespace in numeric columns, empty and multi-row archives, case aliases, duplicate identities across timestamp spellings and failed readback.
+
+The independent BC database rehearsal quiesced the application after browser updates, dumped the complete synthetic CARLOS database, restored it into a separate schema on MariaDB 11.8 and verified all 24 ledger receipts including 15 XML copies. The sorted data-only exports and the table inventories of all 508 tables matched. The session-local legacy DDL compatibility setting applied only to the isolated restore. This measures one database, excluding document storage, separate databases and operational recovery of a live site.
+
+## Earlier isolated ZIP restore
 
 A separate rehearsal ran the CARLOS importer, DAO and Spring transaction proxy against MariaDB 11.8.10. It used the checked application classes, the original column types, primary keys and the optional Invoice table. The fixture supplied registrations for all 45 tables. It used a 32 KiB InnoDB page and the test hosts' wide-row setting. Eight DDL warnings concerned potential row size. These results apply to the tested values. Validate the target DDL and boundary-length answers on the actual installation.
 

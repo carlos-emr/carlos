@@ -77,6 +77,10 @@ The 112 initial comparison cases include 107 standard application captures and f
 
 All figures refer to the builds actually exercised. A successful screen comparison does not establish print accuracy, side effects, accessibility, alternate languages or complete clinical equivalence. Compare all reachable states and buttons on the final immutable release. Confirm that an ambiguous or stale submission cannot create a duplicate revision.
 
+## Follow-up verification
+
+The [OSCAR comparator inventory](source-replay.md) traces all 61 workflows to original activity or an explicit limitation. The [BC-AR 2020 populated trial](bc-ar-2020.md) covers original revisions, protected chart imports, long text and reporting. The [recovery checks](replay-and-recovery.md#current-xml-restore-rehearsal) distinguish original XML, regenerated XML and full synthetic database restoration. The [Rourke 2009 rehearsal](../../scripts/native-forms-pilot/README.md) is a separate profile and the [CDS rehearsal](../../scripts/native-forms-pilot/CDS.md) has its own restrictions.
+
 ## Implementation review
 
 The single-page adapter binds each view, class, parent table, typed column and supported action in trusted Java code. An installed package may narrow that contract. It cannot choose a new SQL identifier, supply an executable script or add a report template. Rendering uses the original Struts entry points, chart authorization, a Spring-managed transaction, a typed opening snapshot, a page assembler and the shared JSP. Reports use registered server templates. A save-and-print receipt acknowledges the exact new version even if a later rendering operation fails. Unsaved previews do not consume the editor. History requests verify the patient, version, release and read access.
