@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.assembler.NativeFormLabels;
@@ -59,6 +60,7 @@ public final class NativeFormRegistry {
                     NativeRowAdapter.paged(), NativeRowAdapter.variants(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide(),
                     MedicationReview.adapter(), ObservationForms.vascularTracker(), RhForm.adapter(), WcbFormAdapter.adapter());
     private final InstalledFormService packages = new InstalledFormService();
+    private enum Lookup { CURRENT, EXACT_RECORD, CAPTURED }
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);
 
@@ -198,13 +200,19 @@ public final class NativeFormRegistry {
      * revision, so check the entire chart. Unknown chart selectors retain the table-wide safeguard.
      *
      * @return the verified current release or an empty result for a safe legacy route
-     * @throws IOException when required, referenced or previously installed data is unavailable
+     * @throws IOException when a required or referenced release, or an unscoped previous installation, is unavailable
      */
     public static Optional<Definition> resolve(String view, int patient, int record) throws IOException {
         // An unavailable deployment must not take unrelated native handlers offline.
         if (view == null || !supportsLegacy(view)) return Optional.empty();
-        var selected = INSTANCE.lookup(view, config("carlos.forms.root", "structured_forms_root"),
-                config("carlos.forms.catalog", "structured_forms_catalog"), null);
+        return INSTANCE.chartLookup(view, patient, record, config("carlos.forms.root", "structured_forms_root"),
+                config("carlos.forms.catalog", "structured_forms_catalog"));
+    }
+
+    Optional<Definition> chartLookup(String view, int patient, int record, String root, String catalog)
+            throws IOException {
+        var mode = patient > 0 && record > 0 ? Lookup.EXACT_RECORD : Lookup.CURRENT;
+        var selected = lookup(view, root, catalog, null, mode);
         if (selected.isEmpty()) {
             // A removed catalogue must not make an existing implementation appear uninstalled on restart.
             var ledger = SpringUtils.getBean(NativeFormLedger.class);
@@ -261,7 +269,7 @@ public final class NativeFormRegistry {
     public static Definition captured(String view, Release release) throws IOException {
         if (release == null || view == null || !supportsLegacy(view)) throw new IOException("Invalid native report pin");
         return INSTANCE.lookup(view, config("carlos.forms.root", "structured_forms_root"),
-                config("carlos.forms.catalog", "structured_forms_catalog"), release, true)
+                config("carlos.forms.catalog", "structured_forms_catalog"), release, Lookup.CAPTURED)
                 .orElseThrow(() -> new IOException("Historical native release missing"));
     }
 
@@ -279,11 +287,11 @@ public final class NativeFormRegistry {
     }
 
     Optional<Definition> lookup(String view, String root, String catalog, Release historical) throws IOException {
-        return lookup(view, root, catalog, historical, false);
+        return lookup(view, root, catalog, historical, Lookup.CURRENT);
     }
 
-    Optional<Definition> lookup(String view, String root, String catalog, Release historical,
-                                boolean allowIdenticalInstalledRelease) throws IOException {
+    private Optional<Definition> lookup(String view, String root, String catalog, Release historical,
+                                        Lookup mode) throws IOException {
         try {
             Path base = root == null ? null : Path.of(root);
             var route = NativeFormCatalog.read(base, catalog).get(view);
@@ -294,15 +302,23 @@ public final class NativeFormRegistry {
                 var archive = base.resolveSibling(base.getFileName() + ".archive").resolve(historical.digest());
                 // An absent archive may use the same bytes from the installed directory. A
                 // present but incomplete or damaged archive must still fail verification.
-                if (!allowIdenticalInstalledRelease || !historical.digest().equals(route.active())
+                if (mode != Lookup.CAPTURED || !historical.digest().equals(route.active())
                         || !java.nio.file.Files.notExists(archive, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                     base = archive;
                 }
             }
             var verified = route == null || base == null ? null : packages.load(base, route.id());
             if (verified == null) {
-                if (installed.contains(view) || (route != null && route.required()) || historical != null) {
+                if (historical != null || route != null && route.required()) {
                     throw new IOException("Required native release missing");
+                }
+                if (installed.contains(view)) {
+                    // A missing optional directory may affect an unrelated, never-mounted row.
+                    // Only chartLookup can request this mode, and it still checks the ledger.
+                    if (mode != Lookup.EXACT_RECORD || route == null || base == null) {
+                        throw new IOException("Previously installed native release missing");
+                    }
+                    MiscUtils.getLogger().warn("Missing optional native package {}, checking record provenance", route.id());
                 }
                 return Optional.empty();
             }

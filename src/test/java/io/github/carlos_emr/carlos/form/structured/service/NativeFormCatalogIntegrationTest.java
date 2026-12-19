@@ -21,7 +21,9 @@ package io.github.carlos_emr.carlos.form.structured.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Release;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("integration")
 @Tag("form")
@@ -56,6 +62,47 @@ class NativeFormCatalogIntegrationTest {
         }
         assertThat(entries.size()).isOne();
         return policy;
+    }
+
+    @Test
+    void removedOptionalPackageOnlyAllowsKnownUnpinnedHistory(@TempDir Path dir) throws IOException {
+        var registry = new NativeFormRegistry();
+        var mapper = new ObjectMapper();
+        var policy = walkPolicy(mapper);
+        var entry = (ObjectNode) policy.required("releases").required(0);
+        entry.put("required", false);
+        var file = dir.resolve("catalog.json");
+        mapper.writeValue(file.toFile(), policy);
+        String catalog = file.toString();
+        Path active = Files.createDirectory(dir.resolve("forms"));
+        String root = active.toString();
+        String view = "form2minwalk";
+        copyPackage(Path.of(ROOT, "2minwalk"), active.resolve("2minwalk"));
+        var installed = registry.lookup(view, root, catalog, null).orElseThrow();
+        String table = installed.table();
+        Files.move(active.resolve("2minwalk"), dir.resolve("removed"));
+
+        var ledger = mock(NativeFormLedger.class);
+        when(ledger.hasReferences(table, 42, 17)).thenReturn(true);
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
+            assertThat(registry.chartLookup(view, 43, 18, root, catalog)).isEmpty();
+            verify(ledger).hasReferences(table, 43, 18);
+            assertThatThrownBy(() -> registry.chartLookup(view, 42, 17, root, catalog))
+                    .isInstanceOf(IOException.class).hasMessageContaining("Referenced");
+            assertThatThrownBy(() -> registry.chartLookup(view, 43, 0, root, catalog))
+                    .isInstanceOf(IOException.class).hasMessageContaining("Previously installed");
+            assertThatThrownBy(() -> registry.chartLookup(view, 0, 18, root, catalog))
+                    .isInstanceOf(IOException.class).hasMessageContaining("Previously installed");
+            Files.createDirectory(active.resolve("2minwalk"));
+            assertThatThrownBy(() -> registry.chartLookup(view, 43, 18, root, catalog))
+                    .isInstanceOf(IOException.class);
+            Files.delete(active.resolve("2minwalk"));
+            entry.put("required", true);
+            mapper.writeValue(file.toFile(), policy);
+            assertThatThrownBy(() -> registry.chartLookup(view, 43, 18, root, catalog))
+                    .isInstanceOf(IOException.class).hasMessageContaining("Required");
+        }
     }
 
     @Test

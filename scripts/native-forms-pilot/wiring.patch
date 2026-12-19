@@ -57,7 +57,7 @@
                      MedicationReview.adapter(), ObservationForms.vascularTracker(), RhForm.adapter(), WcbFormAdapter.adapter());
      private final InstalledFormService packages = new InstalledFormService();
 @@ -207,4 +209,6 @@
-                 config("carlos.forms.catalog", "structured_forms_catalog"), null);
+         var selected = lookup(view, root, catalog, null, mode);
          if (selected.isEmpty()) {
 +            // An immutable archive and read projection cannot safely fall back to a legacy writer.
 +            if (NativeWideVisitAdapter.ownsRoute(view)) throw new IOException("Partitioned form unavailable");

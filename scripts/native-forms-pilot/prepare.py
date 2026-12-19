@@ -17,7 +17,7 @@ from fixture import fixture
 KIT = Path(__file__).resolve().parent
 REVIEW = "a0121b608931c8bae939538d31217d1a51f7d016b981d4466499b56f2f852ab9"
 PILOT = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0"
-PATCH = "c75448085f7fbcb0d4be2d5cb6f97991186c4e871dee3ccde0f6bab5834d2155"
+PATCH = "e993fca4138268355945bf49e0550ba29a7c1afa48d2d5be70acad3eab19a37b"
 CATALOG = "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e"
 BUILD_INPUTS = (
     "pom.xml", "jspc.xml", "src", "local_repo", "database/mysql/migration",
