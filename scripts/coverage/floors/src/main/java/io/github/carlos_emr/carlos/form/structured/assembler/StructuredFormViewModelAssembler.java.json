@@ -3,29 +3,26 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/StructuredFormViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "lines": 86.84210526315789,
-    "instructions": 80.0796812749004,
-    "branches": 66.0,
+    "lines": 87.5,
+    "instructions": 85.82089552238806,
+    "branches": 80.0,
     "missedLines": [
-      37,
-      49,
-      59,
-      62,
-      65
+      38,
+      50,
+      73,
+      76,
+      79
     ],
     "missedBranchLines": [
-      48,
-      58,
-      61,
+      49,
       64,
       67,
-      69,
-      76,
-      79,
-      82
+      72,
+      75,
+      78
     ],
-    "executableLines": 38,
-    "sourceBlob": "2cbd6381f71436893801544731eaa77bf0ab17dd"
+    "executableLines": 40,
+    "sourceBlob": "5bce5178839fda34e0d6056f4a090f06d763d6b0"
   },
-  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+  "evidenceSha256": "e65ab8b81000eb213bdbfc81351ee7fb7afa832c0de6cc90a25bdb074a1c6021"
 }

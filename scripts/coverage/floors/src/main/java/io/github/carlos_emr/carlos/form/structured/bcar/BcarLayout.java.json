@@ -3,39 +3,39 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarLayout.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.40506329113924,
-    "instructions": 90.66666666666667,
-    "branches": 66.27906976744185,
+    "lines": 92.5925925925926,
+    "instructions": 91.25412541254126,
+    "branches": 67.44186046511628,
     "missedLines": [
-      57,
-      68,
-      78,
-      84,
-      99,
-      115
+      59,
+      79,
+      89,
+      95,
+      106,
+      122
     ],
     "missedBranchLines": [
-      55,
-      56,
-      67,
-      75,
-      76,
-      77,
-      83,
+      57,
+      58,
+      71,
+      78,
+      86,
+      87,
       88,
-      93,
       94,
-      95,
-      96,
-      98,
+      100,
+      101,
+      102,
+      103,
       105,
-      108,
-      113,
-      114,
-      148
+      112,
+      115,
+      120,
+      121,
+      155
     ],
-    "executableLines": 79,
-    "sourceBlob": "05523ce32b4ca88c9c24e9d07846eb24eaa62a7d"
+    "executableLines": 81,
+    "sourceBlob": "4cc526579b493c24f1ea707c1931f0e43bbb7ead"
   },
-  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+  "evidenceSha256": "e65ab8b81000eb213bdbfc81351ee7fb7afa832c0de6cc90a25bdb074a1c6021"
 }
