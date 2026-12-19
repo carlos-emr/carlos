@@ -110,6 +110,32 @@ MariaDB block that rebuilds the account's privileges from that list:
 3. It grants `SELECT` on each reportable table that exists in the selected schema. Where columns
    are hidden it grants `SELECT (every other column)` instead, so `SELECT *` on that table is
    refused and a report names its columns.
+   The reserved entry `import_archived_` on reportable OSCAR stable tables hides every
+   column whose name starts with `import_archived_`, including fields added by clinics.
+   These tables receive named grants before the import, so new columns cannot inherit access.
+   The list also names the nine known preservation columns individually because
+   `carlos-ctl check` in 1.5.2 matches exact names. On a fork with extra preserved
+   columns, it can report a missing grant for an `import_archived_` field. Verify
+   that the field contains only archived data and keep it excluded from reports.
+   Refreshing grants deliberately leaves those fields unreadable.
+   Query by Example, Report by Template and dashboard queries expand `*`
+   or `alias.*` on the 16 reportable tables copied in both profiles and
+   three more in BC. Offline validation uses the packaged schema. At run
+   time the reporting connection reads visible, granted columns in database
+   order, once per affected table in the statement. This includes a clinic’s
+   granted live columns on `CVCMapping` and `EFormDocs`, even without an
+   import. Invisible columns and `import_archived_*` fields stay out of the
+   wildcard. If metadata cannot be read or a required native column is
+   missing, the report stops. Check the schema and reporting grants before
+   retrying. For ordinary joins, `*` keeps the tables in query order.
+   For `USING` or `NATURAL` joins, which combine same-named columns, name
+   the desired output columns explicitly. Use qualified wildcards or name
+   the columns in joins with derived tables. Direct SQL clients still
+   need to name the live columns.
+   The 16,384-character limit applies to the submitted SQL. Wildcard
+   expansion can add up to 16,384 more characters across the statement.
+   If many wide projections exceed that allowance, select fewer columns
+   or use fewer wildcards.
 4. It asserts that nothing outside the list survived, and fails loudly if anything did.
 
 It runs as a MariaDB administrator with the CARLOS schema as the default database, needs MariaDB
@@ -310,11 +336,28 @@ keeps working without operator action. What users notice:
 - Report by Template refuses stored statements that reference restricted or unclassified tables,
   another schema, hidden columns or unapproved functions. It also refuses statements it cannot
   fully analyze. Administrators can review the affected templates and reasons in **Template Library**,
-  then update the queries as needed. If any part of a statement uses a table with hidden
-  columns, name the permitted columns explicitly throughout that statement, including in
-  projections of other tables and across set operations.
+  then update the queries as needed. For tables with permanent exclusions, name the permitted
+  columns explicitly throughout the statement, including across set operations.
+  If the only exclusions are optional OSCAR archive fields, the validator expands
+  supported wildcards on copied tables and leaves unrelated projections alone.
+  MariaDB enforces the reporting account's named column grants. Template validation
+  refuses explicit references to archived fields.
 
 ## Rollback
+
+**After an OSCAR import, do not downgrade only the package on the retained
+database.** An older package can grant table-wide access to archived columns,
+including DHIR content locations, during provisioning or a later grant refresh.
+Keep the site and both reporting interfaces offline and block reporting
+account access before starting a rollback. A disabled Query by Example screen
+alone does not block Report by Template or direct database clients.
+
+Restore the matching pre-import database, documents, configuration and import
+state with the prior package. Preserve and reconcile any clinical work recorded
+after the snapshot before reopening the site. If the imported database must
+remain in use, keep the compatible package and its grant list. Verify the
+reporting account has no table-wide grants on affected tables and cannot read
+any `import_archived_` field before restoring access.
 
 - **Package downgrade** to a release without this change: the older application ignores the
   `db_reporting_*` keys and runs Query by Example on the application account again, as it did

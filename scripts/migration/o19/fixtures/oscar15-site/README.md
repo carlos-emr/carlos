@@ -8,7 +8,7 @@ adaptive-column rule, its source fingerprint and its adaptation ledger were buil
 against this schema.
 
 `reproduce.py` rebuilds the schema as an empty MariaDB database. It then runs carlos-ctl's checks
-over that database in both of the modes a migration uses. `expected/` holds what carlos-ctl 1.4.0
+over that database in both of the modes a migration uses. `expected/` holds what carlos-ctl 1.5.2
 reported with this repository's manifests, so another person or agent can repeat the run and
 compare.
 
@@ -68,11 +68,10 @@ and carries no value for them.
 
 You need the following:
 
-- A MariaDB server reachable over a local socket. The recorded run used MariaDB 10.11.14.
-- Python 3. The recorded run used 3.13.
-- A carlos-ctl tree. The recorded outputs come from carlos-ctl `19ab3f9`, the `fallback=` in
-  `debian/carlos-ctl.pin`. Use a checkout at that commit, or `/usr/lib/carlos-ctl` of an
-  installed package built from it.
+- A MariaDB server reachable over a local socket. The recorded run used MariaDB 11.8.8.
+- Python 3. The recorded run used 3.12.
+- A carlos-ctl tree. The recorded outputs use the pinned CLI at `4d2d2e9` with the
+  standalone preflight exported from this repository's current manifests.
 
 The script imports nothing from outside the standard library and carlos-ctl.
 
@@ -81,11 +80,11 @@ The script imports nothing from outside the standard library and carlos-ctl.
 # (carlos_oscar15_site_<random>) and drops only that one
 service mariadb start
 
-git clone https://github.com/carlos-emr/carlos-ctl /tmp/carlos-ctl
-git -C /tmp/carlos-ctl checkout 19ab3f987024afd0abcbb979c222763e413836ba
+python3 scripts/ci/carlos_ctl_pin.py /tmp/carlos-ctl
+python3 scripts/ci/prepare-cli-manifest-test-copy.py /tmp/carlos-ctl /tmp/ctl-current .
 
 python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
-    --carlos-ctl /tmp/carlos-ctl --check
+    --carlos-ctl /tmp/ctl-current --check
 ```
 
 ### Steps
@@ -169,16 +168,15 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `19ab3f9` with this repository's manifest
-`o19map-9+be2bc4fd`, province `on`. Source mode runs that commit's own standalone
-`o19_preflight.py`, so its report names the manifest the commit embeds, which is the same one.
+The figures below come from carlos-ctl `4d2d2e9` with this repository's manifest
+`o19map-11+88fa160d`, province `on`. Both modes use the same table classifications.
 
 ### Ledger summary
 
-`adaptation ledger: 524 table(s) (13 unknown to the manifest); columns: 11 adaptive, 7
-needs-ruling, 0 archived, 13 dropped, 4 absent`
+`adaptation ledger: 524 table(s) (7 unknown to the manifest); columns: 11 adaptive, 7
+needs-ruling, 0 archived, 15 dropped, 4 absent`
 
-Tables: 89 archive, 338 copy, 27 drop, 40 merge, 17 reference, 13 unknown. Another 69 manifest
+Tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown. Another 81 manifest
 tables are not in this schema, so CARLOS's own empty or seeded tables stand in for them; none of
 them is one whose rows P4 would clear instead.
 
@@ -221,8 +219,12 @@ CARLOS has a column of the same name but does not fill it from these. Each is ke
 
 ### Other columns
 
-- **Dropped (13).** The manifest gives these no CARLOS column; each is kept as
-  `import_archived_<column>`.
+- **Dropped (15).** The ledger uses this label for source values preserved
+  in `import_archived_<column>`.
+  - `DHIRSubmissionLog` retains `contentLocation` and the original `status`.
+    The live status holds an interrupted acknowledgement as pending when
+    OSCAR wrote an error with a bundle ID but no client request ID. Other
+    statuses copy unchanged. The five CVC tables also have live destinations.
   - `Facility`: `allowSims`, `enableIntegratedReferrals`, `integratorEnabled`,
     `integratorPassword`, `integratorUrl`, `integratorUser`.
   - `ProviderPreference`: `encryptedMyOscarPassword`, `eRx_SSO_URL`, `eRxEnabled`,
@@ -233,13 +235,11 @@ CARLOS has a column of the same name but does not fill it from these. Each is ke
   - `lst_orgcd.codeCsv`
   - `lst_orgcd.fullCode`
 
-### Unknown tables (13)
+### Unknown tables (7)
 
 These are kept whole in `o19_archive` and as `import_archived_<table>` once
 `--accept unknown-as-archive` is given:
 
-- `CVCImmunization`, `CVCMapping`, `CVCMedication`, `CVCMedicationGTIN`, `CVCMedicationLotNumber`
-- `DHIRSubmissionLog`
 - `dxCodeTranslations`
 - `formintakea`, `formintakeb`, `formintakec`
 - `IntegratorFileLog`
@@ -274,7 +274,7 @@ the site: on its own server these checks read its `Facility` and `clinic` rows a
 It requires `--accept unknown-as-archive`, the run's only required acceptance.
 
 **A blocker the copy cannot raise.** `B2-unknown-tables` counts only the unknown tables that hold
-rows, so this empty copy does not raise it. On the site's server it will, for each of the 13
+rows, so this empty copy does not raise it. On the site's server it will, for each of the seven
 unknown tables that holds rows. The same `--accept unknown-as-archive` acknowledges it.
 
 **Other findings.** Import mode adds `adaptive-columns` (info) and `columns-need-ruling`
@@ -283,7 +283,7 @@ CARLOS schema to compare against.
 
 ## Troubleshooting a failed check
 
-**Only the ledger's second line differs (`manifest o19map-9+…`).** The manifests in
+**Only the ledger's second line differs (`manifest o19map-11+…`).** The manifests in
 `debian/assets/o19-manifest` were regenerated after `expected/` was recorded. Read the rest of the
 diff. If every other change is intended, record the run with `--write-expected` and commit it with
 the manifest change, along with the manifest version named under "What the run reports".

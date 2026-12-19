@@ -1226,8 +1226,8 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
                             type: 'checkbox', name: this.name, value: this.value,
                             id: this.id.substring('delegate_'.length), class: 'unlisted_attachment_check'
                         });
-                        const label = jq('<label>').append(element).append(
-                            document.createTextNode(' Existing attachment unavailable in this list; uncheck to remove.'));
+                        const message = eformUnavailableAttachmentLabel(jq('#attachDocumentsForm'), this.name, this.value);
+                        const label = jq('<label>').append(element).append(document.createTextNode(' ' + message));
                         jq('#attachDocumentsForm').append(jq('<div>').append(label));
                     }
                 }
@@ -1313,6 +1313,15 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
         }
     });
 });
+
+/** The server supplies the lab label only for users with lab read access to this patient. */
+function eformUnavailableAttachmentLabel(picker, name, value) {
+    const labLabel = picker.attr('data-unavailable-lab');
+    if (name === 'labNo' && labLabel && /^(UNRESOLVED|HL7|MDS|CML|BCP):[1-9][0-9]*$/.test(value)) {
+        return labLabel.replace('{0}', value.replace(/^UNRESOLVED:/, ''));
+    }
+    return picker.attr('data-unavailable-attachment');
+}
 
 /** Preserve the lab source when transferring a picker selection to the saved form. */
 function eformAttachmentSubmissionValue(element) {

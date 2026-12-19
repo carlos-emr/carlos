@@ -90,6 +90,10 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="attachmentSelectionDisabled" value="${canManageAttachments ne true}"/>
+<fmt:message var="unavailableAttachment" key="eform.attachment.unavailable"/>
+<c:if test="${requestScope.canReadLabs eq true}">
+    <fmt:message var="unavailableLab" key="eform.attachment.unavailableLab"/>
+</c:if>
 
 <!DOCTYPE html >
 <html>
@@ -250,7 +254,8 @@
 
 </head>
 <body>
-<form id="attachDocumentsForm">
+<form id="attachDocumentsForm" data-unavailable-attachment="${carlos:forHtmlAttribute(unavailableAttachment)}"
+      data-unavailable-lab="${carlos:forHtmlAttribute(pageScope.unavailableLab)}">
     <%-- Script placed in body so functions are available when loaded via jQuery .load() into a parent page --%>
     <script src="${pageContext.request.contextPath}/js/document-preview-retry.js"></script>
     <script type="text/javascript">
@@ -637,7 +642,9 @@
                                                data-lab-type="${carlos:forHtmlAttribute(lab.labType)}"
                                                title="${carlos:forHtmlAttribute(labName)}"
                                                <c:if test="${attachmentSelectionDisabled}">disabled="disabled"</c:if>/>
-                                        <label for="labNo${lab.labType}${lab.segmentID}" title="${carlos:forHtmlAttribute(labName)}">${carlos:forHtml(labName)}&nbsp;</label>
+                                        <label for="labNo${lab.labType}${lab.segmentID}" title="${carlos:forHtmlAttribute(labName)}">
+                                            ${carlos:forHtml(labName)} (${carlos:forHtml(lab.labType)}:${carlos:forHtml(lab.segmentID)})&nbsp;
+                                        </label>
                                         <label for="labNo${lab.labType}${lab.segmentID}"
                                                class="lab-date">${lab.labDateFormated}</label>
                                         <c:if test="${not empty lab.labVersionIds}">
@@ -666,7 +673,7 @@
                                                              <fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.earlierVersionOf">
                                                                  <fmt:param value="${totalVersions - versionLoop.index}"/>
                                                                  <fmt:param value="${totalVersions + 1}"/>
-                                                             </fmt:message>&nbsp;
+                                                             </fmt:message> (${carlos:forHtml(lab.labType)}:${carlos:forHtml(version.key)})&nbsp;
                                                          </label>
                                                         <label for="labNo${lab.labType}${version.key}"
                                                                class="lab-date">(${version.value})</label>

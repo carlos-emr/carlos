@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2017.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "d0c7af3a4d61ef637d2dd062b259db3c4d80209e"
+  },
+  "evidenceSha256": "6ce45eaddcb4e5b9e224b36e39dd992f834a8a8423e35bea1e6c68c52450f57c"
+}

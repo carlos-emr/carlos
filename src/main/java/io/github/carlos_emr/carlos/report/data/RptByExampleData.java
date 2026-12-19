@@ -324,7 +324,7 @@ public class RptByExampleData {
                 progress.markPatientRestricted();
             }
         }
-        try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql)) {
+        try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql.forReport(connection))) {
             statement.setMaxRows(MAX_ROWS + 1);
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             return readStatementResult(statement, progress, enforcePatientLockouts, resolver);

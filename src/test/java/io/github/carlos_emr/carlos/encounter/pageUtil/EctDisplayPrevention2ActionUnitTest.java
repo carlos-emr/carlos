@@ -225,7 +225,7 @@ class EctDisplayPrevention2ActionUnitTest {
             Map<String, String> handlers = handlersByTitle(panel);
             assertThat(handlers.get("Flu")).isEqualTo("popupPage(600,900,'addPreventionData42','"
                     + "\\/carlos\\/prevention\\/ViewAddPreventionData?id=917\\x26demographic_no=42');return false;");
-            assertThat(handlers.get("PAP")).contains("ViewAddPreventionData?prevention=PAP");
+            assertThat(handlers.get("PAP")).contains("ViewAddPreventionData?prevention=PAP").doesNotContain("vaccineLabel");
             assertThat(handlers.get("HepAB")).contains("ViewAddPreventionDataDisambiguate?snomedId=SCT1");
             // An existing record is edited by id, so it never needs the CVC lookup.
             verify(cvcMappingDao, never()).findMultipleByOscarName("Flu");
@@ -307,8 +307,89 @@ class EctDisplayPrevention2ActionUnitTest {
                     .isSameAs(papFailure);
         }
 
+        @Test
+        void shouldAddUnderTheConfiguredType_whenTheRowShowsAPreferredVaccine() throws Exception {
+            preferredFlu = true;
+            var mappings = mock(CVCMappingDao.class);
+            var panel = render(true, mappings, List.of(), false);
+            var row = panel.getItem(0);
+            assertThat(row.getTitle()).endsWith("Generic flu");
+            assertThat(row.getURL()).contains("ViewAddPreventionData?snomedId=46233009\\x26prevention=Inf\\x26")
+                    .contains("\\x26vaccineLabel=Generic%20flu");
+            verify(mappings).findMultipleByOscarName("Inf");
+        }
+
+        private boolean preferredFlu;
+        private boolean uncertainFlu;
+        private boolean dueFlu;
+        private boolean hideFlu;
+        private String fluResult;
         /** Makes the PAP read fail as an unavailable prevention source. */
         private boolean unavailablePap;
+
+        @Test
+        void shouldOmitOnlyTheHiddenItem_whenTheDisplayRuleDoesNotApply() throws Exception {
+            hideFlu = true;
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.numItems()).isEqualTo(2);
+            assertThat(panel.getItem(0).getTitle()).doesNotEndWith("Flu");
+            assertThat(panel.getItem(1).getTitle()).doesNotEndWith("Flu");
+        }
+
+        private NavBarDisplayDAO.Item fluItem(NavBarDisplayDAO panel) {
+            for (int i = 0; i < panel.numItems(); i++) {
+                if (panel.getItem(i).getTitle().endsWith("Flu")) return panel.getItem(i);
+            }
+            throw new AssertionError("Flu is missing from the prevention list");
+        }
+
+        @Test
+        void shouldShowIneligible_whenTheRecordHasRefusalCodeTwo() throws Exception {
+            var dose = history("917", new java.util.Date(2000));
+            dose.put("refused", "2");
+            var panel = render(true, mock(CVCMappingDao.class), List.of(dose), false);
+            var item = fluItem(panel);
+            assertThat(item.getTitle()).isEqualTo("– Flu");
+            assertThat(item.getURL()).contains("id=917");
+        }
+
+        @Test
+        void shouldShowPendingOnlyForAPendingResult_whenTheDoseWasNotRefused() throws Exception {
+            fluResult = "PENDING";
+            assertThat(fluItem(render(true, mock(CVCMappingDao.class))).getTitle()).isEqualTo("⏳ Flu");
+            fluResult = "normal";
+            assertThat(fluItem(render(true, mock(CVCMappingDao.class))).getTitle()).isEqualTo("✓ Flu");
+        }
+
+        @Test
+        void shouldKeepDecisionSupportWarnings_whenTheCatalogueMatchIsCertain() throws Exception {
+            dueFlu = true;
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.getItem(0).getTitle()).isEqualTo("⚠ Flu");
+            assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Flu description");
+        }
+
+        @Test
+        void shouldFlagTheDatedRecordWithoutOfferingANewDose_whenTheNameIsUncertain() throws Exception {
+            uncertainFlu = true;
+            var dose = history("917", new java.util.Date(2000));
+            var panel = render(true, mock(CVCMappingDao.class), List.of(dose), false);
+            var item = panel.getItem(0);
+            assertThat(item.getTitle()).isEqualTo("⚠ Flu");
+            assertThat(item.getDate()).isEqualTo(new java.util.Date(2000));
+            assertThat(item.getLinkTitle()).contains("Check the original record");
+            assertThat(item.getURL()).contains("id=917").doesNotContain("snomedId=");
+        }
+
+        @Test
+        void shouldPrioritizeTimingReview_whenTheRecordedDateIsPartial() throws Exception {
+            var dose = history("917", null);
+            dose.put("cds_imported", true);
+            dose.put("prevention_date_info", io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO
+                    .from(java.sql.Date.valueOf("2019-01-01"), "YYYY"));
+            var panel = render(true, mock(CVCMappingDao.class), List.of(dose), false);
+            assertThat(panel.getItem(0).getLinkTitle()).contains("Timing requires review");
+        }
 
         /** Makes the PAP read fail with this exception instead. */
         private RuntimeException papFailure;
@@ -338,11 +419,21 @@ class EctDisplayPrevention2ActionUnitTest {
                  MockedStatic<PreventionData> data = mockStatic(PreventionData.class);
                  MockedStatic<PreventionDisplayConfig> display = mockStatic(PreventionDisplayConfig.class)) {
                 Prevention prevention = mock(Prevention.class);
-                when(prevention.getWarningMsgs()).thenReturn(new HashMap<>());
+                when(prevention.getWarningMsgs()).thenReturn(dueFlu ? Map.of("Flu", "Due") : Map.of());
                 PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
+                var flu = configured("Flu", uncertainFlu ? null : "46233009");
+                if (preferredFlu) {
+                    flu.put("name", "Generic flu");
+                    flu.put("addType", "Inf");
+                }
+                if (uncertainFlu) {
+                    flu.put("catalogueUncertain", "true");
+                    flu.put("desc", PreventionDisplayConfig.CATALOGUE_WARNING);
+                }
                 when(config.getPreventions()).thenReturn(new ArrayList<>(List.of(
-                        configured("Flu", "46233009"), configured("PAP", null), configured("HepAB", "SCT1"))));
-                when(config.display(any(), any(), eq("42"), anyInt())).thenReturn(true);
+                        flu, configured("PAP", null), configured("HepAB", "SCT1"))));
+                when(config.display(any(), any(), eq("42"), anyInt()))
+                        .thenAnswer(call -> !hideFlu || call.getArgument(1) != flu);
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
@@ -360,7 +451,9 @@ class EctDisplayPrevention2ActionUnitTest {
                             .thenReturn(new ArrayList<>(List.of(pap)));
                     data.when(() -> PreventionData.getPreventionKeyValues("918")).thenReturn(new HashMap<>());
                 }
-                data.when(() -> PreventionData.getPreventionKeyValues("917")).thenReturn(new HashMap<>());
+                var extensions = new HashMap<String, String>();
+                if (fluResult != null) extensions.put("result", fluResult);
+                data.when(() -> PreventionData.getPreventionKeyValues("917")).thenReturn(extensions);
                 if (unavailablePap) {
                     data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42))
                             .thenThrow(new io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException(

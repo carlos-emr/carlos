@@ -1689,6 +1689,20 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
             "the column whose NULL made a migrated clinic's schedule "
             "answer HTTP 500 is no longer in the manifest")
 
+    def test_stable_entities_with_default_table_names_are_readable_in_both_provinces(self):
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                o19map_schema.bind(province)
+                columns = o19map_schema.PRIMITIVE_COLUMNS
+                # CVCImmunization.generic is boxed, even though the getter
+                # returns boolean. Do not turn a missing value into false.
+                self.assertEqual(columns["CVCImmunization"], ["ispa", "versionId"])
+                self.assertEqual(columns["CVCMedication"], ["isBrand", "versionId"])
+                self.assertEqual(columns["AppointmentSearch"], ["active"])
+                self.assertEqual(columns["EFormDocs"], ["document_no", "fdid"])
+                self.assertEqual(columns["PreventionReport"], ["active", "archived"])
+
     def test_every_named_column_is_one_the_target_actually_has(self):
         for table, columns in o19map_schema.PRIMITIVE_COLUMNS.items():
             self.assertIn(table, o19map_schema.CARLOS_COLUMNS, table)
@@ -1726,6 +1740,37 @@ class TestPrimitiveFieldScan(unittest.TestCase):
                       '    private int facilityId;\n'
                       '}\n'),
             {"thing": ["facilityId"]})
+
+    def test_reviewed_default_entity_includes_package_fields_only_when_persistent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "CVCImmunization.java"
+            path.write_text(
+                '@jakarta.persistence.Entity\npublic class CVCImmunization {\n'
+                '    @Id private Integer id;\n'
+                '    boolean ispa;\n'
+                '    private int versionId;\n'
+                '    private Boolean generic;\n'
+                '    public boolean isGeneric() { return generic; }\n'
+                '    static int count;\n'
+                '    @Transient\n    boolean cached;\n'
+                '    // boolean commented;\n'
+                '    void check() {\n        int local;\n    }\n'
+                '}\n', encoding="utf-8")
+            self.assertEqual(load_generator().scan_primitive_columns(root),
+                             {"CVCImmunization": ["ispa", "versionId"]})
+
+    def test_unreviewed_or_renamed_entity_never_gets_a_guessed_table(self):
+        self.assertEqual(self.scan('@Entity public class Thing { private int count; }'), {})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "CVCImmunization.java"
+            for declaration in ('@Entity(name = "Other")', '@Entity @Table(schema = "Other")',
+                                '// @Entity\n', '@Entity class Extra {} @Entity'):
+                with self.subTest(declaration=declaration):
+                    path.write_text(declaration + ' public class CVCImmunization { private int count; }',
+                                    encoding="utf-8")
+                    self.assertEqual(load_generator().scan_primitive_columns(root), {})
 
     def test_a_local_variable_inside_a_method_is_not(self):
         self.assertEqual(

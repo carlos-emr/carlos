@@ -25,8 +25,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsExportO19ArchiveReadSupport;
+import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
+import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
+import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto.Column;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceCatalogue;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -58,6 +65,56 @@ class CdsExportSourceSchemaValidatorUnitTest {
             var columns = drugs.columns().stream().map(column -> column.name()).collect(java.util.stream.Collectors.toSet());
             assertThat(validator.verify(drugs, columns)).matches("[0-9a-f]{64}");
         }
+    }
+
+    @Test
+    void shouldAcceptOnlyReviewedOscarColumns_forBothProvincialSchemas() throws Exception {
+        var fields = Set.copyOf(CdsExportPatientTableReadSupport.Plan.CVC_IMMUNIZATION.columns());
+        String route = "import_archived_route";
+        var location = new Column("import_archived_contentLocation", "varchar(255)", "YES",
+                "latin1", "latin1_swedish_ci", null);
+        for (var profile : CdsExportSourceCatalogue.current().profiles()) {
+            var dhir = profile.tables().get("DHIRSubmissionLog");
+            var status = new Column("import_archived_status", "varchar(255)", "YES",
+                    "latin1", "latin1_swedish_ci", null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(withColumn(dhir, location), status)))
+                    .isEqualTo(dhir);
+            var form = profile.tables().get("formRourke2017");
+            var id = new Column("import_archived_ID", "int(10)", "YES", null, null, null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(form, id))).isEqualTo(form);
+            var unexpected = new Column("import_archived_ID", "int(10)", "NO", null, null, null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(form, unexpected)))
+                    .isEqualTo(withColumn(form, unexpected));
+            var queue = profile.tables().get("erefer_attachment");
+            var flag = new Column("import_archived_archived", "tinyint(1)", "YES", null, null, null);
+            assertThat(CdsExportO19ArchiveReadSupport.nativeSchema(withColumn(queue, flag))).isEqualTo(queue);
+            var stock = profile.tables().get("CVCImmunization");
+            var digest = validator.verify(stock, fields);
+            var archived = new Column(route, "varchar(10)", "YES", "utf8mb4", "utf8mb4_general_ci", null);
+            var imported = withColumn(stock, archived);
+            assertThat(validator.verify(imported, fields)).isEqualTo(digest);
+            var overreach = new HashSet<>(fields);
+            overreach.add(route);
+            assertThatThrownBy(() -> validator.verify(imported, overreach))
+                    .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+            for (var unreviewed : List.of(
+                    location,
+                    new Column(route, "varchar(255)", "YES", "latin1", "latin1_swedish_ci", null),
+                    new Column(route, "varchar(10)", "NO", "latin1", "latin1_swedish_ci", null),
+                    new Column(route, "varchar(10)", "YES", "latin1", "latin1_bin", null),
+                    new Column(route, "varchar(10)", "YES", "latin1", "latin1_swedish_ci", "displayName"))) {
+                var drift = withColumn(stock, unreviewed);
+                assertThatThrownBy(() -> validator.verify(drift, fields))
+                        .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
+            }
+        }
+    }
+
+    private static CdsExportTableSchemaDto withColumn(CdsExportTableSchemaDto stock, Column column) {
+        var fields = new ArrayList<>(stock.columns());
+        fields.add(column);
+        fields.sort(java.util.Comparator.comparing(Column::name));
+        return new CdsExportTableSchemaDto(stock.table(), stock.engine(), fields, stock.primaryKeyColumns());
     }
 
     @Test

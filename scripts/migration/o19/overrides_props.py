@@ -29,7 +29,7 @@ carrying it.
 """
 
 # Keep the shared manifest generation token with the schema conversion rules.
-PROPS_MAP_VERSION = "o19map-10"
+PROPS_MAP_VERSION = "o19map-11"
 
 KEYS = {
     # --- clinic identity / billing (carry) --------------------------------

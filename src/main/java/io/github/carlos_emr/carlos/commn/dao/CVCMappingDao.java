@@ -36,9 +36,20 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 
 public interface CVCMappingDao extends AbstractDao<CVCMapping>, CdsExportPatientTableReadDao {
+    /** The mapping under this configured name, without falling back to a retired alias. */
     CVCMapping findByOscarName(String oscarName);
 
     CVCMapping findBySnomedId(String cvcSnomedId);
 
+    /**
+     * Candidates for the current and retired names. Agreeing rows represent one
+     * choice, with the requested name preferred. Preserve conflicts for review.
+     */
     List<CVCMapping> findMultipleByOscarName(String oscarName);
+
+    /** For interactive prevention selection, use aliases only if the candidates agree. */
+    default CVCMapping findByPreventionType(String oscarName) {
+        List<CVCMapping> mappings = findMultipleByOscarName(oscarName);
+        return mappings.size() == 1 ? mappings.getFirst() : null;
+    }
 }

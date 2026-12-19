@@ -54,7 +54,7 @@
     EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
     Integer demographicNo;
     try {
-        EFormData eFormData = eFormDataDao.find(fdid);
+        EFormData eFormData = eFormDataDao.find(fdid.intValue());
         demographicNo = eFormData != null ? eFormData.getDemographicId() : null;
     } catch (Exception e) {
         io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Failed to load eForm data for fdid=" + fdid, e);
@@ -65,10 +65,16 @@
         out.print("<em>No attachments</em>");
         return;
     }
+    if (demographicNo <= 0 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
+            || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", demographicNo)) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        return;
+    }
 
     DocumentAttachmentManager attachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
     boolean canReadDocuments = securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null);
-    boolean canReadLabs = securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null);
+    boolean canReadLabs = securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)
+            && securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", demographicNo);
     boolean canReadHrm = securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null);
     boolean canReadEforms = securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null);
     boolean canReadForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null);

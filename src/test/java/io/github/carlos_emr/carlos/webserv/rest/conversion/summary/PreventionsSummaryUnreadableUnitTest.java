@@ -118,18 +118,61 @@ class PreventionsSummaryUnreadableUnitTest {
 
     /** Runs the real summary over two configured types; the second read fails when asked to. */
     private static SummaryTo1 summarize(LoggedInInfo user, boolean papUnreadable) {
+        return summarize(user, papUnreadable, List.of());
+    }
+
+    @Test
+    void shouldKeepDatedAndConfiguredRows_whenALegacyPreventionHasNoType() {
+        var dose = mock(io.github.carlos_emr.carlos.commn.model.Prevention.class);
+        when(dose.getId()).thenReturn(47);
+        when(dose.getPreventionDate()).thenReturn(java.sql.Date.valueOf("2024-10-01"));
+
+        var rows = summarize(new LoggedInInfo(), false, List.of(dose)).getSummaryItem();
+
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(1).getDisplayName()).isEqualTo("PAP");
+        assertThat(rows.getLast().getDate()).isEqualTo(dose.getPreventionDate());
+        assertThat(rows.getLast().getWarning()).isNullOrEmpty();
+    }
+
+    @Test
+    void shouldMarkOnlyTheUncertainDoseAndPreserveItsDate() {
+        var user = new LoggedInInfo();
+        user.setLocale(Locale.FRENCH);
+        var dose = mock(io.github.carlos_emr.carlos.commn.model.Prevention.class);
+        when(dose.getId()).thenReturn(47);
+        when(dose.getPreventionType()).thenReturn("Generic influenza");
+        when(dose.getPreventionDate()).thenReturn(java.sql.Date.valueOf("2024-10-01"));
+        var other = mock(io.github.carlos_emr.carlos.commn.model.Prevention.class);
+        when(other.getId()).thenReturn(48);
+        when(other.getPreventionType()).thenReturn("PAP");
+        var rows = summarize(user, false, List.of(dose, other)).getSummaryItem();
+        var item = rows.get(rows.size() - 2);
+        assertThat(item.getDisplayName()).isEqualTo("Generic influenza");
+        assertThat(item.getDate()).isEqualTo(dose.getPreventionDate());
+        assertThat(item.getIndicatorClass()).isEqualTo("highlight");
+        assertThat(item.getWarning()).isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.FRENCH)
+                .getString("prevention.cvc.catalogueUncertain"));
+        assertThat(rows.getLast().getWarning()).isNullOrEmpty();
+    }
+
+    private static SummaryTo1 summarize(LoggedInInfo user, boolean papUnreadable,
+            List<io.github.carlos_emr.carlos.commn.model.Prevention> records) {
         // SpringUtils is mocked first: PreventionData and PreventionDisplayConfig resolve beans in
         // their static initializers, and a failed class initialization poisons the whole fork.
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
              MockedStatic<PreventionData> data = mockStatic(PreventionData.class);
              MockedStatic<PreventionDisplayConfig> display = mockStatic(PreventionDisplayConfig.class)) {
             PreventionManager manager = mock(PreventionManager.class);
-            when(manager.getPreventionsByDemographicNo(user, PATIENT)).thenReturn(List.of());
+            when(manager.getPreventionsByDemographicNo(user, PATIENT)).thenReturn(records);
+            data.when(() -> PreventionData.getExtValue("47", "result")).thenReturn("");
+            data.when(() -> PreventionData.getExtValue("48", "result")).thenReturn("");
             Prevention decisionSupport = mock(Prevention.class);
             Hashtable<String, String> warnings = new Hashtable<>();
             warnings.put("Flu", "Flu is overdue");
             when(decisionSupport.getWarningMsgs()).thenReturn(warnings);
             PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
+            when(config.isCatalogueUncertain("Generic influenza")).thenReturn(true);
             when(config.getPreventions()).thenReturn(new ArrayList<>(List.of(configured("Flu"), configured("PAP"))));
             when(config.display(eq(user), any(), eq("7"), anyInt())).thenReturn(true);
 

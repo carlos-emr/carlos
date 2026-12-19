@@ -45,9 +45,25 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# The post-copy step now derives clinic settings from imported facilities.
-# Do not resume a partial copy that may have skipped this step.
-SCHEMA_MAP_VERSION = "o19map-10"
+# Earlier imports may already have archived a table we now copy live.
+SCHEMA_MAP_VERSION = "o19map-11"
+
+# Additional source tables from upstream stable (#7152). These have empty
+# live targets and are optional on older dumps. Keep SystemPreferences on
+# the review/archive path: Flyway seeds it and the roles step updates the
+# four clinic settings from the imported Facility rows.
+STABLE_SOURCE_COMMIT = "b425be066fa17f7dff0a4e0ee58e41bf89b83d81"
+STABLE_COPY_TABLES = {
+    "common": {
+        "AppointmentSearch", "CVCImmunization", "CVCMapping", "CVCMedication",
+        "CVCMedicationGTIN", "CVCMedicationLotNumber", "DHIRSubmissionLog",
+        "DocumentExtraReviewer", "EFormDocs", "ISO36612", "PreventionReport",
+        "consultationRequestExtArchive", "consultationRequestsArchive",
+        "erefer_attachment", "erefer_attachment_data", "formRourke2017",
+        "form_boolean_value", "rbt_groups",
+    },
+    "bc": {"formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"},
+}
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2
@@ -363,6 +379,7 @@ FK_REMAP = {
     "criteria_type_option": {"CRITERIA_TYPE_ID": "criteria_type"},
     "criteria": {"CRITERIA_TYPE_ID": "criteria_type"},
     "consultationRequests": {"serviceId": "consultationServices"},
+    "consultationRequestsArchive": {"serviceId": "consultationServices"},
     "serviceSpecialists": {"serviceId": "consultationServices"},
     "tickler": {"category_id": "tickler_category"},
     # measurementType.validation is a varchar holding validations.id
@@ -373,7 +390,10 @@ FK_REMAP = {
 
 # Preserve established OAuth 1.0a grants across a clinic migration. Browser/security
 # sessions and unfinished authorization handshakes still stay in the archive.
-ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken"}
+# Keep the complete checkbox set in its verified archive. At clinical
+# startup only rows tied to an imported 2017 parent enter form_boolean_value.
+# Other editions can reuse the very same ID for another patient.
+ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken", "form_boolean_value"}
 
 # Copied verbatim, including access-token secrets. The existing carry-credentials
 # acknowledgement covers these; migration does not rotate or renew credentials.
@@ -804,7 +824,7 @@ B3_COLUMNS = {
 #
 # RENAMES is target -> source, the direction `source_expr` reads.
 #
-# Empty, and audited rather than assumed. `check-entity-names.py` compares
+# The baseline has no renames. `check-entity-names.py` compares
 # the JPA @Column mappings in both trees -- the code's own statement of
 # which field is which column, which catches a rename even where the DDL
 # comparison cannot (both sides holding a column of the matching name).
@@ -818,7 +838,9 @@ B3_COLUMNS = {
 # invisible to the comparison, and neither @JoinColumn nor the O19
 # .hbm.xml mappings are read. "No mismatches" is a statement about what
 # was compared. Re-run it when curating this file.
-RENAMES = {}
+# Reserve the lab source placeholder as a second use of document_no. A fork's
+# EFormDocs.lab_type remains an unmapped source column for archival.
+RENAMES = {"EFormDocs": {"lab_type": "document_no"}}
 
 # Ruled coincidental: (table, o19_column) -> (why, the CARLOS columns the
 # ruling covers). Keyed by the individual column rather than the table so
@@ -983,6 +1005,7 @@ CHARSET_SCAN = {
     "tickler": ["message"],
     "messagetbl": ["thesubject", "themessage"],
     "consultationRequests": ["reason", "clinicalInfo"],
+    "consultationRequestsArchive": ["reason", "clinicalInfo"],
     "demographiccust": ["content"],
 }
 
@@ -1019,7 +1042,40 @@ CARLOSDOC_SEED_DELETES = [
 # CARLOS-added NOT NULL columns without defaults: the value the import
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
+# The CLI keeps these original values in import_archived_<column> as well
+# as writing the curated expression. The parent ID proves which Rourke
+# rows came from this import, even if a later form reuses a missing ID.
+PRESERVE_EXPRESSION_INPUTS = {
+    "formRourke2017": {"ID"},
+    "erefer_attachment": {"archived"},
+    "DHIRSubmissionLog": {"status"},
+}
+
 VALUE_EXPRS = {
+    "formRourke2017": {"ID": "s.`ID`"},
+    # Never deliver a source referral's documents with a new Ocean referral.
+    "erefer_attachment": {"archived": "1"},
+    # OSCAR persisted Error + bundleId after HTTP 201, then recorded the
+    # client request and Submitted in a separate write. An interruption
+    # between writes needs the existing pending hold before any retry.
+    # Normalize both blocking states for the claim and startup checks.
+    # The archive keeps the exact source spelling, including padding.
+    "DHIRSubmissionLog": {
+        # MariaDB TRIM removes spaces only. Strip edge whitespace from the
+        # status and require actual non-whitespace content in each identifier.
+        "status": "CASE LOWER(REGEXP_REPLACE(s.`status`, '^[[:space:]]+|[[:space:]]+$', '')) "
+                  "WHEN 'submitted' THEN 'Submitted' "
+                  "WHEN 'pending' THEN 'pending' "
+                  "WHEN 'error' THEN IF(s.`bundleId` REGEXP '[^[:space:]]' "
+                  "AND COALESCE(s.`clientRequestId`, '') NOT REGEXP '[^[:space:]]', "
+                  "'pending', s.`status`) ELSE s.`status` END",
+    },
+    # Preserve the bare OSCAR reference as explicitly unresolved. The
+    # existing attachment API treats a legacy CARLOS NULL as eligible for
+    # lookup by current patient route, which cannot prove the original lab.
+    "EFormDocs": {
+        "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN 'UNRESOLVED' END",
+    },
     # Every imported patient belongs to CARLOS (program index zero).
     # Historical program references in notes and admissions are separate.
     "demographic": {"program_id": "0"},

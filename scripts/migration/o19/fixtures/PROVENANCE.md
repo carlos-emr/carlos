@@ -12,7 +12,17 @@ during rehearsal fixture generation is the upstream OSCAR EMR repository.
 | `demo-data/demo.sql` | `release/demo.sql` | GPL v2 (header preserved: "Copyright Peter Hutten-Czapski 2012 released under the GPL v2"). Upstream's synthetic demonstration dataset: invented patients, providers and encounters for training installs — no real person or clinic. |
 | `properties/oscar_mcmaster.properties` | `src/main/resources/oscar_mcmaster.properties` | GPL (upstream project license; file header preserved). Byte-identical except that every secret value (passwords, API keys, conformance keys) reads `<redacted-in-fixture>`; upstream's placeholder account names (`db_username=root`, `OMD_HRM_USER=mcmu`, …) are upstream's own published values rather than a clinic's credentials, so they are kept byte-identical. That is a statement about this fixture, not a classification of the keys: the toolchain treats those key NAMES as credential-shaped (`o19map_props.SECRET_DEFAULT_KEYS`), so no value for them ever reaches the generated `O19_DEFAULTS` baseline and a clinic's real value is always surfaced for review instead of being diffed against a stock one. Re-vendoring must preserve both halves: the fixture may carry upstream's placeholder, the shipped manifest carries no value for these keys at all. `faxIdentifier` is kept as shipped for the same reason: it is upstream's stock value for the OSCAR fax relay, which O19 ships disabled (`faxEnable=no`) and CARLOS does not carry at all — the props manifest classifies it `dropped-flag`. Keeping it also keeps it in the generated `O19_DEFAULTS` baseline, so a clinic that never touched the value is still recognised as unmodified rather than reported as a clinic override. |
 
-Everything else under `fixtures/` is synthetic CARLOS-authored fixture
+`stable-tables.sql` contains schema declarations from the same repository's
+`stable` branch at `b425be066fa17f7dff0a4e0ee58e41bf89b83d81` (2026-06-13,
+GNU GPL v2 per upstream `COPYING`). It contains no rows. To reproduce it,
+take the CREATE TABLE statements listed in `STABLE_COPY_TABLES` in source
+order from `database/mysql/oscarinit.sql` (common) and
+`database/mysql/oscarinit_bc.sql` (BC), through the closing parenthesis.
+The one extra ALTER includes `DHIRSubmissionLog.contentLocation` from
+`database/mysql/updates/update-2018-07-23.sql`. The init file lacks that
+column, so a fresh install and a patched database can differ.
+
+The following files are synthetic CARLOS-authored fixture
 content (clearly-fake values only — no real clinic or patient data):
 
 - `drug-special.sql` — isolated-schema encoding regression data for the

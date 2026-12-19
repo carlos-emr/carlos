@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -1824,6 +1825,20 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should propagate the original error when a non-lab attachment copy fails")
+        void shouldPropagateCopyFailure_whenDocumentLinkRejectedByDao() {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            var document = new io.github.carlos_emr.carlos.commn.model.EFormDocs(5, 302, "D", "111");
+            when(eFormDocsDao.findByFdidForUpdate(5)).thenReturn(List.of(document));
+            var failure = new IllegalArgumentException("Invalid document link");
+            doThrow(failure).when(eFormDocsDao).persist(any(io.github.carlos_emr.carlos.commn.model.EFormDocs.class));
+
+            Map<String, String> values = Map.of("bp", "1");
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                    .isSameAs(failure);
+        }
+
+        @Test
         @DisplayName("should refuse as an instance-level denial, not a 409, when a retired row's patient is closed to the caller")
         void shouldRefuseAsInstanceDenial_whenRetiredRowDenied() {
             EFormData previous = instance(5, false);
@@ -2339,12 +2354,14 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                     EFormInstanceService.AUDIT_CONTENT, "5", null, null));
         }
 
-        @Test
-        @DisplayName("should audit null demographicNo when reading a patient-independent form with zero demographicId")
-        void shouldAuditNullDemographicNo_whenReadingPatientIndependentForm() {
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(ints = 0)
+        @DisplayName("should audit null demographicNo when reading a patient-independent form with null or zero demographicId")
+        void shouldAuditNullDemographicNo_whenReadingPatientIndependentForm(Integer demographicId) {
             EFormData independent = instance(5, true);
             independent.setPatientIndependent(true);
-            independent.setDemographicId(0);
+            independent.setDemographicId(demographicId);
             when(eFormDataDao.find(5)).thenReturn(independent);
 
             service.get(loggedInInfo, 5);
@@ -2353,12 +2370,14 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                     EFormInstanceService.AUDIT_CONTENT, "5", null, null));
         }
 
-        @Test
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(ints = 0)
         @DisplayName("should refuse revising a patient-independent form whose demographicId is null or zero")
-        void shouldRefuseRevision_whenPatientIndependentFormHasNoPositiveDemographicId() {
+        void shouldRefuseRevision_whenPatientIndependentFormHasNoPositiveDemographicId(Integer demographicId) {
             EFormData independent = instance(5, true);
             independent.setPatientIndependent(true);
-            independent.setDemographicId(null);
+            independent.setDemographicId(demographicId);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(independent);
 
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, "subject", Map.of(), "/carlos", Set.of()))

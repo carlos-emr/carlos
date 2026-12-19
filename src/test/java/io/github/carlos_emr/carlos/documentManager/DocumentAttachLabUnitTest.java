@@ -4,10 +4,14 @@ package io.github.carlos_emr.carlos.documentManager;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -106,6 +110,29 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepBothRowsButRejectGroupRemoval_whenThePickerCannotDistinguishUnresolvedLinks() {
+        eformOwner(42);
+        var first = new EFormDocs(12, 77, "L", "999998");
+        first.setId(5);
+        first.setLabType("UNRESOLVED");
+        var second = new EFormDocs(12, 77, "L", "999997");
+        second.setId(6);
+        second.setLabType("UNRESOLVED");
+        when(eformDocs.findByFdidIdDocTypeForUpdate(12, "L")).thenReturn(List.of(first, second));
+
+        attachments.attachToEForm(new String[]{"UNRESOLVED:77"}, DocumentType.LAB, "provider", 12);
+        verify(transactions).commit(any());
+        routed("MDS", 77, 42);
+        assertThatThrownBy(() -> attachments.attachToEForm(new String[]{"MDS:77"}, DocumentType.LAB, "provider", 12))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Review");
+        verify(transactions).rollback(any());
+        verify(eformDocs, never()).merge(any());
+        verify(eformDocs, never()).persist(any());
+        assertThat(first.getDeleted()).isNull();
+        assertThat(second.getDeleted()).isNull();
+    }
+
+    @Test
     void shouldValidateWholeSelectionBeforeDetach_whenOneLabBelongsToAnotherPatient() {
         consultOwner(42);
         routed("HL7", 8, 99);
@@ -172,6 +199,24 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         assertThat(existing.getDeleted()).isNull();
         verify(consultDocs, never()).persist(any());
         verify(consultDocs, never()).merge(any());
+        verify(transactions).rollback(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseCopyingRestrictedLabs_evenIfAccessChangedSinceTheFormWasOpened(boolean canRead) {
+        eformOwner(42);
+        var info = new LoggedInInfo();
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(info, "_lab", "r", "42")).thenReturn(canRead);
+        registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security, null, null, null, null));
+        var secured = new DocumentAttach(info, 42, false);
+        // A page opened before the upgrade may still submit its old placeholder.
+        String[] selection = {"RESTRICTED"};
+        assertThatThrownBy(() -> secured.attachToEForm(selection, DocumentType.LAB, "provider", 12))
+                .isInstanceOf(canRead ? IllegalArgumentException.class : SecurityException.class);
+        verify(eformDocs, never()).persist(any());
+        verify(eformDocs, never()).merge(any());
         verify(transactions).rollback(any());
     }
 

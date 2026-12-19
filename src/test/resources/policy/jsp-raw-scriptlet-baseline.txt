@@ -561,7 +561,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionListManager.jsp
 15	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionManager.jsp
 34	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionReporting.jsp
-43	2	src/main/webapp/WEB-INF/jsp/prevention/index.jsp
+33	2	src/main/webapp/WEB-INF/jsp/prevention/index.jsp
 3	0	src/main/webapp/WEB-INF/jsp/prevention/review.jsp
 2	0	src/main/webapp/WEB-INF/jsp/prevention/test_case.jsp
 32	0	src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp

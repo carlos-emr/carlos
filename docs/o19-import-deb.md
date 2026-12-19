@@ -758,6 +758,10 @@ gate has no override.
    contacts UI. Each row names both values; restore any the clinic wants
    by adding the key to `/etc/carlos-emr/carlos.properties` yourself.
 
+   Check the [clinical startup counts](#check-for-exceptions-before-cutover)
+   after the restart. They identify any lab links or registry requests that
+   need attention before clinical use.
+
    **Confirm the clinic’s site-access policy before clinical use.** An active
    `multisites` entry in OSCAR’s `oscar.properties` appears in the reviewed
    fragment for Ontario and BC. When OSCAR used `on`, `yes` or `true`
@@ -864,9 +868,176 @@ gate has no override.
    does not waive it; and it is asked only of the copies the import owns,
    which nothing in the application writes — the live tables were verified
    at P7 and, by step 4, the EMR has been started (its startup writes
-   `site`, `providersite`, `ProviderPreference` and audit rows) and
-   reviewed, so re-measuring them here would refuse every cleanup that
+   `site`, `providersite`, `ProviderPreference` and audit rows) and reviewed,
+   so re-measuring them here would refuse every cleanup that
    followed these steps in order.
+
+## Tables from OSCAR stable
+
+With `o19map-11`, both provinces recognize 18 additional tables from OSCAR's
+June 2026 `stable` schema. The importer copies 17 directly and CARLOS loads
+eligible Rourke answers from the remaining table at first clinical startup. These include consultation
+history and its extensions, eForm document links, additional document
+reviewers, Rourke 2017 records, CVC vaccine data, DHIR submission logs and
+eReferral attachments. BC also imports `formBCAR2020`, `formBCAR2020Data`
+and `formBCAR2020Text`. The importer skips tables absent from older dumps.
+
+Export a fresh standalone preflight from the updated package before
+assessing the source. Check the adaptation ledger for the expected
+`copy` entries and spot-check linked records after import. The five
+additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
+have no native destination and remain available as archived columns.
+The importer also preserves the original Rourke ID, submission status and
+referral archive flag in `import_archived_ID`, `import_archived_status`
+and `import_archived_archived` on their respective tables. The ledger labels
+the preserved source values `dropped` even when a derived value also
+appears in the live column.
+On these new live tables Query by Example excludes all `import_archived_`
+columns, including additional fields from clinic-specific forks. It grants
+only named live columns on reportable tables, even before import. On a
+manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
+before import. Saved reports can still use `*` or a qualified wildcard
+such as `v.*` on all reportable tables copied by this mapping, including
+`CVCMapping` and `EFormDocs`. CARLOS preserves the order of the live
+columns. For joins that combine same-named columns or include a derived
+table, qualify the wildcard or list the live columns. See the
+[reporting grant rules](query-by-example-least-privilege.md) for details.
+
+CDS export accepts the nine reviewed preservation fields with their expected
+definitions and reads only native vaccine fields. Other schema differences,
+including additional clinic fields, can still stop export with
+`CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW` or
+`CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED`. Review the indicated schema
+before relying on CDS export. Keep the original and archived values intact.
+
+**Rollback after a completed import.** A package-only downgrade can expose
+preserved data when an older package refreshes reporting grants. Follow the
+[reporting rollback procedure](query-by-example-least-privilege.md#rollback)
+before changing versions on an imported database.
+
+### Check for exceptions before cutover
+
+The packaged import and the normal post-import startup handle the following
+safeguards automatically. Clinics do not need to run a conversion script.
+
+- The adaptation ledger shows `form_boolean_value` as archived. Both archive
+  copies retain the original answers. CARLOS loads only answers whose form
+  edition and ID match an imported Rourke 2017 record. An archived 2020
+  form or an answer without a matching parent stays in the archive, even if
+  a new patient later gets the same form number. Spot-check a 2017 form
+  with known answers in the chart after startup. Preserve the archive for
+  access to other editions.
+- CARLOS keeps imported Ocean attachment batches as history. It never sends
+  them with a new referral. For a referral that was in progress at cutover,
+  check its delivery status in Ocean before continuing. If still unsent,
+  review and select the intended attachments on that referral.
+
+Vaccination history needs no manual remapping at cutover. Both chart views
+and the printout keep the recorded vaccine name and date even if codes are
+missing or conflicting, or current and retired mappings disagree on the
+preferred vaccine. The classic view groups affected generic names under
+**Immunizations to verify**. Check the original record before relying on
+an uncertain match. CARLOS does not use it to choose a vaccine for a new dose.
+
+CARLOS automatically checks for unconfirmed imported eForm lab attachments and
+pending DHIR submissions at every clinical startup. The import operator
+can find both counts in the service journal after the post-import restart.
+
+```sh
+sudo journalctl -u carlos-emr -b --grep='Clinical startup unresolved_lab_links=' -n 1
+```
+
+Confirm the timestamp and successful startup. **If both counts are zero,
+neither check requires chart review.** A missing line gives no assurance.
+If startup fails, keep the clinic offline and investigate the logs.
+If the journal is unavailable, this optional read-only query on the target
+database gives the same counts.
+
+```sql
+SELECT
+    (SELECT COUNT(*) FROM EFormDocs
+     WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED') AS unresolved_lab_links,
+    (SELECT COUNT(*) FROM DHIRSubmissionLog
+     WHERE LOWER(status) REGEXP '^[[:space:]]*pending[[:space:]]*$') AS pending_dhir_submissions;
+```
+
+- If `unresolved_lab_links` is positive, confirm the affected attachments
+  in the chart before printing or revising those forms through the API.
+  OSCAR stable saved the lab number without the source system. Two systems
+  can use the same number for the same patient. Even a single remaining
+  route can point to a different result if the original route disappeared.
+  CARLOS keeps the original number and marks these imported links
+  `UNRESOLVED` until confirmed. The count excludes older native CARLOS links
+  with a null source. A clinic fork's extra `lab_type` column stays in
+  `import_archived_lab_type` for review.
+  - Both attachment pickers show the original lab number to authorized
+    users and label candidates with their source and number. Compare the
+    original result with the chart. Select the verified result and uncheck
+    only its matching unavailable entry. Leave other unresolved links checked.
+    If another user changes the labs while the picker is open, CARLOS refuses
+    the stale save. Reload the form and review the current selection.
+    If the original cannot be verified, leave the link unresolved. When
+    copying a saved form in the browser, an authorized user can retain
+    the checked imported link. It remains unavailable until confirmed.
+    An API revision with an unresolved link rolls back in full, preserving
+    the previous form and its attachments.
+  - If several unresolved links on the same form share a lab number, the
+    picker cannot distinguish them. CARLOS stops a copy or an attempt to
+    remove those links together. You can update other attachments on the
+    original form if you leave all those links checked. Compare the original
+    results, providers and dates with the lab team. If a separate form is
+    needed, create one and attach only results you can verify individually.
+    Keep the original for reference.
+  - Copying an eForm with an active lab link requires permission to read
+    the patient's labs, even when editing only the form text. If the save
+    is refused, the original form and its attachments remain intact. Have
+    a clinician with the required access reopen the original, review the
+    attachments and save the intended changes. A user who cannot see the
+    links cannot safely decide which ones the copy should retain.
+  - If the correct patient route is missing, reconcile it with the clinic's lab team
+    first. Reselecting the lab cannot restore a missing route. Never infer a source
+    from the lab number alone or route a result to another patient to clear the check.
+  - Reopen the current form, verify the attachment against the patient's chart and
+    confirm the intended changes before retrying an API revision.
+- If `pending_dhir_submissions` is positive, the clinic administrator should
+  reconcile those requests with the immunization lead and DHIR support
+  before resuming submissions for the affected immunizations. Use the
+  original request or bundle identifiers and registry records to verify
+  delivery through an authorized channel. A pending row may represent a
+  request that reached the registry. OSCAR could record `Error` with a
+  bundle ID after HTTP 201 and stop before saving the client request ID.
+  The importer treats that combination as pending. It also recognizes
+  `pending` and `Submitted` with mixed case, surrounding spaces, tabs or
+  line breaks. It preserves the exact source text in `import_archived_status`.
+  Confirmed CARLOS rejections remain retryable.
+  CARLOS blocks a new submission for that immunization, even if a later
+  log entry exists. Leave the block in place while delivery is uncertain.
+  Do not edit or re-enter the held dose to bypass it. An unrelated eligible
+  dose can proceed through its own **Save & Submit** review. CARLOS never
+  sends part of a reviewed bundle. If the registry accepted the held dose,
+  reconcile the local acknowledgement without resending. If it confirms non-delivery,
+  arrange an audited correction with support before a new clinical review.
+  The importer preserves the log. It cannot confirm delivery or release a
+  pending request. Never delete log rows or reset statuses in bulk.
+- CVC mappings retain the original clinic names. The prevention screens
+  check current and retired names together (for example, `Inf` and `Flu`).
+  A retired mapping can supply vaccine details but keeps the current history key.
+  A preference under the current name replaces the configured choice only when
+  the matching vaccine is available without a picklist name conflict. If the SNOMED
+  code or CVC preference differs, CARLOS leaves the choice to the user.
+  When a code identifies one configured vaccine type, all picklist
+  labels for that code save a new dose under that type. Earlier generic doses count toward reminders when the saved
+  label and code together identify that same type unambiguously. For
+  example, **Generic influenza** can count toward the `Inf` reminder
+  without renaming the original record. CDS import retains the configured
+  key for the declared Health Canada type so that export can verify it.
+  Existing doses keep their recorded names, including retired and generic
+  picklist names.
+
+Populated tables outside the manifest still require review, including
+`SystemPreferences`. CARLOS derives its [clinic settings](#clinic-settings)
+from the imported facilities. This update applies to new copies and does
+not move data out of a completed import's archive.
 
 ## What is preserved rather than migrated
 

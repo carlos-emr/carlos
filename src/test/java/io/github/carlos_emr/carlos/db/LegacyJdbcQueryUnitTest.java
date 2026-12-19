@@ -569,6 +569,44 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheCurrentProjection_whenPreparingAValidatedCursor() throws SQLException {
+        var source = mock(DataSource.class);
+        var connection = mock(Connection.class);
+        var statement = mock(PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        registerMock(DataSource.class, source);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement("select id, clinicType from CVCMapping",
+                ResultSet.TYPE_SCROLL_SENSITIVE, ResultSet.CONCUR_READ_ONLY)).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(rows);
+        var preview = LegacyJdbcQuery.trustedSelectSql("select id from CVCMapping")
+                .withReportProjection(current -> {
+                    assertThat(current).isSameAs(connection);
+                    return LegacyJdbcQuery.trustedSelectSql("select id, clinicType from CVCMapping");
+                });
+
+        try (var result = LegacyJdbcQuery.getPreparedResultSet(preview)) {
+            assertThat(result.next()).isFalse();
+        }
+        verify(rows).close();
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
+    void shouldStopBeforePreparingThePreview_whenTheProjectionLookupFails() throws SQLException {
+        var connection = mock(Connection.class);
+        var failure = new SQLException("Column metadata unavailable");
+        var preview = LegacyJdbcQuery.trustedReportSelectSql("select id from CVCMapping")
+                .withReportProjection(current -> { throw failure; });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(connection, preview, 10, deadline))
+                .isSameAs(failure);
+        verify(connection, never()).prepareStatement(anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
     void shouldRejectInvalidBudgets_beforeAcquiringReportConnection() throws Exception {
         DataSource dataSource = mock(DataSource.class);
         registerMock(DataSource.class, dataSource);
@@ -576,6 +614,10 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, 0, 1))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, 1, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, Integer.MAX_VALUE, 1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, 0, Long.MAX_VALUE))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(dataSource, never()).getConnection();
     }

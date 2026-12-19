@@ -178,6 +178,12 @@ public class PreventionsSummary implements Summary {
         for (Prevention prevention : preventions) {
             summaryItem = new SummaryItemTo1(prevention.getId(), prevention.getPreventionType(), url, "prevention");
             summaryItem.setDate(prevention.getPreventionDate());
+            if (pdc.isCatalogueUncertain(prevention.getPreventionType())) {
+                summaryItem.setIndicatorClass("highlight");
+                var locale = java.util.Objects.requireNonNullElse(loggedInInfo.getLocale(), Locale.getDefault());
+                summaryItem.setWarning(ResourceBundle.getBundle("oscarResources", locale)
+                        .getString("prevention.cvc.catalogueUncertain"));
+            }
             if (prevention.isRefused()) {
                 summaryItem.setIndicatorClass("refused");
             } else if (prevention.isIneligible()) {
@@ -199,7 +205,7 @@ public class PreventionsSummary implements Summary {
     private boolean isPreventionExist(List<Prevention> preventions, String prevName) {
 
         for (Prevention prevention : preventions) {
-            if (prevention.getPreventionType().equals(prevName)) {
+            if (java.util.Objects.equals(prevention.getPreventionType(), prevName)) {
                 return true;
             }
         }

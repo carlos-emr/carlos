@@ -24,9 +24,21 @@ package io.github.carlos_emr.carlos.report.data;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +48,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 @Tag("unit")
 @Tag("report")
@@ -193,6 +206,292 @@ class QueryByExampleSqlValidatorUnitTest {
                 .isInstanceOf(QueryByExampleValidationException.class);
     }
 
+    @Test
+    void shouldExpandImportedStarsInNativeOrder_withoutChangingBindingsOrOtherTables() throws Exception {
+        String sql = "SELECT d.*, `v`.*, 'v.*', ? FROM demographic d JOIN carlos.CVCImmunization `v` ON d.demographic_no = v.id";
+        String expected = "SELECT d.*, `v`.id, `v`.versionId, `v`.snomedConceptId, `v`.displayName, `v`.picklistName, "
+                + "`v`.generic, `v`.prevalence, `v`.parentConceptId, `v`.ispa, 'v.*', ? "
+                + "FROM demographic d JOIN carlos.CVCImmunization `v` ON d.demographic_no = v.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validate("SELECT CVCImmunization.* FROM CVCImmunization",
+                properties("carlos")).sql()).startsWith("SELECT CVCImmunization.id, CVCImmunization.versionId, ")
+                .doesNotContain("*", "import_archived_");
+    }
+
+    @Test
+    void shouldUseVisibleColumnsInPhysicalOrder_whenTheClinicExtendsTheLiveMappingTable() throws Exception {
+        var connection = mock(Connection.class);
+        var metadata = columns("id", "oscarName", "clinic`label", "import_archived_old", "cvcSnomedId",
+                "IMPORT_ARCHIVED_vendor", "preferCVC");
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+
+        var query = QueryByExampleSqlValidator.validate("SELECT * FROM CVCMapping", properties);
+        assertThat(query.forReport(connection).sql()).isEqualTo(
+                "SELECT `id`, `oscarName`, `clinic``label`, `cvcSnomedId`, `preferCVC` FROM CVCMapping");
+
+        var lookup = ArgumentCaptor.forClass(String.class);
+        verify(connection).prepareStatement(lookup.capture());
+        assertThat(lookup.getValue()).containsIgnoringCase("information_schema.COLUMNS")
+                .containsIgnoringCase("INVISIBLE").containsIgnoringCase("ORDER BY ORDINAL_POSITION")
+                .containsIgnoringCase("PRIVILEGES").contains("?").doesNotContain("CVCMapping");
+        verify(metadata).setQueryTimeout(RptByExampleData.QUERY_TIMEOUT_SECONDS);
+        verify(metadata).setString(1, "CVCMapping");
+        verify(metadata).setString(2, "CVCMapping");
+        verify(metadata).close();
+    }
+
+    @Test
+    void shouldLookUpEachPhysicalTableOnce_whenATemplateUsesTwoAliasesForTheSameTable() throws Exception {
+        var connection = mock(Connection.class);
+        var metadata = columns("id", "clinic label", "oscarName", "cvcSnomedId", "preferCVC");
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+        String from = " FROM carlos.`CVCMapping` m JOIN CVCMapping n ON n.id = m.id WHERE m.oscarName = ?";
+        var query = QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT m.*, n.*, 'n.*'" + from, properties("carlos"));
+
+        assertThat(query.forReport(connection).sql()).isEqualTo(
+                "SELECT m.`id`, m.`clinic label`, m.`oscarName`, m.`cvcSnomedId`, m.`preferCVC`, "
+                        + "n.`id`, n.`clinic label`, n.`oscarName`, n.`cvcSnomedId`, n.`preferCVC`, 'n.*'" + from);
+        verify(metadata).setString(1, "CVCMapping");
+        verify(metadata).executeQuery();
+    }
+
+    @Test
+    void shouldDistinguishACommonTableExpressionFromThePhysicalTable_whenBothUseTheSameName() throws Exception {
+        var connection = mock(Connection.class);
+        String local = "WITH CVCMapping AS (SELECT demographic_no AS patient FROM demographic) "
+                + "SELECT * FROM CVCMapping";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(local, properties("carlos"))
+                .forReport(connection).sql()).isEqualTo(local);
+        verifyNoInteractions(connection);
+
+        var metadata = columns("id", "oscarName", "clinicType", "cvcSnomedId", "preferCVC");
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+        String from = " FROM CVCMapping c JOIN carlos.CVCMapping m ON c.patient = m.id";
+        String prefix = "WITH CVCMapping AS (SELECT demographic_no AS patient FROM demographic) SELECT ";
+        var report = QueryByExampleSqlValidator.validateTemplateStatement(prefix + "*" + from, properties("carlos"));
+        assertThat(report.forReport(connection).sql()).isEqualTo(prefix
+                + "`c`.*, `m`.`id`, `m`.`oscarName`, `m`.`clinicType`, `m`.`cvcSnomedId`, `m`.`preferCVC`" + from);
+        verify(metadata).executeQuery();
+    }
+
+    @Test
+    void shouldPreserveTheOtherTableStar_whenExpandingLiveColumnsAcrossAnOrdinaryJoin() throws Exception {
+        var connection = mock(Connection.class);
+        var metadata = columns("id", "fdid", "document_no", "doctype", "lab team", "deleted", "attach_date",
+                "provider_no", "lab_type", "import_archived_lab_type");
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+        String from = " FROM demographic d LEFT JOIN EFormDocs l ON l.fdid = d.demographic_no";
+        var query = QueryByExampleSqlValidator.validate("SELECT *" + from, properties);
+
+        assertThat(query.forReport(connection).sql()).isEqualTo(
+                "SELECT `d`.*, `l`.`id`, `l`.`fdid`, `l`.`document_no`, `l`.`doctype`, `l`.`lab team`, "
+                        + "`l`.`deleted`, `l`.`attach_date`, `l`.`provider_no`, `l`.`lab_type`" + from);
+        verify(metadata).setString(1, "EFormDocs");
+    }
+
+    @Test
+    void shouldSkipMetadata_whenThereIsNoImportedTableWildcardToReplace() throws Exception {
+        var connection = mock(Connection.class);
+        String sql = "SELECT d.*, m.oscarName FROM demographic d JOIN CVCMapping m ON m.id = d.demographic_no";
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties).forReport(connection).sql()).isEqualTo(sql);
+        String count = "SELECT COUNT(*) FROM EFormDocs";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(count, properties)
+                .forReport(connection).sql()).isEqualTo(count);
+        verifyNoInteractions(connection);
+    }
+
+    @Test
+    void shouldStopInsteadOfUsingThePackagedProjection_whenMetadataFails() throws Exception {
+        var connection = mock(Connection.class);
+        var metadata = mock(PreparedStatement.class);
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+        var failure = new SQLException("Metadata unavailable");
+        when(metadata.executeQuery()).thenThrow(failure);
+        var query = QueryByExampleSqlValidator.validateTemplateStatement("SELECT * FROM CVCMapping", properties);
+
+        assertThatThrownBy(() -> query.forReport(connection)).isSameAs(failure);
+        verify(metadata).close();
+    }
+
+    @Test
+    void shouldRefuseAPartialProjection_whenARequiredNativeFieldIsMissing() throws Exception {
+        var connection = mock(Connection.class);
+        var metadata = columns("id", "oscarName", "cvcSnomedId", "import_archived_preferCVC");
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+        var query = QueryByExampleSqlValidator.validate("SELECT * FROM CVCMapping", properties);
+
+        assertThatThrownBy(() -> query.forReport(connection)).isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("Incomplete reporting columns for CVCMapping");
+    }
+
+    @Test
+    void shouldEnforceTheGrowthLimit_whenTheLiveTableIsWiderThanThePackagedSchema() throws Exception {
+        var connection = mock(Connection.class);
+        var names = new ArrayList<>(List.of("id", "oscarName", "cvcSnomedId", "preferCVC"));
+        for (int n = 0; n < 300; n++) names.add("clinic_" + "x".repeat(50) + n);
+        var metadata = columns(names.toArray(String[]::new));
+        when(connection.prepareStatement(anyString())).thenReturn(metadata);
+        var query = QueryByExampleSqlValidator.validate("SELECT * FROM CVCMapping", properties);
+
+        assertThatThrownBy(() -> query.forReport(connection)).isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("length limit");
+    }
+
+    private static PreparedStatement columns(String... names) throws SQLException {
+        var statement = mock(PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        var index = new AtomicInteger(-1);
+        when(statement.executeQuery()).thenReturn(rows);
+        when(rows.next()).thenAnswer(call -> index.incrementAndGet() < names.length);
+        when(rows.getString(1)).thenAnswer(call -> names[index.get()]);
+        return statement;
+    }
+
+    @Test
+    void shouldProjectOnlyNativeFields_whenAForkAddsVaccineMappingAndLabColumns() throws Exception {
+        String join = " FROM `CVCMapping` m JOIN carlos.EFormDocs `l` ON m.id = l.id";
+        String sql = "SELECT m.*, `l`.*" + join;
+        String expected = "SELECT m.id, m.oscarName, m.cvcSnomedId, m.preferCVC, "
+                + "`l`.id, `l`.fdid, `l`.document_no, `l`.doctype, `l`.deleted, `l`.attach_date, "
+                + "`l`.provider_no, `l`.lab_type" + join;
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void shouldKeepTheCommonTableExpressionColumns_whenItShadowsAnImportedTable() throws Exception {
+        String sql = "WITH CVCMapping AS (SELECT id FROM CVCMapping) SELECT * FROM CVCMapping";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(sql);
+    }
+
+    @Test
+    void shouldExpandOnlyThePhysicalTable_whenJoinedToASameNamedCommonTableExpression() throws Exception {
+        String with = "WITH CVCMapping AS (SELECT 1 AS id) ";
+        String join = " FROM CVCMapping c JOIN carlos.CVCMapping m ON m.id = c.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(
+                with + "SELECT c.*, m.*" + join, properties("carlos")).sql())
+                .isEqualTo(with + "SELECT c.*, m.id, m.oscarName, m.cvcSnomedId, m.preferCVC" + join);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(
+                with + "SELECT *" + join, properties("carlos")).sql())
+                .isEqualTo(with + "SELECT `c`.*, `m`.id, `m`.oscarName, `m`.cvcSnomedId, `m`.preferCVC" + join);
+    }
+
+    @Test
+    void shouldRetainJoinOrderAndQualifiers_whenAReportSelectsAnUnqualifiedStar() throws Exception {
+        String from = " FROM demographic d LEFT JOIN carlos.EFormDocs AS `lab links`"
+                + " ON d.demographic_no = `lab links`.fdid INNER JOIN CVCMapping ON CVCMapping.id = `lab links`.id";
+        String expected = "SELECT `d`.*, `lab links`.id, `lab links`.fdid, `lab links`.document_no, "
+                + "`lab links`.doctype, `lab links`.deleted, `lab links`.attach_date, `lab links`.provider_no, "
+                + "`lab links`.lab_type, `CVCMapping`.id, `CVCMapping`.oscarName, `CVCMapping`.cvcSnomedId, "
+                + "`CVCMapping`.preferCVC" + from;
+        assertThat(QueryByExampleSqlValidator.validate("SELECT *" + from, properties("carlos")).sql())
+                .isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT *" + from + " WHERE d.sex = ?",
+                properties("carlos")).sql()).isEqualTo(expected + " WHERE d.sex = ?");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM CVCMapping NATURAL JOIN EFormDocs",
+            "SELECT * FROM demographic d JOIN (CVCMapping m JOIN EFormDocs l USING (id)) ON d.demographic_no=l.fdid",
+            "SELECT * FROM EFormDocs l JOIN (SELECT id FROM CVCMapping) m ON m.id = l.id",
+            "SELECT * FROM EFormDocs l JOIN CVCMapping l ON l.id = 1"
+    })
+    void shouldRequireAnExplicitProjection_whenJoinColumnsOrSourcesAreAmbiguous(String sql) {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("Qualify the wildcard");
+    }
+
+    @Test
+    void shouldTraverseGroupedJoins_withoutExpandingDerivedTablesOrCoalescedStars() throws Exception {
+        String group = " FROM (CVCMapping m LEFT JOIN (provider p JOIN demographic d ON p.provider_no = d.provider_no)"
+                + " ON m.id = d.demographic_no)";
+        assertThat(QueryByExampleSqlValidator.validate("SELECT *" + group, properties("carlos")).sql())
+                .isEqualTo("SELECT `m`.id, `m`.oscarName, `m`.cvcSnomedId, `m`.preferCVC, `p`.*, `d`.*" + group);
+        String coalesced = " FROM (CVCMapping m JOIN EFormDocs l USING (id))";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT m.*" + coalesced, properties("carlos")).sql())
+                .isEqualTo("SELECT m.id, m.oscarName, m.cvcSnomedId, m.preferCVC" + coalesced);
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate("SELECT g.*" + group + " g", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("aliased table group");
+    }
+
+    @Test
+    void shouldPreferTheExactAlias_whenJoinedAliasesDifferOnlyByCase() throws Exception {
+        String join = " FROM CVCImmunization v JOIN erefer_attachment V ON V.id=v.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT V.*" + join, properties("carlos")).sql())
+                .isEqualTo("SELECT V.id, V.demographic_no, V.created, V.archived" + join);
+        String ordinary = "SELECT V.* FROM CVCImmunization v JOIN demographic V ON V.demographic_no=v.id";
+        assertThat(QueryByExampleSqlValidator.validate(ordinary, properties("carlos")).sql()).isEqualTo(ordinary);
+        String nested = "SELECT v.* FROM CVCImmunization v JOIN (demographic d JOIN provider p "
+                + "ON d.provider_no=p.provider_no) ON v.id=d.demographic_no";
+        assertThat(QueryByExampleSqlValidator.validate(nested, properties("carlos")).sql())
+                .startsWith("SELECT v.id, v.versionId, ");
+        String derived = "SELECT V.* FROM CVCImmunization v JOIN (SELECT 1 AS id) V ON V.id=v.id";
+        assertThat(QueryByExampleSqlValidator.validate(derived, properties("carlos")).sql()).isEqualTo(derived);
+        // A parsed, unnamed derived source cannot own a qualified star.
+        String anonymous = " FROM CVCMapping m CROSS JOIN (SELECT 1 AS n)";
+        assertThat(QueryByExampleSqlValidator.validate("SELECT m.*" + anonymous, properties("carlos")).sql())
+                .isEqualTo("SELECT m.id, m.oscarName, m.cvcSnomedId, m.preferCVC" + anonymous);
+        assertThat(QueryByExampleSqlValidator.validate("SELECT V.* FROM erefer_attachment v", properties("carlos")).sql())
+                .isEqualTo("SELECT V.id, V.demographic_no, V.created, V.archived FROM erefer_attachment v");
+    }
+
+    @Test
+    void shouldKeepDistinctUnicodeAliases_whenMatchingAnAsciiQualifier() throws Exception {
+        // A dotless i is a separate alias, even when the server folds ASCII table names.
+        String join = " FROM CVCImmunization `ı` JOIN erefer_attachment i ON i.id=`ı`.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT I.*" + join, properties("carlos")).sql())
+                .isEqualTo("SELECT I.id, I.demographic_no, I.created, I.archived" + join);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT `ı`.*" + join, properties("carlos")).sql())
+                .startsWith("SELECT `ı`.id, `ı`.versionId, ");
+    }
+
+    @Test
+    void shouldExpandOnlyTheMatchingBlocks_whenTheTemplateUsesNestedAndSetQueries() throws Exception {
+        String sql = "SELECT * FROM (SELECT * FROM erefer_attachment WHERE id = ?) x "
+                + "UNION ALL SELECT * FROM erefer_attachment WHERE id = ?";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo("SELECT * FROM (SELECT id, demographic_no, created, archived FROM erefer_attachment "
+                        + "WHERE id = ?) x UNION ALL SELECT id, demographic_no, created, archived "
+                        + "FROM erefer_attachment WHERE id = ?");
+    }
+
+    @Test
+    void shouldExplainTheColumns_whenAJoinWildcardCanCoalesceColumns() {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT * FROM CVCImmunization c JOIN CVCMapping m USING (id)", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("CVCImmunization (id, versionId, snomedConceptId, displayName, picklistName, "
+                        + "generic, prevalence, parentConceptId, ispa)");
+    }
+
+    @Test
+    void shouldAllowTheFullInputLimit_whenTheValidatorSuppliesTheColumnList() throws Exception {
+        String prefix = "SELECT m.* FROM CVCMapping m WHERE m.oscarName = '";
+        String sql = prefix + "x".repeat(QueryByExampleSqlValidator.MAX_SQL_CHARACTERS - prefix.length() - 1) + "'";
+        String expected = sql.replace("m.*", "m.id, m.oscarName, m.cvcSnomedId, m.preferCVC");
+        assertThat(sql).hasSize(QueryByExampleSqlValidator.MAX_SQL_CHARACTERS);
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(expected);
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql + " ", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessage("SQL query exceeds the allowed length");
+    }
+
+    @Test
+    void shouldRejectUnsupportedAndOversizedStarExpansions_whenPreparingAReport() {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT * AS fields FROM CVCImmunization", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("Name the report columns");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT " + "r.*, ".repeat(12) + "1 FROM formRourke2017 r", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("length limit");
+    }
+
     private static Stream<String> unsafeQueries() {
         return Stream.of(
                 "show tables",
@@ -239,6 +538,10 @@ class QueryByExampleSqlValidatorUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT d.* FROM demographic d WHERE EXISTS (SELECT a.Id FROM consultationRequestsArchive a)",
+            "SELECT d.*, c.displayName FROM demographic d JOIN CVCImmunization c ON c.id = d.demographic_no",
+            "SELECT COUNT(*) FROM DHIRSubmissionLog",
+            "SELECT * FROM form_boolean_value",
             "SELECT sex, COUNT(demographic_no) FROM demographic GROUP BY sex ORDER BY sex LIMIT 10 OFFSET 5",
             "SELECT d.demographic_no FROM demographic d JOIN demographic other USING (demographic_no)",
             "SELECT demographic_no, SUM(demographic_no) OVER report_window FROM demographic "
@@ -252,6 +555,9 @@ class QueryByExampleSqlValidatorUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "SELECT 1 FROM unclassified_reporting_fixture",
+            "SELECT import_archived_clinicField FROM consultationRequestsArchive",
+            "SELECT c.IMPORT_ARCHIVED_route FROM CVCImmunization c",
+            "SELECT d.*, c.import_archived_route FROM demographic d JOIN CVCImmunization c ON c.id = d.demographic_no",
             "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)",
             "SELECT 1 FROM demographic ORDER BY synthetic_forbidden_function(sex)",
             "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",

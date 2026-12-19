@@ -92,7 +92,7 @@ the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
 o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (schema
-`"format": 4`, properties `"format": 1`, preflight `"format": 2`, which the
+`"format": 6`, properties `"format": 1`, preflight `"format": 2`, which the
 CLI's loader checks) and, with `--ctl-src`, the two
 marker-delimited blocks in the CLI's `o19_preflight.py` (the data block and
 the schema-patch block, below). Any O19 table
@@ -103,8 +103,8 @@ not CalVer-shaped so it can't be misread as a CARLOS release version).
 
 `--check` regenerates in memory and exits non-zero on drift (for review);
 it covers the three JSON manifests and, with `--ctl-src`, the generated
-blocks in `o19_preflight.py`. The outputs carry no wall-clock stamp, only the O19
-source commit, so an unchanged input regenerates byte-identical output.
+blocks in `o19_preflight.py`. The schema records the OSCAR 19 and `stable`
+source commits. Unchanged inputs regenerate byte-identical output.
 Credential-bearing stock defaults are never emitted (`SECRET_DEFAULT_KEYS`
 lists the keys instead; the props phase always surfaces them for review).
 
@@ -125,6 +125,52 @@ but lacks digest format 4 fails the medication transfer check. For older CLIs
 that lack the charset repair itself, `--require-exact-special-repair` makes
 the missing capability a failure. [Charset repair](https://github.com/carlos-emr/carlos-ctl/pull/18),
 [exact transfer qualification](https://github.com/carlos-emr/carlos/issues/6420)
+
+### Tables introduced on OSCAR's `stable` branch
+
+Keep `--oscar-src` at the 2020 commit. The generator adds the reviewed
+`STABLE_COPY_TABLES` from [the 2026 schema excerpt](fixtures/PROVENANCE.md)
+to each province's source tables before classification. This keeps the
+OSCAR 19 stock rows, properties and patch fingerprint reproducible.
+The excerpt supplies only the source declarations. The Flyway schema
+determines which columns have a live destination. Older dumps can omit
+any of these tables.
+
+The pinned CLI copies whole tables. Mixed Rourke editions share the same
+checkbox table and can reuse the same numeric IDs, so the manifest archives
+`form_boolean_value` intact. During the first clinical startup, a transaction
+copies answers with an exact edition and an imported Rourke 2017 parent,
+then records completion in `property`. Neither the archive nor a newly
+created form can supply an imported parent ID. Verification and cleanup
+continue to compare the full original archive.
+
+`PRESERVE_EXPRESSION_INPUTS` keeps the original Rourke ID, Ocean queue flag
+and DHIR status alongside their live values. The derived values keep old
+attachments out of new referrals and hold incomplete registry acknowledgements
+for reconciliation. The import normalizes case and surrounding whitespace on
+`pending` and `Submitted` while preserving the exact text in
+`import_archived_status`. Include each new twin in the reporting exclusions and
+review its exact schema before admitting it to the CDS inventory.
+
+When changing the list, check both provincial installs for seed rows and
+review foreign keys into merge tables. For example, both current and
+historical consultations must remap `serviceId` through
+`consultationServices`. The native test in `tests/test_stable_tables.py`
+runs the CLI's ETL driver against clones of the migrated tables. It checks
+content parity, service ID remapping and the reporting grants before and
+after import. Use a disposable server with no existing `o19_import` schema.
+The test uses the fixed staging name from `o19import.STAGING_SCHEMA` for
+the CLI's P2 width checks, including lowercase and absent routing tables.
+Those checks precede table name normalization. OSCAR stable records the
+lab number in `EFormDocs` without the system that assigned it. A current
+patient route cannot establish the original system, so the copy keeps the
+number and assigns the existing `UNRESOLVED` source to active lab links.
+This prevents the attachment DAO from interpreting the number as a native
+legacy link with a null source. A fork's extra `lab_type` column stays in
+the archive. Startup counts unresolved imported links without rewriting
+them. See
+[the operator guide](../../../docs/o19-import-deb.md#check-for-exceptions-before-cutover)
+for the aggregate counts logged at startup.
 
 ### Columns from other OSCAR lines: `adaptive` and `held`
 
