@@ -96,6 +96,22 @@ class BillingOnReviewValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("checks the last service-code row the bill entry page renders (#7168)")
+    void shouldEmitError_whenUnknownCodeIsInTheLastRow() {
+        request.setParameter("serviceCode11", "BOGUS");
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(anyString(), any(Date.class)))
+                .thenReturn(Collections.emptyList());
+
+        BillingOnReviewValidator.Result result =
+                newValidator().validate(request, "1", "2026-04-26");
+
+        assertThat(result.codeValid()).isFalse();
+        assertThat(result.messages())
+                .singleElement()
+                .satisfies(m -> assertThat(m.text()).contains("BOGUS"));
+    }
+
+    @Test
     @DisplayName("emits ERROR when a service code is unknown")
     void shouldEmitError_whenServiceCodeNotFound() {
         request.setParameter("serviceCode0", "BOGUS");
