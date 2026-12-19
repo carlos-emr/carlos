@@ -313,7 +313,10 @@ public final class QueryByExampleSqlValidator {
                     .orElseThrow(() -> new QueryByExampleValidationException(
                             "Queries may only read tables the reporting account is granted"));
             if (!grant.excludedColumns().isEmpty()) {
-                if (visitor.wildcard) {
+                // The audited reporting account has only named grants on
+                // import tables. MariaDB can expand a wildcard against the
+                // actual schema and refuses it if it includes an archive.
+                if (visitor.wildcard && !grant.hidesOnlyImportArchives()) {
                     throw new QueryByExampleValidationException(
                             "Name the columns to read from a table that has hidden columns");
                 }

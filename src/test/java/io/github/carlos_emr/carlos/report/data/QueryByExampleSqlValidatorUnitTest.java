@@ -239,6 +239,10 @@ class QueryByExampleSqlValidatorUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT d.* FROM demographic d WHERE EXISTS (SELECT a.Id FROM consultationRequestsArchive a)",
+            "SELECT d.*, c.displayName FROM demographic d JOIN CVCImmunization c ON c.id = d.demographic_no",
+            "SELECT COUNT(*) FROM DHIRSubmissionLog",
+            "SELECT * FROM consultationRequestsArchive",
             "SELECT sex, COUNT(demographic_no) FROM demographic GROUP BY sex ORDER BY sex LIMIT 10 OFFSET 5",
             "SELECT d.demographic_no FROM demographic d JOIN demographic other USING (demographic_no)",
             "SELECT demographic_no, SUM(demographic_no) OVER report_window FROM demographic "
@@ -252,6 +256,9 @@ class QueryByExampleSqlValidatorUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "SELECT 1 FROM unclassified_reporting_fixture",
+            "SELECT import_archived_clinicField FROM consultationRequestsArchive",
+            "SELECT c.IMPORT_ARCHIVED_route FROM CVCImmunization c",
+            "SELECT d.*, c.import_archived_route FROM demographic d JOIN CVCImmunization c ON c.id = d.demographic_no",
             "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)",
             "SELECT 1 FROM demographic ORDER BY synthetic_forbidden_function(sex)",
             "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",

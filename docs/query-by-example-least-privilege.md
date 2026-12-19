@@ -318,9 +318,12 @@ keeps working without operator action. What users notice:
 - Report by Template refuses stored statements that reference restricted or unclassified tables,
   another schema, hidden columns or unapproved functions. It also refuses statements it cannot
   fully analyze. Administrators can review the affected templates and reasons in **Template Library**,
-  then update the queries as needed. If any part of a statement uses a table with hidden
-  columns, name the permitted columns explicitly throughout that statement, including in
-  projections of other tables and across set operations.
+  then update the queries as needed. For tables with permanent exclusions, name the permitted
+  columns explicitly throughout the statement, including across set operations.
+  If the only exclusions are optional OSCAR archive fields, existing templates can still use
+  wildcards on other tables. MariaDB checks the expansion against the reporting account's
+  named grants and refuses a wildcard that would include an archived field. Explicit references
+  to archived fields are refused during template validation.
 
 ## Rollback
 

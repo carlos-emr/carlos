@@ -82,6 +82,12 @@ final class ReportingGrantList {
             return "reportable".equals(access);
         }
 
+        /** Optional import columns may not exist on the installed schema. */
+        boolean hidesOnlyImportArchives() {
+            return excludedColumns.contains(ARCHIVE_COLUMNS)
+                    && excludedColumns.stream().allMatch(column -> column.startsWith(ARCHIVE_COLUMNS));
+        }
+
         /**
          * Whether the row hides {@code column}. MariaDB column names are case-insensitive, so a
          * grant can spell a hidden column in any case.

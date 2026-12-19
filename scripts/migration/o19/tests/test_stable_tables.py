@@ -4,6 +4,7 @@
 
 import os
 from pathlib import Path
+import secrets
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -116,7 +117,15 @@ class TestStableTableImport(unittest.TestCase):
                    "admin_user": "fixtureadmin", "dev_target": True}
             o19etl.run_etl(ctx, self.fail)
 
-    def check_grants(self, dst, user, stable):
+    def check_grants(self, dst, user, stable, reporter):
+        # The template validator permits wildcards on tables whose only
+        # exclusions are optional. Exercise MariaDB's actual expansion.
+        self.assertEqual(reporter("SELECT m.* FROM CVCMapping m JOIN CVCImmunization c "
+                                  "ON m.id = c.id LIMIT 0", dst), [])
+        for table in ("CVCImmunization", "DHIRSubmissionLog", "consultationRequestsArchive"):
+            with self.assertRaises(o19etl.QueryError) as denial:
+                reporter(f"SELECT * FROM {table} LIMIT 0", dst)
+            self.assertRegex(denial.exception.stderr, r"ERROR 114[23] ")
         for table in sorted(stable):
             where = f"User = '{user}' AND Db = '{dst}' AND Table_name = '{table}'"
             self.assertEqual(self.query(f"SELECT Table_priv FROM mysql.tables_priv WHERE {where} "
@@ -151,14 +160,22 @@ class TestStableTableImport(unittest.TestCase):
                 # A grant made on the empty deploy must not grow when P4 adds
                 # columns. Reprovisioning after import must keep them hidden too.
                 user = "report_" + uuid.uuid4().hex
-                self.query(f"CREATE USER '{user}'@'localhost' ACCOUNT LOCK")
+                password = secrets.token_hex(24)
+                options = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8")
+                self.addCleanup(options.close)
+                options.write(f"[client]\nuser={user}\npassword={password}\n")
+                options.flush()
+                reporter = o19import.make_query(["--defaults-file=" + options.name,
+                                                 "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]])
+                self.query(f"CREATE USER '{user}'@'localhost' IDENTIFIED BY '{password}'")
                 self.addCleanup(self.query, f"DROP USER '{user}'@'localhost'")
                 grant = f"USE {dst}; SET @carlos_report_user = '{user}';\n" + GRANTS.read_text(encoding="utf-8")
                 self.query(grant)
+                self.assertEqual(reporter("SELECT * FROM CVCImmunization LIMIT 0", dst), [])
                 self.copy(src, dst, archive, province)
-                self.check_grants(dst, user, stable)
+                self.check_grants(dst, user, stable, reporter)
                 self.query(grant)
-                self.check_grants(dst, user, stable)
+                self.check_grants(dst, user, stable, reporter)
                 self.assertEqual(self.query(f"SELECT import_archived_clinicField "
                                             f"FROM {dst}.consultationRequestsArchive"), [["preserve only"]])
                 self.assertEqual(self.query(f"SELECT a.serviceId, e.value FROM {dst}.consultationRequestsArchive a "
