@@ -50,9 +50,11 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.piped.FromQuery;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.GroupByElement;
+import net.sf.jsqlparser.statement.select.LateralSubSelect;
 import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
@@ -60,6 +62,8 @@ import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
 import net.sf.jsqlparser.statement.select.SetOperationList;
+import net.sf.jsqlparser.statement.select.TableStatement;
+import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 
@@ -303,7 +307,7 @@ public final class QueryByExampleSqlValidator {
         if (visitor.disallowedFunction || PROHIBITED_FUNCTION.matcher(syntax).find()) {
             throw new QueryByExampleValidationException("The query uses a function outside the allowed set");
         }
-        if (SELECT_KEYWORD.matcher(syntax).results().count() > visitor.queryBlocks.size()) {
+        if (visitor.pipedQuery || SELECT_KEYWORD.matcher(syntax).results().count() > visitor.queryBlocks.size()) {
             throw new QueryByExampleValidationException("The query could not be fully analyzed");
         }
         Set<String> tables = new HashSet<>();
@@ -415,6 +419,8 @@ public final class QueryByExampleSqlValidator {
         private boolean lockingOperation;
         private boolean setOperation;
         private boolean nonSelectCommonTableExpression;
+        /** A pipe-syntax query ({@code FROM t |> ...}), which neither MariaDB nor MySQL runs. */
+        private boolean pipedQuery;
 
         @Override
         public <S> Void visit(Table table, S context) {
@@ -609,6 +615,42 @@ public final class QueryByExampleSqlValidator {
                 visitSelectTail(select, context);
                 return super.visit(select, context);
             });
+        }
+
+        // Every other kind of query the parser makes goes through withClause as well: the WITH
+        // clause of each is checked here and nowhere else, because visit(WithItem) visits nothing.
+        // MariaDB runs WITH ... VALUES, and VALUES ... ORDER BY with a subquery in the ORDER BY.
+
+        @Override
+        public <S> Void visit(Values values, S context) {
+            return withClause(values, context, () -> {
+                visitSelectTail(values, context);
+                return super.visit(values, context);
+            });
+        }
+
+        @Override
+        public <S> Void visit(LateralSubSelect select, S context) {
+            return withClause(select, context, () -> {
+                visitSelectTail(select, context);
+                return super.visit(select, context);
+            });
+        }
+
+        @Override
+        public <S> Void visit(TableStatement select, S context) {
+            return withClause(select, context, () -> {
+                visitSelectTail(select, context);
+                return super.visit(select, context);
+            });
+        }
+
+        @Override
+        public <S> Void visit(FromQuery query, S context) {
+            // The base finder does not visit the tables a pipe-syntax query reads, so it is refused
+            // wherever it appears; neither database runs one, so no working query is lost.
+            pipedQuery = true;
+            return null;
         }
 
         private <S> void visitSelectTail(Select select, S context) {

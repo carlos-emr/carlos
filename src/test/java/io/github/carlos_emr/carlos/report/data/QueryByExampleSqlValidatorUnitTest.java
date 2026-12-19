@@ -290,7 +290,9 @@ class QueryByExampleSqlValidatorUnitTest {
             "WITH RECURSIVE months (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM months WHERE n < 12)"
                     + " SELECT n FROM months",
             "SELECT t.n FROM (WITH numbers AS (SELECT demographic_no AS n FROM demographic) SELECT n FROM numbers) t",
-            "WITH demographic AS (SELECT provider_no FROM provider) SELECT provider_no FROM demographic"
+            "WITH demographic AS (SELECT provider_no FROM provider) SELECT provider_no FROM demographic",
+            // MariaDB runs a WITH clause before VALUES too.
+            "WITH patients AS (SELECT demographic_no FROM demographic) VALUES ((SELECT COUNT(*) FROM patients))"
     })
     @DisplayName("accepts a template whose WITH clause reads only reportable tables (#6942)")
     void shouldAcceptTheTemplate_whenItsCommonTableExpressionsReadReportableTables(String sql) throws Exception {
@@ -362,6 +364,38 @@ class QueryByExampleSqlValidatorUnitTest {
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
                 "WITH notes AS (SELECT * FROM casemgmt_note) SELECT note_id FROM notes", properties("carlos")))
                 .hasMessage("Name the columns to read from a table that has hidden columns");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // MariaDB runs a WITH clause before VALUES: its expressions are checked as on a SELECT.
+            "WITH demographic AS (SELECT password FROM security) VALUES ((SELECT last_name FROM demographic LIMIT 1))",
+            "SELECT t.x FROM (WITH demographic AS (SELECT password FROM security)"
+                    + " VALUES ((SELECT last_name FROM demographic LIMIT 1))) t (x)",
+            // MariaDB runs VALUES with an ORDER BY, and a subquery there reads a table like any other.
+            "SELECT t.x FROM (VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)) t (x)"
+    })
+    @DisplayName("checks the WITH clause and the ORDER BY of a VALUES list like those of a SELECT")
+    void shouldRefuseTheTemplate_whenAValuesListReadsARestrictedTable(String sql) {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (FROM security |> AGGREGATE COUNT(*)) t",
+            "SELECT * FROM (FROM demographic |> AGGREGATE COUNT(*)) t",
+            "WITH tokens AS (FROM securitytoken |> AGGREGATE COUNT(*)) SELECT * FROM tokens"
+    })
+    @DisplayName("refuses a pipe-syntax query, whose tables the checks cannot see")
+    void shouldRefuseTheQuery_whenItHoldsAPipeSyntaxQuery(String sql) {
+        // Neither MariaDB nor MySQL runs pipe syntax, so this refuses no query that works.
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query could not be fully analyzed");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class);
     }
 
     @org.junit.jupiter.api.Test
