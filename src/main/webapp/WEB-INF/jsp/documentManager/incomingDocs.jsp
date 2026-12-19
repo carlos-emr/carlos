@@ -344,7 +344,14 @@
     }
 
 
-    /* Clean-Room v2 pending */
+    .multiPage {
+        background-color: #dc3545;
+        color: #ffffff;
+        font-weight: 600;
+        padding: 0.15rem 0.45rem;
+        border-radius: 0.25rem;
+        font-size: 0.85em;
+    }
 
     .topalign {
         vertical-align: text-top;

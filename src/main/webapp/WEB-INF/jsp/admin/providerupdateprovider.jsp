@@ -529,7 +529,22 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.providerupdateprovider.defaultClinicNbr"/></td>
                         <td colspan="3">
-                            <select name="xml_p_nbr"><%-- Clean-Room v2 pending --%></select>
+                            <select name="xml_p_nbr">
+                                <%
+                                    ClinicNbrDao clinicNbrDao = SpringUtils.getBean(ClinicNbrDao.class);
+                                    ArrayList<ClinicNbr> clinicNbrs = clinicNbrDao.findAll();
+                                    String storedClinicNbr = SxmlMisc.getXmlContent(provider.getComments(), "xml_p_nbr");
+                                    if (storedClinicNbr == null) {
+                                        storedClinicNbr = "";
+                                    }
+                                    for (ClinicNbr nbr : clinicNbrs) {
+                                        String nbrValue = nbr.getNbrValue() != null ? nbr.getNbrValue() : "";
+                                        String nbrLabel = nbrValue + " | " + (nbr.getNbrString() != null ? nbr.getNbrString() : "");
+                                        boolean isSelected = !nbrValue.isEmpty() && storedClinicNbr.startsWith(nbrValue);
+                                %>
+                                <option value="<carlos:encode value='<%= nbrValue %>' context="htmlAttribute"/>"<% if (isSelected) { %> selected="selected"<% } %>><carlos:encode value='<%= nbrLabel %>' context="html"/></option>
+                                <% } %>
+                            </select>
                         </td>
                     </tr>
                     <%} %>

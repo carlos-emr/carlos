@@ -406,6 +406,14 @@
             <result name="success">/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp</result>
         </action>
 
+        <action name="billing/CA/BC/privateBilling/Statements" class="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPrivateBillingStatement2Action">
+            <result name="list">/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp</result>
+        </action>
+
+        <action name="billing/CA/BC/privateBilling/StatementPreview" class="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPrivateBillingStatement2Action" method="preview">
+            <result name="preview">/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp</result>
+        </action>
+
         <action name="billing/CA/BC/support/BillingCodes" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewSupportBillingCodes2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/support/billingcodes.jsp</result>
         </action>

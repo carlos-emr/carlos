@@ -608,8 +608,8 @@
     <input type="hidden" name="pEndDate" id="pEndDate" value="">
 
     <span id="notesLoading">
-		<img src="${carlos:forHtmlAttribute(ctx)}/images/DMSLoader.gif">Loading Notes...
-	</span>
+        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Loading Notes...
+    </span>
     <%-- Shown by notesLoader() when a notes fetch rendered nothing (issue #3609); the link
          asks for the batch again and re-arms the scroll poll. Hidden until then. --%>
     <span id="notesLoadFailed" role="alert" style="display: none;">

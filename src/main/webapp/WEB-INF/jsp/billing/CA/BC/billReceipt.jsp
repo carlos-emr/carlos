@@ -55,14 +55,13 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.BillHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
@@ -146,7 +145,9 @@
                 border-left: thin none #000000;
             }
 
-            /* Clean-Room v2 pending */
+            .preline {
+                white-space: pre-line;
+            }
         </style>
         <script language="JavaScript">
 
@@ -575,8 +576,37 @@
                                                                     To:
                                                                 </td>
                                                             </tr>
-                                                            <%-- Clean-Room v2 pending batch implementation --%>
+                                                            <%
+                                                                ProviderDao receiptProviderDao = SpringUtils.getBean(ProviderDao.class);
+                                                                BcPayeeAndClinicDisplayResolver receiptResolver =
+                                                                        new BcPayeeAndClinicDisplayResolver(propertyDao, systemPreferencesDao, receiptProviderDao);
+                                                                boolean showReceiptClinicInfo =
+                                                                        receiptResolver.shouldDisplayClinicInfo(bean.getBillingProvider());
+                                                                BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock receiptClinic =
+                                                                        receiptResolver.resolveClinicDisplay(clinic);
+                                                            %>
+                                                            <tr>
+                                                                <td colspan="2" class="preline"><carlos:encode value='<%= bean.getDefaultPayeeInfo() != null ? bean.getDefaultPayeeInfo() : "" %>' context="html"/></td>
                                                             </tr>
+                                                            <% if (showReceiptClinicInfo) { %>
+                                                                <% if (receiptClinic.custom()) { %>
+                                                                    <tr>
+                                                                        <td colspan="2" class="preline"><carlos:encode value='<%= receiptClinic.customText() %>' context="html"/></td>
+                                                                    </tr>
+                                                                <% } else { %>
+                                                                    <tr>
+                                                                        <td colspan="2"><carlos:encode value='<%= receiptClinic.clinicName() %>' context="html"/></td>
+                                                                    </tr>
+                                                                    <tr>
+                                                                        <td colspan="2"><carlos:encode value='<%= receiptClinic.addressLine() %>' context="html"/></td>
+                                                                    </tr>
+                                                                    <tr>
+                                                                        <td colspan="2" id="Phone">Telephone: <carlos:encode value='<%= receiptClinic.phone() %>' context="html"/></td>
+                                                                    </tr>
+                                                                    <tr>
+                                                                        <td colspan="2" id="Fax">Fax: <carlos:encode value='<%= receiptClinic.fax() %>' context="html"/></td>
+                                                                    </tr>
+                                                                <% } %>
                                                             <% } %>
                                                         </table>
                                                     </td>

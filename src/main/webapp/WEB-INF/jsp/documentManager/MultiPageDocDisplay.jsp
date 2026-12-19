@@ -159,10 +159,13 @@
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/demographicProviderAutocomplete.css"/>
 
     <style type="text/css">
-        /* Clean-Room v2 pending */
-
-        .singlePage {
-
+        .multiPage {
+            background-color: #dc3545;
+            color: #ffffff;
+            font-weight: 600;
+            padding: 0.15rem 0.45rem;
+            border-radius: 0.25rem;
+            font-size: 0.85em;
         }
 
         table.docTable {

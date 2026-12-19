@@ -420,7 +420,7 @@
             <result name="failESend">/encounter/ViewRequest</result>
             <result name="success">/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp</result>
         </action>
-        <action name="encounter/eRefer" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction">
+        <action name="encounter/eRefer" class="io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action">
         </action>
         <action name="encounter/RequestConsultation" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp</result>

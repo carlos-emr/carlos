@@ -1,10 +1,31 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*,io.github.carlos_emr.carlos.util.*" %>
+<%@page import="java.util.*" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
@@ -14,9 +35,8 @@
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -180,34 +200,35 @@
                         </div>
                         <table class="table-sm" style="border:thin solid grey;">
                             <%
-                                String payeeInfo = ""; /* Clean-Room v2 pending */
-                                }
-
-                                ClinicData clinic = new ClinicData();
-
-                                String strPhones = clinic.getClinicDelimPhone();
-                                if (strPhones == null) {
-                                    strPhones = "";
-                                }
-                                String strFaxes = clinic.getClinicDelimFax();
-                                if (strFaxes == null) {
-                                    strFaxes = "";
-                                }
-                                Vector vecPhones = new Vector();
-                                Vector vecFaxes = new Vector();
-                                StringTokenizer st = new StringTokenizer(strPhones, "|");
-                                while (st.hasMoreTokens()) {
-                                    vecPhones.add(st.nextToken());
-                                }
-                                st = new StringTokenizer(strFaxes, "|");
-                                while (st.hasMoreTokens()) {
-                                    vecFaxes.add(st.nextToken());
-                                }
-
+                                BcPayeeAndClinicDisplayResolver payeeClinicResolver =
+                                        new BcPayeeAndClinicDisplayResolver(propertyDao, systemPreferencesDao, providerDao);
+                                String payeeInfo = payeeClinicResolver.resolvePayeeInfo(
+                                        billingPreference, provider.getProviderNo(), false);
+                                BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock clinicBlock =
+                                        payeeClinicResolver.resolveClinicDisplay(new ClinicData());
                             %>
-
-                            <%-- Clean-Room v2 pending batch implementation --%>
+                            <tr>
+                                <td style="white-space: pre-line;"><carlos:encode value='<%= payeeInfo %>' context="html"/></td>
                             </tr>
+                            <% if (invoicePayeeDisplayClinicInfo) { %>
+                                <% if (clinicBlock.custom()) { %>
+                                    <tr>
+                                        <td style="white-space: pre-line;"><carlos:encode value='<%= clinicBlock.customText() %>' context="html"/></td>
+                                    </tr>
+                                <% } else { %>
+                                    <tr>
+                                        <td><carlos:encode value='<%= clinicBlock.clinicName() %>' context="html"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td><carlos:encode value='<%= clinicBlock.addressLine() %>' context="html"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Telephone: <carlos:encode value='<%= clinicBlock.phone() %>' context="html"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td>Fax: <carlos:encode value='<%= clinicBlock.fax() %>' context="html"/></td>
+                                    </tr>
+                                <% } %>
                             <% } %>
                         </table>
                     </td>

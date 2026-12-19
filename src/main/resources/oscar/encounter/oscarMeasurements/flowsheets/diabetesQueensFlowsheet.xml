@@ -1,0 +1,447 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+-->
+<flowsheet name="diab3"
+           ds_rules="diab.drl"
+           is_universal="true"
+           display_name="CDM Indicators">
+
+    <indicator key="HIGH" colour="#800517" />
+    <indicator key="LOW" colour="#800517" />
+
+    <header display_name="Glycemic Control">
+        <item measurement_type="A1C"
+              display_name="A1C"
+              guideline="Target &lt; 7.0%"
+              graphable="yes"
+              value_name="A1C">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&gt; 7" />
+                </rule>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&lt; 2" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="AHGM"
+              display_name="Anti-hyperglycemic Medication"
+              guideline="Review oral or injectable anti-hyperglycemic therapy"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="INSL"
+              display_name="Insulin"
+              guideline="Review insulin regimen and dosing"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="SMBG"
+              display_name="Self-Monitoring Blood Glucose"
+              guideline="Assess self-monitoring of blood glucose"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="HYPE"
+              display_name="Hypoglycemic Episodes"
+              guideline="Target 0 episodes"
+              graphable="yes"
+              value_name="Episodes">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&gt; 0" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="HYPM"
+              display_name="Hypoglycemia Management"
+              guideline="Review hypoglycemia prevention and management plan"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="DTYP"
+              display_name="Diabetes Type"
+              guideline="Type 1 or Type 2"
+              graphable="no"
+              value_name="Type" />
+    </header>
+
+    <header display_name="Cardiovascular">
+        <item measurement_type="BP"
+              display_name="Blood Pressure"
+              guideline="Target &lt; 130/80"
+              graphable="yes"
+              value_name="BP"
+              ds_rules="diab-BP.drl" />
+        <item measurement_type="WT"
+              display_name="Weight"
+              guideline="Weight in kg"
+              graphable="yes"
+              value_name="Weight" />
+        <item measurement_type="HT"
+              display_name="Height"
+              guideline="Height in cm"
+              graphable="yes"
+              value_name="Height" />
+        <item measurement_type="BMI"
+              display_name="BMI"
+              guideline="Target 18.5 - 24.9 kg/m2"
+              graphable="yes"
+              value_name="BMI">
+            <ruleset>
+                <rule indicationColor="LOW">
+                    <condition type="getDataAsDouble" value="&lt; 18.5" />
+                </rule>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&gt; 24.9" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="WAIS"
+              display_name="Waist Circumference"
+              guideline="Waist circumference in cm"
+              graphable="yes"
+              value_name="Waist Circ." />
+        <item measurement_type="LDL"
+              display_name="LDL"
+              guideline="Target &lt; 2.0"
+              graphable="yes"
+              value_name="LDL">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&gt; 2" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="TCHD"
+              display_name="TC/HDL Ratio"
+              guideline="Target &lt; 4.0"
+              graphable="yes"
+              value_name="TC/HDL">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&gt; 4" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="LMED"
+              display_name="Lipid-Lowering Medication"
+              guideline="Review statin or lipid-lowering therapy"
+              graphable="no"
+              value_name="Yes/No" />
+    </header>
+
+    <header display_name="Renal">
+        <item measurement_type="AORA"
+              display_name="ACEi/ARB Therapy"
+              guideline="Review ACE inhibitor or ARB therapy"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="ACR"
+              display_name="Albumin:Creatinine Ratio"
+              guideline="Target &lt; 2.0 M : &lt; 2.8 F"
+              graphable="yes"
+              value_name="ACR">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="isMale" value="true" />
+                    <condition type="getDataAsDouble" value="&gt; 2.0" />
+                </rule>
+                <rule indicationColor="HIGH">
+                    <condition type="isFemale" value="true" />
+                    <condition type="getDataAsDouble" value="&gt; 2.8" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="EGFR"
+              display_name="eGFR"
+              guideline="Estimated glomerular filtration rate"
+              graphable="yes"
+              value_name="eGFR" />
+    </header>
+
+    <header display_name="Eyes">
+        <item measurement_type="EYEE"
+              display_name="Dilated Eye Exam"
+              guideline="Dilated retinal exam completed"
+              graphable="no"
+              value_name="Exam Done" />
+        <item measurement_type="RETI"
+              display_name="Retinopathy"
+              guideline="Presence of diabetic retinopathy"
+              graphable="no"
+              value_name="Present" />
+    </header>
+
+    <header display_name="Dental">
+        <item measurement_type="DESM"
+              display_name="Dental Exam"
+              guideline="Periodic dental examination completed"
+              graphable="no"
+              value_name="Exam Done" />
+    </header>
+
+    <header display_name="Neuropathy">
+        <item measurement_type="EDGI"
+              display_name="Autonomic Neuropathy"
+              guideline="Assess autonomic neuropathy symptoms"
+              graphable="no"
+              value_name="Present" />
+        <item measurement_type="PANE"
+              display_name="Painful Neuropathy"
+              guideline="Assess painful peripheral neuropathy"
+              graphable="no"
+              value_name="Present" />
+        <item measurement_type="EDF"
+              display_name="Erectile Dysfunction"
+              guideline="Screen for erectile dysfunction"
+              graphable="no"
+              value_name="Present" />
+    </header>
+
+    <header display_name="Feet">
+        <item measurement_type="FTE"
+              display_name="Foot Exam"
+              guideline="Visual and vascular foot inspection"
+              graphable="no"
+              value_name="Normal" />
+        <item measurement_type="FTLS"
+              display_name="Neurological exam: 10g monofilament"
+              guideline="Assess protective sensation with 10g monofilament"
+              graphable="no"
+              value_name="Normal" />
+        <item measurement_type="NRTF"
+              display_name="Neurological exam: 128Hz tuning fork D1"
+              guideline="Assess vibration perception at the great toe with 128Hz tuning fork"
+              graphable="no"
+              value_name="Normal" />
+    </header>
+
+    <header display_name="Psychosocial">
+        <item measurement_type="DEPR"
+              display_name="Depression Screening"
+              guideline="Screen for depression or diabetes distress"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="FICO"
+              display_name="Financial Concerns"
+              guideline="Assess medication and care cost barriers"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="DRCO"
+              display_name="Driving Concerns"
+              guideline="Review safe driving fitness and hypoglycemia precautions"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="OTCO"
+              display_name="Other Concerns"
+              guideline="Document additional psychosocial concerns"
+              graphable="no"
+              value_name="Yes/No" />
+    </header>
+
+    <header display_name="Lifestyle">
+        <item measurement_type="EDND"
+              display_name="Nutrition Education"
+              guideline="Diabetes nutrition education completed"
+              graphable="no"
+              value_name="Completed" />
+        <item measurement_type="EDDD"
+              display_name="Diabetes Self-Management Education"
+              guideline="Diabetes education completed"
+              graphable="no"
+              value_name="Completed" />
+        <item measurement_type="EXE"
+              display_name="Physical Activity"
+              guideline="Regular aerobic and resistance exercise reviewed"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="SKST"
+              display_name="Smoking Status"
+              guideline="Current tobacco use status"
+              graphable="no"
+              value_name="Smoker" />
+        <item measurement_type="POSK"
+              display_name="Smoking Packs Per Day"
+              guideline="Packs smoked per day"
+              graphable="yes"
+              value_name="Packs/day" />
+        <item measurement_type="MCCS"
+              display_name="Motivational Counselling Completed Smoking Cessation"
+              guideline="Smoking cessation counselling completed"
+              graphable="no"
+              value_name="Completed" />
+        <item measurement_type="SUAB"
+              display_name="Substance Use Screening"
+              guideline="Screen for alcohol or substance use"
+              graphable="no"
+              value_name="Yes/No" />
+        <item measurement_type="CGSD"
+              display_name="Collaborative Goal Setting"
+              guideline="Document patient-centered self-management goals"
+              graphable="no"
+              value_name="Goal" />
+    </header>
+
+    <measurement type="A1C" typeDesc="A1C" typeDisplayName="A1C" measuringInstrc="Percent (0-50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="AHGM" typeDesc="Anti-hyperglycemic Medication" typeDisplayName="Anti-hyperglycemic Medication" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="INSL" typeDesc="Insulin" typeDisplayName="Insulin" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="SMBG" typeDesc="Self-Monitoring Blood Glucose" typeDisplayName="Self-Monitoring Blood Glucose" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="HYPE" typeDesc="Hypoglycemic Episodes" typeDisplayName="Hypoglycemic Episodes" measuringInstrc="Count">
+        <validationRule name="Numeric Value: 0 to 2500" maxValue="2500" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="HYPM" typeDesc="Hypoglycemia Management" typeDisplayName="Hypoglycemia Management" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="DTYP" typeDesc="Diabetes Type" typeDisplayName="Diabetes Type" measuringInstrc="1 or 2">
+        <validationRule name="Diabetes Type" maxValue="" minValue="" isDate="" isNumeric="" regularExp="1|2" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="FBS" typeDesc="Fasting Blood Sugar" typeDisplayName="FBS" measuringInstrc="mmol/L">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="FBPC" typeDesc="2-Hour Postprandial Glucose" typeDisplayName="2 hr PC BG" measuringInstrc="mmol/L">
+        <validationRule name="Numeric Value: 0 to 1200" maxValue="1200" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="BP" typeDesc="Blood Pressure" typeDisplayName="BP" measuringInstrc="Sitting (nnn/nnn) Target &lt; 130/80">
+        <validationRule name="Blood Pressure" maxValue="" minValue="" isDate="" isNumeric="" regularExp="[0-9]{2,3}/{1}[0-9]{2,3}" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="HT" typeDesc="Height" typeDisplayName="Height" measuringInstrc="cm (0-300)">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="WT" typeDesc="Weight" typeDisplayName="Weight" measuringInstrc="kg (0-300)">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="BMI" typeDesc="Body Mass Index" typeDisplayName="BMI" measuringInstrc="kg/m2">
+        <validationRule name="Numeric Value: 0 to 100" maxValue="100" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="WAIS" typeDesc="Waist Circumference" typeDisplayName="Waist Circumference" measuringInstrc="cm (40-500)">
+        <validationRule name="Numeric Value: 40 to 500" maxValue="500" minValue="40" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="WHR" typeDesc="Waist-to-Hip Ratio" typeDisplayName="Waist:Hip Ratio" measuringInstrc="0.5-2.0">
+        <validationRule name="Numeric Value: 0.5 to 2" maxValue="2" minValue="0.5" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="LDL" typeDesc="Low-Density Lipoprotein" typeDisplayName="LDL" measuringInstrc="mmol/L">
+        <validationRule name="Numeric Value: 0.5 to 10" maxValue="10" minValue="0.5" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="HDL" typeDesc="High-Density Lipoprotein" typeDisplayName="HDL" measuringInstrc="mmol/L">
+        <validationRule name="Numeric Value: 0.4 to 12" maxValue="12" minValue="0.4" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="TCHD" typeDesc="Total Cholesterol to HDL Ratio" typeDisplayName="TC/HDL Ratio" measuringInstrc="Ratio">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="TG" typeDesc="Triglycerides" typeDisplayName="Triglycerides" measuringInstrc="mmol/L">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="LMED" typeDesc="Lipid-Lowering Medication" typeDisplayName="Lipid-Lowering Medication" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="AORA" typeDesc="ACEi or ARB Therapy" typeDisplayName="ACEi/ARB" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="ACR" typeDesc="Albumin to Creatinine Ratio" typeDisplayName="ACR" measuringInstrc="mg/mmol">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EGFR" typeDesc="Estimated GFR" typeDisplayName="eGFR" measuringInstrc="mL/min/1.73m2">
+        <validationRule name="Numeric Value: 0 to 500" maxValue="500" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="SCR" typeDesc="Serum Creatinine" typeDisplayName="Creatinine" measuringInstrc="umol/L">
+        <validationRule name="Numeric Value: 0 to 1200" maxValue="1200" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="CRCL" typeDesc="Creatinine Clearance" typeDisplayName="Creatinine Clearance" measuringInstrc="mL/min">
+        <validationRule name="Numeric Value: 0 to 2500" maxValue="2500" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="AST" typeDesc="Aspartate Aminotransferase" typeDisplayName="AST" measuringInstrc="U/L">
+        <validationRule name="Numeric Value: 0 to 1000" maxValue="1000" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="ALT" typeDesc="Alanine Aminotransferase" typeDisplayName="ALT" measuringInstrc="U/L">
+        <validationRule name="Numeric Value: 0 to 1000" maxValue="1000" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EYEE" typeDesc="Dilated Eye Exam" typeDisplayName="Dilated Eye Exam" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="RETI" typeDesc="Retinopathy" typeDisplayName="Retinopathy" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="DESM" typeDesc="Dental Exam" typeDisplayName="Dental Exam" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EDGI" typeDesc="Autonomic Neuropathy" typeDisplayName="Autonomic Neuropathy" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="PANE" typeDesc="Painful Neuropathy" typeDisplayName="Painful Neuropathy" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EDF" typeDesc="Erectile Dysfunction" typeDisplayName="Erectile Dysfunction" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="FTE" typeDesc="Foot Exam" typeDisplayName="Foot Exam" measuringInstrc="Normal">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="FTLS" typeDesc="Neurological exam: 10g monofilament" typeDisplayName="Neurological exam: 10g monofilament" measuringInstrc="10g monofilament">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="NRTF" typeDisplayName="Neurological exam: 128Hz tuning fork D1" typeDesc="Neurological exam: 128Hz tuning fork D1" measuringInstrc="128Hz tuning fork D1">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="DEPR" typeDesc="Depression Screening" typeDisplayName="Depression Screening" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="FICO" typeDesc="Financial Concerns" typeDisplayName="Financial Concerns" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="DRCO" typeDesc="Driving Concerns" typeDisplayName="Driving Concerns" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="OTCO" typeDesc="Other Concerns" typeDisplayName="Other Concerns" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EDND" typeDesc="Education Nutrition Diabetes" typeDisplayName="Nutrition Education Completed" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EDDD" typeDesc="Diabetes Education Completed" typeDisplayName="Diabetes Education Completed" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="EXE" typeDesc="Physical Activity" typeDisplayName="Physical Activity" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="SKST" typeDesc="Smoking Status" typeDisplayName="Smoking Status" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="POSK" typeDesc="Smoking Packs Per Day" typeDisplayName="Smoking Packs Per Day" measuringInstrc="Packs per day">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isDate="" isNumeric="1" regularExp="" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="MCCS" typeDesc="Motivational Counselling Completed Smoking Cessation" typeDisplayName="Motivational Counselling Completed Smoking Cessation" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="SUAB" typeDesc="Substance Use Screening" typeDisplayName="Substance Use Screening" measuringInstrc="Yes/No">
+        <validationRule name="Yes/No" maxValue="" minValue="" isDate="" isNumeric="" regularExp="YES|yes|Yes|Y|NO|no|No|N" maxLength="" minLength="" />
+    </measurement>
+    <measurement type="CGSD" typeDesc="Collaborative Goal Setting" typeDisplayName="Collaborative Goal Setting" measuringInstrc="Free text">
+        <validationRule name="No Validations" maxValue="" minValue="" isDate="" isNumeric="" regularExp="" maxLength="" minLength="" />
+    </measurement>
+</flowsheet>
