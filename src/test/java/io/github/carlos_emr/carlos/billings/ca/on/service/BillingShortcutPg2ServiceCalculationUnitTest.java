@@ -287,6 +287,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .extracting(refused -> ((BillingValidationException) refused).publicReason())
                 .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
         verify(billingDao, never()).persist(any());
     }
 
@@ -340,6 +341,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("whole number from 1 to 99");
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
     }
 
     @Test
@@ -482,6 +484,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .isInstanceOfSatisfying(BillingValidationException.class, refused -> assertThat(refused.publicReason())
                         .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED));
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
         verify(billingDao, never()).persist(any());
     }
 
@@ -556,6 +559,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessage(BillingShortcutPg2Service.UNIT_NUMBER_SAVE_REJECTED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
         verify(billingDao, never()).persist(any());
     }
 

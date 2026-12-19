@@ -440,12 +440,15 @@ async function workflow(s) {
     for (let tries = 0; tries < 20; tries++) {
       const code = `Q${require('node:crypto').randomInt(1000).toString().padStart(3, '0')}Q`;
       if (fakeCodes.includes(code)
-        || sql.value(`SELECT COUNT(*) FROM billingservice WHERE service_code=${q(code)}`) !== '0'
-        || sql.value(`SELECT COUNT(*) FROM billingperclimit WHERE service_code=${q(code)}`) !== '0') continue;
+        || sql.value('SELECT COUNT(*) FROM billingservice WHERE service_code=?', [code]) !== '0'
+        || sql.value('SELECT COUNT(*) FROM billingperclimit WHERE service_code=?', [code]) !== '0') continue;
       fakeCodes.push(code);
-      sql.execute(rates.map(([from, value]) => `INSERT INTO billingservice (service_compositecode, service_code,
-        description, value, percentage, billingservice_date, specialty, region, anaesthesia, termination_date, sliFlag, gstFlag)
-        VALUES ('', ${q(code)}, ${q(marker)}, ${q(value)}, ${q(percentage)}, ${q(from)}, '', 'ON', '00', ${q(termination)}, 0, 0)`).join(';\n'));
+      // Bound values; a bound call takes one statement, so one INSERT for each rate.
+      for (const [from, value] of rates) {
+        sql.execute(`INSERT INTO billingservice (service_compositecode, service_code, description, value, percentage,
+          billingservice_date, specialty, region, anaesthesia, termination_date, sliFlag, gstFlag)
+          VALUES ('', ?, ?, ?, ?, ?, '', 'ON', '00', ?, 0, 0)`, [code, marker, value, percentage, from, termination]);
+      }
       return code;
     }
     throw new Error('Every FAKE fee code tried is already in billingservice or billingperclimit');
