@@ -26,6 +26,7 @@ import java.io.Serial;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -215,6 +216,23 @@ public class NativeFormLedger {
 
     record Receipt(Actor owner, String table, int patient, int source, int result,
                    Release release, byte[] digest) {
+        Receipt {
+            digest = digest == null ? null : digest.clone();
+        }
+
+        @Override public byte[] digest() { return digest == null ? null : digest.clone(); }
+
+        @Override public boolean equals(Object obj) {
+            return this == obj || obj instanceof Receipt other
+                    && patient == other.patient && source == other.source && result == other.result
+                    && Objects.equals(owner, other.owner) && Objects.equals(table, other.table)
+                    && Objects.equals(release, other.release) && Arrays.equals(digest, other.digest);
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(owner, table, patient, source, result, release, Arrays.hashCode(digest));
+        }
+
         int recover(Actor actor, Command command) {
             if (!owner.equals(actor) || patient != command.patient()) {
                 throw new SecurityException("Native form access denied");

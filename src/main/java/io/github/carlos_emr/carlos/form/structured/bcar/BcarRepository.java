@@ -93,7 +93,10 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
         }
         var header = new FormBCAR2020(patient, provider);
         versions.persist(header);
-        int id = header.getId();
+        Integer id = header.getId();
+        if (id == null || id <= 0) {
+            throw new IllegalStateException("BC-AR revision did not receive a valid identifier");
+        }
         var ordinary = new ArrayList<FormBCAR2020Data>();
         var large = new ArrayList<FormBCAR2020Text>();
         candidate.forEach((key, value) -> {

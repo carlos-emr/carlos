@@ -379,7 +379,7 @@ public final class RourkeReport {
             canvas.beginText();
             canvas.setFont(font, size);
             canvas.setLeading(leading);
-            canvas.newLineAtOffset(x, y + height - size);
+            canvas.newLineAtOffset(x, (float) y + height - size);
             for (String line : lines) {
                 canvas.showText(line);
                 canvas.newLine();

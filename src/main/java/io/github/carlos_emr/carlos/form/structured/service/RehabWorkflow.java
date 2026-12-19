@@ -281,9 +281,9 @@ final class RehabWorkflow {
             if (numbers.containsKey(key)) {
                 BigDecimal number = decimal(value);
                 if ("integer".equals(numbers.get(key))) {
-                    try {
-                        number.intValueExact();
-                    } catch (ArithmeticException _) {
+                    if (number.stripTrailingZeros().scale() > 0
+                            || number.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE)) < 0
+                            || number.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0) {
                         throw new IllegalArgumentException("Expected a whole number");
                     }
                 } else require(BigDecimal.valueOf(number.doubleValue()).compareTo(number) == 0);
@@ -379,7 +379,9 @@ final class RehabWorkflow {
     }
 
     private static BigDecimal decimal(String value) {
-        require(FieldValueRules.number(value));
+        if (value == null || !FieldValueRules.number(value)) {
+            throw new IllegalArgumentException("Expected a finite decimal");
+        }
         // The validator and browser both allow surrounding non-breaking spaces.
         return new BigDecimal(SPACE.matcher(value).replaceAll(""));
     }

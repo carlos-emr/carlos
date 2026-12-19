@@ -41,7 +41,7 @@ final class NativeFormRequirements {
     private static final Set<String> CHECK = Set.of("feature", "event", "fields", "when", "expect");
     private static final Set<String> EVENTS = Set.of("open", "change", "calculate", "navigate", "import",
             "save", "reopen", "print", "cancel", "autosave", "lookup", "sign", "export");
-    private static final Pattern FEATURE = Pattern.compile("[a-z][a-z0-9]*(-[a-z0-9]+)*");
+    private static final Pattern FEATURE = Pattern.compile("[a-z](?:-?[a-z0-9])*+");
 
     private NativeFormRequirements() {}
 

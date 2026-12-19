@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 /** Closed set of client actions. No source code, selectors, formulas or URLs come from the package. */
 record BcarInteractions(Map<String, Binding> fields, int page) {
     // Match the browser's String.trim(), including non-breaking spaces and the byte order mark.
-    private static final Pattern EDGE_SPACE = Pattern.compile("^[\\s\\p{Z}\\uFEFF]|[\\s\\p{Z}\\uFEFF]$");
+    private static final Pattern EDGE_SPACE = Pattern.compile("(?:^[\\s\\p{Z}\\uFEFF])|(?:[\\s\\p{Z}\\uFEFF]$)");
 
     void project(JsonNode screen, Map<String, Object> context) throws IOException {
         var targets = new HashSet<String>();

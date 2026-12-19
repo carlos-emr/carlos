@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.structured.service.RehabSnapshot;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.web.util.WebUtils;
 
 import java.io.Serializable;
 import java.util.HashSet;
@@ -57,7 +58,7 @@ final class NativeEditors implements Serializable {
 
     static NativeEditors forSession(HttpSession session) {
         if (session == null) throw new SecurityException("Authenticated session required");
-        synchronized (session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
             if (session.getAttribute(KEY) instanceof NativeEditors editors) return editors;
             var editors = new NativeEditors();
             session.setAttribute(KEY, editors);
