@@ -106,7 +106,8 @@ final class NativeGeometry {
         for (int i = 0; i < pages.size(); i++) {
             var page = pages.path(i);
             check(page.isObject() && page.size() == (catalogue ? 2 : 1)
-                    && !page.path("items").isEmpty(), "Invalid layout page");
+                    && page.path("items").isArray(), "Invalid layout page");
+            check(!page.path("items").isEmpty(), "Empty layout page");
             if (catalogue) validator.catalogues(workflow.path("catalogues"), page.path("print"), i + 1);
             if (!routed) check(navigation.path("trailingNodes").intValue() <= page.path("items").size(),
                     "Invalid footer position");

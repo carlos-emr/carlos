@@ -284,6 +284,10 @@ class NativeFormGeometryUnitTest {
         layout.put("source", "unexpected");
         rejects("Invalid native page count or layout version");
         layout.remove("source");
+        var page = (ObjectNode) layout.path("pages").path(1);
+        page.put("source", "unexpected");
+        rejects("Invalid layout page");
+        page.remove("source");
         second.removeAll();
         rejects("Empty layout page");
     }
