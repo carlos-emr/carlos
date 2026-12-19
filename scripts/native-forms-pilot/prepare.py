@@ -20,7 +20,7 @@ PILOT = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0"
 PATCH = "e993fca4138268355945bf49e0550ba29a7c1afa48d2d5be70acad3eab19a37b"
 CATALOG = "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e"
 BUILD_INPUTS = (
-    "pom.xml", "jspc.xml", "src", "local_repo", "database/mysql/migration",
+    "pom.xml", "dependencies-lock.json", "jspc.xml", "src", "local_repo", "database/mysql/migration",
     "database/mysql/schema-contract", "scripts/fixtures/phone", "utils/checkstyle.xml",
     "docs/flowsheet.xsd", "docs/flowsheet.xsdconfig", ".github/spotbugs/spotbugs-exclude.xml",
     "NOTICE.md", "COPYING.md",
@@ -97,11 +97,18 @@ def new_tree(destination, *protected):
     return target
 
 
-def assemble(source, build):
+def source_revision(command):
+    commit = subprocess.check_output(command + ["rev-parse", "--verify", "HEAD^{commit}"], text=True).strip()
+    require(re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", commit), "Expected a full source commit ID")
+    return commit
+
+
+def copy_build_inputs(source, build):
     # Only tracked build inputs are copied. In particular no ignored credentials or previous WARs.
     command = ["git", "-C", str(source)]
     root = subprocess.check_output(command + ["rev-parse", "--show-toplevel"], text=True)
     require(Path(root.strip()).resolve() == source, "Expected the root of a CARLOS checkout")
+    revision = source_revision(command)
     paths = subprocess.check_output(command + ["ls-files", "-z", "--", *BUILD_INPUTS])
     build.mkdir()
     for name in paths.rstrip(b"\x00").split(b"\x00"):
@@ -114,6 +121,16 @@ def assemble(source, build):
         shutil.copyfile(origin, copy)
     require(all((build / p).exists() for p in BUILD_INPUTS), "Missing required CARLOS build files")
     require(b"<artifactId>carlos</artifactId>" in regular(build / "pom.xml"), "Unexpected Maven project")
+    require(source_revision(command) == revision, "Source revision changed during preparation")
+
+    # Maven cannot infer the Git commit in an intentionally detached, metadata-free source tree.
+    config = build / ".mvn"
+    config.mkdir()
+    (config / "maven.config").write_text(f"-DbuildNumber={revision}\n", encoding="ascii")
+
+
+def assemble(source, build):
+    copy_build_inputs(source, build)
     patch = regular(KIT / "wiring.patch")
     require(digest(patch) == PATCH, "Unverified host amendments")
     apply = ["git", "apply", "--no-index", "--whitespace=error"]

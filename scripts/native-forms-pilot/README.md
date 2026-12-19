@@ -24,6 +24,8 @@ python3 -B "$KIT/prepare.py" --source "$CARLOS" --package "$RBR" --target "$RUN"
 )
 ```
 
+The detached copy includes the tracked `dependencies-lock.json`. Maven checks this lock during validation. The preparer records the source commit in the copy’s `.mvn/maven.config` as `-DbuildNumber` because the detached directory has no Git metadata. It refuses a checkout whose HEAD changes during the copy. Local tracked modifications can still differ from the recorded commit, so use a clean checkout for reproducible results.
+
 The preparer has no database connection. It refuses an existing target, a changed wiring patch or an unverified release. It checks the review manifest and every listed file, adjusts the Ontario pilot capabilities in the staged copy, updates only their manifest digest, and verifies the exact pilot manifest and catalog. The source package remains in review. A later release needs a fresh compatibility review and new test vectors.
 
 | Verified input or output | SHA-256 |

@@ -5,9 +5,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from fixture import CONTRACT, schema, synthetic
-from prepare import KIT, PATCH, digest, new_tree, pinned_data, regular
+from prepare import KIT, PATCH, copy_build_inputs, digest, new_tree, pinned_data, regular
 
 
 class PilotPreparationTest(unittest.TestCase):
@@ -15,6 +16,59 @@ class PilotPreparationTest(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.temp = Path(temporary.name).resolve()
+
+    def copy_inputs(self, *, omit=None, first="a" * 40, last="a" * 40):
+        # Independent examples from each build path. Omitting an input in the preparer
+        # must be detectable even when it was also omitted from the internal existence check.
+        inputs = {
+            "pom.xml", "dependencies-lock.json", "jspc.xml", "src/main/resources/buildNumber.properties",
+            "local_repo/test/pom.xml", "database/mysql/migration/common/V1__baseline_schema.sql",
+            "database/mysql/schema-contract/schema.json", "scripts/fixtures/phone/test.json",
+            "utils/checkstyle.xml", "docs/flowsheet.xsd", "docs/flowsheet.xsdconfig",
+            ".github/spotbugs/spotbugs-exclude.xml", "NOTICE.md", "COPYING.md",
+        }
+        source = self.temp / "checkout"
+        build = self.temp / "build"
+        for name in inputs:
+            dest = source / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text("<artifactId>carlos</artifactId>" if name == "pom.xml" else name)
+        commits = iter((first, last))
+
+        def git_read(argv, **options):
+            self.assertEqual(argv[:3], ["git", "-C", str(source)])
+            if argv[3:] == ["rev-parse", "--show-toplevel"]:
+                return str(source)
+            if argv[3:] == ["rev-parse", "--verify", "HEAD^{commit}"]:
+                return next(commits)
+            self.assertEqual(argv[3:6], ["ls-files", "-z", "--"])
+            roots = argv[6:]
+            selected = [name for name in inputs if name != omit and
+                        any(Path(name).is_relative_to(root) for root in roots)]
+            return ("\x00".join(sorted(selected)) + "\x00").encode()
+
+        with patch("prepare.subprocess.check_output", side_effect=git_read):
+            copy_build_inputs(source, build)
+        return build, inputs
+
+    def test_complete_detached_build_includes_lock_and_source_revision(self):
+        build, inputs = self.copy_inputs()
+        for name in inputs:
+            self.assertEqual((self.temp / "checkout" / name).read_bytes(), (build / name).read_bytes())
+        self.assertEqual("-DbuildNumber=" + "a" * 40 + "\n", (build / ".mvn/maven.config").read_text())
+        self.assertFalse((self.temp / "checkout/.mvn").exists())
+
+    def test_missing_dependency_lock_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Missing required CARLOS build files"):
+            self.copy_inputs(omit="dependencies-lock.json")
+
+    def test_changed_checkout_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Source revision changed"):
+            self.copy_inputs(last="b" * 40)
+
+    def test_invalid_source_revision_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "full source commit"):
+            self.copy_inputs(first="short")
 
     def test_existing_target_remains_untouched(self):
         old = self.temp / "old"
