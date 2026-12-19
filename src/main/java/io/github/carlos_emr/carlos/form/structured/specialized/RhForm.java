@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.structured.specialized;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
