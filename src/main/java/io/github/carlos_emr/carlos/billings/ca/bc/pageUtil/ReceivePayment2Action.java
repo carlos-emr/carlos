@@ -33,20 +33,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcPrivatePaymentService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 
-
-/**
- * <p>Responible for executing logic for receiving a private payment</p>
- * <p>When a payment is recieved the method of payment is updated and the staus is set to paidprivate
- * <p>if the entire balance owing is recovered</p>
- *
- * @version 1.0
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -58,7 +51,15 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Receives a payment, or a refund, that a patient makes on one line of a private BC bill (Receive
+ * Payment, opened from the bill's receipt). The payment is added to the line's payment history,
+ * and the line is settled as paid private when nothing is owed on it, in one commit made by
+ * {@link BcPrivatePaymentService}, which refuses a bill that was deleted.
+ */
 public class ReceivePayment2Action
         extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -74,7 +75,29 @@ public class ReceivePayment2Action
     /** billing_history.amount_received is varchar(7); a refund's minus sign counts. */
     private static final int AMOUNT_COLUMN_WIDTH = 7;
 
+    private static final String LINE_NOT_FOUND = "That billing line was not found.";
+    private static final String BILL_DELETED = "That bill was deleted, so no payment can be received for it.";
+
     private final BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
+    private final BcPrivatePaymentService payments;
+    private final PlatformTransactionManager transactionManager;
+
+    /** Creates the action as Struts does, with its collaborators from Spring. */
+    public ReceivePayment2Action() {
+        this(SpringUtils.getBean(BcPrivatePaymentService.class), SpringUtils.getBean(PlatformTransactionManager.class));
+    }
+
+    /**
+     * Creates the action with the given collaborators.
+     *
+     * @param payments records the payment under the bill's locks
+     * @param transactionManager runs the transaction the payment commits in, which the once-only
+     *        submission claim observes
+     */
+    ReceivePayment2Action(BcPrivatePaymentService payments, PlatformTransactionManager transactionManager) {
+        this.payments = payments;
+        this.transactionManager = transactionManager;
+    }
 
     /**
      * Records a private payment against one billing line. POST only: a GET or HEAD is refused
@@ -125,19 +148,40 @@ public class ReceivePayment2Action
             problem = rejection(amount);
         }
         if (problem != null) {
-            // Closing an unstarted claim releases this rendering for correction.
-            request.setAttribute("formSubmissionToken", token);
-            setPaymentMethodList(ViewReceivePayment2Action.manualPaymentTypes());
-            addActionError(problem);
-            return SUCCESS;
+            return showProblem(token, problem);
         }
 
-        // Archiving may commit even if settlement then fails. Never retry that write.
-        String receipt = amount + ":" + getPaymentMethod();
-        claim.storageStarted();
-        receivePayment(getBillingmasterNo(), amount, getPaymentMethod());
+        // The payment history and the settled status commit together or not at all, and the claim
+        // learns which, so a payment that wrote nothing leaves this rendering free for a retry.
+        double received = amount;
+        BcPrivatePaymentService.Outcome outcome = new TransactionTemplate(transactionManager).execute(status -> {
+            claim.storageStarted();
+            BcPrivatePaymentService.Outcome done = payments.receive(Integer.parseInt(getBillNo()),
+                    Integer.parseInt(getBillingmasterNo()), received, getPaymentMethod());
+            if (done != BcPrivatePaymentService.Outcome.RECORDED) {
+                status.setRollbackOnly();
+            }
+            return done;
+        });
+        if (outcome == BcPrivatePaymentService.Outcome.BILL_DELETED) {
+            // Unbilled after the checks above, while waiting for the bill's locks.
+            return showProblem(token, BILL_DELETED);
+        }
+        if (outcome != BcPrivatePaymentService.Outcome.RECORDED) {
+            return showProblem(token, LINE_NOT_FOUND);
+        }
+        String receipt = received + ":" + getPaymentMethod();
         claim.saved(receipt);
         return confirm(receipt);
+    }
+
+    /** Shows the form again with the problem, for a submission that saved nothing. */
+    private String showProblem(String token, String problem) {
+        // The claim is closed with nothing saved, which releases this rendering for correction.
+        request.setAttribute("formSubmissionToken", token);
+        setPaymentMethodList(ViewReceivePayment2Action.manualPaymentTypes());
+        addActionError(problem);
+        return SUCCESS;
     }
 
     private String confirm(String receipt) {
@@ -152,8 +196,10 @@ public class ReceivePayment2Action
 
     /**
      * Checks what the form shape cannot: that the amount is a real payment that fits the history
-     * column, that the method is one the form offers, and that the submitted invoice owns the
-     * billing line and is a private bill (the history this writes is only read back for those).
+     * column, that the method is one the form offers, that the submitted invoice owns the
+     * billing line and is a private bill (the history this writes is only read back for those),
+     * and that the bill was not deleted. {@link BcPrivatePaymentService} checks the deletion again
+     * under the bill's locks.
      *
      * @return the message to show, or null when the payment may be recorded
      */
@@ -168,7 +214,7 @@ public class ReceivePayment2Action
         }
         List<Object[]> rows = billingDao.findByBillingMasterNo(Integer.valueOf(getBillingmasterNo()));
         if (rows.isEmpty()) {
-            return "That billing line was not found.";
+            return LINE_NOT_FOUND;
         }
         Billingmaster line = (Billingmaster) rows.get(0)[0];
         Billing bill = (Billing) rows.get(0)[1];
@@ -177,6 +223,10 @@ public class ReceivePayment2Action
         }
         if (!MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype())) {
             return "Payments are received here for private bills only.";
+        }
+        if (BcClaimStatus.isDeleted(line.getBillingstatus()) || BcClaimStatus.isDeleted(bill.getStatus())) {
+            // A window opened before the bill was unbilled would otherwise mark the deleted line paid.
+            return BILL_DELETED;
         }
         return null;
     }
@@ -190,13 +240,6 @@ public class ReceivePayment2Action
 
     private static boolean matches(Pattern pattern, String value) {
         return value != null && pattern.matcher(value).matches();
-    }
-
-    public void receivePayment(String billingMasterNo, double amount, String paymentType) {
-        BillingHistoryDAO dao = new BillingHistoryDAO();
-        MSPReconcile msp = new MSPReconcile();
-        dao.createBillingHistoryArchive(billingMasterNo, amount, paymentType);
-        msp.settleIfBalanced(billingMasterNo);
     }
 
     private String amountReceived;

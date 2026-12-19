@@ -15,7 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Which stored BC claim statuses an unbill refuses (#6880): every status that means MSP has the
- * claim or the claim was paid, and none of the open, refused or private-bill ones.
+ * claim or the claim was paid, and none of the open, refused or private-bill ones. And which one
+ * means the claim was deleted, so that no payment is recorded on it.
  *
  * @since 2026-12-19
  */
@@ -64,5 +65,19 @@ class BcClaimStatusUnitTest {
         // A CHAR column read through another driver may keep its padding.
         assertThat(BcClaimStatus.isSubmittedOrSettled("S ")).isTrue();
         assertThat(BcClaimStatus.isSubmittedOrSettled(" B")).isTrue();
+    }
+
+    @ParameterizedTest(name = "[{0}] is deleted")
+    @ValueSource(strings = {BcBillingConstants.DELETED, "D ", " D"})
+    void shouldReadTheClaimAsDeleted_forTheDeletedStatus(String status) {
+        assertThat(BcClaimStatus.isDeleted(status)).isTrue();
+    }
+
+    @ParameterizedTest(name = "[{0}] is not deleted")
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "d", "DS", BcBillingConstants.NOTSUBMITTED, BcBillingConstants.PAIDPRIVATE,
+            BcBillingConstants.BILLPATIENT})
+    void shouldNotReadTheClaimAsDeleted_forAnyOtherStatus(String status) {
+        assertThat(BcClaimStatus.isDeleted(status)).isFalse();
     }
 }

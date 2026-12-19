@@ -4714,7 +4714,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "BC Receive Payment (#4551): Invoice List, Edit, View Invoice, Receive Payment; asserts the popup carries the bill and the manual methods, a GET is refused, a blank amount is rejected, and part and balance payments are archived and settle the bill.",
+      "notes": "BC Receive Payment (#4551): Invoice List, Edit, View Invoice, Receive Payment; asserts the popup carries the bill and the manual methods, a GET is refused, a blank amount is rejected, part and balance payments are archived and settle the bill, and a window left open while its bill was unbilled refuses the payment and writes nothing.",
       "fixtures": "Seeds and removes one private billing/billingmaster row (and the history it writes) for its own FAKE patient."
     },
     {
