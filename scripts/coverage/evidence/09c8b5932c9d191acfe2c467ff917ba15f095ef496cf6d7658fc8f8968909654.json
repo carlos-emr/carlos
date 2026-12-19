@@ -1,0 +1,38 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2f5b97a8961221c232a7c6fc77727e79ac576a71",
+  "comparisonSha256": "a1c859ac5959d0923ecec18730319f4c90112088b6ce804bdd2a77aaeb260c0a",
+  "schemaVersion": 1,
+  "baselineCommit": "c4347026411e8487891818a60ef0e850d8a695ce",
+  "baselineSourceTree": "2f5b97a8961221c232a7c6fc77727e79ac576a71",
+  "baselineReportSha256": "9ce03b924a358afcd50cf3c973f2abbe79363558e16ec7c182fdb2aea7ef74ab",
+  "baselineLane": "Ubuntu 26.04, JDK 25, Maven Surefire focused case management, tickler, diagnosis, eForm and prescription PDF tests, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "lines": 75.32051282051282,
+      "instructions": 73.84370015948963,
+      "branches": 62.264150943396224,
+      "sourceBlob": "fbc9babd458e19225fdc5db0d1488836abeb059b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 37.68115942028985,
+      "instructions": 37.55781683626272,
+      "branches": 34.86842105263158,
+      "sourceBlob": "3c707b64134db9bf8c60262cb38b2c72746a1276"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 87.20930232558139,
+      "instructions": 89.91172761664565,
+      "branches": 77.37226277372262,
+      "sourceBlob": "b413bf8ab6f9a21934fd1af155dd5bd7ddb4a2ce"
+    }
+  },
+  "baselineTestCounts": {
+    "tests": 1985,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 12
+  },
+  "baselineTestReportsSha256": "6db98c9f6ab1662cfb495afef9319fdbb0d3580792450b3a6613992497973d8d",
+  "baselineTestReportsHashFormat": "SHA-256 of the Surefire TEST-*.xml name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}
