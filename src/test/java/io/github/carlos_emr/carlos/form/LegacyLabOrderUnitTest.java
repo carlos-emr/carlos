@@ -60,6 +60,24 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
+    void partialBirthDateRetainsOnlyPlausiblePartsWithoutGuessingTheYear() {
+        for (String year : List.of("0000", "19XX", "123")) {
+            assertThat(LegacyLabOrder.birthDateForPrint(null, year, "1", "1")).isEmpty();
+        }
+        for (String birth : List.of("2019-02-29", "2020-02/29", "not a date")) {
+            assertThat(LegacyLabOrder.birthDateForPrint(birth, null, null, null)).isEmpty();
+        }
+        assertThat(LegacyLabOrder.birthDateForPrint(null, null, "13", null)).isEmpty();
+        assertThat(LegacyLabOrder.birthDateForPrint(null, null, null, "32")).isEmpty();
+        assertThat(LegacyLabOrder.birthDateForPrint(null, "", "02", "29")).contains(
+                Map.of("patientBirthYear", "", "patientBirthMth", "02", "patientBirthDay", "29"));
+        assertThat(LegacyLabOrder.birthDateForPrint(null, "1998", "", "")).contains(
+                Map.of("patientBirthYear", "1998", "patientBirthMth", "", "patientBirthDay", ""));
+        assertThat(LegacyLabOrder.birthDateForPrint(null, "", "02", "31")).isEmpty();
+        assertThat(LegacyLabOrder.birthDateForPrint("", null, "4", "31")).isEmpty();
+    }
+
+    @Test
     void dateReviewAcceptsTheJspDateFormatAndLeavesConflictingHistoryIntact() {
         for (String form : List.of("LabReq07", "LabReq10")) {
             var history = new Properties();

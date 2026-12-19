@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -133,6 +134,11 @@ public final class LegacyLabOrder {
                 || !m.isEmpty() && !m.matches("0?[1-9]|1[0-2]")
                 || !d.isEmpty() && !d.matches("0?[1-9]|[12][0-9]|3[01]")) return Optional.empty();
         try {
+            // A missing year permits February 29. It can never make February 31 a valid day.
+            if (y.isEmpty() && !m.isEmpty() && !d.isEmpty()
+                    && Integer.parseInt(d) > Month.of(Integer.parseInt(m)).maxLength()) {
+                return Optional.empty();
+            }
             if (!y.isEmpty() && !m.isEmpty() && !d.isEmpty()) {
                 var split = LocalDate.of(Integer.parseInt(y), Integer.parseInt(m), Integer.parseInt(d));
                 if (birth != null && !birth.isBlank() && !split.toString().equals(birth.replace('/', '-'))) {
