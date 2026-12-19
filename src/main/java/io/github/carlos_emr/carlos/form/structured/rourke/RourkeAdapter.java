@@ -329,7 +329,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
         for (String name : edition.types.keySet()) columns.put(binding(name), null);
         if (edition.types.containsKey("archived")) columns.put("archived", "0");
         columns.put("demographic_no", Integer.toString(patient));
-        columns.put("formCreated", DISPLAY.format(LocalDate.now()));
+        columns.put("formCreated", DISPLAY_DATE.format(LocalDate.now()));
         columns.put("c_pName", chart.getFormattedName());
         columns.put("c_male", "M".equalsIgnoreCase(chart.getSex()) ? "x" : "");
         columns.put("c_female", "F".equalsIgnoreCase(chart.getSex()) ? "x" : "");

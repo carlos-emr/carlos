@@ -40,7 +40,7 @@ final class RourkeSchema {
     static final Set<String> HIDDEN = Set.of("ID", "provider_no", "demographic_no", "formCreated",
             "formEdited", "c_lastVisited", "c_riskFactors", "c_male", "c_female");
     static final Set<String> LOCKED = Set.of("c_pName", "c_birthDate");
-    static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
+    static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     private static final DateTimeFormatter INPUT = DateTimeFormatter.ofPattern("d/M/uuuu", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
 
@@ -161,7 +161,7 @@ final class RourkeSchema {
         if (raw == null || !"date".equals(types.get(name))) return raw;
         try {
             var date = LocalDate.parse(raw);
-            return date.getYear() < 1 ? raw : DISPLAY.format(date);
+            return date.getYear() < 1 ? raw : DISPLAY_DATE.format(date);
         } catch (DateTimeParseException _) {
             return raw;
         }
@@ -183,7 +183,7 @@ final class RourkeSchema {
             if (value.isEmpty()) return null;
             var parsed = parseDate(value);
             if (parsed.getYear() < 1000 || parsed.getYear() > 9999) throw new IllegalArgumentException("Invalid year");
-            return DISPLAY.format(parsed);
+            return DISPLAY_DATE.format(parsed);
         }
         if ("text".equals(type) || "mediumtext".equals(type)) {
             int limit = "text".equals(type) ? 65535 : 16777215;

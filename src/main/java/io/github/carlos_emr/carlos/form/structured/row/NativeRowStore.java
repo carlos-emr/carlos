@@ -49,8 +49,8 @@ record NativeRowStore(Connection connection, Schema form) {
      * No package property, answer or request supplies a statement or an identifier.
      */
     static final class Schema {
-        private static final Pattern TABLE = Pattern.compile("form[A-Za-z0-9_]+");
-        private static final Pattern COLUMN = Pattern.compile("[A-Za-z0-9_]+");
+        private static final Pattern TABLE_NAME_PATTERN = Pattern.compile("form[A-Za-z0-9_]+");
+        private static final Pattern COLUMN_NAME_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
         private final String table;
         private final String primary;
         private final Map<String, NativeRowForm.Column> columns;
@@ -72,12 +72,12 @@ record NativeRowStore(Connection connection, Schema form) {
             this.primary = primary;
             columns = Collections.unmodifiableMap(new LinkedHashMap<>(declared));
             insert = List.copyOf(bindings);
-            if (!TABLE.matcher(table).matches() || !"ID".equalsIgnoreCase(primary)
+            if (!TABLE_NAME_PATTERN.matcher(table).matches() || !"ID".equalsIgnoreCase(primary)
                     || !columns.keySet().containsAll(List.of(primary, "formEdited", "demographic_no"))) {
                 throw new IllegalArgumentException("Invalid native row identity");
             }
             columns.forEach((key, column) -> {
-                if (!key.equals(column.name()) || !COLUMN.matcher(key).matches()) {
+                if (!key.equals(column.name()) || !COLUMN_NAME_PATTERN.matcher(key).matches()) {
                     throw new IllegalArgumentException("Invalid native column");
                 }
             });
