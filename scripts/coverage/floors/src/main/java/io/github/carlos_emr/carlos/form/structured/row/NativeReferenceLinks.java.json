@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeReferenceLinks.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.25,
+    "instructions": 78.90295358649789,
+    "branches": 87.5,
+    "missedLines": [
+      56,
+      57,
+      58,
+      59,
+      60,
+      61
+    ],
+    "missedBranchLines": [
+      54,
+      57,
+      70,
+      72
+    ],
+    "executableLines": 32,
+    "sourceBlob": "c35c4473dc9cc23fab66967815c274cb02b32fe6"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRules.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.30508474576271,
+    "instructions": 96.13152804642166,
+    "branches": 78.2051282051282,
+    "missedLines": [
+      124
+    ],
+    "missedBranchLines": [
+      51,
+      52,
+      53,
+      64,
+      75,
+      96,
+      100,
+      104,
+      109,
+      112,
+      121,
+      122
+    ],
+    "executableLines": 59,
+    "sourceBlob": "b5cd5092b04044df28e4f7ab9b334251b3b8af6d"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

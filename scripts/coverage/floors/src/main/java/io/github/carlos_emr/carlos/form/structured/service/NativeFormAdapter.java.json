@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 54.285714285714285,
+    "branches": 50.0,
+    "missedLines": [
+      45,
+      64,
+      89,
+      94,
+      100,
+      106,
+      107,
+      111,
+      113,
+      120,
+      122,
+      132,
+      148
+    ],
+    "missedBranchLines": [
+      106
+    ],
+    "executableLines": 26,
+    "sourceBlob": "afe3973e2a91e662a0ab2ba903e515d958cf5646"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

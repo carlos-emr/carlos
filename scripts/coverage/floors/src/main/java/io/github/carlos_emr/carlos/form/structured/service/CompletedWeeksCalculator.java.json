@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/CompletedWeeksCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 68.18181818181819,
+    "branches": 50.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      37,
+      38
+    ],
+    "executableLines": 3,
+    "sourceBlob": "da16bf8942d3fd3147a99079e5aae644cd34b499"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

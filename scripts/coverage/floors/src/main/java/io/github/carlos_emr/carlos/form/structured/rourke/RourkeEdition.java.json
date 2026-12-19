@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeEdition.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.18181818181819,
+    "branches": 78.57142857142857,
+    "missedLines": [],
+    "missedBranchLines": [
+      58
+    ],
+    "executableLines": 17,
+    "sourceBlob": "505fdd5c2966f03d8c130ef648dfbe52d7c401c5"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

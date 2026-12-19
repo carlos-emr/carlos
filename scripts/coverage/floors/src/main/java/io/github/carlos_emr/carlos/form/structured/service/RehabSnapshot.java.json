@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/RehabSnapshot.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.31818181818181,
+    "instructions": 95.50748752079866,
+    "branches": 82.1917808219178,
+    "missedLines": [
+      67,
+      84,
+      118,
+      177,
+      212
+    ],
+    "missedBranchLines": [
+      83,
+      117,
+      161,
+      164,
+      176,
+      210,
+      211,
+      219
+    ],
+    "executableLines": 88,
+    "sourceBlob": "a25d1fe6c8bd9b03c3087083c6d5bac092336d6d"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

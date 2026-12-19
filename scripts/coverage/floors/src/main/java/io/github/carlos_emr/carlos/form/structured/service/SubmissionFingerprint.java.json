@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/SubmissionFingerprint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.95774647887323,
+    "instructions": 92.0265780730897,
+    "branches": 76.47058823529412,
+    "missedLines": [
+      122,
+      123,
+      124,
+      125,
+      138
+    ],
+    "missedBranchLines": [
+      86,
+      135,
+      138
+    ],
+    "executableLines": 71,
+    "sourceBlob": "04c8702b5caa15f249d2cac34945f09ad96eb4da"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

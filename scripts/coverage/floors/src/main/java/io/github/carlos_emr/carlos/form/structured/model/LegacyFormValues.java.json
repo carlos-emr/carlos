@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/model/LegacyFormValues.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 82.5,
+    "branches": 50.0,
+    "missedLines": [
+      52,
+      60
+    ],
+    "missedBranchLines": [
+      51
+    ],
+    "executableLines": 10,
+    "sourceBlob": "f77aebce8fa9e2f9254642c2860cc3585e92f479"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 52.63157894736842,
+    "instructions": 67.89772727272727,
+    "branches": 58.8235294117647,
+    "missedLines": [
+      48,
+      50,
+      52,
+      98,
+      99,
+      100,
+      101,
+      124,
+      128,
+      129,
+      130,
+      131,
+      132,
+      133,
+      135,
+      136,
+      137,
+      138
+    ],
+    "missedBranchLines": [
+      57,
+      66,
+      69,
+      72,
+      98,
+      101,
+      123,
+      124,
+      132
+    ],
+    "executableLines": 38,
+    "sourceBlob": "de89d9e6da710a798e21bc8579117b7b90c4ce5d"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

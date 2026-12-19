@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPrefill.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.61538461538461,
+    "instructions": 84.23194303153612,
+    "branches": 66.27906976744185,
+    "missedLines": [
+      40,
+      41,
+      45,
+      46,
+      47,
+      49,
+      53,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      62,
+      63,
+      64,
+      65,
+      67,
+      69,
+      102,
+      105,
+      187
+    ],
+    "missedBranchLines": [
+      46,
+      55,
+      58,
+      62,
+      67,
+      81,
+      101,
+      131,
+      148,
+      171,
+      199,
+      212
+    ],
+    "executableLines": 143,
+    "sourceBlob": "1a5ca191dd64d7b833e173c0c1843fc89b605498"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

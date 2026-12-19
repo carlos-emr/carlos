@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitPdf.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.1304347826087,
+    "instructions": 96.91629955947137,
+    "branches": 75.16339869281046,
+    "missedLines": [
+      140
+    ],
+    "missedBranchLines": [
+      62,
+      68,
+      76,
+      83,
+      84,
+      85,
+      86,
+      87,
+      96,
+      97,
+      100,
+      103,
+      106,
+      111,
+      112,
+      113,
+      122,
+      139,
+      145,
+      170,
+      174,
+      179,
+      184,
+      192,
+      193
+    ],
+    "executableLines": 115,
+    "sourceBlob": "b62dfdb3778bd75fc7d8b52fbb0f1ca08b291c8d"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/LabOrderPresets.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.61904761904762,
+    "instructions": 98.81422924901186,
+    "branches": 85.1063829787234,
+    "missedLines": [
+      102
+    ],
+    "missedBranchLines": [
+      54,
+      55,
+      70,
+      88,
+      100
+    ],
+    "executableLines": 42,
+    "sourceBlob": "735b3a06162539e3684c75a87f349d6c59c597bb"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

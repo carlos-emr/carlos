@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedgerDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.90721649484536,
+    "instructions": 95.3781512605042,
+    "branches": 71.42857142857143,
+    "missedLines": [
+      73,
+      84,
+      218
+    ],
+    "missedBranchLines": [
+      72,
+      90,
+      106,
+      151,
+      152,
+      166,
+      167,
+      217,
+      225
+    ],
+    "executableLines": 97,
+    "sourceBlob": "835b4be00f095e5b16a2e67ddd12af4d09b81105"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

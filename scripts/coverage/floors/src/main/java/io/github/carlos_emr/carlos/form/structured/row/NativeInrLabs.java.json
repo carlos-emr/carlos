@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeInrLabs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.11538461538461,
+    "instructions": 95.9546925566343,
+    "branches": 79.54545454545455,
+    "missedLines": [
+      62,
+      65,
+      72
+    ],
+    "missedBranchLines": [
+      77,
+      84,
+      101,
+      102,
+      103,
+      135,
+      141,
+      158,
+      166,
+      168,
+      175,
+      180,
+      186,
+      216,
+      219
+    ],
+    "executableLines": 104,
+    "sourceBlob": "ba57f8ca38313782143bfbe45433b1ec61aed7ac"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

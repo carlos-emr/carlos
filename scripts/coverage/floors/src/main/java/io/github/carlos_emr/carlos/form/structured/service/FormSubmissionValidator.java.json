@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/FormSubmissionValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.42857142857143,
+    "instructions": 93.78330373001776,
+    "branches": 80.76923076923077,
+    "missedLines": [
+      69,
+      109,
+      123
+    ],
+    "missedBranchLines": [
+      107,
+      108,
+      122,
+      135,
+      136,
+      138,
+      143,
+      150,
+      157,
+      163,
+      168,
+      181,
+      193
+    ],
+    "executableLines": 84,
+    "sourceBlob": "d0571358863bfb9a5183e4e08c2d555e1d4c8a46"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

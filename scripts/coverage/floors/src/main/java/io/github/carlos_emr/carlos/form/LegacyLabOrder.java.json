@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.0,
+    "instructions": 93.62745098039215,
+    "branches": 88.0,
+    "missedLines": [
+      55,
+      110
+    ],
+    "missedBranchLines": [
+      54,
+      72,
+      79
+    ],
+    "executableLines": 40,
+    "sourceBlob": "c184f11d7bbfaa1aad70e0f1737418a3dfb6984c"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

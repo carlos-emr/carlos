@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowReferral.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.65217391304348,
+    "instructions": 93.5251798561151,
+    "branches": 78.84615384615384,
+    "missedLines": [
+      50,
+      69
+    ],
+    "missedBranchLines": [
+      45,
+      48,
+      49,
+      53,
+      61,
+      82,
+      106
+    ],
+    "executableLines": 46,
+    "sourceBlob": "4bf3e689649fd04d691cf549028ff93c4b421fb9"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

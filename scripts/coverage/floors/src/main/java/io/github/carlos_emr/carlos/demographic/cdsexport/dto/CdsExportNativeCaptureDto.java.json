@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportNativeCaptureDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.9090909090909,
+    "instructions": 93.93939393939394,
+    "branches": 61.666666666666664,
+    "missedLines": [
+      43,
+      51,
+      56,
+      60
+    ],
+    "missedBranchLines": [
+      36,
+      37,
+      38,
+      39,
+      41,
+      42,
+      47,
+      50,
+      54,
+      55
+    ],
+    "executableLines": 25,
+    "sourceBlob": "8a74791fd612c23e2e39f600d6e0f1130eaf6fd8"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

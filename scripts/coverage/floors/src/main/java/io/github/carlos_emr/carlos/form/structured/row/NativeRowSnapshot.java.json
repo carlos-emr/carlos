@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowSnapshot.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.35897435897436,
+    "instructions": 97.77580071174377,
+    "branches": 88.44444444444444,
+    "missedLines": [
+      179
+    ],
+    "missedBranchLines": [
+      70,
+      71,
+      73,
+      74,
+      104,
+      130,
+      178,
+      183,
+      191,
+      200,
+      201,
+      202
+    ],
+    "executableLines": 156,
+    "sourceBlob": "3074f545154dbecfa3e4463673a03e8cf2253f95"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}

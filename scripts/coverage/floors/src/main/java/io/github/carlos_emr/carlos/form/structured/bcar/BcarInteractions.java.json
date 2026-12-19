@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarInteractions.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.36065573770492,
+    "branches": 73.57142857142857,
+    "missedLines": [],
+    "missedBranchLines": [
+      41,
+      47,
+      49,
+      52,
+      53,
+      54,
+      55,
+      57,
+      58,
+      65,
+      72,
+      77,
+      78,
+      79,
+      82,
+      87,
+      88,
+      91,
+      115,
+      125,
+      131,
+      136,
+      142
+    ],
+    "executableLines": 90,
+    "sourceBlob": "876a75aba1270fd1c4597afc760e72e4759e695c"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

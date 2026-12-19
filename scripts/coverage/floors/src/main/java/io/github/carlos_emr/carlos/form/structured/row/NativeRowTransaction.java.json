@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowTransaction.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.44444444444444,
+    "instructions": 94.31818181818181,
+    "branches": 90.0,
+    "missedLines": [
+      61
+    ],
+    "missedBranchLines": [
+      60
+    ],
+    "executableLines": 18,
+    "sourceBlob": "6f54f3d7afc43753ffcd5fc5d106ba3dd4db8b60"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

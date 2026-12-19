@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/LegacyPatchService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.36585365853658,
+    "instructions": 88.91089108910892,
+    "branches": 66.66666666666667,
+    "missedLines": [
+      42,
+      47,
+      56,
+      96,
+      102,
+      119,
+      128,
+      139,
+      149,
+      152,
+      158,
+      159
+    ],
+    "missedBranchLines": [
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      100,
+      101,
+      114,
+      117,
+      118,
+      127,
+      138,
+      144,
+      148,
+      151,
+      154
+    ],
+    "executableLines": 82,
+    "sourceBlob": "e396343cfac2a80a1826388b69033b484c4c6896"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

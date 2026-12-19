@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeSnapshot.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.06172839506173,
+    "instructions": 96.93140794223827,
+    "branches": 84.12698412698413,
+    "missedLines": [
+      58,
+      66,
+      108,
+      128
+    ],
+    "missedBranchLines": [
+      84,
+      88,
+      101,
+      105,
+      123,
+      127,
+      149,
+      155
+    ],
+    "executableLines": 81,
+    "sourceBlob": "e962cfd72589d393efdf61118945ab4691cdebb1"
+  },
+  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+}

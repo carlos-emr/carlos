@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/assembler/NativeFormPageAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.61538461538461,
+    "instructions": 78.78787878787878,
+    "branches": 54.54545454545455,
+    "missedLines": [
+      74,
+      84,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95
+    ],
+    "missedBranchLines": [
+      73,
+      81,
+      83,
+      87,
+      89,
+      91,
+      93
+    ],
+    "executableLines": 52,
+    "sourceBlob": "fb23edef174ed9340d17af1760c044e4a2e57486"
+  },
+  "evidenceSha256": "6599d0460fd5e1a6c7a9f17526ef5f994754711bc550cdeac8614e077cff192f"
+}
