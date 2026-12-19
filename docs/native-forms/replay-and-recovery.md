@@ -95,7 +95,16 @@ With the revised Java 25 importer, 52 files from 45 physical MariaDB tables rest
 
 The importer validates all entries before writing, requires transactional MariaDB storage, checks local time against the database, compares stored answers after insertion, and rejects conflicting and ambiguous revisions. A missing or incompatible Invoice table failed before the control table allocated its first key. The repeated Toronto filename below was refused. JUnit additionally covers legacy whitespace in numeric columns, empty and multi-row archives, case aliases, duplicate identities across timestamp spellings and failed readback.
 
-The independent BC database rehearsal quiesced the application after browser updates, dumped the complete synthetic CARLOS database, restored it into a separate schema on MariaDB 11.8 and verified all 24 ledger receipts including 15 XML copies. The sorted data-only exports and the table inventories of all 508 tables matched. The session-local legacy DDL compatibility setting applied only to the isolated restore. This measures one database, excluding document storage, separate databases and operational recovery of a live site.
+Each new JDBC snapshot carries a row checksum in `sourceSha256`. The writer hashes each ordered column name and value, including the source ID, before XML serialization. Both sides use UTF-8 byte lengths, with a separate SQL null marker. The parser checks the complete source row before ignoring managed fields and before a duplicate check or any insert. A target may have extra columns added after the backup. Removing a whole answer from an otherwise valid XML document fails on both empty and populated targets. An unchecksummed development snapshot marked `carlosNulls="1"` must be regenerated from the database. Unversioned archives retain the original importer semantics. Their completeness and text nulls require comparison against the original SQL rows. An embedded checksum cannot establish who supplied the file.
+
+The provincial trials quiesced the applications after browser updates, dumped the complete synthetic CARLOS database for each province and restored each into a separate schema on MariaDB 11.8. Both table inventories and both sorted data-only exports matched their originals. A read-only companion verified all 63 receipts. The session-local legacy DDL compatibility setting applied only to the isolated restore.
+
+| Profile | Physical tables | Ledger receipts | With XML copies | Receipt only |
+| --- | ---: | ---: | ---: | ---: |
+| Ontario | 478 | 39 | 37 | 2 |
+| BC | 508 | 24 | 15 | 9 |
+
+The two trials covered synthetic CARLOS databases. An operational recovery still needs document storage, separate databases, external services and site procedures.
 
 ## Earlier isolated ZIP restore
 

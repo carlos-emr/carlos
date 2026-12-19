@@ -18,6 +18,8 @@ import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
+import io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -162,7 +164,7 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         entries.put("bad.xml", "<Results/>");
         try (ZipFile archive = archive(entries)) {
             assertThatThrownBy(() -> service.importArchive(archive))
-                    .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+                    .isInstanceOf(XmlImportException.class);
         }
         assertThat(count()).isZero();
     }
@@ -208,20 +210,65 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(row.raw("rawHistory")).isNull();
     }
 
+    private String snapshotXml() throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var connection = dataSource.getConnection(); var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT * FROM " + table)) {
+            var snapshot = JDBCUtil.toDocument(rows);
+            io.github.carlos_emr.carlos.utility.XmlUtils.createSecureTransformerFactory().newTransformer()
+                    .transform(new javax.xml.transform.dom.DOMSource(snapshot), new javax.xml.transform.stream.StreamResult(bytes));
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void shouldRejectRemovedFieldBeforeInsertOrDuplicateCheck_whenSourceIsVersioned() throws Exception {
+        String stamp = "2026-05-11T11:29:00";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory) VALUES (101,?,?,?)",
+                stamp, "first", "second");
+        String complete = snapshotXml();
+        String partial = complete.replaceFirst("(?i)<rawHistory>second</rawHistory>", "");
+        assertThat(partial).doesNotContain("second").contains("first", "sourceSha256=");
+        assertThat(service.importEntry(input(complete), name(stamp))).isNull();
+        assertThatThrownBy(() -> service.importEntry(input(partial), name(stamp)))
+                .isInstanceOf(XmlImportException.class).hasMessageContaining("Incomplete");
+        assertThat(jdbc.queryForObject("SELECT rawHistory FROM " + table, String.class)).isEqualTo("second");
+        jdbc.update("DELETE FROM " + table);
+        try (var zip = archive(Map.of(name(stamp), partial, name("2026-05-11T10:29:00"), body("earlier")))) {
+            assertThatThrownBy(() -> service.importArchive(zip))
+                    .isInstanceOf(XmlImportException.class).hasMessageContaining("Incomplete");
+        }
+        assertThatThrownBy(() -> service.importEntry(input(partial), name(stamp)))
+                .isInstanceOf(XmlImportException.class).hasMessageContaining("Incomplete");
+        String missingProof = complete.replaceFirst(" sourceSha256=\"[a-f0-9]+\"", "");
+        assertThatThrownBy(() -> service.importEntry(input(missingProof), name(stamp)))
+                .isInstanceOf(XmlImportException.class).hasMessageContaining("Missing source checksum");
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    void shouldUseTheSourceInventory_whenTargetHasGainedANewColumn() throws Exception {
+        String stamp = "2026-05-11T11:29:00";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory) VALUES (101,?,?,?)",
+                stamp, "first", "second");
+        String source = snapshotXml();
+        jdbc.update("DELETE FROM " + table);
+        jdbc.execute("ALTER TABLE " + table + " ADD COLUMN addedLater VARCHAR(20)");
+        assertThat(service.importEntry(input(source), name(stamp))).isPositive();
+        assertThat(service.importEntry(input(source), name(stamp))).isNull();
+        var restored = jdbc.queryForMap("SELECT * FROM " + table);
+        assertThat(restored.get("notes")).isEqualTo("first");
+        assertThat(restored.get("rawHistory")).isEqualTo("second");
+        assertThat(restored.get("addedLater")).isNull();
+    }
+
     @Test
     void shouldPreserveNullEmptyZeroAndLineBreaks_whenReplayingGeneratedXml() throws Exception {
         String stamp = "2026-05-11T11:29:00";
         jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes,rawHistory,zeroScore,`24UAComments`)"
                 + " VALUES (?, ?, ?, ?, ?, ?)", 101, stamp, "", null, 0, "FAKE & é\r\nsecond");
-        var bytes = new java.io.ByteArrayOutputStream();
-        try (var connection = dataSource.getConnection(); var statement = connection.createStatement();
-                var rows = statement.executeQuery("SELECT * FROM " + table)) {
-            var snapshot = io.github.carlos_emr.carlos.util.JDBCUtil.toDocument(rows);
-            io.github.carlos_emr.carlos.utility.XmlUtils.createSecureTransformerFactory().newTransformer()
-                    .transform(new javax.xml.transform.dom.DOMSource(snapshot), new javax.xml.transform.stream.StreamResult(bytes));
-        }
+        String xml = snapshotXml();
         jdbc.update("DELETE FROM " + table);
-        String xml = bytes.toString(StandardCharsets.UTF_8);
         assertThat(xml).contains("sqlNull=\"true\"").contains("carlosNulls=\"1\"");
         try (var archive = archive(Map.of(name(stamp), xml))) {
             assertThat(service.importArchive(archive)).isEqualTo(1);
@@ -235,7 +282,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(row.get("24UAComments")).isEqualTo("FAKE & é\r\nsecond");
         try (var archive = archive(Map.of(name(stamp), xml.replace("FAKE", "CHANGED"),
                 name("2026-05-11T11:28:00"), body("earlier")))) {
-            assertThatThrownBy(() -> service.importArchive(archive)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> service.importArchive(archive))
+                    .isInstanceOf(XmlImportException.class).hasMessageContaining("altered");
         }
         assertThat(count()).isEqualTo(1);
     }
@@ -265,9 +313,9 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
             "<Row/>", "answer", "<Row><ID>1</ID></Row>", "<Other/>", "<Row>answer</Row>"
     })
     void shouldRejectContradictoryOrMalformedVersionedAnswers_beforeAnyInsert(String data) {
-        String xml = "<Results carlosNulls='1'>" + data + "</Results>";
+        String xml = "<Results carlosNulls='1'>" + data.replace("<Row>", "<Row sourceSha256='0'>") + "</Results>";
         assertThatThrownBy(() -> service.importEntry(input(xml), name("2026-10-31T12:34:56")))
-                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+                .isInstanceOf(XmlImportException.class);
         assertThat(count()).isZero();
     }
 
@@ -282,21 +330,24 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
     })
     void shouldRejectUnknownOrUnmarkedNullEncodings(String xml) {
         assertThatThrownBy(() -> service.importEntry(input(xml), name("2026-10-31T12:34:56")))
-                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+                .isInstanceOf(XmlImportException.class);
         assertThat(count()).isZero();
     }
 
     @Test
     void shouldKeepXmlWhitespaceAndCdataAndRefuseConflictingVersions() throws Exception {
         String stamp = "2026-10-31T12:34:56";
-        String xml = "<Results carlosNulls='1'> <Row> <notes> <![CDATA[FAKE]]> </notes> </Row> </Results>";
+        jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
+        String xml = snapshotXml().replace("> FAKE <", "> <![CDATA[FAKE]]> <");
+        assertThat(xml).contains("<![CDATA[FAKE]]>");
+        jdbc.update("DELETE FROM " + table);
         service.importEntry(input(xml), name(stamp));
         assertThat(jdbc.queryForObject("SELECT notes FROM " + table, String.class)).isEqualTo(" FAKE ");
         assertThatThrownBy(() -> service.importEntry(input(body(" FAKE <NOTES/>")), name(stamp)))
-                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+                .isInstanceOf(XmlImportException.class);
         String conflicting = "<Results><Row><notes> FAKE </notes><NOTES>other</NOTES></Row></Results>";
         assertThatThrownBy(() -> service.importEntry(input(conflicting), name(stamp)))
-                .isInstanceOf(io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException.class);
+                .isInstanceOf(XmlImportException.class);
         jdbc.update("INSERT INTO " + table + " (demographic_no,formEdited,notes) VALUES (101,?,?)", stamp, " FAKE ");
         assertThatThrownBy(() -> service.importEntry(input(xml), name(stamp))).isInstanceOf(IllegalStateException.class);
     }

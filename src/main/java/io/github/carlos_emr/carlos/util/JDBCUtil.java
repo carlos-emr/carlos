@@ -71,6 +71,7 @@ import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 public class JDBCUtil {
     private static final String XML_EXTENSION = ".xml";
     private static final String COLUMN_ELEMENT = "Column";
+    private static final String ROW_CHECKSUM = "sourceSha256";
     private static final String NULL_FORMAT = "carlosNulls";
     private static final String NULL_ATTRIBUTE = "sqlNull";
     // Legacy built-in form table that is valid but not registered in encounterForm.
@@ -99,6 +100,7 @@ public class JDBCUtil {
         while (rs.next()) {
             Element row = doc.createElement("Row");
             results.appendChild(row);
+            var checksum = new FormXmlChecksum();
 
             for (int i = 1; i <= colCount; i++) {
                 String columnName = rsmd.getColumnName(i);
@@ -111,10 +113,12 @@ public class JDBCUtil {
                     node = doc.createElement(columnName);
                 }
                 String value = rs.getString(i);
+                checksum.field(columnName, value);
                 if (value == null) node.setAttribute(NULL_ATTRIBUTE, "true");
                 else node.appendChild(doc.createTextNode(value));
                 row.appendChild(node);
             }
+            row.setAttribute(ROW_CHECKSUM, checksum.finish());
         }
         return doc;
     }
@@ -202,7 +206,13 @@ public class JDBCUtil {
             else requireWhitespace(child);
         }
         if (row == null) throw new XmlImportException("Missing native form XML row");
-        if (row.hasAttributes()) throw new XmlImportException("Unexpected native XML row attributes");
+        if (explicitNulls && !row.hasAttribute(ROW_CHECKSUM)) {
+            throw new XmlImportException("Missing source checksum. Regenerate native XML from the original database.");
+        }
+        if (row.getAttributes().getLength() != (explicitNulls ? 1 : 0)) {
+            throw new XmlImportException("Unexpected native XML row attributes");
+        }
+        var checksum = new FormXmlChecksum();
         var seen = new java.util.HashSet<String>();
         for (Node child = row.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element field) {
@@ -212,10 +222,14 @@ public class JDBCUtil {
                     throw new XmlImportException("Missing native XML archive version");
                 }
                 String value = archiveValue(field);
+                if (explicitNulls) checksum.field(name, value);
                 if (!"id".equals(name.toLowerCase(java.util.Locale.ROOT)) && !isImportTargetManagedField(name)) values.put(name, value);
             } else requireWhitespace(child);
         }
         if (values.isEmpty()) throw new XmlImportException("Empty native form XML row");
+        if (explicitNulls && !checksum.finish().equals(row.getAttribute(ROW_CHECKSUM))) {
+            throw new XmlImportException("Incomplete or altered native XML row. Verify the original database.");
+        }
     }
 
     private static String archiveValue(Element field) throws XmlImportException {
