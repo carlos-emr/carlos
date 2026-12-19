@@ -1,0 +1,36 @@
+{
+  "cleanBaseSha": "183627f296c03b8a4967928fd7904e1bc3ba1a4c",
+  "cleanBaseManifestSha256": "e6cdc13e7449cb4d89a5685d4a00a0cae2f3e5aa27ac5a8a360c4d595b11d150",
+  "seals": [
+    {
+      "stem": "batch-3a-r21"
+    },
+    {
+      "stem": "batch-3b-r21"
+    },
+    {
+      "stem": "batch-6a-r21"
+    },
+    {
+      "stem": "batch-6b-r21"
+    },
+    {
+      "stem": "batch-7-r21"
+    },
+    {
+      "stem": "batch-6a-r22",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseManifestSha256": "d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd"
+    },
+    {
+      "stem": "batch-6b-r22",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseManifestSha256": "d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd"
+    },
+    {
+      "stem": "batch-7-r22",
+      "cleanBaseSha": "ba1e98959a7a7ff63904721d2eadc57b475400af",
+      "cleanBaseManifestSha256": "d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd"
+    }
+  ]
+}

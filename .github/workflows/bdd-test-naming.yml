@@ -1,0 +1,68 @@
+# GitHub Workflow: BDD Test Naming
+#
+# Description:
+# Validates that billing migration tests use the project BDD method-name
+# convention: should<Action>_<prepositionOrContext><Condition>.
+#
+# License:
+# This GitHub Workflow file is part of the Carlos EMR project and is subject
+# to the licensing terms outlined in the repository's LICENSE file.
+
+name: BDD Test Naming
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+      - experimental
+      - staging/*
+      - hotfix/*
+      - release/*
+      - community/*/develop
+      - community/*/staging/*
+    paths:
+      - 'src/test/java/**/*.java'
+      - 'scripts/lint/check-bdd-test-naming.py'
+      - 'scripts/lint/check-bdd-test-naming.sh'
+      - '.github/workflows/bdd-test-naming.yml'
+      - 'CLAUDE.md'
+      - 'docs/test/**'
+  push:
+    branches:
+      - develop
+      - release/*
+    paths:
+      - 'src/test/java/**/*.java'
+      - 'scripts/lint/check-bdd-test-naming.py'
+      - 'scripts/lint/check-bdd-test-naming.sh'
+      - '.github/workflows/bdd-test-naming.yml'
+      - 'CLAUDE.md'
+      - 'docs/test/**'
+  workflow_dispatch: {}
+
+# Superseded pushes to the same PR cancel the in-progress run; every other
+# event (push to a protected branch, schedule, dispatch) gets a unique group
+# via run_id and is never queued behind or cancelled by another run. The final
+# head of a PR always gets its own complete run, so no check outcome changes.
+concurrency:
+  group: bdd-test-naming-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  bdd-test-naming:
+    name: BDD Test Naming
+    # Keep validation on the Ubuntu 24.04 runner already used by Script Regressions.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate billing test method names
+        run: scripts/lint/check-bdd-test-naming.sh
