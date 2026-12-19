@@ -577,6 +577,35 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should not select vaccine identities by row order when a clinic catalogue is ambiguous")
+    void shouldKeepConfiguredItem_whenGenericNamesOrIdentifiersConflict() {
+        var mappings = mock(CVCMappingDao.class);
+        var vaccines = mock(CVCImmunizationDao.class);
+        var preferred = new CVCMapping();
+        preferred.setOscarName("Inf");
+        preferred.setPreferCVC(true);
+        preferred.setCvcSnomedId("123");
+        when(mappings.findByPreventionType("Inf")).thenReturn(preferred);
+        when(mappings.findByPreventionType("MMR")).thenReturn(new CVCMapping());
+        var first = new CVCImmunization();
+        first.setPicklistName("Generic influenza");
+        first.setSnomedConceptId("123");
+        var second = new CVCImmunization();
+        second.setPicklistName("Generic influenza");
+        second.setSnomedConceptId("456");
+        var names = java.util.Set.of("Inf", "MMR");
+        var conflict = PreventionCatalogue.resolve(names, mappings, vaccines, List.of(first, second));
+        assertThat(conflict.replacements()).isEmpty();
+        assertThat(conflict.generics()).isEmpty();
+        assertThat(PreventionCatalogue.resolve(names, mappings, vaccines, List.of(first, first)).generics())
+                .containsExactly(first);
+        second.setPicklistName("Another picklist");
+        second.setSnomedConceptId("123");
+        assertThat(PreventionCatalogue.resolve(names, mappings, vaccines, List.of(first, second)).replacements())
+                .isEmpty();
+    }
+
+    @Test
     @DisplayName("should show or hide every shipped configuration set as the per-call lookup did, at each age boundary")
     void shouldMatchPerCallLookup_forEveryShippedConfigurationSet() throws Exception {
         PreventionDisplayConfig config = newDisplayConfig();

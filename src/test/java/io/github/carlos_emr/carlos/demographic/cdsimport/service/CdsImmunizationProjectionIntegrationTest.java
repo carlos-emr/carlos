@@ -36,6 +36,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import static org.assertj.core.api.Assertions.*;
@@ -81,33 +83,55 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
-    @Test
-    void shouldStoreConfiguredType_whenImportedPreferenceHasNoCatalogueEntry() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+        "NONE,unused,Local booster",
+        "123,Generic Tdap,Generic Tdap",
+        "456,Tdap,Local booster"
+    })
+    void shouldStoreRecognizedType_whenImportedPreferenceNeedsACatalogueMatch(
+            String catalogueId, String picklist, String expected) throws Exception {
         try (var ignored = new NativeCatalogueScope(true)) {
+            Path configured = directory.resolve("preventions.xml");
+            java.nio.file.Files.writeString(configured,
+                    "<preventions><item name='Local booster' healthCanadaType='Tdap' layout='injection'/>"
+                            + "<item name='OtherA' healthCanadaType='' layout='injection'/></preventions>");
+            io.github.carlos_emr.CarlosProperties.getInstance()
+                    .setProperty("PREVENTION_ITEMS", configured.toString());
             var preference = new io.github.carlos_emr.carlos.commn.model.CVCMapping();
-            preference.setOscarName("Tdap");
-            preference.setCvcSnomedId("FAKE-unavailable");
+            preference.setOscarName("Local booster");
+            preference.setCvcSnomedId("123");
             preference.setPreferCVC(true);
             mappings.persist(preference);
+            if (!"NONE".equals(catalogueId)) {
+                var vaccine = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
+                vaccine.setSnomedConceptId(catalogueId);
+                vaccine.setPicklistName(picklist);
+                vaccine.setGeneric(true);
+                vaccines.persist(vaccine);
+            }
             entityManager.flush();
             entityManager.clear();
 
             var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
             var writer = new CdsImmunizationPersister(
                     preventions, extensions, dates, normalization, ZoneId.systemDefault().getId(),
-                    "classpath:oscar/prevention/PreventionItems.xml", mappings, vaccines);
+                    configured.toString(), mappings, vaccines);
             var source = normalization.immunization(CdsClinicalFixture.record(
                     directory, "Immunizations", Map.of("ImmunizationName", "Synthetic vaccine",
-                            "ImmunizationType", "Tdap", "RefusedFlag/ynIndicatorsimple", "N")));
+                            "ImmunizationType", "Tdap", "Date/YearOnly", "2019", "RefusedFlag/ynIndicatorsimple", "N")));
             assertThat(source.nativeType()).isNull();
             writer.validate(source);
             var receipt = writer.write(974235, "999998", source);
+            assertThat(receipt).containsKey("partial_date#date");
             entityManager.flush();
             entityManager.clear();
 
             var stored = preventions.find(Integer.parseInt(receipt.get("preventions")));
-            assertThat(stored.getPreventionType()).isEqualTo("Tdap");
-            assertThat(PreventionDisplayConfig.getInstance().getPrevention("Tdap")).isNotNull();
+            assertThat(stored.getPreventionType()).isEqualTo(expected);
+            var display = PreventionDisplayConfig.getInstance();
+            assertThat(display.getPrevention(stored.getPreventionType())).containsEntry("name", expected);
+            assertThat(display.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce(expected);
         }
     }
 

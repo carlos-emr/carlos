@@ -558,7 +558,9 @@ class CdsClinicalPersisterUnitTest {
         java.nio.file.Files.writeString(
                 configured,
                 "<preventions><item name='Local booster' healthCanadaType='Tdap'"
-                        + " layout='injection'/><item name='OtherA' healthCanadaType=''"
+                        + " layout='injection'/><item name='Missing type'/><item healthCanadaType='Tdap'/>"
+                        + "<item name='No injection' healthCanadaType='Tdap' layout='screening'/>"
+                        + "<item name='OtherA' healthCanadaType=''"
                         + " layout='injection'/></preventions>");
         var mappings = mock(io.github.carlos_emr.carlos.commn.dao.CVCMappingDao.class);
         var vaccines = mock(io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao.class);
@@ -589,7 +591,7 @@ class CdsClinicalPersisterUnitTest {
         override.setOscarName("Local booster");
         override.setCvcSnomedId("123");
         override.setPreferCVC(true);
-        when(mappings.findByOscarName("Local booster")).thenReturn(override);
+        when(mappings.findByPreventionType("Local booster")).thenReturn(override);
         assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
 
         var generic = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
@@ -597,6 +599,13 @@ class CdsClinicalPersisterUnitTest {
         generic.setPicklistName("Tdap");
         when(vaccines.findAllGeneric()).thenReturn(java.util.List.of(generic));
         assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Tdap");
+
+        generic.setPicklistName("Generic Tdap");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Generic Tdap");
+        generic.setPicklistName("Tdap");
+        generic.setSnomedConceptId("456");
+        assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
+        generic.setSnomedConceptId("123");
 
         // With no preference a vaccine already used by the configured
         // choice cannot also supply a second, generic choice.

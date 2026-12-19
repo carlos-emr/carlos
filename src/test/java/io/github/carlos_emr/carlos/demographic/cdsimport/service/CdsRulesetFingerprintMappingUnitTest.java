@@ -75,6 +75,8 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "commn/dao/DemographicDao",
                         "commn/dao/CdsExportExactNumericReadSupport",
                         "commn/dao/CdsExportPreventionDataReadDao",
+                        "prevention/PreventionCatalogue",
+                        "prevention/PreventionTypeAliases",
                         "commn/dao/PreventionDao",
                         "commn/dao/PreventionExtDao",
                         "commn/dao/PartialDateDao",

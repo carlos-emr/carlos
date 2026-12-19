@@ -2861,9 +2861,13 @@
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsTemporalDto.java",
-        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportNativeService.java"
+        "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportNativeService.java",
+        "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java",
+        "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java",
+        "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java"
       ],
-      "normalization": "RefusedFlag required, both enum/Boolean choices precise. Optional unknown date stays null; year/month anchors require partial_date and precision-aware readers. No importing-provider attribution as administering clinician; only a CARLOS sender's free-text Other provider and reminder date are restored, from CARLOS.Prevention.Source.v1 (immunization-native-residual-extensions). Calendar-only dates use strict native civil anchors without asserting a source clock/instant; year/month precision remains separate. Exact timestamps must retain their reverse native instant, including DST folds, or require preflight review. DATETIME(0) floors seconds with full-source subsecond diagnostics; no blanket year-1000 minimum is imposed. ImmunizationType selects a configured PREVENTION_ITEMS injection key through healthCanadaType, matching native CVC preference and generic overrides; absent/unmapped types use OtherA. The source name remains cdsName, not a native prevention key.",
+      "normalization": "RefusedFlag required, both enum/Boolean choices precise. Optional unknown date stays null; year/month anchors require partial_date and precision-aware readers. No importing-provider attribution as administering clinician; only a CARLOS sender's free-text Other provider and reminder date are restored, from CARLOS.Prevention.Source.v1 (immunization-native-residual-extensions). Calendar-only dates use strict native civil anchors without asserting a source clock/instant; year/month precision remains separate. Exact timestamps must retain their reverse native instant, including DST folds, or require preflight review. DATETIME(0) floors seconds with full-source subsecond diagnostics; no blanket year-1000 minimum is imposed. ImmunizationType selects the configured injection through healthCanadaType. The prevention screen and CDS import share the same selection. Only an exact preference with a unique eligible generic for the mapped SNOMED ID replaces the configured name. A conflicting picklist name cannot override a configured Health Canada type. Absent or unmapped types use OtherA. The original product name remains in cdsName.",
       "normativeBasis": [
         "EMR Data Migration Implementation Guide v1.1 section 11 (Immunizations)",
         "EMR Data Migration Requirements v1.1 DP02.01",
@@ -2906,7 +2910,9 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldRefuseUnrepresentableNativeDatesInCompletePreflight_beforeAnyClinicalDaoWrite",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java#shouldPreserveEarlyCivilDatesAndRecordedPrecision_throughNativeImmunizationWriter",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationProjectionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationProjectionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldUseLocalPreventionNames_andRetainCvcOverrideBehavior",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationProjectionIntegrationTest.java#shouldStoreRecognizedType_whenImportedPreferenceNeedsACatalogueMatch"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
     },
@@ -4350,7 +4356,8 @@
     "#7239 M17 keeps patient and roster options in separate lists in both demographic responses. Clinical projections, source fields and their mappings are unchanged.",
     "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged.",
     "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged.",
-    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged."
+    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged.",
+    "PR #7368 reviewed immunization type selection after OSCAR catalogue import. The shared catalogue and alias rules participate in the import fingerprint. A CVC preference replaces a configured Health Canada type only through its matching vaccine. Native type overrides and retained source fields are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4358,6 +4365,8 @@
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "c2c71c6809f6153a1430f031560f0419fe0ebcf25fe60583798df04fc743ce24",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "5327d234bd60118ee9c4fdc5cde1a8ae0a6ff294c530bc7b1015d635855018bf",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "fcb75e43347139bf853c54f7e646226c93c20c71e7ebb1006a3fe8b9e7798a5b",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "968078c82a738f113cba4817001e8ef7b72944ebafc6c09316e5fadbad8b383c",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java": "f96c6462d56e35b9fb08fcab1b1e321908549667e5be98ac304bd860aa218e8b",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": "ca97ea93aa4b479ae64c473d8f33b71c270b1d09423ab3ca66ca115fa1168d62",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "ffb734ff23e5f4b5ab018d1cd465f53eef1b1611f77f112c6555082ccb070084",
     "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java": "2377a866f37f75dac3d865e7475199353d00c2a5a337a42592d4bfda89c35812",
@@ -4446,7 +4455,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryPersister.java": "21053a12c04e138ff68f134147bf58452222dd6ae91a7e62dbeec865cb71ae52",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryResidualReader.java": "2f5e82e1a8938400eb775c04f9fe7bd0ddbb041b9b195d71168704e77ba2f90e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistorySectionsReader.java": "fd2ed6f1b76c437022f1f334022cba075957fe34fee2137123c21fd71a35eb8e",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": "42ac9ba034aa312dcba0dc4093f85fca7b041840814bf22031f4cc683111af12",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": "eb183ace9c9ad9d35dc25c1d9884f9bc1ef11498f8be0bfddbd8b4b90b9e8f07",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationResidualReader.java": "cdc1d294ec080e61ced68da8df56d3bd3fcf2e8fcf6e7b5b72832362167a6e2e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportFieldPersister.java": "42721f4156fd018be1ca6e5a6828175435b369b2adce58bf71ecc4a791d7aa3e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportLedgerService.java": "5a75b0f7efd00e9a9af76de11797ed221d354e7af941177e11adeb2cea40e962",
@@ -4471,7 +4480,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsProviderResolver.java": "ae26b6565baa3455e3006fa5a45824f68cb03c4f4a7ff6a0f77854f1ed8f882e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportImportService.java": "5bf09c91f32f5c3e1a1c312ac56c370f17771f49c673ac83772689780250a3b9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportMediaService.java": "a5b21b2dfa9238fb4c92734d1d7130ab7075aec25a4b511dcbf8902867bfe470",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "5613239c28f5a7beb6c6213b55c3941b669e73de24e76cbfc2e2497eac187f8d",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "87a490f06ea53df35bd0d9b73c9167c323233689dad5181956152b90c74f59c0",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": "73f23aa2a80b4ce6800196df43b968d584364aff60322e0892586639e59a85c9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceFieldService.java": "1f04657e1394b6d3fc7723f5583d10bbc16946d474fc561f48679fa66d6f7a5f",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "793b2079ea0fedc2d4b0c5634f3cad4062b036482260aa6f3cfb9f618c9fa8d1",
@@ -4488,7 +4497,9 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cb0d0a0d50e46c5fdf8f6c1211d6c431b44c47885c3603a2a1654f511d4b8df7",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "18dbe99e0f2c58dc921511572aff8ec8a149b421e73e1a590b945265213fdd83",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "56b24b4bc1e3751db4cb971fb84c7f16852dfec32b941a164786ea63f16ff610",
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "f3d0a9196722eda9f786542c25c9afb61945266e7e08dcd5156f884c716a990b",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java": "02eebb073d497e2b3b20c76d93529f634c42ff3a35ff28e81c9fc05eca8de95d",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "837b7adf12c0b6f86d0df1189e8403e4804de717bb755fa1a830398d42235798",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "edc0093af9ea17f41f2615aa8a4abfd159bfae459382a41f292ecbc40426c8ac",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": "051422e0bd275eab680eb3275b1cfab31ba2fd3f433db9785370fa4fb94a5a9b",

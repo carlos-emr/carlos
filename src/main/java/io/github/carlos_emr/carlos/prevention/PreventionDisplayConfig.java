@@ -38,7 +38,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
@@ -50,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMedicationDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
-import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -125,9 +123,6 @@ public class PreventionDisplayConfig {
                 is = this.getClass().getClassLoader().getResourceAsStream("oscar/prevention/PreventionItems.xml");
             }
 
-            List<String> addedSnomeds = new ArrayList<String>();
-            Map<String, String> preferred = new HashMap<>();
-
             SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
             Document doc = parser.build(is);
             Element root = doc.getRootElement();
@@ -142,13 +137,13 @@ public class PreventionDisplayConfig {
                 }
 
                 if (h.get("name") != null) {
-                    mapConfiguredPrevention(h, addedSnomeds, preferred);
                     prevList.add(h);
                     prevHash.put(h.get("name"), h);
                 }
             }
 
-            addGenericPreventions(addedSnomeds, preferred);
+            applyCatalogue(PreventionCatalogue.resolve(prevHash.keySet(), cvcMapping, cvcImmunizationDao,
+                    cvcManager.getGenericImmunizationList()));
 
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -161,44 +156,16 @@ public class PreventionDisplayConfig {
         }
     }
 
-    /** Record a preference now, while retaining the configured item until we know the available choices. */
-    private void mapConfiguredPrevention(Map<String, String> prevention, List<String> addedSnomeds,
-                                         Map<String, String> preferred) {
-        CVCMapping mapping = cvcMapping.findByPreventionType(prevention.get("name"));
-        if (mapping == null) {
-            return;
-        }
-        // A preference under a retired name (Flu) cannot retire the current
-        // history key (Inf). Enrich the current item with that vaccine instead.
-        if (Boolean.TRUE.equals(mapping.getPreferCVC()) && prevention.get("name").equals(mapping.getOscarName())) {
-            preferred.put(prevention.get("name"), mapping.getCvcSnomedId());
-            return;
-        }
-        CVCImmunization immunization = cvcImmunizationDao.findBySnomedConceptId(mapping.getCvcSnomedId());
-        if (immunization != null) {
-            prevention.put("snomedConceptCode", mapping.getCvcSnomedId());
-            prevention.put("cvcName", immunization.getPicklistName());
-            prevention.put("ispa", String.valueOf(immunization.isIspa()));
-            addedSnomeds.add(mapping.getCvcSnomedId());
-        }
-    }
-
-    private void addGenericPreventions(List<String> addedSnomeds, Map<String, String> preferred) {
-        // Clinics may import a mapping without the matching catalogue row. An
-        // item also cannot replace a choice if another mapping suppresses it.
-        List<CVCImmunization> offered = cvcManager.getGenericImmunizationList().stream()
-                .filter(imm -> !addedSnomeds.contains(imm.getSnomedConceptId()))
-                .filter(imm -> StringUtils.isNotBlank(imm.getPicklistName()))
-                .filter(imm -> StringUtils.isNotBlank(imm.getSnomedConceptId()))
-                // A picklist name is also a lookup key. Only its own preferred
-                // vaccine may replace a configured item with that key.
-                .filter(imm -> !prevHash.containsKey(imm.getPicklistName())
-                        || imm.getSnomedConceptId().equals(preferred.get(imm.getPicklistName())))
-                .toList();
-        preferred.values().retainAll(offered.stream().map(CVCImmunization::getSnomedConceptId).toList());
-        prevList.removeIf(item -> preferred.containsKey(item.get("name")));
-        prevHash.keySet().removeAll(preferred.keySet());
-        for (CVCImmunization imm : offered) {
+    private void applyCatalogue(PreventionCatalogue catalogue) {
+        catalogue.details().forEach((name, vaccine) -> {
+            var prevention = prevHash.get(name);
+            prevention.put("snomedConceptCode", vaccine.getSnomedConceptId());
+            prevention.put("cvcName", vaccine.getPicklistName());
+            prevention.put("ispa", String.valueOf(vaccine.isIspa()));
+        });
+        prevList.removeIf(item -> catalogue.replacements().containsKey(item.get("name")));
+        prevHash.keySet().removeAll(catalogue.replacements().keySet());
+        for (CVCImmunization imm : catalogue.generics()) {
             HashMap<String, String> h = new HashMap<String, String>();
             h.put("resultDesc", "");
             h.put("desc", imm.getDisplayName());
