@@ -554,13 +554,16 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCImmunization match = mock(CVCImmunization.class);
         when(match.getPicklistName()).thenReturn("Inf");
         when(match.getSnomedConceptId()).thenReturn("FAKE-Flu");
+        CVCImmunization alternate = mock(CVCImmunization.class);
+        when(alternate.getPicklistName()).thenReturn("Another picklist");
+        when(alternate.getSnomedConceptId()).thenReturn("FAKE-Flu");
         CVCImmunization missingCode = mock(CVCImmunization.class);
         when(missingCode.getPicklistName()).thenReturn("Uncoded");
         try {
             PreventionDisplayConfig.cvcMapping = mappings;
             PreventionDisplayConfig.cvcManager = catalogue;
             for (List<CVCImmunization> offered : List.of(List.<CVCImmunization>of(), List.of(unnamed),
-                    List.of(collision, missingCode))) {
+                    List.of(collision, missingCode), List.of(match, alternate), List.of(alternate, match))) {
                 when(catalogue.getGenericImmunizationList()).thenReturn(offered);
                 config.loadPreventions();
                 assertThat(config.getPrevention("Inf")).doesNotContainKey("snomedConceptCode");

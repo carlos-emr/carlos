@@ -95,6 +95,9 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
                 replacements.put(name, names.getFirst());
             }
         });
+        // Two picklist names for one code leave the configured item in place.
+        // Do not append a generic with that same name and overwrite its lookup.
+        offered.keySet().removeIf(name -> configured.contains(name) && !replacements.containsKey(name));
         return new PreventionCatalogue(Map.copyOf(details), Map.copyOf(replacements), List.copyOf(offered.values()));
     }
 }
