@@ -88,6 +88,7 @@ public class AddEForm2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
+    private static final String FORM_ID_PARAMETER = "efmfid";
     private static final String DEMOGRAPHIC_NO_PARAMETER = "efmdemographic_no";
     private static final String PARENT_AJAX_ID = "parentAjaxId";
     private static final Logger logger = MiscUtils.getLogger();
@@ -180,7 +181,7 @@ public class AddEForm2Action extends ActionSupport {
                 request.getParameter(DEMOGRAPHIC_NO_PARAMETER), "_eform", "w");
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER),
-                request.getParameter("efmfid"), request.getParameter(DEMOGRAPHIC_NO_PARAMETER));
+                request.getParameter(FORM_ID_PARAMETER), request.getParameter(DEMOGRAPHIC_NO_PARAMETER));
         EFormSubmissionGuard.Claim claim = attempt.claim();
         if (claim == null) {
             return rejectSubmission(attempt.stale());
@@ -315,8 +316,8 @@ public class AddEForm2Action extends ActionSupport {
         ArrayList<String> paramNames = new ArrayList<String>();  //holds "fieldname, ...."
         ArrayList<String> paramValues = new ArrayList<String>(); //holds "myval, ...."
         Map<String, List<String>> submittedValues = new HashMap<>(); //every value of a field submitted more than once
-        String fid = request.getParameter("efmfid");
-        String demographic_no = request.getParameter(DEMOGRAPHIC_NO_PARAMETER);
+        String fid = request.getParameter(FORM_ID_PARAMETER);
+        String demographicNo = request.getParameter(DEMOGRAPHIC_NO_PARAMETER);
         String eform_link = validateEformLink(request.getParameter("eform_link"));
 
         String subject = request.getParameter("subject");
@@ -419,7 +420,7 @@ public class AddEForm2Action extends ActionSupport {
             }
         }
 
-        EForm curForm = new EForm(fid, demographic_no, providerNo);
+        EForm curForm = new EForm(fid, demographicNo, providerNo);
         curForm.setContextPath(request.getContextPath());
 		curForm.setRealPath(request.getServletContext().getRealPath(File.separator));
 		curForm.setImagePath(request.getContextPath());
@@ -447,7 +448,7 @@ public class AddEForm2Action extends ActionSupport {
         ArrayList<String> openerValues = new ArrayList<String>();
         Map<String, String> usedOpenerValues = new LinkedHashMap<>();
         for (String name : openerNames) {
-            String lnk = providerNo + "_" + demographic_no + "_" + fid + "_" + name;
+            String lnk = providerNo + "_" + demographicNo + "_" + fid + "_" + name;
             // Validate constructed key before session access (CWE-501 read-path)
             if (validateEformLink(lnk) == null) {
                 openerValues.add(null);
@@ -502,9 +503,9 @@ public class AddEForm2Action extends ActionSupport {
                 claim.storageStarted();
                 consumeOpenersOnCommit(se, usedOpenerValues);
                 String savedId = Integer.toString(eformDataManager.saveEformData(loggedInInfo, curForm));
-                EFormUtil.addEFormValues(paramNames, paramValues, Integer.valueOf(savedId), Integer.valueOf(fid), Integer.valueOf(demographic_no));
+                EFormUtil.addEFormValues(paramNames, paramValues, Integer.valueOf(savedId), Integer.valueOf(fid), Integer.valueOf(demographicNo));
                 attachToEForm(loggedInInfo, attachedEForms, attachedDocuments, attachedLabs, attachedHRMDocuments,
-                        attachedForms, savedId, demographic_no, providerNo);
+                        attachedForms, savedId, demographicNo, providerNo);
                 return savedId;
             });
         } catch (IllegalArgumentException e) {
@@ -527,7 +528,7 @@ public class AddEForm2Action extends ActionSupport {
             // The link names the opener (providerNo_demographicNo_openerFid_buttonName), not this eForm,
             // so it is matched against the links this session issued to opener buttons that open this
             // eForm, for this provider and patient.
-            if (EFormOpenerLinks.wasIssued(se, eform_link, providerNo, demographic_no, fid)) {
+            if (EFormOpenerLinks.wasIssued(se, eform_link, providerNo, demographicNo, fid)) {
                 se.setAttribute(eform_link, fdid); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): fdid is Integer.parseInt-validated queue document ID; key validated by validateEformLink() and EFormOpenerLinks.wasIssued()
             } else {
                 logger.warn("Invalid eform_link rejected");
@@ -535,7 +536,7 @@ public class AddEForm2Action extends ActionSupport {
         }
 
         request.setAttribute("fdid", fdid);
-        request.setAttribute("demographicId", demographic_no);
+        request.setAttribute("demographicId", demographicNo);
 
         // Runs BEFORE the saveAsEdoc block below, and that ordering is the whole point.
         //
@@ -581,11 +582,11 @@ public class AddEForm2Action extends ActionSupport {
             } catch (EformContentUnavailableException e) {
                 // Subclass before superclass, same as the download branch: swallowed by the
                 // general handler this was a dead end with no way to review and proceed.
-                return offerEDocApproval(loggedInInfo, e, (String) request.getAttribute("fdid"), demographic_no);
+                return offerEDocApproval(loggedInInfo, e, (String) request.getAttribute("fdid"), demographicNo);
             } catch (PDFGenerationException e) {
                 if (e.isRetryable()) {
                     return offerSavedRenderCapacity(loggedInInfo, (String) request.getAttribute("fdid"),
-                            demographic_no, EFormRenderApprovalService.Operation.EDOC, true);
+                            demographicNo, EFormRenderApprovalService.Operation.EDOC, true);
                 }
                 setPdfError(EFormRenderMessage.EDOC_FAILURE.text(request), e);
                 return "error";
@@ -595,14 +596,14 @@ public class AddEForm2Action extends ActionSupport {
 
         if (fax) {
             followOnStep = FollowOnStep.FAX;
-            prepareFaxHandoff(fdid, demographic_no, recipient, recipientFaxNumber, letterheadFax);
+            prepareFaxHandoff(fdid, demographicNo, recipient, recipientFaxNumber, letterheadFax);
             return "faxPreparation";
         } else if (isDownloadEForm) {
             followOnStep = FollowOnStep.DOWNLOAD;
             /*
              * For now, this download code is added here and will be moved to the appropriate place after refactoring is done.
              */
-            String fileName = generateFileName(loggedInInfo, Integer.parseInt(demographic_no));
+            String fileName = generateFileName(loggedInInfo, Integer.parseInt(demographicNo));
             String pdfBase64 = "";
             try {
                 EformDataManager.EformPdfRender rendered = documentAttachmentManager
@@ -617,10 +618,10 @@ public class AddEForm2Action extends ActionSupport {
                 // being swallowed by the general handler is exactly why an incomplete download
                 // was a dead end with no way for the clinician to review the omissions and
                 // decide. Mirrors the fax path.
-                return offerDownloadApproval(loggedInInfo, e, fdid, demographic_no, submitAndPdf);
+                return offerDownloadApproval(loggedInInfo, e, fdid, demographicNo, submitAndPdf);
             } catch (PDFGenerationException e) {
                 if (e.isRetryable()) {
-                    return offerSavedRenderCapacity(loggedInInfo, fdid, demographic_no,
+                    return offerSavedRenderCapacity(loggedInInfo, fdid, demographicNo,
                             EFormRenderApprovalService.Operation.DOWNLOAD, submitAndPdf);
                 }
                 setPdfError(EFormRenderMessage.DOWNLOAD_FAILURE.text(request), e);
@@ -641,7 +642,7 @@ public class AddEForm2Action extends ActionSupport {
             EmailAttachmentSettings settings = EmailAttachmentSettings.of(
                 request,
                 fdid,
-                demographic_no,
+                demographicNo,
                 attachedEForms,
                 attachedDocuments,
                 attachedLabs,
@@ -656,7 +657,7 @@ public class AddEForm2Action extends ActionSupport {
         // saveAsEdoc block, so no early return can skip it.
 
 
-        return closeWithPdfPreview(loggedInInfo, demographic_no, fdid);
+        return closeWithPdfPreview(loggedInInfo, demographicNo, fdid);
 	}
 	
     /** Keeps opener input available after rollback, without deleting a newer value from another window. */
@@ -837,7 +838,7 @@ public class AddEForm2Action extends ActionSupport {
         }
         // efmfid: the template this submission was made from (read the same way the save path reads it).
         return EFormSavedRenderResponse.missing(request, approvalService, loggedInInfo, e,
-                requestFdid, demographicNo, request.getParameter("efmfid"), operation, null, false,
+                requestFdid, demographicNo, request.getParameter(FORM_ID_PARAMETER), operation, null, false,
                 message, approvalAction, approvalButtonLabelKey);
     }
 

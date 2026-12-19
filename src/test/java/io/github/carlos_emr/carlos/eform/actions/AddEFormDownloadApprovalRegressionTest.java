@@ -56,13 +56,13 @@ class AddEFormDownloadApprovalRegressionTest {
                 .isEqualTo(2);
         assertThat(source)
                 .as("the saved form must still offer incomplete-download approval")
-                .contains("offerDownloadApproval(loggedInInfo, e, fdid, demographic_no, submitAndPdf)");
+                .contains("offerDownloadApproval(loggedInInfo, e, fdid, demographicNo, submitAndPdf)");
         assertThat(source.split("offerEDocApproval\\(", -1).length - 1)
                 .as("the save-as-eDoc branch plus its helper declaration")
                 .isEqualTo(2);
         assertThat(source)
                 .as("the saved form must still handle incomplete renders and offer eDoc approval")
-                .contains("offerEDocApproval(loggedInInfo, e, (String) request.getAttribute(\"fdid\"), demographic_no)",
+                .contains("offerEDocApproval(loggedInInfo, e, (String) request.getAttribute(\"fdid\"), demographicNo)",
                         "catch (EformContentUnavailableException e)");
     }
 

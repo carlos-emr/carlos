@@ -1675,8 +1675,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         if (loggedInInfo == null || prescription == null) {
             return null;
         }
-        // The row was loaded by this very id (requestedPrescription), so it is the script number.
-        int scriptNo = parsePositiveInt(req.getParameter(PARAM_SCRIPT_ID));
         Integer demographicId = prescription.getDemographicId();
         // Authorize once, up front, by the prescription's OWN patient. Both the pad capture and the
         // stored signature are gated behind this, so a caller cannot fax another patient's (or a
@@ -1794,7 +1792,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         logger.debug("***in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");
 
         String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
-        String method = req.getParameter(PARAM_METHOD);
         String origPrintDate = null;
         String numPrint = null;
         if ("true".equals(req.getParameter(PARAM_RX_REPRINT))) {
