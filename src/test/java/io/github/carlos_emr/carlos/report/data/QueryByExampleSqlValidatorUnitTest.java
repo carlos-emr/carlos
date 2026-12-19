@@ -193,6 +193,48 @@ class QueryByExampleSqlValidatorUnitTest {
                 .isInstanceOf(QueryByExampleValidationException.class);
     }
 
+    @Test
+    void shouldExpandImportedStarsInNativeOrder_withoutChangingBindingsOrOtherTables() throws Exception {
+        String sql = "SELECT d.*, `v`.*, 'v.*', ? FROM demographic d JOIN carlos.CVCImmunization `v` ON d.demographic_no = v.id";
+        String expected = "SELECT d.*, `v`.id, `v`.versionId, `v`.snomedConceptId, `v`.displayName, `v`.picklistName, "
+                + "`v`.generic, `v`.prevalence, `v`.parentConceptId, `v`.ispa, 'v.*', ? "
+                + "FROM demographic d JOIN carlos.CVCImmunization `v` ON d.demographic_no = v.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validate("SELECT CVCImmunization.* FROM CVCImmunization",
+                properties("carlos")).sql()).startsWith("SELECT CVCImmunization.id, CVCImmunization.versionId, ")
+                .doesNotContain("*", "import_archived_");
+    }
+
+    @Test
+    void shouldExpandOnlyTheMatchingBlocks_whenTheTemplateUsesNestedAndSetQueries() throws Exception {
+        String sql = "SELECT * FROM (SELECT * FROM erefer_attachment WHERE id = ?) x "
+                + "UNION ALL SELECT * FROM erefer_attachment WHERE id = ?";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo("SELECT * FROM (SELECT id, demographic_no, created, archived FROM erefer_attachment "
+                        + "WHERE id = ?) x UNION ALL SELECT id, demographic_no, created, archived "
+                        + "FROM erefer_attachment WHERE id = ?");
+    }
+
+    @Test
+    void shouldExplainTheColumns_whenAJoinWildcardCanCoalesceColumns() {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT * FROM CVCImmunization c JOIN CVCMapping m USING (id)", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("CVCImmunization (id, versionId, snomedConceptId, displayName, picklistName, "
+                        + "generic, prevalence, parentConceptId, ispa)");
+    }
+
+    @Test
+    void shouldRejectUnsupportedAndOversizedStarExpansions_whenPreparingAReport() {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT * AS fields FROM CVCImmunization", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("Name the report columns");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT " + "r.*, ".repeat(12) + "1 FROM formRourke2017 r", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("length limit");
+    }
+
     private static Stream<String> unsafeQueries() {
         return Stream.of(
                 "show tables",

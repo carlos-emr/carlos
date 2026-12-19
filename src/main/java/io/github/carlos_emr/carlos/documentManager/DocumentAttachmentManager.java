@@ -45,6 +45,8 @@ import java.util.*;
  * @see PDFGenerationException
  */
 public interface DocumentAttachmentManager {
+    /** Opaque saved-form delegate. It must never be accepted as a lab identifier. */
+    String RESTRICTED_LABS = "RESTRICTED";
 
     /**
      * Retrieves all attachments associated with a specific consultation request.
@@ -79,7 +81,9 @@ public interface DocumentAttachmentManager {
      *
      * @param documentType DocumentType the type of documents to retrieve
      * @param demographicNo Integer the patient's unique demographic identifier
-     * @return List&lt;String&gt; list of document identifiers attached to the eForm
+     * @return List&lt;String&gt; list of document identifiers attached to the eForm. For an
+     * unreadable lab category, a single {@link #RESTRICTED_LABS} flag replaces all stored lab
+     * identifiers so a new copy cannot silently lose the restricted selection.
      */
     public List<String> getEFormAttachments(LoggedInInfo loggedInInfo, Integer fdid, DocumentType documentType, Integer demographicNo);
 

@@ -896,7 +896,10 @@ On these new live tables Query by Example excludes all `import_archived_`
 columns, including additional fields from clinic-specific forks. It grants
 only named live columns on reportable tables, even before import. On a
 manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
-before import. Reports on those tables should list the live columns they use.
+before import. Saved reports can continue to use a single-table `*` or a
+qualified wildcard such as `v.*` on the four tables with known preserved columns. For a join, qualify
+the wildcard or list the live columns. See the
+[reporting grant rules](query-by-example-least-privilege.md) for details.
 
 CDS export accepts the nine reviewed preservation fields with their expected
 definitions and reads only native vaccine fields. Other schema differences,

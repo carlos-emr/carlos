@@ -153,6 +153,23 @@ class QueryByExampleReportingClassificationUnitTest {
     }
 
     @Test
+    void shouldRetainEveryNativeColumnInOrder_whenKnownArchiveColumnsAreAdded() throws Exception {
+        var root = new ObjectMapper().readTree(O19_SCHEMA.toFile());
+        var props = new java.util.Properties();
+        props.setProperty("db_name", "carlos");
+        for (String table : Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment", "formRourke2017")) {
+            String sql = "SELECT * FROM " + table;
+            for (var profile : java.util.List.of(root, root.path("PROFILES").path("bc"))) {
+                var names = new java.util.StringJoiner(", ");
+                profile.path("CARLOS_COLUMNS").path(table).forEach(column -> names.add(column.asText()));
+                String projection = "SELECT " + names + " FROM " + table;
+                assertThat(QueryByExampleSqlValidator.validate(sql, props).sql()).isEqualTo(projection);
+                assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, props).sql()).isEqualTo(projection);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("hides only columns declared by Flyway or added by the OSCAR importer")
     void shouldHideExistingColumns_whenTableExcludesColumns() throws IOException {
         JsonNode tables = new ObjectMapper().readTree(O19_SCHEMA.toFile()).path("TABLES");

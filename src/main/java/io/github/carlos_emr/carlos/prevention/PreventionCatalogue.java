@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prevention;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -42,10 +43,11 @@ import org.apache.commons.lang3.StringUtils;
 public record PreventionCatalogue(Map<String, CVCImmunization> details,
                                   Map<String, String> replacements,
                                   List<CVCImmunization> generics,
-                                  List<CVCImmunization> historyOnly) {
+                                  List<CVCImmunization> historyOnly,
+                                  Map<String, List<String>> historicalNames) {
     public PreventionCatalogue(Map<String, CVCImmunization> details, Map<String, String> replacements,
                                List<CVCImmunization> generics) {
-        this(details, replacements, generics, List.of());
+        this(details, replacements, generics, List.of(), Map.of());
     }
 
     public static PreventionCatalogue resolve(Set<String> configured, CVCMappingDao mappings,
@@ -86,7 +88,7 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         // Do not append a generic with that same name and overwrite its lookup.
         offered.keySet().removeIf(name -> configured.contains(name) && !replacements.containsKey(name));
         return new PreventionCatalogue(Map.copyOf(details), Map.copyOf(replacements),
-                List.copyOf(offered.values()), historyOnly);
+                List.copyOf(offered.values()), historyOnly, indexHistory(historyOnly, details, preferred));
     }
 
     private static Map<String, CVCImmunization> uniqueGenerics(Set<String> configured,
@@ -121,12 +123,27 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
                 && (!configured.contains(name) || code.equals(preferred.get(name)));
     }
 
+    private static Map<String, List<String>> picklistNames(Collection<CVCImmunization> vaccines) {
+        return vaccines.stream().collect(Collectors.groupingBy(CVCImmunization::getSnomedConceptId,
+                Collectors.mapping(CVCImmunization::getPicklistName, Collectors.toUnmodifiableList())));
+    }
+
+    private static Map<String, List<String>> indexHistory(List<CVCImmunization> historyOnly,
+                                                          Map<String, CVCImmunization> details,
+                                                          Map<String, String> preferred) {
+        // A classic set can list just one of several configured names for a code.
+        // Include its generic history even when another item supplies the add option.
+        var byCode = picklistNames(historyOnly);
+        Map<String, List<String>> history = new HashMap<>();
+        details.forEach((name, vaccine) ->
+                history.put(name, byCode.getOrDefault(vaccine.getSnomedConceptId(), List.of())));
+        preferred.forEach((name, code) -> history.put(name, byCode.getOrDefault(code, List.of())));
+        return Map.copyOf(history);
+    }
+
     private static Map<String, String> uniqueReplacements(Map<String, CVCImmunization> offered,
                                                            Map<String, String> preferred) {
-        Map<String, List<String>> namesByCode = offered.values().stream().collect(
-                Collectors.groupingBy(CVCImmunization::getSnomedConceptId,
-                        Collectors.mapping(CVCImmunization::getPicklistName,
-                                Collectors.toList())));
+        var namesByCode = picklistNames(offered.values());
         Map<String, String> replacements = new HashMap<>();
         preferred.forEach((name, code) -> {
             var names = namesByCode.getOrDefault(code, List.of());

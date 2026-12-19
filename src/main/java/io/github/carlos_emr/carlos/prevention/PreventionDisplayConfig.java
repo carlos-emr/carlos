@@ -181,12 +181,8 @@ public class PreventionDisplayConfig {
     private void applyCatalogue(PreventionCatalogue catalogue) {
         historyOnly = catalogue.historyOnly().stream().map(CVCImmunization::getPicklistName)
                 .collect(Collectors.toUnmodifiableSet());
-        var historyByCode = catalogue.historyOnly().stream().collect(Collectors.groupingBy(
-                CVCImmunization::getSnomedConceptId,
-                Collectors.mapping(CVCImmunization::getPicklistName, Collectors.toList())));
-        historicalNames = new HashMap<>();
+        historicalNames = catalogue.historicalNames();
         catalogue.details().forEach((name, vaccine) -> {
-            historicalNames.put(name, historyByCode.getOrDefault(vaccine.getSnomedConceptId(), List.of()));
             var prevention = prevHash.get(name);
             prevention.put("snomedConceptCode", vaccine.getSnomedConceptId());
             prevention.put("cvcName", vaccine.getPicklistName());

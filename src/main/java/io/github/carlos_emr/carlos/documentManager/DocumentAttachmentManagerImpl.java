@@ -169,10 +169,20 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
      * @throws RuntimeException if the user lacks the required "_eform" read privilege
      */
     public List<String> getEFormAttachments(LoggedInInfo loggedInInfo, Integer fdid, DocumentType documentType, Integer demographicNo) {
+        if (documentType == DocumentType.LAB
+                && (demographicNo == null || demographicNo <= 0 || fdid == null || fdid <= 0)) {
+            throw new SecurityException("Invalid eForm or patient");
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, demographicNo)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
+        if (documentType == DocumentType.LAB && !canReadEFormLabs(loggedInInfo, fdid, demographicNo)) {
+            // The toolbar posts to a new fdid. Omitting existing labs entirely would save
+            // a copy without them. The writer rejects this flag as a new lab selection.
+            return eFormDocsDao.findByFdidIdDocType(fdid, documentType.getType()).isEmpty()
+                    ? List.of() : List.of(RESTRICTED_LABS);
+        }
         List<String> eFormAttachments = new ArrayList<>();
         List<EFormDocs> eFormDocs = eFormDocsDao.findByFdidIdDocType(fdid, documentType.getType());
         for (EFormDocs eFormDocs1 : eFormDocs) {
@@ -182,6 +192,18 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
                     : String.valueOf(eFormDocs1.getDocumentNo()));
         }
         return eFormAttachments;
+    }
+
+    private boolean canReadEFormLabs(LoggedInInfo info, Integer fdid, Integer patient) {
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("Patient record access denied");
+        }
+        EFormData owner = eformDataManager.findByFdid(info, fdid);
+        if (owner == null || !patient.equals(owner.getDemographicId())) {
+            throw new SecurityException("eForm does not match patient");
+        }
+        return securityInfoManager.hasPrivilege(info, "_lab", SecurityInfoManager.READ, null)
+                && securityInfoManager.hasPrivilege(info, "_lab", SecurityInfoManager.READ, patient);
     }
 
     /**

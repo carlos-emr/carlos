@@ -109,7 +109,6 @@
             : new ArrayList<>();
     boolean canReadLabs = securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)
             && securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", demographicNo);
-    pageContext.setAttribute("canReadLabs", canReadLabs);
     List<AttachmentLabResultData> allLabsSortedByVersions = canReadLabs
             ? attachmentManager.getAllLabsSortedByVersions(loggedInInfo, demoNo)
             : new ArrayList<>();
@@ -125,7 +124,9 @@
             : new ArrayList<>();
 
     Set<String> attachedDocIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.DOC, demographicNo)) : Collections.emptySet();
-    Set<String> attachedLabIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo)) : Collections.emptySet();
+    Set<String> attachedLabIds = canReadLabs && fdid != null && fdid > 0
+            ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo))
+            : Collections.emptySet();
     Set<String> offeredLabIds = new HashSet<>();
     for (AttachmentLabResultData lab : allLabsSortedByVersions) {
         offeredLabIds.add(lab.getLabType() + ":" + lab.getSegmentID());
@@ -239,15 +240,10 @@
                 <c:forEach items="${unavailableLabIds}" var="missingLab">
                 <div class="item">
                     <label><input type="checkbox" name="labNo" value="${carlos:forHtmlAttribute(missingLab)}" checked>
-                        <c:choose>
-                            <c:when test="${canReadLabs}">
-                                <fmt:message var="unavailableLab" key="eform.attachment.unavailableLab">
-                                    <fmt:param value="${fn:replace(missingLab, 'UNRESOLVED:', '')}"/>
-                                </fmt:message>
-                                ${carlos:forHtmlContent(unavailableLab)}
-                            </c:when>
-                            <c:otherwise><fmt:message key="eform.attachment.unavailable"/></c:otherwise>
-                        </c:choose>
+                        <fmt:message var="unavailableLab" key="eform.attachment.unavailableLab">
+                            <fmt:param value="${fn:replace(missingLab, 'UNRESOLVED:', '')}"/>
+                        </fmt:message>
+                        ${carlos:forHtmlContent(unavailableLab)}
                     </label>
                 </div>
                 </c:forEach>

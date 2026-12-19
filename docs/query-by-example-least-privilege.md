@@ -118,6 +118,13 @@ MariaDB block that rebuilds the account's privileges from that list:
    columns, it can report a missing grant for an `import_archived_` field. Verify
    that the field contains only archived data and keep it excluded from reports.
    Refreshing grants deliberately leaves those fields unreadable.
+   For the four tables with known preservation columns, Query by Example and
+   Report by Template expand a single-table `*` or a qualified `alias.*` into
+   the live columns in their original order. This covers `CVCImmunization`,
+   `DHIRSubmissionLog`, `erefer_attachment` and `formRourke2017`. An unqualified
+   join wildcard can have a different column order or combine fields. The
+   validator asks for a qualified wildcard or names the columns to use.
+   Direct SQL clients still need to name the live columns.
 4. It asserts that nothing outside the list survived, and fails loudly if anything did.
 
 It runs as a MariaDB administrator with the CARLOS schema as the default database, needs MariaDB

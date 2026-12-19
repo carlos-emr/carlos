@@ -1,0 +1,114 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.documentManager;
+
+import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.EFormDocs;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.managers.EformDataManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/** The patient and eForm must match before any lab identifiers can reach a delegate. */
+@Tag("unit")
+@Tag("documentManager")
+class DocumentAttachmentManagerEFormAccessUnitTest {
+    private final DocumentAttachmentManagerImpl manager = new DocumentAttachmentManagerImpl();
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final EformDataManager forms = mock(EformDataManager.class);
+    private final EFormDocsDao links = mock(EFormDocsDao.class);
+    private final LoggedInInfo user = new LoggedInInfo();
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "eformDataManager", forms);
+        ReflectionTestUtils.setField(manager, "eFormDocsDao", links);
+        when(security.hasPrivilege(user, "_eform", "r", 123)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
+        EFormData owner = new EFormData();
+        owner.setDemographicId(123);
+        when(forms.findByFdid(user, 66)).thenReturn(owner);
+    }
+
+    private List<String> readLabs(boolean global, boolean patient) {
+        when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(global);
+        when(security.hasPrivilege(user, "_lab", "r", 123)).thenReturn(patient);
+        return manager.getEFormAttachments(user, 66, DocumentType.LAB, 123);
+    }
+
+    private void storeLabs() {
+        EFormDocs resolved = new EFormDocs(66, 77, "L", "999998");
+        resolved.setLabType("MDS");
+        when(links.findByFdidIdDocType(66, DocumentType.LAB.getType())).thenReturn(List.of(
+                resolved, new EFormDocs(66, 78, "L", "999998"), new EFormDocs(66, 79, "L", "999998")));
+    }
+
+    @Test
+    void shouldReturnQualifiedReferences_whenBothLabReadsAreGranted() {
+        storeLabs();
+        assertThat(readLabs(true, true)).containsExactly("MDS:77", "UNRESOLVED:78", "UNRESOLVED:79");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false"})
+    void shouldConcealNumbersCountsAndSources_whenEitherLabReadIsDenied(boolean global, boolean patient) {
+        assertThat(readLabs(global, patient)).isEmpty();
+        storeLabs();
+        assertThat(readLabs(global, patient)).containsExactly(DocumentAttachmentManager.RESTRICTED_LABS);
+    }
+
+    @Test
+    void shouldLeaveOtherFamiliesUnchanged_whenNoLabPrivilegeExists() {
+        when(links.findByFdidIdDocType(66, DocumentType.DOC.getType()))
+                .thenReturn(List.of(new EFormDocs(66, 16, "D", "999998")));
+        assertThat(manager.getEFormAttachments(user, 66, DocumentType.DOC, 123)).containsExactly("16");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"66,", "66,0", ",123", "0,123"})
+    void shouldRefuseInvalidLabOwners_beforeLookingUpTheForm(Integer fdid, Integer patient) {
+        assertThatThrownBy(() -> manager.getEFormAttachments(user, fdid, DocumentType.LAB, patient))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(forms, links);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRejectLabLookup_whenTheFormIsMissingOrForAnotherPatient(boolean missing) {
+        EFormData other = new EFormData();
+        other.setDemographicId(456);
+        when(forms.findByFdid(user, 66)).thenReturn(missing ? null : other);
+        assertThatThrownBy(() -> readLabs(true, true)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(links);
+    }
+
+    @Test
+    void shouldDenyLabLookup_whenTheFormReadPrivilegeIsMissing() {
+        when(security.hasPrivilege(user, "_eform", "r", 123)).thenReturn(false);
+        assertThatThrownBy(() -> readLabs(true, true)).isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("_eform");
+        verifyNoInteractions(forms, links);
+    }
+
+    @Test
+    void shouldDenyLabLookup_whenThePatientRecordIsLocked() {
+        when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(false);
+        assertThatThrownBy(() -> readLabs(true, true)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(forms, links);
+    }
+}

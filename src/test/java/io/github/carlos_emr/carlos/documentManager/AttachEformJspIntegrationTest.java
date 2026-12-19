@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 @Tag("documentManager")
 class AttachEformJspIntegrationTest {
     private static final String LETTER = "/WEB-INF/jsp/eform/attachEform.jsp";
+    private static final String PANEL = "/WEB-INF/jsp/eform/displayAttachedFiles.jsp";
     private static final String PICKER = "/WEB-INF/jsp/documentManager/attachDocument.jsp";
     private static final LoggedInInfo READER = new LoggedInInfo();
     private static final LoggedInInfo RESTRICTED = new LoggedInInfo();
@@ -58,7 +59,7 @@ class AttachEformJspIntegrationTest {
         }
         when(security.hasPrivilege(READER, "_lab", "r", 123)).thenReturn(true);
         when(attachments.getAllLabsSortedByVersions(READER, "123")).thenReturn(labs());
-        server = JspRenderServer.builder(directory).jsp(LETTER).jsp(PICKER)
+        server = JspRenderServer.builder(directory).jsp(LETTER).jsp(PICKER).jsp(PANEL)
                 .grantRole("doctor", "x", security)
                 .bean(EFormDataDao.class, forms)
                 .bean(FormsManager.class, mock(FormsManager.class))
@@ -107,8 +108,32 @@ class AttachEformJspIntegrationTest {
     @Test
     void shouldHideLabNumbers_whenTheLetterUserLacksPatientLabAccess() throws Exception {
         var html = letter(RESTRICTED, "66", "en").assertOk().document();
-        assertThat(html.select("input[name=labNo][checked]")).hasSize(3);
+        assertThat(html.select("input[name=labNo]")).isEmpty();
         assertThat(html.select("label").text()).doesNotContain("77", "78", "79", "HL7", "MDS");
+    }
+
+    private static JspRenderServer.RenderedPage panel(LoggedInInfo user, String fdid) throws Exception {
+        return server.request(PANEL).parameter("requestId", fdid)
+                .render(request -> LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user));
+    }
+
+    @Test
+    void shouldHideLabMetadata_whenOnlyGeneralLabReadIsGranted() throws Exception {
+        var html = panel(RESTRICTED, "66").assertOk().document();
+        assertThat(html.select(".lab")).isEmpty();
+        assertThat(html.text()).doesNotContain("77", "78", "79", "UNRESOLVED", "source confirmation");
+    }
+
+    @Test
+    void shouldShowLabStatus_whenPanelUserCanReadLabsForThisPatient() throws Exception {
+        var html = panel(READER, "66").assertOk().document();
+        assertThat(html.select(".lab").text()).contains("UNRESOLVED:77", "UNRESOLVED:78",
+                "UNRESOLVED:79", "source confirmation required before printing");
+    }
+
+    @Test
+    void shouldDenyAttachmentPanel_whenStoredPatientIsInaccessible() throws Exception {
+        assertThat(panel(READER, "67").status()).isEqualTo(403);
     }
 
     @ParameterizedTest

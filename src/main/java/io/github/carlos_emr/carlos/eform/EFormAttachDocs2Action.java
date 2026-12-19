@@ -136,6 +136,12 @@ public class EFormAttachDocs2Action extends ActionSupport {
     private void attachSelections(LoggedInInfo loggedInInfo, DocumentType documentType, String[] submittedIds,
             String requiredReadPrivilege, String effectiveProviderNo, Integer requestIdInt, Integer demographicNoInt) {
         if (securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", null)) {
+            // The in-place picker omits restricted lab controls. Preserve that family, while
+            // still passing any explicit selection through the normal ownership checks.
+            if (documentType == DocumentType.LAB && submittedIds.length == 0
+                    && !securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", demographicNoInt)) {
+                return;
+            }
             documentAttachmentManager.attachToEForm(loggedInInfo, documentType, submittedIds,
                     effectiveProviderNo, requestIdInt, demographicNoInt);
         }

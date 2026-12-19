@@ -1,0 +1,139 @@
+/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+package io.github.carlos_emr.carlos.report.data;
+
+import static io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator.unquoteIdentifier;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.select.AllColumns;
+import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.Join;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.SelectItem;
+
+/** Preserve the native report column order when an import adds private preservation columns. */
+final class OscarReportProjection {
+    // Pinned to the ordered Flyway columns for tables with known import twins in both profiles.
+    private static final Map<String, String> NATIVE = Map.of(
+            "cvcimmunization", """
+                id versionId snomedConceptId displayName picklistName generic prevalence parentConceptId ispa
+                """,
+            "dhirsubmissionlog", """
+                id demographicNo preventionId submitterProviderNo status dateCreated transactionId bundleId
+                response clientRequestId clientResponseId
+                """,
+            "erefer_attachment", """
+                id demographic_no created archived
+                """,
+            "formrourke2017", """
+                ID demographic_no c_male c_female provider_no formCreated formEdited c_lastVisited
+                c_birthRemarks c_riskFactors c_famHistory c_pName c_birthDate c_length c_headCirc
+                c_birthWeight c_dischargeWeight c_fsa start_of_gestation c_APGAR1min c_APGAR5min p1_date1w
+                p1_date2w p1_date1m p1_ht1w p1_wt1w p1_hc1w p1_ht2w p1_wt2w p1_hc2w p1_ht1m p1_wt1m p1_hc1m
+                p1_pConcern1w p1_pConcern2w p1_pConcern1m p1_development1w p1_development2w p1_development1m
+                p1_problems1w p1_problems2w p1_problems1m p1_signature2w p2_date2m p2_date4m p2_date6m p2_ht2m
+                p2_wt2m p2_hc2m p2_ht4m p2_wt4m p2_hc4m p2_ht6m p2_wt6m p2_hc6m p2_pConcern2m p2_pConcern4m
+                p2_pConcern6m p2_nutrition2m p2_nutrition4m p2_development2m p2_development4m p2_development6m
+                p2_problems2m p2_problems4m p2_problems6m p2_signature2m p2_signature4m p3_date9m p3_date12m
+                p3_date15m p3_ht9m p3_wt9m p3_hc9m p3_ht12m p3_wt12m p3_hc12m p3_ht15m p3_wt15m p3_hc15m
+                p3_pConcern9m p3_pConcern12m p3_pConcern15m p3_nutrition12m p3_nutrition15m p3_development9m
+                p3_development12m p3_development15m p3_problems9m p3_problems12m p3_problems15m p3_signature9m
+                p3_signature12m p3_signature15m p4_date18m p4_date24m p4_date48m p4_ht18m p4_wt18m p4_hc18m
+                p4_ht24m p4_wt24m p4_hc24m p4_ht48m p4_bmi24m p4_bmi48m p4_wt48m p4_pConcern18m p4_pConcern24m
+                p4_pConcern48m p4_problems18m p4_problems24m p4_problems48m p4_signature18m p4_signature24m
+                p4_signature48m p1_signature1w p1_signature1m p2_signature6m p1_pNutrition1w p1_pNutrition2w
+                p1_pNutrition1m p1_education1w p1_education2w p1_education1m p1_pPhysical1w p1_pPhysical2w
+                p1_pPhysical1m p1_immunization1w p1_immunization2w p1_immunization1m p2_nutrition6m
+                p2_education2m p2_education4m p2_education6m p2_physical2m p2_physical4m p2_physical6m
+                p2_immunization6m p3_nutrition9m p3_education9m p3_education12m p3_education15m p3_physical9m
+                p3_physical12m p3_physical15m p4_nutrition18m p4_nutrition24m p4_nutrition48m p4_education18m
+                p4_education24m p4_education48m p4_development18m p4_development24m p4_development48m
+                p4_development36m p4_development60m p4_physical18m p4_physical24m p4_physical48m
+                p4_nippisingattained
+                """);
+
+    private OscarReportProjection() {}
+
+    /** Replace only parsed select-list stars, preserving literals, parameters and every other byte. */
+    static String expand(String sql, Set<PlainSelect> blocks) throws QueryByExampleValidationException {
+        var replacements = new TreeMap<Integer, String>(Comparator.reverseOrder());
+        int length = sql.length();
+        for (var block : blocks) {
+            var tables = tablesWithArchives(block);
+            if (tables.isEmpty()) continue;
+            for (var item : block.getSelectItems()) {
+                if (!(item.getExpression() instanceof AllColumns star)) continue;
+                String projection = columns(block, tables, star, item, sql);
+                if (projection != null) {
+                    length = expandedLength(length, projection);
+                    replacements.put(starPosition(sql, item), projection);
+                }
+            }
+        }
+        var result = new StringBuilder(sql);
+        replacements.forEach((index, columns) -> result.replace(index, index + 1, columns));
+        return result.toString();
+    }
+
+    private static int expandedLength(int length, String projection) throws QueryByExampleValidationException {
+        int expanded = length + projection.length() - 1;
+        if (expanded > QueryByExampleSqlValidator.MAX_SQL_CHARACTERS) {
+            throw new QueryByExampleValidationException("Name the report columns to stay within the query length limit");
+        }
+        return expanded;
+    }
+
+    private static List<Table> tablesWithArchives(PlainSelect block) {
+        var joined = Stream.ofNullable(block.getJoins()).flatMap(List::stream).map(Join::getRightItem);
+        return Stream.concat(Stream.of(block.getFromItem()), joined)
+                .filter(Table.class::isInstance).map(Table.class::cast)
+                .filter(table -> NATIVE.containsKey(key(table))).toList();
+    }
+
+    private static String key(Table table) {
+        return unquoteIdentifier(table.getName()).toLowerCase(Locale.ROOT);
+    }
+
+    private static String columns(PlainSelect block, List<Table> tables, AllColumns star, SelectItem<?> item, String sql)
+            throws QueryByExampleValidationException {
+        if (star instanceof AllTableColumns qualified) {
+            String alias = unquoteIdentifier(qualified.getTable().getName());
+            for (var table : tables) {
+                String name = table.getAlias() == null ? table.getName() : table.getAlias().getName();
+                if (unquoteIdentifier(name).equalsIgnoreCase(alias)) {
+                    // The original qualifier remains immediately before the first replacement.
+                    int start = item.getASTNode().jjtGetFirstToken().absoluteBegin - 1;
+                    String qualifier = sql.substring(start, starPosition(sql, item));
+                    return String.join(", " + qualifier, names(table));
+                }
+            }
+            return null;
+        }
+        var first = tables.getFirst();
+        String names = String.join(", ", names(first));
+        if (block.getJoins() != null) {
+            // An unqualified join star may coalesce USING columns. Do not change its result shape.
+            throw new QueryByExampleValidationException(
+                    "Qualify the wildcard or name the columns for " + first.getName() + " (" + names + ")");
+        }
+        return names;
+    }
+
+    private static String[] names(Table table) {
+        return NATIVE.get(key(table)).strip().split("\\s+");
+    }
+
+    private static int starPosition(String sql, SelectItem<?> item) throws QueryByExampleValidationException {
+        int index = item.getASTNode().jjtGetLastToken().absoluteBegin - 1;
+        if (sql.charAt(index) != '*') {
+            throw new QueryByExampleValidationException("Name the report columns explicitly for this projection");
+        }
+        return index;
+    }
+}

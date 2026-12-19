@@ -62,6 +62,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
                 .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", 456)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("r"), isNull()))
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
@@ -107,6 +108,17 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
+        assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldPreserveHiddenLabs_whenOnlyPatientLabReadIsDenied() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", 456)).thenReturn(false);
+        mockRequest.addParameter("docNo", "10");
+        action.execute();
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
+        verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
+                argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
     }
 
