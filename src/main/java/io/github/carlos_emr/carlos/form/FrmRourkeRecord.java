@@ -110,64 +110,41 @@ public class FrmRourkeRecord extends FrmRecord {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public Properties getGraph(int demographicNo, int existingID) {
         Properties props = new Properties();
+        if (existingID == 0) return props;
+        String sql = "SELECT c_pName, c_birthDate, c_birthWeight, c_headCirc, c_length, "
+                + "p1_date1w, p1_date2w, p1_date1m, p1_date2m, "
+                + "p2_date4m, p2_date6m, p2_date9m, p2_date12m, p3_date18m, p3_date2y, "
+                + "p1_hc1w, p1_hc2w, p1_hc1m, p1_hc2m, "
+                + "p2_hc4m, p2_hc6m, p2_hc9m, p2_hc12m, p3_hc18m, "
+                + "p1_wt1w, p1_wt2w, p1_wt1m, p1_wt2m, "
+                + "p2_wt4m, p2_wt6m, p2_wt9m, p2_wt12m, p3_wt18m, p3_wt2y, "
+                + "p1_ht1w, p1_ht2w, p1_ht1m, p1_ht2m, "
+                + "p2_ht4m, p2_ht6m, p2_ht9m, p2_ht12m, p3_ht18m, p3_ht2y "
+                + "FROM formRourke "
+                + "WHERE demographic_no = ? AND ID = ?";
 
-
-        ResultSet rs;
-        String sql;
-
-        if (existingID == 0) {
-            return props;
-        } else {
-            sql = "SELECT c_pName, c_birthDate, c_birthWeight, c_headCirc, c_length, "
-                    + "p1_date1w, p1_date2w, p1_date1m, p1_date2m, "
-                    + "p2_date4m, p2_date6m, p2_date9m, p2_date12m, p3_date18m, p3_date2y, "
-                    + "p1_hc1w, p1_hc2w, p1_hc1m, p1_hc2m, "
-                    + "p2_hc4m, p2_hc6m, p2_hc9m, p2_hc12m, p3_hc18m, "
-                    + "p1_wt1w, p1_wt2w, p1_wt1m, p1_wt2m, "
-                    + "p2_wt4m, p2_wt6m, p2_wt9m, p2_wt12m, p3_wt18m, p3_wt2y, "
-                    + "p1_ht1w, p1_ht2w, p1_ht1m, p1_ht2m, "
-                    + "p2_ht4m, p2_ht6m, p2_ht9m, p2_ht12m, p3_ht18m, p3_ht2y "
-                    + "FROM formRourke "
-                    + "WHERE demographic_no = ? AND ID = ?";
-
-
-            try {
-                rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo, existingID);
-
-                if (rs.next()) {
-                    ResultSetMetaData md = rs.getMetaData();
-                    String value;
-
-                    for (int i = 1; i <= md.getColumnCount(); i++) {
-                        String name = md.getColumnName(i);
-
-                        if (md.getColumnTypeName(i).equalsIgnoreCase("date")) {
-                            value = UtilDateUtilities.DateToString(rs.getDate(i), "yyyy/MM/dd");
-                        } else {
-                            value = Misc.getString(rs, i);
-                        }
-
-                        if (i <= 6) {
-                            name = name.substring(2);
-                        } else {
-                            name = name.substring(3);
-                        }
-
-                        if (value != null) {
-                            props.setProperty(name, value);
-                        }
-                    }//end for
-
-                }//end if
-                rs.close();
-            } catch (SQLException e) {
-
-                MiscUtils.getLogger().error("", e);
+        try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo, existingID)) {
+            if (!rs.next()) throw new IllegalStateException("Growth chart record unavailable");
+            ResultSetMetaData md = rs.getMetaData();
+            for (int i = 1; i <= md.getColumnCount(); i++) {
+                // Common fields start with c_, visits with pN_. Column order cannot determine
+                // the prefix: the first one-week date immediately follows the five common fields.
+                String name = md.getColumnName(i);
+                int separator = name.indexOf('_');
+                if (separator < 1 || separator == name.length() - 1) {
+                    throw new IllegalStateException("Invalid growth chart column");
+                }
+                String value = md.getColumnTypeName(i).equalsIgnoreCase("date")
+                        ? UtilDateUtilities.DateToString(rs.getDate(i), "yyyy/MM/dd")
+                        : Misc.getString(rs, i);
+                if (value != null) props.setProperty(name.substring(separator + 1), value);
             }
-
-
+        } catch (SQLException failure) {
+            // Driver messages may contain clinical data. A failed read cannot represent a blank graph.
+            throw new IllegalStateException("Growth chart data unavailable (" + failure.getSQLState() + ")");
         }
         return props;
     }
