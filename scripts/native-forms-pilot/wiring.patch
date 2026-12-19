@@ -124,13 +124,14 @@
        'Some chart entries exceed the original input length. Review the full text before signing. Unedited entries are preserved.'));
 --- a/src/main/java/io/github/carlos_emr/carlos/form/service/FormXmlImportService.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/form/service/FormXmlImportService.java
-@@ -45,6 +45,9 @@
+@@ -45,7 +45,10 @@
 
      private boolean existing(JDBCUtil.FormImportRequest request) throws XmlImportException {
          var target = request.target();
 +        if (io.github.carlos_emr.carlos.form.structured.persistence.NativePartition.FOUR_VISITS.owns(target.formName())) {
 +            throw new XmlImportException("Partitioned form history cannot be restored from a legacy XML row");
 +        }
-         requireUnambiguousTime(target.timeStamp(), ZoneId.systemDefault());
+         var zone = ZoneId.systemDefault();
+         long epoch = requireUnambiguousTime(target.timeStamp(), zone).atZone(zone).toEpochSecond();
          return forms.matchesImportedRow(target.formName(), target.demographicNo(), target.timeStamp(),
-                 request.values(), request.explicitNulls());
+                 request.values(), request.explicitNulls(), epoch);
