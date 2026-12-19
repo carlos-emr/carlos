@@ -135,5 +135,28 @@ body:has(#sheet.simple){margin:0}
   #sheet[data-form="2minwalk"] .native-actions .study-id{position:relative;top:-1px}
 }
 @media print {
-  .legacy input[type=checkbox]:disabled:checked{filter:grayscale(1) contrast(4);print-color-adjust:exact}
+  /* Native disabled controls may lose the mark when printed without backgrounds.
+     Draw the box and check with borders so the historical answer remains visible. */
+  .legacy input[type=checkbox] {
+    appearance:none!important;
+    filter:none!important;
+    background:white!important;
+    border:1px solid #000!important;
+    width:13px;
+    height:13px;
+    position:relative;
+    opacity:1;
+  }
+  .legacy input[type=checkbox]:checked::after {
+    content:"";
+    display:block;
+    position:absolute;
+    left:3px;
+    top:0;
+    width:4px;
+    height:8px;
+    border:solid #000;
+    border-width:0 2px 2px 0;
+    transform:rotate(45deg);
+  }
 }

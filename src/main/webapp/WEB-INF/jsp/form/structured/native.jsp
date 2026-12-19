@@ -28,7 +28,7 @@
     <meta charset="utf-8">
     <title><c:out value="${frame.title()}"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-2XrPz+N5Xya2zUmjHzF6xIk+tdEZPymunGs31bw6Iq33+hAqsD30py8mZ6tjDBSH">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-UR2l7vhYJK6LOBvN8FQ6jzZrCTzFlZqdiDkLt006Pp26w8jp6xLSCirOZuH5m/xf">
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-AMq1Dy2Zcn7Lco2izZX3Jh2wFKkWEEM4yq6WlqwmfANptqCG6W0+Rcc5hetEqoff"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-9NDUu74GciPxIIvVEqmoE3P1uTX6s9ijhRAO2BB2sqS/VoTsAPFxrxD0H0Lrr2JS"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-tJLLxgUeT1fD+zImHoCBBovLh47hAhPVPaHuhB21PmM9a8qObCtlebtrtSmN5NlE"></script>

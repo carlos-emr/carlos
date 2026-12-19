@@ -2,6 +2,8 @@
 
 **Engineering review. No clinical cutover.** The [migration matrix](matrix.md) tracks 61 native destinations. Three rehabilitation forms have a CARLOS read and append path. The other 58 still require host integration. Every form, including the three, requires further evidence before removing its previous implementation. eForms are outside this change.
 
+Read the [verification report](verification.md) for results and limits of the current build.
+
 ## Scope and inputs
 
 | Input | Purpose |

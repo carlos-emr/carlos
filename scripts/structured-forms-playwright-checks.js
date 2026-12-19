@@ -174,11 +174,46 @@ async function viewChecks(browser) {
   console.log('PASS one submitted answer, synchronized repeated controls, button scope, historical locks, images and print');
 }
 
+// Inspect the centre of the rendered checkbox. Its border and PDF text alone
+// cannot prove that a checked historical answer survives grayscale printing.
+async function printMarkChecks(browser) {
+  const page = await browser.newPage({deviceScaleFactor: 1});
+  await page.setContent('<!doctype html><div class="legacy"><div class="cf-assessment">' +
+    '<input type="checkbox" disabled checked><input type="checkbox" disabled>' +
+    '<input type="checkbox" checked><input type="checkbox"></div></div>');
+  await page.addStyleTag({path: join(root, '../../css/native-forms/screen.css')});
+  await page.emulateMedia({media: 'print'});
+  for (const box of await page.locator('input').all()) {
+    const png = await box.screenshot();
+    const dark = await page.evaluate(async encoded => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + encoded;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(2, 2, image.width - 4, image.height - 4).data;
+      let total = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 300 && pixels[i + 3] > 200) total++;
+      }
+      return total;
+    }, png.toString('base64'));
+    if (await box.isChecked()) assert(dark >= 5, 'Printed checkmark is missing or faint');
+    else assert.equal(dark, 0, 'Unchecked answer printed with a mark');
+  }
+  await page.close();
+  console.log('PASS printed checked and blank answers in editable and historical modes');
+}
+
 async function main() {
   parserChecks();
   const browser = await launchBrowser({chromePath: process.env.CHROME_PATH});
   try {
     await viewChecks(browser);
+    await printMarkChecks(browser);
   } finally {
     await browser.close();
   }
