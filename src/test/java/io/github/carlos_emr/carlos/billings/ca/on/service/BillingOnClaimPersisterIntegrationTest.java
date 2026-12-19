@@ -308,9 +308,13 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
 
             // There is no outer rollback to cover a stray update. An action handling this business
             // refusal could commit its transaction without either invoice changing.
-            tx.executeWithoutResult(status -> assertThatThrownBy(() -> deletionService().deletePayment(first.payment()))
-                    .isInstanceOf(BillingValidationException.class)
-                    .hasMessageContaining(fault.name().contains("EXTENSION") ? "extension records" : "item allocations"));
+            tx.executeWithoutResult(status -> {
+                var service = deletionService();
+                var payment = first.payment();
+                assertThatThrownBy(() -> service.deletePayment(payment))
+                        .isInstanceOf(BillingValidationException.class)
+                        .hasMessageContaining(fault.name().contains("EXTENSION") ? "extension records" : "item allocations");
+            });
 
             var after = tx.execute(status -> invoices.stream().map(this::invoiceState).toList());
             assertThat(after).usingRecursiveComparison().isEqualTo(before);
@@ -426,7 +430,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
                 var secondResult = pool.submit(() -> {
                     try {
                         return second.deletePayment(sameReceipt ? original.payment() : secondPayment);
-                    } catch (BillingPaymentDeletionService.PaymentNotFoundException missing) {
+                    } catch (BillingPaymentDeletionService.PaymentNotFoundException _) {
                         return null;
                     }
                 });

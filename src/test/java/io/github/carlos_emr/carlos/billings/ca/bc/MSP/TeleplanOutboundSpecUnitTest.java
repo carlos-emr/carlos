@@ -189,7 +189,8 @@ class TeleplanOutboundSpecUnitTest {
 
     @Test
     void shouldRefuseUnknownRecordTypes_whenSelectingTheFillerLayout() {
-        assertThatThrownBy(() -> TeleplanRemittanceFields.filler("S99" + " ".repeat(163)))
+        String unknownRecord = "S99" + " ".repeat(163);
+        assertThatThrownBy(() -> TeleplanRemittanceFields.filler(unknownRecord))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -291,7 +292,8 @@ class TeleplanOutboundSpecUnitTest {
         int size = width - start;
         assertThat(TeleplanRemittanceFields.filler(line + " ".repeat(size))).hasSize(size);
         assertThat(TeleplanRemittanceFields.filler(line + " ".repeat(size - 1))).hasSize(size - 1);
-        assertThatThrownBy(() -> TeleplanRemittanceFields.filler(line + " ".repeat(size - 2)))
+        String truncated = line + " ".repeat(size - 2);
+        assertThatThrownBy(() -> TeleplanRemittanceFields.filler(truncated))
                 .isInstanceOf(IndexOutOfBoundsException.class);
     }
 }
