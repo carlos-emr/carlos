@@ -54,6 +54,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -523,6 +524,22 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
 
             assertThat(bean.authenticate()).isNull();
             assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
+        }
+
+        @Test
+        @DisplayName("should refuse a second attempt on a bean whose failed attempt dropped its password (#7055)")
+        void shouldRefuseAndSpendDecoy_whenTheBeanIsReusedAfterAFailedAttempt() {
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, PASSWORD, "", WAN_IP);
+            assertThat(bean.authenticate()).isNull();
+            clearInvocations(securityManager);
+
+            // The failed attempt dropped the submitted password, so the next one carries none.
+            assertThat(bean.authenticate()).isNull();
+
+            verify(securityManager, never()).matchesPassword(any(), any());
+            verify(securityManager).validatePassword(eq(""), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
         }
 
         @Test
