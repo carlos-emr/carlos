@@ -145,6 +145,7 @@ class FormView {
       const source=this.inputs.get(key);
       if(this.readOnly || node.disabled || source.disabled || node.readOnly || f.readOnly)return;
       if(this.mirrors.has(key))this.setText(key,node.value);
+      else this.sizeRows(node);
       this.events.change(key);
     });
     if(f.enter==='shift-newline') node.addEventListener('keydown',event=>{
@@ -169,7 +170,19 @@ class FormView {
   }
   setText(key,value) {
     if(this.staticText.has(key))this.staticText.get(key).data=value;
-    for(const field of this.controls(key))if(field.value!==value)field.value=value;
+    for(const field of this.controls(key)) {
+      if(field.value!==value)field.value=value;
+      this.sizeRows(field);
+    }
+  }
+  sizeRows(field) {
+    if(field.dataset.rowSizing!=='line-count')return;
+    // Match the historical estimate. Its newline scan begins after the first character.
+    let lines=2;
+    for(let index=1;index<field.value.length;index++)if(field.value[index]==='\n')lines++;
+    const wrapped=Math.round(field.value.length/Math.max(1,field.cols-1));
+    const rows=1+Math.max(lines,wrapped);
+    if(rows!==field.rows)field.rows=rows;
   }
   image(source,alt,css) {
     if(typeof source!=='string' || !/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(source)) {

@@ -63,7 +63,9 @@ final class NativeRowPrefill {
     static Map<String, String> fresh(NativeRowForm form, Demographic chart, Clinic clinic, LocalDate today) {
         var values = new HashMap<String, String>();
         for (var column : form.columns.values()) {
-            values.put(column.name(), column.flag() ? "0" : column.kind() == null ? null : "");
+            // Sparse saves do not post untouched inputs. Empty strings are invalid SQL dates and times.
+            boolean nullableValue = column.kind() == null || "date".equals(column.type()) || "time".equals(column.type());
+            values.put(column.name(), column.flag() ? "0" : nullableValue ? null : "");
         }
         values.put("demographic_no", chart.getDemographicNo().toString());
         values.put("formCreated", today.toString());

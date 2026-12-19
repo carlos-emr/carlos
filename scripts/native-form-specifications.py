@@ -282,6 +282,9 @@ def geometry(payload, assets):
                 key = node['key']
                 require(key in fields and fields[key]['page'] == number and key not in placed,
                         f'Unknown, duplicate or displaced field {key} on page {number}')
+                if 'rowSizing' in node:
+                    require(fields[key]['type'] == 'textarea' and node['rowSizing'] == 'line-count',
+                            'Invalid textarea sizing rule')
                 if 'referral' in node:
                     mapping = node['referral']
                     require(nav['mode'] == 'single' and not has_referral, 'Invalid referral selection')

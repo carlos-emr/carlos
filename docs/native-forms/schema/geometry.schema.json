@@ -674,6 +674,9 @@
         "reference": {
           "type": "string",
           "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
+        },
+        "rowSizing": {
+          "const": "line-count"
         }
       },
       "anyOf": [
@@ -1007,6 +1010,13 @@
                 ]
               }
             ]
+          }
+        },
+        "rowSizing": {
+          "properties": {
+            "kind": {
+              "const": "field"
+            }
           }
         }
       }

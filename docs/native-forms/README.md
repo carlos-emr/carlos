@@ -13,7 +13,7 @@ The [earlier qualification report](qualification.md) covers the first twelve for
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms d0fa9ab](https://github.com/carlos-emr/carlos-forms/tree/d0fa9aba50615dd6b941555d39d1d38b161b1178) | 56 non-Rourke package directories |
+| [carlos-forms abf6b31](https://github.com/carlos-emr/carlos-forms/tree/abf6b31ec2905c07dfda1be1214de4e381c058e5) | 56 non-Rourke package directories |
 | [carlos-forms-rourke d6cbdc1](https://github.com/carlos-emr/carlos-forms-rourke/tree/d6cbdc197a443d8a24116f5688bd9b80ff67abf9) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 

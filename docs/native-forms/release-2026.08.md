@@ -8,7 +8,7 @@ Use the [49-form results](release-trials.md) to distinguish baseline tests, migr
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
 
-The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/d0fa9aba50615dd6b941555d39d1d38b161b1178) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/d6cbdc197a443d8a24116f5688bd9b80ff67abf9) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
+The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/abf6b31ec2905c07dfda1be1214de4e381c058e5) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/d6cbdc197a443d8a24116f5688bd9b80ff67abf9) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
 
 ### What the original applications did
 

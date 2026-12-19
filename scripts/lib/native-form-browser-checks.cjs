@@ -251,11 +251,12 @@ async function documentReportChecks(browser) {
         referral.definition.fields[key] = {type: key === 'address' ? 'textarea' : 'text', page: 1};
         referral.definition.pages[0].items.push({kind: 'field', key});
         const row = {kind: 'field', key};
+        if (key === 'address') row.rowSizing = 'line-count';
         if (key === 'number') row.referral = {label: 'Search', ...destinations};
         items.push(row);
     }
     referral.definition.fields.note.type = 'textarea';
-    items[0] = {...items[0], classes: ['ruled']};
+    items[0] = {...items[0], classes: ['ruled'], rowSizing: 'line-count'};
     const recipient = await mount(browser, referral, {dismiss: text => text === 'Review changes?'});
     const lookup = recipient.page.locator('#item-number');
     await recipient.page.evaluate(() => {
@@ -279,6 +280,13 @@ async function documentReportChecks(browser) {
     assert(!await select(['2147483648', ...selected.slice(1)]));
     assert.equal(await recipient.page.locator('#item-address').inputValue(), 'Manual');
     assert(await select(selected));
+    assert.equal(await recipient.page.locator('#item-address').evaluate(node => node.rows), 4);
+    const body = recipient.page.locator('#item-note');
+    for (const [value, rows] of [['x'.repeat(47), 3], ['x'.repeat(48), 4], ['x'.repeat(67), 5],
+            ['\nabc', 3], ['ab\nc\nd', 5], ['', 3]]) {
+        await body.fill(value);
+        assert.equal(await body.evaluate(node => node.rows), rows);
+    }
     assert(!await select(selected), 'Selection consumed');
     const note = '\n\nFirst line\n<&>';
     await recipient.page.locator('#item-note').fill(note);

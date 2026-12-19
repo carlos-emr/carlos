@@ -2429,7 +2429,7 @@
       "releaseTest": {
         "status": "candidate pending live verification"
       },
-      "qualificationDigest": "c6eed6664e5c085dc688bf3f55664c39010ff346571c1812384c263571a97e3e",
+      "qualificationDigest": "deab2d8dc8ab299be91b18fb41b2afc8ca2f58c8fbbfdc4566a0005761c53c77",
       "screens": [
         {
           "view": "letterhead",

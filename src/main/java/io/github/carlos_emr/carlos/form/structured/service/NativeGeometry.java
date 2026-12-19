@@ -53,7 +53,7 @@ final class NativeGeometry {
             Map.entry("element", Set.of("items", "tag", "group", "target")),
             Map.entry("caption", Set.of("items", "target", "hint", "notes", "reference")),
             Map.entry("reset", Set.of("keys", "value")),
-            Map.entry("field", Set.of("key", "suggestions", "referral")), Map.entry("mirror", Set.of("key")),
+            Map.entry("field", Set.of("key", "suggestions", "referral", "rowSizing")), Map.entry("mirror", Set.of("key")),
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
@@ -362,6 +362,10 @@ final class NativeGeometry {
                     && Set.of("text", "textarea").contains(field.path("type").asText("")), "Invalid mirror");
         } else {
             check(field.path("page").intValue() == page && placed.add(key), "Unknown, duplicate or displaced field");
+            if (node.has("rowSizing")) {
+                check("textarea".equals(field.path("type").textValue())
+                        && "line-count".equals(node.path("rowSizing").textValue()), "Invalid textarea sizing rule");
+            }
             if (node.has("referral")) {
                 check(single && !hasReferral && !node.has("suggestions"), "Invalid referral selection");
                 var selection = node.path("referral");

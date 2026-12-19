@@ -64,7 +64,13 @@ class NativeRowAdapterUnitTest {
     @EnumSource(NativeRowForm.class)
     void oneApprovedRouteAndPrintCommandPerForm(NativeRowForm form) {
         var adapter = new NativeRowAdapter();
-        var opening = fresh(form).opening();
+        var draft = fresh(form);
+        for (var column : form.controls.values()) {
+            if ("date".equals(column.type()) || "time".equals(column.type())) {
+                assertNotEquals("", draft.raw().get(column.name()), column.name());
+            }
+        }
+        var opening = draft.opening();
         assertEquals(Boolean.TRUE, opening.context().get("sparse"));
         assertFalse(opening.context().containsKey("pageNumber"));
         assertTrue(adapter.supports(form.view(), form.formClass, form.table));

@@ -131,6 +131,11 @@ class NativeGeometry {
                     if (!view.model.context.referralUrl) el.title = 'Referral lookup unavailable';
                     view.inputs.set(n.key, el);
                 } else el = view.control(n.key);
+                if (n.rowSizing !== undefined) {
+                    if (n.rowSizing !== 'line-count' || !(el instanceof HTMLTextAreaElement))
+                        throw new Error('Invalid textarea sizing rule');
+                    el.dataset.rowSizing = n.rowSizing;
+                }
                 if (el instanceof HTMLTextAreaElement && el.hasAttribute('cols') && n.classes?.includes('monospace'))
                     el.style.setProperty('--native-columns', String(el.cols));
                 if (n.attrs?.title && !view.model.context.accessibleNames?.[n.key] && !el.readOnly) {
