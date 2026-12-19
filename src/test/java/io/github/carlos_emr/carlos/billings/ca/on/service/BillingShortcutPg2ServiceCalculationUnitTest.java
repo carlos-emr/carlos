@@ -94,6 +94,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
                 mock(DemographicDao.class), billingServiceDao, billingPercLimitDao,
                 submissionService);
+        when(submissionService.addBillingRecord(any()))
+                .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
         when(billingServiceDao.findByServiceCodeAndLatestDate(eq("A007A"), any()))
                 .thenReturn(List.of(code("A007A", "30.00", "")));
         when(billingServiceDao.findByServiceCodeAndLatestDate(eq("E409A"), any()))
@@ -265,13 +267,16 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSkipNonDateEntries_whenNoServiceDateCanBeBilled() {
+    void shouldRefuseTheSave_whenNoServiceDateCanBeBilled() {
+        // Once skipped, which saved no claim yet reported "Billing records were added" (#7300).
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("billDate", "unused");
         confirm(request);
 
-        service.assemble(request, mock(LoggedInInfo.class));
-
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class)
+                .extracting(refused -> ((BillingValidationException) refused).publicReason())
+                .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
         verify(billingDao, never()).persist(any());
     }

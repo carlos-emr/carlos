@@ -25,12 +25,17 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Calendar;
 import java.util.Enumeration;
 import java.util.GregorianCalendar;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -64,9 +69,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <ol>
  *   <li>Reads provider + demographic context to render the patient header.</li>
- *   <li>On submit ({@code addition=Confirm}): calculates per-line and percent-code
- *       totals, persists the {@code Billing} + {@code BillingDetail} rows (or
- *       delegates to {@code BillingClaimSubmissionService} for the new-billing pipeline), and
+ *   <li>On page 1's Next: prices each selected service date at the fees in force that day
+ *       and renders the Confirmation, which shows every date's charge and names any date a
+ *       requested code has no fee on (#7283, #7300).</li>
+ *   <li>On submit ({@code addition=Confirm}): prices the dates again, refuses the save
+ *       before anything is written when any date cannot be priced, persists one claim per
+ *       date, each with its own date's per-line and percent-code totals, as
+ *       {@code Billing} + {@code BillingDetail} rows (or through
+ *       {@code BillingClaimSubmissionService} for the new-billing pipeline), and
  *       hands the JSP a navigation directive (close window / redirect to pg1).</li>
  * </ol>
  *
@@ -91,6 +101,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.transaction.annotation.Transactional
 public class BillingShortcutPg2Service {
     private static final String BILL_TYPE_PARAMETER = "xml_billtype";
+    /** A service date as page 1's calendar writes it. */
+    private static final Pattern SERVICE_DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    private static final String UNIT_ERROR =
+            errorLine("service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.");
+    private static final String PICK_FROM_CALENDAR = " Use Back to Edit and pick the service dates from the calendar.";
 
     // The whole class runs read-write because the persist branch needs it.
     // The read-only no-save / calculate-only exits in {@link #assemble} get
@@ -152,33 +167,36 @@ public class BillingShortcutPg2Service {
             return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
         }
 
-        // Calculate-only path (submit=Save/Next/Save and Back without
-        // addition=Confirm) is reachable but unused in practice — the
-        // original control flow gated calculation behind the same Confirm
-        // check that gates persistence, so a calculate-without-Confirm
-        // exit was never observable. Kept here so the assembler stays
-        // usable for a future preview-only caller.
-        List<String> billDates = Arrays.stream(nullToEmpty(request.getParameter("billDate")).split("\\s+"))
-                .filter(date -> date.length() == 10).toList();
-        CalcResult calc = calculate(request, billDates.isEmpty() ? "" : billDates.getFirst());
-        b.calculationHtml(calc.html).totalAmount(calc.total);
-        b.warningMsg(demo.warningMsg + calc.warningHtml);
-        b.errorMsg(demo.errorMsg + calc.errorHtml);
+        // Page 1's Next posts here without addition=Confirm, and this renders the Confirmation page;
+        // its Save and Save and Back post back with addition=Confirm. Each selected service date is
+        // saved as its own claim at the fees in force that day, so each is priced on its own: the
+        // Confirmation shows every date's charge (#7283), and names a date that cannot be priced,
+        // which stops the save before any claim is written (#7300).
+        Review review = review(request);
+        b.calculationHtml(review.html).totalAmount(review.total);
+        b.warningMsg(demo.warningMsg + String.join("", review.warnings));
+        b.errorMsg(demo.errorMsg + String.join("", review.errors));
+        b.saveRefused(!review.errors.isEmpty());
 
         if (!"Confirm".equals(trim(request.getParameter("addition")))) {
             return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
         }
 
-        if (!calc.errorHtml.isEmpty()) {
+        // The Confirmation offers no Save while it names an error, so these refuse a stale or
+        // replayed save, before anything is written.
+        if (review.unitRefused) {
             throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
         }
+        if (!review.errors.isEmpty()) {
+            throw new BillingValidationException(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
+        }
 
-        persistBills(request, billDates, calc, demo, provider, userNo);
+        persistBills(request, review.claims, demo, provider, userNo);
 
         BillingShortcutPg2ViewModel.PostSaveAction action = postSaveAction(request);
         String redirectUrl = action == BillingShortcutPg2ViewModel.PostSaveAction.REDIRECT_TO_PG1
                 ? buildPg1RedirectUrl(request, demo, userNo) : "";
-        return b.calculationHtml(calc.html + "<br>Billing records were added.<br>")
+        return b.calculationHtml(review.html + "<br>Billing records were added.<br>")
                 .postSaveAction(action)
                 .redirectUrl(redirectUrl)
                 .build();
@@ -203,6 +221,81 @@ public class BillingShortcutPg2Service {
         return "Save".equals(choice)
                 ? BillingShortcutPg2ViewModel.PostSaveAction.CLOSE_WINDOW
                 : BillingShortcutPg2ViewModel.PostSaveAction.REDIRECT_TO_PG1;
+    }
+
+    /**
+     * Prices each service date page 1's calendar wrote into {@code billDate}, one per line, at the
+     * fees in force that day, as {@link #persistBills} saves them, and composes the Confirmation's
+     * calculation: one block per date and the bill's total when there are several dates, or the
+     * single date's calculation as it has always read. A list with no date, or text that is not a
+     * calendar date, is an error rather than skipped, so no date the clinician chose is quietly
+     * left off the bill.
+     */
+    private Review review(HttpServletRequest request) {
+        Review review = new Review();
+        List<String> serviceDates = Arrays.stream(nullToEmpty(request.getParameter("billDate")).split("\\s+"))
+                .filter(text -> !text.isEmpty()).toList();
+        if (serviceDates.isEmpty()) {
+            review.errors.add(errorLine("no service date was chosen." + PICK_FROM_CALENDAR));
+        }
+        for (String text : serviceDates) {
+            LocalDate day = serviceDay(text);
+            if (day == null) {
+                review.errors.add(errorLine("\"" + SafeEncode.forHtml(text) + "\" is not a service date."
+                        + PICK_FROM_CALENDAR));
+                continue;
+            }
+            CalcResult calc = calculate(request, day.toString());
+            review.claims.add(new DatedClaim(day.toString(), calc));
+            review.unitRefused |= calc.unitRefused;
+            review.errors.addAll(calc.errors);
+            review.warnings.addAll(calc.warnings);
+        }
+        if (review.unitRefused || review.claims.isEmpty()) {
+            // No calculation, as a refused single date has always shown: a unit that is not a
+            // whole number cannot be priced.
+            return review;
+        }
+        if (review.claims.size() == 1) {
+            CalcResult only = review.claims.getFirst().calc();
+            review.html = "<tr><td colspan='2'>Calculation</td></tr>" + only.rowsHtml + totalRow("Total: ", only.total);
+            review.total = only.total;
+            return review;
+        }
+        StringBuilder html = new StringBuilder();
+        BigDecimal total = new BigDecimal("0.00");
+        for (DatedClaim claim : review.claims) {
+            html.append("<tr><td colspan='2'>Calculation for ").append(claim.serviceDate()).append("</td></tr>")
+                    .append(claim.calc().rowsHtml)
+                    .append(totalRow("Total for " + claim.serviceDate() + ": ", claim.calc().total));
+            total = total.add(claim.calc().amount);
+        }
+        html.append("<tr><td align='right' colspan='2'><b>Total for ").append(review.claims.size())
+                .append(" claims: ").append(total).append("</b></td></tr>");
+        review.html = html.toString();
+        review.total = total.toPlainString();
+        return review;
+    }
+
+    /** {@code text} as the calendar day it names in YYYY-MM-DD form, or null when it names none. */
+    private static LocalDate serviceDay(String text) {
+        if (!SERVICE_DAY.matcher(text).matches()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException notACalendarDay) {
+            return null;
+        }
+    }
+
+    /** One line of the Confirmation's red error text; {@code html} must already be encoded. */
+    private static String errorLine(String html) {
+        return "<br><font color='red'>Error: " + html + "</font><br>";
+    }
+
+    private static String totalRow(String label, String total) {
+        return "<tr><td align='right' colspan='2'>" + label + total + "</td></tr>";
     }
 
     private static boolean shouldSave(HttpServletRequest request) {
@@ -385,8 +478,10 @@ public class BillingShortcutPg2Service {
         // `serviceUnit{i}` request params. Same loop unrolled the legacy JSP
         // ran. Layered on top: form-based codes from `code_xml_*` etc.
         int NUMTYPEINFIELD = 5;
+        CalcResult result = new CalcResult();
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();
+        StringBuilder unpricedRows = new StringBuilder();
 
         String rulePerc = request.getParameter("rulePerc");
         if (rulePerc == null) rulePerc = "allAboveCode";
@@ -396,17 +491,31 @@ public class BillingShortcutPg2Service {
         String[] billrecunit = new String[]{"", "", "", "", ""};
         int recordCount = 0;
         for (int i = 0; i < NUMTYPEINFIELD; i++) {
-            String date = request.getParameter("serviceDate" + i);
-            if (date == null || date.isEmpty()) break;
-            billrec[i] = date;
+            String code = request.getParameter("serviceDate" + i);
+            // A blank row is skipped, not the end of the list: a code typed below a blank row
+            // used to be left off the bill without a word.
+            if (code == null || code.isBlank()) continue;
+            billrec[recordCount] = code.trim();
             String unit = request.getParameter("serviceUnit" + i);
-            billrecunit[i] = (unit == null || unit.isEmpty()) ? "1" : unit;
+            billrecunit[recordCount] = (unit == null || unit.isEmpty()) ? "1" : unit;
             recordCount++;
         }
 
         java.util.Date billDate = ConversionUtils.fromDateString(serviceDate);
         for (int i = 0; i < recordCount; i++) {
-            for (BillingService bs : billingServiceDao.findByServiceCodeAndLatestDate(billrec[i], billDate)) {
+            List<BillingService> fees = billingServiceDao.findByServiceCodeAndLatestDate(billrec[i], billDate);
+            if (fees.isEmpty()) {
+                // No fee in force on this date, as before a code's first fee: the claim cannot be
+                // priced, so refuse it rather than save it without the code (#7300). A stored fee
+                // of 0.00 is a fee, and is billed as one.
+                String code = SafeEncode.forHtml(billrec[i]);
+                result.errors.add(errorLine("service code " + code + " has no fee on " + serviceDate
+                        + ". Use Back to Edit to change the date or the code; an administrator can add the fee."));
+                unpricedRows.append("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>").append(code)
+                        .append("</td><td align='right'>No fee on ").append(serviceDate).append("</td></tr>");
+                continue;
+            }
+            for (BillingService bs : fees) {
                 String desc = bs.getDescription();
                 String price = bs.getValue() == null ? "" : bs.getValue();
                 String perc = bs.getPercentage();
@@ -446,13 +555,12 @@ public class BillingShortcutPg2Service {
 
         // A percentage line is priced once, whatever unit count was entered; say so rather than
         // letting the unit look honoured.
-        StringBuilder warningHtml = new StringBuilder();
         for (PercentageCodeRow row : percentageRows) {
             String unit = nullToEmpty(row.unit()).trim();
             if (!"1".equals(unit) && !"01".equals(unit)) {
-                warningHtml.append("<br><font color='orange'>Warning: percentage code ")
-                        .append(SafeEncode.forHtml(row.code()))
-                        .append(" is billed once; its unit count was ignored.</font><br>");
+                result.warnings.add("<br><font color='orange'>Warning: percentage code "
+                        + SafeEncode.forHtml(row.code())
+                        + " is billed once; its unit count was ignored.</font><br>");
             }
         }
 
@@ -460,12 +568,9 @@ public class BillingShortcutPg2Service {
         if (BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))) {
             for (BillingServiceLine line : lines) {
                 if (!BillingReviewServiceParam.isMinistryServiceCount(line.unit())) {
-                    CalcResult refused = new CalcResult();
-                    refused.html = "";
-                    refused.total = "0.00";
-                    refused.warningHtml = warningHtml.toString();
-                    refused.errorHtml = "<br><font color='red'>Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.</font><br>";
-                    return refused;
+                    result.unitRefused = true;
+                    result.errors.add(UNIT_ERROR);
+                    return result;
                 }
             }
         }
@@ -483,7 +588,7 @@ public class BillingShortcutPg2Service {
             }
         }
 
-        StringBuilder msg = new StringBuilder("<tr><td colspan='2'>Calculation</td></tr>");
+        StringBuilder msg = new StringBuilder();
         BigDecimal bdTotal = new BigDecimal("0").setScale(2, RoundingMode.HALF_UP);
         BigDecimal bdPercBase = new BigDecimal("0").setScale(2, RoundingMode.HALF_UP);
         for (int i = 0; i < lines.size(); i++) {
@@ -526,30 +631,31 @@ public class BillingShortcutPg2Service {
             bdPercs[idx3] = bdPerc;
         }
 
-        msg.append("<tr><td align='right' colspan='2'>Total: ").append(bdTotal).append("</td></tr>");
+        msg.append(unpricedRows);
 
-        CalcResult result = new CalcResult();
-        result.html = msg.toString();
+        result.rowsHtml = msg.toString();
         result.total = "" + bdTotal;
+        result.amount = bdTotal;
         result.lines = lines;
         result.percentageRows = percentageRows;
-        result.warningHtml = warningHtml.toString();
         result.bdPercs = bdPercs;
         result.size = size;
         return result;
     }
 
-    private void persistBills(HttpServletRequest request, List<String> billDates, CalcResult first,
+    /**
+     * Saves one claim per service date, each at its own date's fees. {@link #review} has priced and
+     * checked every date first, so a date that cannot be priced never leaves the earlier dates'
+     * claims behind.
+     */
+    private void persistBills(HttpServletRequest request, List<DatedClaim> claims,
                               DemoContext demo, Provider provider, String userNo) {
         boolean isNewBilling = CarlosProperties.getInstance().getProperty("isNewONbilling", "")
                 .equals("true");
 
-        for (int i = 0; i < billDates.size(); i++) {
-            String dateStr = billDates.get(i);
-            CalcResult calc = i == 0 ? first : calculate(request, dateStr);
-            if (!calc.errorHtml.isEmpty()) {
-                throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
-            }
+        for (DatedClaim claim : claims) {
+            String dateStr = claim.serviceDate();
+            CalcResult calc = claim.calc();
             if (isNewBilling) {
                 List<BillingServiceLine> claimLines = new ArrayList<>(calc.lines);
                 for (int index = 0; index < calc.size; index++) {
@@ -559,7 +665,12 @@ public class BillingShortcutPg2Service {
                 }
                 BillingClaimSubmissionService.BillingClaimSubmission submission =
                         saveObj.getHospitalSubmission(request, dateStr, calc.total, claimLines);
-                saveObj.addBillingRecord(submission);
+                if (!saveObj.addBillingRecord(submission).saved()) {
+                    // Throw under the class @Transactional, so the earlier dates' claims roll back
+                    // too, rather than the page reporting a bill that was not saved.
+                    throw new BillingValidationException(
+                            "Bill save rolled back: a hospital claim header was not written");
+                }
             } else {
                 persistLegacyBillingRecord(request, dateStr, calc, demo, provider, userNo);
             }
@@ -744,10 +855,15 @@ public class BillingShortcutPg2Service {
      * final. Same encapsulation rationale as {@link DemoContext}.
      */
     private static class CalcResult {
-        String html;
-        String total;
-        String warningHtml = "";
-        String errorHtml = "";
+        /** The date's calculation rows, without the heading and total the review adds. */
+        String rowsHtml = "";
+        String total = "0.00";
+        BigDecimal amount = new BigDecimal("0.00");
+        List<String> warnings = new ArrayList<>();
+        /** Encoded error lines; any one of them refuses the save. */
+        List<String> errors = new ArrayList<>();
+        /** A Ministry claim's unit is not a whole number from 1 to 99, so nothing was priced. */
+        boolean unitRefused;
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();
         BigDecimal[] bdPercs = new BigDecimal[0];
@@ -760,5 +876,22 @@ public class BillingShortcutPg2Service {
      * backfill into {@link BillingServiceLine}.
      */
     private record PercentageCodeRow(String code, String percentage, String unit, String description) { }
+
+    /** One service date and its claim, priced at the fees in force that day. */
+    private record DatedClaim(String serviceDate, CalcResult calc) { }
+
+    /**
+     * What the Confirmation shows and Save writes: the priced claim of each service date, the
+     * calculation and total shown for them, and the warnings and errors, each said once however
+     * many dates it applies to. Any error refuses the save.
+     */
+    private static class Review {
+        final List<DatedClaim> claims = new ArrayList<>();
+        final Set<String> errors = new LinkedHashSet<>();
+        final Set<String> warnings = new LinkedHashSet<>();
+        boolean unitRefused;
+        String html = "";
+        String total = "0.00";
+    }
 
 }
