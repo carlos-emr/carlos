@@ -113,6 +113,46 @@ class CdsExportDataSummaryRegistryUnitTest {
     }
 
     @Test
+    void shouldRejectAnIncompleteDiscriminator_forNotesOnAFormRevision() {
+        var child = List.of("demographic_no", "form_id");
+        var parent = List.of("demographic_no", "ID");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formRourke2017", child, parent, "form_class", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formRourke2017", child, parent, null, "Rourke2017"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+    }
+
+    @Test
+    void shouldRejectEmptyOrMismatchedKeys_whenLinkingAnswersToAFormRevision() {
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formBCAR2020", List.of(), List.of(), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Link(
+                        "formBCAR2020", List.of("form_id", "page_no"), List.of("id"), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
+    }
+
+    @Test
+    void shouldRejectRevisionGrouping_forNonRevisionedRootsAndChildRows() {
+        var root = CdsExportDataSummaryRegistry.rule("formInvoice");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Rule(
+                        root.table(), root.kind(), false, root.links(), root.event(), root.binaries(), "invoiceRef"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_RULE_INVALID");
+        var child = CdsExportDataSummaryRegistry.rule("formBCAR2020Data");
+        assertThatThrownBy(() -> new CdsExportDataSummaryRegistry.Rule(
+                        child.table(), child.kind(), true, child.links(), child.event(), child.binaries(), "form_id"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CDS_EXPORT_DATA_SUMMARY_RULE_INVALID");
+    }
+
+    @Test
     void shouldReadEveryDocumentTable_throughAPatientScopeAndARowIdentity() {
         for (String table : CdsExportDataSummaryRegistry.tables()) {
             assertThat(CdsExportDataSummaryReadDao.linked(table)).as(table).isTrue();
