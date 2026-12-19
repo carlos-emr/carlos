@@ -222,6 +222,48 @@ class ReportObjectGenericUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should keep the spaces inside each value of a list field and drop those around it")
+    void shouldKeepTheSpacesInsideEachValue_whenAListIsTypedWithSpaces() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+        String[] typed = {" FAKE Clinic North ,FAKE  South,, \tFAKE East "};
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from site where name in ({sites})",
+                Map.of("sites:list", typed));
+
+        assertThat(sql.getSql()).isEqualTo("select * from site where name in (?,?,?)");
+        assertThat(sql.getParams()).containsExactly("FAKE Clinic North", "FAKE  South", "FAKE East");
+        // The request's own value is left as it was sent.
+        assertThat(typed).containsExactly(" FAKE Clinic North ,FAKE  South,, \tFAKE East ");
+    }
+
+    @Test
+    @DisplayName("should bind one list value with a space in it as one value")
+    void shouldBindTheWholeValue_whenAListHoldsOneValueWithASpace() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from demographic where last_name in ('{names}')",
+                Map.of("names:list", new String[] {"FAKE Van Patient"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from demographic where last_name in (?)");
+        assertThat(sql.getParams()).containsExactly("FAKE Van Patient");
+    }
+
+    @Test
+    @DisplayName("should not run a report whose list field holds only commas and spaces")
+    void shouldReject_whenAListFieldHoldsNoValue() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from provider where provider_no in ({providers})",
+                Map.of("providers:list", new String[] {" , ,\t"}));
+
+        assertThat(sql.getSql()).isEmpty();
+        assertThat(sql.getParams()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should keep a brace that is never closed in a shared value as written")
     void shouldKeepAnUnclosedBrace_whenItFollowsSharedPlaceholders() {
         ReportObjectGeneric report = new ReportObjectGeneric();

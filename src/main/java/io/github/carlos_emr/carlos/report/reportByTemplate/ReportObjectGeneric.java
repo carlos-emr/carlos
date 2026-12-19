@@ -33,6 +33,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -390,8 +391,7 @@ public class ReportObjectGeneric implements ReportObject {
                     MiscUtils.getLogger().warn("Report template list parameter has no values");
                     return null;
                 }
-                substValues[0] = substValues[0].replaceAll(" ", "");
-                substValues = StringUtils.splitToStringArray(substValues[0], ",");
+                substValues = listValues(substValues[0]);
             } else if (parameters.get(paramId + ":check") != null) {
                 MiscUtils.getLogger().warn("Report template checkbox parameter has no selected values");
                 return null;
@@ -405,6 +405,22 @@ public class ReportObjectGeneric implements ReportObject {
             return null;
         }
         return substValues;
+    }
+
+    /**
+     * The values typed into a comma-separated list field, each without the spaces around it; empty
+     * items are left out. A space inside a value is kept: removing every space, as before (and as
+     * OSCAR 19 did), turned "FAKE Clinic, North" into "FAKEClinic" and "North", so a list of names,
+     * descriptions or any other value with a space in it matched nothing (#6942).
+     *
+     * @param text the field's text, not {@code null}
+     * @return the values, in the order typed; empty when the field holds no value
+     */
+    static String[] listValues(String text) {
+        return Arrays.stream(text.split(",", -1))
+                .map(String::strip)
+                .filter(value -> !value.isEmpty())
+                .toArray(String[]::new);
     }
 
     /**
