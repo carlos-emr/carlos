@@ -47,7 +47,7 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         Map<String, String> preferred = new HashMap<>();
         Set<String> used = new HashSet<>();
         for (String name : configured) {
-            var mapping = mappings.findByPreventionType(name);
+            var mapping = mappings == null ? null : mappings.findByPreventionType(name);
             if (mapping == null || StringUtils.isBlank(mapping.getCvcSnomedId())) {
                 continue;
             }

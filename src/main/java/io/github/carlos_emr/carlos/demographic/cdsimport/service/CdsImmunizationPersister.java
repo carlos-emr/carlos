@@ -182,7 +182,9 @@ public class CdsImmunizationPersister {
             var items = document.getRootElement().getChildren("item");
             var names = items.stream().map(item -> item.getAttributeValue("name"))
                     .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-            var catalogue = cvcMappings == null
+            // Non-Spring callers can supply either DAO independently. Without
+            // a catalogue there is no way to verify a preferred replacement.
+            var catalogue = cvcImmunizations == null
                     ? new PreventionCatalogue(Map.of(), Map.of(), java.util.List.of())
                     : PreventionCatalogue.resolve(names, cvcMappings, cvcImmunizations,
                             cvcImmunizations.findAllGeneric());

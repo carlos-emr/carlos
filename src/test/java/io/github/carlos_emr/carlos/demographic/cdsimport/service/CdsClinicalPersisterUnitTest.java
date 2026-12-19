@@ -617,6 +617,43 @@ class CdsClinicalPersisterUnitTest {
         assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
     }
 
+    @ParameterizedTest
+    @CsvSource({"true, Tdap, Local booster", "false, DTaP, DTaP"})
+    void shouldKeepAvailableTypes_whenOnlyOneCvcDaoIsProvided(
+            boolean mappingsOnly, String type, String expected) throws Exception {
+        Path configured = directory.resolve("preventions.xml");
+        java.nio.file.Files.writeString(
+                configured,
+                "<preventions><item name='Local booster' healthCanadaType='Tdap' layout='injection'/>"
+                        + "<item name='OtherA' layout='injection'/></preventions>");
+        var source =
+                normalization.immunization(
+                        CdsClinicalFixture.record(
+                                directory,
+                                "Immunizations",
+                                Map.of("ImmunizationName", "Source brand", "ImmunizationType", type,
+                                        "RefusedFlag/ynIndicatorsimple", "N")));
+        var mappings = mock(io.github.carlos_emr.carlos.commn.dao.CVCMappingDao.class);
+        var vaccines = mock(io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao.class);
+        if (!mappingsOnly) {
+            var vaccine = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
+            vaccine.setPicklistName("DTaP");
+            vaccine.setSnomedConceptId("123");
+            when(vaccines.findAllGeneric()).thenReturn(java.util.List.of(vaccine));
+        }
+        var writer =
+                new CdsImmunizationPersister(
+                        mock(PreventionDao.class),
+                        mock(PreventionExtDao.class),
+                        dates,
+                        normalization,
+                        "America/Toronto",
+                        configured.toString(),
+                        mappingsOnly ? mappings : null,
+                        mappingsOnly ? null : vaccines);
+        assertThat(writer.candidate(42, "999998", source).getPreventionType()).isEqualTo(expected);
+    }
+
     @Test
     void shouldLoadPreventionTypes_whenConfigurationExceeds1MiB() throws Exception {
         // A clinic's own prevention list, larger than the 1 MiB the import once read: the item

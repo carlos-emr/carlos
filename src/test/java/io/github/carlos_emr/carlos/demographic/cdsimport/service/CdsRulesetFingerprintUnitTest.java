@@ -151,7 +151,7 @@ class CdsRulesetFingerprintUnitTest {
     }
 
     @Test
-    void shouldStopWhenAClassStreamMakesNoProgress() {
+    void shouldStop_whenAClassStreamMakesNoProgress() {
         ClassLoader deployed = CdsImportJobService.class.getClassLoader();
         var stalled =
                 new ByteArrayInputStream(new byte[] {1}) {
@@ -166,7 +166,7 @@ class CdsRulesetFingerprintUnitTest {
     }
 
     @Test
-    void shouldRefuseInconsistentBytesForTheSameDeploymentClass() {
+    void shouldRefuseInconsistentBytes_forTheSameDeploymentClass() {
         // This DAO is found by both the Cds*.class scan and the explicit native class list.
         ClassLoader deployed = CdsImportJobService.class.getClassLoader();
         String dao = BASE + "commn/dao/CdsExportPatientTableReadDao.class";
