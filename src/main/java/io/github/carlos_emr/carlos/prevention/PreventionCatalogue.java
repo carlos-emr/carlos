@@ -73,6 +73,11 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
             if (StringUtils.isBlank(name) || StringUtils.isBlank(code) || used.contains(code)) {
                 continue;
             }
+            // The add form resolves retired spellings to the current name.
+            // A generic stored under a retired spelling would be unreachable.
+            if (!name.equals(PreventionTypeAliases.current(name))) {
+                continue;
+            }
             if (configured.contains(name) && !code.equals(preferred.get(name))) {
                 continue;
             }

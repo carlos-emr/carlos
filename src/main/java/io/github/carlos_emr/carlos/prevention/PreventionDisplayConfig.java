@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -67,6 +68,7 @@ public class PreventionDisplayConfig {
 
     private HashMap<String, HashMap<String, String>> prevHash = null;
     private ArrayList<HashMap<String, String>> prevList = null;
+    private Map<String, String> preferredNames = Map.of();
 
     private HashMap<String, Map<String, Object>> configHash = null;
     private ArrayList<Map<String, Object>> configList = null;
@@ -95,6 +97,11 @@ public class PreventionDisplayConfig {
         return prevList;
     }
 
+    /** The choice for a new entry. Reads and edits keep the stored prevention type. */
+    public String preferredName(String name) {
+        return name == null ? null : preferredNames.getOrDefault(name, name);
+    }
+
     public HashMap<String, String> getPrevention(String s) {
         if (prevHash == null) {
             loadPreventions();
@@ -108,6 +115,10 @@ public class PreventionDisplayConfig {
     public void loadPreventions() {
         prevList = new ArrayList<HashMap<String, String>>();
         prevHash = new HashMap<String, HashMap<String, String>>();
+        preferredNames = Map.of();
+        // The classic sets also depend on the current vaccine catalogue.
+        configList = null;
+        configHash = null;
         log.debug("STARTING2");
 
         InputStream is = null;
@@ -163,8 +174,11 @@ public class PreventionDisplayConfig {
             prevention.put("cvcName", vaccine.getPicklistName());
             prevention.put("ispa", String.valueOf(vaccine.isIspa()));
         });
-        prevList.removeIf(item -> catalogue.replacements().containsKey(item.get("name")));
-        prevHash.keySet().removeAll(catalogue.replacements().keySet());
+        // Stored rows are indexed by the original type. Keep it in the
+        // chart and print lists alongside a differently named replacement.
+        // Only the generic with the very same name takes its place.
+        preferredNames = catalogue.replacements();
+        prevList.removeIf(item -> item.get("name").equals(preferredNames.get(item.get("name"))));
         for (CVCImmunization imm : catalogue.generics()) {
             HashMap<String, String> h = new HashMap<String, String>();
             h.put("resultDesc", "");
@@ -224,7 +238,14 @@ public class PreventionDisplayConfig {
                 for (int j = 0; j < attr.size(); j++) {
                     Attribute att = (Attribute) attr.get(j);
                     if (att.getName().equals("prevList")) {
-                        h.put(att.getName(), att.getValue().split(","));
+                        // Classic view starts from XML sets, not the entire
+                        // catalogue. Include history under both names exactly once.
+                        var names = new LinkedHashSet<String>();
+                        for (String name : att.getValue().split(",")) {
+                            names.add(name);
+                            names.add(preferredName(name));
+                        }
+                        h.put(att.getName(), names.toArray(String[]::new));
                     } else {
                         h.put(att.getName(), att.getValue());
                     }

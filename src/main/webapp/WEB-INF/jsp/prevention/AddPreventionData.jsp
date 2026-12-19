@@ -212,7 +212,7 @@
     }
 
     String prevention = request.getParameter("prevention");
-    if (prevention == null && existingPrevention != null) {
+    if (existingPrevention != null) {
         prevention = (String) existingPrevention.get("preventionType");
     }
 
@@ -224,7 +224,7 @@
     CVCImmunization generic = null;
 
     String addByLotNbr = request.getParameter("lotNumber");
-    if (StringUtils.isNotEmpty(addByLotNbr)) {
+    if (existingPrevention == null && StringUtils.isNotEmpty(addByLotNbr)) {
         CVCMedicationLotNumber medLot = cvcManager.findByLotNumber(loggedInInfo, addByLotNbr);
         if (medLot != null) {
             String snomedCodeForMedication = medLot.getMedication().getSnomedCode();
@@ -245,7 +245,7 @@
     }
 
     String addByLotNbr2 = request.getParameter("search");
-    if (StringUtils.isNotEmpty(addByLotNbr2)) {
+    if (existingPrevention == null && StringUtils.isNotEmpty(addByLotNbr2)) {
         String brandSnomedId = request.getParameter("brandSnomedId");
 
         generic = cvcManager.getBrandNameImmunizationBySnomedCode(loggedInInfo, snomedId);
@@ -267,14 +267,20 @@
     // Resolve after the lot and catalogue lookups, which can return an
     // imported mapping under its retired OSCAR name.
     prevention = PreventionTypeAliases.current(prevention);
+    PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
+    // A saved entry and an explicit pick from the chooser keep their own identity.
+    boolean usePreference = existingPrevention == null && StringUtils.isBlank(snomedId);
+    if (usePreference) {
+        prevention = pdc.preferredName(prevention);
+    }
+    HashMap<String, String> prevHash = pdc.getPrevention(prevention);
+    if (usePreference && prevHash != null) {
+        snomedId = prevHash.get("snomedConceptCode");
+    }
     PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
     List<String> lotNrList = PreventionsLotNrsDao.findLotNrs(prevention, false);
 
-    boolean isCvc = false;
-    isCvc = snomedId != null;
-
-    PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
-    HashMap<String, String> prevHash = pdc.getPrevention(prevention);
+    boolean isCvc = snomedId != null;
 
     String layoutType = "default";
     if (prevHash != null) {

@@ -94,8 +94,19 @@ class CVCMappingDaoUnitTest {
         CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu, current);
         assertThat(dao.findByPreventionType("Inf")).isSameAs(current);
         assertThat(dao.findByPreventionType("Flu")).isSameAs(flu);
-        assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(flu, current);
+        assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(current);
+        assertThat(dao.findMultipleByOscarName("Flu")).containsExactly(flu);
         assertThat(dao.findByOscarName("Inf")).isSameAs(current);
+    }
+
+    @Test
+    @DisplayName("should open the configured prevention directly for duplicate retired mappings")
+    void shouldKeepOneChoice_whenOnlyRetiredRowsAgree() {
+        CVCMapping first = mapping("Flu", "123", false);
+        CVCMappingDao dao = dao(List.of("Inf", "Flu"), first, mapping("Flu", "123", false));
+        assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(first);
+        assertThat(dao.findByPreventionType("Inf")).isSameAs(first);
+        assertThat(dao.findByOscarName("Inf")).isNull();
     }
 
     @Test

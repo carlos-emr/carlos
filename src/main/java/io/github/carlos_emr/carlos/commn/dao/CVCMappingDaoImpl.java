@@ -71,12 +71,27 @@ public class CVCMappingDaoImpl extends AbstractDaoImpl<CVCMapping> implements CV
         }
         // Import retains the clinic's original names. MariaDB can match dTap and
         // DTaP on the same query even though they denote different vaccines.
-        return entityManager.createQuery(
+        List<CVCMapping> mappings = entityManager.createQuery(
                         "SELECT x FROM CVCMapping x WHERE x.oscarName IN :names ORDER BY x.id", CVCMapping.class)
                 .setParameter("names", names)
                 .getResultList().stream()
                 .filter(mapping -> names.contains(mapping.getOscarName()))
                 .toList();
+        if (mappings.size() < 2) {
+            return mappings;
+        }
+        // The chart and prevention pages open a chooser for multiple candidates.
+        // Agreeing aliases are one choice even if the vaccine is no longer available.
+        CVCMapping first = mappings.getFirst();
+        for (CVCMapping mapping : mappings) {
+            if (!Objects.equals(first.getCvcSnomedId(), mapping.getCvcSnomedId())
+                    || !Objects.equals(first.getPreferCVC(), mapping.getPreferCVC())) {
+                return mappings;
+            }
+        }
+        // Only a preference saved under the configured name may replace that choice.
+        return List.of(mappings.stream().filter(mapping -> oscarName.equals(mapping.getOscarName()))
+                .findFirst().orElse(first));
     }
 
     /** Bounded public vocabulary capture inside the owning read-only patient snapshot. */

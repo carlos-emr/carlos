@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
-import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 
@@ -42,27 +41,15 @@ public interface CVCMappingDao extends AbstractDao<CVCMapping>, CdsExportPatient
 
     CVCMapping findBySnomedId(String cvcSnomedId);
 
-    /** All candidates for the current and retired names, including conflicting clinic mappings. */
+    /**
+     * Candidates for the current and retired names. Agreeing rows represent one
+     * choice, with the requested name preferred. Preserve conflicts for review.
+     */
     List<CVCMapping> findMultipleByOscarName(String oscarName);
 
     /** For interactive prevention selection, use aliases only if the candidates agree. */
     default CVCMapping findByPreventionType(String oscarName) {
         List<CVCMapping> mappings = findMultipleByOscarName(oscarName);
-        if (mappings.isEmpty()) {
-            return null;
-        }
-        // A single-result reader cannot choose between conflicting clinic mappings.
-        // Keep all candidates available to the prevention disambiguation screen.
-        CVCMapping first = mappings.getFirst();
-        for (CVCMapping mapping : mappings) {
-            if (!Objects.equals(first.getCvcSnomedId(), mapping.getCvcSnomedId())
-                    || !Objects.equals(first.getPreferCVC(), mapping.getPreferCVC())) {
-                return null;
-            }
-        }
-        // Only a preference saved under the configured name may replace that
-        // choice. Do not let row order turn an exact match into an alias.
-        return mappings.stream().filter(mapping -> Objects.equals(oscarName, mapping.getOscarName()))
-                .findFirst().orElse(first);
+        return mappings.size() == 1 ? mappings.getFirst() : null;
     }
 }

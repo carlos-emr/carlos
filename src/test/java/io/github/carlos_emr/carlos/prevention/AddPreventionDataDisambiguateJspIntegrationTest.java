@@ -86,6 +86,13 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         mapping.setCvcSnomedId(SNOMED_ID);
         CVCMappingDao mappings = mock(CVCMappingDao.class);
         when(mappings.findMultipleByOscarName("Tdap")).thenReturn(List.of(mapping));
+        CVCMapping missing = new CVCMapping();
+        missing.setCvcSnomedId("FAKE-MISSING");
+        CVCMapping duplicate = new CVCMapping();
+        duplicate.setCvcSnomedId(SNOMED_ID);
+        duplicate.setPreferCVC(true);
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(List.of(missing, mapping, duplicate));
+        when(mappings.findMultipleByOscarName("MMR")).thenReturn(List.of(missing, new CVCMapping()));
         CVCImmunization vaccine = new CVCImmunization();
         vaccine.setSnomedConceptId(SNOMED_ID);
         vaccine.setPicklistName("FAKE Tdap vaccine");
@@ -144,11 +151,38 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 + ACCENTED_PATIENT + "&prevResultDesc=");
     }
 
+    @Test
+    void shouldOfferEachUsableCodeOnce_whenConflictingMappingsIncludeAMissingVaccine() throws Exception {
+        Document html = openPicker(ACCENTED_PATIENT, "Inf").document();
+        assertThat(html.select("p[role=alert]")).hasSize(1);
+        var choices = html.select("td.MainTableRightColumn li a");
+        assertThat(choices).hasSize(1);
+        assertThat(choices.first().attr("href")).isEqualTo(JspRenderServer.CONTEXT_PATH
+                + "/prevention/ViewAddPreventionData?snomedId=" + SNOMED_ID + "&prevention=Inf&demographic_no="
+                + ACCENTED_PATIENT + "&prevResultDesc=");
+    }
+
+    @Test
+    void shouldOfferTheConfiguredPrevention_whenEveryMappedVaccineIsUnavailable() throws Exception {
+        Document html = openPicker(ACCENTED_PATIENT, "MMR").document();
+        assertThat(html.select("p[role=alert]")).hasSize(1);
+        var choices = html.select("td.MainTableRightColumn li a");
+        assertThat(choices).hasSize(1);
+        assertThat(choices.first().text()).isNotBlank().doesNotContain("???");
+        assertThat(choices.first().attr("href")).isEqualTo(JspRenderServer.CONTEXT_PATH
+                + "/prevention/ViewAddPreventionData?prevention=MMR&demographic_no="
+                + ACCENTED_PATIENT + "&prevResultDesc=");
+    }
+
     /** What ViewAddPreventionDataDisambiguate forwards: the patient and the prevention type. */
     private static JspRenderServer.RenderedPage openPicker(int demographicNo) throws Exception {
+        return openPicker(demographicNo, "Tdap");
+    }
+
+    private static JspRenderServer.RenderedPage openPicker(int demographicNo, String prevention) throws Exception {
         return server.request(PAGE)
                 .parameter("demographic_no", String.valueOf(demographicNo))
-                .parameter("prevention", "Tdap")
+                .parameter("prevention", prevention)
                 .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn)
                 .assertOk();
     }

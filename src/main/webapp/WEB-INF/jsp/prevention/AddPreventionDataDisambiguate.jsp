@@ -37,8 +37,8 @@
     chosen SNOMED concept ID.
 
     Features:
-      - Looks up CVC mappings for the requested prevention type and lists each matching
-        immunization (mappings with no CVC immunization record are skipped)
+      - Lists each usable SNOMED concept once and flags unavailable mappings
+      - Offers the configured prevention without a code if no vaccine is available
       - Header shows the patient's name, sex and age (age calculated at today's date)
       - Each choice links to /prevention/ViewAddPreventionData with snomedId, prevention,
         demographic_no and prevResultDesc carried forward
@@ -110,6 +110,25 @@
     CVCMappingDao cvcMappingDao = SpringUtils.getBean(CVCMappingDao.class);
 
     List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevention);
+    Map<String, String> choices = new LinkedHashMap<>();
+    boolean unavailable = mappings.isEmpty();
+    for (CVCMapping mapping : mappings) {
+        String code = mapping.getCvcSnomedId();
+        if (code == null || code.isBlank()) {
+            unavailable = true;
+            continue;
+        }
+        if (choices.containsKey(code)) {
+            continue;
+        }
+        CVCImmunization vaccine = cvcImmunizationDao.findBySnomedConceptId(code);
+        if (vaccine == null || !code.equals(vaccine.getSnomedConceptId())
+                || vaccine.getPicklistName() == null || vaccine.getPicklistName().isBlank()) {
+            unavailable = true;
+            continue;
+        }
+        choices.put(code, vaccine.getPicklistName());
+    }
 
 //calc age at time of prevention
     String dateFmt = "yyyy-MM-dd HH:mm";
@@ -321,20 +340,23 @@
 
             </td>
             <td valign="top" class="MainTableRightColumn">
-                <h4>Please choose the immunization you would like to add.</h4>
+                <% if (unavailable) { %>
+                    <p role="alert"><fmt:message key="prevention.cvc.unavailable"/></p>
+                <% } %>
+                <% if (!choices.isEmpty()) { %>
+                    <h4><fmt:message key="prevention.cvc.choose"/></h4>
+                <% } %>
                 <ul>
-                    <%
-                        for (CVCMapping mapping : mappings) {
-                            CVCImmunization i = cvcImmunizationDao.findBySnomedConceptId(mapping.getCvcSnomedId());
-                            if (i != null) {
-                    %>
-
+                    <% for (Map.Entry<String, String> choice : choices.entrySet()) { %>
                     <li>
-                        <a href="<%=request.getContextPath()%>/prevention/ViewAddPreventionData?snomedId=<carlos:encode value='<%= String.valueOf(mapping.getCvcSnomedId()) %>' context="uriComponent"/>&prevention=<carlos:encode value='<%= prevention %>' context="uriComponent"/>&demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>&prevResultDesc=<carlos:encode value='<%= prevResultDesc %>' context="uriComponent"/>"><carlos:encode value='<%= i.getPicklistName() %>'/>
-                        </a></li>
-                    <% }
-                    } %>
-
+                        <a href="${pageContext.request.contextPath}/prevention/ViewAddPreventionData?snomedId=<carlos:encode value='<%= choice.getKey() %>' context="uriComponent"/>&amp;prevention=<carlos:encode value='<%= prevention %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>&amp;prevResultDesc=<carlos:encode value='<%= prevResultDesc %>' context="uriComponent"/>"><carlos:encode value='<%= choice.getValue() %>' context="html"/></a>
+                    </li>
+                    <% } %>
+                    <% if (choices.isEmpty()) { %>
+                    <li>
+                        <a href="${pageContext.request.contextPath}/prevention/ViewAddPreventionData?prevention=<carlos:encode value='<%= prevention %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/>&amp;prevResultDesc=<carlos:encode value='<%= prevResultDesc %>' context="uriComponent"/>"><fmt:message key="prevention.cvc.configured"/></a>
+                    </li>
+                    <% } %>
                 </ul>
             </td>
         </tr>

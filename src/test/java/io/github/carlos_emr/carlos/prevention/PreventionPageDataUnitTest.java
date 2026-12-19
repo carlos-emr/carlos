@@ -524,11 +524,69 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
             assertThat(config.getPrevention("Td")).containsEntry("snomedConceptCode", "FAKE-Td")
                     .containsEntry("cvcName", "FAKE-Td-picklist");
             assertThat(config.getPrevention("FAKE-Td-picklist")).isNull();
-            assertThat(config.getPrevention("MMR")).isNull();
+            assertThat(config.getPrevention("MMR")).containsEntry("name", "MMR");
+            assertThat(config.preferredName("MMR")).isEqualTo("FAKE-MMR-picklist");
+            assertThat(config.preferredName("Inf")).isEqualTo("Inf");
+            assertThat(config.preferredName(null)).isNull();
             assertThat(config.getPrevention("FAKE-MMR-picklist")).containsEntry("showIfMinRecordNum", "1");
         } finally {
             PreventionDisplayConfig.cvcMapping = savedMappings;
             PreventionDisplayConfig.cvcImmunizationDao = savedImmunizations;
+            PreventionDisplayConfig.cvcManager = savedCatalogue;
+        }
+    }
+
+    @Test
+    @DisplayName("should show vaccinations saved under both the imported and the preferred name")
+    void shouldKeepBothHistories_whenThePreferredVaccineHasADifferentName() throws Exception {
+        var config = newDisplayConfig();
+        var savedMappings = PreventionDisplayConfig.cvcMapping;
+        var savedCatalogue = PreventionDisplayConfig.cvcManager;
+        var mappings = mock(CVCMappingDao.class);
+        var catalogue = mock(CanadianVaccineCatalogueManager.class);
+        var mapping = new CVCMapping();
+        mapping.setOscarName("Inf");
+        mapping.setPreferCVC(true);
+        mapping.setCvcSnomedId("123");
+        when(mappings.findByPreventionType("Inf")).thenReturn(mapping);
+        var vaccine = new CVCImmunization();
+        vaccine.setPicklistName("Generic influenza");
+        vaccine.setSnomedConceptId("123");
+        when(catalogue.getGenericImmunizationList()).thenReturn(List.of(vaccine));
+        Prevention imported = prevention(11, "Inf", 2022);
+        Prevention recent = prevention(12, "Generic influenza", 2024);
+        when(preventionDao.findByTypeAndDemoNo("Inf", 7)).thenReturn(List.of(imported));
+        when(preventionDao.findByTypeAndDemoNo("Generic influenza", 7)).thenReturn(List.of(recent));
+        try {
+            PreventionDisplayConfig.cvcMapping = mappings;
+            PreventionDisplayConfig.cvcManager = catalogue;
+            config.loadPreventions();
+            assertThat(config.preferredName("Inf")).isEqualTo("Generic influenza");
+            var page = new PreventionPageData(user, PATIENT, demographicManager);
+            // The modern view and print loader enumerate the configured types.
+            var names = config.getPreventions().stream().map(item -> item.get("name")).toList();
+            assertThat(names).containsOnlyOnce("Inf", "Generic influenza");
+            assertThat(names.stream().flatMap(name -> page.getPreventionData(name).stream())
+                    .map(row -> row.get("id")).toList()).containsExactlyInAnyOrder("11", "12");
+            // Classic view enumerates a configured set and resolves each name.
+            String[] classic = (String[]) config.getConfigurationSets().getFirst().get("prevList");
+            assertThat(classic).containsOnlyOnce("Inf", "Generic influenza");
+            assertThat(java.util.Arrays.stream(classic)
+                    .flatMap(name -> page.getPreventionData(config.getPrevention(name).get("name")).stream())
+                    .map(row -> row.get("id")).toList()).containsExactlyInAnyOrder("11", "12");
+
+            // A retired picklist name is normalized by the add form to Inf.
+            // Reloading a catalogue must also retire the old classic set.
+            vaccine.setPicklistName("Flu");
+            config.loadPreventions();
+            assertThat(config.preferredName("Inf")).isEqualTo("Inf");
+            assertThat(config.getPrevention(PreventionTypeAliases.current("Flu"))).containsEntry("name", "Inf");
+            assertThat(config.getPreventions()).extracting(item -> item.get("name"))
+                    .containsOnlyOnce("Inf").doesNotContain("Flu", "Generic influenza");
+            assertThat((String[]) config.getConfigurationSets().getFirst().get("prevList"))
+                    .containsOnlyOnce("Inf").doesNotContain("Flu", "Generic influenza");
+        } finally {
+            PreventionDisplayConfig.cvcMapping = savedMappings;
             PreventionDisplayConfig.cvcManager = savedCatalogue;
         }
     }
