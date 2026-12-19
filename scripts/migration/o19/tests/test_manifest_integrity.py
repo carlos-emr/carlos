@@ -105,6 +105,98 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
                     "regenerate the OSCAR19 manifests from the pinned source".format(province))
 
 
+class TestGalaxyNativeFormProfiles(unittest.TestCase):
+    """Galaxy added these optional tables after the pinned upstream schema."""
+
+    COMMON = {"formRourke2017": 161, "form_boolean_value": 4}
+    BC_ONLY = {"formBCAR2020": 5, "formBCAR2020Data": 6, "formBCAR2020Text": 6}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.generator = load_generator()
+        fixture = Path(__file__).resolve().parents[1] / "fixtures" / "galaxy-native-tables.sql"
+        cls.galaxy = cls.generator.load_schema([fixture])
+
+    def test_optional_galaxy_tables_copy_every_column_verbatim_on_supported_profiles(self):
+        preflight = o19manifest.load("o19-preflight")
+        self.assertGreaterEqual(o19manifest.load("o19map-schema", include_format=True)["format"], 7)
+        sizes = {**self.COMMON, **self.BC_ONLY}
+        self.assertEqual({name: len(cols) for name, cols in self.galaxy.tables.items()}, sizes)
+        self.assertIn("start_of_gestation", self.galaxy.tables["formRourke2017"])
+        self.assertEqual(self.galaxy.pks["form_boolean_value"], ["form_name", "form_id", "field_name"])
+        for province in ("on", "bc"):
+            profile = profile_data(province)
+            checks = {**preflight, **preflight["PROFILES"].get(province, {})}
+            # The format-7 contract preserves raw zero dates as well as NULL.
+            marked = {table for table, entry in profile["TABLES"].items() if "native_form" in entry}
+            self.assertEqual(marked, set(sizes if province == "bc" else self.COMMON), province)
+            for table in sizes:
+                with self.subTest(province=province, table=table):
+                    self.assertNotIn(table, o19map_schema.REQUIRED_TABLES)
+                    self.assertNotIn(table, checks["REQUIRED_TABLES"])
+                    # Preserve NULL Apgar scores and flags, including the distinction
+                    # between an explicit false, a NULL value and an absent row.
+                    self.assertNotIn(table, profile["PRIMITIVE_COLUMNS"])
+                    if province == "on" and table in self.BC_ONLY:
+                        self.assertNotIn(table, profile["TABLES"])
+                        self.assertNotIn(table, profile["CARLOS_COLUMNS"])
+                        self.assertNotIn(table, checks["KNOWN_TABLES"])
+                        continue
+                    self.assertEqual(checks["KNOWN_TABLES"].get(table), "copy")
+                    entry = profile["TABLES"][table]
+                    self.assertEqual(entry["class"], "copy")
+                    self.assertEqual(entry["native_form"], "verbatim-v1")
+                    self.assertCountEqual(entry["cols"], self.galaxy.tables[table])
+                    self.assertEqual(entry["cols"], profile["CARLOS_COLUMNS"][table])
+                    # No expressions, dropped columns, remapping or row exclusions.
+                    self.assertLessEqual(set(entry), {"class", "cols", "native_form", "chunk_by", "charset_scan"})
+
+    def test_matching_importer_accepts_absent_or_complete_families_but_rejects_partial_history(self):
+        from carlos_ctl import o19forms
+        for province in ("on", "bc"):
+            tables = profile_data(province)["TABLES"]
+            self.assertEqual(o19forms.manifest_problems(tables, [], province), [])
+            families = (self.COMMON, self.BC_ONLY) if province == "bc" else (self.COMMON,)
+            for family in families:
+                self.assertEqual(o19forms.manifest_problems(tables, family, province), [])
+                for missing in family:
+                    with self.subTest(province=province, missing=missing):
+                        partial = set(family) - {missing}
+                        problems = o19forms.manifest_problems(tables, partial, province)
+                        self.assertEqual(len(problems), 1)
+                        self.assertIn(missing, problems[0])
+
+    def test_physical_destination_keeps_galaxy_types_widths_and_nullability(self):
+        contracts = self.generator.REPO_ROOT / "database/mysql/schema-contract"
+        for province in ("on", "bc"):
+            physical = json.loads((contracts / (province + ".json")).read_text(encoding="utf-8"))
+            for table, columns in self.galaxy.tables.items():
+                if province == "on" and table in self.BC_ONLY:
+                    continue
+                with self.subTest(province=province, table=table):
+                    source = {name: (self.generator.column_base_type(ddl), self.generator.column_nullable(ddl))
+                              for name, ddl in columns.items()}
+                    target = {row[1]: (row[2], row[3] == "YES")
+                              for row in physical["schema"]["columns"] if row[0] == table}
+                    self.assertEqual(source, target)
+
+    def test_generator_rejects_an_overlapping_source_with_different_columns(self):
+        source = self.generator.Schema()
+        source.tables["formRourke2017"] = {"ID": "int(10)"}
+        with self.assertRaisesRegex(SystemExit, "formRourke2017"):
+            self.generator.add_native_form_tables(source, self.galaxy, "on")
+
+    def test_generator_rejects_missing_destination_columns_instead_of_copying_a_subset(self):
+        for province, table, key in (("on", "form_boolean_value", "value"),
+                                     ("bc", "formBCAR2020Text", "val")):
+            with self.subTest(province=province, table=table):
+                target = self.generator.Schema()
+                target.tables = {name: cols.copy() for name, cols in self.galaxy.tables.items()}
+                del target.tables[table][key]
+                with self.assertRaisesRegex(SystemExit, table):
+                    self.generator.add_native_form_tables(self.generator.Schema(), target, province)
+
+
 class TestSchemaManifest(unittest.TestCase):
 
     """The shipped schema manifest, checked as data.
@@ -574,22 +666,25 @@ class TestPreflightDriftLock(unittest.TestCase):
             self._assert_all_profiles(self._load_preflight(path), schema)
 
     def test_previous_program_and_token_policies_cannot_resume_an_import(self):
-        """Reject older program, credential and nullable billing mappings."""
+        """Reject older program, credential, nullable billing and native form mappings."""
         from carlos_ctl import o19import
         schema = o19manifest.load("o19map-schema")
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-10")
+                self.assertEqual(current.split("+", 1)[0], "o19map-11")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
                                   ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
-                                   "o19map-8", "o19map-9")]
+                                   "o19map-8", "o19map-9", "o19map-10")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
                     profile["O19_PROFILE"]])
                 # o19map-8 as last shipped: it replaced clinic appointment statuses,
                 # lab mappings and diagnosis codes with CARLOS's (issue #6479)
                 prior_versions.append({"on": "o19map-8+96f81676", "bc": "o19map-8+8d3f9b03"}[
+                    profile["O19_PROFILE"]])
+                # These mappings left Galaxy form tables outside live copies.
+                prior_versions.append({"on": "o19map-10+e353d126", "bc": "o19map-10+2c2c1e91"}[
                     profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},

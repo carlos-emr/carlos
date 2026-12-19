@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.5.2",
-    "version": "1.5.2",
-    "name": "carlos-ctl_1.5.2_all.deb",
-    "bytes": 445418,
-    "sha256": "d0315546ea85b1db3cba9e17b5f73afb304828198bdb8eeea47a933a817c317a",
+    "tag": "1.5.4",
+    "version": "1.5.4",
+    "name": "carlos-ctl_1.5.4_all.deb",
+    "bytes": 450652,
+    "sha256": "b85199c2781ff11d90d97eaae42bddfc2ee3dacedf73ff48ba1fa748f2f6a845",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "4d2d2e95b025fbd4eca8677a108957a0dd70ec67"
+    "sourceCommit": "04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee"
   },
   "candidateCliEvidence": {
-    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.2 (4d2d2e95b025fbd4eca8677a108957a0dd70ec67) with format-6 OSCAR 19 clinic preference migration and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
+    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.4 (04ee67d23c0d43f1c99c4ea7c6dbf5accd6d5fee) with format-7 OSCAR 19 native form history import and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

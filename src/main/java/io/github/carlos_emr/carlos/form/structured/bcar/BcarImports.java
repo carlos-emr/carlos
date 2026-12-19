@@ -39,7 +39,13 @@ final class BcarImports {
 
     static Opening include(LoggedInInfo actor, int patient, Opening opening, BcarWorkflow workflow) {
         var security = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!security.hasPrivilege(actor, "_eChart", "r", patient)) return opening;
+        if (!security.hasPrivilege(actor, "_eChart", "r", patient)) {
+            // The attachments themselves remain available without chart imports.
+            var context = new HashMap<>(opening.context());
+            context.put("importsUnavailable", true);
+            return new Opening(opening.created(), opening.studyId(), opening.fingerprint(), opening.values(),
+                    opening.extensionKeys(), context, opening.issues(), opening.readOnly());
+        }
         String provider = actor.getLoggedInProviderNo();
         var preference = SpringUtils.getBean(UserPropertyDAO.class)
                 .getProp(provider, UserProperty.CONSULTATION_REQ_PASTE_FMT);

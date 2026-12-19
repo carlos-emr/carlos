@@ -143,6 +143,90 @@ class BcarAdapterTest {
         assertThat(source.raw()).isEqualTo(raw);
     }
 
+    @Test void clearingAnExistingSharedAnswerRetainsTheNativeEmptyRow() {
+        var shared = new Coordinate(0, "t_patientAddress");
+        var local = new Coordinate(2, "t_signOffsName1");
+        var sharedField = new Field("t_patientAddress_2", Kind.TEXT, 2, false, null, List.of());
+        var localField = new Field(local.name(), Kind.TEXT, 2, false, null, List.of());
+        var layout = new BcarLayout(Map.of(
+                sharedField.key(), new BcarLayout.Binding(sharedField, shared),
+                localField.key(), new BcarLayout.Binding(localField, local)), Map.of(2, List.of()),
+                new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(2, Map.of()), Map.of()));
+        var original = new Stored("888888", Instant.EPOCH, "  imported  ");
+        var blank = new Stored("888888", Instant.EPOCH, "");
+        var sharedRow = new Key(shared, false);
+        var localRow = new Key(local, false);
+        var clear = Map.of(sharedField.key(), "", localField.key(), "");
+        var raw = Map.of(sharedRow, original, localRow, original);
+        var source = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", raw, chart());
+        assertThat(source.apply(layout, 2, Map.of(), "999998")).isEqualTo(raw);
+        assertThat(source.apply(layout, 2, clear, "999998"))
+                .containsOnlyKeys(sharedRow).containsEntry(sharedRow, new Stored("999998", null, ""));
+        assertThat(source.raw()).isEqualTo(raw);
+        var empty = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", Map.of(sharedRow, blank), chart());
+        var absent = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", Map.of(), chart());
+        assertThat(empty.fingerprint(2)).isNotEqualTo(absent.fingerprint(2));
+        assertThat(empty.apply(layout, 2, clear, "999998")).containsEntry(sharedRow, blank);
+        assertThat(absent.apply(layout, 2, clear, "999998")).isEmpty();
+        var invalid = new HashMap<String, String>();
+        invalid.put(sharedField.key(), null);
+        assertThatThrownBy(() -> source.apply(layout, 2, invalid, "999998"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
+    void importedPagesShareTheDueDateButKeepVisitSignaturesAndEducationSeparate() throws Exception {
+        var layout = load();
+        var due = new Key(new Coordinate(0, "d_confirmedEDD"), false);
+        var signature2 = new Key(new Coordinate(2, "t_signOffsName1"), false);
+        var signature3 = new Key(new Coordinate(3, "t_signOffsName1"), false);
+        var education4 = new Key(new Coordinate(4, "c_1st3rdTrimesterNutrition"), false);
+        var education5 = new Key(new Coordinate(5, "c_1st3rdTrimesterNutrition"), false);
+        var original = Map.of(due, new Stored("888888", Instant.EPOCH, "29/02/2024"),
+                signature2, new Stored("888888", Instant.EPOCH, "Page two"),
+                signature3, new Stored("888889", Instant.EPOCH, "Page three"),
+                education4, new Stored("888888", Instant.EPOCH, "X"),
+                education5, new Stored("888889", Instant.EPOCH, "X"));
+        var snapshot = BcarSnapshot.project(layout, 9, 12, 12, "", "888889", original, chart());
+        assertThat(snapshot.values().columns()).containsEntry("d_confirmedEDD", "29/02/2024")
+                .containsEntry("d_confirmedEDD_2", "29/02/2024")
+                .containsEntry("t_signOffsName1", "Page two").containsEntry("t_signOffsName1_2", "Page three");
+        var revised = snapshot.apply(layout, 3,
+                Map.of("d_confirmedEDD_2", "01/03/2024", "t_signOffsName1_2", "Amended"), "999998");
+        assertThat(revised).hasSameSizeAs(original)
+                .containsEntry(due, new Stored("999998", null, "01/03/2024"))
+                .containsEntry(signature2, original.get(signature2))
+                .containsEntry(signature3, new Stored("999998", null, "Amended"));
+        var cleared = snapshot.apply(layout, 5, Map.of("c_1st3rdTrimesterNutrition_2", ""), "999998");
+        assertThat(cleared).containsEntry(education4, original.get(education4)).doesNotContainKey(education5);
+        assertThat(snapshot.raw()).isEqualTo(original);
+    }
+
+    @Test @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
+    void importedContradictionsAndUnmappedChildrenSurviveUnrelatedEdits() throws Exception {
+        var layout = load();
+        var duplicate = new Coordinate(1, "c_pregnancyPlannedNo");
+        var original = Map.of(
+                new Key(duplicate, false), new Stored("888888", Instant.EPOCH, "X"),
+                new Key(duplicate, true), new Stored("888889", Instant.EPOCH, "unknown"),
+                new Key(new Coordinate(1, "d_LMP"), false), new Stored("888888", Instant.EPOCH, "31/02/2018"),
+                new Key(new Coordinate(1, "s_relationshipStatus"), false), new Stored("888888", Instant.EPOCH, "old"),
+                new Key(new Coordinate(0, "t_patientSurname"), false), new Stored("888888", Instant.EPOCH, "Former"),
+                new Key(new Coordinate(1, "t_extra"), false), new Stored("", Instant.EPOCH, ""),
+                new Key(new Coordinate(1, "mt_extra"), true), new Stored("888889", Instant.EPOCH, "  É\r\ntext  "));
+        var snapshot = BcarSnapshot.project(layout, 9, 10, 10, "", "888888", original, chart());
+        assertThat(snapshot.issues()).containsEntry("c_pregnancyPlannedNo", "conflict");
+        assertThat(snapshot.values().columns()).containsEntry("d_LMP", "31/02/2018")
+                .containsEntry("s_relationshipStatus", "old").containsEntry("t_patientSurname", "Synthetic");
+        assertThat(snapshot.apply(layout, 1, Map.of("t_comments", "unrelated"), "999998"))
+                .hasSize(original.size() + 1).containsAllEntriesOf(original);
+        assertThatThrownBy(() -> snapshot.apply(layout, 1, Map.of("c_pregnancyPlannedNo", "on"), "999998"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("BC-AR field is stored twice");
+        assertThatThrownBy(() -> snapshot.apply(layout, 1, Map.of("d_LMP", "31/02/2018"), "999998"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(snapshot.raw()).isEqualTo(original);
+    }
+
     @Test @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
     void onlyActivePageCanBeEditedAndUnrepresentableChangesFailBeforeAppend() throws Exception {
         var layout = load();

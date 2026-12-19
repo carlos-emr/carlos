@@ -25,8 +25,12 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarLayout.Coordinate;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarSnapshot.Key;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarSnapshot.Stored;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +61,56 @@ class BcarRepositoryIntegrationTest extends CarlosTestBase {
     @Autowired private FormBCAR2020TextDao text;
     @Autowired private SecurityInfoManager security;
     @Autowired private PlatformTransactionManager transactions;
+
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
+
+    @Test void appendingAClearKeepsTheUndatedSourceAndBothKindsOfUnmappedChildren() {
+        var repository = new BcarRepository(versions, data, text, security);
+        var address = new Coordinate(0, "t_patientAddress");
+        var field = new Field("t_patientAddress_2", Kind.TEXT, 2, false, null, List.of());
+        var layout = new BcarLayout(Map.of(field.key(), new BcarLayout.Binding(field, address)),
+                Map.of(2, List.of()), new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(2, Map.of()), Map.of()));
+        var edited = Instant.parse("2020-02-02T12:00:00Z");
+        var prose = "  É\r\n" + "Imported text ".repeat(30);
+        var original = Map.of(
+                new Key(address, false), new Stored("999997", edited, "Original address"),
+                new Key(new Coordinate(2, "t_legacy"), false), new Stored("", edited, ""),
+                new Key(new Coordinate(6, "mt_legacy"), true), new Stored("999996", edited, prose));
+        int patient = 6124;
+        var chart = new Properties();
+        chart.setProperty("demographic_no", Integer.toString(patient));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            int source = repository.append(patient, "999997", original);
+            // Imported parent creation dates may be SQL NULL even though new rows receive a date.
+            versions.find(source).setFormCreated(null);
+            em.flush();
+            em.clear();
+            var snapshot = BcarSnapshot.project(layout, patient, source, source, "", "999997", original, chart);
+            var updated = snapshot.apply(layout, 2, Map.of(field.key(), ""), "999998");
+            int next = repository.append(patient, "999998", updated);
+            assertThat(next).isNotEqualTo(source);
+            em.clear();
+            assertThat(versions.find(source).getFormCreated()).isNull();
+            assertThat(versions.find(next).getFormCreated()).isNotNull();
+            for (int id : List.of(source, next)) {
+                assertThat(data.findFields(id)).hasSize(2);
+                var global = data.findFieldForPage(id, 2, address.name());
+                assertThat(global.getPageNo()).isZero();
+                assertThat(global.getValue()).isEqualTo(id == source ? "Original address" : "");
+                assertThat(global.getProviderNo()).isEqualTo(id == source ? "999997" : "999998");
+                var blank = data.findFieldForPage(id, 2, "t_legacy");
+                assertThat(blank.getValue()).isEmpty();
+                assertThat(blank.getProviderNo()).isEmpty();
+                assertThat(blank.getFieldEdited().toInstant()).isEqualTo(edited);
+                assertThat(text.findFields(id)).singleElement().satisfies(row -> {
+                    assertThat(row.getValue()).isEqualTo(prose);
+                    assertThat(row.getProviderNo()).isEqualTo("999996");
+                    assertThat(row.getFieldEdited().toInstant()).isEqualTo(edited);
+                });
+            }
+        });
+    }
 
     @Test void rollsBackBothChildTablesAfterAReceiptFailure() {
         var tx = new TransactionTemplate(transactions);

@@ -85,7 +85,7 @@ Use the same boundary for other features. A specification names a supported capa
 
 Use format 2 for new site catalogues. Require an `active` digest per route from that route’s `manifests`. Verify archive restore separately. An older manifest in the list is eligible only for its recorded historical release. The original format 1 policy remains readable.
 
-The current carlos-ctl database migration and schema-validation commands handle the additional tables. A full automated import still needs evidence-driven provenance binding, exact historical inventory, site-specific conflict recovery and a clinic-scale rehearsal. The module does not override the existing importer when it refuses an unsafe source. The [v2 proposal](v2/README.md) remains a separate design for future records. Existing stores stay authoritative.
+The [OSCAR 19 history trial](import-validation.md) covers the format 7 import rules for Rourke 2017 and BC-AR 2020 and the matching carlos-ctl 1.5.4 candidate. A full automated import still needs evidence-driven provenance binding, exact historical inventory, site-specific conflict recovery and a clinic-scale rehearsal. The module does not override the existing importer when it refuses an unsafe source. The [v2 proposal](v2/README.md) remains a separate design for future records. Existing stores stay authoritative.
 
 ## Reproduce the qualification stage
 

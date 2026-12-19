@@ -45,9 +45,9 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# The post-copy step now derives clinic settings from imported facilities.
-# Do not resume a partial copy that may have skipped this step.
-SCHEMA_MAP_VERSION = "o19map-10"
+# Format 7 copies complete Galaxy native form histories. Do not resume a
+# partial copy made when those records could have been archived instead.
+SCHEMA_MAP_VERSION = "o19map-11"
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2

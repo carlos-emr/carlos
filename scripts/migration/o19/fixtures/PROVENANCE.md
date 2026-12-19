@@ -12,8 +12,26 @@ during rehearsal fixture generation is the upstream OSCAR EMR repository.
 | `demo-data/demo.sql` | `release/demo.sql` | GPL v2 (header preserved: "Copyright Peter Hutten-Czapski 2012 released under the GPL v2"). Upstream's synthetic demonstration dataset: invented patients, providers and encounters for training installs — no real person or clinic. |
 | `properties/oscar_mcmaster.properties` | `src/main/resources/oscar_mcmaster.properties` | GPL (upstream project license; file header preserved). Byte-identical except that every secret value (passwords, API keys, conformance keys) reads `<redacted-in-fixture>`; upstream's placeholder account names (`db_username=root`, `OMD_HRM_USER=mcmu`, …) are upstream's own published values rather than a clinic's credentials, so they are kept byte-identical. That is a statement about this fixture, not a classification of the keys: the toolchain treats those key NAMES as credential-shaped (`o19map_props.SECRET_DEFAULT_KEYS`), so no value for them ever reaches the generated `O19_DEFAULTS` baseline and a clinic's real value is always surfaced for review instead of being diffed against a stock one. Re-vendoring must preserve both halves: the fixture may carry upstream's placeholder, the shipped manifest carries no value for these keys at all. `faxIdentifier` is kept as shipped for the same reason: it is upstream's stock value for the OSCAR fax relay, which O19 ships disabled (`faxEnable=no`) and CARLOS does not carry at all — the props manifest classifies it `dropped-flag`. Keeping it also keeps it in the generated `O19_DEFAULTS` baseline, so a clinic that never touched the value is still recognised as unmodified rather than reported as a clinic override. |
 
-Everything else under `fixtures/` is synthetic CARLOS-authored fixture
-content (clearly-fake values only — no real clinic or patient data):
+The separate `galaxy-native-tables.sql` supplement contains the database
+identifiers, column declarations and keys of five optional native form tables
+from `/usr/share/oscar-emr/patch.sql` in two OSCAR Galaxy packages. The five
+definitions agree. The SHA-256 digests below identify the full source scripts.
+
+| Galaxy package build | patch.sql SHA-256 |
+|---|---|
+| 19-99~5036 | `0badc7adef438887fad55fec4770288a13b4eb64c41da773569c5b44cba2cc89` |
+| 19-99~5040 | `f91e15c860fbd65f88a6dfbf9101c8364428d2b994ccbfaa224b3d801a65e81a` |
+
+For reproduction, take the CREATE declarations for formRourke2017,
+form_boolean_value, formBCAR2020, formBCAR2020Data and formBCAR2020Text
+in that order. Omit the IF NOT EXISTS guard and storage engine options.
+Normalize indentation and keep the original column and key spellings.
+This parser fixture carries no clinical text, answers or patient data.
+Do not execute it against a clinical database. The target schema comes
+from CARLOS migrations.
+
+The following CARLOS-authored fixtures use synthetic values.
+
 
 - `drug-special.sql` — isolated-schema encoding regression data for the
   SQL semantics verifier. It includes the two reported C1 byte sequences,

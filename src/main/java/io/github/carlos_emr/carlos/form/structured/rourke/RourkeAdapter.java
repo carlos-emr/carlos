@@ -179,7 +179,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
         return transaction(actor, patient, source, true, store -> {
             var baseline = load(actor, store, patient, source, true);
             var candidate = baseline.patch(definition.bindings(), fingerprint, posted);
-            return store.append(baseline, candidate, actor.getLoggedInProviderNo(), posted);
+            return store.append(baseline, candidate, actor.getLoggedInProviderNo());
         });
     }
 

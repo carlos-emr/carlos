@@ -66,7 +66,7 @@ class RourkeAdapterTest {
         var post = submission();
         post.put("p4_immunization", "line one\n'quoted' & <more>");
         post.put("c_birthRemarks", "");
-        var result = before.patch(BINDINGS, before.fingerprint(), post);
+        var result = before.patch(BINDINGS, before.fingerprint(), post).values();
         assertEquals(before.values().flags(), result.flags());
         assertEquals("Historical", result.columns().get("c_pName"));
         assertEquals("", result.columns().get("c_birthRemarks"));
@@ -84,7 +84,7 @@ class RourkeAdapterTest {
         post.put("b", "on");
         assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, before.fingerprint(), post));
         post.put("b", "");
-        var result = before.patch(BINDINGS, before.fingerprint(), post);
+        var result = before.patch(BINDINGS, before.fingerprint(), post).values();
         assertEquals(Map.of("a", true, "b", false, "imported_flag", true), result.flags());
         var stale = new RourkeSnapshot(1, 3, 6, before.values(), Map.of());
         assertThrows(RehabSubmission.Stale.class, () -> stale.patch(BINDINGS, before.fingerprint(), post));

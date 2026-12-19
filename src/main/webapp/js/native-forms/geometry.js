@@ -48,7 +48,7 @@ class NativeGeometry {
         for (const key of this.view.model.context.dateKeys ?? []) {
             if (!this.calendars.has(key)) throw new Error('Missing calendar');
         }
-        for (const button of panels.querySelectorAll('.date-tool[data-target]')) {
+        for (const button of panels.querySelectorAll('.date-tool[data-target]:has(> img)')) {
             const input = this.view.inputs.get(button.dataset.target);
             const name = input?.getAttribute('aria-label');
             if (!name) throw new Error('Calendar without a labelled field');
@@ -57,8 +57,17 @@ class NativeGeometry {
         if (this.lists.length) panels.append(...this.lists);
     }
     verifyActions() {
-        for (const place of this.slots.values()) {
-            if (!place.closest('section[hidden]')) throw new Error('Missing workflow action');
+        const context = this.view.model.context;
+        if (context.importsUnavailable === true && (context.imports || context.importUrl))
+            throw new Error('Conflicting import availability');
+        for (const [id, place] of this.slots) {
+            if (context.pageNumber && place.closest('section[hidden]')) continue;
+            if (!id.startsWith('imports:') || context.importsUnavailable !== true)
+                throw new Error('Missing workflow action');
+            const button = element('button', 'native-imports', 'Chart imports unavailable');
+            button.type = 'button';
+            button.disabled = true;
+            this.slot('imports', id.slice('imports:'.length), button);
         }
     }
     slot(kind, key, control) {

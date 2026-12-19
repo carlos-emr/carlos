@@ -44,7 +44,7 @@ A separate baseline applied only these corrections to the original view. For the
 
 Both Questionnaires passed the HL7 Java validator against R4 4.0.1 and SDC 4.0.0 Advanced Rendering. The layout StructureDefinition passed the R4 check. The [validation record](evidence/hl7-validation.json) and [rerun instructions](fhir/validation.md) document the two warnings on each Questionnaire per profile, optional narrative and offline language validation. MIME and local answer codes were not externally verified. The [CARLOS extension](standards.md) specifies the visual layout. HL7 defines the mechanism for identifying that extension as critical.
 
-These tests cover new synthetic charts at the documented settings. They do not establish cross-browser equivalence, every populated historical state, clinical correctness, independent terminology conformance or end-to-end equivalence of printing and writes. Further acceptance follows the [implementation plan](implementation.md). No production deployment, legacy retirement, change to clinical storage, eForm migration or activation step is part of this release.
+See the [separate populated history and update trial](import-validation.md) for the original OSCAR records. These visual tests cover new synthetic charts at the documented settings. They do not establish cross-browser equivalence, every populated historical state, clinical correctness, independent terminology conformance or end-to-end equivalence of printing and writes. Further acceptance follows the [implementation plan](implementation.md). No production deployment, legacy retirement, change to clinical storage, eForm migration or activation step is part of this release.
 
 ## Repeat the comparisons
 

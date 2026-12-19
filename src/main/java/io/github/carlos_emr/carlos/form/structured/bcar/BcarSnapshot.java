@@ -85,7 +85,7 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
             if (source == 0 || field.readOnly()) shown = chart.getProperty(name, shown);
             if (field.kind().flag()) {
                 flags.put(key, "X".equals(shown));
-                if (!"X".equals(shown) && !"".equals(shown)) issues.put(key, Issue.UNRECOGNIZED.code());
+                if (!"X".equals(shown) && !"".equals(shown)) issues.putIfAbsent(key, Issue.UNRECOGNIZED.code());
             } else {
                 text.put(key, shown);
             }
@@ -146,6 +146,7 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 throw new IllegalArgumentException("Unexpected BC-AR field");
             }
             String value = entry.getValue();
+            if (value == null) throw new IllegalArgumentException("Missing BC-AR field value");
             if (binding.field().kind().flag()) {
                 value = switch (value) {
                     case "on" -> "X";
@@ -189,7 +190,9 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 && binding.name().startsWith("mt_") ? longKey : shortKey;
         var prior = candidate.get(key);
         if (prior != null && prior.text().equals(value)) return;
-        if (value.isEmpty()) {
+        // Both native writers keep a cleared existing page-zero row as an
+        // explicit blank. Page-local clears remove the row from the new revision.
+        if (value.isEmpty() && (prior == null || binding.coordinate().page() != 0)) {
             candidate.remove(key);
         } else {
             if (value.contains("\0") || !StandardCharsets.UTF_8.newEncoder().canEncode(value)

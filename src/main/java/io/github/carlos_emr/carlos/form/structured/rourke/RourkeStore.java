@@ -166,7 +166,7 @@ final class RourkeStore {
         return new RourkeSnapshot(patient, id, latest, new LegacyFormValues(columns, flags, notes), unusual);
     }
 
-    int append(RourkeSnapshot old, LegacyFormValues candidate, String provider, Map<String, String> edits)
+    int append(RourkeSnapshot old, RourkeSnapshot.Revision revision, String provider)
             throws SQLException {
         if (connection.getAutoCommit() || connection.isReadOnly() || !transactional()) {
             throw new IllegalStateException("Atomic form storage unavailable");
@@ -175,6 +175,7 @@ final class RourkeStore {
         if (provider == null || provider.isBlank() || provider.length() > 6 || patient <= 0) {
             throw new IllegalArgumentException("Invalid native identity");
         }
+        var candidate = revision.values();
         var columns = new HashMap<>(candidate.columns());
         columns.put("provider_no", provider);
         columns.put("demographic_no", Integer.toString(patient));
@@ -198,8 +199,7 @@ final class RourkeStore {
                 }
             }
         }
-        var unusual = new HashMap<>(old.unusual());
-        unusual.keySet().removeAll(edits.keySet());
+        var unusual = revision.unusual();
         try (var statement = connection.prepareStatement("""
                 INSERT INTO form_boolean_value(form_name,form_id,field_name,value)
                 VALUES ('formRourke2017',?,?,?)""")) {

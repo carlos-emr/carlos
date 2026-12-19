@@ -52,6 +52,15 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
 
     @Override public String toString() { return "RourkeSnapshot[redacted]"; }
 
+    /** Keep non-boolean database values with the validated row until the append is verified. */
+    record Revision(LegacyFormValues values, Map<String, Integer> unusual) {
+        Revision {
+            unusual = Map.copyOf(unusual);
+        }
+
+        @Override public String toString() { return "Revision[redacted]"; }
+    }
+
     String created() {
         return Objects.toString(values.columns().get("formCreated"), "");
     }
@@ -66,7 +75,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
     }
 
     /** The host decoded duplicate-free sparse edits. An unchecked member of a touched group is explicit. */
-    LegacyFormValues patch(FormBindings bindings, String expected, Map<String, String> posted) {
+    Revision patch(FormBindings bindings, String expected, Map<String, String> posted) {
         if (!fingerprint().equals(expected)) throw new RehabSubmission.Stale();
         if (!created().equals(posted.get("formCreated")) || !"".equals(posted.get("studyID"))
                 || !Set.of("", "true").contains(posted.get("confirmedIncomplete"))) {
@@ -75,6 +84,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         var pending = new HashSet<>(posted.keySet());
         pending.removeAll(HEADERS);
         var edits = new ArrayList<LegacyPatchService.Edit>();
+        var retained = new HashMap<>(unusual);
         var columns = new HashSet<String>();
         var flags = new HashSet<String>();
         for (var field : bindings.fields()) {
@@ -90,6 +100,8 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
                     default -> throw new IllegalArgumentException("Invalid native flag");
                 };
                 edits.add(new FlagEdit(key, state));
+                // A header or scalar name can also occur in imported flags. Only a flag edit replaces its raw value.
+                retained.remove(key);
             } else if (NOTES.contains(key)) {
                 edits.add(new ExtensionEdit(key, normalize(key, value)));
             } else {
@@ -107,7 +119,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         if (start != null && birth != null && !Objects.equals(start, values.columns().get("c_startOfGestation"))) {
             CompletedWeeksCalculator.calculate(parseDate(start), parseDate(birth));
         }
-        return candidate;
+        return new Revision(candidate, retained);
     }
 
     /** Prevent unknown imported flags from shadowing report parameters or supplying image URLs. */

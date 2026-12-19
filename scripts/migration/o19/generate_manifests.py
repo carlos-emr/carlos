@@ -50,6 +50,7 @@ $CARLOS_CTL_SRC, an installed carlos-ctl package, or /usr/lib/carlos-ctl.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import importlib.util
 import json
@@ -77,7 +78,9 @@ MANIFEST_FORMAT = 1
 #: win on every clinic-customised status: it must refuse, not misread.
 #: Format 6 requires the importer to derive clinic preferences after
 #: replacing the Facility seed. Format 5 silently keeps install defaults.
-SCHEMA_MANIFEST_FORMAT = 6
+# Format 7 requires verbatim native form copies, including zero dates,
+# and validation of every revision, patient link and child answer.
+SCHEMA_MANIFEST_FORMAT = 7
 #: Preflight format 2 adds APPOINTMENT_STATUS_RULES to the inlined block.
 PREFLIGHT_MANIFEST_FORMAT = 2
 
@@ -3687,6 +3690,31 @@ def schema_objects(schema: Schema) -> frozenset:
     return frozenset(out)
 
 
+def add_native_form_tables(source: Schema, target: Schema, province: str) -> None:
+    """Include the optional OSCAR Galaxy tables missing from the pinned upstream tree.
+
+    Only the BC target carries the antenatal tables. Keep these release additions
+    out of the dated upstream patch fingerprint. Refuse drift instead of silently
+    taking an intersection that would lose answers.
+    """
+    patch = load_schema([Path(__file__).resolve().parent / "fixtures" / "galaxy-native-tables.sql"])
+    names = {"formRourke2017", "form_boolean_value"}
+    antenatal = {"formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"}
+    if set(patch.tables) != names | antenatal:
+        raise SystemExit("Unexpected Galaxy native form schema")
+    if province == "bc":
+        names.update(antenatal)
+    for name in sorted(names):
+        columns = patch.tables[name]
+        if name in source.tables and source.tables[name] != columns:
+            raise SystemExit(f"Review overlapping OSCAR schema for {name}")
+        if set(columns) != set(target.tables.get(name, {})):
+            raise SystemExit(f"Native form column drift for {name} in {province}")
+        source.tables[name] = columns.copy()
+        if name in patch.pks:
+            source.pks[name] = list(patch.pks[name])
+
+
 def build_profile(oscar: Path, province: str, ov_schema,
                   origins: Optional[Dict[str, str]] = None,
                   o19: Optional[Schema] = None,
@@ -3739,7 +3767,13 @@ def build_profile(oscar: Path, province: str, ov_schema,
             raise SystemExit("SEED_COUNT_ADDITIONS: invalid fresh reference count for " + t)
         seed_counts[t] += n
 
+    o19 = copy.deepcopy(o19)
+    add_native_form_tables(o19, carlos, province)
     tables = build_tables(o19, carlos, ov_schema, province)
+    for name in ("formRourke2017", "form_boolean_value", "formBCAR2020",
+                 "formBCAR2020Data", "formBCAR2020Text"):
+        if name in tables:
+            tables[name]["native_form"] = "verbatim-v1"
     unknown = sorted(t for t, e in tables.items() if e["class"] == "unknown")
     if unknown:
         print("NOTE: {0} O19-only tables are UNCLASSIFIED (class 'unknown') "

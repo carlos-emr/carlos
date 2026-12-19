@@ -183,6 +183,20 @@ async function geometryChecks(browser) {
     assert.deepEqual(JSON.parse(next.nativePatch), {note: 'Next'});
     await rows.close();
 
+    // Clinical history remains readable without chart import access. Missing
+    // configuration alone must never be treated as an access decision.
+    const unavailable = structuredClone(data);
+    unavailable.context.geometry.pages[0].items.push({kind: 'imports', target: 'note'});
+    await (await mount(browser, unavailable, {invalid: true})).close();
+    unavailable.context.importsUnavailable = true;
+    const restricted = await mount(browser, unavailable);
+    assert(await restricted.page.getByRole('button', {name: 'Chart imports unavailable'}).isDisabled());
+    assert(await restricted.page.locator('#item-note').isEditable());
+    assert.equal(await restricted.page.locator('[data-import]').count(), 0);
+    await restricted.close();
+    unavailable.context.imports = {note: []};
+    await (await mount(browser, unavailable, {invalid: true})).close();
+
     for (const corrupt of [
         layout => { layout.navigation.rows = [[1, 1, 3]]; },
         layout => { layout.navigation.rows = [[1, 3]]; },

@@ -82,12 +82,12 @@ class RourkeStorageIntegrationTest {
                 edits.put("p4_immunization", "IV test 'visit' & follow-up");
                 edits.put("c_startOfGestation", "11/04/2025");
                 var candidate = historical.patch(definition.bindings(), historical.fingerprint(), edits);
-                int id = store.append(historical, candidate, "999998", edits);
+                int id = store.append(historical, candidate, "999998");
                 assertTrue(id > base);
                 var saved = store.read(patient, id, id, false);
                 assertEquals(historical.values().flags(), saved.values().flags());
                 assertEquals(historical.unusual(), saved.unusual());
-                assertEquals(candidate.extensions(), saved.values().extensions());
+                assertEquals(candidate.values().extensions(), saved.values().extensions());
                 assertEquals(historical, store.read(patient, base, base, false));
                 var properties = saved.report(definition.bindings());
                 assertEquals("40 weeks", properties.getProperty("c_gestationalAge"));
@@ -114,7 +114,7 @@ class RourkeStorageIntegrationTest {
                 assertEquals(0, empty.size());
                 edits.put("p4_immunization", "FAIL_TEST");
                 var failure = saved.patch(definition.bindings(), saved.fingerprint(), edits);
-                var trigger = assertThrows(SQLException.class, () -> store.append(saved, failure, "999998", edits));
+                var trigger = assertThrows(SQLException.class, () -> store.append(saved, failure, "999998"));
                 assertEquals("45000", trigger.getSQLState());
             } finally {
                 connection.rollback();
