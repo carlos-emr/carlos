@@ -3,13 +3,12 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreventionClassifier.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.80952380952381,
-    "instructions": 96.1100569259962,
-    "branches": 86.15384615384616,
+    "lines": 95.28985507246377,
+    "instructions": 96.76232523914643,
+    "branches": 89.1213389121339,
     "missedLines": [
       99,
       144,
-      151,
       162,
       222,
       279,
@@ -19,12 +18,6 @@
       326,
       327,
       328,
-      417,
-      493,
-      495,
-      496,
-      497,
-      501,
       530,
       531
     ],
@@ -48,22 +41,12 @@
       330,
       333,
       340,
-      416,
-      431,
-      489,
-      490,
-      495,
-      498,
-      502,
-      503,
-      506,
       507,
       508,
-      510,
       514
     ],
     "executableLines": 276,
     "sourceBlob": "4759e5c2ac1e272b268d2304f1ddac8cd8a3cbfb"
   },
-  "evidenceSha256": "3cf3647bd6df17996e4706bfb17b1947892f316c415efe8ce084fcff02f7491e"
+  "evidenceSha256": "5edb4bc0ac62b3cf10a2720e80a287bf02666a7ce4987ac97376a82f690faf92"
 }
