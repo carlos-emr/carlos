@@ -242,6 +242,23 @@ public final class NativeFormRegistry {
         return historical(selected, Optional.of(current.release()));
     }
 
+    /**
+     * Resolve a previously captured report directly from its approved release. The caller has
+     * verified the patient, table and revision from a consistent export snapshot. Do not query
+     * the live chart or require a working active installation to print a preserved edition.
+     *
+     * @param view approved chart entry point
+     * @param release exact, non-null edition and manifest recorded with the row
+     * @return the matching definition from the archive or an identical installed release
+     * @throws IOException if the release cannot be verified
+     */
+    public static Definition captured(String view, Release release) throws IOException {
+        if (release == null || view == null || !supportsLegacy(view)) throw new IOException("Invalid native report pin");
+        return INSTANCE.lookup(view, config("carlos.forms.root", "structured_forms_root"),
+                config("carlos.forms.catalog", "structured_forms_catalog"), release, true)
+                .orElseThrow(() -> new IOException("Historical native release missing"));
+    }
+
     /** Recover the definition used to open this editor. An expired or evicted key requires reopening. */
     public static Definition pinned(String key) {
         synchronized (INSTANCE.pinned) {
@@ -256,6 +273,11 @@ public final class NativeFormRegistry {
     }
 
     Optional<Definition> lookup(String view, String root, String catalog, Release historical) throws IOException {
+        return lookup(view, root, catalog, historical, false);
+    }
+
+    Optional<Definition> lookup(String view, String root, String catalog, Release historical,
+                                boolean allowIdenticalInstalledRelease) throws IOException {
         try {
             Path base = root == null ? null : Path.of(root);
             var route = NativeFormCatalog.read(base, catalog).get(view);
@@ -263,7 +285,13 @@ public final class NativeFormRegistry {
                 if (!route.manifests().contains(historical.digest()) || base == null) {
                     throw new IOException("Unreviewed historical release");
                 }
-                base = base.resolveSibling(base.getFileName() + ".archive").resolve(historical.digest());
+                var archive = base.resolveSibling(base.getFileName() + ".archive").resolve(historical.digest());
+                // An absent archive may use the same bytes from the installed directory. A
+                // present but incomplete or damaged archive must still fail verification.
+                if (!allowIdenticalInstalledRelease || !historical.digest().equals(route.active())
+                        || !java.nio.file.Files.notExists(archive, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    base = archive;
+                }
             }
             var verified = route == null || base == null ? null : packages.load(base, route.id());
             if (verified == null) {

@@ -120,10 +120,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                     || !group.id().equals(root.text("ID"))) {
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             }
-            var installed = NativeFormRegistry.resolve(
-                    edition2017 ? "formrourke2017complete" : "formrourke2020complete",
-                    positiveId(patient), positiveId(group.id()));
-            var selected = release(group, revision, installed);
+            var selected = release(group, revision, NativeFormRegistry::captured);
             if (selected.isPresent()) {
                 var definition = selected.get();
                 RourkeReport.write(output, definition, properties(group, plan.demographic(), definition.bindings()), PAGES);
@@ -153,41 +150,32 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 output.toByteArray(), SUB_CLASSES.get(group.table()), event, author, metadata, List.of());
     }
 
-    private static int positiveId(String text) throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
-        try {
-            int value = Integer.parseInt(text);
-            if (value > 0) return value;
-        } catch (NumberFormatException invalid) {
-            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        }
-        throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+    @FunctionalInterface
+    interface ReportLookup {
+        NativeFormRegistry.Definition load(String view, Release release) throws IOException;
     }
 
-    /** Resolve against the captured ledger evidence. Never replace a missing historical edition. */
+    /** Resolve only the revision seen by the export reader, without a live chart or deployment lookup for legacy rows. */
     static Optional<NativeFormRegistry.Definition> release(
-            CdsExportDataSummaryPlanner.Group group, ReportRevision revision,
-            Optional<NativeFormRegistry.Definition> installed) throws IOException {
+            CdsExportDataSummaryPlanner.Group group, ReportRevision revision, ReportLookup lookup) throws IOException {
         var root = group.rows().getFirst();
-        if (revision == null) {
-            // An old capture without provenance cannot identify the correct installed release.
-            if (installed.isPresent()) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            return Optional.empty();
-        }
-        if (!revision.table().equals(group.table()) || !group.id().equals(Integer.toString(revision.record()))
+        if (revision == null || !revision.table().equals(group.table())
+                || !group.id().equals(Integer.toString(revision.record()))
                 || !group.id().equals(root.text("ID"))
                 || !Integer.toString(revision.patient()).equals(root.text("demographic_no"))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
-        if (installed.isEmpty()) {
-            if (revision.digest() != null) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            return Optional.empty();
-        }
-        if (!installed.get().table().equals(group.table())) {
+        // A null digest from the left join is explicit evidence of an unpinned row.
+        // An absent revision above is ambiguous and does not authorize a Jasper fallback.
+        if (revision.digest() == null) return Optional.empty();
+        var pin = new Release(revision.form(), revision.edition(), revision.digest());
+        String view = FormRourke2017.FORM_TABLE.equals(group.table())
+                ? "formrourke2017complete" : "formrourke2020complete";
+        var selected = lookup.load(view, pin);
+        if (!group.table().equals(selected.table()) || !view.equals(selected.view()) || !pin.equals(selected.release())) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
-        var pin = revision.digest() == null ? Optional.<Release>empty()
-                : Optional.of(new Release(revision.form(), revision.edition(), revision.digest()));
-        return Optional.of(NativeFormRegistry.historical(installed.get(), pin));
+        return Optional.of(selected);
     }
 
     /** Bundled 2017 prints the historical demographics. Bundled 2020 preserves its chart defaults. */

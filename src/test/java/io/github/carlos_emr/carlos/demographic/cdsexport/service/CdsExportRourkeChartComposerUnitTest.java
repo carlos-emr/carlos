@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTa
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -113,15 +112,20 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         var current = new NativeFormRegistry.Definition("native-row-and-flags", "formrourke2017complete",
                 "Rourke2017", group.table(), BINDINGS, "a".repeat(64), "Example", "{}", Map.of(), null, List.of());
         var pin = new ReportRevision(27, group.table(), 12, "rourke-2017", "2017", "a".repeat(64));
-        var active = Optional.of(current);
+        CdsExportRourkeChartComposer.ReportLookup active = (view, release) -> current;
+        var unpinned = new ReportRevision(27, group.table(), 12, null, null, null);
+        assertThat(CdsExportRourkeChartComposer.release(group, unpinned, (view, release) -> {
+            throw new AssertionError("A captured legacy row must not consult an installed package");
+        })).isEmpty();
         assertThat(CdsExportRourkeChartComposer.release(group, pin, active)).contains(current);
-        assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, pin, Optional.empty()))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
+        assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, pin, (view, release) -> {
+            throw new java.io.IOException("Missing archive");
+        })).isInstanceOf(java.io.IOException.class);
         assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, null, active))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
         var unknown = new ReportRevision(27, group.table(), 12, pin.form(), pin.edition(), "b".repeat(64));
         assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, unknown, active))
-                .isInstanceOf(java.io.IOException.class);
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
         var other = new ReportRevision(28, group.table(), 12, pin.form(), pin.edition(), pin.digest());
         assertThatThrownBy(() -> CdsExportRourkeChartComposer.release(group, other, active))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
@@ -174,7 +178,8 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     private static CdsExportDataSummaryOccurrenceService.Plan plan(Group group, String lastName) {
         var demographic = demographic(lastName);
         return new CdsExportDataSummaryOccurrenceService.Plan(
-                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), demographic);
+                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                demographic, null, Map.of(group.table(), new ReportRevision(27, group.table(), 12, null, null, null)));
     }
 
     private static CdsExportRourkeChartComposer composer() {
