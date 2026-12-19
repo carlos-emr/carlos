@@ -1425,3 +1425,12 @@ release-lane union. No waiver was added, and no new floor is zero. This
 focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e.json)
 and [the second run](../../scripts/coverage/evidence/165e3d3a5426f274526b7d212b46b89b0b398174bad5c96717a19d955b872b94.json)
+
+`c4790af48` corrects the refusal messages of `MessengerGroupManager` and
+`MessengerDemographicManagerImpl`, which named a security object other than the
+one they check. Both faults were older than this PR. A focused run at
+`83ff0b480` of the 17 test classes that name either manager passed 546 tests,
+with no failures, errors or skips. It executed every changed line and branch of
+both managers, which keep their 100% floors, now bound to the corrected
+sources.
+[Measured evidence](../../scripts/coverage/evidence/20a5d489364afa1ece85548c5681c746907fa0e0313d0569500684ec8e18de40.json)
