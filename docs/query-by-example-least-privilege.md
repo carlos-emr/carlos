@@ -127,6 +127,10 @@ MariaDB block that rebuilds the account's privileges from that list:
    the desired output columns explicitly. Use qualified wildcards or name
    the columns in joins with derived tables. Direct SQL clients still
    need to name the live columns.
+   The 16,384-character limit applies to the submitted SQL. Wildcard
+   expansion can add up to 16,384 more characters across the statement.
+   If many wide projections exceed that allowance, select fewer columns
+   or use fewer wildcards.
 4. It asserts that nothing outside the list survived, and fails loudly if anything did.
 
 It runs as a MariaDB administrator with the CARLOS schema as the default database, needs MariaDB

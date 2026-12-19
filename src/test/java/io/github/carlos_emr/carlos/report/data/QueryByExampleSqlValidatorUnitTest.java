@@ -308,6 +308,19 @@ class QueryByExampleSqlValidatorUnitTest {
     }
 
     @Test
+    void shouldAllowTheFullInputLimit_whenTheValidatorSuppliesTheColumnList() throws Exception {
+        String prefix = "SELECT m.* FROM CVCMapping m WHERE m.oscarName = '";
+        String sql = prefix + "x".repeat(QueryByExampleSqlValidator.MAX_SQL_CHARACTERS - prefix.length() - 1) + "'";
+        String expected = sql.replace("m.*", "m.id, m.oscarName, m.cvcSnomedId, m.preferCVC");
+        assertThat(sql).hasSize(QueryByExampleSqlValidator.MAX_SQL_CHARACTERS);
+        assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(expected);
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql + " ", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessage("SQL query exceeds the allowed length");
+    }
+
+    @Test
     void shouldRejectUnsupportedAndOversizedStarExpansions_whenPreparingAReport() {
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
                 "SELECT * AS fields FROM CVCImmunization", properties("carlos")))

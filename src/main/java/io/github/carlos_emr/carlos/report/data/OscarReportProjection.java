@@ -95,7 +95,9 @@ final class OscarReportProjection {
     /** Replace only parsed select-list stars, preserving literals, parameters and every other byte. */
     static String expand(String sql, Set<PlainSelect> blocks) throws QueryByExampleValidationException {
         var replacements = new TreeMap<Integer, String>(Comparator.reverseOrder());
-        int length = sql.length();
+        // The validator already bounded the submitted SQL. Give generated column lists
+        // their own allowance so a supported wildcard still works at the input limit.
+        int remainingGrowth = QueryByExampleSqlValidator.MAX_SQL_CHARACTERS;
         for (var block : blocks) {
             var sources = new Sources();
             sources.collect(block.getFromItem(), block.getJoins());
@@ -104,7 +106,11 @@ final class OscarReportProjection {
                 if (!(item.getExpression() instanceof AllColumns star)) continue;
                 String projection = columns(sources, star, item, sql);
                 if (projection != null) {
-                    length = expandedLength(length, projection);
+                    remainingGrowth -= projection.length() - 1; // replacing the single '*'
+                    if (remainingGrowth < 0) {
+                        throw new QueryByExampleValidationException(
+                                "Wildcard expansion exceeds the length limit. Select fewer columns or use fewer wildcards.");
+                    }
                     replacements.put(starPosition(sql, item), projection);
                 }
             }
@@ -112,14 +118,6 @@ final class OscarReportProjection {
         var result = new StringBuilder(sql);
         replacements.forEach((index, columns) -> result.replace(index, index + 1, columns));
         return result.toString();
-    }
-
-    private static int expandedLength(int length, String projection) throws QueryByExampleValidationException {
-        int expanded = length + projection.length() - 1;
-        if (expanded > QueryByExampleSqlValidator.MAX_SQL_CHARACTERS) {
-            throw new QueryByExampleValidationException("Name the report columns to stay within the query length limit");
-        }
-        return expanded;
     }
 
     /** Parentheses group joins within a SELECT. A subquery has its own independently validated block. */
