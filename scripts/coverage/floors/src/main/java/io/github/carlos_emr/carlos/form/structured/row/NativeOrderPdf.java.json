@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderPdf.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.56603773584905,
+    "instructions": 91.71348314606742,
+    "branches": 78.04878048780488,
+    "missedLines": [
+      67,
+      74,
+      75,
+      76,
+      85,
+      116,
+      132,
+      133,
+      165,
+      166
+    ],
+    "missedBranchLines": [
+      62,
+      66,
+      72,
+      79,
+      84,
+      91,
+      115,
+      121,
+      126,
+      133,
+      159,
+      161,
+      165,
+      184,
+      186
+    ],
+    "executableLines": 106,
+    "sourceBlob": "5555e91b603692b3e5c9e0da8c7b506d1c92b6eb"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportWorkflow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 79.16666666666667,
+    "instructions": 82.4,
+    "branches": 80.88235294117646,
+    "missedLines": [
+      52,
+      53,
+      54,
+      55,
+      56,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      104,
+      105,
+      157,
+      158,
+      164,
+      165,
+      177,
+      178,
+      183
+    ],
+    "missedBranchLines": [
+      53,
+      59,
+      61,
+      127,
+      147,
+      156,
+      163,
+      181,
+      182
+    ],
+    "executableLines": 96,
+    "sourceBlob": "7e8b8d43495540fbeabdba83659e73ed7b59db15"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}

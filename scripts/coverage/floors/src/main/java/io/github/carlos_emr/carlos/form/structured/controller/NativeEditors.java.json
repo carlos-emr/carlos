@@ -3,9 +3,9 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeEditors.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.9090909090909,
-    "instructions": 82.85024154589372,
-    "branches": 62.0,
+    "lines": 91.42857142857143,
+    "instructions": 85.10158013544019,
+    "branches": 64.28571428571429,
     "missedLines": [
       51,
       87,
@@ -27,10 +27,11 @@
       144,
       153,
       154,
-      158
+      157,
+      160
     ],
-    "executableLines": 66,
-    "sourceBlob": "1bccb168f20de348c679c6c609b6272c0d7749b3"
+    "executableLines": 70,
+    "sourceBlob": "ec2171ee0e143a229154e87351e7d3d50e0e0e94"
   },
-  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
 }

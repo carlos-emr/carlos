@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeGrowthWorkflow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.33333333333333,
+    "instructions": 97.44,
+    "branches": 93.02325581395348,
+    "missedLines": [
+      127,
+      156
+    ],
+    "missedBranchLines": [
+      91,
+      126,
+      144,
+      154,
+      162
+    ],
+    "executableLines": 75,
+    "sourceBlob": "4e8e3ec09514c9f515e17526f6565737dcbac842"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}

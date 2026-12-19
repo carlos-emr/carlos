@@ -3,7 +3,7 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowReferral.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.65217391304348,
+    "lines": 96.07843137254902,
     "instructions": 93.5251798561151,
     "branches": 78.84615384615384,
     "missedLines": [
@@ -16,11 +16,13 @@
       49,
       53,
       61,
-      82,
-      106
+      75,
+      84,
+      91,
+      115
     ],
-    "executableLines": 46,
-    "sourceBlob": "4bf3e689649fd04d691cf549028ff93c4b421fb9"
+    "executableLines": 51,
+    "sourceBlob": "487afe79009ac7637fedbf6c5f76c1b0c319646b"
   },
-  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
 }

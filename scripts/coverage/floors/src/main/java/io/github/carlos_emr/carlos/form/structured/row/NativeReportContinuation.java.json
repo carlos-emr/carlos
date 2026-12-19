@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeReportContinuation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.65517241379311,
+    "instructions": 85.46511627906976,
+    "branches": 57.142857142857146,
+    "missedLines": [
+      38,
+      50,
+      71
+    ],
+    "missedBranchLines": [
+      37,
+      48,
+      49,
+      54,
+      61,
+      70
+    ],
+    "executableLines": 29,
+    "sourceBlob": "d9bd53cbbd8d7b955cf810f83e593e943d5e9fc6"
+  },
+  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+}
