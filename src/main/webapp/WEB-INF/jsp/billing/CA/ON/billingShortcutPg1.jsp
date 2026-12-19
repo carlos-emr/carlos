@@ -923,8 +923,19 @@ function setupServiceDates() {
     MA.length = 0;
     for (var i in dates) {
         if (dates[i])
-            MA[MA.length] = new Date(dates[i]);
+            MA[MA.length] = serviceDateFromText(dates[i]);
     }
+}
+
+// A selected service date is a calendar day, written as YYYY-MM-DD. new Date() reads that form as
+// midnight UTC, which is the evening before west of Greenwich, so every return from review moved
+// each date back one day when the calendar was next closed (#7299). Build the day in local time.
+function serviceDateFromText(text) {
+    var day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(text).trim());
+    if (!day) {
+        return new Date(text);
+    }
+    return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
 }
 
 function closed(cal) {
