@@ -707,13 +707,18 @@ public class BillingSaveBilling2Action extends ActionSupport {
      *
      * <p>The caller parses once before any persistence so malformed non-empty appointment numbers
      * reject the request instead of silently saving a bill detached from its appointment.</p>
+     *
+     * <p>The appointment is locked here, before any claim is inserted, as the appointment unbill
+     * ({@code BcClaimUnbillService}) locks it before it reads the appointment's claims and as the
+     * Ontario save does. The two then run one after the other: an unbill sees the claims a save
+     * committed, and the two never wait on each other's rows in opposite order.</p>
      */
     private void updateAppointmentStatus(BillingSessionBean bean, int apptNo) {
         if (apptNo == 0) {
             return;
         }
 
-        Appointment appt = appointmentDao.find(apptNo);
+        Appointment appt = appointmentDao.findForUpdate(apptNo);
         if (appt == null) {
             log.warn("BC billing save could not update linked appointment because it was not found");
             return;
