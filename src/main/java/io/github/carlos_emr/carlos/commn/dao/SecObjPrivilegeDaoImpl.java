@@ -152,18 +152,6 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
     }
 
     @Override
-    public int countObjectsByName(String objName) {
-        String sql = "SELECT COUNT(*) FROM SecObjPrivilege p WHERE p.id.objectName = ?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, objName);
-        List<Object> resultList = query.getResultList();
-        if (resultList.isEmpty()) {
-            return 0;
-        }
-        return (((Long) resultList.get(0))).intValue();
-    }
-
-    @Override
     public List<Object[]> findByFormNamePrivilegeAndProviderNo(String formName, String privilege, String providerNo) {
         String sql = "SELECT p, r FROM SecObjPrivilege p, Secuserrole r "
                 + "WHERE p.id.roleUserGroup = r.roleName "

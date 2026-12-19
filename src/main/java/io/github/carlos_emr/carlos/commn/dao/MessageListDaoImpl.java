@@ -96,22 +96,6 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
         return query.getResultList();
     }
 
-    /**
-     * Caution: excludes message recipients with a deleted status.
-     *
-     * @param messageNo
-     * @param locationNo
-     * @return
-     */
-    @Override
-    public List<MessageList> findByMessageNoAndLocationNo(Long messageNo, Integer locationNo) {
-        Query query = createQuery("ml",
-                "ml.message = ?1 and ml.status not like 'del' and ml.remoteLocation = ?2 order by ml.message");
-        query.setParameter(1, messageNo);
-        query.setParameter(2, locationNo);
-        return query.getResultList();
-    }
-
     @Override
     public List<MessageList> findByMessage(Long messageNo) {
         Query query = createQuery("ml", "ml.message = ?1");
@@ -132,17 +116,6 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
         Query query = createQuery("ml", "ml.providerNo = ?1 and ml.status ='new' AND " + LOCAL_RECIPIENT);
         query.setParameter(1, providerNo);
         return query.getResultList();
-    }
-
-    @Override
-    public int findUnreadByProviderAndAttachedCount(String providerNo) {
-        Query query = entityManager.createQuery(
-                "select count(ml) from MessageList ml, MsgDemoMap m where ml.providerNo= ?1 and ml.status='new'"
-                + " and ml.message=m.messageID AND " + LOCAL_RECIPIENT);
-
-        query.setParameter(1, providerNo);
-        return getCountResult(query).intValue();
-
     }
 
     @Override

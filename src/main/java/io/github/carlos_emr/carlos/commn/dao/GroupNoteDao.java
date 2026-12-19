@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
@@ -42,8 +41,6 @@ public interface GroupNoteDao extends AbstractDao<GroupNoteLink> {
     boolean lockNoteForGroupUpdate(Integer noteId);
 
     public List<GroupNoteLink> findLinksByDemographic(Integer demographicNo);
-
-    public List<GroupNoteLink> findLinksByDemographicSince(Integer demographicNo, Date lastDateUpdated);
 
     public List<GroupNoteLink> findLinksByNoteId(Integer noteId);
 

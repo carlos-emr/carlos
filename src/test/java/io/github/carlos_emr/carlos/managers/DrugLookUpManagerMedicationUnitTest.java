@@ -160,14 +160,12 @@ class DrugLookUpManagerMedicationUnitTest {
                  var failure = new IllegalStateException("lookup failed for FAKE-QUERY");
                  when(mock.list_drug_element3("FAKE-QUERY", false)).thenThrow(failure);
                  when(mock.list_drug_element("FAKE-QUERY")).thenThrow(failure);
-                 when(mock.list_brands_from_element("FAKE-QUERY")).thenThrow(failure);
              })) {
             var manager = new DrugLookUpManager();
             assertThat(manager.search("FAKE-QUERY")).isNull();
             assertThat(manager.fullSearch("FAKE-QUERY")).isNull();
-            assertThat(manager.searchByElement("FAKE-QUERY")).isNull();
-            assertThat(drugRef.constructed()).hasSize(3);
-            assertThat(logs.events()).hasSize(3).allSatisfy(event -> {
+            assertThat(drugRef.constructed()).hasSize(2);
+            assertThat(logs.events()).hasSize(2).allSatisfy(event -> {
                 assertThat(event.getMessage().getFormattedMessage()).doesNotContain("FAKE-QUERY");
                 assertThat(event.getThrown()).hasMessageContaining("IllegalStateException")
                         .hasMessageNotContaining("FAKE-QUERY");

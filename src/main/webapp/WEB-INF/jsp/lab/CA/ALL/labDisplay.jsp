@@ -3226,20 +3226,6 @@ input[id^='acklabel_']{
 
 </body>
 </html>
-<%!
-    public String[] divideStringAtFirstNewline(String s) {
-        int i = s.indexOf("<br />");
-        String[] ret = new String[2];
-        if (i == -1) {
-            ret[0] = new String(s);
-            ret[1] = null;
-        } else {
-            ret[0] = s.substring(0, i);
-            ret[1] = s.substring(i + 6);
-        }
-        return ret;
-    }
-%>
 <%--
    AD Address
    CE Coded Entry

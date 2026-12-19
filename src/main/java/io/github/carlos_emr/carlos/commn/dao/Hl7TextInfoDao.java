@@ -68,8 +68,6 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
 
     public Hl7TextInfo findLabId(int labId);
 
-    public List<Hl7TextInfo> findByHealthCardNo(String hin);
-
     public List<Hl7TextInfo> searchByAccessionNumber(String acc);
 
     public List<Hl7TextInfo> searchByAccessionNumber(String acc1, String acc2);
@@ -94,9 +92,6 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
      */
     List<Hl7TextInfo> findLabelHistory(String accession, String feed, String facility, String healthNumber);
 
-    public Hl7TextInfo findLatestVersionByAccessionNumberOrFillerNumber(
-            String acc, String fillerNumber);
-
     public List<Hl7TextMessageInfo> getMatchingLabs(String hl7msg);
 
     public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo(String accession);
@@ -107,8 +102,6 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber, Integer selectedLab);
 
     public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus();
-
-    public void updateResultStatusByLabId(String resultStatus, int labNumber);
 
     public void createUpdateLabelByLabNumber(String label, int lab_no);
 

@@ -246,14 +246,6 @@ public class BillingOnCorrectionViewModelAssembler {
         b.currentSite(resolvedSite);
     }
 
-    private static String escapeForHtmlAttr(String v) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(v);
-    }
-
-    private static String escapeForHtml(String v) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(v);
-    }
-
     private static String nullToEmpty(String s) { return s == null ? "" : s; }
 
     /**

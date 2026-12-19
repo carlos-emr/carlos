@@ -515,19 +515,6 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
     }
 
     @Override
-    public List<Object[]> search_bill_generic(int billingNo) {
-        Query query = entityManager.createQuery("select distinct d.lastName, d.firstName, p.lastName, p.firstName, b.id, b.billingDate, b.billingTime, b.status, b.appointmentNo, b.hin"
-                + " from Billing b, Provider p, Appointment a, Demographic d "
-                + "where p.providerNo=a.providerNo and d.demographicNo= b.demographicNo and b.appointmentNo=a.id and b.status <> 'D' and b.id=?1");
-        query.setParameter(1, billingNo);
-
-
-        List<Object[]> results = query.getResultList();
-
-        return results;
-    }
-
-    @Override
     public List<Billing> findByProviderStatusForTeleplanFileWriter(String hin) {
         Query query = createQuery("bs", "bs.providerOhipNo = ?1 and (bs.status = 'O' or bs.status = 'W') and bs.billingtype != 'Pri'");
         query.setParameter(1, hin);

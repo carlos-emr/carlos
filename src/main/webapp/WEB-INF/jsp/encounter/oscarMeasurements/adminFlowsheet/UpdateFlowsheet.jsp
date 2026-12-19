@@ -575,39 +575,6 @@ function validateCondition(value) {
     </body>
 </html>
 <%!
-    String refused(Object re) {
-        String ret = "Given";
-        if (re instanceof java.lang.String) {
-
-            if (re != null && re.equals("1")) {
-                ret = "Refused";
-            }
-        }
-        return ret;
-    }
-
-    String r(Object re) {
-        String ret = "";
-        if (re instanceof java.lang.String) {
-            if (re != null && re.equals("1")) {
-                ret = "style=\"background: #FFDDDD;\"";
-            } else if (re != null && re.equals("2")) {
-                ret = "style=\"background: #FFCC24;\"";
-            }
-        }
-        return ret;
-    }
-
-    String wrapWithSpanIfNotNull(String s, String colour) {
-        String ret = "";
-        String q = "\"";
-        if (s != null) {
-            ret = "<span style='color:" + colour + "'>" + s + "</span> </br>";
-        }
-        return ret;
-    }
-
-
     String s(String s) {
         if (s == null || s.equalsIgnoreCase("null")) {
             return "";

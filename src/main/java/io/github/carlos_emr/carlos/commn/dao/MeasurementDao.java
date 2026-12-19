@@ -206,8 +206,6 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      */
     public List<Measurement> findByAppointmentNo(Integer appointmentNo);
 
-    public List<Measurement> findByAppointmentNo2(Integer appointmentNo);
-
     public List<Measurement> findByAppointmentNoAndType(Integer appointmentNo, String type);
 
     public Measurement findLatestByAppointmentNoAndType(int appointmentNo, String type);
@@ -261,8 +259,6 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
 
     public List<Object> findLabNumbers(Integer demoNo, String identCode);
 
-    public List<Object> findLabNumbersOrderByObserved(Integer demoNo, String identCode);
-
     /**
      * Finds the last measurement entered into the system for a patient and type.
      * Based on system entry date (createDate) rather than clinical observation date.
@@ -314,8 +310,6 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
 
     public List<Object[]> findByDemoNoDateTypeAndDataField(Integer demographicNo, Date dateEntered, String type,
                                                            String upper, String lower);
-
-    public List<Object[]> findTypesAndMeasuringInstructionByDemographicId(Integer demoNo);
 
     /**
      * Returns every measuring instruction stored on readings of the given measurement types, in
@@ -404,8 +398,6 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
 
     /** Retrieves candidates including the cutoff second for offset-aware latest-per-type selection. */
     List<Measurement> findObservedSince(Integer demographicId, Date sinceInclusive);
-
-    public List<Integer> findNewMeasurementsSinceDemoKey(String keyName);
 
     /**
      * Finds measurements of a specific type within a date range for a patient.

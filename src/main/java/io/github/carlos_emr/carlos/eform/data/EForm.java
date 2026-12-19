@@ -1704,38 +1704,6 @@ public class EForm extends EFormBase {
 		*/
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private String getFieldName(StringBuilder html, int pointer) {
-        //pointer can be any place in the tag - isolates tag and sends back field type
-        int open = html.substring(0, pointer).lastIndexOf("<");
-        int close = html.substring(pointer).indexOf(">") + pointer + 1;
-        String tag = html.substring(open, close);
-        log.debug("TAG ===={}", LogSafe.sanitize(tag));
-        int start;  //<input type="^text".....
-        int end;    //<input type="text^"....
-        if ((start = tag.toLowerCase().indexOf(" name=")) >= 0) {
-            start += 6;
-            if (tag.charAt(start) == '"') {
-                start += 1;
-                end = tag.indexOf('"', start);
-            } else if (tag.charAt(start) == '\'') {
-                start += 1;
-                end = tag.indexOf('\'', start);
-            } else {
-                int nextSpace = tag.indexOf(" ", start);
-                int nextBracket = tag.indexOf(">", start);
-                if (nextSpace < 0) end = nextBracket;
-                else if ((nextBracket < 0) || (nextSpace < nextBracket)) end = nextSpace;
-                else end = nextBracket;
-            }
-
-            return tag.substring(start, end);
-        } else {
-            return "";
-        }
-    }
-
     private String getFieldHeader(StringBuilder html, int fieldIndex) {
         //fieldHeader: <input name=... type=... ... >, <select name=... ...>, etc.
         if (html == null || fieldIndex < 0) return "";

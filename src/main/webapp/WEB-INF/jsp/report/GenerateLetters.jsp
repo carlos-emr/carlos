@@ -363,18 +363,3 @@
 
     </body>
 </html>
-
-<%!
-    String getUrlParamList(ArrayList list, String paramName) {
-        String queryStr = "";
-        for (int i = 0; i < list.size(); i++) {
-            String demo = (String) list.get(i);
-            if (i == 0) {
-                queryStr += paramName + "=" + demo;
-            } else {
-                queryStr += "&" + paramName + "=" + demo;
-            }
-        }
-        return queryStr;
-    }
-%>

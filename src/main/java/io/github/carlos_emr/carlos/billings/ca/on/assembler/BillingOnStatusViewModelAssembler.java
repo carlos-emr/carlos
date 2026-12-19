@@ -687,15 +687,4 @@ public class BillingOnStatusViewModelAssembler {
         }
         return s + ".00";
     }
-
-    /** Mirrors {@code <%! String ch2StdCurrFromNoDot(...) %>} from the legacy JSP. */
-    private static String ch2StdCurrFromNoDot(String s) {
-        if (s == null) return null;
-        if (s.indexOf('.') > 0) return s;
-        if (s.length() > 2) {
-            return s.substring(0, s.length() - 2) + "." + s.substring(s.length() - 2);
-        }
-        if (s.length() == 1) return "0.0" + s;
-        return "0." + s;
-    }
 }

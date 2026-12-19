@@ -107,18 +107,6 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     }
 
     @Override
-    public List<BillingONExt> findByBillingNoAndPaymentIdAndKey(Integer billingNo, Integer paymentId, String key) {
-        String sql = "select bExt from BillingONExt bExt where bExt.billingNo=?1 and bExt.paymentId=?2 and bExt.keyVal=?3 order by bExt.id DESC";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, billingNo);
-        query.setParameter(2, paymentId);
-        query.setParameter(3, key);
-        List<BillingONExt> results = query.getResultList();
-
-        return results;
-    }
-
-    @Override
     public String getPayMethodDesc(BillingONExt bExt) {
         BillingPaymentTypeDao payMethod = SpringUtils.getBean(BillingPaymentTypeDao.class);
         BillingPaymentType payMethodDesc;
@@ -311,19 +299,6 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
         q.setParameter(3, start);
         q.setParameter(4, end);
         return q.getResultList();
-    }
-
-    @Override
-    public List<BillingONExt> findByBillingNoAndPaymentNo(int billingNo, int paymentId) {
-
-        String sql = "select bExt from BillingONExt bExt where bExt.paymentId=?1 and bExt.billingNo=?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, paymentId);
-        query.setParameter(2, billingNo);
-
-        List<BillingONExt> results = query.getResultList();
-
-        return results;
     }
 
     @Override

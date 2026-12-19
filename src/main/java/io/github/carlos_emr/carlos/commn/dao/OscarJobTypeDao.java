@@ -31,10 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.List;
-
 import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 
 public interface OscarJobTypeDao extends AbstractDao<OscarJobType> {
-    List<OscarJobType> findByClassName(String className);
 }

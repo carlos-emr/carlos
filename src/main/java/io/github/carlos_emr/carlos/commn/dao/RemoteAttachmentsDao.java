@@ -38,6 +38,4 @@ import io.github.carlos_emr.carlos.commn.model.RemoteAttachments;
 
 public interface RemoteAttachmentsDao extends AbstractDao<RemoteAttachments> {
     List<RemoteAttachments> findByDemoNo(Integer demoNo);
-
-    List<RemoteAttachments> findByDemoNoAndMessageId(Integer demographicNo, Integer messageId);
 }

@@ -101,8 +101,4 @@ public class ProviderManagerImpl implements ProviderManager {
     public List<SecUserRole> getSecUserRoles(String providerNo) {
         return secUserRoleDao.getUserRoles(providerNo);
     }
-
-    public void saveUserRole(SecUserRole sur) {
-        secUserRoleDao.save(sur);
-    }
 }

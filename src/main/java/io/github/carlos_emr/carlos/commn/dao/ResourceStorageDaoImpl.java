@@ -55,14 +55,6 @@ public class ResourceStorageDaoImpl extends AbstractDaoImpl<ResourceStorage> imp
     }
 
     @Override
-    public List<ResourceStorage> findActiveAll(String resourceType) {
-        String sqlCommand = "FROM " + modelClass.getSimpleName() + " r WHERE r.resourceType = ?1 AND r.active = true";
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, resourceType);
-        return query.getResultList();
-    }
-
-    @Override
     public List<ResourceStorage> findAll(String resourceType) {
         String sqlCommand = "FROM " + modelClass.getSimpleName() + " r WHERE r.resourceType = ?1";
         Query query = entityManager.createQuery(sqlCommand);

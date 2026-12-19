@@ -46,7 +46,6 @@ public class HRMReport {
     private String fileData;
 
     private Integer hrmDocumentId;
-    private Integer hrmParentDocumentId;
 
     public HRMReport(OmdCds hrmReport) {
         this.hrmReport = hrmReport;
@@ -447,14 +446,6 @@ public class HRMReport {
 
     public void setHrmDocumentId(Integer hrmDocumentId) {
         this.hrmDocumentId = hrmDocumentId;
-    }
-
-    public Integer getHrmParentDocumentId() {
-        return hrmParentDocumentId;
-    }
-
-    public void setHrmParentDocumentId(Integer hrmParentDocumentId) {
-        this.hrmParentDocumentId = hrmParentDocumentId;
     }
 
 

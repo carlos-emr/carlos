@@ -31,9 +31,6 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.List;
-import jakarta.persistence.Query;
-
 import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import org.springframework.stereotype.Repository;
 
@@ -42,15 +39,6 @@ public class OscarJobTypeDaoImpl extends AbstractDaoImpl<OscarJobType> implement
 
     public OscarJobTypeDaoImpl() {
         super(OscarJobType.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<OscarJobType> findByClassName(String className) {
-        Query query = entityManager.createQuery("FROM OscarJobType d WHERE d.className = ?1");
-        query.setParameter(1, className);
-
-        return query.getResultList();
     }
 
 }

@@ -109,22 +109,6 @@ public class MeasurementMapDaoImpl extends AbstractDaoImpl<MeasurementMap> imple
     }
 
     @Override
-    public MeasurementMap findByLonicCodeLabTypeAndMeasurementName(String loincCode, String labType,
-                                                                   String measurementName) {
-        String queryStr = "SELECT m FROM MeasurementMap m WHERE m.loincCode = ?1 AND m.labType = ?2 AND m.name = ?3";
-        Query q = entityManager.createQuery(queryStr);
-        q.setParameter(1, loincCode);
-        q.setParameter(2, labType);
-        q.setParameter(3, measurementName);
-        List<MeasurementMap> resultList = q.getResultList();
-        if (resultList.isEmpty()) {
-            return null;
-        } else {
-            return resultList.get(0);
-        }
-    }
-
-    @Override
     public List<String> findDistinctLabTypes() {
         String queryStr = "select distinct(m.labType) FROM MeasurementMap m";
         Query q = entityManager.createQuery(queryStr);

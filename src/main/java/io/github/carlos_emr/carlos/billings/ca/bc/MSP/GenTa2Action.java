@@ -1022,65 +1022,6 @@ class S04 {
         return Integer.toString(Integer.parseInt(t_officeno));
     }
 
-    String[] getParams(String filename, String raNo) {
-        String[] param04 = new String[54];
-        param04[0] = raNo;
-        param04[1] = filename; //(30),
-        param04[2] = t_s00type; //(3),
-        param04[3] = t_datacenter; //(5),
-        param04[4] = t_dataseq; //(7),
-        param04[5] = t_payment; //(8),
-        param04[6] = t_linecode; //(1),
-        param04[7] = t_payeeno; //(5),
-        param04[8] = t_mspctlno; //(6),
-        param04[9] = t_practitionerno; //(5),
-        param04[10] = t_msprcddate; //(8),
-        param04[11] = ""; //(2),
-        param04[12] = ""; //(18),
-        param04[13] = ""; //(10),
-        param04[14] = ""; //(2),
-        param04[15] = ""; //(8),
-        param04[16] = ""; //(2),
-        param04[17] = ""; //(3),
-        param04[18] = ""; //(2),
-        param04[19] = ""; //(5),
-        param04[20] = ""; //(7),
-        param04[21] = ""; //(3),
-        param04[22] = ""; //(2),
-        param04[23] = ""; //(5),
-        param04[24] = ""; //(7),
-        param04[25] = t_officeno; //(7),
-        param04[26] = t_exp1; //(2),
-        param04[27] = t_exp2; //(2),
-        param04[28] = t_exp3; //(2),
-        param04[29] = t_exp4; //(2),
-        param04[30] = t_exp5; //(2),
-        param04[31] = t_exp6; //(2),
-        param04[32] = t_exp7; //(2),
-        param04[33] = ""; //(2),
-        param04[34] = ""; //(7),
-        param04[35] = ""; //(2),
-        param04[36] = ""; //(7),
-        param04[37] = ""; //(2),
-        param04[38] = ""; //(7),
-        param04[39] = ""; //(2),
-        param04[40] = ""; //(7),
-        param04[41] = ""; //(2),
-        param04[42] = ""; //(7),
-        param04[43] = ""; //(2),
-        param04[44] = ""; //(7),
-        param04[45] = ""; //(2),
-        param04[46] = ""; //(7),
-        param04[47] = ""; //(2),
-        param04[48] = ""; //(10),
-        param04[49] = ""; //(10),
-        param04[50] = ""; //(8),
-        param04[51] = t_icbcwcb; //(8),
-        param04[52] = t_insurercode; //(2),
-        param04[53] = t_filler; //(87),
-        return param04;
-    }
-
 }
 
 //  s23_id int(10) NOT NULL auto_increment,
@@ -1157,33 +1098,6 @@ class S23 { //S24
     }
 
 
-    String[] getParams(String filename, String raNo) {
-        String[] param23 = new String[22];
-        param23[0] = raNo;
-        param23[1] = filename; //(30),
-        param23[2] = t_s23type; //(3),
-        param23[3] = t_datacenter; //(5),
-        param23[4] = t_dataseq; //(7),
-        param23[5] = t_payment; //(8),
-        param23[6] = t_linecode; //(1),
-        param23[7] = t_payeeno; //(5),
-        param23[8] = t_mspctlno; //(6),
-        param23[9] = t_ajc; //(5),
-        param23[10] = t_aji; //(8),
-        param23[11] = t_ajm; //(2),
-        param23[12] = t_calcmethod; //(18),
-        param23[13] = t_rpercent; //(10),
-        param23[14] = t_opercent; //(2),
-        param23[15] = t_gamount; //(8),
-        param23[16] = t_ramount; //(2),
-        param23[17] = t_oamount; //(3),
-        param23[18] = t_balancefwd; //(2),
-        param23[19] = t_adjmade; //(5),
-        param23[20] = t_adjoutstanding; //(7),
-        param23[21] = t_filler; //(3),
-        return param23;
-    }
-
 }
 
 //filename varchar(30),
@@ -1229,24 +1143,6 @@ class S25 {
         t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
-
-    String[] getParams(String filename, String raNo) {
-
-        String[] param25 = new String[12];
-        param25[0] = raNo;
-        param25[1] = filename; //(30),
-        param25[2] = t_s25type; //(3),
-        param25[3] = t_datacenter; //(5),
-        param25[4] = t_dataseq; //(7),
-        param25[5] = t_payment; //(8),
-        param25[6] = t_linecode; //(1),
-        param25[7] = t_payeeno; //(5),
-        param25[8] = t_mspctlno; //(6),
-        param25[9] = t_practitionerno; //(5),
-        param25[10] = t_message; //(8),
-        param25[11] = t_filler; //(2),
-        return param25;
-    }
 }
 
 //filename varchar(30),
@@ -1296,25 +1192,6 @@ class S22 {
         t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
-
-    String[] getParams(String filename, String raNo) {
-        String[] param22 = new String[14];
-        param22[0] = raNo;
-        param22[1] = filename; //(30),
-        param22[2] = t_s22type; //(3),
-        param22[3] = t_datacenter; //(5),
-        param22[4] = t_dataseq; //(7),
-        param22[5] = t_payment; //(8),
-        param22[6] = t_linecode; //(1),
-        param22[7] = t_payeeno; //(5),
-        param22[8] = t_mspctlno; //(6),
-        param22[9] = t_practitionerno; //(5),
-        param22[10] = t_practitionername; //(8),
-        param22[11] = t_amtbilled; //(2),
-        param22[12] = t_amtpaid; //(18),
-        param22[13] = t_filler; //(10),
-        return param22;
-    }
 }
 
 class C12 {
@@ -1360,31 +1237,6 @@ class C12 {
         return Integer.toString(Integer.parseInt(t_officefolioclaimno));
     }
 
-
-    String[] getParams(String filename, String raNo) {
-        return new String[]{raNo, filename, t_datacenter, t_dataseq, t_payeeno, t_practitionerno, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_exp7, t_officefolioclaimno, t_filler};
-    }
-
-    String[] getParams(String filename) {
-
-        String[] param = new String[15];
-        param[0] = filename;
-        param[1] = t_datacenter;
-        param[2] = t_dataseq;
-        param[3] = ""; //t_payment;
-        param[4] = ""; //t_linecode;
-        param[5] = t_payeeno;
-        param[6] = ""; //t_mspctlno;
-        param[7] = ""; //t_payeename;
-        param[8] = ""; //t_amtbilled;
-        param[9] = ""; //t_amtpaid;
-        param[10] = ""; // t_balancefwd;
-        param[11] = ""; // t_cheque;
-        param[12] = ""; // t_newbalance;
-        param[13] = ""; // t_filler;
-        param[14] = "D";
-        return param;
-    }
 
     public String getT_c12type() {
         return t_c12type;

@@ -181,9 +181,4 @@ public class CaseManagementNoteLinkDAOImpl extends AbstractJpaDao implements Cas
     public void save(CaseManagementNoteLink cLink) {
         entityManager().persist(cLink);
     }
-
-    @Override
-    public void update(CaseManagementNoteLink cLink) {
-        entityManager().merge(cLink);
-    }
 }

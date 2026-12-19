@@ -175,13 +175,6 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
         return null;
     }
 
-    private boolean falseIfNull(Boolean b) {
-        if (b == null) {
-            return false;
-        }
-        return b.booleanValue();
-    }
-
     private int zeroIfNull(Integer i) {
         if (i == null) {
             return 0;

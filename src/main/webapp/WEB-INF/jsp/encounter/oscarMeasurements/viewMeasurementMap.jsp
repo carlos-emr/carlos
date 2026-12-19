@@ -309,13 +309,4 @@
         }
         return data.get("name") + ": " + data.get("ident_code");
     }
-
-    String getCodeMap(List<HashMap<String, String>> list) {
-        StringBuffer sb = new StringBuffer();
-
-        for (HashMap<String, String> h : list) {
-            sb.append(h.get("name") + " : " + h.get("lab_type") + "(" + h.get("ident_code") + ")   |  ");
-        }
-        return sb.toString();
-    }
 %>

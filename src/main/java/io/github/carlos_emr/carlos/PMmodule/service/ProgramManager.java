@@ -163,7 +163,5 @@ public interface ProgramManager {
 
     void deleteDefaultRoleAccess(String id);
 
-    DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId);
-
     List<Program> getAllProgramsByRole(String providerNo, int roleId);
 }

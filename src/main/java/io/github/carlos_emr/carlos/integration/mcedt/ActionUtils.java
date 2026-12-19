@@ -75,14 +75,6 @@ public class ActionUtils {
         return getSessionList(session, SESSION_KEY_MCEDT_UPDATES);
     }
 
-    static List<UploadData> getUploadList(HttpServletRequest request) {
-        return getUploadList(request.getSession());
-    }
-
-    static void clearUploadList(HttpServletRequest request) {
-        clear(request.getSession(), SESSION_KEY_MCEDT_UPLOADS);
-    }
-
     static List<UploadData> getUploadList(HttpSession session) {
         return getSessionList(session, SESSION_KEY_MCEDT_UPLOADS);
     }
@@ -138,9 +130,5 @@ public class ActionUtils {
 
     static void setTypeList(HttpServletRequest request, TypeListResult result) {
         request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, result); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
-    }
-
-    static void removeTypeList(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_TYPE_LIST);
     }
 }

@@ -187,19 +187,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    public void saveUserProperty(UserProperty prop) {
-        this.userPropertyDAO.saveProp(prop);
-    }
-
-    @Override
-    public void saveEctWin(EncounterWindow ectWin) {
-        if (ectWin.getId() == null)
-            encounterWindowDao.persist(ectWin);
-        else
-            encounterWindowDao.merge(ectWin);
-    }
-
-    @Override
     public EncounterWindow getEctWin(String provider) {
         return this.encounterWindowDao.find(provider);
     }
@@ -222,11 +209,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void saveNoteLink(CaseManagementNoteLink cLink) {
         caseManagementNoteLinkDAO.save(cLink);
-    }
-
-    @Override
-    public void updateNoteLink(CaseManagementNoteLink cLink) {
-        caseManagementNoteLinkDAO.update(cLink);
     }
 
     @Override
@@ -681,15 +663,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return (results);
     }
 
-    private static Drug containsPrescriptDrug(List<Drug> prescriptions, String regionalIdentifier) {
-        for (Drug prescriptDrug : prescriptions) {
-            if (regionalIdentifier.equals(prescriptDrug.getRegionalIdentifier()))
-                return (prescriptDrug);
-        }
-
-        return (null);
-    }
-
     @Override
     public List<LabelValueBean> getMsgBeans(Integer demographicNo) {
         MsgDemoMapDao mdmd = SpringUtils.getBean(MsgDemoMapDao.class);
@@ -808,25 +781,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     }
 
-    @Override
-    public void addNewIssueToConcern(String demoNo, String issueName) {
-        CaseManagementCPP cpp = caseManagementCPPDAO.getCPP(demoNo);
-        if (cpp == null) {
-            cpp = new CaseManagementCPP();
-            cpp.setDemographic_no(demoNo);
-        }
-        String ongoing = (cpp.getOngoingConcerns() == null) ? "" : cpp.getOngoingConcerns();
-        ongoing = ongoing + issueName + "\n";
-        cpp.setOngoingConcerns(ongoing);
-        caseManagementCPPDAO.saveCPP(cpp);
-
-        CarlosProperties properties = CarlosProperties.getInstance();
-        if (!Boolean.parseBoolean(properties.getProperty("AbandonOldChart", "false"))) {
-            eChartDao.updateEchartOngoing(cpp);
-        }
-
-    }
-
     /**
      * substitute function for updateCurrentIssueToCPP We don't want to clobber
      * existing text in ongoing concerns all we want to do is remove the issue
@@ -892,29 +846,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
         }
 
-    }
-
-    @Override
-    public void updateCurrentIssueToCPP(String demoNo, List issueList) {
-        CaseManagementCPP cpp = caseManagementCPPDAO.getCPP(demoNo);
-        if (cpp == null) {
-            cpp = new CaseManagementCPP();
-            cpp.setDemographic_no(demoNo);
-        }
-        String ongoing = "";
-        Iterator itr = issueList.iterator();
-        while (itr.hasNext()) {
-            CaseManagementIssue iss = (CaseManagementIssue) itr.next();
-            ongoing = ongoing + iss.getIssue().getDescription() + "\n";
-        }
-
-        cpp.setOngoingConcerns(ongoing);
-        caseManagementCPPDAO.saveCPP(cpp);
-
-        CarlosProperties properties = CarlosProperties.getInstance();
-        if (!Boolean.parseBoolean(properties.getProperty("AbandonOldChart", "false"))) {
-            eChartDao.updateEchartOngoing(cpp);
-        }
     }
 
     /* get the filtered Notes by caisi role */
@@ -1186,27 +1117,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    public String getCaisiRoleById(String id) {
-        // return providerCaisiRoleDAO.getCaisiRoleById(id);
-        return roleManager.getRole(id).getName();
-    }
-
-    @Override
     public List<CaseManagementNote> search(CaseManagementSearchBean searchBean) {
         return this.caseManagementNoteDAO.search(searchBean);
-    }
-
-    @Override
-    public List<CaseManagementNote> filterNotesByAccess(List<CaseManagementNote> notes, String providerNo) {
-        List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
-        for (Iterator<CaseManagementNote> iter = notes.iterator(); iter.hasNext(); ) {
-            CaseManagementNote note = iter.next();
-            if (hasAccessRight(removeFirstSpace(getCaisiRoleById(note.getReporter_caisi_role())) + "notes", "access",
-                    providerNo, note.getDemographic_no(), note.getProgram_no())) {
-                filteredNotes.add(note);
-            }
-        }
-        return filteredNotes;
     }
 
     @Override
@@ -1841,14 +1753,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return issList;
     }
 
-    @Override
-    public List searchIssuesNoRolesConcerned(String providerNo, String programId, String search) {
-
-        List issList = issueDAO.searchNoRolesConcerned(search);
-
-        return issList;
-    }
-
     /**
      * Filters a list of CaseManagementIssue objects based on the provider's program role.
      *
@@ -2380,34 +2284,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    public void updateIssue(String demographicNo, Long originalIssueId, Long newIssueId) {
-        List<CaseManagementIssue> issues = this.caseManagementIssueDAO.getIssuesByDemographic(demographicNo);
-        for (CaseManagementIssue issue : issues) {
-            boolean save = false;
-            if (issue.getIssue_id() == originalIssueId.longValue()) {
-                issue.setIssue_id(newIssueId.longValue());
-                issue.setIssue(null);
-                save = true;
-            }
-            if (save) {
-                this.caseManagementIssueDAO.saveIssue(issue);
-            }
-        }
-
-        /*
-         * String[] issueIdList = new String[1]; issueIdList[0] =
-         * String.valueOf(newIssueId); List<CaseManagementNote> notes =
-         * this.caseManagementNoteDAO.getNotesByDemographic(demographicNo);
-         * for (CaseManagementNote note:notes) { Set<CaseManagementIssue>
-         * issues = note.getIssues(); for (CaseManagementIssue issue:issues) {
-         * if (issue.getIssue().getId().equals(originalIssueId)) { //update this
-         * CaseManagementIssue issue.setIssue(null);
-         * issue.setIssue_id(newIssueId.longValue()); } }
-         * this.caseManagementNoteDAO.saveNote(note); }
-         */
-    }
-
-    @Override
     public void setHashAuditDao(HashAuditDao dao) {
         this.hashAuditDao = dao;
     }
@@ -2475,14 +2351,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void setCaseManagementTmpSaveDao(CaseManagementTmpSaveDao dao) {
         this.caseManagementTmpSaveDao = dao;
-    }
-
-    protected String removeFirstSpace(String withSpaces) {
-        int spaceIndex = withSpaces.indexOf(' '); // use lastIndexOf to remove last space
-        if (spaceIndex < 0) { // no spaces!
-            return withSpaces;
-        }
-        return withSpaces.substring(0, spaceIndex) + withSpaces.substring(spaceIndex + 1, withSpaces.length());
     }
 
     @Override

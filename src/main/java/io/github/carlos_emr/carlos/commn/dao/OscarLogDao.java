@@ -74,8 +74,6 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
 
     public List<OscarLog> findByAction(String action, int start, int length, String orderBy, String orderByDirection);
 
-    public List<OscarLog> findByActionContentAndDemographicId(String action, String content, Integer demographicId);
-
     public List<Integer> getDemographicIdsOpenedSinceTime(Date value);
 
     /**

@@ -264,8 +264,10 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
                 assertThat(extDao.getClaimExtItem(billingNo, null, BillingONExtDao.KEY_PAY_METHOD).getValue()).isEqualTo("2");
                 assertThat(extDao.getClaimExtItem(billingNo, null, "remitTo").getValue()).isEqualTo("FAKE Later Remit Address");
                 assertThat(extDao.getClaimExtItem(billingNo, null, "billTo").getValue()).isEqualTo("FAKE Preserved Payer");
-                assertThat(extDao.findByBillingNoAndPaymentNo(billingNo, payments[0])).isEmpty();
-                assertThat(extValues(extDao.findByBillingNoAndPaymentNo(billingNo, payments[1])))
+                List<BillingONExt> rows = extDao.getClaimExtItems(billingNo);
+                assertThat(rows).extracting(BillingONExt::getPaymentId).doesNotContain(payments[0]);
+                assertThat(extValues(rows.stream()
+                        .filter(row -> java.util.Objects.equals(row.getPaymentId(), payments[1])).toList()))
                         .containsExactlyInAnyOrderEntriesOf(Map.of("payment", "30.00", "remitTo", "FAKE Later Remit Address"));
             });
         } finally {

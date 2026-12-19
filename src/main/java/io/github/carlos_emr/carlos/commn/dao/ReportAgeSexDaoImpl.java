@@ -83,22 +83,6 @@ public class ReportAgeSexDaoImpl extends AbstractDaoImpl<ReportAgeSex> implement
     }
 
     @Override
-    public Long count_reportagesex_roster(String roster, String sex, String providerNo, int age, Date dateStarted, Date dateEnded) {
-        String sql = "select count(x) from ReportAgeSex x where (x.status<>'OP' and x.status<>'IN' and x.status<>'DE') " +
-        "and x.roster=?1 and x.sex like ?2 and x.providerNo = ?3 and x.age >= ?4 and x.dateJoined >= ?5 and x.dateJoined <= ?6";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, roster);
-        query.setParameter(2, sex);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, age);
-        query.setParameter(5, dateStarted);
-        query.setParameter(6, dateEnded);
-
-        Long results = (Long) query.getSingleResult();
-        return results;
-    }
-
-    @Override
     public Long count_reportagesex_noroster(String roster, String sex, String providerNo, int minAge, int maxAge, Date dateStarted, Date dateEnded) {
         String sql = "select count(x)  from ReportAgeSex x  where (x.status<>'OP' and x.status<>'IN' and x.status<>'DE') " +
         "and x.roster<>?1 and x.sex like ?2 and x.providerNo=?3 and x.age >= ?4 and x.age <=?5 and x.dateJoined >=?6 and x.dateJoined <=?7";

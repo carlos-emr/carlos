@@ -77,9 +77,6 @@ public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
     /** Load all payment rows tied to one billing number. */
     List<BillingONPayment> listPaymentsByBillingNo(Integer billingNo);
 
-    /** Load payment rows newest-first for UI/history display. */
-    List<BillingONPayment> listPaymentsByBillingNoDesc(Integer billingNo);
-
     /** Sum payment amounts for one billing number. */
     BigDecimal getPaymentsSumByBillingNo(Integer billingNo);
 

@@ -43,8 +43,6 @@ public interface SystemPreferencesDao extends AbstractDao<SystemPreferences> {
 
     <E extends Enum<E>> Map<String, Boolean> findByKeysAsMap(Class<E> clazz);
 
-    Map<String, SystemPreferences> findByKeysAsPreferenceMap(List<String> keys);
-
     <T extends Enum<T>> boolean isReadBooleanPreference(Enum<T> name);
 
     /**

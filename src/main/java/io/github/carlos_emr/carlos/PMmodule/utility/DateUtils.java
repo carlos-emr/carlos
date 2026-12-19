@@ -49,15 +49,6 @@ public class DateUtils {
     public final static String intakeADelimiter = "/";
 
 //##########################################################################
-
-    public static String getDate()//e.g. Sept 23, 2005
-    {
-
-        Date date = new Date();
-
-        return DateFormat.getDateInstance().format(date);
-
-    }
 //##########################################################################
 
     public static String getDate(Date date) {

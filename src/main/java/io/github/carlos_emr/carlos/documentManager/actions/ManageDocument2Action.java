@@ -919,18 +919,6 @@ public class ManageDocument2Action extends ActionSupport {
     }
 
     /**
-     * Checks whether a cached PNG rendering exists for the given document page.
-     * Delegates to {@link #hasCacheVersion2(Document, Integer)}.
-     *
-     * @param d Document the document to look up in the cache
-     * @param pageNum int the 1-based page number
-     * @return File the cached PNG file if it exists, or null
-     */
-    private File hasCacheVersion(Document d, int pageNum) {
-        return hasCacheVersion2(d, pageNum);
-    }
-
-    /**
      * Cache file name for a page at a resolution. The default DPI keeps the historic
      * {@code <file>_<page>.png} name so existing cached pages stay valid after this change.
      */

@@ -44,15 +44,11 @@ public interface MessageListDao extends AbstractDao<MessageList> {
 
     public List<MessageList> findAllByMessageNoAndLocationNo(Long messageNo, Integer locationNo);
 
-    public List<MessageList> findByMessageNoAndLocationNo(Long messageNo, Integer locationNo);
-
     public List<MessageList> findByMessage(Long messageNo);
 
     public List<MessageList> findByProviderAndStatus(String providerNo, String status);
 
     public List<MessageList> findUnreadByProvider(String providerNo);
-
-    public int findUnreadByProviderAndAttachedCount(String providerNo);
 
     public List<MessageList> search(String providerNo, String status, int start, int max);
 

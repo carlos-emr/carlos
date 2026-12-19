@@ -250,18 +250,4 @@ public record EmailAttachmentSettings(
         }
         return CONTROL_CHARS_PATTERN.matcher(password).replaceAll("");
     }
-
-    /**
-     * Validates that the chart option is one of the known allowed values.
-     * Returns null for unrecognized values to prevent unexpected behavior.
-     *
-     * @param value the raw input, may be null
-     * @return the value if it matches a known option, or null otherwise
-     */
-    private static String sanitizeChartOption(String value) {
-        if (value == null) {
-            return null;
-        }
-        return VALID_CHART_OPTIONS.contains(value) ? value : null;
-    }
 }

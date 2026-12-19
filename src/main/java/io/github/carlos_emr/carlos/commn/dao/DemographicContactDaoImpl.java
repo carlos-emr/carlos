@@ -151,20 +151,6 @@ public class DemographicContactDaoImpl extends AbstractDaoImpl<DemographicContac
     }
 
     @Override
-    public List<DemographicContact> findAllByContactIdAndCategoryAndType(int contactId, String category, int type) {
-        String sql = "select x from " + this.modelClass.getName()
-                + " x where x.contactId = ?1 and x.category = ?2 and x.type = ?3";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, Integer.valueOf(contactId).toString());
-        query.setParameter(2, category);
-        query.setParameter(3, type);
-
-        @SuppressWarnings("unchecked")
-        List<DemographicContact> dContacts = query.getResultList();
-        return dContacts;
-    }
-
-    @Override
     public List<DemographicContact> findAllByDemographicNoAndCategoryAndType(int demographicNo, String category,
                                                                              int type) {
         String sql = "select x from " + this.modelClass.getName()

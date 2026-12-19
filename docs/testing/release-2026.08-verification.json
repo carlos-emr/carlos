@@ -19615,9 +19615,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java": {
-      "reason": "The appointment mailer test covers message assembly and header handling. Null clinic phone substitution still needs an explicit mail delivery fixture.",
+      "reason": "Remove the unregistered AppointmentMailer and its template header parser. Cover the surviving mail subject and outbox paths. No legacy parser or delivery behavior is claimed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/appt/AppointmentMailerHeaderUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSenderSubjectUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/EmailManagerOutboxUnitTest.java"
       ],
       "checks": [
         "java-all"

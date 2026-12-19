@@ -4098,25 +4098,3 @@ function removeUnavailableHrmAttachments(button) {
     </script>
 
 </html>
-
-<%!
-    protected String listNotes(CaseManagementManager cmgmtMgr, String code, String providerNo, String demoNo) {
-        // filter the notes by the checked issues
-        List<Issue> issues = cmgmtMgr.getIssueInfoByCode(providerNo, code);
-
-        String[] issueIds = new String[issues.size()];
-        int idx = 0;
-        for (Issue issue : issues) {
-            issueIds[idx] = String.valueOf(issue.getId());
-        }
-
-        // need to apply issue filter
-        List<CaseManagementNote> notes = cmgmtMgr.getNotes(demoNo, issueIds);
-        StringBuffer noteStr = new StringBuffer();
-        for (CaseManagementNote n : notes) {
-            if (!n.isLocked() && !n.isArchived()) noteStr.append(n.getNote() + "\n");
-        }
-
-        return noteStr.toString();
-    }
-%>

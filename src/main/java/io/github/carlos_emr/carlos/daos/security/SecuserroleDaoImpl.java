@@ -279,27 +279,6 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
     }
 
     @Override
-    public List findByOrgcd(Object orgcd, boolean activeOnly) {
-        logger.debug("Find staff instance .");
-        try {
-
-            String queryString;
-            if (activeOnly) {
-                queryString = "select a from Secuserrole a, LstOrgcd b, SecProvider p where a.providerNo=p.providerNo and b.code =?1 and p.status='1' and b.codecsv like '%' || a.orgcd || ',%' and not (a.orgcd like 'R%' or a.orgcd like 'O%')";
-            } else {
-                queryString = "select a from Secuserrole a, LstOrgcd b, SecProvider p where a.providerNo=p.providerNo and b.code =?1 and b.codecsv like '%' || a.orgcd || ',%' and not (a.orgcd like 'R%' or a.orgcd like 'O%')";
-            }
-
-            return JpqlQueryHelper.find(entityManager(), queryString, orgcd);
-
-        } catch (RuntimeException re) {
-            logger.error("Find staff failed", re);
-            throw re;
-        }
-
-    }
-
-    @Override
     public List findByActiveyn(Object activeyn) {
         return findByProperty(ACTIVEYN, activeyn);
     }

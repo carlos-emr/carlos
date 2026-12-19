@@ -1529,20 +1529,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     }
 
     /**
-     * True only when the prescription named by {@code scriptId} exists with a patient and the
-     * caller may READ it but lacks {@code _rx} WRITE for that patient, {@code _demographic}
-     * READ for that patient, or global {@code _fax} WRITE. A missing session,
-     * malformed id, absent row, or a caller without READ is NOT reported as a privilege denial
-     * (it returns {@code false}) and is left to the signature gate, which reports those as
-     * "not signed" exactly as before.
-     */
-    boolean isFaxDeniedByPrivilege(HttpServletRequest req, LoggedInInfo loggedInInfo) {
-        return isFaxDeniedByPrivilege(requestedPrescription(req), loggedInInfo);
-    }
-
-    /**
-     * As {@link #isFaxDeniedByPrivilege(HttpServletRequest, LoggedInInfo)} with the prescription
-     * already loaded. True only for a caller who holds {@code _rx} READ but lacks one of the
+     * Checks fax privileges for a prescription that the caller has
+     * already loaded. Returns true only for a caller who holds {@code _rx} READ but lacks one of the
      * rights required to send the prescription.
      *
      * <p>A caller without READ answers {@code false} here and is therefore told the prescription is

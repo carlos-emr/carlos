@@ -109,22 +109,6 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
     }
 
     @SuppressWarnings("unchecked")
-    public List<Integer> findAllWithSameNoDemographicInfoHash(String hash) {
-        String sql = "select distinct parentReport from " + this.modelClass.getName() + " x where x.reportLessDemographicInfoHash=?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hash);
-        List<Integer> matches = query.getResultList();
-
-        if (matches != null && matches.size() == 1 && matches.get(0) == null) {
-            sql = "select distinct id from " + this.modelClass.getName() + " x where x.reportLessDemographicInfoHash=?1";
-            query = entityManager.createQuery(sql);
-            query.setParameter(1, hash);
-            matches = query.getResultList();
-        }
-        return matches;
-    }
-
-    @SuppressWarnings("unchecked")
     public List<HRMDocument> findAllDocumentsWithRelationship(Integer docId) {
         List<HRMDocument> documentsWithRelationship = new LinkedList<HRMDocument>();
         // Get the document that was specified first

@@ -970,13 +970,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     @Override
-    public List<Demographic> searchDemographicByDOBWithMerged(String dobStr, int limit, int offset, String providerNo,
-                                                              boolean outOfDomain) {
-        return searchDemographicByDOBAndStatus(dobStr, null, limit, offset, null, providerNo, outOfDomain, false,
-            false);
-    }
-
-    @Override
     public List<Demographic> getByHinAndGenderAndDobAndLastName(String hin, String gender, String dob,
                                                                 String lastName) {
 
@@ -1672,13 +1665,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                                                                    int limit, int offset, String orderBy, String providerNo, boolean outOfDomain) {
         return searchDemographicByExtKeyAndValueLikeAndStatus(key, value, null, limit, offset, orderBy, providerNo,
             outOfDomain, false);
-    }
-
-    @Override
-    public List<Demographic> searchDemographicByExtKeyAndValueLikeWithMerged(DemographicExt.DemographicProperty key,
-                                                                             String value, int limit, int offset, String orderBy, String providerNo, boolean outOfDomain) {
-        return searchDemographicByExtKeyAndValueLikeAndStatus(key, value, null, limit, offset, orderBy, providerNo,
-            outOfDomain, false, false);
     }
 
     @Override
@@ -3000,57 +2986,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     }
 
     @Override
-    public List<Demographic> findByLastNameAndDob(String lastName, Calendar dateOfBirth) {
-        return findByAttributes(null, null, lastName, null, dateOfBirth, null, null, null, null, null, 0, 99);
-    }
-
-    @Override
-    public List<Demographic> findByFirstAndLastName(String name, String start, String end) {
-        String[] nameArray = name.split(",");
-        String firstName = name + "%";
-        String lastName = name + "%";
-        int startIndex = Integer.parseInt(start);
-
-        if (nameArray.length > 1) {
-            firstName = nameArray[1].trim() + "%";
-            lastName = nameArray[0].trim() + "%";
-        }
-
-        return findByAttributes(
-            null,
-            firstName,
-            lastName,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            startIndex,
-            Integer.parseInt(end) - startIndex);
-    }
-
-    @Override
-    public List<Demographic> findByDob(Calendar dateOfBirth, String start, int numToReturn) {
-        int startIndex = Integer.parseInt(start);
-        return findByAttributes(
-            null,
-            null,
-            null,
-            null,
-            dateOfBirth,
-            null,
-            null,
-            null,
-            null,
-            null,
-            startIndex,
-            numToReturn,
-            true);
-    }
-
-    @Override
     public List<Demographic> findByPhone(String phone, String start, int numToReturn) {
         int startIndex = Integer.parseInt(start);
         return findByAttributes(
@@ -3062,25 +2997,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             null,
             null,
             phone,
-            null,
-            null,
-            startIndex,
-            numToReturn,
-            true);
-    }
-
-    @Override
-    public List<Demographic> findByHin(String hin, String start, int numToReturn) {
-        int startIndex = Integer.parseInt(start);
-        return findByAttributes(
-            hin,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
             null,
             null,
             startIndex,

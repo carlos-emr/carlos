@@ -132,43 +132,4 @@
         }
         return retval;
     }
-
-    String severityOfReaction(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "Mild");
-        h.put("2", "Moderate");
-        h.put("3", "Severe");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "Unknown";
-        }
-        return retval;
-    }
-
-    String severityOfReactionColor(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "yellow");
-        h.put("2", "orange");
-        h.put("3", "red");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "red";
-        }
-        return retval;
-    }
-
-    String onSetOfReaction(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "Immediate");
-        h.put("2", "Gradual");
-        h.put("3", "Slow");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "Unknown";
-        }
-        return retval;
-    }
 %>
