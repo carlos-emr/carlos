@@ -45,9 +45,9 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# Format 7 copies complete Galaxy native form histories. Do not resume a
-# partial copy made when those records could have been archived instead.
-SCHEMA_MAP_VERSION = "o19map-11"
+# Format 8 copies Personal Invoice and BC-AR histories on either province.
+# Do not resume an earlier partial copy that could have archived these rows.
+SCHEMA_MAP_VERSION = "o19map-12"
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2

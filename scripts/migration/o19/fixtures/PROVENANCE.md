@@ -101,3 +101,14 @@ CARLOS header on purpose: they are upstream files, kept as close to verbatim
 as the redaction above allows, so that re-vendoring is a copy rather than a
 merge. Do not edit the vendored files: re-vendor from upstream and update the
 commit hash above instead.
+
+## Optional personal Invoice
+
+The column list and widths in `legacy-invoice.sql` represent the historical
+`src/main/webapp/form/formInvoice.jsp` declaration at OSCAR
+`a7900d569d3faf741993e5e1da8c14021bbefede`, with the schema used by the
+[historical installation trial](../../../../docs/native-forms/release-2026.08.md#supplemental-historical-installations).
+The JSP in the 19.5036 trial had SHA-256
+`a63cf3e923b4565f60fe0182ce659cac1e0ef21b8215d33975303ebac0410ba9`.
+The stock database did not create this table. Treat a missing table as
+absent and reject a present table whose clinical columns do not match.

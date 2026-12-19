@@ -14,15 +14,44 @@
 
 ## What the importer does
 
-Use the paired CARLOS schema map `o19map-11`, schema format 7, and the [carlos-ctl 1.5.4 candidate](https://github.com/carlos-emr/carlos-ctl/tree/5da93998a79f741752f9b6c120d86c25c6bbf439). The CARLOS package includes the mappings. The CLI implements the checks in [o19forms.py](https://github.com/carlos-emr/carlos-ctl/blob/5da93998a79f741752f9b6c120d86c25c6bbf439/carlos_ctl/o19forms.py). Keep the installer, migration manifests and CLI together. No additional form activation command is required.
+Use schema map `o19map-12` (format 8) with [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/tree/33df9914aad9ed783987454cd8776abfda1d7766). The CARLOS package supplies both province mappings. The CLI runs the [history checks](https://github.com/carlos-emr/carlos-ctl/blob/33df9914aad9ed783987454cd8776abfda1d7766/carlos_ctl/o19forms.py) in the usual `import-o19` workflow. No form activation command is required.
 
-* The upstream OSCAR snapshot predates the five Galaxy tables. The [schema supplement](../../scripts/migration/o19/fixtures/galaxy-native-tables.sql) supplies the reviewed definitions. The old importer classified the populated tables as unknown. Accepting archive-only storage could then leave the clinical tables empty.
-* P2 checks the staged inventory and profile. A family may be completely absent. Once present, Rourke requires both the 161-column parent and the shared flag table. BC-AR requires the header and both child tables. The target must have a complete copy rule for each table. Rourke is mapped in Ontario and BC. The reviewed Ontario CARLOS schema has no BC-AR tables. Populated BC-AR tables on that path block the import even if an operator accepts unknown tables for archiving. Verify the intended province and obtain a reviewed live destination before proceeding.
-* P4 checks column coverage, types, nullability, character sets, key collations, unique keys, positive revision numbers, patient ownership, exact flag discriminator, page range and child links before copying. Source flags for other editions require a separate parent mapping. Never join those rows by numeric ID alone. Empty Ontario copies of the BC tables do not require a new schema.
+* The pinned upstream schema predates the [five Galaxy tables](../../scripts/migration/o19/fixtures/galaxy-native-tables.sql). The [optional Invoice profile](../../scripts/migration/o19/fixtures/legacy-invoice.sql) follows the historical JSP declaration and the supplemental OSCAR trial. Both provinces now have a clinical destination for all six tables. Flyway creates missing tables and leaves existing definitions and records intact. Check custom schemas before proceeding.
+* P2 checks the staged inventory and profile. A family may be completely absent. When present, Rourke 2017 requires its 161-column parent and the shared flag table. BC-AR 2020 requires its header and both child tables. Personal Invoice requires all 21 columns. Unknown-table acknowledgement cannot bypass these rules.
+* P4 normalizes staged table spelling and checks column coverage, types, nullability, character sets, key collations, unique keys, positive revision numbers, patient ownership, exact flag discriminator, page range and child links before copying. Source flags for other editions require a separate parent mapping. Never join those rows by numeric ID alone. A populated BC Rourke 2009 source with unmapped columns is blocked even if all answers are blank. Retain the complete source for a compatible clinical profile.
+* Each of the six copies is an unfiltered statement. A retry after a lost completion checkpoint may recognize a committed copy only when the ledger records its start and all keys, counts and values match. A conflicting or partial table stops the transfer. Retain the stage and target for reconciliation. The retry never deletes a clinical table's contents.
 * The copy preserves original identifiers and every column, including SQL NULL, zero dates and literal blanks. Automatic text repair is refused for these tables. P4 and P7 compare row totals and every source field independently of the copy expression. Text comparisons use UTF-8 and binary equality, including key spelling and trailing spaces. Missing rows, different patients, unlinked answers or changed values remain blocking findings even with a content acknowledgement. Checks report counts and table names without chart values.
 * The CARLOS host uses its normal permissions, session, clinical routes, approved form directory and catalogue. The tested unpinned legacy rows opened directly. A successful edit appends a new revision and receipt. The original records stay in their native tables. Retain the reviewed package for every recorded digest. A later edition or site-specific layout needs its own evidence before any historical binding.
 
-## How the trial ran
+## Format 8 transfer check
+
+A fresh MariaDB 11.8.10 installation applied 125 Ontario or 121 BC migrations.
+A second startup applied none. Separately, replaying the two new migrations
+against four existing tables with incompatible test definitions preserved
+all definitions and twelve fixture rows. An unchanged custom table still
+requires compatibility checks.
+
+Two Ubuntu 26.04 builds of the same CLI commit produced the same
+[package bytes](../testing/release-2026.08-lifecycle-baselines.json).
+Using the packaged importer, each fresh provincial target received the nine
+original synthetic OSCAR revisions above plus one saved [supplemental
+Invoice](release-2026.08.md#supplemental-historical-installations). Across all
+six tables, 4,918 cells matched the independent export on each target. The
+form-level run used original patient keys, the generated province mappings,
+P4 copy and checkpoint functions, and count and value verification. The
+[database tests](https://github.com/carlos-emr/carlos-ctl/blob/33df9914aad9ed783987454cd8776abfda1d7766/tests/test_o19_native_forms_mariadb.py)
+also covered interrupted completion, partial tables, conflicting edits,
+missing destination columns and wrong links. Earlier archives require
+the separate recovery procedure below.
+
+For five BC tables the 5040 storage profiles identified 557 possible text
+narrowings. Each source type was exercised against its actual CARLOS target
+width using the CLI's generated SQL. All 557 ASCII values at the limit fit
+and the 557 values one character longer were flagged. A real overlength
+value still requires reviewed storage capacity before transfer. These
+tests do not establish that any individual clinic's data fit.
+
+## How the earlier format 7 browser trial ran
 
 1. Start with an isolated OSCAR Galaxy 19.5036 installation, its Ontario schema with the Galaxy patch, and one synthetic chart. In Chromium, enter values on the native forms and use the normal Save action. The test supplied dates directly to the existing calendar inputs and dispatched change events. OSCAR's missing autosave script and BC page script error were present. All nine manual submissions succeeded. The test did not create the source form rows through SQL.
 2. Export original rows in UTC. Record every column, including SQL NULL, under its original name. Order by native keys and compare the exported values against the live source with null-safe binary comparisons. Restore the same demographic key in isolation. Compare staging to that independent export.
@@ -33,7 +62,7 @@ Use the paired CARLOS schema map `o19map-11`, schema format 7, and the [carlos-c
 
 In additional disposable database tests, introduce missing children, orphaned references, an incorrect flag discriminator, an invalid page, changed text and NULL-to-blank substitutions. Force an explicit failure for each loss. Retain valid zero dates and nullable, unusual or false flags exactly. Verify the CLI's optional [MariaDB tests](https://github.com/carlos-emr/carlos-ctl/blob/5da93998a79f741752f9b6c120d86c25c6bbf439/tests/test_o19_native_forms_mariadb.py) with a disposable test server. The browser fixture had no null BC header creation date. Repository and database tests cover that case separately.
 
-## Build and regression evidence
+## Earlier format 7 build and regression evidence
 
 The Java 25 application passed 433 focused tests and four additional
 MariaDB storage and PDF tests with no skips. The CLI test run against
@@ -43,8 +72,7 @@ skipped 22. Four dedicated CLI database tests passed separately on
 MariaDB 11.8.10. These counts describe separate runs and overlap.
 
 Three clean Ubuntu 26.04 builds of the CLI produced identical Debian
-packages. The [candidate package identity](../testing/release-2026.08-lifecycle-baselines.json)
-pins the exact source and package digest. The installed CLI library
+packages. The installed CLI library
 generated a byte-identical standalone assessment script. The packaged
 modules repeated the checks against both imported datasets. An additional
 BC transfer used the packaged CLI with both form families together.

@@ -132,7 +132,9 @@ Depends:
 # the OSCAR 19 import replaces the installed Facility rows.
 # 1.5.4 reads the format-7 manifest and verifies verbatim OSCAR Galaxy
 # native form histories, including patient links and page answers.
- carlos-ctl (>= 1.5.4),
+# 1.5.5 reads the format-8 manifest, protects interrupted native copies
+# and checks the Invoice and BC-AR 2020 destinations on both profiles.
+ carlos-ctl (>= 1.5.5),
  debconf (>= 0.5) | debconf-2.0,
 # --- eForm renderer (vendored Chromium under /usr/lib/carlos-emr/chromium) ---
 # Chromium's direct DT_NEEDED set, minus what the Essential/base system already

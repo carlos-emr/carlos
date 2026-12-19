@@ -1,8 +1,8 @@
 {
- "format": 7,
+ "format": 8,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+80935397",
+ "SCHEMA_MAP_VERSION": "o19map-12+9b55a721",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -3641,6 +3641,41 @@
     "toDoProstateCancer"
    ]
   },
+  "formBCAR2020": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "demographic_no",
+    "provider_no",
+    "formCreated",
+    "formEdited"
+   ],
+   "native_form": "verbatim-v1"
+  },
+  "formBCAR2020Data": {
+   "class": "copy",
+   "cols": [
+    "form_id",
+    "provider_no",
+    "page_no",
+    "field",
+    "val",
+    "field_edited"
+   ],
+   "native_form": "verbatim-v1"
+  },
+  "formBCAR2020Text": {
+   "class": "copy",
+   "cols": [
+    "form_id",
+    "provider_no",
+    "page_no",
+    "field",
+    "val",
+    "field_edited"
+   ],
+   "native_form": "verbatim-v1"
+  },
   "formBCHP": {
    "class": "copy",
    "cols": [
@@ -5001,6 +5036,33 @@
     "infoY",
     "infoN"
    ]
+  },
+  "formInvoice": {
+   "class": "copy",
+   "cols": [
+    "ID",
+    "demographic_no",
+    "provider_no",
+    "formCreated",
+    "formEdited",
+    "patientName",
+    "c_address",
+    "c_address2",
+    "c_phone",
+    "dateOfBirth",
+    "patientSex",
+    "c_phn",
+    "date_invoice",
+    "invoiceTo",
+    "invoiceRef",
+    "date_service",
+    "serviceType",
+    "amountBilled",
+    "comments",
+    "signature",
+    "date_signature"
+   ],
+   "native_form": "verbatim-v1"
   },
   "formLabReq": {
    "class": "copy",
@@ -15675,6 +15737,29 @@
    "examGenitalia",
    "toDoProstateCancer"
   ],
+  "formBCAR2020": [
+   "id",
+   "demographic_no",
+   "provider_no",
+   "formCreated",
+   "formEdited"
+  ],
+  "formBCAR2020Data": [
+   "form_id",
+   "provider_no",
+   "page_no",
+   "field",
+   "val",
+   "field_edited"
+  ],
+  "formBCAR2020Text": [
+   "form_id",
+   "provider_no",
+   "page_no",
+   "field",
+   "val",
+   "field_edited"
+  ],
   "formBCHP": [
    "ID",
    "demographic_no",
@@ -16988,6 +17073,29 @@
    "timeWeekly",
    "infoY",
    "infoN"
+  ],
+  "formInvoice": [
+   "ID",
+   "demographic_no",
+   "provider_no",
+   "formCreated",
+   "formEdited",
+   "patientName",
+   "c_address",
+   "c_address2",
+   "c_phone",
+   "dateOfBirth",
+   "patientSex",
+   "c_phn",
+   "date_invoice",
+   "invoiceTo",
+   "invoiceRef",
+   "date_service",
+   "serviceType",
+   "amountBilled",
+   "comments",
+   "signature",
+   "date_signature"
   ],
   "formLabReq": [
    "ID",
@@ -25789,7 +25897,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+ee974299",
+   "SCHEMA_MAP_VERSION": "o19map-12+e0c38e8f",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -35120,6 +35228,33 @@
       "infoY",
       "infoN"
      ]
+    },
+    "formInvoice": {
+     "class": "copy",
+     "cols": [
+      "ID",
+      "demographic_no",
+      "provider_no",
+      "formCreated",
+      "formEdited",
+      "patientName",
+      "c_address",
+      "c_address2",
+      "c_phone",
+      "dateOfBirth",
+      "patientSex",
+      "c_phn",
+      "date_invoice",
+      "invoiceTo",
+      "invoiceRef",
+      "date_service",
+      "serviceType",
+      "amountBilled",
+      "comments",
+      "signature",
+      "date_signature"
+     ],
+     "native_form": "verbatim-v1"
     },
     "formLabReq": {
      "class": "copy",
@@ -52408,6 +52543,29 @@
      "timeWeekly",
      "infoY",
      "infoN"
+    ],
+    "formInvoice": [
+     "ID",
+     "demographic_no",
+     "provider_no",
+     "formCreated",
+     "formEdited",
+     "patientName",
+     "c_address",
+     "c_address2",
+     "c_phone",
+     "dateOfBirth",
+     "patientSex",
+     "c_phn",
+     "date_invoice",
+     "invoiceTo",
+     "invoiceRef",
+     "date_service",
+     "serviceType",
+     "amountBilled",
+     "comments",
+     "signature",
+     "date_signature"
     ],
     "formLabReq": [
      "ID",

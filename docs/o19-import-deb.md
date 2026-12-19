@@ -84,9 +84,11 @@ for the reviewed column exceptions and the forward migrations for existing hosts
 ### OSCAR Galaxy native form histories
 
 The [native form migration and recovery checks](native-forms/import-validation.md)
-apply to Rourke 2017 in Ontario and BC and BC-AR 2020 in BC. Schema format
-7 requires the matching carlos-ctl 1.5.4 candidate. The importer checks all
-five supported tables when present and blocks incomplete or changed histories.
+apply to Rourke 2017, BC-AR 2020 and the optional Personal Invoice in Ontario
+and BC. The format 8 schema map requires carlos-ctl 1.5.5 or later.
+The importer checks all six tables when present and blocks incomplete,
+conflicting or changed histories. A populated BC Rourke 2009 source with
+unmapped fields requires a compatible clinical destination before transfer.
 If an earlier import archived these rows, retain that archive and assess the
 old and live versions in isolation before any recovery.
 

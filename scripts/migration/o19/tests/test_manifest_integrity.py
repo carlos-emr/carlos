@@ -109,27 +109,28 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
     """Galaxy added these optional tables after the pinned upstream schema."""
 
     COMMON = {"formRourke2017": 161, "form_boolean_value": 4}
-    BC_ONLY = {"formBCAR2020": 5, "formBCAR2020Data": 6, "formBCAR2020Text": 6}
+    INVOICE = {"formInvoice": 21}
+    ANTENATAL = {"formBCAR2020": 5, "formBCAR2020Data": 6, "formBCAR2020Text": 6}
 
     @classmethod
     def setUpClass(cls):
         cls.generator = load_generator()
         fixture = Path(__file__).resolve().parents[1] / "fixtures" / "galaxy-native-tables.sql"
-        cls.galaxy = cls.generator.load_schema([fixture])
+        cls.galaxy = cls.generator.load_schema([fixture, fixture.with_name("legacy-invoice.sql")])
 
     def test_optional_galaxy_tables_copy_every_column_verbatim_on_supported_profiles(self):
         preflight = o19manifest.load("o19-preflight")
-        self.assertGreaterEqual(o19manifest.load("o19map-schema", include_format=True)["format"], 7)
-        sizes = {**self.COMMON, **self.BC_ONLY}
+        self.assertGreaterEqual(o19manifest.load("o19map-schema", include_format=True)["format"], 8)
+        sizes = {**self.COMMON, **self.ANTENATAL, **self.INVOICE}
         self.assertEqual({name: len(cols) for name, cols in self.galaxy.tables.items()}, sizes)
         self.assertIn("start_of_gestation", self.galaxy.tables["formRourke2017"])
         self.assertEqual(self.galaxy.pks["form_boolean_value"], ["form_name", "form_id", "field_name"])
         for province in ("on", "bc"):
             profile = profile_data(province)
             checks = {**preflight, **preflight["PROFILES"].get(province, {})}
-            # The format-7 contract preserves raw zero dates as well as NULL.
+            # The format-8 contract preserves raw zero dates as well as NULL.
             marked = {table for table, entry in profile["TABLES"].items() if "native_form" in entry}
-            self.assertEqual(marked, set(sizes if province == "bc" else self.COMMON), province)
+            self.assertEqual(marked, set(sizes), province)
             for table in sizes:
                 with self.subTest(province=province, table=table):
                     self.assertNotIn(table, o19map_schema.REQUIRED_TABLES)
@@ -137,11 +138,6 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
                     # Preserve NULL Apgar scores and flags, including the distinction
                     # between an explicit false, a NULL value and an absent row.
                     self.assertNotIn(table, profile["PRIMITIVE_COLUMNS"])
-                    if province == "on" and table in self.BC_ONLY:
-                        self.assertNotIn(table, profile["TABLES"])
-                        self.assertNotIn(table, profile["CARLOS_COLUMNS"])
-                        self.assertNotIn(table, checks["KNOWN_TABLES"])
-                        continue
                     self.assertEqual(checks["KNOWN_TABLES"].get(table), "copy")
                     entry = profile["TABLES"][table]
                     self.assertEqual(entry["class"], "copy")
@@ -149,15 +145,16 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
                     self.assertCountEqual(entry["cols"], self.galaxy.tables[table])
                     self.assertEqual(entry["cols"], profile["CARLOS_COLUMNS"][table])
                     # No expressions, dropped columns, remapping or row exclusions.
-                    self.assertLessEqual(set(entry), {"class", "cols", "native_form", "chunk_by", "charset_scan"})
+                    self.assertLessEqual(set(entry), {"class", "cols", "native_form", "charset_scan"})
 
     def test_matching_importer_accepts_absent_or_complete_families_but_rejects_partial_history(self):
         from carlos_ctl import o19forms
         for province in ("on", "bc"):
             tables = profile_data(province)["TABLES"]
             self.assertEqual(o19forms.manifest_problems(tables, [], province), [])
-            families = (self.COMMON, self.BC_ONLY) if province == "bc" else (self.COMMON,)
-            for family in families:
+            self.assertEqual(o19forms.manifest_problems(tables, self.INVOICE, province), [])
+            self.assertTrue(o19forms.manifest_problems({}, self.INVOICE, province))
+            for family in (self.COMMON, self.ANTENATAL):
                 self.assertEqual(o19forms.manifest_problems(tables, family, province), [])
                 for missing in family:
                     with self.subTest(province=province, missing=missing):
@@ -171,8 +168,6 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
         for province in ("on", "bc"):
             physical = json.loads((contracts / (province + ".json")).read_text(encoding="utf-8"))
             for table, columns in self.galaxy.tables.items():
-                if province == "on" and table in self.BC_ONLY:
-                    continue
                 with self.subTest(province=province, table=table):
                     # Parse only the declarations in the Galaxy fixture. A new
                     # modifier such as UNSIGNED needs an explicit contract review.
@@ -180,7 +175,7 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
                     for name, ddl in columns.items():
                         declaration = re.fullmatch(
                             r"(date|timestamp|text|(?:tinyint|int|char|varchar)\(\d+\))"
-                            r"( NOT NULL)?(?: DEFAULT (?:NULL|''|CURRENT_TIMESTAMP))?"
+                            r"( NOT NULL)?(?: DEFAULT (?:NULL|0|''|CURRENT_TIMESTAMP))?"
                             r"(?: AUTO_INCREMENT| ON UPDATE CURRENT_TIMESTAMP)?", ddl, re.I)
                         self.assertIsNotNone(declaration, f"{table}.{name}: {ddl}")
                         source[name] = (declaration[1].lower(), declaration[2] is None)
@@ -196,7 +191,8 @@ class TestGalaxyNativeFormProfiles(unittest.TestCase):
 
     def test_generator_rejects_missing_destination_columns_instead_of_copying_a_subset(self):
         for province, table, key in (("on", "form_boolean_value", "value"),
-                                     ("bc", "formBCAR2020Text", "val")):
+                                     ("bc", "formBCAR2020Text", "val"),
+                                     ("on", "formInvoice", "amountBilled")):
             with self.subTest(province=province, table=table):
                 target = self.generator.Schema()
                 target.tables = {name: cols.copy() for name, cols in self.galaxy.tables.items()}
@@ -668,10 +664,10 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-11")
+                self.assertEqual(current.split("+", 1)[0], "o19map-12")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
                                   ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
-                                   "o19map-8", "o19map-9", "o19map-10")]
+                                   "o19map-8", "o19map-9", "o19map-10", "o19map-11")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
                     profile["O19_PROFILE"]])
@@ -683,6 +679,11 @@ class TestPreflightDriftLock(unittest.TestCase):
                 prior_versions.append({"on": "o19map-9+1b59f082", "bc": "o19map-9+a5399fc5"}[
                     profile["O19_PROFILE"]])
                 prior_versions.append({"on": "o19map-10+e353d126", "bc": "o19map-10+2c2c1e91"}[
+                    profile["O19_PROFILE"]])
+                prior_versions.append({"on": "o19map-11+a5155435", "bc": "o19map-11+f1d1a2f0"}[
+                    profile["O19_PROFILE"]])
+                # Last CARLOS release-branch mapping before the Invoice and ON BC-AR rules.
+                prior_versions.append({"on": "o19map-11+80935397", "bc": "o19map-11+ee974299"}[
                     profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},

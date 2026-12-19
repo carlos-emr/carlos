@@ -147,3 +147,5 @@ common/V1.0.59.84__widen_patient_alert.sql
 common/V1.0.59.85__mobile_authorizations.sql
 common/V1.0.59.86__native_form_ledger.sql
 on/V1.0.59.87__preserve_labreq07_order_fields.sql
+common/V1.0.59.88__preserve_optional_invoice_history.sql
+on/V1.0.59.89__preserve_antenatal_2020_history.sql
