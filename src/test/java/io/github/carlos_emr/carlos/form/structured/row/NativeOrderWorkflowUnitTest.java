@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,10 @@ import java.util.Map;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+@Tag("unit")
 @Tag("form")
 class NativeOrderWorkflowUnitTest {
     private static Map<String, String> order(NativeRowForm form) {
@@ -49,6 +53,28 @@ class NativeOrderWorkflowUnitTest {
     private static NativeRowSnapshot row(NativeRowForm form, Map<String, String> values) {
         values.put(form.primary, "8");
         return new NativeRowSnapshot(form, 11, 8, 8, values, Map.of("familyTitle", "Family Physician:"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"LAB", "LAB_2007", "LAB_2010"})
+    void respectsTheStoredHeaderPreferenceAndYearFirstDateRules(NativeRowForm form) {
+        var settings = mock(CarlosProperties.class);
+        when(settings.getProperty("lab_req_override", "true")).thenReturn("true", "false");
+        assertEquals(form == NativeRowForm.LAB, NativeOrderWorkflow.displayFamilyProvider(form, settings));
+        assertTrue(NativeOrderWorkflow.displayFamilyProvider(form, settings));
+
+        var fields = form == NativeRowForm.LAB ? List.of("formDate")
+                : List.of("b_dateSigned", "o_specimenCollectionDate");
+        var context = row(form, order(form)).opening().context();
+        assertEquals(Map.of("fields", fields, "minYear", 1900, "maxYear", 3100), context.get("yearFirstDates"));
+        for (String field : fields) {
+            var order = form.dates.get(field);
+            assertEquals("year-first", order);
+            assertEquals(LocalDate.of(2024, 2, 29), NativeRowSnapshot.date("2024-02-29", order));
+            assertEquals(LocalDate.of(2024, 2, 29), NativeRowSnapshot.date("2024/2/29", order));
+            assertNull(NativeRowSnapshot.date("2026-02-29", order));
+            assertNull(NativeRowSnapshot.date("2024/2-29", order));
+        }
     }
 
     @ParameterizedTest

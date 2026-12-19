@@ -205,11 +205,17 @@ final class NativeOrderWorkflow {
 
     static String text(String value) { return Objects.toString(value, ""); }
 
+    static boolean displayFamilyProvider(NativeRowForm form, CarlosProperties settings) {
+        // Preserve the deployed JSP's absent-property default. getBooleanProperty compares an
+        // expected value, so it would incorrectly expose two additional lines on a stock install.
+        return form == NativeRowForm.LAB || !"true".equals(settings.getProperty("lab_req_override", "true"));
+    }
+
     static Map<String, String> details(NativeRowForm form, Map<String, String> raw) {
         var settings = CarlosProperties.getInstance();
         var clinic = SpringUtils.getBean(ClinicDAO.class).getClinic();
         var details = new HashMap<>(details(form, raw, text(clinic.getClinicName()), text(clinic.getClinicProvince()),
-                form == NativeRowForm.LAB || !settings.getBooleanProperty("lab_req_override", "true"),
+                displayFamilyProvider(form, settings),
                 settings.getProperty("clinic_no", "").startsWith("1022") ? "Physician:" : "Family Physician:"));
         if (raw.get(form.primary) != null && form != NativeRowForm.LAB
                 && settings.getBooleanProperty("use_lab_clientreference", "true")) {

@@ -37,6 +37,20 @@ class NativeChanges {
             if (!this.model.context.sparse || !field || field.readOnly || !view.inputs.has(key) ||
                     !Object.hasOwn(record, key)) throw new Error('Invalid initial answer');
         }
+        this.yearFirstDates = new Set();
+        const dates = this.model.context.yearFirstDates;
+        if (dates !== undefined) {
+            if (!Array.isArray(dates?.fields) || !dates.fields.length ||
+                !Number.isInteger(dates.minYear) || !Number.isInteger(dates.maxYear) ||
+                dates.minYear < 1 || dates.maxYear > 9999 || dates.maxYear < dates.minYear)
+                throw new Error('Invalid native date range');
+            for (const key of dates.fields) {
+                const field = this.model.fields.get(key);
+                if (field?.type !== 'text' || field.valueType || field.readOnly || this.yearFirstDates.has(key))
+                    throw new Error('Invalid native date field');
+                this.yearFirstDates.add(key);
+            }
+        }
         this.revision = 0;
         this.exclusive = new Map();
         this.dependents = new Map(Object.entries(this.model.context.dependentFields ?? {}));
@@ -229,6 +243,13 @@ class NativeChanges {
             if (!value) continue;
             if (field.maxlength && value.length > field.maxlength)
                 return {key, message: 'The value is too long.'};
+            if (this.yearFirstDates.has(key)) {
+                // Validate a temporary copy. Neither the screen nor the sparse write changes spelling.
+                const date = value.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');
+                const {minYear, maxYear} = this.model.context.yearFirstDates;
+                if (!Definition.calendarDate(date, {dateFormat: 'yyyy/mm/dd', minYear, maxYear}))
+                    return {key, message: 'Enter a valid date (YYYY-MM-DD or YYYY/MM/DD).'};
+            }
             if (field.valueType === 'date' && (!Definition.calendarDate(value, field) ||
                     (this.model.context.dateKeys?.includes(key) && !value.includes('/'))))
                 return {key, message: field.invalidMessage || 'Enter a valid date.'};

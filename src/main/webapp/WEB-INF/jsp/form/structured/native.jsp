@@ -51,7 +51,7 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-DxhQQp/TwR8hGtWjKcLDV2UXF7bcWoGDw7KS3AjD6njJwVbOEIlkf+tEaxWEA3Io"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-QzcpYP6JBV9rkc1Kh/ToJnI1gvyRHfOJ/7uT1iwXVKYs0b85jWXlvA3qww0MAaSE"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-KjolAAAWccW3HqQ9MoIu8EyaHcFMapbhLitPkNuJR34oCTTsZKKXKzIUK3Ivu2gk"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-uWRTGyhDpD9cBj5poh8TeqTKo4F+q/PmwOkRDYyw+kUVmUp0O4J3a5UvSmgJpYzX"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-FeNBo1+d0UbDxLM8AGdCnA9nllZYwvuMzby/Uw/J8BS1HBBldjjPnJ1OyqIeCim6"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-kmfEZTQNU8wz/JSv3l8D/n1sljiH/D7wkly8ts9CDJLtQ4NYFM0aowqyezMClD3C"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-7wprO2OFsQ93thEwQomF09WgjZ1oru9lhpkrBgbGfHPtq/iQhsyjqzzeHlV0iGtA"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-qMIjD7Yvrc4QsOu2ohtzGVYb7F33DTjYO1YtoeCy5cCmt2S3y1Q1AXVp3MI2vmWg"></script>

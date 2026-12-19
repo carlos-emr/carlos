@@ -199,6 +199,7 @@ function hostChoices(field) {
 
 async function orderChecks(browser) {
     const fields = {heading: {page: 1, type: 'text'}, test: {page: 1, type: 'checkbox'},
+        collection: {page: 1, type: 'text'},
         notes: {page: 1, type: 'textarea'}};
     const items = Object.keys(fields).map(key => ({kind: 'field', key}));
     const choices = hostChoices('heading');
@@ -211,6 +212,7 @@ async function orderChecks(browser) {
         },
         context: {...context, initialPatchKeys: ['test', 'notes'], launchWarnings: ['Review <alias>'],
             rowDetails: details, choiceLists: choices,
+            yearFirstDates: {fields: ['collection'], minYear: 1900, maxYear: 3100},
             geometry: {format: 1,
                 navigation: {mode: 'single', surface: 'ruled', actionField: 'heading', actionPosition: 'both', actionAlign: 'left'},
                 pages: [{items: [...Object.keys(details).map(value => ({kind: 'display', value})), ...items]}]}},
@@ -230,6 +232,16 @@ async function orderChecks(browser) {
     }
     const patch = JSON.parse((await submit('#sheet > .native-actions:last-child [data-action=save]')).nativePatch);
     assert.deepEqual(patch, {test: false, notes: data.record.notes, heading: 'prog_1'});
+    const collection = page.locator('#item-collection');
+    for (const invalid of ['2026-02-29', '2024-02/29', '29/02/2024', '1899/1/1', '3101-01-01']) {
+        await collection.fill(invalid);
+        assert.equal(await submit(), undefined);
+        assert.equal(await collection.getAttribute('aria-invalid'), 'true');
+    }
+    for (const valid of ['2024-02-29', '2024/2/29', '']) {
+        await collection.fill(valid);
+        assert.equal(JSON.parse((await submit()).nativePatch).collection, valid);
+    }
     await close();
 
     const old = structuredClone(data);
@@ -240,6 +252,8 @@ async function orderChecks(browser) {
     assert(await reopened.page.locator('#item-heading').isDisabled());
     assert.equal(await reopened.page.locator('#item-heading').inputValue(), 'former');
     await reopened.close();
+    data.context.yearFirstDates.fields = ['test'];
+    await (await mount(browser, data, {invalid: true})).close();
 }
 
 async function annualChecks(browser) {

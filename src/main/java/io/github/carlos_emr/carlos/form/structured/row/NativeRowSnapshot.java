@@ -164,6 +164,11 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER + "&demographic_no=" + patient);
         }
         if (form.newborn()) NativeNewbornWorkflow.project(context, form, demographicSync);
+        if (form.order()) {
+            // The verified workflow permits both yyyy-M-d and yyyy/M/d in these text controls.
+            context.put("yearFirstDates", Map.of("fields", form.dates.keySet().stream().sorted().toList(),
+                    "minYear", 1900, "maxYear", form.maxYear()));
+        }
         if (form.order() && !NativeOrderWorkflow.unmapped(form, raw).isEmpty()) {
             context.put("launchWarnings", java.util.List.of(
                     "Additional historical test fields have no place in this edition. Review the original before ordering. Printing is unavailable."));
