@@ -64,6 +64,12 @@ function packages(roots) {
                 context.layout = assets.get('assets/presentation.json')?.layout;
                 if (geometry.navigation.mode === 'single') {
                     context.rowDetails = syntheticRowDetails;
+                    if (workflow.timing) Object.assign(context, {timing: workflow.timing, clinicTimeZone: 'America/Vancouver'});
+                    if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
+                    if (workflow.providerTarget) {
+                        context.providerTarget = workflow.providerTarget;
+                        context.providerLookupUrl = '/provider?nativeProvider=1&fieldname=' + workflow.providerTarget;
+                    }
                     if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
                 }
                 if (geometry.navigation.mode === 'rows') {

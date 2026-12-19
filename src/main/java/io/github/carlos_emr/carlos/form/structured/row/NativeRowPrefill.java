@@ -41,11 +41,16 @@ final class NativeRowPrefill {
         @Override public String toString() { return "Initial[redacted]"; }
     }
 
-    static Initial load(NativeRowForm form, LoggedInInfo actor, int patient, boolean referralAccess) {
+    static Demographic chart(LoggedInInfo actor, int patient) {
         var chart = SpringUtils.getBean(DemographicManager.class).getDemographic(actor, patient);
         if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
             throw new SecurityException("Chart not available");
         }
+        return chart;
+    }
+
+    static Initial load(NativeRowForm form, LoggedInInfo actor, int patient, boolean referralAccess) {
+        var chart = chart(actor, patient);
         var clinic = form == NativeRowForm.COUNSELING || form == NativeRowForm.CHART_CHECKLIST
                 || form == NativeRowForm.LETTERHEAD
                 ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
@@ -79,6 +84,10 @@ final class NativeRowPrefill {
                     values.put("formDate", today.toString());
                     values.put("sex", text(chart.getSex()));
                 }
+            }
+            case BIRTH, BIRTH_2008 -> {
+                values.putAll(NativeBirthWorkflow.demographic(chart));
+                values.put("pg1_formDate", today.toString());
             }
             case LETTERHEAD -> {
                 if (clinic == null) throw new IllegalStateException("Clinic data unavailable");

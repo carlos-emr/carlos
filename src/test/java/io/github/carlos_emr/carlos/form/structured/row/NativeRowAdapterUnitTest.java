@@ -78,8 +78,8 @@ class NativeRowAdapterUnitTest {
         assertFalse(adapter.supportsPrint(form.view(), "customReport"));
         assertFalse(adapter.autosave());
         assertTrue(adapter.sparse());
-        assertEquals(form == NativeRowForm.POSITION_HAZARD, adapter.supportsPrint(form.view(), "preview"));
-        assertEquals(!form.browserPrint() && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
+        assertEquals(form.birth() || form == NativeRowForm.POSITION_HAZARD, adapter.supportsPrint(form.view(), "preview"));
+        assertEquals(!form.birth() && !form.browserPrint() && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
                 adapter.supportsPrint(form.view(), "printall"));
         assertEquals(form.browserPrint() ? "browser" : NativeRowPdf.action(form), opening.context().get("reportAction"));
         assertEquals(form == NativeRowForm.ADF_V2, opening.context().containsKey("plannerUrl"));
@@ -264,5 +264,52 @@ class NativeRowAdapterUnitTest {
                 () -> loaded.apply(fields, Map.of("statusCon0", "High"), "9"));
         assertThrows(IllegalArgumentException.class,
                 () -> loaded.apply(fields, Map.of("status3rd30", "Delayed"), "9"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BIRTH", "BIRTH_2008"})
+    void birthTimingDemographicsAndHistoricalClockValuesStayIndependent(NativeRowForm form) {
+        var original = fresh(form);
+        var fields = bindings(form);
+        assertEquals("Ada", original.raw().get("c_givenName"));
+        assertEquals("29/02/2024", original.opening().values().columns().get("pg1_formDate"));
+        assertEquals("preview", original.opening().context().get("reportAction"));
+        LocalDate beforeOpen = LocalDate.now();
+        LocalDate today = LocalDate.parse((String) original.opening().context().get("today"));
+        assertFalse(today.isBefore(beforeOpen) || today.isAfter(LocalDate.now()));
+        assertEquals(NativeBirthWorkflow.PROVIDER, original.opening().context().get("providerLookupUrl"));
+        assertFalse(original.opening().context().containsKey("demographicSync"));
+        for (String clock : List.of("9:04", "23:59", "0000", "2359", "")) {
+            assertEquals(clock, original.apply(fields, Map.of("birTimeHour1", clock), "42").get("birTimeHour1"));
+        }
+        for (String clock : List.of("24:00", "10:60", "-1:00", "23:05:30", "000", "155")) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    original.apply(fields, Map.of("birTimeHour5", clock), "42"));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> original.apply(fields, Map.of("admisDateTime", "29/02/2023 12:05"), "42"));
+        assertThrows(IllegalArgumentException.class,
+                () -> original.apply(fields, Map.of("dischargeDateTime", "29/02/2024 29:05"), "42"));
+        var saved = original.apply(fields, Map.of("admisDateTime", "29/02/2024 09:05",
+                "dischargeDateTime", "01/03/2024 1210", "c_newBornID", "123", "twinA", "on"), "42");
+        var old = new HashMap<>(saved);
+        old.put(form.primary, "1");
+        old.put("birTimeHour4", "25:00");
+        var current = new Demographic(12, "Current", "Different");
+        var offered = NativeBirthWorkflow.offer(current, old);
+        var history = new NativeRowSnapshot(form, 12, 1, 1, old, Map.of(), false, false, offered);
+        assertTrue(history.opening().issues().containsKey("birTimeHour4"));
+        assertEquals("Current", offered.get("c_givenName"));
+        assertEquals(offered, history.opening().context().get("demographicSync"));
+        var updated = history.apply(fields, Map.of("c_phyMid", "Provider"), "43");
+        assertEquals("Ada", updated.get("c_givenName"));
+        assertEquals("25:00", updated.get("birTimeHour4"));
+        assertEquals("123", updated.get("c_newBornID"));
+        assertEquals("1", updated.get("twinA"));
+        assertEquals("Current", history.apply(fields, offered, "43").get("c_givenName"));
+        current.setLastName("Changed");
+        var changed = new NativeRowSnapshot(form, 12, 1, 1, old, Map.of(), false, false,
+                NativeBirthWorkflow.offer(current, old));
+        assertNotEquals(history.fingerprint(), changed.fingerprint());
     }
 }

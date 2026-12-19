@@ -143,6 +143,12 @@ function load(dir) {
     };
     if (geometry?.navigation.mode === 'single') {
         context.rowDetails = syntheticRowDetails;
+        if (workflow.timing) Object.assign(context, {timing: workflow.timing, clinicTimeZone: 'America/Vancouver'});
+        if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
+        if (workflow.providerTarget) {
+            context.providerTarget = workflow.providerTarget;
+            context.providerLookupUrl = '/provider?nativeProvider=1&fieldname=' + workflow.providerTarget;
+        }
         if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
         if (geometry.pages.flatMap(components).some(node => node.referral)) context.referralUrl = '/referral';
         context.sparse = true;
@@ -393,7 +399,8 @@ async function inspect(page, index, data) {
     assert.deepEqual(result.choices, multi ? [label('multi', multi.key, multi.label)] : []);
     assert.deepEqual(result.scores, nodes.filter(n => n.kind === 'calculate').map(n => n.target));
     const icons = original.filter(n => n.kind === 'icon' && n.target);
-    const extra = (context.dateKeys ?? []).filter(key => !icons.some(n => n.target === key && n.icon === 'calendar'));
+    const extra = [...(context.timing?.dateTimes ?? []),
+        ...(context.dateKeys ?? []).filter(key => !icons.some(n => n.target === key && n.icon === 'calendar'))];
     assert.deepEqual(result.dates.sort(), [...icons.map(n => n.target), ...extra].sort());
     if (context.geometry) {
         if (geometry.navigation.mode === 'single') {

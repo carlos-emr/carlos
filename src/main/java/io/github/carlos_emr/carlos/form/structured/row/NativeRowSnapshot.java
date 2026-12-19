@@ -39,7 +39,13 @@ import java.util.Set;
 
 /** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
 record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
-                         Map<String, String> details, boolean referralAccess, boolean referralUnavailable) {
+                         Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
+                         Map<String, String> demographicSync) {
+    NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
+                      Map<String, String> details, boolean referralAccess, boolean referralUnavailable) {
+        this(form, patient, source, latest, raw, details, referralAccess, referralUnavailable, Map.of());
+    }
+
     NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                       Map<String, String> details) {
         this(form, patient, source, latest, raw, details, false, false);
@@ -56,6 +62,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         raw = Collections.unmodifiableMap(new HashMap<>(raw)); // SQL NULL is distinct from empty.
         details = Map.copyOf(details);
+        demographicSync = Map.copyOf(demographicSync);
     }
 
     @Override public String toString() { return "NativeRowSnapshot[redacted]"; }
@@ -63,6 +70,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     String fingerprint() {
         var metadata = new HashMap<>(details);
         metadata.put("table", form.table);
+        demographicSync.forEach((field, value) -> metadata.put("sync." + field, value));
         if (form == NativeRowForm.LETTERHEAD) {
             metadata.put("referralAccess", Boolean.toString(referralAccess));
             metadata.put("referralUnavailable", Boolean.toString(referralUnavailable));
@@ -76,7 +84,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         return displayDate(raw.get("formCreated"));
     }
 
-    private String displayDate(String value) {
+    String displayDate(String value) {
         if (value == null || value.startsWith("0000-")) return value == null ? "" : value;
         try {
             var date = LocalDate.parse(value);
@@ -108,6 +116,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     else issues.put(key, Issue.UNRECOGNIZED.code());
                 }
                 values.put(key, shown);
+                if (form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
+                    issues.put(key, Issue.UNRECOGNIZED.code());
+                }
                 if (form.dates.containsKey(key) && shown != null && !shown.isEmpty()
                         && date(shown, form.dates.get(key), form.maxYear()) == null) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
@@ -117,6 +128,14 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         context.put("rowDetails", details);
+        if (form.birth()) {
+            context.put("today", LocalDate.now().toString());
+            context.put("timing", NativeBirthWorkflow.timing(form));
+            context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER);
+            context.put("providerTarget", NativeBirthWorkflow.PROVIDER_TARGET);
+            context.put("syncTargets", NativeBirthWorkflow.SYNC_TARGETS);
+            if (!demographicSync.isEmpty()) context.put("demographicSync", demographicSync);
+        }
         if (form == NativeRowForm.ADF_V2) {
             context.put("plannerUrl", "/decision/annualreview/annualreviewplanner?demographic_no=" + patient + "&formId=" + source);
         }
@@ -158,6 +177,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     default -> throw new IllegalArgumentException("Unexpected checkbox value");
                 };
             } else {
+                if (form.birth() && !NativeBirthWorkflow.valid(form, key, value)) {
+                    throw new IllegalArgumentException("Invalid native time");
+                }
                 if (!FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
                         || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
                     throw new IllegalArgumentException("Invalid native text");
@@ -199,7 +221,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         return date(value, order, 3100);
     }
 
-    private static LocalDate date(String value, String order, int maxYear) {
+    static LocalDate date(String value, String order, int maxYear) {
         boolean yearFirst = value.matches("[0-9]{4}([/-])[0-9]{1,2}\\1[0-9]{1,2}");
         boolean dayFirst = value.matches("[0-9]{1,2}([/-])[0-9]{1,2}\\1[0-9]{4}");
         if (!yearFirst && !dayFirst || yearFirst && "day-first".equals(order) || dayFirst && "year-first".equals(order)) {

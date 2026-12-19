@@ -249,6 +249,24 @@ def geometry(payload, assets):
     for number, panel in enumerate(form['pages'], 1):
         for node in resets(panel['items']):
             expected[number, 'reset', (tuple(node['keys']), node['value'])] += 1
+    def writable_text(key):
+        field = fields.get(key, {})
+        require(count == 1 and field.get('type') == 'text' and not field.get('readOnly')
+                and 'valueType' not in field and 'measurement' not in field, 'Invalid workflow field')
+        return key
+
+    if 'providerTarget' in workflow:
+        expected[1, 'provider', writable_text(workflow['providerTarget'])] += 1
+    if 'syncTargets' in workflow:
+        targets = workflow['syncTargets']
+        require(isinstance(targets, list) and targets and len(set(map(writable_text, targets))) == len(targets),
+                'Invalid demographic fields')
+        expected[1, 'sync', None] += 1
+    if 'timing' in workflow:
+        date_times = workflow['timing']['dateTimes']
+        require(isinstance(date_times, list), 'Invalid date and time fields')
+        for key in date_times:
+            expected[1, 'calendar', writable_text(key)] += 1
     for number, action in enumerate(actions, 1):
         for bulk in action.get('bulkChoices', []):
             expected[number, 'bulk', bulk['keys'][0]] += 1
@@ -323,7 +341,7 @@ def geometry(payload, assets):
                 clear_buttons.add(target)
             elif kind == 'icon' and node['icon'] == 'calendar':
                 slots[number, 'calendar', target] += 1
-            elif kind in ('bulk', 'multi', 'imports'):
+            elif kind in ('bulk', 'multi', 'imports', 'provider', 'sync'):
                 slots[number, kind, target] += 1
     require(placed == fields.keys(), f'Geometry omits fields {sorted(fields.keys() - placed)}')
     require(slots == expected,

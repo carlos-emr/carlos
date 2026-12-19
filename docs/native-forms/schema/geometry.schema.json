@@ -120,6 +120,11 @@
         },
         "plannerLabel": {
           "$ref": "#/$defs/label"
+        },
+        "trailingLines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
         }
       }
     },
@@ -535,7 +540,9 @@
             "multi",
             "icon",
             "image",
-            "reset"
+            "reset",
+            "provider",
+            "sync"
           ]
         },
         "classes": {
@@ -816,6 +823,27 @@
             "keys",
             "value"
           ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "provider"
+            }
+          },
+          "required": [
+            "value",
+            "target"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "sync"
+            }
+          },
+          "required": [
+            "value"
+          ]
         }
       ],
       "dependentSchemas": {
@@ -888,7 +916,8 @@
                 "icon",
                 "imports",
                 "bulk",
-                "multi"
+                "multi",
+                "provider"
               ]
             },
             "tag": {
@@ -908,7 +937,9 @@
                 "bulk",
                 "multi",
                 "icon",
-                "reset"
+                "reset",
+                "provider",
+                "sync"
               ]
             },
             "icon": {

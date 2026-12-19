@@ -36,7 +36,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     @Override public boolean canFinishLegacyWindow() { return true; }
     @Override public Set<String> capabilities() {
         return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "date-normalization",
-                "date-picker", "date-shortcut",
+                "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
                 "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
                 "historical-defaults", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
                 "save-and-print", "shared-grid", "signature-text", "static-fields", "template-print", "visit-grid");
@@ -139,8 +139,10 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     && security.hasPrivilege(actor, "_billing", "r", null);
             var initial = source == 0 ? NativeRowPrefill.load(form, actor, patient, referralAccess) : null;
             var raw = initial == null ? store.read(patient, source, writing) : initial.values();
+            var sync = form.birth() && source > 0
+                    ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
             var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
-                    NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable());
+                    NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable(), sync);
             return operation.run(store, snapshot);
         });
     }

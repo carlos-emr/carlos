@@ -21,6 +21,8 @@ package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.form.FrmAdfV2Record;
 import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
+import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
+import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
@@ -47,6 +49,152 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    BIRTH("bc-labourbirth", "BCBrithSumMo", FrmBCBrithSumMoRecord.class,
+            NativeBirthWorkflow.dates(false),
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "c_newBornID c_surname c_givenName delEstBldOtherSpec conOtherTxt"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "singleton twinA twinB tripletA tripletB tripletC labSpontaneous1 labAugmented1"
+                        + " labArm1 labOxytocin1 labOtherChk1 labInduced2 labArm2 labFoley2 labProstaglandin2"
+                        + " labOxytocin2 labOtherChk2 labMemRupSpont labMemRupObv labMemRupQuer labMemRupConf"
+                        + " labAmnFluClear labAmnFluBloody labAmnFluMeco labInterAusc labExtEfm labFetalEcg"
+                        + " labIupc labIntAntibioN labIntAntibioY delSvd delAssiDel delVacuum delForceps"
+                        + " delOutlet delLow delMid delEasy delModDiff delDiff delForcRot delVBACAttep"
+                        + " delVBACDecl delNotCandi delCesSect delPrim delElect delRepeat delEmergy delLowTranInc"
+                        + " delOther delBreech delFrank delComplete delIncomplete delFootling delSpont delAssit"
+                        + " delForHead delExtracted delVersion delOtherPres delAnaNone delAnaNarcotics"
+                        + " delAnaEpidu delAnaN2O2 delAnaLocal delAnaSpinal delAnaCSE delAnaPudendal delAnaGen"
+                        + " delAnaOther delOxyIV delOxyIM delOxyOther delPlaSpont delPlaAssis delPlaCompN"
+                        + " delPlaCompY delPlaManOper delPla2 delPla3 delPlaCGSN delPlaCGSY delPlaPSPN delPlaPSPY"
+                        + " delPerIntact delPerLaceration delPer1 delPer2 delPer3 delPer4 delPerCerTear"
+                        + " delPerOthTrau delPerEpisio delPerMidline delPerMedio delEstBld1 delEstBld2 delEstBld3"
+                        + " delEstBldN delEstBldY delEstBldOther delEstSpoN1 delEstSpoY1 delEstSpoN2 delEstSpoY2"
+                        + " birMale birFemale birAmbiguous birDelMD birDelRM birDelRN birDelOther comLabNormal"
+                        + " comLabPlaHosp comLabPlaHome comLabPlaTran conObste conPedia conFamPhy conOther"),
+            group("varchar(5)", true, Kind.TEXT,
+                        "gestAge gestWks labFetalBldNo birTimeHour1 birTimeHour2 birTimeHour3 birTimeHour4"
+                        + " birTimeHour5 birDurRupHour"),
+            group("varchar(4)", true, Kind.TEXT,
+                        "pg1_gravida pg1_term pg1_preterm"),
+            group("varchar(3)", true, Kind.TEXT,
+                        "pg1_abortion pg1_living conLos"),
+            group("date", true, Kind.TEXT,
+                        "pg1_formDate"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "pg1_motherID c_phn delCesSectNo birApgar10 comLabNormalSpec"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "c_address c_city c_phone c_phyMid labOther1 labOther2 labIntAntibio delFetalPosLab"
+                        + " delFetalPosDel delOtherSpec delOtherPresSpec delAnaOtherSpec delOxyIMDose"
+                        + " delOxyOtherSpec delOxySign delPlaAbnormal delPerOthTrauSpec delPerSutu conRmSignat"
+                        + " conMdSignat"),
+            group("varchar(50)", true, Kind.TEXT,
+                        "c_province delEstSpoInit1 delEstSpoInit2"),
+            group("varchar(8)", true, Kind.TEXT,
+                        "c_postal delEstBldUnit"),
+            group("varchar(80)", true, Kind.TEXT,
+                        "labIndication1 labIndication2 delIndPrinc delIndOther birDelBy"),
+            group("varchar(10)", true, Kind.TEXT,
+                        "labAmnFluTimeMeco labFetalBldPh labFetalBldBe birTimeDate1 birTimeDate2 birTimeDate3"
+                        + " birTimeDate4 birTimeDate5 birFHR birApgar1 birApgar5"),
+            group("varchar(2)", true, Kind.TEXT,
+                        "birDurHour1 birDurMin1 birDurHour2 birDurMin2 birDurHour3 birDurMin3"),
+            group("varchar(6)", true, Kind.TEXT,
+                        "birWeight"),
+            group("varchar(15)", true, Kind.TEXT,
+                        "birDelOtherSpec"),
+            group("varchar(255)", true, Kind.TEXTAREA,
+                        "birMDPres birNurPres birOtherPres"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "comLabBirth"),
+            group("varchar(120)", true, Kind.TEXT,
+                        "consultTo"),
+            group("char(3)", true, Kind.TEXT,
+                        "ppLos"),
+            group("varchar(16)", true, Kind.TEXT,
+                        "admisDateTime dischargeDateTime")),
+    BIRTH_2008("bc-birth-sum-2008", "BCBirthSumMo2008", FrmBCBirthSumMo2008Record.class,
+            NativeBirthWorkflow.dates(true),
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "c_newBornID c_surname c_givenName delEstBldOtherSpec conOtherTxt"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "singleton twinA twinB tripletA tripletB tripletC labNoLabour1 labSpontaneous1"
+                        + " labAugmented1 labArm1 labOxytocin1 labOtherChk1 labInduced2 labArm2 labFoley2"
+                        + " labOxytocin2 labProstaglandin2 labOtherChk2 labAmnFluClear labAmnFluMeco"
+                        + " labAmnFluBloody labInterAusc labExtEfm labIntEfm labIupc labFetalBld labCephalic"
+                        + " labBreech labFrank labComplete labIncomplete labFootling AnalgesiaNone"
+                        + " AnalgesiaOpioids AnalgesiaEntonox AnalgesiaLocal AnalgesiaPudendal AnalgesiaOther"
+                        + " LabourEpidural LabourSpinal LabourCombined CSEpidural CSSpinal CSCombined CSGeneral"
+                        + " ProphylacticNone ProphylacticIntrapartum ProphylacticIntraoperative ProphylacticOther"
+                        + " delOA delOP delOther delSvd delVBACCandidateNo delVBACCandidateYes"
+                        + " delVBACCandidateElective delVBACCandidateCS delAssiDel delVacuum delOutlet delLow"
+                        + " delMid delRotation delEasy delModDiff delDiff delCesSect delPrim delRepeat"
+                        + " delElective delUrgent delEmergent delOxyNone delOxyIM delOxyIV delPlaCompY"
+                        + " delPlaCompN delPlaMaternalEffort delPlaControlledTraction delPlaManual"
+                        + " delPlaOperative delPlaPSPY delPlaPSPN delCord2 delCord3 delCordGassesYes"
+                        + " delCordGassesNo delCordClampedEarly delCordClampedLate delPerIntact delPerLaceration"
+                        + " delPer1 delPer2 delPer3 delPer4 delPerEpisio delPerMidline delPerMedio delPerCerTear"
+                        + " delPerOthTrau delEstSpoY1 delEstSpoN1 delEstSpoN2 delEstSpoY2 delEstBld1 delEstBld2"
+                        + " delEstBld3 delEstBldY delEstBldN delEstBldMedication delEstBldBloodProducts"
+                        + " delEstBldOther birMale birFemale birAmbiguous birDelMD birDelRM birDelRN birDelOther"
+                        + " delStillbirthAntepartum delStillbirthIntrapartum comLabNormal comLabPlaHosp"
+                        + " comLabPlaHome comLabPlaTran conObste conPedia conFamPhy conOther delOxyInfusion"),
+            group("varchar(5)", true, Kind.TEXT,
+                        "gestAge gestWks birTimeHour1 birTimeHour2 birTimeHour3 birTimeHour4 birTimeHour5"
+                        + " birDurRupHour"),
+            group("varchar(4)", true, Kind.TEXT,
+                        "pg1_gravida pg1_term pg1_preterm"),
+            group("varchar(3)", true, Kind.TEXT,
+                        "pg1_abortion pg1_living"),
+            group("varchar(10)", true, Kind.TEXT,
+                        "pg1_EDD labFetalBldPh labFetalBldBe birTimeDate1 birTimeDate2 birTimeDate3"
+                        + " birTimeDate4 birTimeDate5 birApgar1 birApgar5 ppLos"),
+            group("date", true, Kind.TEXT,
+                        "pg1_formDate"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "pg1_motherID c_phn delCesSectNo delDecisionDate delDecisionHrs delDecisionCM"
+                        + " delDecisionMaternalPosition delCordAbormalitiesComplications birApgar10"
+                        + " comLabNormalSpec"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "c_address c_city c_phone c_phyMid labOther1 labOther2 labOtherPresentation"
+                        + " AnalgesiaOthertext ProphylacticIntrapartumDoses ProphylacticOtherText delFetalPosLab"
+                        + " delOtherText delPrimaryIndication delPerOthTrauSpec delPerSutu conRmSignat"
+                        + " conMdSignat"),
+            group("varchar(50)", true, Kind.TEXT,
+                        "c_province delEstSpoInit1 delEstSpoInit2"),
+            group("varchar(8)", true, Kind.TEXT,
+                        "c_postal"),
+            group("varchar(80)", true, Kind.TEXT,
+                        "labIndication1 labIndication2 labIndicationEFM birDelBy"),
+            group("varchar(255)", true, Kind.TEXT,
+                        "labNumInserted"),
+            group("varchar(2)", true, Kind.TEXT,
+                        "birDurHour1 birDurMin1 birDurHour2 birDurMin2 birDurHour3 birDurMin3"),
+            group("varchar(6)", true, Kind.TEXT,
+                        "birWeight"),
+            group("varchar(15)", true, Kind.TEXT,
+                        "birDelOtherSpec"),
+            group("varchar(255)", true, Kind.TEXTAREA,
+                        "birMDPres birNurPres birOtherPres"),
+            group("varchar(120)", true, Kind.TEXT,
+                        "comLabPlaTranText consultTo conLos admisDateTime dischargeDateTime"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "comLabBirth")),
     LETTERHEAD("letterhead", "Consultant", FrmConsultantRecord.class,
             "year-first",
             group("int(10)", false, null,
@@ -509,7 +657,11 @@ enum NativeRowForm {
         this.id = id;
         this.formClass = formClass;
         this.legacy = legacy;
-        this.table = legacy == FrmConsultantRecord.class ? "formConsult" : "form" + formClass;
+        this.table = switch (formClass) {
+            case "Consultant" -> "formConsult";
+            case "BCBrithSumMo" -> "formBCBirthSumMo"; // Preserve the established form_class spelling.
+            default -> "form" + formClass;
+        };
         this.dates = dates;
         var all = new LinkedHashMap<String, Column>();
         var visible = new LinkedHashMap<String, Column>();
@@ -577,8 +729,10 @@ enum NativeRowForm {
         };
     }
 
+    boolean birth() { return this == BIRTH || this == BIRTH_2008; }
+
     boolean dayFirst() {
-        return this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
+        return birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
     }
 
     boolean browserPrint() {
@@ -589,7 +743,7 @@ enum NativeRowForm {
     }
 
     int maxYear() {
-        return this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
+        return birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
     }
 
     boolean readOnly(String key) {
@@ -599,7 +753,7 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST ->
+            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST, BIRTH, BIRTH_2008 ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case LETTERHEAD -> "formConsultant";
             default -> table;

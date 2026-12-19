@@ -544,6 +544,34 @@
         "formrourke2",
         "formrourke3"
       ]
+    },
+    {
+      "id": "bc-labourbirth",
+      "views": [
+        "formbcbirthsummo"
+      ],
+      "formClass": "BCBrithSumMo",
+      "table": "formBCBirthSumMo",
+      "family": "native-row",
+      "manifests": [
+        "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5"
+      ],
+      "required": true,
+      "active": "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5"
+    },
+    {
+      "id": "bc-birth-sum-2008",
+      "views": [
+        "formbcbirthsummo2008"
+      ],
+      "formClass": "BCBirthSumMo2008",
+      "table": "formBCBirthSumMo2008",
+      "family": "native-row",
+      "manifests": [
+        "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4"
+      ],
+      "required": true,
+      "active": "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4"
     }
   ]
 }

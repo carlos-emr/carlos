@@ -552,8 +552,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "2e473a12c81feb9a9f9d76ffda77233b2b75247b447e04d938a44e3db44dfab4",
       "screens": [
         {
           "view": "bc-birth-sum-2008",
@@ -658,8 +659,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "9051c1b74517375889b9ce4573a024b9472c19899c7f22ff59bfc45ce37d7fb5",
       "screens": [
         {
           "view": "bc-labourbirth",
@@ -2427,7 +2429,12 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 13,
+        "updatedControlsChecked": 13,
+        "ledgerVerified": true,
+        "nullsPreserved": 2,
+        "originalPreserved": true
       },
       "qualificationDigest": "deab2d8dc8ab299be91b18fb41b2afc8ca2f58c8fbbfdc4566a0005761c53c77",
       "screens": [
@@ -2445,10 +2452,15 @@
           },
           "render": {
             "width": 1280,
-            "height": 1137,
-            "sha256": "c00173cc41c38700b3aab8ad335f2c863518fb257dd9093c526b243d46a01ac8"
+            "height": 960,
+            "sha256": "fa150b8d6c3580393dbe5acbd9bb6ed828290a815eec28235dcfc8dfdf8ae670"
           },
-          "evidence": "layout-only"
+          "evidence": "final layout replay against live application data",
+          "carlosPixels": 0,
+          "importedCarlosPixels": 0,
+          "reopenedCarlosPixels": 0,
+          "textareaStates": 40,
+          "oscarPixels": 4649
         }
       ]
     },
@@ -3084,7 +3096,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "primary": 400,
+        "numeric": 419,
+        "screenVariants": 6,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "appends": 7,
+        "stale": 409
       },
       "qualificationDigest": "49e9893299aca4c0a0b644a259666774087028d1fb27eac38726d7c827f0f7c2",
       "screens": [
@@ -3102,10 +3121,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1181,
-            "sha256": "63db00ec85d7ce521a4d31d839bf61825cef5a13a28ef7bca3449227afc18edd"
+            "height": 1223,
+            "sha256": "ab370b8d092b022760a4cfe4e9834496f9f286e12e88fc94dba5397084f3fb3b"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         },
         {
           "view": "rourke-2000--p2",
@@ -3121,10 +3142,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1165,
-            "sha256": "579aa6544d3fadd8bce1a1feda72b0c655ecafb4aa8932d0931b5794cc43ba04"
+            "height": 1197,
+            "sha256": "76851167decc330f15cb8f1eb8c6fc5db15211a754046f8e7de5d83abcb0e7d4"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         },
         {
           "view": "rourke-2000--p3",
@@ -3140,10 +3163,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1160,
-            "sha256": "31b71dddd7d2e10ff66bf66b86838b782d7a03090256182d76269110db4f01f1"
+            "height": 1220,
+            "sha256": "4273d33c43e49a44dbe4ce5005ba08784f659434970a364a82c85e85cda82f94"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": null
         }
       ]
     },

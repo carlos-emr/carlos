@@ -11,9 +11,9 @@ The original applications and the release candidate ran on isolated synthetic ch
 | BC-AR | 3 | 3 | reopened | table absent | — | layout only |
 | BC-AR 2007 | 3 | 3 | reopened | table absent | — | layout only |
 | BC-AR 2012 | 3 | 3 | reopened | table absent | — | layout only |
-| BC Birth Sum 2008 | 1 | 1 | reopened | reopened | 218 GUI | layout only |
+| BC Birth Sum 2008 | 1 | 1 | reopened | reopened | 218 GUI | candidate pending live verification |
 | BC-INR | 1 | 1 | reopened | reopened | 168 GUI | layout only |
-| BC-LabourBirth | 1 | 1 | reopened | reopened | 210 GUI | layout only |
+| BC-LabourBirth | 1 | 1 | reopened | reopened | 210 GUI | candidate pending live verification |
 | BC-NewBorn | 3 | 3 | reopened | reopened | 353 GUI | layout only |
 | BC-NewBorn 2008 | 3 | 3 | reopened | reopened | 649 GUI | layout only |
 | BC-WCB | 1 | 1 | reopened | reopened | 54 GUI | layout only |
@@ -35,7 +35,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | Lab Req | 1 | 1 | reopened | reopened | 70 GUI | layout only |
 | Lab Req 2007 | 1 | 1 | whitespace differs | whitespace differs | 121 GUI | layout only |
 | Lab Req 2010 | 1 | 1 | whitespace differs | whitespace differs | 137 GUI | layout only |
-| Letterhead | 1 | 1 | failed | reopened | 26 GUI | candidate pending live verification |
+| Letterhead | 1 | 1 | failed | reopened | 26 GUI | update reopened (13 controls) |
 | Mental Health | 3 | 3 | reopened | reopened | 73 GUI | layout only |
 | Mental Health Form1 | 1 | 1 | reopened | reopened | 40 GUI | update reopened (34 controls) |
 | Mental Health Form14 | 1 | 1 | reopened | reopened | 14 GUI | update reopened (8 controls) |
@@ -45,7 +45,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | PeriMenopausal | 1 | 1 | reopened | failed | 216 SQL | update reopened (208 controls) |
 | Position Hazard | 1 | 1 | reopened | reopened | 97 GUI | update reopened (91 controls) |
 | Rh Immune Globulin | 3 | 3 | reopened | failed | 81 SQL | layout only |
-| Rourke | 3 | 3 | reopened | reopened | 425 GUI | candidate pending live verification |
+| Rourke | 3 | 3 | reopened | reopened | 425 GUI | update reopened |
 | Rourke2006 | 4 | 4 | reopened | reopened | 627 GUI | layout only |
 | Rourke2009 | 4 | 5 | reopened | reopened | 1227 GUI | layout only |
 | Rourke2020 | 5 | 0 | reopened | route absent | — | CARLOS only |

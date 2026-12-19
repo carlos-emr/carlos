@@ -112,6 +112,8 @@
             about: () => tools.popup(context.aboutUrl, true),
             report: key => tools.report(key),
             referral: () => tools.referral.open(),
+            provider: () => tools.directory.open(),
+            sync: () => tools.directory.sync(),
             planner: () => tools.popup(context.plannerUrl, false, 'width=950,height=700,scrollbars=yes,resizable=yes')
         });
         view.build(readOnly);
@@ -196,7 +198,9 @@
             location.assign(NativeTools.local(context.pageUrls[page - 1]));
         }
         function prepare(action, auto = false) {
-            const error = rehab?.validate() ?? changes.validationError(header('formId').value === '0') ?? interactions.conflict();
+            const firstSave = header('formId').value === '0';
+            const error = rehab?.validate() ?? changes.validationError(firstSave)
+                ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
             if (error) {
                 highlight(error);
                 if (auto) message('Unable to autosave. ' + error.message, true);

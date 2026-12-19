@@ -57,6 +57,7 @@ final class NativeGeometry {
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
+            Map.entry("provider", Set.of("target", "value")), Map.entry("sync", Set.of("value")),
             Map.entry("imports", Set.of("target")));
     private static final Pattern DIMENSION = Pattern.compile("(?:[1-9][0-9]{0,2}|[12][0-9]{3})(?:px)?|(?:[1-9][0-9]?|100)%");
     private static final Pattern SPACING = Pattern.compile("0|[1-9][0-9]?(?:px|pt|em)");
@@ -70,6 +71,7 @@ final class NativeGeometry {
     private final Set<String> mirrors = new HashSet<>();
     private final Set<String> slots = new HashSet<>();
     private final Set<String> clearButtons = new HashSet<>();
+    private final Set<String> dateTimes = new HashSet<>();
     private final Set<String> expected = new HashSet<>();
     private int nodes;
     private boolean hasReferral;
@@ -90,6 +92,7 @@ final class NativeGeometry {
         check(!single || "simple".equals(definition.path("profile").textValue()), "Invalid single-page profile");
         var validator = new NativeGeometry(definition.path("fields"), images,
                 "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
+        validator.expectWorkflow(workflow);
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
         boolean manualDates = "links".equals(navigation.path("mode").textValue())
@@ -114,11 +117,45 @@ final class NativeGeometry {
         check(validator.expected.equals(validator.slots), "Layout and workflow actions differ");
     }
 
+    private void expectWorkflow(JsonNode workflow) throws IOException {
+        if (workflow.has("providerTarget")) {
+            expected.add("provider:" + writableText(workflow.path("providerTarget")));
+        }
+        if (workflow.has("syncTargets")) {
+            var targets = workflow.path("syncTargets");
+            var distinct = new HashSet<String>();
+            check(targets.isArray() && !targets.isEmpty(), "Invalid demographic fields");
+            for (var target : targets) check(distinct.add(writableText(target)), "Duplicate demographic field");
+            expected.add("sync");
+        }
+        if (workflow.has("timing")) {
+            var entries = workflow.path("timing").path("dateTimes");
+            check(entries.isArray(), "Invalid date and time fields");
+            for (var field : entries) {
+                String key = writableText(field);
+                check(dateTimes.add(key), "Duplicate date and time field");
+                expected.add("calendar:" + key);
+            }
+        }
+    }
+
+    private String writableText(JsonNode target) throws IOException {
+        String key = text(target, 128);
+        var field = fields.path(key);
+        check(single && "text".equals(field.path("type").textValue()) && !field.has("valueType")
+                && !field.has("measurement") && !field.path("readOnly").booleanValue(), "Invalid workflow field");
+        return key;
+    }
+
     private static boolean validateNavigation(JsonNode nav, int count) throws IOException {
         if (count == 1) {
             if (nav.has("plannerLabel")) text(nav.path("plannerLabel"), 128);
             if (nav.has("reviewPrompt")) text(nav.path("reviewPrompt"), 128);
-            int size = 4 + (nav.has("plannerLabel") ? 1 : 0) + (nav.has("reviewPrompt") ? 1 : 0);
+            var lines = nav.path("trailingLines");
+            if (nav.has("trailingLines")) check(lines.isInt() && lines.intValue() >= 1 && lines.intValue() <= 16,
+                    "Invalid trailing lines");
+            int size = 4 + (nav.has("plannerLabel") ? 1 : 0) + (nav.has("reviewPrompt") ? 1 : 0)
+                    + (nav.has("trailingLines") ? 1 : 0);
             check(nav.isObject() && nav.size() == size
                     && "single".equals(nav.path("mode").textValue())
                     && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender", "letter")
@@ -320,7 +357,9 @@ final class NativeGeometry {
                         case "calendar", "clear" -> {
                             String target = text(node.path("target"), 128);
                             var field = fields.path(target);
-                            check(field.path("page").intValue() == page && "date".equals(field.path("valueType").textValue()),
+                            boolean timestamp = "calendar".equals(node.path("icon").textValue()) && dateTimes.contains(target);
+                            check(field.path("page").intValue() == page
+                                    && (timestamp || "date".equals(field.path("valueType").textValue())),
                                     "Date action requires a date on this page");
                             if ("clear".equals(node.path("icon").textValue())) {
                                 check(clearButtons.add(target), "Repeated date clear");
@@ -338,6 +377,11 @@ final class NativeGeometry {
                                 "Displaced bulk action");
                     }
                     addSlot(node, kind);
+                }
+                case "provider", "sync" -> {
+                    text(node.path("value"), 128);
+                    if ("sync".equals(kind)) check(slots.add(kind), "Duplicate demographic action");
+                    else addSlot(node, kind);
                 }
                 case "notice" -> text(node.path("value"), 8192);
                 case "display" -> {

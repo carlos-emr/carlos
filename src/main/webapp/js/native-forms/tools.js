@@ -72,6 +72,9 @@ class NativeTools {
         this.showAge();
         this.shortcuts();
         this.imports();
+        if (ctx.timing) this.timing = new NativeTiming(this, ctx.timing);
+        if (ctx.providerTarget || ctx.providerLookupUrl || ctx.syncTargets || ctx.demographicSync)
+            this.directory = new NativeDirectory(this);
         if (ctx.referralUrl) {
             if (!this.view.geometry?.referral) throw new Error('Unbound referral service');
             if (!this.view.readOnly) this.referral = new NativeReferral(this, this.view.geometry.referral);
@@ -157,12 +160,14 @@ class NativeTools {
             this.changes.setText(key, setToday ? Definition.formatDate(this.clinicDay(), field) : '');
             return;
         }
+        const stamp = this.timing?.dateTimes.has(key) ? NativeTiming.split(current) : null;
         this.calendar.open({
-            value: Definition.calendarDate(current, field),
-            bounds: field,
-            apply: iso => {
+            value: stamp?.day ?? Definition.calendarDate(current, field),
+            time: stamp?.clock,
+            bounds: stamp ? NativeTiming.bounds : field,
+            apply: (iso, time) => {
                 if (this.changes.editable(key) && !this.form.inert)
-                    this.changes.setText(key, Definition.formatDate(iso, field));
+                    this.changes.setText(key, Definition.formatDate(iso, field) + (stamp ? ' ' + time : ''));
             }
         });
     }
@@ -627,6 +632,186 @@ class NativeReferral {
         if (this.keys.some((key, index) => this.snapshot[index] !== this.tools.view.read(key))) return false;
         this.popup = null;
         this.keys.forEach((key, index) => this.tools.changes.setText(key, values[index]));
+        return true;
+    }
+}
+
+// Clinic-local times have no offset in the historical columns. Resolve both
+// sides of a clock change and calculate only when the instant is unambiguous.
+class NativeTiming {
+    static bounds = {minYear: 1900, maxYear: 9900};
+
+    constructor(tools, {times, dateTimes, elapsed}) {
+        this.tools = tools;
+        const {view, context} = tools;
+        const plain = key => {
+            const field = view.model.fields.get(key);
+            return field?.type === 'text' && !field.readOnly && !field.valueType && !field.measurement;
+        };
+        const stamps = [...times, ...dateTimes];
+        if (!context.sparse || !NativeCalendar.valid(context.today) || !context.clinicTimeZone ||
+                !Array.isArray(times) || !Array.isArray(dateTimes) || !Array.isArray(elapsed) ||
+                new Set(stamps).size !== stamps.length || !stamps.every(plain) ||
+                !dateTimes.every(key => view.geometry?.calendars.has(key)))
+            throw new Error('Invalid timing workflow');
+        this.formatter = new Intl.DateTimeFormat('en-CA', {
+            timeZone: context.clinicTimeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+            year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'
+        });
+        this.times = new Set(times);
+        this.dateTimes = new Set(dateTimes);
+        const endpoint = keys => Array.isArray(keys) && (keys.length === 1 ? this.dateTimes.has(keys[0]) :
+            keys.length === 2 && view.model.fields.get(keys[0])?.valueType === 'date' && this.times.has(keys[1]));
+        const destinations = new Set(stamps);
+        for (const rule of elapsed) {
+            const {start, end, outputs, format} = rule;
+            if (!endpoint(start) || !endpoint(end) || !Array.isArray(outputs) ||
+                    !['split', 'hours', 'clock'].includes(format) || outputs.length !== (format === 'split' ? 2 : 1))
+                throw new Error('Invalid elapsed interval');
+            for (const key of outputs) {
+                if (!plain(key) || destinations.has(key)) throw new Error('Invalid elapsed destination');
+                destinations.add(key);
+            }
+            if (view.readOnly) continue;
+            const input = view.inputs.get(outputs[0]);
+            input.title = 'Double-click or press Alt+Enter to calculate the elapsed time.';
+            input.setAttribute('aria-keyshortcuts', 'Alt+Enter');
+            input.addEventListener('dblclick', () => this.calculate(rule));
+            input.addEventListener('keydown', event => {
+                if (event.altKey && event.key === 'Enter' && !event.isComposing) {
+                    event.preventDefault();
+                    this.calculate(rule);
+                }
+            });
+        }
+    }
+
+    // A four-digit military clock entry remains unchanged in storage.
+    static clock(value) {
+        const m = /^(?:([01]?\d|2[0-3]):|([01]\d|2[0-3]))([0-5]\d)$/.exec(value);
+        return m ? (m[1] ?? m[2]).padStart(2, '0') + ':' + m[3] : '';
+    }
+
+    static split(value) {
+        const [date, time, extra] = value.split(' ');
+        const day = /^\d{1,2}([/-])\d{1,2}\1\d{4}$/.test(date)
+            ? Definition.calendarDate(date.replaceAll('-', '/'), NativeTiming.bounds) : '';
+        return {day, clock: extra === undefined ? NativeTiming.clock(time) : ''};
+    }
+
+    validationError(firstSave) {
+        for (const key of [...this.times, ...this.dateTimes]) {
+            if (!firstSave && !this.tools.changes.pending.has(key)) continue;
+            const value = this.tools.view.read(key);
+            if (!value) continue;
+            if (this.dateTimes.has(key)) {
+                const {day, clock} = NativeTiming.split(value);
+                if (!day || !clock) return {key, message: 'Enter a valid date and time (dd/mm/yyyy HH:mm).'};
+            } else if (!NativeTiming.clock(value)) return {key, message: 'Enter a valid time on the 24-hour clock (HH:mm).'};
+        }
+    }
+
+    project(ms) {
+        const parts = Object.fromEntries(this.formatter.formatToParts(ms).map(p => [p.type, Number(p.value)]));
+        return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+    }
+
+    instant(keys) {
+        const raw = keys.map(key => this.tools.view.read(key)).join(' ');
+        const {day, clock} = NativeTiming.split(raw);
+        if (!day || !clock) return {error: 'Enter valid start and end dates and times before calculating.'};
+        const local = Date.parse(day + 'T' + clock + ':00Z');
+        const offsets = new Set([local - 86400000, local, local + 86400000].map(ms => this.project(ms) - ms));
+        const matches = [...offsets].map(offset => local - offset).filter(ms => this.project(ms) === local);
+        if (matches.length !== 1) {
+            const reason = matches.length ? 'ambiguous' : 'not possible';
+            return {error: 'The time is ' + reason + ' in ' + this.tools.context.clinicTimeZone +
+                '. Verify the clock change and enter the duration manually.'};
+        }
+        return {ms: matches[0]};
+    }
+
+    calculate({start, end, outputs, format}) {
+        const {changes, view, form} = this.tools;
+        if (form.inert || !outputs.every(key => changes.editable(key))) return;
+        const first = this.instant(start), last = this.instant(end);
+        if (first.error || last.error) {
+            window.alert(first.error ?? last.error);
+            view.focus((first.error ? start : end).at(-1));
+            return;
+        }
+        const total = (last.ms - first.ms) / 60000;
+        if (total < 0) return window.alert('The end must not precede the start. No duration was changed.');
+        if (!Number.isInteger(total)) return window.alert('Verify the clock change and enter the duration manually.');
+        const hours = String(Math.floor(total / 60)), minutes = String(total % 60);
+        const values = format === 'split' ? [hours, minutes] :
+            [format === 'clock' ? hours + ':' + minutes.padStart(2, '0') : hours];
+        if (outputs.some((key, i) => values[i].length > view.model.fields.get(key).maxlength))
+            return window.alert('The interval is too long for this field. Check both dates and times.');
+        outputs.forEach((key, i) => changes.setText(key, values[i]));
+    }
+}
+
+// Both chart copying and directory lookups are opt-in. Validate the complete
+// proposed change before touching any answer, including the field widths.
+class NativeDirectory {
+    constructor(tools) {
+        this.tools = tools;
+        const {providerTarget, providerLookupUrl, syncTargets, demographicSync, sparse, autosave} = tools.context;
+        const geometry = tools.view.geometry;
+        const targets = [...(syncTargets ?? []), ...(providerTarget ? [providerTarget] : [])];
+        if (!sparse || autosave || geometry?.provider !== providerTarget || Boolean(geometry?.sync) !== Boolean(syncTargets) ||
+                !targets.length || new Set(targets).size !== targets.length || targets.some(key => {
+                    const field = tools.view.model.fields.get(key);
+                    return field?.type !== 'text' || field.readOnly || field.valueType || field.measurement;
+                })) throw new Error('Invalid directory fields');
+        if (demographicSync && (!syncTargets?.length || Object.keys(demographicSync).length !== syncTargets.length ||
+                !syncTargets.every(key => Object.hasOwn(demographicSync, key) && typeof demographicSync[key] === 'string')))
+            throw new Error('Invalid demographic updates');
+        if (providerLookupUrl) {
+            this.url = new URL(NativeTools.local(providerLookupUrl), location.origin);
+            if (!providerTarget || this.url.searchParams.get('fieldname') !== providerTarget ||
+                    this.url.searchParams.get('nativeProvider') !== '1') throw new Error('Unbound provider lookup');
+            if (!tools.view.readOnly) Object.defineProperty(window, 'receiveNativeProvider', {
+                value: (source, name) => this.receive(source, name)
+            });
+        }
+    }
+
+    accepts(key, value) {
+        const {form, view, changes} = this.tools;
+        return !form.inert && changes.editable(key) && typeof value === 'string' && !/[\0\r\n]/.test(value) &&
+            value.length <= (view.model.fields.get(key).maxlength ?? 255);
+    }
+
+    sync() {
+        const {context: {syncTargets, demographicSync}, view, changes} = this.tools;
+        if (!syncTargets.every(key => this.accepts(key, demographicSync[key])))
+            return window.alert('Chart details do not fit this form. Review and enter them manually. No fields were changed.');
+        const updates = syncTargets.filter(key => view.read(key) !== demographicSync[key]);
+        if (updates.some(key => changes.pending.has(key)) &&
+                !window.confirm('Replace your edited demographic details with the current chart values?')) return;
+        for (const key of updates) changes.setText(key, demographicSync[key]);
+    }
+
+    open() {
+        const key = this.tools.context.providerTarget;
+        if (!this.url || !this.accepts(key, '')) return window.alert('Provider lookup is unavailable.');
+        if (this.popup && !this.popup.closed) this.popup.close();
+        this.snapshot = this.tools.view.read(key);
+        this.popup = window.open(this.url.href, '_blank', 'width=300,height=600,scrollbars=yes,resizable=yes');
+        if (!this.popup) window.alert('The window was blocked. Allow pop-ups for this site and try again.');
+    }
+
+    receive(source, name) {
+        const key = this.tools.context.providerTarget;
+        if (!this.popup || source !== this.popup || source.closed || !this.accepts(key, name) || !name.trim() ||
+                this.tools.view.read(key) !== this.snapshot) return false;
+        const url = new URL(source.location.href);
+        if (url.origin !== this.url.origin || url.pathname !== this.url.pathname ||
+                url.searchParams.get('nativeProvider') !== '1' || url.searchParams.get('fieldname') !== key) return false;
+        this.popup = null;
+        this.tools.changes.setText(key, name);
         return true;
     }
 }

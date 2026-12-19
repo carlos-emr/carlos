@@ -48,6 +48,8 @@ final class NativeRowPdf {
 
     private static Report report(NativeRowForm form) {
         return switch (form) {
+            case BIRTH -> new Report("preview", "bcbirthsummary", List.of("bclbPrintCfgPg1"));
+            case BIRTH_2008 -> new Report("preview", "bcbirthsummary2008", List.of("bclb2008PrintCfgPg1"));
             case COUNSELING -> new Report("printall", "CounselingNoteForm", List.of("CounselingNotePrint"));
             case MENTAL_1 -> new Report("printall", "mentalHealthForm1",
                     List.of("mentalHealthForm1Print", "mentalHealthForm1Print_2", "mentalHealthForm1Print_3"));
@@ -83,7 +85,10 @@ final class NativeRowPdf {
             try (var stamper = new PdfStamper(reader, output)) {
                 for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                     var size = reader.getPageSize(page);
-                    if (size.getWidth() != 612f || size.getHeight() != 792f || reader.getPageRotation(page) != 0) {
+                    boolean originalBirth = snapshot.form() == NativeRowForm.BIRTH;
+                    if (Math.abs(size.getWidth() - (originalBirth ? 609.67f : 612f)) > .01f
+                            || Math.abs(size.getHeight() - (originalBirth ? 789.85f : 792f)) > .01f
+                            || reader.getPageRotation(page) != 0) {
                         throw incompatible();
                     }
                     var settings = new Properties();
@@ -93,14 +98,22 @@ final class NativeRowPdf {
                     }
                     var canvas = stamper.getOverContent(page);
                     for (var key : settings.stringPropertyNames()) {
-                        String[] spec = Arrays.stream(settings.getProperty(key).split(","))
+                        String[] spec = Arrays.stream(settings.getProperty(key).strip().split(","))
                                 .map(String::strip).toArray(String[]::new);
                         // The original config also puts this page 3 check beyond the bottom of page 2.
                         if (snapshot.form() == NativeRowForm.MENTAL_1 && page == 2 && "harmHimselfB2".equals(key)
                                 && spec.length == 7 && "851".equals(spec[2])) continue;
+                        if (snapshot.form().birth() && key.startsWith("__")) {
+                            caption(canvas, size.getHeight(), spec);
+                            continue;
+                        }
                         var column = snapshot.form().columns.get(key);
+                        // The host's 2008 config retains 39 placeholders from the earlier edition.
+                        // They have no 2008 answer and cannot be populated from any other source.
+                        if (column == null && snapshot.form() == NativeRowForm.BIRTH_2008
+                                && NativeRowForm.BIRTH.controls.containsKey(key)) continue;
                         if (column == null || !seen.add(key)) throw incompatible();
-                        draw(canvas, snapshot, column, spec);
+                        draw(canvas, snapshot, column, spec, size.getHeight());
                     }
                 }
             }
@@ -124,15 +137,26 @@ final class NativeRowPdf {
         return new IOException("Incompatible bundled native report");
     }
 
+    private static void caption(PdfContentByte canvas, float height, String[] spec) throws IOException {
+        if (spec.length != 7 || !"left".equals(spec[0]) || !"0".equals(spec[3])
+                || !"BaseFont.HELVETICA".equals(spec[4]) || !"6".equals(spec[5])
+                || spec[6].isBlank()) throw incompatible();
+        var face = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+        PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, spec[6], new Font(face, 6),
+                Float.parseFloat(spec[1]), height - Float.parseFloat(spec[2]), 0);
+    }
+
     private static void draw(PdfContentByte canvas, NativeRowSnapshot snapshot,
-                             NativeRowForm.Column column, String[] spec) throws IOException {
+                             NativeRowForm.Column column, String[] spec, float height) throws IOException {
+        boolean rightAligned = "right".equals(spec[0]) && snapshot.form().birth();
         if (spec.length != 6 && spec.length != 7 && spec.length != 8 && spec.length != 10
-                || !"left".equals(spec[0]) || !"0".equals(spec[3]) || column.flag() != (spec.length == 7)
+                || !rightAligned && !"left".equals(spec[0]) || !"0".equals(spec[3]) || column.flag() != (spec.length == 7)
                 || spec.length == 8 && !"fit".equals(spec[6]) || spec.length == 10 && !"_".equals(spec[6])) {
             throw incompatible();
         }
         String key = column.name();
-        String value = "formCreated".equals(key) ? snapshot.created() : snapshot.raw().get(key);
+        String value = snapshot.raw().get(key);
+        if ("date".equals(column.type()) && value != null) value = snapshot.displayDate(value);
         String face = switch (spec[4]) {
             case "BaseFont.HELVETICA" -> BaseFont.HELVETICA;
             case "BaseFont.COURIER" -> BaseFont.COURIER;
@@ -140,22 +164,26 @@ final class NativeRowPdf {
             default -> throw incompatible();
         };
         float x = Float.parseFloat(spec[1]);
-        float y = 792f - Float.parseFloat(spec[2]);
+        float y = height - Float.parseFloat(spec[2]);
         float size = Float.parseFloat(spec[5]);
-        if (column.flag() != BaseFont.ZAPFDINGBATS.equals(face)
-                || x < 0 || x >= 612 || y <= 0 || y > 792 || size < 6 || size > 14) throw incompatible();
+        boolean dingbat = BaseFont.ZAPFDINGBATS.equals(face);
+        if (column.flag() != dingbat && !(snapshot.form().birth() && column.flag() && "X".equals(spec[6]))
+                || x < 0 || x >= 612 || y <= 0 || y > height || size < 6 || size > 14) throw incompatible();
         if (value == null || value.isEmpty()) return;
         if (column.flag()) {
             if ("0".equals(value)) return;
             if (!"1".equals(value)) throw new IOException("Review unrecognized checkbox before printing");
             value = spec[6];
         }
-        var base = PdfFonts.createFont(face, column.flag() ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252,
+        var base = PdfFonts.createFont(face, dingbat ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252,
                 BaseFont.NOT_EMBEDDED);
         if (column.kind() == Kind.TEXTAREA) {
             if (spec.length == 10) {
-                paragraph(canvas, value, new Font(base, size), x, y, Float.parseFloat(spec[7]),
-                        Math.max(12, 792 - Float.parseFloat(spec[8])), Float.parseFloat(spec[9]));
+                paragraph(canvas, value, new Font(base, size), x, y, Math.min(601, Float.parseFloat(spec[7])),
+                        Math.max(12, height - Float.parseFloat(spec[8])), Float.parseFloat(spec[9]));
+            } else if (snapshot.form() == NativeRowForm.BIRTH_2008
+                    && Set.of("birMDPres", "birNurPres", "birOtherPres").contains(key)) {
+                paragraph(canvas, value, new Font(base, size), x, y + 9, 582, y - 24, 9);
             } else if (snapshot.form() == NativeRowForm.POSITION_HAZARD) {
                 // These boxes hold several lines. The old single-baseline renderer discarded lines after the first.
                 float bottom = switch (key) {
@@ -174,12 +202,16 @@ final class NativeRowPdf {
             if (x < 200) right = 300f;
         }
         if (value.contains("\n") || value.contains("\r") || value.length() > 1024) throw overflow();
+        // The two adjacent "Other" and "Primary indication" blanks formerly shared one origin.
+        if (snapshot.form() == NativeRowForm.BIRTH_2008 && "labOther2".equals(key)) right = 382f;
+        float width = rightAligned ? x - 12 : right - x;
         float natural = ColumnText.getWidth(PdfFonts.phrase(value, new Font(base, size)));
-        if (natural > right - x) {
-            size *= (right - x) / natural;
+        if (natural > width) {
+            size *= width / natural;
             if (size < 6f) throw overflow();
         }
-        PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, value, new Font(base, size), x, y, 0);
+        PdfFonts.showTextAligned(canvas, rightAligned ? PdfContentByte.ALIGN_RIGHT : PdfContentByte.ALIGN_LEFT,
+                value, new Font(base, size), x, y, 0);
     }
 
     private static void paragraph(PdfContentByte canvas, String value, Font font, float x, float top,

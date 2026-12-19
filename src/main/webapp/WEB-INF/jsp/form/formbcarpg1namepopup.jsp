@@ -46,6 +46,18 @@
             //<!--
 
             function typeInData(v) {
+                if (new URL(window.location.href).searchParams.get('nativeProvider') === '1') {
+                    try {
+                        if (window.opener?.receiveNativeProvider?.(window, v)) {
+                            window.close();
+                            return;
+                        }
+                    } catch {
+                        // A closed or navigated editor cannot receive this selection.
+                    }
+                    window.alert('The provider could not be filled. Review the field and reopen the lookup or enter the name manually.');
+                    return;
+                }
                 self.close();
                 <% if(fieldName.equals("pg1_priCare") ) {%>
                 opener.document.forms[0].pg1_priCare.value = v;
@@ -55,6 +67,26 @@
                 opener.recheckForm();
             }
 
+            // Preserve the lookup target when ordering the existing directory.
+            document.addEventListener('DOMContentLoaded', () => {
+                const current = new URL(window.location.href);
+                const table = document.getElementById('provider-list');
+                for (const link of table.querySelectorAll('th a')) {
+                    const url = new URL(link.href);
+                    for (const key of ['fieldname', 'nativeProvider']) {
+                        if (current.searchParams.has(key)) url.searchParams.set(key, current.searchParams.get(key));
+                    }
+                    link.href = url.href;
+                }
+                const order = current.searchParams.get('orderby');
+                if (order !== 'first_name' && order !== 'last_name') return;
+                const column = order === 'last_name' ? 1 : 0;
+                const collator = new Intl.Collator(undefined, {sensitivity: 'base'});
+                const label = row => row.cells[column].textContent.trim();
+                const rows = Array.from(table.rows).slice(1);
+                rows.sort((a, b) => collator.compare(label(a), label(b)));
+                table.tBodies[0].append(...rows);
+            });
             //-->
         </SCRIPT>
     </head>
@@ -75,7 +107,7 @@
     </table>
 
     <CENTER>
-        <table width="100%" border="0" bgcolor="silver" cellspacing="2"
+        <table id="provider-list" width="100%" border="0" bgcolor="silver" cellspacing="2"
                cellpadding="2">
             <tr bgcolor='<%=deepcolor%>'>
                 <TH align="center" width="50%" nowrap><a
@@ -95,7 +127,8 @@
                     lastName = p.getLastName() != null ? p.getLastName() : "";
                     firstName = p.getFirstName() != null ? p.getFirstName() : "";
             %>
-            <tr bgcolor="<%=bgColor%>"
+            <tr bgcolor="<%=bgColor%>" tabindex="0"
+                onKeyDown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
                 onMouseOver="this.style.backgroundColor='pink';"
                 onMouseout="this.style.backgroundColor='<%=bgColor%>';"
                 onClick='typeInData("<carlos:encode value='<%= firstName + " " + lastName %>' context="javaScriptAttribute"/>");'>

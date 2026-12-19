@@ -186,6 +186,20 @@ class NativeGeometry {
                     if (n.classes?.includes('spaced')) el.textContent = ' ' + el.textContent;
                 }
                 break;
+            case 'provider':
+                if (this.provider || view.model.context.providerTarget !== n.target ||
+                        view.model.fields.get(n.target)?.page !== page) throw new Error('Invalid provider lookup');
+                this.provider = n.target;
+                el = makeButton(n.value, null, () => view.events.provider(), 'provider');
+                el.disabled = view.readOnly || !view.model.context.providerLookupUrl;
+                if (!view.model.context.providerLookupUrl) el.title = 'Provider lookup unavailable';
+                break;
+            case 'sync':
+                if (this.sync || !Array.isArray(view.model.context.syncTargets)) throw new Error('Invalid demographic action');
+                this.sync = true;
+                if (view.readOnly || !view.model.context.demographicSync) return document.createTextNode('');
+                el = makeButton(n.value, null, () => view.events.sync(), 'demographic-sync');
+                break;
             case 'notice':
                 el = element('textarea');
                 el.readOnly = true;
@@ -227,7 +241,8 @@ class NativeGeometry {
                 } else {
                     el = view.layout(n, page);
                     const clear = n.icon === 'clear';
-                    if ((!clear && n.icon !== 'calendar') || view.model.fields.get(n.target)?.valueType !== 'date')
+                    const timestamp = !clear && view.model.context.timing?.dateTimes.includes(n.target);
+                    if ((!clear && n.icon !== 'calendar') || (!timestamp && view.model.fields.get(n.target)?.valueType !== 'date'))
                         throw new Error('Invalid date action');
                     if (n.value) {
                         if (clear || !n.value.trim()) throw new Error('Invalid date label');

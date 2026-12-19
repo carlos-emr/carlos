@@ -44,7 +44,7 @@ class NativeRowPdfUnitTest {
 
     @ParameterizedTest
     @EnumSource(value = NativeRowForm.class,
-            names = {"MENTAL_1", "MENTAL_14", "MENTAL_42", "COUNSELING", "POSITION_HAZARD"})
+            names = {"MENTAL_1", "MENTAL_14", "MENTAL_42", "COUNSELING", "POSITION_HAZARD", "BIRTH", "BIRTH_2008"})
     void rendersEveryPageUsingTheMatchingClinicalTemplate(NativeRowForm form) throws IOException {
         var row = new HashMap<String, String>();
         for (var column : form.controls.values()) {
@@ -53,6 +53,15 @@ class NativeRowPdfUnitTest {
             }
         }
         var expected = switch (form) {
+            case BIRTH, BIRTH_2008 -> {
+                row.put("c_newBornID", "InfantDemo");
+                row.put("birTimeHour2", "18:05");
+                row.put("pg1_formDate", "2026-08-29");
+                row.put("labOther2", "Other");
+                row.put("labIndication2", "Indication");
+                row.put("birNurPres", "Nursing");
+                yield new String[]{"InfantDemo"};
+            }
             case COUNSELING -> {
                 row.put("cl_name", "Clinic");
                 row.put("comments", "CounselingTest");
@@ -90,6 +99,13 @@ class NativeRowPdfUnitTest {
                 strip.setEndPage(i + 1);
                 String text = strip.getText(document);
                 assertTrue(text.contains(expected[i]), form.id + " page " + (i + 1));
+                if (form.birth()) {
+                    assertTrue(text.contains("Nursing"));
+                    assertTrue(text.contains("18:05"));
+                    assertTrue(text.contains("29/08/2026"));
+                    assertTrue(text.contains("Indication"));
+                    assertTrue(text.contains("Other"));
+                }
                 if (form == NativeRowForm.COUNSELING) {
                     assertTrue(text.contains("Clinic"));
                     assertTrue(text.contains("29/08/2026"));

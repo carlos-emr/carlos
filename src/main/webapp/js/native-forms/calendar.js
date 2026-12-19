@@ -56,8 +56,17 @@ class NativeCalendar {
         return date;
     }
 
-    open({value, bounds = {}, apply}) {
-        const dialog = makeDialog('calendar', 'Select date');
+    open({value, time, bounds = {}, apply}) {
+        const dialog = makeDialog('calendar', time === undefined ? 'Select date' : 'Select date and time');
+        let clock;
+        if (time !== undefined) {
+            clock = element('input', 'form-control mb-2');
+            clock.id = 'calendar-time';
+            clock.type = 'time';
+            clock.required = true;
+            clock.setAttribute('aria-label', 'Time');
+            clock.value = time;
+        }
         const draft = element('input', 'form-control mb-2');
         draft.id = 'calendar-date';
         draft.autocomplete = 'off';
@@ -71,19 +80,22 @@ class NativeCalendar {
                 draft.reportValidity();
                 return;
             }
-            apply(draft.value);
+            if (clock && !clock.reportValidity()) return;
+            apply(draft.value, clock?.value);
             dialog.close();
         };
         const footer = element('footer');
         footer.append(makeButton('Cancel', null, () => dialog.close()),
-            makeButton('Set date', 'check', commit, 'btn btn-sm btn-primary'));
+            makeButton(clock ? 'Set date and time' : 'Set date', 'check', commit, 'btn btn-sm btn-primary'));
 
         // Keep manual input independent. Flatpickr's permissive parser can
         // roll a mistyped date into another month on blur before validation.
         const proxy = element('input');
         proxy.hidden = true;
         proxy.tabIndex = -1;
-        dialog.append(draft, proxy, footer);
+        dialog.append(draft);
+        if (clock) dialog.append(clock);
+        dialog.append(proxy, footer);
         dialog.showModal();
         let picker;
         try {

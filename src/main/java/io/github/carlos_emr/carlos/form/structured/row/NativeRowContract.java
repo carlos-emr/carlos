@@ -55,12 +55,13 @@ final class NativeRowContract {
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
                         "Invalid consultation date");
             }
-            if (form == NativeRowForm.CHART_CHECKLIST && form.dates.containsKey(field.key())) {
+            if ((form.birth() || form == NativeRowForm.CHART_CHECKLIST) && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
+                var shortcut = form.birth() ? DoubleClick.DEFAULT : DoubleClick.SET_TODAY;
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear()
-                        && policy.doubleClick() == DoubleClick.SET_TODAY && !policy.required(),
-                        "Invalid checklist date binding");
+                        && policy.doubleClick() == shortcut && !policy.required(),
+                        "Invalid native day-first date binding");
             }
         }
         require(expected.isEmpty(), "Missing native binding");
@@ -77,7 +78,8 @@ final class NativeRowContract {
     }
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
-        var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear");
+        var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
+                "timing", "providerTarget", "syncTargets");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -88,6 +90,7 @@ final class NativeRowContract {
                 && !workflow.at("/pages/0/label").asText().isBlank()
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
+        NativeBirthWorkflow.verify(workflow, form);
         var max = workflow.path("dateMaxYear");
         require(max.isMissingNode() ? form.maxYear() == 3100 : max.isInt() && max.intValue() == form.maxYear(),
                 "Unexpected native calendar range");
@@ -120,7 +123,7 @@ final class NativeRowContract {
         require(switch (single) {
             case null -> on.isTextual() && on.equals(bc);
             case POSITION_HAZARD -> on.isTextual() && bc.isNull();
-            case CHART_CHECKLIST -> on.isNull() && bc.isTextual();
+            case CHART_CHECKLIST, BIRTH, BIRTH_2008 -> on.isNull() && bc.isTextual();
             default -> on.isTextual() && on.equals(bc);
         }, "Unexpected provincial storage");
         var variant = spec.path("variants").path((on.isTextual() ? on : bc).textValue());

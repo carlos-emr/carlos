@@ -47,6 +47,7 @@ class NativeRowStorageUnitTest {
             case "mediumtext", "longtext", "text" -> "VARCHAR";
             case "char(1)" -> "VARCHAR(1)";
             case "char(2)" -> "VARCHAR(2)";
+            case "char(3)" -> "VARCHAR(3)";
             default -> column.type();
         };
         return column.quoted() + " " + type + (column.nullable() ? "" : " NOT NULL");
@@ -82,7 +83,7 @@ class NativeRowStorageUnitTest {
                 case "date" -> "2019-02-24";
                 case "timestamp" -> null;
                 case "varchar(1)", "char(1)", "char(2)" -> "X";
-                default -> "café";
+                default -> c.fits("café") ? "café" : "X";
             };
             row.put(c.name(), value);
         }

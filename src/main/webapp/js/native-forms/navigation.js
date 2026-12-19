@@ -118,11 +118,15 @@ class NativeNavigation {
         const planner = Object.hasOwn(spec, 'plannerLabel');
         const review = Object.hasOwn(spec, 'reviewPrompt');
         if (review) NativeNavigation.label(spec.reviewPrompt);
+        const trailing = Object.hasOwn(spec, 'trailingLines');
+        if (trailing && (!Number.isInteger(spec.trailingLines) || spec.trailingLines < 1 || spec.trailingLines > 16))
+            throw new Error('Invalid trailing lines');
         if (planner !== Object.hasOwn(view.model.context, 'plannerUrl')) throw new Error('Unbound planner');
         if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
                 !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'cream', 'lavender', 'letter'].includes(spec.surface) ||
                 !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
-                !['left', 'center'].includes(spec.actionAlign) || Object.keys(spec).length !== 4 + Number(planner) + Number(review)) {
+                !['left', 'center'].includes(spec.actionAlign) ||
+                Object.keys(spec).length !== 4 + Number(planner) + Number(review) + Number(trailing)) {
             throw new Error('Invalid single-page navigation');
         }
         tabs.hidden = true;
@@ -138,6 +142,7 @@ class NativeNavigation {
         };
         if (spec.actionPosition !== 'bottom') sheet.prepend(actions());
         if (spec.actionPosition !== 'top') sheet.append(actions());
+        if (trailing) sheet.style.paddingBottom = spec.trailingLines + 'lh';
     }
 
     static label(text) {

@@ -143,6 +143,84 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     return {page, dialogs, submit, close};
 }
 
+async function timingChecks(browser) {
+    const fields = Object.fromEntries(['start', 'end', 'hour', 'minute', 'total', 'full', 'time',
+        'name', 'city', 'provider'].map(key => [key, {page: 1, type: 'text', maxlength: key === 'hour' ? 2 : 16}]));
+    const items = Object.keys(fields).map(key => ({kind: 'field', key}));
+    const rule = {start: ['start'], end: ['end']};
+    const timing = {times: ['time'], dateTimes: ['start', 'end'], elapsed: [
+        {...rule, format: 'split', outputs: ['hour', 'minute']},
+        {...rule, format: 'clock', outputs: ['full']}, {...rule, format: 'hours', outputs: ['total']}
+    ]};
+    const geometry = {format: 1,
+        navigation: {mode: 'single', surface: 'lavender', actionPosition: 'both', actionAlign: 'left'},
+        pages: [{items: [...items, ...timing.dateTimes.map(target => ({kind: 'icon', icon: 'calendar', target})),
+            {kind: 'provider', target: 'provider', value: 'Provider'}, {kind: 'sync', value: 'Synchronize'}]}]};
+    const sample = {
+        definition: {schema: 2, id: 'single', edition: 'legacy', locale: 'en', profile: 'simple',
+            title: 'Timing', license: 'LicenseRef-Clinical-Instrument-Review',
+            fields, pages: [{label: 'Timing', items}], actions: ['save', 'saveExit', 'exit']},
+        context: {...context, geometry, timing, clinicTimeZone: 'America/Vancouver', providerTarget: 'provider',
+            providerLookupUrl: '/provider?nativeProvider=1&fieldname=provider', syncTargets: ['name', 'city'],
+            demographicSync: {name: 'New name', city: 'Paris'}},
+        record: {name: 'Original', city: 'Paris', time: 'legacy'}, images: {}, readOnly: false
+    };
+    const {page, dialogs, submit, close} = await mount(browser, sample);
+    const field = key => page.locator('#item-' + key);
+    await page.locator('.date-tool').first().click();
+    await page.locator('#calendar-date').fill('2024-01-31');
+    const commit = page.locator('#calendar').getByRole('button', {name: 'Set date and time'});
+    await commit.click();
+    assert.equal(await field('start').inputValue(), '');
+    await page.locator('#calendar-time').fill('23:58');
+    await commit.click();
+    assert.equal(await field('start').inputValue(), '31/01/2024 23:58');
+    await field('end').fill('01/02/2024 1:03');
+    await field('full').press('Alt+Enter');
+    await field('total').dblclick();
+    assert.equal(await field('full').inputValue(), '1:05');
+    assert.equal(await field('total').inputValue(), '1');
+    for (const [day, hours] of [['10/03/2024', '2'], ['03/11/2024', '4']]) {
+        await field('start').fill(day + ' 00:30');
+        await field('end').fill(day + ' 0340');
+        await field('hour').dblclick();
+        assert.equal(await field('hour').inputValue(), hours);
+        assert.equal(await field('minute').inputValue(), '10');
+    }
+    for (const [invalid, reason] of [['', /valid start/], ['31/02/2024 05:00', /valid start/],
+        ['10/03/2024 02:30', /not possible/], ['03/11/2024 01:30', /ambiguous/],
+        ['04/11/2024 01:00', /precede/], ['01/01/2024 03:00', /too long/]]) {
+        await field('start').fill(invalid);
+        await field('hour').dblclick();
+        assert.match(dialogs.at(-1), reason);
+        assert.equal(await field('hour').inputValue(), '4');
+        assert.equal(await field('minute').inputValue(), '10');
+    }
+    await field('start').fill('03/11/2024 00:30');
+    await field('end').fill('03/11/2024 24:00');
+    assert.equal(await submit(), undefined);
+    assert.match(dialogs.at(-1), /valid date and time/);
+    await field('end').fill('03/11/2024 03:40');
+    await page.locator('.demographic-sync').click();
+    assert.equal(await field('name').inputValue(), 'New name');
+    await page.context().route('**/provider?**', route => route.fulfill({contentType: 'text/html', body: '<!doctype html>'}));
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('.provider').click()]);
+    const choose = name => popup.evaluate(value => window.opener.receiveNativeProvider(window, value), name);
+    assert.equal(await choose('x'.repeat(17)), false);
+    assert.equal(await choose('Dr. Demo'), true);
+    assert.equal(await choose('Dr. Later'), false);
+    await popup.close();
+    const patch = JSON.parse((await submit()).nativePatch);
+    assert.equal(patch.name, 'New name');
+    assert.equal(patch.provider, 'Dr. Demo');
+    assert(!Object.hasOwn(patch, 'time') && !Object.hasOwn(patch, 'city'));
+    await close();
+    const readonly = await mount(browser, {...sample, readOnly: true});
+    assert(await readonly.page.locator('.provider').isDisabled());
+    assert.equal(await readonly.page.locator('.demographic-sync').count(), 0);
+    await readonly.close();
+}
+
 async function documentReportChecks(browser) {
     const receipt = {'X-Native-Form-Id': '100', 'X-Native-Editor': '11111111-2222-4333-8444-555555555555'};
     const pdf = {status: 200, contentType: 'application/pdf', body: '%PDF-1.7\nsynthetic\n%%EOF'};
@@ -1108,6 +1186,7 @@ async function printCoverageChecks(browser) {
 async function nativeBrowserChecks(browser) {
     await geometryChecks(browser);
     await documentReportChecks(browser);
+    await timingChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
     await patchChecks(browser);

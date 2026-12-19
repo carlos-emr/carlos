@@ -44,7 +44,7 @@
  labNumInserted  : left, 306, 160, 0, BaseFont.HELVETICA, 8 , 
  labOtherChk2    : left, 325, 161, 0, BaseFont.HELVETICA, 8 , X
  labOther2       : left, 355, 160, 0, BaseFont.HELVETICA, 8
- labIndication2  : left, 355, 160, 0, BaseFont.HELVETICA, 8
+ labIndication2  : left, 455, 160, 0, BaseFont.HELVETICA, 8
  labAmnFluClear  : left, 65, 191, 0, BaseFont.HELVETICA, 8 , X
  labAmnFluMeco   : left, 110, 191, 0, BaseFont.HELVETICA, 8 , X
  labAmnFluBloody : left, 172, 191, 0, BaseFont.HELVETICA, 8 , X

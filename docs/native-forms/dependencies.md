@@ -89,13 +89,13 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `bc-ar-2007` | 3 | 9/107/603/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 930, exit only, 6 pending | Reopen a long single-line urine culture entry without truncating its stored value, vary one screening answer and check score boundaries. |
 | `bc-ar-2012` | 3 | 8/114/602/9 | global, jQuery, compat | dates, setup, locale | dirty | eval, index, popup, dialog, calculate, print | 959, exit only, 6 pending | Change only ultrasound four and a screening result. |
 | `bc-ar-2020` | 6 | 7/2/123/12 | global, jQuery, compat, Bootstrap | multi, UI, dates, setup, locale, modal | antenatal, dirty | request, dialog, calculate, print | 1144, layout | Check first and last pages, long text, duplicate coordinates, other-patient attachments, stale saves and failed child inserts. |
-| `bc-labourbirth` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 205, exit only, 6 pending | Cross midnight and a month boundary for rupture, birth and discharge. |
-| `bc-birth-sum-2008` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 213, exit only, 6 pending | Exercise multiple analgesia choices, delivery method, missing times, out-of-order dates and a twin reference. |
+| `bc-labourbirth` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 205 | Cross midnight and a month boundary for rupture, birth and discharge. |
+| `bc-birth-sum-2008` | 1 | 2/30/16/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 213 | Exercise multiple analgesia choices, delivery method, missing times, out-of-order dates and a twin reference. |
 | `bc-newborn` | 3 | 9/72/28/0 | global | dates, setup, locale | – | index, popup, dialog, print | 456, exit only, 6 pending | Reopen an abnormal exam with comments and later results. |
 | `bc-newborn-2008` | 3 | 9/72/18/0 | global | dates, setup, locale | – | index, popup, dialog, print | 516, exit only, 6 pending | Exercise passed versus referred screening, a resolved problem and an empty follow-up. |
 | `growth-0-36m` | 1 | 2/18/21/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 126, exit only, 6 pending | Test birth, corrected age and end-of-range dates, mixed units, sparse rows and a changed live birth date. |
 | `growth-charts` | 1 | 2/22/43/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 256, exit only, 6 pending | Check first and last rows, a missing height, zero and a rounding boundary. |
-| `rourke-2000` | 7 | 6/72/133/0 | global | – | – | popup, dialog, print | 400, no action list | Open both historical URL families for the same row. |
+| `rourke-2000` | 7 | 6/72/133/0 | global | – | – | popup, dialog, print | 400 | Open both historical URL families for the same row. |
 | `rourke-2006` | 5 | 8/68/1043/4 | global | counter, dates, setup, locale | hover | index, popup, dialog, print, timer | 618, report, no action list | Test invalid and leap dates, reset one group, switch pages and reopen a signed visit. |
 | `rourke-2009` | 5 | 5/29/1712/0 | global | counter, dates, setup, locale | hover | index, popup, dialog, calculate, print, timer | 1217, report, no action list | Restore populated extra columns and compare the OSCAR and CARLOS page III separately. |
 | `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, layout, report | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 24 |
-| `locale-parity` | 24 |
-| `native-actions` | 24 |
-| `print` | 24 |
-| `validation` | 24 |
-| `value-bindings` | 24 |
+| `conditional-rendering` | 22 |
+| `locale-parity` | 22 |
+| `native-actions` | 22 |
+| `print` | 22 |
+| `validation` | 22 |
+| `value-bindings` | 22 |
 
 ## Reproduce
 
