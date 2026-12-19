@@ -2,6 +2,24 @@
 
 The release team should verify two ways of reopening a record after an edit. Open the receipt's exact ID, then follow the chart's **latest** shortcut. The two paths can disagree even after a successful SQL commit. Keep the original revision available during both checks.
 
+## Format 8 transfer and restored charts
+
+The [provincial results](evidence/format-8-transfer.json) cover 47 native workflows with imported records. The test used [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/commit/33df9914aad9ed783987454cd8776abfda1d7766) and [CARLOS f7b8314](https://github.com/carlos-emr/carlos/commit/f7b831403c0c4732f7d25c7a5285bcf03e33de49) with the [qualification catalogue](qualification-catalog.json). Use synthetic charts only. These were form-level P4 and P7 runs on schema copies, followed by transactional loads into disposable CARLOS applications. The test did not migrate a whole clinic.
+
+| Profile | Workflows | Imported revisions | Original cells | Saves | Latest links |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ontario | 36 | 38 | 4,829 | 37 | 32 |
+| British Columbia | 11 | 20 | 11,396 | 17 | 11 |
+
+- The source included 49 native OSCAR saves, six supplemental SQL rows for failed source writes and three historical setup rows. The automatic Invoice mapping retained all 21 values. No changes were required to any imported row. Of the 16,225 original cells, 4,424 were SQL nulls and 6,356 were empty strings. Eleven additional destination columns stayed null. All 27 unrelated rows stayed intact. A second chart still had no rows in the tested tables and no receipts.
+- Both profiles used clinic-local clocks. Check the named zones and offsets below before copying records. The trial checked 544 width constraints and 4,298 other capacity conditions. The BC source clones raised MariaDB warning 139 on four legacy wide tables. Check physical storage on the intended installation before accepting any of those tables.
+- The 54 saves comprised 52 linked revisions and two new documents alongside read-only WCB and BPMH history. A separate Rourke 2020 creation and edit added one more shortcut. OSCAR 19 has no native Rourke 2020 route. All 44 shortcuts opened the expected records. An induced timestamp error returned a visible HTTP 503, retained all 93 visible answers and left the original and ledger unchanged.
+- Chromium opened all 107 views for these 48 workflows. The BC application used Vancouver time and Ontario used Toronto time. Compare the Rh pages with an active pregnancy and the two male Annual pages on a matching chart. With those contexts, 98 full pages and 95 viewports matched the original CARLOS captures exactly. The nine full-page differences were CHF units, one FDI instruction, BC-AR 2012 calendars and six BC Newborn headings or navigation areas. All 107 matched the preceding corrected build. The [detached pilot](../../scripts/native-forms-pilot/README.md) has five additional comparisons.
+
+Repeat the [database and XML checks](#current-xml-restore-rehearsal) after every schema or archive change. A matching screenshot cannot prove that the selected revision or its clinical links survived the transfer.
+
+[CARLOS f7885ca](https://github.com/carlos-emr/carlos/commit/f7885cab0c305d819b54e4e6825db90b5d31dcb6) opened the restored charts in both provinces. The second browser pass opened 114 exact revision IDs and all 44 latest shortcuts. The tests checked 35,421 controls by ID and 10,377 via shortcuts. The first Ontario pass overlooked the referral button in Letterhead. The corrected selector checked the whole workflow on a clean repeat, including the referral number. All 30,015 cells across the 47 imported tables matched. Both Rourke 2020 revisions also produced readable length, weight and head circumference reports. No form changes were submitted.
+
 ## What the earlier format 7 installation proved
 
 These trials used synthetic records only. The application was built from `e7a038cf1591ccaf9428639552a29d16d113c79c` with WAR SHA-256 `0568aa0e507fb23a2503990205f2bdd2372e62f5436aaf389d95917e7adea6f5`. The [qualification catalogue](qualification-catalog.json) had SHA-256 `f6f30dddf9f980c1c925961a63f3d892fcf61ece3ef9a9df5e0269a04a59cf88`. The time check described below was added after this trial. Repeat it on the proposed release artifact.

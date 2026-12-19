@@ -1,6 +1,6 @@
 # Native forms on release/2026.08
 
-**Draft for review.** The [test catalogue](qualification-catalog.json) covers 60 workflows and 99 routes. Of these, 48 are from the 49 in this round. The [Rourke 2009 Ontario pilot](../../scripts/native-forms-pilot/README.md) is separate. No original workflow has been retired. The qualification catalogue is for an isolated synthetic installation. It must never be substituted for a clinic's deployment policy.
+**Draft for review.** The [test catalogue](qualification-catalog.json) covers 60 workflows and 99 routes. Of these, 48 are from the 49 in this round. The [Ontario and BC Rourke 2009 pilot](../../scripts/native-forms-pilot/README.md) is separate. No original workflow has been retired. The qualification catalogue is for an isolated synthetic installation. It must never be substituted for a clinic's deployment policy.
 
 Use the [49-form results](release-trials.md) to distinguish baseline tests, migrations and candidate writes. The [screen and storage checks](evidence/release-2026.08.json) contain synthetic evidence only. The [earlier report](qualification.md) covers the original twelve candidates. See the [implementation and test procedure](implementation.md) for the installation layout.
 
@@ -79,7 +79,7 @@ All figures refer to the builds actually exercised. A successful screen comparis
 
 ## Follow-up verification
 
-The [OSCAR comparator inventory](source-replay.md) traces all 61 workflows to original activity or an explicit limitation. The [BC-AR 2020 populated trial](bc-ar-2020.md) covers original revisions, protected chart imports, long text and reporting. The [recovery checks](replay-and-recovery.md#current-xml-restore-rehearsal) distinguish original XML, regenerated XML and full synthetic database restoration. The [Rourke 2009 rehearsal](../../scripts/native-forms-pilot/README.md) is a separate profile and the [CDS rehearsal](../../scripts/native-forms-pilot/CDS.md) has its own restrictions.
+The [format 8 installation](replay-and-recovery.md#format-8-transfer-and-restored-charts) includes automatic Invoice transfer and restored charts. The [OSCAR comparator inventory](source-replay.md) traces all 61 workflows to original activity or an explicit limitation. The [BC-AR 2020 populated trial](bc-ar-2020.md) covers original revisions, protected chart imports, long text and reporting. The [recovery checks](replay-and-recovery.md#current-xml-restore-rehearsal) distinguish original XML, regenerated XML and full synthetic database restoration. The [Rourke 2009 rehearsal](../../scripts/native-forms-pilot/README.md) is a separate profile and the [CDS rehearsal](../../scripts/native-forms-pilot/CDS.md) has its own restrictions.
 
 ## Implementation review
 
