@@ -8327,8 +8327,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "Master Record \u25b8 Billing \u25b8 Hospital Billing \u25b8 shortcut page 1 \u25b8 Next \u25b8 Save (#5055). Before the fix the link did not exist, so the shortcut pages had no opener and this check failed at its first step. #7299: a browser in America/Toronto keeps the picked service date through Back to Edit and the calendar (the date moved back a day in a browser west of Greenwich).",
-      "fixtures": "runWorkflow FAKE- Ontario patient; the one hospital claim it saves (header, item, ext and transaction rows) is removed by id in cleanup."
+      "notes": "Master Record \u25b8 Billing \u25b8 Hospital Billing \u25b8 shortcut page 1 \u25b8 Next \u25b8 Save (#5055). Before the fix the link did not exist, so the shortcut pages had no opener and this check failed at its first step. #7299: in America/Toronto, America/Vancouver and UTC, 4 and 7 December survive two returns from the Confirmation and unchanged closes of the calendar (each return used to move them back a day west of Greenwich); 13 December added after the second return is reviewed, saved and listed with them, each claim at its own day's fee; and in Toronto 31 October and 2 November, either side of the end of daylight time, with 1 November added.",
+      "fixtures": "runWorkflow FAKE- Ontario patient; every hospital claim saved for it (header, item, ext and transaction rows) is removed by id, before each #7299 trip and in cleanup; a FAKE Q###Q fee code with three dated rates, removed in cleanup."
     },
     {
       "name": "billing-on-7154-claims",

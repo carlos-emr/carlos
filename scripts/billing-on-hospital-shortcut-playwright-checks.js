@@ -15,14 +15,21 @@
  * service date) and closes the window; page 1 reopened lists that claim in the patient's history;
  * Save and Back writes a second claim and returns the window to page 1 for the same patient; a
  * French (fr-CA) browser's page 1 shows a translated Next that still posts "Next", so its bill is
- * priced and saved; in a browser west of Greenwich (America/Toronto) the service date survives Back
- * to Edit and a later open and close of the calendar, where it used to move back one day (#7299).
+ * priced and saved; in America/Toronto, America/Vancouver and UTC the service days 4 and 7 December
+ * 2026 survive two returns from the Confirmation, each followed by an unchanged open and close of the
+ * calendar, where each return used to move them back one day (#7299); a third day added after the
+ * second return is listed with them by the review, stored as one claim per day and shown by page 1's
+ * history, and each claim carries the fee in force on its own day (a FAKE code whose rate changes on 1
+ * November and 5 December, billed beside A007A); the same holds in Toronto for 31 October and 2
+ * November, either side of the end of daylight time, with 1 November itself added.
  * Before #5055 the Master Record had no Hospital Billing link (#654 removed it), so this check failed
  * at its first step; the service-date calendar then threw on open ("Maximum call stack size
  * exceeded"), Save reopened page 1 instead of closing, and a translated Next posted its label, which
  * the service never priced or saved.
- * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP). Every claim row written
- * for that patient is removed and re-checked in cleanup. Implements coverage-plan billing-shortcut.
+ * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP), and a FAKE fee code
+ * (an unused Q###Q code with three dated rates, described by the run's marker). Every claim row written
+ * for that patient, and the code's rates, are removed and re-checked in cleanup. Implements
+ * coverage-plan billing-shortcut.
  */
 
 const h = require('./lib/playwright-harness');
@@ -50,6 +57,48 @@ async function pickServiceDate(page) {
   // Multiple-date mode stays open after a pick; the page copies the dates when it closes.
   await page.locator('form[name="titlesearch"] b').first().click();
   await calendar.waitFor({ state: 'hidden' });
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'];
+
+/**
+ * Open page 1's service-date calendar, page to each YYYY-MM-DD day in `days` and select it unless it
+ * is selected already, then click away, which is when the page copies the selection into its date
+ * box. With no days it opens and closes the calendar without changing anything.
+ */
+async function selectServiceDays(page, days) {
+  await page.locator('#trigger').click();
+  const calendar = page.locator('.flatpickr-calendar.open');
+  await calendar.waitFor({ state: 'visible' });
+  const MONTH_DAY = '.flatpickr-day:not(.prevMonthDay):not(.nextMonthDay)';
+  const monthDays = calendar.locator(MONTH_DAY);
+  for (const day of days) {
+    const [year, month, date] = day.split('-').map(Number);
+    for (let turns = 0; ; turns++) {
+      // A day's label reads "December 1, 2026" (Flatpickr's ariaDateFormat "F j, Y").
+      const [shownMonth, , shownYear] = (await monthDays.first().getAttribute('aria-label')).split(/[ ,]+/);
+      const offset = (year - Number(shownYear)) * 12 + (month - 1 - MONTHS.indexOf(shownMonth));
+      if (offset === 0) break;
+      h.assert(turns < 48, `The calendar did not reach ${day}`);
+      await calendar.locator(offset < 0 ? '.flatpickr-prev-month' : '.flatpickr-next-month').click();
+    }
+    const cell = calendar.locator(`${MONTH_DAY}[aria-label="${MONTHS[month - 1]} ${date}, ${year}"]`);
+    if (!/\bselected\b/.test(await cell.getAttribute('class'))) await cell.click();
+  }
+  await page.locator('form[name="titlesearch"] b').first().click();
+  await calendar.waitFor({ state: 'hidden' });
+}
+
+/** The days in page 1's service-date box, in its order. */
+async function boxDays(page) {
+  return (await page.locator('textarea[name="billDate"]').inputValue()).split('\n').map(day => day.trim()).filter(Boolean);
+}
+
+/** The days the Confirmation page lists under Service Date. */
+async function reviewDays(page) {
+  const cell = page.locator('b', { hasText: /^Service\s+Date$/ }).locator('xpath=ancestor::td[1]');
+  return (await cell.innerText()).split('\n').map(line => line.trim()).filter(line => /^\d{4}-\d{2}-\d{2}$/.test(line));
 }
 
 /** Fill page 1's bill and return the billing physician it will be sent with. */
@@ -109,7 +158,7 @@ async function workflow(s) {
   if (!/^\d+\.\d{2}$/.test(fee) || Number(fee) <= 0) throw new h.SkipCheck(`${CODE} has no positive Ontario fee`);
 
   const claims = () => sql.rows(`SELECT id FROM billing_on_cheader1 WHERE demographic_no=${patient} ORDER BY id`).map(r => r[0]);
-  s.cleanup(() => {
+  const removeClaims = () => {
     const ids = claims();
     const hIds = ids.length ? ids.map(Number).join(',') : '0';
     sql.execute(`DELETE FROM billing_on_transaction WHERE ch1_id IN (${hIds});
@@ -121,7 +170,8 @@ async function workflow(s) {
       + (SELECT COUNT(*) FROM billing_on_ext WHERE billing_no IN (${hIds}))
       + (SELECT COUNT(*) FROM billing_on_transaction WHERE ch1_id IN (${hIds}))`) === '0',
     'The owned hospital-billing claim rows were not removed');
-  });
+  };
+  s.cleanup(removeClaims);
 
   const today = isoDay(new Date());
   const admission = isoDay(new Date(Date.now() - 2 * 24 * 3600 * 1000));
@@ -303,49 +353,149 @@ async function workflow(s) {
     }
   });
 
-  await s.step('a browser west of Greenwich keeps the service date through Back to Edit and the calendar (#7299)', async () => {
-    // Page 1 is handed its service dates back as YYYY-MM-DD text, which new Date() reads as midnight
-    // UTC: the evening before in Toronto. Closing the calendar after Back to Edit then rewrote every
-    // date one day earlier. The main context may run in UTC, where the two readings agree.
-    const before = claims().length;
-    const west = await h.newContext(s.context.browser(), s.config, { timezoneId: 'America/Toronto' });
-    west.setDefaultTimeout(20000);
-    west.on('page', page => h.wireStrictPage(page, 'hospital-billing-west', s.recorder));
-    try {
-      const schedule = await h.login(west, s.config, s.recorder, { label: 'login-west' });
-      const { masterPage } = await openMasterRecord(west, schedule, s.recorder, {
-        searchTerm: marker, preferredDemographicNo: patient, timeout: 20000,
-      });
-      const page = await ui.clickOpensPopup(masterPage, masterPage.locator('#hospitalBillingLink'), {
-        context: west, recorder: s.recorder, label: 'hospital-billing-west', timeout: 20000,
-      });
-      h.assert(await page.evaluate(() => new Date().getTimezoneOffset()) > 0, 'The browser is not west of Greenwich');
-      const localToday = await page.evaluate(() => {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      });
-      const billDate = async () => (await page.locator('textarea[name="billDate"]').inputValue()).trim();
-      await pickServiceDate(page);
-      h.assert(await billDate() === localToday, `The calendar recorded ${await billDate()}, not the picked day ${localToday}`);
-      const filled = await fillBill(page, { admission, provider });
-      if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
-      await next(page);
-      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
-      await h.assertNotErrorPage(page, 'shortcut page 1 after Back to Edit west of Greenwich');
-      h.assert(await billDate() === localToday, `Back to Edit returned the service date as ${await billDate()}, not ${localToday}`);
-      // Open the calendar and close it without picking: closing rewrites the box from its selected days.
-      await page.locator('#trigger').click();
-      const calendar = page.locator('.flatpickr-calendar.open');
-      await calendar.waitFor({ state: 'visible' });
-      await page.locator('form[name="titlesearch"] b').first().click();
-      await calendar.waitFor({ state: 'hidden' });
-      h.assert(await billDate() === localToday,
-        `Closing the calendar after Back to Edit moved the service date from ${localToday} to ${await billDate()}`);
-      h.assert(claims().length === before, 'Next and Back to Edit wrote a claim');
-    } finally {
-      await west.close();
+  // #7299: page 1 is handed its service dates back as YYYY-MM-DD text, which new Date() read as
+  // midnight UTC: the evening before west of Greenwich. Each close of the calendar after a return from
+  // the Confirmation then rewrote every date one day earlier, and Save stored the shifted days. The
+  // issue's own case runs in three zones, and once more across the end of daylight time, on fixed days.
+  // A FAKE fee code whose rate changes on 1 November and 5 December shows each day keeps its own fee.
+  const feeCode = (() => {
+    for (let tries = 0; tries < 20; tries++) {
+      const code = `Q${require('node:crypto').randomInt(1000).toString().padStart(3, '0')}Q`;
+      if (sql.value(`SELECT COUNT(*) FROM billingservice WHERE service_code=${q(code)}`) === '0') return code;
     }
+    throw new Error('Every FAKE fee code tried is already in billingservice');
+  })();
+  const FEE_RATES = [['2010-01-01', '21.10'], ['2026-11-01', '32.40'], ['2026-12-05', '43.20']];
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM billingservice WHERE service_code=${q(feeCode)} AND description=${q(marker)}`);
+    h.assert(sql.value(`SELECT COUNT(*) FROM billingservice WHERE service_code=${q(feeCode)}`) === '0',
+      'The FAKE fee code was not removed');
   });
+  sql.execute(FEE_RATES.map(([from, value]) => `INSERT INTO billingservice (service_compositecode, service_code,
+    description, value, percentage, billingservice_date, specialty, region, anaesthesia, termination_date, sliFlag, gstFlag)
+    VALUES ('', ${q(feeCode)}, ${q(marker)}, ${q(value)}, '', ${q(from)}, '', 'ON', '00', '9999-12-31', 0, 0)`).join(';\n'));
+  const rateOn = (code, day) => sql.value(`SELECT value FROM billingservice WHERE service_code=${q(code)}
+    AND billingservice_date<=${q(day)} ORDER BY billingservice_date DESC LIMIT 1`);
+  const cents = amount => Math.round(Number(amount) * 100);
+
+  const ROUND_TRIPS = [
+    { zone: 'America/Toronto', days: ['2026-12-04', '2026-12-07'], added: '2026-12-13', admitted: '2026-12-01' },
+    { zone: 'America/Vancouver', days: ['2026-12-04', '2026-12-07'], added: '2026-12-13', admitted: '2026-12-01' },
+    { zone: 'UTC', days: ['2026-12-04', '2026-12-07'], added: '2026-12-13', admitted: '2026-12-01' },
+    // Daylight time ends on 1 November 2026 in both western zones: the third day is that day.
+    { zone: 'America/Toronto', days: ['2026-10-31', '2026-11-02'], added: '2026-11-01', admitted: '2026-10-30', dst: true },
+  ];
+  for (const trip of ROUND_TRIPS) {
+    const all = [...trip.days, trip.added];
+    await s.step(`${trip.zone} keeps ${all.join(', ')} through two returns from the Confirmation and saves each at its own fee (#7299)`, async () => {
+      // Page 1's history lists the patient's five most recent claims by service date, so the claims
+      // the steps above dated today would push this trip's first day out of it. Start from none.
+      removeClaims();
+      const before = claims();
+      const zone = await h.newContext(s.context.browser(), s.config, { timezoneId: trip.zone });
+      zone.setDefaultTimeout(20000);
+      const label = `hospital-billing-${trip.zone.replace(/\W+/g, '-').toLowerCase()}${trip.dst ? '-dst' : ''}`;
+      zone.on('page', page => h.wireStrictPage(page, label, s.recorder));
+      try {
+        const schedule = await h.login(zone, s.config, s.recorder, { label: `login-${label}` });
+        const { masterPage } = await openMasterRecord(zone, schedule, s.recorder, {
+          searchTerm: marker, preferredDemographicNo: patient, timeout: 20000,
+        });
+        const page = await ui.clickOpensPopup(masterPage, masterPage.locator('#hospitalBillingLink'), {
+          context: zone, recorder: s.recorder, label, timeout: 20000,
+        });
+        const offsets = await page.evaluate(([first, last]) => [first, last]
+          .map(day => new Date(`${day}T12:00:00`).getTimezoneOffset()), [trip.days[0], trip.days[1]]);
+        if (trip.zone === 'UTC') h.assert(offsets.every(offset => offset === 0), 'The browser is not on UTC');
+        else h.assert(offsets.every(offset => offset > 0), `The browser is not west of Greenwich in ${trip.zone}`);
+        if (trip.dst) h.assert(offsets[0] !== offsets[1], `${trip.days.join(' and ')} are not either side of a daylight-time change`);
+
+        await selectServiceDays(page, trip.days);
+        h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(trip.days),
+          `The calendar recorded ${await boxDays(page)}, not ${trip.days}`);
+        const filled = await fillBill(page, { admission: trip.admitted, provider });
+        if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
+        await page.locator('input[name="serviceDate1"]').fill(feeCode);
+        await page.locator('input[name="serviceUnit1"]').fill('1');
+        for (const round of [1, 2]) {
+          await next(page);
+          h.assert(JSON.stringify(await reviewDays(page)) === JSON.stringify(trip.days),
+            `Review ${round} lists ${await reviewDays(page)}, not ${trip.days}`);
+          await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+          await h.assertNotErrorPage(page, `shortcut page 1 after return ${round} in ${trip.zone}`);
+          h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(trip.days),
+            `Return ${round} brought back ${await boxDays(page)}, not ${trip.days}`);
+          // Open the calendar and close it unchanged: closing rewrites the box from its selected days.
+          await selectServiceDays(page, []);
+          h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(trip.days),
+            `Closing the calendar after return ${round} changed ${trip.days} to ${await boxDays(page)}`);
+          h.assert(await page.locator('input[name="serviceDate1"]').inputValue() === feeCode,
+            `Return ${round} lost the second service code`);
+          await page.locator('input[name="xml_vdate"]').fill(trip.admitted);
+          await page.keyboard.press('Escape');
+          if (await page.locator('select[name="xml_provider"]').inputValue() !== physician) {
+            await page.locator('select[name="xml_provider"]').selectOption(physician);
+          }
+        }
+        await selectServiceDays(page, [trip.added]);
+        h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(all),
+          `Adding ${trip.added} left the box at ${await boxDays(page)}, not ${all}`);
+        await next(page);
+        h.assert(JSON.stringify(await reviewDays(page)) === JSON.stringify(all),
+          `The review lists ${await reviewDays(page)}, not ${all}`);
+        h.assert(JSON.stringify(claims()) === JSON.stringify(before), 'Next or Back to Edit wrote a claim');
+
+        const closed = page.waitForEvent('close', { timeout: 20000 });
+        closed.catch(() => {});
+        h.relabelStrictPage(page, CLOSING_WINDOW);
+        const since = s.recorder.requestFailures.length;
+        await h.withExpectedDialogs(page, async () => {
+          await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+          await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`,
+            String(before.length + all.length), `Save did not write one claim for each of ${all}`);
+        });
+        await closed;
+        h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
+
+        const saved = claims().filter(id => !before.includes(id));
+        const headers = saved.map(id => sql.rows(`SELECT billing_date, admission_date, total FROM billing_on_cheader1
+          WHERE id=${Number(id)}`)[0]);
+        h.assert(JSON.stringify(headers.map(([day]) => day)) === JSON.stringify(all),
+          `The saved claims are dated ${headers.map(([day]) => day)}, not ${all}`);
+        saved.forEach((id, index) => {
+          const day = all[index];
+          const [, admitted, total] = headers[index];
+          const expected = { [CODE]: rateOn(CODE, day), [feeCode]: rateOn(feeCode, day) };
+          const items = sql.rows(`SELECT service_code, fee, ser_num, service_date FROM billing_on_item
+            WHERE ch1_id=${Number(id)} ORDER BY id`);
+          h.assert(admitted === trip.admitted, `The ${day} claim's admission date is ${admitted}, not ${trip.admitted}`);
+          h.assert(items.length === 2 && items.every(([code, fee, units, served]) => served === day
+            && Number(units) === 1 && cents(fee) === cents(expected[code.trim()])),
+          `The ${day} claim's items are ${JSON.stringify(items)}, not ${CODE} and ${feeCode} at their ${day} fees ${JSON.stringify(expected)}`);
+          h.assert(cents(total) === cents(expected[CODE]) + cents(expected[feeCode]),
+            `The ${day} claim totals ${total}, not its own fees`);
+        });
+        h.assert(new Set(saved.map((id, index) => rateOn(feeCode, all[index]))).size > 1,
+          `The ${all} claims do not span a fee change, so they cannot show each day keeps its own fee`);
+
+        const again = await ui.clickOpensPopup(masterPage, masterPage.locator('#hospitalBillingLink'), {
+          context: zone, recorder: s.recorder, label: `${label}-history`, timeout: 20000,
+        });
+        const history = await again.locator('tr').evaluateAll((rows, ids) => rows
+          .filter(row => row.cells.length === 6 && ids.includes(row.cells[0].textContent.trim()))
+          .map(row => Array.from(row.cells, cell => cell.textContent.trim())), saved);
+        h.assert(history.length === saved.length, `Page 1's history lists ${history.length} of the ${saved.length} saved claims`);
+        saved.forEach((id, index) => {
+          const row = history.find(cells => cells[0] === id);
+          h.assert(row && row[1] === all[index] && row[2] === trip.admitted
+            && row[3].includes(CODE) && row[3].includes(feeCode),
+          `The history row for the ${all[index]} claim is ${JSON.stringify(row)}`);
+        });
+      } finally {
+        await zone.close();
+      }
+    });
+  }
 }
 
 if (require.main === module) runWorkflow('billing-on-hospital-shortcut', workflow, { openPatient: true });
