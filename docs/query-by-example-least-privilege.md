@@ -321,6 +321,14 @@ keeps working without operator action. What users notice:
   before. The `carlos_report` account stays behind with its read-only grants and is used by
   nothing. Remove it if you want with `DROP USER 'carlos_report'@'localhost',
   'carlos_report'@'127.0.0.1';`.
+- **Templates that begin with a `WITH` clause.** From 2026.08.0, Report by Template accepts a
+  statement with common table expressions and checks every table each part of it reads (#6942);
+  Query by Example still accepts only a plain `SELECT`. An older release reads a common table
+  expression's name as a table and refuses the template before running it, so after a downgrade
+  it shows that refusal instead of its results. Nothing is deleted, but a template edited to use
+  `WITH` no longer holds its earlier statement. Before downgrading, rewrite those templates without
+  `WITH`, or copy the earlier statement aside before you edit a template that older releases must
+  still run.
 - **Turning Query by Example off** without a downgrade: set `QUERY_BY_EXAMPLE_ENABLED = false` in
   `carlos.properties` and run `carlos-ctl restart`.
 - There is deliberately no switch that sends Query by Example back to the application account

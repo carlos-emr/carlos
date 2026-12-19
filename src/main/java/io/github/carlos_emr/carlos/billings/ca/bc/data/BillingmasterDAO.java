@@ -217,6 +217,23 @@ public class BillingmasterDAO {
         return singleOpenWcbForm(invoice, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    /**
+     * Loads every Teleplan line of one invoice, whatever its status, in line order, and holds a
+     * write lock on each until the caller's transaction commits. An unbill decides from these
+     * stored statuses and writes the lines under the same lock, so a Teleplan submission or a
+     * remittance cannot move a line on between the check and the write.
+     *
+     * @param invoice the invoice number ({@code billing_no})
+     * @return the locked lines, managed by the caller's transaction; empty when there are none
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Billingmaster> lockClaimLines(int invoice) {
+        return entityManager.createQuery("select b from Billingmaster b where b.billingNo = :invoice "
+                        + "order by b.billingmasterNo", Billingmaster.class)
+                .setParameter("invoice", invoice)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
     public List<Billingmaster> getBillingMasterByBillingNo(String billingNo) {
         return loadBillingmastersByBillingNo(Integer.parseInt(billingNo));
     }

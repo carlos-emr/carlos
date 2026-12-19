@@ -91,6 +91,27 @@ class PasswordHashUnitTest {
             assertThatThrownBy(() -> PasswordHashHelper.matches(null, hash))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+
+        /**
+         * A login whose stored password is blank (the column's default is empty) has no password,
+         * and no attempt may match it (#7055). The sign-in bean refuses that case itself before its
+         * shorter-than-20-characters plaintext rule. Forced reset, the self-service password change
+         * and SOAP sign-in never apply that rule: they check through this encoder. Spring's
+         * validating encoder refuses an empty stored value or an empty attempt before any delegate
+         * runs, and the legacy SHA-1 verifier, which receives any other unprefixed value such as
+         * spaces, compares the attempt's digest with it, never the attempt itself.
+         */
+        @Test
+        @DisplayName("should refuse every password when the stored password is blank")
+        void shouldRefuseEveryPassword_whenStoredPasswordIsBlank() {
+            for (String stored : new String[] {"", " ", "  "}) {
+                for (String attempt : new String[] {"", " ", "  ", "FAKE-password-7055"}) {
+                    assertThat(PasswordHashHelper.matches(attempt, stored))
+                            .as("attempt [%s] against stored [%s]", attempt, stored)
+                            .isFalse();
+                }
+            }
+        }
     }
 
     @Nested

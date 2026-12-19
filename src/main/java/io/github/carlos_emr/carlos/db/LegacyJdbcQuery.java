@@ -123,6 +123,23 @@ public final class LegacyJdbcQuery {
         return new TrustedSql(sql);
     }
 
+    /**
+     * A report template SELECT that a SQL parser has already read as one SELECT statement whose
+     * WITH clause, if it has one, defines SELECT queries only ({@code QueryByExampleSqlValidator}
+     * reads it so before calling this). Such a statement may begin with {@code WITH}; every other
+     * check of {@link #validateReportSelectQuery} still applies. The text checks alone never accept
+     * {@code WITH}: on MySQL 8 a WITH clause can begin an UPDATE or a DELETE too, which only the
+     * parser tells apart, so every other caller keeps {@link #trustedReportSelectSql}.
+     *
+     * @param sql a statement the caller has parsed and checked as one SELECT
+     * @return the statement, marked trusted
+     * @throws SQLException when the statement fails a report SELECT check
+     */
+    public static TrustedSql trustedParsedReportSelectSql(String sql) throws SQLException {
+        checkReportSelectQuery(sql, true);
+        return new TrustedSql(sql);
+    }
+
     public static ResultSet getPreparedResultSet(String sql, Object... params) throws SQLException {
         return getPreparedResultSet(sql, false, params);
     }
@@ -525,12 +542,20 @@ public final class LegacyJdbcQuery {
      * queries and are handled at the report-template boundary.
      */
     public static void validateReportSelectQuery(String sql) throws SQLException {
+        checkReportSelectQuery(sql, false);
+    }
+
+    /**
+     * The report SELECT checks; with {@code parsedWithClause}, the statement may begin with
+     * {@code WITH} (see {@link #trustedParsedReportSelectSql}).
+     */
+    private static void checkReportSelectQuery(String sql, boolean parsedWithClause) throws SQLException {
         if (sql == null || sql.trim().isEmpty()) {
             throw new SQLException("SQL query must not be empty");
         }
 
         String normalized = sql.trim().toLowerCase(Locale.ROOT);
-        if (!startsWithSqlWord(normalized, "select")) {
+        if (!startsWithSqlWord(normalized, "select") && !(parsedWithClause && startsWithSqlWord(normalized, "with"))) {
             throw new SQLException("Only SELECT statements are allowed");
         }
 

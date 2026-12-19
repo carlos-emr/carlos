@@ -26,6 +26,7 @@ import java.sql.DriverManager;
 import java.sql.SQLTransientConnectionException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -155,6 +156,23 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
                     .isInstanceOf(QueryByExampleValidationException.class);
         }
         assertThat(opens.get()).isZero();
+    }
+
+    @Test
+    void shouldFindTheRow_whenOneQuotedDateHoldsTwoPlaceholders() throws Exception {
+        // Before #6942 the date was bound as "2019-{month}-01": the later placeholder stayed in the text.
+        ParameterizedSql bound = new ReportObjectGeneric().parameterizeTemplateSql(
+                "SELECT demographic_no FROM preventions WHERE prevention_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2019"}, "month", new String[] {"01"}));
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
+                QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
+
+        try (var run = service.open(10);
+             var rows = run.query(bound.getSql(), bound.getParamsArray(), 2, deadline())) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getInt(1)).isOne();
+            assertThat(rows.next()).isFalse();
+        }
     }
 
     @Test

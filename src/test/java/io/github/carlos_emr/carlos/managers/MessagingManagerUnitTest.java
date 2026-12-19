@@ -27,8 +27,10 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
+import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -583,6 +585,17 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isZero();
         }
+
+        @Test
+        @DisplayName("should return 0, not fail, when the query finds no location marked current")
+        void shouldReturnZero_whenNoLocationIsMarkedCurrent() {
+            // What the DAO's query returns: an empty list, never null.
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of());
+
+            int result = manager.getCurrentLocationId();
+
+            assertThat(result).isZero();
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -645,6 +658,232 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
             List<ContactIdentifier> result = MessagingManagerImpl.createContactIdentifierList(ids);
 
             assertThat(result).hasSize(2);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Deactivated or removed recipients (#6934, BUG-D14-07)
+    // -----------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("deactivated recipients")
+    class DeactivatedRecipients {
+
+        @Test
+        @DisplayName("should return an empty delegate name when the delegate's provider record is gone")
+        void shouldReturnEmptyDelegateName_whenDelegateRecordIsGone() {
+            ProviderDataDao providers = mock(ProviderDataDao.class);
+            registerMock(ProviderDataDao.class, providers);
+            when(providers.findByProviderNo("999103")).thenReturn(null);
+
+            assertThat(manager.getDelegateName("999103")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should name the delegate last name first when the delegate's provider record exists")
+        void shouldNameTheDelegateLastNameFirst_whenTheRecordExists() {
+            ProviderDataDao providers = mock(ProviderDataDao.class);
+            registerMock(ProviderDataDao.class, providers);
+            ProviderData delegate = new ProviderData();
+            delegate.setLastName("FAKE-DELEGATE");
+            delegate.setFirstName("Sam");
+            when(providers.findByProviderNo("999103")).thenReturn(delegate);
+
+            assertThat(manager.getDelegateName("999103")).isEqualTo("FAKE-DELEGATE, Sam");
+        }
+
+        @Test
+        @DisplayName("should deliver a system message to its live recipients and skip a deactivated one")
+        void shouldDeliverToTheLiveRecipients_whenOneRecipientIsDeactivated() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
+                    new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+            live.setId(new ContactIdentifier("999105"));
+            live.setFirstName("Sam");
+            live.setLastName("FAKE-LIVE");
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(
+                    invocation -> "999105".equals(invocation.<ContactIdentifier>getArgument(1).getContactId()) ? live : null);
+            OscarCommLocations location = new OscarCommLocations();
+            location.setId(3);
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(location));
+            doAnswer(invocation -> {
+                invocation.<MessageTbl>getArgument(0).setId(77);
+                return null;
+            }).when(mockMessageTblDao).persist(any(MessageTbl.class));
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104", "999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                // The id of the message written, though it links no patient: the caller reports from it.
+                assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isEqualTo(77);
+
+                // Counted, never named: the log carries no provider number and no subject.
+                assertThat(logs.messages()).containsExactly(
+                        "System message not delivered to 1 of its 2 recipients, who are not active providers");
+            }
+
+            org.mockito.ArgumentCaptor<MessageTbl> message = org.mockito.ArgumentCaptor.forClass(MessageTbl.class);
+            verify(mockMessageTblDao).persist(message.capture());
+            assertThat(message.getValue().getSentTo()).isEqualTo("Sam FAKE-LIVE.");
+            org.mockito.ArgumentCaptor<MessageList> recipient = org.mockito.ArgumentCaptor.forClass(MessageList.class);
+            verify(mockMessageListDao).persist(recipient.capture());
+            assertThat(recipient.getValue().getProviderNo()).isEqualTo("999105");
+            assertThat(recipient.getValue().getMessage()).isEqualTo(77);
+        }
+
+        @Test
+        @DisplayName("should deliver a system message to every recipient and log nothing when all of them are active")
+        void shouldLogNothing_whenEveryRecipientIsActive() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
+                io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
+                        new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+                member.setId(invocation.<ContactIdentifier>getArgument(1));
+                member.setFirstName("Sam");
+                member.setLastName("FAKE-LIVE");
+                return member;
+            });
+            OscarCommLocations location = new OscarCommLocations();
+            location.setId(3);
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(location));
+            doAnswer(invocation -> {
+                invocation.<MessageTbl>getArgument(0).setId(78);
+                return null;
+            }).when(mockMessageTblDao).persist(any(MessageTbl.class));
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104", "999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isEqualTo(78);
+
+                assertThat(logs.messages()).isEmpty();
+            }
+            verify(mockMessengerDemographicManager, never()).attachDemographicToMessage(any(), anyInt(), any(Integer[].class));
+
+            org.mockito.ArgumentCaptor<MessageList> recipients = org.mockito.ArgumentCaptor.forClass(MessageList.class);
+            verify(mockMessageListDao, times(2)).persist(recipients.capture());
+            assertThat(recipients.getAllValues()).extracting(MessageList::getProviderNo)
+                    .containsExactlyInAnyOrder("999104", "999105");
+        }
+
+        @Test
+        @DisplayName("should link the system message's patients to the message it returns")
+        void shouldLinkThePatientsToTheReturnedMessage_whenTheMessageNamesPatients() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
+                    new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+            live.setId(new ContactIdentifier("999105"));
+            live.setFirstName("Sam");
+            live.setLastName("FAKE-LIVE");
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenReturn(live);
+            OscarCommLocations location = new OscarCommLocations();
+            location.setId(3);
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(location));
+            doAnswer(invocation -> {
+                invocation.<MessageTbl>getArgument(0).setId(79);
+                return null;
+            }).when(mockMessageTblDao).persist(any(MessageTbl.class));
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+            systemMessage.setAttachedDemographicNo(new Integer[] {101, 102});
+
+            assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isEqualTo(79);
+
+            verify(mockMessengerDemographicManager).attachDemographicToMessage(loggedInInfo, 79, new Integer[] {101, 102});
+        }
+
+        @Test
+        @DisplayName("should write nothing when a recipient of a message that must reach every recipient is deactivated")
+        void shouldSendNothing_whenARequiredRecipientIsDeactivated() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
+                    new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+            live.setId(new ContactIdentifier("999105"));
+            live.setFirstName("Sam");
+            live.setLastName("FAKE-LIVE");
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(
+                    invocation -> "999105".equals(invocation.<ContactIdentifier>getArgument(1).getContactId()) ? live : null);
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104", "999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessageToEveryRecipient(loggedInInfo, systemMessage)).isNull();
+
+                // Counted, never named, as for the ordinary send.
+                assertThat(logs.messages()).containsExactly(
+                        "System message not sent: 1 of its 2 recipients are not active providers, and it must reach all of them");
+            }
+            // The live recipient gets nothing either: no message and no recipient row is written.
+            verify(mockMessageTblDao, never()).persist(any());
+            verify(mockMessageListDao, never()).persist(any());
+        }
+
+        @Test
+        @DisplayName("should deliver a message that must reach every recipient when all of them are active")
+        void shouldDeliverToEveryRecipient_whenEachRequiredRecipientIsActive() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
+                io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
+                        new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+                member.setId(invocation.<ContactIdentifier>getArgument(1));
+                member.setFirstName("Sam");
+                member.setLastName("FAKE-LIVE");
+                return member;
+            });
+            OscarCommLocations location = new OscarCommLocations();
+            location.setId(3);
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(location));
+            doAnswer(invocation -> {
+                invocation.<MessageTbl>getArgument(0).setId(80);
+                return null;
+            }).when(mockMessageTblDao).persist(any(MessageTbl.class));
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104", "999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessageToEveryRecipient(loggedInInfo, systemMessage)).isEqualTo(80);
+
+                assertThat(logs.messages()).isEmpty();
+            }
+            org.mockito.ArgumentCaptor<MessageList> recipients = org.mockito.ArgumentCaptor.forClass(MessageList.class);
+            verify(mockMessageListDao, times(2)).persist(recipients.capture());
+            assertThat(recipients.getAllValues()).extracting(MessageList::getProviderNo)
+                    .containsExactlyInAnyOrder("999104", "999105");
+        }
+
+        @Test
+        @DisplayName("should send nothing when every system message recipient is deactivated")
+        void shouldSendNothing_whenEveryRecipientIsDeactivated() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenReturn(null);
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isNull();
+
+                assertThat(logs.messages()).containsExactly(
+                        "System message not sent: none of its 1 recipient(s) is an active provider");
+            }
+            verify(mockMessageTblDao, never()).persist(any());
         }
     }
 }

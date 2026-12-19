@@ -135,18 +135,12 @@ public class BulkPatientDashboard2Action extends ActionSupport {
         String message = "Excluded patient demographic_no {" + excludedPatientIds +
                 "} from indicator {" + indicatorName + "}";
 
-        messageHandler.notifyProvider(
-                subject,
-                message,
-                providerNo,
-                null //parseIntegers(patientIdsJson)
-        );
-        String mrp = getMRP(loggedInInfo);
-        if (mrp != null && !providerNo.equals(mrp)) {
-            messageHandler.notifyProvider(subject, message, mrp, null); //parseIntegers(patientIdsJson));
-        }
-
-        logger.info("Bulk exclusion notification sent for indicator {} to provider(s)", LogSafe.sanitize(indicatorName));
+        ReportDelivery delivery = reportBulkChange(loggedInInfo, providerNo, subject, message);
+        // The indicator name is sanitized. The two counts are ints, never request text: the rule follows
+        // the request's patient ids through the report's message into the delivery that counts it.
+        // nosemgrep: carlos.crlf-injection-logs
+        logger.info("Bulk exclusion notification for indicator {} reached {} of {} provider(s)",
+                LogSafe.sanitize(indicatorName), delivery.reached(), delivery.addressed());
 
         return null;
     }
@@ -203,13 +197,8 @@ public class BulkPatientDashboard2Action extends ActionSupport {
                 "} to disease registry for patient demographic_no {" + addedPatientIds + "}" +
                 " with provider no {" + providerNo + "}";
 
-        messageHandler.notifyProvider(subject, message, providerNo, null); //patientIdList);
-        String mrp = getMRP(loggedInInfo);
-        if (mrp != null && !providerNo.equals(mrp)) { // operation done by MOA for doctor
-            messageHandler.notifyProvider(subject, message, mrp, null); //patientIdList);
-        }
-
-        logger.info("Bulk disease registry addition notification sent for ICD9 code {} to provider(s)", LogSafe.sanitize(icd9code)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+        ReportDelivery delivery = reportBulkChange(loggedInInfo, providerNo, subject, message);
+        logger.info("Bulk disease registry addition notification for ICD9 code {} reached {} of {} provider(s)", LogSafe.sanitize(icd9code), delivery.reached(), delivery.addressed()); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
         return null;
     }
@@ -278,12 +267,9 @@ public class BulkPatientDashboard2Action extends ActionSupport {
             String subject = "Report on bulk setting of patients to inactive.";
             String message = "Patient charts with demographic_no(s) {" + inactivePatientIds +
                     "} have been set inactive by: " + loggedInInfo.getLoggedInProvider().getFormattedName();
-            messageHandler.notifyProvider(subject, message, providerNo);
-            String mrp = getMRP(loggedInInfo);
-            if (mrp != null && !providerNo.equals(mrp)) {
-                messageHandler.notifyProvider(subject, message, mrp);
-            }
-            logger.info("Bulk patient status change notification sent, {} patients affected", inactivePatientIds.size());
+            ReportDelivery delivery = reportBulkChange(loggedInInfo, providerNo, subject, message);
+            logger.info("Bulk patient status change notification for {} patient(s) reached {} of {} provider(s)",
+                    inactivePatientIds.size(), delivery.reached(), delivery.addressed());
         }
         if (!allUpdated) response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
 
@@ -362,6 +348,33 @@ public class BulkPatientDashboard2Action extends ActionSupport {
 
     private String getMRP(LoggedInInfo loggedInInfo) {
         return dashboardManager.getRequestedProviderNo(loggedInInfo);
+    }
+
+    /**
+     * Sends the report of a bulk change to the provider who made it and, when it is someone else
+     * (an MOA working a doctor's dashboard), to the provider whose dashboard it is. The report names
+     * the patients by demographic number and links none of them.
+     *
+     * <p>A provider who is no longer active cannot receive a message and is left out (#6934), so the
+     * result counts the providers the report actually reached: the log reports that, never that a
+     * report was sent because one was asked for.</p>
+     */
+    private ReportDelivery reportBulkChange(LoggedInInfo loggedInInfo, String providerNo, String subject,
+                                            String message) {
+        int addressed = 1;
+        int reached = messageHandler.notifyProvider(subject, message, providerNo, null) ? 1 : 0;
+        String mrp = getMRP(loggedInInfo);
+        if (mrp != null && !mrp.equals(providerNo)) {
+            addressed++;
+            if (messageHandler.notifyProvider(subject, message, mrp, null)) {
+                reached++;
+            }
+        }
+        return new ReportDelivery(reached, addressed);
+    }
+
+    /** How many of the providers a bulk change report was addressed to received it. */
+    private record ReportDelivery(int reached, int addressed) {
     }
 
 }

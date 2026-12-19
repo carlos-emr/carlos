@@ -73,17 +73,8 @@ public class ThirdApptTimeReporter implements Reporter {
         ReportObject curReport = (new ReportManager()).getReportTemplateNoParam(templateId);
         String dateFrom = request.getParameter("date_from");
 
-        String tmp = request.getParameter("scheduleSymbols:list");
-        String[] schedSymbols = null;
-        if (tmp != null && !tmp.isBlank()) {
-            schedSymbols = tmp.split(",");
-        }
-
-        tmp = request.getParameter("provider_no:list");
-        String[] providers = null;
-        if (tmp != null && !tmp.isBlank()) {
-            providers = tmp.split(",");
-        }
+        String[] schedSymbols = typedList(request.getParameter("scheduleSymbols:list"));
+        String[] providers = typedList(request.getParameter("provider_no:list"));
 
         Date startDate = ConversionUtils.fromDateString(dateFrom);
         if (dateFrom == null || startDate == null || providers == null || schedSymbols == null) {
@@ -255,5 +246,21 @@ public class ThirdApptTimeReporter implements Reporter {
             return "\"" + safe.replace("\"", "\"\"") + "\"";
         }
         return StringEscapeUtils.escapeCsv(safe);
+    }
+
+    /**
+     * The values of a typed list field, read as the generic report reads one (#6942): each without
+     * the spaces around it, empty items left out. "A, B" had looked for the symbol " B" and
+     * "101, 102" for the provider " 102", so their slots silently dropped out of the count.
+     *
+     * @param text the field's text, or {@code null} when the request has no such field
+     * @return the values, or {@code null} when the field holds none
+     */
+    private static String[] typedList(String text) {
+        if (text == null) {
+            return null;
+        }
+        String[] values = ReportObjectGeneric.listValues(text);
+        return values.length == 0 ? null : values;
     }
 }

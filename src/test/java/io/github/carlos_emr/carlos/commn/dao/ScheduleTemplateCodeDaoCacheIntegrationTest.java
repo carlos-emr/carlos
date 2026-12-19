@@ -158,6 +158,8 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
         entity.setCode(code);
         entity.setDuration("15");
         entity.setDescription("cache test");
+        // NOT NULL in the migrated schema; "No" is its default, which the insert does not use.
+        entity.setConfirm("No");
         return entity;
     }
 
