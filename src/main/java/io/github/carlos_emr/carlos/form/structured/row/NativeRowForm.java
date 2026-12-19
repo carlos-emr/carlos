@@ -1205,6 +1205,7 @@ enum NativeRowForm {
     final Map<String, Column> controls;
     final Map<String, Integer> controlPages;
     final List<Column> insert;
+    final NativeRowStore.Schema schema;
 
     NativeRowForm(String id, String formClass, Class<? extends FrmRecord> legacy, String order, Group... groups) {
         this(id, formClass, legacy, dateColumns(order, groups), groups);
@@ -1261,6 +1262,7 @@ enum NativeRowForm {
         controls = Collections.unmodifiableMap(visible);
         controlPages = Map.copyOf(placements);
         insert = all.values().stream().filter(c -> !c.name.equals(primary) && !"formEdited".equals(c.name)).toList();
+        schema = new NativeRowStore.Schema(table, primary, columns, insert);
     }
 
     /** The same physical answer can appear on more than one approved page. */

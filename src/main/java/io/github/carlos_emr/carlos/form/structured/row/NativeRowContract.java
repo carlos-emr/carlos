@@ -150,7 +150,7 @@ final class NativeRowContract {
                     "Unexpected stock invoice inventory");
             return;
         }
-        storage(form.id, new NativeRowStore.Schema(form.table, form.primary, form.columns, form.insert), spec, form);
+        storage(form.id, form.schema, spec, form);
     }
 
     static void visitStorage(String id, NativeRowStore.Schema schema, JsonNode spec) throws IOException {

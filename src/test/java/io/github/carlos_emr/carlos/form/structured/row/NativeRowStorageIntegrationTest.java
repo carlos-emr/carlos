@@ -39,6 +39,24 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("integration")
 @Tag("form")
 class NativeRowStorageIntegrationTest {
+    @Test
+    void schemaRequiresTheExactHostOrderAndRevisionFields() {
+        var form = NativeRowForm.ANNUAL;
+        var reversed = form.insert.reversed();
+        var missingKey = new HashMap<>(form.columns);
+        missingKey.remove(form.primary);
+        var mismatch = new HashMap<>(form.columns);
+        mismatch.put("formEdited", form.columns.get("formCreated"));
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeRowStore.Schema(form.table, form.primary, form.columns, reversed));
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeRowStore.Schema(form.table, form.primary, missingKey, form.insert));
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeRowStore.Schema(form.table, form.primary, mismatch, form.insert));
+        var columns = form.schema.columns();
+        assertThrows(UnsupportedOperationException.class, columns::clear);
+    }
+
     private static String definition(NativeRowForm form, NativeRowForm.Column column) {
         if (column.name().equals(form.primary)) return column.quoted() + " INT AUTO_INCREMENT PRIMARY KEY";
         String type = switch (column.type()) {

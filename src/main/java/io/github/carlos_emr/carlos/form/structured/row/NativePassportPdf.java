@@ -39,8 +39,8 @@ import java.util.regex.Pattern;
 
 /** Two-page folding passport with an attachment only for answers that have no room on the template. */
 final class NativePassportPdf {
-    private static final int WIDTH = 396;
-    private static final int HEIGHT = 612;
+    private static final float WIDTH = 396f;
+    private static final float HEIGHT = 612f;
     private static final Pattern MEDICATION = Pattern.compile("pg([12])_(date|medName|dose|howOften|reason)([0-9]+)");
     private static final Pattern OMITTED = Pattern.compile("pg1_(pneumoVaccDate[3-7]|tdDate[67]|hep[ab]Date[4-7])");
     private static final Map<String, String> MEDICATION_LABELS = Map.of("date", "date", "medName", "name",

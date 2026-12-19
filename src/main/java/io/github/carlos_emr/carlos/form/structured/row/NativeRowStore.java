@@ -28,24 +28,84 @@ import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Sto
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** One connection owned by the host ledger transaction. Every physical identifier comes from NativeRowForm. */
 record NativeRowStore(Connection connection, Schema form) {
-    /** SQL identifiers always come from compiled column contracts. Preserve physical column order. */
-    record Schema(String table, String primary, Map<String, NativeRowForm.Column> columns,
-                  java.util.List<NativeRowForm.Column> insert) {
-        Schema {
-            columns = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(columns));
-            insert = java.util.List.copyOf(insert);
+    /**
+     * Compile once, exclusively from the physical schema declared by the host.
+     * The read projection and insert parameters share the same immutable column order.
+     * No package property, answer or request supplies a statement or an identifier.
+     */
+    static final class Schema {
+        private static final Pattern TABLE = Pattern.compile("form[A-Za-z0-9_]+");
+        private static final Pattern COLUMN = Pattern.compile("[A-Za-z0-9_]+");
+        private final String table;
+        private final String primary;
+        private final Map<String, NativeRowForm.Column> columns;
+        private final List<NativeRowForm.Column> insert;
+        private final String inspect;
+        private final String latest;
+        private final String lockLatest;
+        private final String read;
+        private final String lockRead;
+        private final String reserve;
+        private final String archive;
+        private final String append;
+        private final String appendReserved;
+
+        Schema(String table, String primary, Map<String, NativeRowForm.Column> declared,
+               List<NativeRowForm.Column> bindings) {
+            this.table = table;
+            this.primary = primary;
+            columns = Collections.unmodifiableMap(new LinkedHashMap<>(declared));
+            insert = List.copyOf(bindings);
+            if (!TABLE.matcher(table).matches() || !"ID".equalsIgnoreCase(primary)
+                    || !columns.keySet().containsAll(List.of(primary, "formEdited", "demographic_no"))) {
+                throw new IllegalArgumentException("Invalid native row identity");
+            }
+            columns.forEach((key, column) -> {
+                if (!key.equals(column.name()) || !COLUMN.matcher(key).matches()) {
+                    throw new IllegalArgumentException("Invalid native column");
+                }
+            });
+            if (!columns.values().stream().filter(c -> !primary.equals(c.name()) && !"formEdited".equals(c.name()))
+                    .toList().equals(insert)) {
+                throw new IllegalArgumentException("Unordered or incomplete native bindings");
+            }
+
+            // Widen tinyint(1) before the driver can convert noncanonical historical values to boolean.
+            String projection = columns.values().stream().map(c -> "tinyint(1)".equals(c.type())
+                    ? "CAST(" + c.quoted() + " AS DECIMAL(4,0))" : c.quoted()).collect(Collectors.joining(","));
+            String chart = " FROM " + table + " WHERE demographic_no=?";
+            String revision = chart + " AND " + primary + "=?";
+            inspect = "SELECT * FROM " + table + " WHERE 1=0";
+            latest = "SELECT " + primary + chart + " ORDER BY " + primary + " DESC LIMIT 1";
+            lockLatest = latest + " FOR UPDATE";
+            read = "SELECT " + projection + revision;
+            lockRead = read + " FOR UPDATE";
+            reserve = "SELECT formEdited" + chart + " AND formEdited>=? FOR UPDATE";
+            archive = "SELECT *" + revision;
+            String names = insert.stream().map(NativeRowForm.Column::quoted).collect(Collectors.joining(","));
+            String values = "INSERT INTO " + table + " (" + names + ",formEdited) VALUES (" + "?,".repeat(insert.size());
+            append = values + "CURRENT_TIMESTAMP)";
+            appendReserved = values + "?)";
         }
+
+        String table() { return table; }
+        String primary() { return primary; }
+        Map<String, NativeRowForm.Column> columns() { return columns; }
     }
 
     NativeRowStore(Connection connection, NativeRowForm form) {
-        this(connection, new Schema(form.table, form.primary, form.columns, form.insert));
+        this(connection, form.schema);
     }
 
     private static final String INSPECT = """
@@ -62,7 +122,7 @@ record NativeRowStore(Connection connection, Schema form) {
         String database = connection.getMetaData().getDatabaseProductName();
         if ("H2".equals(database)) {
             // Embedded transactional integration fixtures use H2's normalized SQL type names.
-            try (var query = connection.prepareStatement("SELECT * FROM " + form.table + " WHERE 1=0");
+            try (var query = connection.prepareStatement(form.inspect);
                  var rows = query.executeQuery()) {
                 var columns = rows.getMetaData();
                 for (int i = 1; i <= columns.getColumnCount(); i++) {
@@ -120,9 +180,7 @@ record NativeRowStore(Connection connection, Schema form) {
                 }
             }
         }
-        String sql = "SELECT " + form.primary + " FROM " + form.table + " WHERE demographic_no=? ORDER BY "
-                + form.primary + " DESC LIMIT 1" + (lock ? " FOR UPDATE" : "");
-        try (var query = connection.prepareStatement(sql)) {
+        try (var query = connection.prepareStatement(lock ? form.lockLatest : form.latest)) {
             query.setInt(1, patient);
             try (var rows = query.executeQuery()) {
                 if (!rows.next()) return 0;
@@ -135,12 +193,7 @@ record NativeRowStore(Connection connection, Schema form) {
 
     Map<String, String> read(int patient, int source, boolean lock) throws SQLException {
         if (source <= 0 || patient <= 0) throw new IllegalArgumentException("Invalid native revision");
-        // A driver can expose TINYINT(1) as boolean. Widening on read preserves noncanonical legacy values.
-        String selected = form.columns.values().stream().map(c -> "tinyint(1)".equals(c.type())
-                ? "CAST(" + c.quoted() + " AS DECIMAL(4,0))" : c.quoted()).collect(Collectors.joining(","));
-        String sql = "SELECT " + selected + " FROM " + form.table + " WHERE demographic_no=? AND "
-                + form.primary + "=?" + (lock ? " FOR UPDATE" : "");
-        try (var query = connection.prepareStatement(sql)) {
+        try (var query = connection.prepareStatement(lock ? form.lockRead : form.read)) {
             query.setInt(1, patient);
             query.setInt(2, source);
             try (var rows = query.executeQuery()) {
@@ -159,8 +212,7 @@ record NativeRowStore(Connection connection, Schema form) {
         if (!NativeFormArchive.enabled()) return null;
         var now = NativeFormArchive.currentSecond();
         var occupied = new java.util.ArrayList<java.util.Date>();
-        try (var query = connection.prepareStatement("SELECT formEdited FROM " + form.table
-                + " WHERE demographic_no=? AND formEdited>=? FOR UPDATE")) {
+        try (var query = connection.prepareStatement(form.reserve)) {
             query.setInt(1, patient);
             query.setTimestamp(2, now);
             try (var rows = query.executeQuery()) {
@@ -172,8 +224,7 @@ record NativeRowStore(Connection connection, Schema form) {
 
     private void stageArchive(NativeFormArchive archive, int patient, int id) {
         // Snapshot the exact inserted JDBC row, preserving column order and legacy XML spelling.
-        try (var query = connection.prepareStatement("SELECT * FROM " + form.table
-                + " WHERE demographic_no=? AND " + form.primary + "=?")) {
+        try (var query = connection.prepareStatement(form.archive)) {
             query.setInt(1, patient);
             query.setInt(2, id);
             try (var rows = query.executeQuery()) {
@@ -192,11 +243,9 @@ record NativeRowStore(Connection connection, Schema form) {
                 || !Integer.toString(patient).equals(candidate.get("demographic_no"))
                 || !form.columns.keySet().equals(candidate.keySet())) throw incompatible();
         var archive = reserveArchive(patient);
-        String columns = form.insert.stream().map(NativeRowForm.Column::quoted).collect(Collectors.joining(","));
-        String sql = "INSERT INTO " + form.table + " (" + columns + ",formEdited) VALUES ("
-                + "?,".repeat(form.insert.size()) + (archive == null ? "CURRENT_TIMESTAMP)" : "?)");
         int id;
-        try (var query = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (var query = connection.prepareStatement(archive == null ? form.append : form.appendReserved,
+                Statement.RETURN_GENERATED_KEYS)) {
             int i = 1;
             for (var column : form.insert) {
                 String value = candidate.get(column.name());

@@ -51,16 +51,26 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
         if (source <= 0 || destination <= source || patient <= 0) {
             throw new IllegalArgumentException("Invalid BC-AR copy identity");
         }
-        String table = longText ? "formBCAR2020Text" : "formBCAR2020Data";
-        int count = entityManager.createNativeQuery("""
-                INSERT INTO %1$s (form_id, provider_no, page_no, field, val, field_edited)
-                SELECT dst.id, answer.provider_no, answer.page_no, answer.field, answer.val, answer.field_edited
-                FROM %1$s answer
-                JOIN formBCAR2020 src ON src.id = answer.form_id
-                JOIN formBCAR2020 dst ON dst.demographic_no = src.demographic_no
-                WHERE src.demographic_no = :patient AND src.id = :source AND dst.id = :destination
-                  AND answer.page_no = :page AND answer.field = :field
-                """.formatted(table))
+        var copy = longText
+                ? entityManager.createNativeQuery("""
+                    INSERT INTO formBCAR2020Text (form_id, provider_no, page_no, field, val, field_edited)
+                    SELECT dst.id, answer.provider_no, answer.page_no, answer.field, answer.val, answer.field_edited
+                    FROM formBCAR2020Text answer
+                    JOIN formBCAR2020 src ON src.id = answer.form_id
+                    JOIN formBCAR2020 dst ON dst.demographic_no = src.demographic_no
+                    WHERE src.demographic_no = :patient AND src.id = :source AND dst.id = :destination
+                      AND answer.page_no = :page AND answer.field = :field
+                    """)
+                : entityManager.createNativeQuery("""
+                    INSERT INTO formBCAR2020Data (form_id, provider_no, page_no, field, val, field_edited)
+                    SELECT dst.id, answer.provider_no, answer.page_no, answer.field, answer.val, answer.field_edited
+                    FROM formBCAR2020Data answer
+                    JOIN formBCAR2020 src ON src.id = answer.form_id
+                    JOIN formBCAR2020 dst ON dst.demographic_no = src.demographic_no
+                    WHERE src.demographic_no = :patient AND src.id = :source AND dst.id = :destination
+                      AND answer.page_no = :page AND answer.field = :field
+                    """);
+        int count = copy
                 .setParameter("patient", patient).setParameter("source", source)
                 .setParameter("destination", destination).setParameter("page", page)
                 .setParameter("field", field).executeUpdate();
