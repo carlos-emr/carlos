@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 11,
+    "sourceBlob": "be2637efa5cfe9391c2cefaf2739cd3cb2770b26"
+  },
+  "evidenceSha256": "bd7f81e5071849e921ee86318692ea43d3474b18acfdc6d1d345d6528b793bb6"
+}
