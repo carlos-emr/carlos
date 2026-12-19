@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9ed6f80b49b42c9b40e1b9dcde9d14f9a66c506b",
+  "comparisonSha256": "ffcbe4af5a2da972eec26c64a7f9f78b616b318776e898e5606dfc21162a83c1",
+  "baselineCommit": "243cd7f3dfc2c5c4ee351a618a3c36c11382003d",
+  "baselineSourceTree": "9ed6f80b49b42c9b40e1b9dcde9d14f9a66c506b",
+  "baselineReportSha256": "57761c12a3fa8b329f7bd54e54b7042c4f8b958d066e20ce976996b19d34c064",
+  "baselineLane": "Focused OpenJDK 25 and JaCoCo 0.8.16 run for the OSCAR 19 vaccine catalogue choices, transactional eForm lab revision, ruleset fingerprint and CDS immunization writes, template validation and reporting grants. Maven Surefire ran with one fork and an isolated execution file. The CVC catalogue integration tests used a disposable MariaDB 11.8.9 schema.",
+  "baselineTestCounts": {
+    "tests": 614,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportRetiredLimitsUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintMappingUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReferenceUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormInstanceServiceUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest"
+  ],
+  "baselineSurefireReportSha256": {
+    "TEST-io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest.xml": "c8361b203538d84aa05f8bdd35c332144c3ff1f95ebf2408babcd460eac99ef8",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest.xml": "d8f897f56ec3798ecf45c413af14675e290c5ad328e83cb3fac6beb406195dfc",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest.xml": "656bf4bcf89d7866298bcb0ea78f37cad7d5437acfd3ddfac2822a6d08dab652",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest.xml": "fade66a15b739ebe2b7df2ef257a44b6b3c96965aecffba99f3617cc21a3d914",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportRetiredLimitsUnitTest.xml": "27a6c467ca46e4b0482c0c218d15afacc634a61ae4c9d5c0c66e8cecdc42fc2b",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintMappingUnitTest.xml": "9fc87d15d542d08776e0b24638d83c4fd3a0b01f3293ae63f33fad11c67b99b1",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintUnitTest.xml": "a35d1cbc9bd4e4b7e95e50bbdbe5de5cd09eba1d1f06798ce6eb41e8c858c15d",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest.xml": "6e62d3643ea55018e1cbc1f03786a291e85e4b9e62925e263d9d73c5368a7c41",
+    "TEST-io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReferenceUnitTest.xml": "54df392518a74992b08042227a06f3a5a285ab74e3acc17916952d004d92fb93",
+    "TEST-io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest.xml": "c68f4eaaeb83ea46621356158d46c386af21949e2e65ca0b3155a789bcfdaa5c",
+    "TEST-io.github.carlos_emr.carlos.eform.EFormInstanceServiceUnitTest.xml": "51bdd1cb2f2534ef5fd0cf33472a53ab9d00e88973709ddcf9283cfed5f22521",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest.xml": "57a80662ac4c1a6c96296120f25b524397bf1db50c6cc8a62a0d11e3990de114",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest.xml": "b901a28768b593869afe827599a60aceb32e4ce04ef8b28efec97ecf5a6c03af",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest.xml": "1016dc33bc1faeb29629d19771ba3c0f3a28e317bea0e5af5f84daa95e73f56c",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest.xml": "302de4b9c7a170eca10b7b5b54459ffd2962f60faf4e202f7083c6e3fe214501",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest.xml": "9a4e8ea2bdfefd3777538410a2e2a3e8bbd465f0d1a2c90751f2a03f6d3dd145",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest.xml": "5e90199f958b5fd7315431a4cbfe477e1cfeb08f6bc21957970820675a6cf58a",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest.xml": "2376d72b2a056375af60bf450725cf703f966c98e89d42bf99ef67512bebdd82"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": {
+      "lines": 100.0,
+      "instructions": 98.36601307189542,
+      "branches": 90.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        241
+      ],
+      "executableLines": 48,
+      "sourceBlob": "6cad32ca32b780ca6e38c7c8ae14251db8d3a6cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 41,
+      "sourceBlob": "a90c27f26c71ee5897050df5bee0c7eee14eddd4"
+    }
+  }
+}
