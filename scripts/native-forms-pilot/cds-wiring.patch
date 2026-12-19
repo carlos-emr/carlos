@@ -1,0 +1,273 @@
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-only
+
+--- a/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportSourceReadLock.java
++++ b/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportSourceReadLock.java
+@@ -24,7 +24,7 @@
+ import java.util.Objects;
+
+ /**
+- * The READ lock of the one legacy table that may not be transactional ({@code formRourke2009},
++ * The READ lock of the one legacy table that may not be transactional ({@code formRourke2009_archive},
+  * Aria or MyISAM in the baseline schema), held on a dedicated unpooled connection only while a
+  * capture reads that table. No connection or arbitrary SQL escapes.
+  *
+@@ -48,7 +48,7 @@
+  */
+ public final class CdsExportSourceReadLock implements AutoCloseable {
+     /** The only table of the reviewed profiles that may use a non-transactional engine. */
+-    public static final String TABLE = "formRourke2009";
++    public static final String TABLE = "formRourke2009_archive";
+
+     /** Opens the dedicated physical connection a pin locks through. */
+     @FunctionalInterface
+--- a/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportSourceCatalogue.java
++++ b/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportSourceCatalogue.java
+@@ -181,7 +181,7 @@
+         var profiles = new ArrayList<Profile>();
+         var union = new HashSet<String>();
+         for (String province : List.of("on", "bc")) {
+-            byte[] physical = resource("physical-schema/" + province + ".json");
++            byte[] physical = resource("partition-physical/" + province + ".json");
+             if (!sha(physical)
+                     .equals(
+                             root.path("profiles")
+@@ -228,10 +228,10 @@
+             for (var row : schema.path("tables")) {
+                 String table = row.get(0).asText();
+                 identifier(table);
+-                // formRourke2009 alone may be a non-transactional legacy table; it is read only
++                // formRourke2009_archive alone may be a non-transactional legacy table; it is read only
+                 // under the pinned source read lock (CdsExportSourceReadLock).
+                 if (!"InnoDB".equals(row.get(1).asText())
+-                        && !(table.equals("formRourke2009")
++                        && !(table.equals(CdsExportSourceReadLock.TABLE)
+                                 && Set.of("Aria", "MyISAM").contains(row.get(1).asText())
+                                 && Set.of(Disposition.REQUIRE_EMPTY, Disposition.DOCUMENT)
+                                         .contains(rulings.get(table)))) invalid();
+--- a/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java
++++ b/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java
+@@ -235,7 +235,8 @@
+                     "formRhImmuneGlobulin",
+                     "formRourke",
+                     "formRourke2006",
+-                    "formRourke2009",
++                    "formRourke2009_archive",
++                    "native_rourke2009",
+                     "formRourke2017",
+                     "formRourke2020",
+                     "formSatisfactionScale",
+@@ -292,6 +293,9 @@
+         for (String form : FORMS)
+             root(rules, form, Kind.ENCOUNTER_FORM, true, new Event("formCreated", null), Map.of());
+         // Children of encounter-form revisions.
++        for (int page = 1; page <= 4; page++)
++            child(rules, "native_rourke2009_p" + page, Kind.ENCOUNTER_FORM, null,
++                    new Link("native_rourke2009", List.of("ID"), List.of("ID"), null));
+         child(
+                 rules,
+                 "form_boolean_value",
+--- a/src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportIndirectPatientScopeReadSupport.java
++++ b/src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportIndirectPatientScopeReadSupport.java
+@@ -573,6 +573,8 @@
+                                                     new Unlinked(null))))));
+         // Data-summary children (DOCUMENT): each row belongs to the chart of its parent record.
+         add(result, "emailAttachment", "emailLog", "logId", "id", "demographicNo");
++        for (int page = 1; page <= 4; page++)
++            add(result, "native_rourke2009_p" + page, "native_rourke2009", "ID", "ID", "demographic_no");
+         add(result, "formBCAR2020Data", "formBCAR2020", "form_id", "id", "demographic_no");
+         add(result, "formBCAR2020Text", "formBCAR2020", "form_id", "id", "demographic_no");
+         // A message belongs to every chart msgDemoMap links it to.
+--- a/src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportSourceCatalogueDao.java
++++ b/src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportSourceCatalogueDao.java
+@@ -222,6 +222,8 @@
+             CdsExportSourceReadLock.releasePinned();
+             if (!profile.tables().get(table).engine().equals("InnoDB"))
+                 CdsExportSourceReadLock.requirePinned();
++            if (CdsExportSourceReadLock.TABLE.equals(table))
++                CdsExportPartitionReadSupport.requireComplete(entityManager, patient);
+             var disposition = catalogue.tables().get(table);
+             // DOCUMENT rows are captured and exported as data summaries when Reports is selected
+             // (CdsExportDataSummaryReadDao); LISTED rows are only counted for the ReadMe. Neither
+--- a/src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java
++++ b/src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java
+@@ -58,7 +58,7 @@
+  *
+  * <p>A table of the other province's profile that this database does not have reads as absent
+  * (zero rows); the source catalogue check in the same capture proves the installed profile. The
+- * non-transactional {@code formRourke2009} is read only under the pinned source read lock.
++ * non-transactional {@code formRourke2009_archive} is read only under the pinned source read lock.
+  *
+  * @since 2026-11-13
+  */
+@@ -170,7 +170,11 @@
+             boolean nativeNoteKey = table.equals("native_form_note")
+                     && Set.of("form_class", "note_key").contains(column.name())
+                     && "ascii".equals(column.charset()) && "ascii_bin".equals(column.collation());
+-            if (column.charset() != null && !column.charset().equals("utf8mb4") && !nativeNoteKey) throw invalid();
++            boolean historicalText = CdsExportSourceReadLock.TABLE.equals(table)
++                    && "latin1".equals(column.charset())
++                    && Set.of("latin1_general_ci", "latin1_swedish_ci").contains(column.collation());
++            if (column.charset() != null && !column.charset().equals("utf8mb4")
++                    && !nativeNoteKey && !historicalText) throw invalid();
+             columns.add(column.name());
+             String type = column.type();
+             if (type.matches("(?:tiny|medium|long)?blob|(?:var)?binary\\([0-9]+\\)"))
+@@ -310,7 +314,7 @@
+     /** The selected patient's rows; zero for a table this database does not have. */
+     public long count(Plan plan, int patient) {
+         patient(patient);
+-        if (!readable(plan)) return 0;
++        if (!readable(plan, patient)) return 0;
+         var found =
+                 rows(
+                         CdsExportPatientTableReadSupport.query(
+@@ -336,7 +340,7 @@
+         if (plan.keyless()) return keylessPage(plan, patient, after, limit);
+         if (limit < 1 || limit > 1024 || after != null && after.size() != plan.keys().size())
+             throw invalid();
+-        if (!readable(plan)) return List.of();
++        if (!readable(plan, patient)) return List.of();
+         String keyList = keyList(plan);
+         var keyQuery =
+                 new StringBuilder("select ")
+@@ -366,7 +370,7 @@
+             int inline = Math.min(16_384, 1_048_576 / group.size());
+             var projection = new StringBuilder("select ").append(keyList);
+             for (String column : group) {
+-                String value = "CAST(d.`" + column + "` AS BINARY)";
++                String value = CdsExportPartitionReadSupport.bytes(plan.table(), column);
+                 projection
+                         .append(",d.`")
+                         .append(column)
+@@ -442,7 +446,7 @@
+             offset = position;
+         }
+         if (limit < 1 || limit > 1024 || offset > Integer.MAX_VALUE - limit) throw invalid();
+-        if (!readable(plan)) return List.of();
++        if (!readable(plan, patient)) return List.of();
+         var projection = new StringBuilder("select 1");
+         var order = new ArrayList<String>();
+         for (String column : plan.columns()) {
+@@ -527,13 +531,13 @@
+                 || offset == Long.MAX_VALUE
+                 || length < 1
+                 || length > 65_536
+-                || !readable(plan)) throw invalid();
++                || !readable(plan, patient)) throw invalid();
+         var query =
+                 CdsExportPatientTableReadSupport.query(
+                                 entityManager,
+-                                "select SUBSTRING(CAST(d.`"
+-                                        + column
+-                                        + "` AS BINARY),:position,:length),1 from `"
++                                "select SUBSTRING("
++                                        + CdsExportPartitionReadSupport.bytes(plan.table(), column)
++                                        + ",:position,:length),1 from `"
+                                         + plan.table()
+                                         + "` d where "
+                                         + predicate(plan.table())
+@@ -706,7 +710,11 @@
+         return List.copyOf(key);
+     }
+
+-    private boolean readable(Plan plan) {
++    private boolean readable(Plan plan, int patient) {
++        if (CdsExportSourceReadLock.TABLE.equals(plan.table())
++                || plan.table().equals("native_rourke2009")
++                || plan.table().startsWith("native_rourke2009_p"))
++            CdsExportPartitionReadSupport.requireComplete(entityManager, patient);
+         String engine = engine(plan);
+         if (engine == null) return false;
+         if (!engine.equals("InnoDB")) CdsExportSourceReadLock.requirePinned();
+--- a/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlanner.java
++++ b/src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlanner.java
+@@ -230,10 +230,15 @@
+             return parts == 0 ? "" : "Part " + part + " of " + parts;
+         }
+
++        private String revisionTable() {
++            return table.equals("formRourke2009_archive") || table.equals("native_rourke2009")
++                    ? "formRourke2009" : table;
++        }
++
+         /** The CDS SubClass: the record kind, the form and its revision (at most 60 characters). */
+         String subClass() {
+             if (detached) return kind.label() + ": " + table + " record";
+-            if (revisions > 0) return table + " revision " + revision + " of " + revisions;
++            if (revisions > 0) return revisionTable() + " revision " + revision + " of " + revisions;
+             return kind.label();
+         }
+
+@@ -253,7 +258,7 @@
+                 return "CARLOS data summary: "
+                         + kind.label()
+                         + " "
+-                        + table
++                        + revisionTable()
+                         + " ("
+                         + revisionLabel().substring(0, 1).toLowerCase(java.util.Locale.ROOT)
+                         + revisionLabel().substring(1)
+@@ -485,6 +490,15 @@
+                 }
+             }
+             roots.put(table, byId);
++        }
++        // The archive precedes all mounted IDs. Retain distinct physical row identities for
++        // assessment, but present one continuous encounter-form history to the recipient.
++        var history = new ArrayList<>(roots.get("formRourke2009_archive").values());
++        history.addAll(roots.get("native_rourke2009").values());
++        int number = 0;
++        for (var builder : history) {
++            builder.revision = ++number;
++            builder.revisions = history.size();
+         }
+         // Every placed row of each table with the record it joined: a root row is its own record,
+         // a child row the record it joined or its own detached record. A child registered later
+--- a/src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java
++++ b/src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java
+@@ -337,7 +337,21 @@
+         }
+     }
+
+-    private record Captured(
++    void closeRehearsal() throws Exception {
++        if (context != null) context.close();
++        if (source != null) source.close();
++    }
++
++    JdbcTemplate rehearsalDatabase() {
++        return sql;
++    }
++
++    void readRehearsalPage(int patient) {
++        var plan = CdsExportDataSummaryReadDao.plan("native_rourke2009_p4");
++        stableLegacy(() -> read.executeWithoutResult(status -> summaries.page(plan, patient, null, 1)));
++    }
++
++    record Captured(
+             Map<String, List<Row>> rows,
+             Map<String, ReportRevision> revisions,
+             List<CdsExportListedSourceDto> listed,
+@@ -345,6 +359,10 @@
+
+     /** The same steps as the native capture, on the actual database, read back from the sealed bytes. */
+     private Captured capture() {
++        return capture(patient);
++    }
++
++    Captured capture(int patient) {
+         var result = new Captured[1];
+         stableLegacy(
+                 () ->
+@@ -674,6 +692,10 @@
+      * captured field is assessed; returns the Reports count of the schema-valid patient file.
+      */
+     private long emit(List<Group> groups) throws Exception {
++        return emit(groups, patient);
++    }
++
++    long emit(List<Group> groups, int patient) throws Exception {
+         var pdfs = new CdsExportDataSummaryPdfService(HtmlPdfTestServices.newService());
+         var header =
+                 CdsExportDataSummaryHtmlComposer.Patient.of(
