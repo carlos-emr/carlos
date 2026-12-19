@@ -29,7 +29,12 @@ A fresh MariaDB 11.8.10 installation applied 125 Ontario or 121 BC migrations.
 A second startup applied none. Separately, replaying the two new migrations
 against four existing tables with incompatible test definitions preserved
 all definitions and twelve fixture rows. An unchanged custom table still
-requires compatibility checks.
+requires compatibility checks. The [migration regression](../../scripts/test-native-form-history-migrations.py)
+checks all six partial BC-AR table combinations. Missing tables can be created
+beside empty ones. Any row, including one with a null answer, blocks creation
+until the missing history is reconciled. Views and conflicting case-sensitive
+names also block creation. Preserve the original backup and review any
+conflicting objects before attempting a repair.
 
 Two Ubuntu 26.04 builds of the same CLI commit produced the same
 [package bytes](../testing/release-2026.08-lifecycle-baselines.json).

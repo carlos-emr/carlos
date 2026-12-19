@@ -211,7 +211,14 @@ them from the requisition row. British Columbia has no 2007 requisition table.
 provinces. `on/V1.0.59.89` supplies the three BC-AR 2020 history tables in
 Ontario. Both migrations leave existing tables and rows intact and make
 no menu or billing changes. Verify any pre-existing definition against
-the province contract before import. See [OSCAR history and recovery](../../../docs/native-forms/import-validation.md).
+the province contract before import. A view, an ambiguous case-sensitive
+table name or a populated partial BC-AR family stops the corresponding
+migration before any new clinical table can mask the original records.
+Verify and restore the complete family from backup before retrying.
+A partial creation containing only empty tables can safely resume.
+See [OSCAR history and recovery](../../../docs/native-forms/import-validation.md).
+Run the isolated regression with
+`python3 scripts/test-native-form-history-migrations.py` on a disposable local server.
 
 The next available version is `V1.0.59.90`.
 

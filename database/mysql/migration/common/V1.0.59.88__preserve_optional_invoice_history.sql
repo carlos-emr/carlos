@@ -2,6 +2,25 @@
 -- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 -- Preserve the native personal Invoice table when an OSCAR installation supplied it.
 -- Do not change an existing site's columns, clinical answers or menu registrations.
+-- Do not hide a site's existing copy behind a new case-sensitive table.
+DROP PROCEDURE IF EXISTS carlos_check_invoice_88;
+DELIMITER $$
+CREATE PROCEDURE carlos_check_invoice_88()
+SQL SECURITY INVOKER
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'forminvoice'
+           AND (TABLE_TYPE <> 'BASE TABLE' OR
+                (@@lower_case_table_names = 0 AND BINARY TABLE_NAME <> BINARY 'formInvoice'))
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review the conflicting formInvoice name or view before migration';
+    END IF;
+END$$
+DELIMITER ;
+CALL carlos_check_invoice_88();
+DROP PROCEDURE carlos_check_invoice_88;
+
 CREATE TABLE IF NOT EXISTS formInvoice (
     ID int(10) NOT NULL AUTO_INCREMENT,
     demographic_no int(10) NOT NULL DEFAULT 0,
