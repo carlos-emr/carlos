@@ -155,7 +155,7 @@
             Integer sourceId = Integer.valueOf(fdid);
             attachedLabIds = SpringUtils.getBean(DocumentAttachmentManager.class).getEFormAttachments(
                     loggedInInfo, sourceId, DocumentType.LAB, Integer.valueOf(eForm.getDemographicNo()));
-            source = new EFormSubmissionGuard.CopySource(sourceId, !attachedLabIds.isEmpty());
+            source = new EFormSubmissionGuard.CopySource(sourceId, java.util.Set.copyOf(attachedLabIds));
         }
         eForm.setSubmissionToken(EFormSubmissionGuard.issue(session, eForm.getFid(), eForm.getDemographicNo(), source));
     }

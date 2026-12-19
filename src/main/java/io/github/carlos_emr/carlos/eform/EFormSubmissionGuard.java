@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.eform;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpSession;
@@ -42,7 +43,11 @@ public final class EFormSubmissionGuard {
     private static final int MAX_PENDING = 64;
 
     /** Server-side origin of a saved form. No attachment metadata belongs in the browser token. */
-    public record CopySource(int fdid, boolean labSelectionShown) implements Serializable { }
+    public record CopySource(int fdid, Set<String> visibleLabs) implements Serializable {
+        public CopySource {
+            visibleLabs = Set.copyOf(visibleLabs);
+        }
+    }
 
     private record Entry(String fid, String patient, CopySource source, boolean claimed) implements Serializable { }
     private record Pending(LinkedHashMap<String, Entry> entries) implements Serializable { }

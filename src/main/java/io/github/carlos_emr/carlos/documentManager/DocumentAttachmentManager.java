@@ -66,6 +66,9 @@ public interface DocumentAttachmentManager {
      */
     public List<String> getConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, DocumentType documentType, Integer demographicNo);
 
+    /** Compare the picker's original lab keys under the save transaction's locks before replacement. */
+    void requireUnchangedEFormLabs(LoggedInInfo info, int fdid, int patient, Set<String> shown);
+
     /**
      * Retrieves all attachments associated with a specific eForm.
      *
@@ -84,8 +87,15 @@ public interface DocumentAttachmentManager {
      */
     public List<String> getEFormAttachments(LoggedInInfo loggedInInfo, Integer fdid, DocumentType documentType, Integer demographicNo);
 
-    /** In the save transaction, refuse a copy that would silently omit restricted lab links. */
-    void requireCopyableLabs(LoggedInInfo info, EFormSubmissionGuard.CopySource source, Integer patient, Integer fid);
+    /** A validated historical marker to retain on the new form in the same save transaction. */
+    @FunctionalInterface
+    interface RetainedLabMarker {
+        void copyTo(int newFdid);
+    }
+
+    /** Lock the source, verify the displayed selection and prepare only retained imported markers. */
+    List<RetainedLabMarker> prepareLabCopy(LoggedInInfo info, EFormSubmissionGuard.CopySource source,
+                                         Integer patient, Integer fid, String[] selected);
 
     /**
      * Retrieves clinical encounter forms that are attached to a specific eForm.

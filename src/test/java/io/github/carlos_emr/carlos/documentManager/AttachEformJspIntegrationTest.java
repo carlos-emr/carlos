@@ -89,20 +89,20 @@ class AttachEformJspIntegrationTest {
     void shouldKeepOtherUnresolvedLinks_whenReplacingOnlyLab77OnTheLetter(String language) throws Exception {
         var html = letter(READER, "66", language).assertOk().document();
         for (String key : List.of("HL7:77", "HL7:42", "MDS:77")) {
-            var input = html.selectFirst("input[value='" + key + "']");
+            var input = html.selectFirst("input[name=labNo][value='" + key + "']");
             assertThat(html.getElementById(input.attr("aria-labelledby").split(" ")[0]).text()).contains(key);
         }
         var labels = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
         for (String id : List.of("77", "78", "79")) {
-            var input = html.selectFirst("input[value='UNRESOLVED:" + id + "']");
+            var input = html.selectFirst("input[name=labNo][value='UNRESOLVED:" + id + "']");
             assertThat(input.hasAttr("checked")).isTrue();
             assertThat(input.parent().text()).isEqualTo(labels.getString("eform.attachment.unavailableLab").replace("{0}", id));
         }
-        html.selectFirst("input[value='UNRESOLVED:77']").removeAttr("checked");
-        html.selectFirst("input[value='MDS:77']").attr("checked", true);
+        html.selectFirst("input[name=labNo][value='UNRESOLVED:77']").removeAttr("checked");
+        html.selectFirst("input[name=labNo][value='MDS:77']").attr("checked", true);
         var form = (FormElement) html.selectFirst("form");
-        assertThat(form.formData().stream().filter(field -> field.key().equals("labSelectionShown")).map(field -> field.value()))
-                .containsExactly("1");
+        assertThat(form.formData().stream().filter(field -> field.key().equals("shownLabNo")).map(field -> field.value()))
+                .containsExactlyInAnyOrder("UNRESOLVED:77", "UNRESOLVED:78", "UNRESOLVED:79");
         assertThat(form.formData().stream().filter(field -> field.key().equals("labNo")).map(field -> field.value()))
                 .containsExactlyInAnyOrder("MDS:77", "UNRESOLVED:78", "UNRESOLVED:79");
     }
@@ -110,7 +110,7 @@ class AttachEformJspIntegrationTest {
     @Test
     void shouldHideLabNumbers_whenTheLetterUserLacksPatientLabAccess() throws Exception {
         var html = letter(RESTRICTED, "66", "en").assertOk().document();
-        assertThat(html.select("input[name=labNo], input[name=labSelectionShown]")).isEmpty();
+        assertThat(html.select("input[name=labNo], input[name=shownLabNo]")).isEmpty();
         assertThat(html.select("label").text()).doesNotContain("77", "78", "79", "HL7", "MDS");
     }
 

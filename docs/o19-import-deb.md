@@ -964,9 +964,14 @@ SELECT
   - Both attachment pickers show the original lab number to authorized
     users and label candidates with their source and number. Compare the
     original result with the chart. Select the verified result and uncheck
-    only its matching unavailable entry. Leave other unresolved links checked. If the original cannot be
-    verified, leave the link unresolved. An API revision rolls back in full,
-    preserving the previous form and all its attachments.
+    only its matching unavailable entry. Leave other unresolved links checked.
+    If another user changes the labs while the picker is open, CARLOS refuses
+    the stale save. Reload the form and review the current selection.
+    If the original cannot be verified, leave the link unresolved. When
+    copying a saved form in the browser, an authorized user can retain
+    the checked imported link. It remains unavailable until confirmed.
+    An API revision with an unresolved link rolls back in full, preserving
+    the previous form and its attachments.
   - If the correct patient route is missing, reconcile it with the clinic's lab team
     first. Reselecting the lab cannot restore a missing route. Never infer a source
     from the lab number alone or route a result to another patient to clear the check.

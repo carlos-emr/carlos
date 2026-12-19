@@ -478,10 +478,12 @@ public class AddEForm2Action extends ActionSupport {
             fdid = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
                 claim.storageStarted();
-                documentAttachmentManager.requireCopyableLabs(loggedInInfo, claim.copySource(),
-                        Integer.valueOf(demographic_no), Integer.valueOf(fid));
+                var retained = documentAttachmentManager.prepareLabCopy(loggedInInfo, claim.copySource(),
+                        Integer.valueOf(demographic_no), Integer.valueOf(fid), attachedLabs);
                 consumeOpenersOnCommit(se, usedOpenerValues);
-                String savedId = Integer.toString(eformDataManager.saveEformData(loggedInInfo, curForm));
+                int savedFdid = eformDataManager.saveEformData(loggedInInfo, curForm);
+                retained.forEach(marker -> marker.copyTo(savedFdid));
+                String savedId = Integer.toString(savedFdid);
                 EFormUtil.addEFormValues(paramNames, paramValues, Integer.valueOf(savedId), Integer.valueOf(fid), Integer.valueOf(demographic_no));
                 attachToEForm(loggedInInfo, attachedEForms, attachedDocuments, attachedLabs, attachedHRMDocuments,
                         attachedForms, savedId, demographic_no, providerNo);

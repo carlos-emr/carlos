@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 
 import java.io.IOException;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import jakarta.servlet.ServletException;
@@ -124,6 +125,9 @@ public class EFormAttachDocs2Action extends ActionSupport {
                         attachSelections(loggedInInfo, DocumentType.HRM, reports, "_hrm", effectiveProviderNo, requestIdInt, demographicNoInt);
                         attachSelections(loggedInInfo, DocumentType.FORM, forms, "_form", effectiveProviderNo, requestIdInt, demographicNoInt);
                     });
+        } catch (org.springframework.dao.OptimisticLockingFailureException e) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, "Attachments changed. Reload the form and review the current selection.");
+            return NONE;
         } catch (IllegalArgumentException e) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid attachment selection; reload and select the attachments again");
             return NONE;
@@ -136,12 +140,15 @@ public class EFormAttachDocs2Action extends ActionSupport {
     private void attachSelections(LoggedInInfo loggedInInfo, DocumentType documentType, String[] submittedIds,
             String requiredReadPrivilege, String effectiveProviderNo, Integer requestIdInt, Integer demographicNoInt) {
         if (securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", null)) {
-            // Empty means clear only if existing links were displayed and are still readable.
-            // Explicit selections always go through the normal ownership and privilege checks.
-            if (documentType == DocumentType.LAB && submittedIds.length == 0
-                    && (!"1".equals(request.getParameter("labSelectionShown"))
-                    || !securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", demographicNoInt))) {
-                return;
+            if (documentType == DocumentType.LAB) {
+                String[] shown = request.getParameterValues("shownLabNo");
+                // Omission cannot clear unseen labs, even if access changed after the picker opened.
+                if (submittedIds.length == 0 && (shown == null
+                        || !securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", demographicNoInt))) {
+                    return;
+                }
+                documentAttachmentManager.requireUnchangedEFormLabs(loggedInInfo, requestIdInt, demographicNoInt,
+                        shown == null ? Set.of() : Set.copyOf(List.of(shown)));
             }
             documentAttachmentManager.attachToEForm(loggedInInfo, documentType, submittedIds,
                     effectiveProviderNo, requestIdInt, demographicNoInt);

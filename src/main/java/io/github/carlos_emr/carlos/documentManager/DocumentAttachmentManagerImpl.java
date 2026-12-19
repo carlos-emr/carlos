@@ -155,6 +155,32 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         return consultAttachments;
     }
 
+    @Override
+    public void requireUnchangedEFormLabs(LoggedInInfo info, int fdid, int patient, Set<String> shown) {
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(info, patient)
+                || !securityInfoManager.hasPrivilege(info, "_eform", SecurityInfoManager.READ, patient)
+                || !canReadLabs(info, patient)) {
+            throw new SecurityException("Lab access denied");
+        }
+        var owner = eFormDataDao.lockForAttachmentSync(fdid);
+        if (owner == null || !Integer.valueOf(patient).equals(owner.getDemographicId()) || !owner.isCurrent()) {
+            throw new IllegalArgumentException("Reload the current eForm before editing attachments");
+        }
+        var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(fdid, DocumentType.LAB.getType());
+        if (!activeLabKeys(rows).equals(shown)) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("The eForm lab selection changed");
+        }
+    }
+
+    private static Set<String> activeLabKeys(List<EFormDocs> rows) {
+        // Compare source and number. A verified result can have the same number as the unresolved link.
+        Set<String> active = new HashSet<>();
+        for (var row : rows) {
+            active.add(LabAttachmentReference.stored(row.getLabType(), row.getDocumentNo()).key());
+        }
+        return active;
+    }
+
     /**
      * Retrieves a list of document IDs attached to a specific electronic form (eForm).
      *
@@ -212,10 +238,9 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     }
 
     @Override
-    public void requireCopyableLabs(LoggedInInfo info, EFormSubmissionGuard.CopySource source, Integer patient, Integer fid) {
-        if (source == null || (source.labSelectionShown() && canReadLabs(info, patient))) {
-            return;
-        }
+    public List<RetainedLabMarker> prepareLabCopy(LoggedInInfo info, EFormSubmissionGuard.CopySource source,
+                                                  Integer patient, Integer fid, String[] selected) {
+        if (source == null) return List.of();
         // A new fdid has no links to preserve. Check the original under the same locks as
         // revision and in-place edits, even if the browser omitted every lab input.
         eFormDataDao.lockPatientForSave(patient);
@@ -223,9 +248,36 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (owner == null || !patient.equals(owner.getDemographicId()) || !fid.equals(owner.getFormId())) {
             throw new SecurityException("Saved eForm does not match patient and template");
         }
-        if (!eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.LAB.getType()).isEmpty()) {
+        var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.LAB.getType());
+        if (source.visibleLabs().isEmpty() && rows.isEmpty()) return List.of();
+        if (source.visibleLabs().isEmpty() || !canReadLabs(info, patient)
+                || !securityInfoManager.hasPrivilege(info, "_eform", SecurityInfoManager.READ, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
             throw new SecurityException("eForm attachment selection unavailable");
         }
+        if (!owner.isCurrent() || !activeLabKeys(rows).equals(source.visibleLabs())) {
+            throw new IllegalArgumentException("Reload the current eForm before editing attachments");
+        }
+        return retainedMarkers(source.fdid(), rows, selected);
+    }
+
+    private List<RetainedLabMarker> retainedMarkers(int sourceFdid, List<EFormDocs> rows, String[] selected) {
+        String prefix = LabAttachmentReference.UNRESOLVED + ":";
+        Set<String> wanted = new HashSet<>();
+        for (String key : selected) {
+            if (key.startsWith(prefix)) wanted.add(key);
+        }
+        List<RetainedLabMarker> retained = new ArrayList<>();
+        for (var row : rows) {
+            // Native NULL sources have the same UI key but cannot be copied as imported metadata.
+            if (LabAttachmentReference.UNRESOLVED.equals(row.getLabType())
+                    && wanted.remove(prefix + row.getDocumentNo())) {
+                int rowId = row.getId();
+                retained.add(target -> eFormDocsDao.copyImportedLabMarker(sourceFdid, rowId, target));
+            }
+        }
+        if (!wanted.isEmpty()) throw new IllegalArgumentException("Unknown unresolved lab attachment");
+        return retained;
     }
 
     /**
