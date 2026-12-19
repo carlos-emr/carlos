@@ -1350,3 +1350,78 @@ The HRM follow-up at `37f12f630e9` passed 86 tests across 11 classes
 with no failures, errors or skips. The [updated evidence](../../scripts/coverage/evidence/7d37c72f9a2f7ba5b9fe269f192f361485037507ea1ddda3c2b768f65e314239.json)
 covers three Java files and retains all higher thresholds. The H2 cases use
 a parsed report with and without an optional health card in both inbox date modes.
+
+## PR #7415 2026.08.0 blocker fixes coverage
+
+The focused measurement at `b72f89830a` covers the 37 Java sources changed by
+PR #7415. That PR fixes the 2026.08.0 blockers tracked in #7411:
+- schedule template codes found by their exact letter case (#6920);
+- Messenger messages with no stored type, deactivated recipients, and a
+  message, system message or dashboard report that reaches only some of its
+  providers (#6934);
+- stored signatures placed in pixels in server-made eForm PDFs (#6927);
+- BC claim deletion, unbilling, private payments and Save Bill, decided on the
+  stored claim and payment state under the rows' locks, and the BC billing
+  report pages (#6880);
+- all twelve service-code rows of the Ontario bill entry page (#7168), and
+  hospital billing service dates after Back to Edit (#7299);
+- Master Record saves, PHS/STAR patient updates and patient labels that lost
+  or printed the wrong values (#6919);
+- logins with an empty password, or to an account without one (#7055);
+- quoted placeholders, list values, brace text and WITH clauses in clinical
+  reports, Report by Template and Query by Example (#6942).
+
+Thirteen of these sources had no floor, `BillingHistoryDao` had only its seed
+floor, and 23 had floors bound to earlier source blobs. `main` had not moved
+since the branch point.
+
+One local Temurin JDK 25.0.5.1 Maven run with JaCoCo 0.8.16 ran the 179 test
+classes that name those sources: 3,693 cases, with no failures or errors and
+91 skips. All the skips are in `BcBillingNativeMariaDbIntegrationTest` (48),
+`TeleplanExportMariaDbIntegrationTest` (34),
+`BillingOnSiteVisibilityIntegrationTest` (8) and
+`ReportConnectionLeaseIntegrationTest` (1), which need a MariaDB server this
+run did not provide. Against the fixed comparison base, the 37 sources have
+1,977 changed executable lines. The run covered 1,736 of them (87.81%), with
+87.86% of their instructions and 85.03% of their branches. Of the 716
+executable lines the PR itself changed, it executed all but one,
+`BulkPatientDashboard2Action` line 367, and 463 of their 478 branch outcomes.
+
+`c3f1479bc` adds tests for that line and for two of the branch outcomes, in
+`BulkPatientDashboard2Action` and `MsgCreateMessage2Action`. Both sources were
+measured again at `1a3bbe6d2`, in a focused run of the four test classes that
+name either one: 136 cases, with no failures, errors or skips. With that run,
+every line the PR changed is executed, and 465 of the 478 branch outcomes. The
+other 13 are fail-closed guards that no input can reach:
+- `QueryByExampleSqlValidator`, eight: a table or WITH item without a name
+  (lines 436, 476, 499 and 508), a WITH clause with no items (466), a quoted
+  name without its closing quote (510), and the null checks on
+  `GroupByElement.getGroupingSets` and `Join.getUsingColumns` (597 and 606),
+  which JSqlParser 5.3 always initializes;
+- `ClinicalReportSqlTemplate` lines 196 and 199, three: a lone quote, or a
+  backslash as the last character, inside a literal that `closingQuote` has
+  already matched, which can hold neither;
+- `BillingHistoryDao` line 183: a null payment type, which its
+  `NOT NULL DEFAULT 0` column cannot hold;
+- `ScheduleTemplateCodeDaoImpl` line 111: a stored code that is NULL, which
+  its `code = ?` query cannot return.
+
+The importer gave 14 sources their first per-source floors and bound the other
+23 to their current blobs. It raised `PhsStarHandler` to 81.58% lines and
+73.73% instructions, `SQLNumerator` to 100% on all three, `EmailComposeManager`
+to 92.75% lines, 94.75% instructions and 81.58% branches,
+`ThirdApptTimeReporter` to 89.00%, 90.51% and 71.43%, and
+`BulkPatientDashboard2Action` to 97.78%, 99.16% and 95.83%, with smaller rises
+for `MsgCreateMessage2Action` and `BillingSaveBilling2Action`. No floor was
+lowered. Eight sources keep floors above these runs: `BillingmasterDAO`,
+`BillingDaoImpl`, `LegacyJdbcQuery`, `EFormRenderPdfHtmlComposer` and
+`QueryByExampleSqlValidator` (all three metrics), `LoginCheckLoginBean`
+(instructions and branches), and `DemographicUpdate2Action` and
+`PhsStarHandler` (branches). Apart from the validator's eight guards, their
+shortfalls are all on lines that other pull requests wrote. The validator's
+100% floors were already above `main`'s own last measurement of it (93.91%
+lines and 75.58% branches). The kept floors still have to be met by the
+release-lane union. No waiver was added, and no new floor is zero. This
+focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e.json)
+and [the second run](../../scripts/coverage/evidence/165e3d3a5426f274526b7d212b46b89b0b398174bad5c96717a19d955b872b94.json)
