@@ -211,7 +211,9 @@ def geometry(payload, assets):
     actions = workflow.get('pages', [])
     require(isinstance(actions, list) and all(isinstance(page, dict) for page in actions),
             'Invalid geometry workflow pages')
-    if nav['mode'] == 'rows':
+    if nav['mode'] == 'single':
+        require(count == 1 and form['profile'] == 'simple' and len(actions) == 1, 'Invalid single-page geometry')
+    elif nav['mode'] == 'rows':
         links = [link for row in nav['rows'] for link in row]
         require(len(actions) == len(nav['labels']) == count, 'Unbound geometry navigation labels or workflow')
         require(all(type(link) is int for link in links) and sorted(links) == list(range(1, count + 1)),
@@ -251,7 +253,10 @@ def geometry(payload, assets):
             if target is not None:
                 require(target in fields and fields[target]['page'] == number,
                         f'Invalid geometry target {target} on page {number}')
-            if kind == 'field':
+            if kind == 'display':
+                record_detail = node['value'] not in ('age', 'sex')
+                require(record_detail == (nav['mode'] == 'single'), 'Incompatible display context')
+            elif kind == 'field':
                 key = node['key']
                 require(key in fields and fields[key]['page'] == number and key not in placed,
                         f'Unknown, duplicate or displaced field {key} on page {number}')

@@ -405,6 +405,16 @@ public class CdsExportDataSummaryOccurrenceService {
             this(groups, patient, withheld, renderings, demographic, null, Map.of());
         }
 
+        Plan(
+                List<CdsExportDataSummaryPlanner.Group> groups,
+                CdsExportDataSummaryHtmlComposer.Patient patient,
+                List<Hidden> withheld,
+                Map<String, CdsExportEformRenderings.Rendering> renderings,
+                Map<String, String> demographic,
+                CdsExportDataSummaryRowsReader.Result stored) {
+            this(groups, patient, withheld, renderings, demographic, stored, Map.of());
+        }
+
         /** The record (or part) with its whole rows. */
         CdsExportDataSummaryPlanner.Group load(CdsExportDataSummaryPlanner.Group group)
                 throws IOException {

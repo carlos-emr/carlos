@@ -318,6 +318,90 @@
       ],
       "required": true,
       "active": "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
+    },
+    {
+      "id": "mental-health-form1",
+      "views": [
+        "formMentalHealthForm1"
+      ],
+      "formClass": "MentalHealthForm1",
+      "table": "formMentalHealthForm1",
+      "family": "native-row",
+      "manifests": [
+        "d9760f3c5a879554c2e066a6f36cb9579611b4d70ca57da882fe2d562c5c8f3a"
+      ],
+      "required": true,
+      "active": "d9760f3c5a879554c2e066a6f36cb9579611b4d70ca57da882fe2d562c5c8f3a"
+    },
+    {
+      "id": "mental-health-form14",
+      "views": [
+        "formMentalHealthForm14"
+      ],
+      "formClass": "MentalHealthForm14",
+      "table": "formMentalHealthForm14",
+      "family": "native-row",
+      "manifests": [
+        "ac5fa6a1b3a8e4fe5ed3d1aa8bc1eb9c9d2bdc19771ca7384458f21fdd800664"
+      ],
+      "required": true,
+      "active": "ac5fa6a1b3a8e4fe5ed3d1aa8bc1eb9c9d2bdc19771ca7384458f21fdd800664"
+    },
+    {
+      "id": "mental-health-form42",
+      "views": [
+        "formMentalHealthForm42"
+      ],
+      "formClass": "MentalHealthForm42",
+      "table": "formMentalHealthForm42",
+      "family": "native-row",
+      "manifests": [
+        "0508d1ad8ee6082809c8a648b4fc370e5120b543a0be80f88a296d648468761c"
+      ],
+      "required": true,
+      "active": "0508d1ad8ee6082809c8a648b4fc370e5120b543a0be80f88a296d648468761c"
+    },
+    {
+      "id": "counseling",
+      "views": [
+        "formCounseling"
+      ],
+      "formClass": "Counseling",
+      "table": "formCounseling",
+      "family": "native-row",
+      "manifests": [
+        "685da2ff80488b9ae6dae0d14949726a51e4586eb63feb9d74bb623ddd2c4265"
+      ],
+      "required": true,
+      "active": "685da2ff80488b9ae6dae0d14949726a51e4586eb63feb9d74bb623ddd2c4265"
+    },
+    {
+      "id": "position-hazard",
+      "views": [
+        "formPositionHazard"
+      ],
+      "formClass": "PositionHazard",
+      "table": "formPositionHazard",
+      "family": "native-row",
+      "manifests": [
+        "b12ef9670a31ad9baf844e03e5ca582b1c46515d6ef611b9e69fd53432837fd4"
+      ],
+      "required": true,
+      "active": "b12ef9670a31ad9baf844e03e5ca582b1c46515d6ef611b9e69fd53432837fd4"
+    },
+    {
+      "id": "self-assessment",
+      "views": [
+        "formSelfAssessment"
+      ],
+      "formClass": "SelfAssessment",
+      "table": "formSelfAssessment",
+      "family": "native-row",
+      "manifests": [
+        "70ac95c60a669a9ed7b09fe4119cf74fd8a7478455d500121457791dafb9d7a6"
+      ],
+      "required": true,
+      "active": "70ac95c60a669a9ed7b09fe4119cf74fd8a7478455d500121457791dafb9d7a6"
     }
   ]
 }

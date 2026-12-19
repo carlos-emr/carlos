@@ -1,0 +1,160 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@Tag("form")
+class NativeRowAdapterUnitTest {
+    private static final LocalDate LEAP = LocalDate.of(2024, 2, 29);
+
+    private static NativeRowSnapshot fresh(NativeRowForm form) {
+        var person = new Demographic(12, "Ada", "Example");
+        person.setYearOfBirth("2004");
+        person.setMonthOfBirth("2");
+        person.setDateOfBirth("9");
+        person.setAddress("3 Road");
+        person.setCity("Ottawa");
+        person.setProvince("ON");
+        person.setPostal("A1A 1A1");
+        person.setHin("987654321");
+        var clinic = new Clinic();
+        clinic.setClinicName("Test Practice");
+        var row = NativeRowPrefill.fresh(form, person, clinic, LEAP);
+        return new NativeRowSnapshot(form, 12, 0, 0, row, NativeRowPrefill.details(form, row));
+    }
+
+    private static FormBindings bindings(NativeRowForm form) {
+        var fields = form.controls.values().stream().map(c ->
+                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), null, List.of())).toList();
+        return new FormBindings(form.id, "legacy", fields, List.of());
+    }
+
+    @ParameterizedTest
+    @EnumSource(NativeRowForm.class)
+    void oneApprovedRouteAndPrintCommandPerForm(NativeRowForm form) {
+        var adapter = new NativeRowAdapter();
+        var opening = fresh(form).opening();
+        assertEquals(Boolean.TRUE, opening.context().get("sparse"));
+        assertFalse(opening.context().containsKey("pageNumber"));
+        assertTrue(adapter.supports(form.table, form.formClass, form.table));
+        assertFalse(adapter.supports(form.table, form.formClass, "unregistered"));
+        assertFalse(adapter.supportsPrint(form.table, "customReport"));
+        assertFalse(adapter.autosave());
+        assertTrue(adapter.sparse());
+        assertEquals(form == NativeRowForm.POSITION_HAZARD, adapter.supportsPrint(form.table, "preview"));
+        assertEquals(form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
+                adapter.supportsPrint(form.table, "printall"));
+        assertEquals(NativeRowPdf.action(form), opening.context().get("reportAction"));
+        assertEquals(form.controls.size(), opening.values().columns().size() + opening.values().flags().size());
+        assertEquals(form.controls.keySet().size(), bindings(form).fields().size());
+    }
+
+    @Test
+    void prefillUsesChartForNewRowsAndKeepsTheOriginalClinicalHeadingOnHistory() {
+        var first = fresh(NativeRowForm.MENTAL_1);
+        assertEquals("Example, Ada", first.details().get("clientName"));
+        assertEquals("3 Road Ottawa ON A1A 1A1", first.details().get("clientAddress"));
+        var original = new HashMap<>(first.raw());
+        original.put("id", "1");
+        original.put("clientAddress", "Old address");
+        original.put("threatened", null);
+        original.put("attempted", "2");
+        original.put("onDate", "2019-02-29");
+        var history = new NativeRowSnapshot(first.form(), 12, 1, 2, original,
+                NativeRowPrefill.details(first.form(), original));
+        assertEquals("Old address", history.details().get("clientAddress"));
+        assertNull(history.opening().values().flags().get("threatened"));
+        assertTrue(history.opening().issues().containsKey("attempted"));
+        assertTrue(history.opening().issues().containsKey("onDate"));
+        var revised = history.apply(bindings(first.form()), Map.of("shown", "on", "behaved", ""), "900001");
+        assertEquals("2", revised.get("attempted"));
+        assertEquals("2019-02-29", revised.get("onDate"));
+        assertEquals("1", revised.get("shown"));
+        assertEquals("0", revised.get("behaved"));
+        assertNull(revised.get("threatened"));
+        assertFalse(history.toString().contains("Old address"));
+        original.put("clientAddress", "Changed source");
+        var changed = new NativeRowSnapshot(first.form(), 12, 1, 2, original, history.details());
+        assertNotEquals(history.fingerprint(), changed.fingerprint());
+        assertEquals("Old address", history.raw().get("clientAddress"));
+        assertThrows(IllegalArgumentException.class, () ->
+                new NativeRowSnapshot(first.form(), 13, 1, 2, original, history.details()));
+    }
+
+    @Test
+    void mentalHealthDatesRemainTextWithTheirOriginalOrder() {
+        var mental = fresh(NativeRowForm.MENTAL_14);
+        assertEquals("2004/02/09", mental.details().get("clientDOB"));
+        assertEquals(LEAP, NativeRowSnapshot.date("2024-2-29", "either"));
+        assertEquals(LEAP, NativeRowSnapshot.date("29/2/2024", "either"));
+        assertNull(NativeRowSnapshot.date("29/02/2024", "year-first"));
+        assertNull(NativeRowSnapshot.date("29-02/2024", "either"));
+        assertNull(NativeRowSnapshot.date("29/02/2023", "day-first"));
+        assertNull(NativeRowSnapshot.date("1899-12-30", "year-first"));
+        var fields = bindings(mental.form());
+        assertEquals("29/2/2024", mental.apply(fields, Map.of("signatureDate", "29/2/2024"), "42").get("signatureDate"));
+        assertThrows(IllegalArgumentException.class,
+                () -> mental.apply(fields, Map.of("signatureDate", "29/2/2023"), "42"));
+    }
+
+    @Test
+    void counselingKeepsTheDateControlIndependentOfItsReservedFormHeader() {
+        var row = fresh(NativeRowForm.COUNSELING);
+        var fields = bindings(row.form());
+        assertEquals("Test Practice", row.details().get("clinicName"));
+        assertEquals("2004-02-09", row.raw().get("p_birthdate"));
+        assertEquals("987654321", row.raw().get("p_healthcard"));
+        assertEquals("29/02/2024", row.opening().values().columns().get("visitCreated"));
+        var change = row.apply(fields, Map.of("visitCreated", "31/3/2024", "formCreated", "ignored"), "007");
+        assertEquals("2024-03-31", change.get("formCreated"));
+        assertEquals("7", change.get("provider_no"));
+        assertNull(row.apply(fields, Map.of("visitCreated", ""), "7").get("formCreated"));
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of("visitCreated", "2024-02-29"), "7"));
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of("cl_name", "override"), "7"));
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of(), "abc"));
+    }
+
+    @Test
+    void illegalEditsAreRejectedBeforeAnyStorageCall() {
+        var row = fresh(NativeRowForm.SELF_ASSESSMENT);
+        assertEquals("", row.raw().get("name"));
+        assertThrows(IllegalArgumentException.class, () -> row.apply(bindings(row.form()), Map.of("sex", "Y"), "1"));
+        var first = fresh(NativeRowForm.MENTAL_1);
+        var fields = bindings(first.form());
+        for (var invalid : List.of(Map.of("clientName", "override"), Map.of("shown", "true"), Map.of("unbound", "x"),
+                Map.of("physicianName", "x".repeat(61)), Map.of("facts", "bad\0text"), Map.of("facts", "\ud800"))) {
+            assertThrows(IllegalArgumentException.class, () -> first.apply(fields, invalid, "2"));
+        }
+    }
+}

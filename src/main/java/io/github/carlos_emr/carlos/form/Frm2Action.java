@@ -105,7 +105,7 @@ public final class Frm2Action extends ActionSupport {
                             request.getParameter("form_class"), Integer.toString(saved.id()),
                             request.getRemoteAddr(), Integer.toString(saved.patient()));
                 }
-                if (saved.autosave()) return NONE;
+                if (saved.responseWritten()) return NONE;
                 if (saved.exit()) {
                     request.setAttribute("saveSuccess", true);
                     return "exit";

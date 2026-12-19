@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Separate in-memory database per case. All definitions are trusted host contracts. */
+@Tag("form")
+class NativeRowStorageUnitTest {
+    private static String definition(NativeRowForm form, NativeRowForm.Column column) {
+        if (column.name().equals(form.primary)) return column.quoted() + " INT AUTO_INCREMENT PRIMARY KEY";
+        String type = switch (column.type()) {
+            case "int(10)", "int(11)" -> "INT";
+            case "bigint(11)" -> "BIGINT";
+            case "tinyint(1)" -> "TINYINT";
+            case "mediumtext", "longtext" -> "VARCHAR";
+            default -> column.type();
+        };
+        return column.quoted() + " " + type + (column.nullable() ? "" : " NOT NULL");
+    }
+
+    private static void install(Connection db, NativeRowForm form) throws SQLException {
+        String schema = form.columns.values().stream().map(c -> definition(form, c)).collect(Collectors.joining(","));
+        try (var q = db.createStatement()) {
+            q.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
+            q.execute("INSERT INTO demographic VALUES(22), (23)");
+            q.execute("CREATE TABLE " + form.table + " (" + schema + ")");
+        }
+        db.setAutoCommit(false);
+    }
+
+    private static Connection database() throws SQLException {
+        return DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=false");
+    }
+
+    private static FormBindings bindings(NativeRowForm form) {
+        var fields = form.controls.values().stream().map(c ->
+                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), null, List.of())).toList();
+        return new FormBindings(form.id, "legacy", fields, List.of());
+    }
+
+    private static Map<String, String> imported(NativeRowForm form) {
+        var row = new HashMap<String, String>();
+        int index = 0;
+        for (var c : form.columns.values()) {
+            String value = switch (c.type()) {
+                case "tinyint(1)" -> switch (index++ % 4) { case 0 -> null; case 1 -> "2"; case 2 -> "1"; default -> "0"; };
+                case "int(10)", "int(11)", "bigint(11)" -> "5";
+                case "date" -> "2019-02-24";
+                case "timestamp" -> null;
+                case "varchar(1)" -> "X";
+                default -> "café";
+            };
+            row.put(c.name(), value);
+        }
+        row.put(form.primary, null);
+        row.put("demographic_no", "22");
+        return row;
+    }
+
+    @ParameterizedTest
+    @EnumSource(NativeRowForm.class)
+    void sparseAppendIsIsolatedToItsChartAndOriginalRevision(NativeRowForm form) throws Exception {
+        try (var db = database()) {
+            install(db, form);
+            var store = new NativeRowStore(db, form);
+            store.verify();
+            assertEquals(0, store.latest(22, true));
+            int old = store.append(22, 0, imported(form));
+            db.commit();
+            var original = store.read(22, old, false);
+            assertThrows(SecurityException.class, () -> store.read(23, old, false));
+            assertThrows(SecurityException.class, () -> store.latest(999, true));
+            var snapshot = new NativeRowSnapshot(form, 22, old, old, original, NativeRowPrefill.details(form, original));
+            var edit = form.controls.values().stream().filter(c -> !c.flag() && !form.readOnly(c.key())
+                    && !form.dates.containsKey(c.key())).findFirst().orElseThrow();
+            var changed = snapshot.apply(bindings(form), Map.of(edit.key(), "Z"), "123");
+            int next = store.append(22, store.latest(22, true), changed);
+            assertTrue(next > old);
+            assertEquals(next, store.latest(22, true));
+            assertEquals(0, store.latest(23, false));
+            var actual = store.read(22, next, false);
+            assertEquals("Z", actual.get(edit.name()));
+            for (var c : form.insert) {
+                String expected = c.name().equals(edit.name()) ? "Z"
+                        : "provider_no".equals(c.name()) ? "123" : original.get(c.name());
+                assertEquals(expected, actual.get(c.name()), c.name());
+            }
+            assertEquals(original, store.read(22, old, false));
+            var stale = new NativeRowSnapshot(form, 22, old, next, original, snapshot.details());
+            assertNotEquals(snapshot.fingerprint(), stale.fingerprint());
+            db.rollback();
+            assertEquals(old, store.latest(22, true));
+            assertThrows(SecurityException.class, () -> store.read(22, next, false));
+        }
+    }
+
+    @Test
+    void incompatibleStorageAndDetachedTransactionsStopBeforeWriting() throws SQLException {
+        var form = NativeRowForm.MENTAL_1;
+        try (var db = database()) {
+            var store = new NativeRowStore(db, form);
+            assertThrows(IllegalStateException.class, store::verify);
+            install(db, form);
+            assertThrows(IllegalStateException.class, () -> store.append(23, 0, imported(form)));
+            try (var query = db.createStatement()) {
+                query.execute("ALTER TABLE " + form.table + " ADD unrelated VARCHAR(9)");
+            }
+            assertThrows(IllegalStateException.class, store::verify);
+            assertEquals(0, store.latest(22, false));
+            assertTrue(NativeRowStore.compatibleType("int(11)", "int"));
+            assertFalse(NativeRowStore.compatibleType("tinyint(1)", "int"));
+            assertFalse(NativeRowStore.compatibleType("varchar(60)", "varchar(30)"));
+        }
+    }
+}

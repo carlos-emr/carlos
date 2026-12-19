@@ -26,7 +26,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Value;
@@ -75,6 +77,22 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     private static final FormBindings BINDINGS = new FormBindings("rourke-2017", "2017", List.of(
             new FormBindings.Field("p1_breastFeeding1wOk", FormBindings.Kind.CHECKBOX, 1, false, null, List.of())),
             List.of());
+
+    @Test
+    void reportRevisionRoundTripsWithoutPrivateLedgerMetadataAndPreservesOldManifestShape() throws Exception {
+        var json = new ObjectMapper();
+        var columns = Set.of("ID", "demographic_no");
+        String sha = "a".repeat(64);
+        var pin = new ReportRevision(27, "formRourke2017", 12, "rourke-2017", "2017", sha);
+        var table = new CdsExportCapturedTableDto(columns, 1, sha, List.of(), List.of(), pin);
+        String encoded = json.writeValueAsString(table);
+        assertThat(encoded).contains("reportRevision").doesNotContain("editor", "provider", "security", "command");
+        assertThat(json.readValue(encoded, CdsExportCapturedTableDto.class)).isEqualTo(table);
+        var legacy = new CdsExportCapturedTableDto(columns, 1, sha);
+        String original = json.writeValueAsString(legacy);
+        assertThat(original).doesNotContain("reportRevision");
+        assertThat(json.readValue(original, CdsExportCapturedTableDto.class)).isEqualTo(legacy);
+    }
 
     @Test
     void importedFlagsCannotReplaceScalarsOrInjectUndeclaredParameters() throws Exception {

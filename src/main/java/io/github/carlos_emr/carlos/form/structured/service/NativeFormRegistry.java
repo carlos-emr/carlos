@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.structured.bcar.BcarAdapter;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Release;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
+import io.github.carlos_emr.carlos.form.structured.row.NativeRowAdapter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -48,7 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
-            List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter());
+            List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);

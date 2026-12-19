@@ -461,6 +461,25 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                             + "('Rourke2017',?,?,'p3_immunization','other chart','999998')",
                     patient, patient, note, patient, patient, patient + 1, patient);
 
+            var plan = CdsExportDataSummaryReadDao.plan("formRourke2017");
+            var legacy = read.execute(status -> summaries.reportRevision(plan, patient));
+            assertThat(legacy.record()).isEqualTo(patient);
+            assertThat(legacy.digest()).isNull();
+
+            String digest = "a1".repeat(32);
+            sql.update(
+                    "insert into native_form_ledger(native_table,demographic_no,record_id,form_key,"
+                            + "edition,manifest_sha256,origin,security_no,provider_no,lastUpdateUser)"
+                            + " values('formRourke2017',?,?,'rourke-2017','2017',unhex(?),"
+                            + "'OSCAR19',1,'999998','999998')",
+                    patient, patient, digest);
+            var revision = read.execute(status -> summaries.reportRevision(plan, patient));
+            assertThat(revision.patient()).isEqualTo(patient);
+            assertThat(revision.record()).isEqualTo(patient);
+            assertThat(revision.form()).isEqualTo("rourke-2017");
+            assertThat(revision.edition()).isEqualTo("2017");
+            assertThat(revision.digest()).isEqualTo(digest);
+
             var captured = capture();
             assertThat(captured.rows().get("native_form_note"))
                     .extracting(row -> row.text("note_text"))
@@ -471,6 +490,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                     .containsExactly("formRourke2017", "native_form_note", "native_form_note");
             assertThat(emit(groups)).isEqualTo(1L);
         } finally {
+            sql.update("delete from native_form_ledger where native_table='formRourke2017'"
+                    + " and demographic_no=? and record_id=? and origin='OSCAR19'"
+                    + " and lastUpdateUser='999998'", patient, patient);
             sql.update("delete from native_form_note where form_class='Rourke2017' and form_id=?"
                     + " and demographic_no in (?,?)", patient, patient, patient + 1);
             sql.update("delete from formRourke2017 where ID=? and demographic_no=?", patient, patient);

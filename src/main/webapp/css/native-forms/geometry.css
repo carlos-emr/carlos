@@ -229,3 +229,67 @@
     & .historical, & .inactive-answer { outline: 2px solid #bd640d; }
     & :focus-visible { outline: 2px solid #0055ab; outline-offset: 2px; }
 }
+
+/* Single-sheet documents use familiar desktop form controls with their native dimensions. */
+body:has(#sheet.single-page) {margin: 0; background: white; color: black}
+body:has(#sheet.single-page[data-surface=shaded]) {margin: 0; background: #eee}
+#sheet.single-page {
+    font: 16px "Times New Roman", serif;
+    color: black;
+    & .form-grid :is(p, hr, b, strong, label, input, textarea, ul, ol, li) {all: revert}
+    & .form-grid table {border-collapse: separate; border-spacing: 2px; text-indent: 0; border-color: gray}
+    & .form-grid :is(thead, tbody) {vertical-align: middle}
+    & .form-grid tr {vertical-align: inherit}
+    & .form-grid :is(td, th) {padding: 1px; vertical-align: inherit; box-sizing: content-box}
+    & .form-grid th {text-align: center; font-weight: bold}
+    &:not([data-surface=shaded]) {
+        font: 16px Verdana, Helvetica, sans-serif;
+        margin-bottom: 1em;
+        & .form-grid textarea {vertical-align: top}
+        & .form-grid table {font: 16px Verdana, Helvetica, sans-serif; text-align: start}
+        & .form-grid :is(td, th) > p:first-child {margin-top: 0}
+        & .form-grid :is(td, th) > p:last-child {margin-bottom: 0}
+        & .form-grid :is(input, textarea) {box-sizing: border-box}
+        & .native-actions {gap: 4.46px}
+    }
+    & .form-grid [align=center], & .gl-center {text-align: center}
+    & .form-grid [align=left] {text-align: left}
+    & .form-grid [align=right] {text-align: right}
+    & .form-grid table[align=center], & .gl-center > table {margin-inline: auto; text-align: start}
+    & .form-grid [valign=top] {vertical-align: top}
+    & .form-grid [nowrap] {white-space: nowrap}
+    & .form-grid table[border="1"] {border: 1px outset}
+    & .form-grid table[border="1"] > tbody > tr > :is(td,th) {border: 1px inset}
+    & .form-grid table[cellpadding="0"] > tbody > tr > :is(td,th) {padding: 0}
+    & .form-grid table[cellspacing="0"] {border-spacing: 0}
+    & .gl-sans {font-family: Arial, Helvetica, sans-serif}
+    & .form-grid .gl-monospace {font-family: Courier, "Courier New", monospace}
+    & .form-grid .gl-underlined {text-decoration: underline}
+    & .form-grid .gl-bold {font-weight: bold}
+    & .form-grid .gl-dark {background-color: black}
+    & .form-grid table.gl-ink[border="1"], & .form-grid table.gl-ink[border="1"] > tbody > tr > :is(td, th) {border: 1px solid #000001}
+    & .form-grid table[border="1"] :is(td, th)[height] {box-sizing: border-box}
+    & .form-grid tr[align] > th {text-align: inherit}
+    & .gl-light {color: white}
+    & .form-grid :focus-visible {outline: 2px solid #0055ab}
+    & .form-grid .historical {outline: 2px solid #bd640d}
+    & .native-actions {margin: 0; display: flex; align-items: center; gap: .25em; width: 100%; padding: 3px}
+    &[data-action-align=center] .native-actions {justify-content: center}
+    &[data-surface=shaded] .native-actions {padding: 0}
+    &[data-surface=shaded]:has(.gl-sans > table) .native-actions {font-family: Arial, Helvetica, sans-serif; gap: 4.46px}
+    &[data-surface=shaded] .form-grid .gl-monospace {font-family: "Courier New", monospace}
+    /* Keep an overflow scrollbar available without widening a column-sized text area. */
+    &[data-surface=shaded] .form-grid textarea.gl-monospace[cols] {
+        box-sizing: content-box;
+        width: round(up, calc(var(--native-columns) * 1ch), 1px);
+    }
+    &[data-surface=compact] {
+        & .form-grid table {font-size: 10pt; border-spacing: 0}
+        & .form-grid td {padding: 0}
+        & .native-actions {font-size: 12pt; background: #bbb; padding-inline: 0}
+        & .native-actions .native-button {width: 100px}
+    }
+}
+@media print {
+    #sheet.single-page :is(.native-actions, .gl-screen-only, .print-overflow) {display: none !important}
+}

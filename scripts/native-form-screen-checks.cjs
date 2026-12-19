@@ -27,7 +27,7 @@ const {readFileSync, lstatSync} = require('node:fs');
 const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 const {launchBrowser} = require('./lib/playwright-harness');
-const {mount, projectGeometry} = require('./lib/native-form-browser-checks.cjs');
+const {mount, projectGeometry, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
 const Definition = require('../src/main/webapp/js/native-forms/definition.js');
 
 // Mirror NativeScreenSpecification.project on the display supplied to this test.
@@ -126,7 +126,7 @@ function load(dir) {
     const keys = new Set(model.imageKeys);
     if (geometry) {
         assert.equal(geometry.pages.length, definition.pages.length);
-        assert.equal(geometry.navigation.mode, paged ? 'rows' : 'tabs');
+        assert.equal(geometry.navigation.mode, geometry.pages.length === 1 ? 'single' : paged ? 'rows' : 'tabs');
         for (const node of geometry.pages.flatMap(components)) if (node.kind === 'image') keys.add(node.asset);
     }
     const images = Object.fromEntries([...keys].map(key => {
@@ -141,6 +141,13 @@ function load(dir) {
         completionActions: workflow?.completionActions,
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
     };
+    if (geometry?.navigation.mode === 'single') {
+        context.rowDetails = syntheticRowDetails;
+        context.sparse = true;
+        if (definition.actions.includes('browserPrint'))
+            context.reportAction = assets.get('assets/capabilities.json')?.requires.includes('save-and-print') ?
+                'printall' : 'preview';
+    }
     if (!paged && (workflow?.ranges?.length || workflow?.calculations?.length || workflow?.guide || workflow?.stepLabels)) {
         const {ranges, calculations, guide, stepLabels} = workflow;
         context.rehab = {ranges, calculations, guide, stepLabels};
@@ -281,12 +288,15 @@ async function inspect(page, index, data) {
         const actions = navigation?.mode === 'tabs' ? all('.native-actions') :
             Array.from(document.querySelectorAll('.native-actions'));
         if (navigation) {
-            if (actions.length !== (navigation.mode === 'tabs' ? 2 : 1) || !actions.every(visible))
+            const single = navigation.mode === 'single';
+            const bars = navigation.mode === 'tabs' || (single && navigation.actionPosition === 'both') ? 2 : 1;
+            if (actions.length !== bars || !actions.every(visible))
                 errors.push('Missing or hidden form actions');
             const links = Array.from(document.querySelectorAll('#pages button.nav-link'));
-            if (links.some(link => !visible(link))) errors.push('Hidden page link');
+            if (single && (pageCount !== 1 || links.some(visible))) errors.push('Unexpected page navigation');
+            if (!single && links.some(link => !visible(link))) errors.push('Hidden page link');
             const selected = links.filter(link => link.getAttribute('aria-pressed') === 'true');
-            if (selected.length !== 1 || selected[0].getAttribute('aria-controls') !== root.id)
+            if (!single && (selected.length !== 1 || selected[0].getAttribute('aria-controls') !== root.id))
                 errors.push('Wrong active page');
             if (navigation.mode === 'rows') {
                 const rows = Array.from(document.querySelectorAll('#pages .native-link-cell'), cell =>
@@ -297,7 +307,7 @@ async function inspect(page, index, data) {
                     const number = Number(link.getAttribute('aria-controls').split('-').at(-1));
                     if (link.textContent !== navigation.labels[number - 1]) errors.push('Wrong page link label');
                 }
-            } else {
+            } else if (!single) {
                 if (links.length !== pageCount + 1 || links.at(-1).textContent !== navigation.allLabel)
                     errors.push('Wrong tab count or All label');
                 if (banner && all('img.native-banner').filter(img => img.src === banner && visible(img)).length !== 1)
@@ -369,6 +379,10 @@ async function inspect(page, index, data) {
     const extra = (context.dateKeys ?? []).filter(key => !icons.some(n => n.target === key && n.icon === 'calendar'));
     assert.deepEqual(result.dates.sort(), [...icons.map(n => n.target), ...extra].sort());
     if (context.geometry) {
+        if (geometry.navigation.mode === 'single') {
+            for (const detail of nodes.filter(node => node.kind === 'display'))
+                assert(result.text.includes(context.rowDetails[detail.value]), 'Missing record detail ' + detail.value);
+        }
         const lists = nodes.filter(node => node.kind === 'field' && node.suggestions);
         assert.deepEqual(result.suggestions, lists.map(node => ({
             key: node.key,

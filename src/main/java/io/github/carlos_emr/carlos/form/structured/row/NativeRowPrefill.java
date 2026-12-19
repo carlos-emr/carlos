@@ -1,0 +1,113 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
+/** Chart defaults are evaluated only for new rows. A historical form always owns its original values. */
+final class NativeRowPrefill {
+    private NativeRowPrefill() {}
+
+    static Map<String, String> load(NativeRowForm form, LoggedInInfo actor, int patient) {
+        var chart = SpringUtils.getBean(DemographicManager.class).getDemographic(actor, patient);
+        if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
+            throw new SecurityException("Chart not available");
+        }
+        var clinic = form == NativeRowForm.COUNSELING ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
+        return fresh(form, chart, clinic, LocalDate.now());
+    }
+
+    static Map<String, String> fresh(NativeRowForm form, Demographic chart, Clinic clinic, LocalDate today) {
+        var values = new HashMap<String, String>();
+        for (var column : form.columns.values()) {
+            values.put(column.name(), column.flag() ? "0" : column.kind() == null ? null : "");
+        }
+        values.put("demographic_no", chart.getDemographicNo().toString());
+        values.put("formCreated", today.toString());
+        switch (form) {
+            case MENTAL_1, MENTAL_14 -> {
+                values.put("clientName", text(chart.getLastName()) + ", " + text(chart.getFirstName()));
+                if (form == NativeRowForm.MENTAL_1) {
+                    values.put("clientAddress", String.join(" ", text(chart.getAddress()),
+                            text(chart.getCity()), text(chart.getProvince()), text(chart.getPostal())));
+                } else {
+                    values.put("clientDOB", birth(chart, "/"));
+                }
+            }
+            case COUNSELING -> {
+                if (clinic == null) throw new IllegalStateException("Clinic data unavailable");
+                values.put("cl_name", text(clinic.getClinicName()));
+                values.put("cl_address1", text(clinic.getClinicAddress()));
+                values.put("cl_address2", text(clinic.getClinicCity()));
+                values.put("cl_phone", text(clinic.getClinicPhone()));
+                values.put("cl_fax", text(clinic.getClinicFax()));
+                values.put("p_name", text(chart.getFormattedName()));
+                values.put("p_address1", text(chart.getAddress()) + ", " + text(chart.getCity()));
+                values.put("p_address2", text(chart.getProvince()) + ", " + text(chart.getPostal()));
+                values.put("p_phone", text(chart.getPhone()));
+                values.put("p_birthdate", birth(chart, "-"));
+                values.put("p_healthcard", text(chart.getHin()));
+            }
+            case MENTAL_42, SELF_ASSESSMENT, POSITION_HAZARD -> {
+                // The originals show blank editable prompts, including the signature controls.
+            }
+        }
+        return values;
+    }
+
+    private static String birth(Demographic chart, String separator) {
+        String year = text(chart.getYearOfBirth());
+        String month = text(chart.getMonthOfBirth());
+        String day = text(chart.getDateOfBirth());
+        if (year.isBlank() && month.isBlank() && day.isBlank()) return "";
+        return String.join(separator, year, two(month), two(day));
+    }
+
+    private static String two(String value) {
+        return value.matches("[0-9]") ? "0" + value : value;
+    }
+
+    private static String text(String value) {
+        return Objects.requireNonNullElse(value, "");
+    }
+
+    static Map<String, String> details(NativeRowForm form, Map<String, String> row) {
+        return switch (form) {
+            case MENTAL_1 -> Map.of("clientName", text(row.get("clientName")),
+                    "clientAddress", text(row.get("clientAddress")));
+            case MENTAL_14 -> Map.of("clientName", text(row.get("clientName")),
+                    "clientDOB", text(row.get("clientDOB")));
+            case COUNSELING -> Map.of("clinicName", text(row.get("cl_name")),
+                    "clinicAddress", text(row.get("cl_address1")), "clinicCity", text(row.get("cl_address2")),
+                    "clinicPhone", text(row.get("cl_phone")), "clinicFax", text(row.get("cl_fax")));
+            default -> Map.of();
+        };
+    }
+}

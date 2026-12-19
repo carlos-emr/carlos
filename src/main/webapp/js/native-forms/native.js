@@ -28,6 +28,7 @@
     let sending = false;
     let permitted = false;
     let autosaving = false;
+    let reporting = false;
     let leaving = false;
     let timer;
     function message(text, error = false) {
@@ -92,6 +93,13 @@
             hidden('appointmentNo').value = String(context.appointmentNo);
         }
         const patch = context.sparse ? hidden('nativePatch') : null;
+        const documentReport = context.geometry?.navigation?.mode === 'single' && actions.includes('browserPrint');
+        if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
+                !['printall', 'preview'].includes(context.reportAction))) throw new Error('Invalid report action');
+        if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
+        if (documentReport && readOnly && !context.printUrl)
+            context.labels = {...context.labels, browserPrint: 'Print screen'};
+        const report = documentReport && !readOnly ? new NativeReport(status) : null;
         const view = new FormView(model, {
             action: dispatch, navigate, step,
             change: key => changes.change(key),
@@ -213,10 +221,57 @@
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';
             return true;
         }
+        async function printDocument() {
+            const save = context.reportAction === 'printall';
+            if (!prepare('save')) return;
+            reporting = true;
+            let id = '';
+            let reopen = false;
+            const summary = () => (id ? 'Saved revision ' + id + '. ' :
+                save ? 'Save could not be confirmed. Check the chart before retrying. ' : 'Preview only. ') +
+                (changes.pending.size ? 'Changes remain unsaved on this screen. ' : '') +
+                (reopen ? 'Reopen the form from the chart to continue. ' : '');
+            const notify = (text, error) => {
+                if (reopen) stop(summary() + text);
+                else message(summary() + text, error);
+                status.scrollIntoView({block: 'nearest'});
+            };
+            try {
+                report.open();
+                message(save ? 'Saving and preparing the PDF…' : 'Preparing a PDF preview…');
+                const snapshot = changes.snapshot();
+                const body = new FormData(form);
+                body.set('nativePatch', JSON.stringify(snapshot.patch));
+                body.set('submit', context.reportAction);
+                const result = await NativeTools.request(form.getAttribute('action'), body, {pdf: true});
+                if (save) {
+                    const saved = result.getResponseHeader('X-Native-Form-Id');
+                    if (!/^[1-9][0-9]{0,9}$/.test(saved) || Number(saved) > 2147483647 ||
+                            saved === header('formId').value) throw new Error('Missing save receipt');
+                    id = saved;
+                    const editor = result.getResponseHeader('X-Native-Editor');
+                    reopen = result.getResponseHeader('X-Native-Reopen') === '1' ||
+                        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(editor) ||
+                        editor === header('structuredEditor').value;
+                    header('formId').value = saved;
+                    header('structuredEditor').value = reopen ? '' : editor;
+                    changes.acknowledge(snapshot);
+                }
+                const blob = await NativeReport.pdf(result);
+                notify('PDF ready.', false);
+                report.present(blob);
+            } catch {
+                report.close();
+                notify('The PDF is unavailable. Keep this window open for reference.', true);
+            } finally {
+                reporting = false;
+            }
+        }
         function dispatch(action, page) {
-            if (sending || form.inert || !actions.includes(action)) return;
+            if (sending || reporting || form.inert || !actions.includes(action)) return;
             if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
             if (action === 'browserPrint') {
+                if (report) return printDocument();
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
                 return window.print();
             }
@@ -289,7 +344,7 @@
         }
         if (context.autosave && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
         if (context.sparse) window.addEventListener('beforeunload', event => {
-            if (sending || leaving || !changes.pending.size) return;
+            if (sending || leaving || (!reporting && !changes.pending.size)) return;
             event.preventDefault();
             event.returnValue = true;
         });

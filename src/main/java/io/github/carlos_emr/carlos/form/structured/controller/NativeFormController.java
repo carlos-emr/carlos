@@ -61,7 +61,8 @@ public final class NativeFormController {
         String id = request.getParameter("formId");
         var installed = route(request, view, patient, id);
         if (installed.isEmpty()) {
-            if (request.getParameter("nativeNotes") != null) throw new IOException("Missing reference");
+            if (request.getParameter("nativeNotes") != null || request.getParameter("nativeReport") != null)
+                throw new IOException("Missing reference");
             if (NativeFormRegistry.supportsLegacy(view)
                     && actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null
                     && id != null && id.matches("-?[0-9]{1,9}") && patient != null && patient.matches("[0-9]{1,9}")
@@ -71,7 +72,7 @@ public final class NativeFormController {
             }
             return false;
         }
-        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes")) {
+        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes", "nativeReport")) {
             String[] values = request.getParameterValues(key);
             if (values != null && values.length != 1) throw new IllegalArgumentException("Ambiguous form request");
         }
@@ -87,6 +88,13 @@ public final class NativeFormController {
                 .provenance(actor, d.table(), chart, source));
         var snapshot = d.adapter().open(actor, d, chart, source, view);
         String notes = request.getParameter("nativeNotes");
+        String report = request.getParameter("nativeReport");
+        if (report != null) {
+            if (source <= 0 || !"1".equals(mode) || notes != null || !report.equals(d.digest())
+                    || !canPrint(d)) throw new RehabSubmission.Stale();
+            writeReport(response, d.adapter().savedReport(actor, d, chart, source));
+            return true;
+        }
         if (notes != null) {
             response.setHeader("Cache-Control", "no-store");
             String pdf = d.assets().get("assets/notes.pdf");
@@ -106,6 +114,10 @@ public final class NativeFormController {
                     && !security.hasPrivilege(actor, "_demographic", "w", Integer.toString(chart)));
         }
         var links = links(request, snapshot);
+        if (readOnly && source > 0 && canPrint(d)) {
+            links.put("printUrl", request.getContextPath() + "/form/" + d.view() + "?demographic_no=" + chart
+                    + "&formId=" + source + "&view=1&nativeReport=" + d.digest());
+        }
         String editor = readOnly ? "" : NativeEditors.forSession(request.getSession(false))
                 .issue(actor, d, chart, source, snapshot.fingerprint(), links.getOrDefault("appointmentNo", "").toString());
         if (d.views().size() > 1) {
@@ -126,6 +138,17 @@ public final class NativeFormController {
                 "script-src 'self'; script-src-attr 'none'");
         response.setHeader("Cache-Control", "no-store");
         return true;
+    }
+
+    private static boolean canPrint(Definition d) {
+        return d.bindings().actions().contains(Action.BROWSER_PRINT)
+                && (d.adapter().supportsPrint(d.view(), "printall") || d.adapter().supportsPrint(d.view(), "preview"));
+    }
+
+    private static void writeReport(HttpServletResponse response, byte[] pdf) throws IOException {
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        ReportPdfResponse.write(response, "inline; filename=\"form.pdf\"", output -> output.write(pdf));
+        response.flushBuffer();
     }
 
     private static Map<String, Object> links(HttpServletRequest request, Opening snapshot) {
@@ -223,7 +246,7 @@ public final class NativeFormController {
                 installed.isPresent(), () -> save.apply(installed.isPresent()));
     }
 
-    public record Saved(int id, int patient, String link, boolean exit, boolean appended, boolean autosave,
+    public record Saved(int id, int patient, String link, boolean exit, boolean appended, boolean responseWritten,
                         String appointment) {
         @Override public String toString() { return "Saved[redacted]"; }
         public String appointmentQuery() {
@@ -242,6 +265,9 @@ public final class NativeFormController {
         UUID editor = UUID.fromString(token);
         if (!editor.toString().equals(token)) throw new IllegalArgumentException("Invalid editor");
         boolean autosave = "1".equals(request.getHeader("X-Native-Autosave"));
+        boolean print = "printall".equals(raw.get("submit"));
+        boolean preview = "preview".equals(raw.get("submit"));
+        if (autosave && (print || preview)) throw new IllegalArgumentException("Invalid report command");
         var ledger = SpringUtils.getBean(NativeFormLedger.class);
         var receipt = new HashMap<>(raw);
         if (raw.containsKey("@autosave")) throw new IllegalArgumentException("Invalid command metadata");
@@ -252,6 +278,13 @@ public final class NativeFormController {
         if ((!appointment.isEmpty() && !appointment.matches("[1-9][0-9]{0,8}"))
                 || (pending != null && !pending.appointment().equals(appointment))) {
             throw new IllegalArgumentException("Inconsistent appointment");
+        }
+        if (preview) {
+            if (pending == null) throw new RehabSubmission.Stale();
+            var form = NativeFormRegistry.pinned(pending.key());
+            var fields = parameters(raw, form);
+            writeReport(response, form.adapter().preview(actor, form, patient, source, pending.fingerprint(), fields));
+            return new Saved(source, patient, raw.get("form_link"), false, false, true, appointment);
         }
         int result;
         Definition d;
@@ -280,7 +313,29 @@ public final class NativeFormController {
             if (d == null) d = replayDefinition(actor, ledger, link, patient, result);
             link = d.pageLink(raw.get("nextPage"));
         }
-        if (autosave) {
+        if (print) {
+            try {
+                var current = d != null ? d : replayDefinition(actor, ledger, link, patient, result);
+                var next = committedAutosave(result, () -> {
+                    var opened = current.adapter().resumeAutosave(actor, current, patient, result);
+                    if (opened.readOnly()) throw new RehabSubmission.Stale();
+                    return Map.of("structuredEditor",
+                            editors.issue(actor, current, patient, result, opened.fingerprint(), appointment));
+                });
+                reportReceipt(response, result, next);
+                writeReport(response, current.adapter().savedReport(actor, current, patient, result));
+            } catch (IOException | RuntimeException failure) {
+                // The append is durable. A renderer or archive failure cannot turn it into a failed save.
+                MiscUtils.getLogger().warn("Native report failed after save ({})", failure.getClass().getSimpleName());
+                if (!response.isCommitted()) {
+                    if (!response.containsHeader("X-Native-Form-Id")) reportReceipt(response, result, Map.of());
+                    response.resetBuffer();
+                    response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    response.setContentType("text/plain;charset=UTF-8");
+                    response.setContentLength(0);
+                }
+            }
+        } else if (autosave) {
             Definition saved = d;
             var data = committedAutosave(result, () -> {
                 var current = saved != null ? saved
@@ -299,7 +354,16 @@ public final class NativeFormController {
             response.setCharacterEncoding("UTF-8");
             JSON.writeValue(response.getWriter(), data);
         }
-        return new Saved(result, patient, link, "exit".equals(raw.get("submit")), appended.get(), autosave, appointment);
+        return new Saved(result, patient, link, "exit".equals(raw.get("submit")), appended.get(), autosave || print, appointment);
+    }
+
+    static void reportReceipt(HttpServletResponse response, int result, Map<String, Object> next) {
+        response.setHeader("X-Native-Form-Id", Integer.toString(result));
+        if (next.get("structuredEditor") instanceof String editor && !editor.isBlank()) {
+            response.setHeader("X-Native-Editor", editor);
+        } else {
+            response.setHeader("X-Native-Reopen", "1");
+        }
     }
 
     private static Definition replayDefinition(LoggedInInfo actor, NativeFormLedger ledger, String link,
@@ -351,6 +415,13 @@ public final class NativeFormController {
         Action action = switch (raw.get("submit")) {
             case "save" -> Action.SAVE;
             case "exit" -> Action.SAVE_EXIT;
+            case "preview", "printall" -> {
+                if (!d.adapter().supportsPrint(d.view(), raw.get("submit"))
+                        || ("printall".equals(raw.get("submit")) && !d.bindings().actions().contains(Action.SAVE))) {
+                    throw new IllegalArgumentException("Unavailable report");
+                }
+                yield Action.BROWSER_PRINT;
+            }
             default -> throw new IllegalArgumentException("Unsupported native form operation");
         };
         if (!d.bindings().actions().contains(action)) throw new IllegalArgumentException("Unavailable action");

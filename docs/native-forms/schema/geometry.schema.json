@@ -9,10 +9,10 @@
   "required": ["format", "navigation", "pages"],
   "properties": {
     "format": {"const": 1},
-    "navigation": {"oneOf": [{"$ref": "#/$defs/tabs"}, {"$ref": "#/$defs/rows"}]},
+    "navigation": {"oneOf": [{"$ref": "#/$defs/single"}, {"$ref": "#/$defs/tabs"}, {"$ref": "#/$defs/rows"}]},
     "pages": {
       "type": "array",
-      "minItems": 2,
+      "minItems": 1,
       "maxItems": 64,
       "items": {
         "type": "object",
@@ -22,7 +22,21 @@
       }
     }
   },
+  "if": {"properties": {"navigation": {"properties": {"mode": {"const": "single"}}}}},
+  "then": {"properties": {"pages": {"maxItems": 1}}},
+  "else": {"properties": {"pages": {"minItems": 2}}},
   "$defs": {
+    "single": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "surface", "actionPosition", "actionAlign"],
+      "properties": {
+        "mode": {"const": "single"},
+        "surface": {"enum": ["paper", "compact", "shaded"]},
+        "actionPosition": {"enum": ["top", "bottom", "both"]},
+        "actionAlign": {"enum": ["left", "center"]}
+      }
+    },
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?![\\s\\S])"},
     "token": {
       "enum": [
@@ -31,7 +45,8 @@
         "full", "hint", "ink", "inline", "inverse-heading", "left", "light", "link", "no-horizontal-rules",
         "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
         "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
-        "vertical-rules", "visit", "visits", "wide", "wide-title-column"
+        "vertical-rules", "visit", "visits", "wide", "wide-title-column",
+        "bold", "monospace", "sans", "screen-only", "underlined"
       ]
     },
     "text": {"type": "string", "minLength": 1, "maxLength": 8192, "pattern": "\\S"},
@@ -92,6 +107,8 @@
         "valign": {"enum": ["top", "middle", "bottom"]},
         "nowrap": {"const": "nowrap"},
         "size": {"$ref": "#/$defs/positive"},
+        "start": {"$ref": "#/$defs/positive"},
+        "scope": {"const": "col"},
         "rows": {"$ref": "#/$defs/positive"},
         "cols": {"$ref": "#/$defs/positive"},
         "title": {"$ref": "#/$defs/text", "maxLength": 512},
@@ -126,12 +143,12 @@
         "padding-right": {"$ref": "#/$defs/styleSpacing"},
         "vertical-align": {"enum": ["bottom", "top", "middle"]},
         "text-align": {"enum": ["left", "center", "right"]},
-        "font-size": {"type": "string", "pattern": "^(?:[89]|1[0-9]|2[0-4])pt(?![\\s\\S])"},
+        "font-size": {"type": "string", "pattern": "^(?:[89]|1[0-9]|2[0-4])(?:pt|px)(?![\\s\\S])"},
         "font-style": {"enum": ["italic", "normal"]},
         "overflow": {"const": "auto"},
         "border-collapse": {"enum": ["collapse", "separate"]},
         "flex-wrap": {"enum": ["wrap", "nowrap"]},
-        "border": {"$ref": "#/$defs/styleBorder"},
+        "border": {"enum": ["none", "1px solid black", "1px solid whitesmoke", "3px solid black"]},
         "border-top": {"$ref": "#/$defs/styleBorder"},
         "border-bottom": {"$ref": "#/$defs/styleBorder"},
         "border-left": {"$ref": "#/$defs/styleBorder"},
@@ -203,7 +220,8 @@
       "anyOf": [
         {"properties": {"kind": {"const": "element"}}, "required": ["tag", "items"]},
         {"properties": {"kind": {"enum": ["field", "mirror"]}}, "required": ["key"]},
-        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex"]}}, "required": ["value"]},
+        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex", "clientName", "clientAddress", "clientDOB",
+          "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax"]}}, "required": ["value"]},
         {"properties": {"kind": {"const": "notice"}}, "required": ["value"]},
         {"properties": {"kind": {"const": "caption"}}, "required": ["items"]},
         {"properties": {"kind": {"enum": ["imports", "bulk", "multi"]}}, "required": ["target"]},

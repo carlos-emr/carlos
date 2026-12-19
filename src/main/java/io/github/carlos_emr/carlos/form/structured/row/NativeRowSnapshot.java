@@ -1,0 +1,177 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
+import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
+import io.github.carlos_emr.carlos.form.structured.viewmodel.StructuredFormViewModel.Issue;
+
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
+record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
+                         Map<String, String> details) {
+    private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
+
+    NativeRowSnapshot {
+        if (patient <= 0 || source < 0 || source > latest || !raw.keySet().equals(form.columns.keySet())
+                || !Integer.toString(patient).equals(raw.get("demographic_no"))
+                || (source == 0 ? raw.get(form.primary) != null
+                    : !Integer.toString(source).equals(raw.get(form.primary)))) {
+            throw new IllegalArgumentException("Wrong native record identity");
+        }
+        raw = Collections.unmodifiableMap(new HashMap<>(raw)); // SQL NULL is distinct from empty.
+        details = Map.copyOf(details);
+    }
+
+    @Override public String toString() { return "NativeRowSnapshot[redacted]"; }
+
+    String fingerprint() {
+        var metadata = new HashMap<>(details);
+        metadata.put("table", form.table);
+        metadata.put("latest", Integer.toString(latest));
+        metadata.put("source", Integer.toString(source));
+        return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
+    }
+
+    String created() {
+        String value = raw.get("formCreated");
+        if (value == null || value.startsWith("0000-")) return value == null ? "" : value;
+        try {
+            var date = LocalDate.parse(value);
+            return form == NativeRowForm.COUNSELING || form == NativeRowForm.SELF_ASSESSMENT
+                    ? DISPLAY.format(date) : value.replace('-', '/');
+        } catch (DateTimeException invalid) {
+            return value;
+        }
+    }
+
+    Opening opening() {
+        var values = new HashMap<String, String>();
+        var flags = new HashMap<String, Boolean>();
+        var issues = new HashMap<String, String>();
+        for (var column : form.controls.values()) {
+            String key = column.key();
+            String rawValue = raw.get(column.name());
+            if (column.flag()) {
+                flags.put(key, rawValue == null ? null : "1".equals(rawValue));
+                if (rawValue != null && !"1".equals(rawValue) && !"0".equals(rawValue)) {
+                    issues.put(key, Issue.UNRECOGNIZED.code());
+                }
+            } else {
+                String shown = "formCreated".equals(column.name()) && rawValue != null ? created() : rawValue;
+                values.put(key, shown);
+                if (form.dates.containsKey(key) && shown != null && !shown.isEmpty()
+                        && date(shown, form.dates.get(key)) == null) {
+                    issues.put(key, Issue.UNRECOGNIZED.code());
+                }
+            }
+        }
+        var context = new HashMap<String, Object>();
+        context.put("sparse", true);
+        context.put("rowDetails", details);
+        String report = NativeRowPdf.action(form);
+        if (report != null) context.put("reportAction", report);
+        return new Opening(created(), "", fingerprint(), new LegacyFormValues(values, flags, Map.of()), Set.of(),
+                context, issues, false);
+    }
+
+    Map<String, String> apply(FormBindings bindings, Map<String, String> edits, String provider) {
+        if (provider == null || provider.isBlank() || provider.length() > 6) {
+            throw new IllegalArgumentException("Missing native author");
+        }
+        var candidate = new HashMap<>(raw);
+        if (form.columns.containsKey("provider_no")) {
+            if (!provider.matches("[0-9]{1,6}")) throw new IllegalArgumentException("Numeric provider required");
+            candidate.put("provider_no", Integer.toString(Integer.parseInt(provider)));
+        }
+        if (form.columns.containsKey("formCreatedBy") && source == 0) candidate.put("formCreatedBy", provider);
+        var fields = new HashMap<String, FormBindings.Field>();
+        bindings.fields().forEach(f -> fields.put(f.key(), f));
+        for (var entry : edits.entrySet()) {
+            String key = entry.getKey();
+            if (FormBindingParser.SUBMISSION_HEADERS.contains(key)) continue;
+            var column = form.controls.get(key);
+            var field = fields.get(key);
+            String value = entry.getValue();
+            if (column == null || field == null || column.kind() != field.kind() || value == null
+                    || field.readOnly() || form.readOnly(key)) throw new IllegalArgumentException("Unexpected native edit");
+            if (column.flag()) {
+                value = switch (value) {
+                    case "on" -> "1";
+                    case "" -> "0";
+                    default -> throw new IllegalArgumentException("Unexpected checkbox value");
+                };
+            } else {
+                if (!FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
+                        || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
+                    throw new IllegalArgumentException("Invalid native text");
+                }
+                String rule = form.dates.get(key);
+                if (rule != null) {
+                    var parsed = date(value, rule);
+                    if (!value.isEmpty() && parsed == null) throw new IllegalArgumentException("Invalid native date");
+                    // Only DATE columns are normalized. An approved date in a varchar keeps the user's spelling.
+                    if ("date".equals(column.type())) value = parsed == null ? null : parsed.toString();
+                }
+            }
+            candidate.put(column.name(), value);
+        }
+        for (var column : form.insert) {
+            String text = candidate.get(column.name());
+            if (text == null) continue;
+            String type = column.type();
+            if (type.startsWith("varchar(") && text.codePointCount(0, text.length()) >
+                    Integer.parseInt(type.substring(8, type.length() - 1))
+                    || "mediumtext".equals(type) && text.getBytes(StandardCharsets.UTF_8).length > 16777215) {
+                throw new IllegalArgumentException("Value exceeds native storage");
+            }
+        }
+        return candidate;
+    }
+
+    static LocalDate date(String value, String order) {
+        boolean yearFirst = value.matches("[0-9]{4}([/-])[0-9]{1,2}\\1[0-9]{1,2}");
+        boolean dayFirst = value.matches("[0-9]{1,2}([/-])[0-9]{1,2}\\1[0-9]{4}");
+        if (!yearFirst && !dayFirst || yearFirst && "day-first".equals(order) || dayFirst && "year-first".equals(order)) {
+            return null;
+        }
+        var parts = value.split("[/-]");
+        int year = Integer.parseInt(parts[yearFirst ? 0 : 2]);
+        if (year < 1900 || year > 3100) return null;
+        try {
+            return LocalDate.of(year, Integer.parseInt(parts[1]), Integer.parseInt(parts[yearFirst ? 2 : 0]));
+        } catch (DateTimeException invalid) {
+            return null;
+        }
+    }
+}

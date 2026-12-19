@@ -85,6 +85,21 @@ public interface NativeFormAdapter {
      */
     int save(LoggedInInfo actor, Definition definition, int patient, int source, String fingerprint,
              Map<String, String> posted);
+    /** Whether this route accepts the requested report action on a verified editor POST. */
+    default boolean supportsPrint(String view, String submit) { return false; }
+
+    /** Render an unsaved patch against its authorized, unchanged source without appending a row. */
+    default byte[] preview(LoggedInInfo actor, Definition definition, int patient, int source,
+                           String fingerprint, Map<String, String> posted) throws IOException {
+        throw new UnsupportedOperationException("Native preview unavailable");
+    }
+
+    /** Reauthorize and render precisely the revision identified by the committed receipt. */
+    default byte[] savedReport(LoggedInInfo actor, Definition definition, int patient, int savedId)
+            throws IOException {
+        throw new UnsupportedOperationException("Native report unavailable");
+    }
+
     /** @return whether this adapter supports conditional completion rules */
     default boolean supportsCompletionRules() { return false; }
     /** Additional transactional child tables. Identifiers are compiled into the storage service. */

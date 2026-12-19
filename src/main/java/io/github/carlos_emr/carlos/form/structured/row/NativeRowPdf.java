@@ -1,0 +1,197 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import org.openpdf.text.Font;
+import org.openpdf.text.pdf.BaseFont;
+import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfContentByte;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.PdfStamper;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Properties;
+import java.util.Set;
+
+/**
+ * Render only the host's bundled native reports. Neither a package nor an HTTP
+ * parameter supplies a filename, a print processor, substitute answers or a font.
+ */
+final class NativeRowPdf {
+    private NativeRowPdf() {}
+
+    private record Report(String action, String template, List<String> pages) {}
+
+    private static Report report(NativeRowForm form) {
+        return switch (form) {
+            case COUNSELING -> new Report("printall", "CounselingNoteForm", List.of("CounselingNotePrint"));
+            case MENTAL_1 -> new Report("printall", "mentalHealthForm1",
+                    List.of("mentalHealthForm1Print", "mentalHealthForm1Print_2", "mentalHealthForm1Print_3"));
+            case MENTAL_14 -> new Report("printall", "mentalHealthForm14", List.of("mentalHealthForm14Print"));
+            case MENTAL_42 -> new Report("printall", "mentalHealthForm42",
+                    List.of("mentalHealthForm42Print", "mentalHealthForm42Print_2"));
+            case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
+                    List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
+            case SELF_ASSESSMENT -> null;
+        };
+    }
+
+    static String action(NativeRowForm form) {
+        var report = report(form);
+        return report == null ? null : report.action();
+    }
+
+    private static InputStream resource(String file) throws IOException {
+        var stream = NativeRowPdf.class.getResourceAsStream("/oscar/form/prop/" + file);
+        if (stream == null) throw new IOException("Missing bundled native report resource");
+        return stream;
+    }
+
+    static byte[] render(NativeRowSnapshot snapshot) throws IOException {
+        var report = report(snapshot.form());
+        if (report == null || "printall".equals(report.action()) && snapshot.source() == 0) {
+            throw new IllegalArgumentException("No matching native report");
+        }
+        var output = new ByteArrayOutputStream();
+        try (var input = resource(report.template() + ".pdf"); var reader = new PdfReader(input)) {
+            if (reader.getNumberOfPages() != report.pages().size()) throw incompatible();
+            var seen = new HashSet<String>();
+            try (var stamper = new PdfStamper(reader, output)) {
+                for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                    var size = reader.getPageSize(page);
+                    if (size.getWidth() != 612f || size.getHeight() != 792f || reader.getPageRotation(page) != 0) {
+                        throw incompatible();
+                    }
+                    var settings = new Properties();
+                    // Same last-declaration-wins behavior as FrmPDFServlet, including Position Hazard page 2.
+                    try (var inputPage = resource(report.pages().get(page - 1) + ".txt")) {
+                        settings.load(inputPage);
+                    }
+                    var canvas = stamper.getOverContent(page);
+                    for (var key : settings.stringPropertyNames()) {
+                        String[] spec = Arrays.stream(settings.getProperty(key).split(","))
+                                .map(String::strip).toArray(String[]::new);
+                        // The original config also puts this page 3 check beyond the bottom of page 2.
+                        if (snapshot.form() == NativeRowForm.MENTAL_1 && page == 2 && "harmHimselfB2".equals(key)
+                                && spec.length == 7 && "851".equals(spec[2])) continue;
+                        var column = snapshot.form().columns.get(key);
+                        if (column == null || !seen.add(key)) throw incompatible();
+                        draw(canvas, snapshot, column, spec);
+                    }
+                }
+            }
+            var required = new HashSet<String>();
+            snapshot.form().controls.values().forEach(c -> required.add(c.name()));
+            switch (snapshot.form()) {
+                case MENTAL_1 -> required.addAll(Set.of("clientName", "clientAddress"));
+                case MENTAL_14 -> required.addAll(Set.of("clientName", "clientDOB"));
+                case COUNSELING -> required.addAll(Set.of("cl_name", "cl_address1", "cl_address2", "cl_phone", "cl_fax"));
+                default -> { }
+            }
+            if (!seen.equals(required)) throw incompatible();
+        } catch (RuntimeException failure) {
+            // Keep document contents and library diagnostics out of error responses.
+            throw new IOException("Native report could not be rendered");
+        }
+        return output.toByteArray();
+    }
+
+    private static IOException incompatible() {
+        return new IOException("Incompatible bundled native report");
+    }
+
+    private static void draw(PdfContentByte canvas, NativeRowSnapshot snapshot,
+                             NativeRowForm.Column column, String[] spec) throws IOException {
+        if (spec.length != 6 && spec.length != 7 && spec.length != 8 && spec.length != 10
+                || !"left".equals(spec[0]) || !"0".equals(spec[3]) || column.flag() != (spec.length == 7)
+                || spec.length == 8 && !"fit".equals(spec[6]) || spec.length == 10 && !"_".equals(spec[6])) {
+            throw incompatible();
+        }
+        String key = column.name();
+        String value = "formCreated".equals(key) ? snapshot.created() : snapshot.raw().get(key);
+        String face = switch (spec[4]) {
+            case "BaseFont.HELVETICA" -> BaseFont.HELVETICA;
+            case "BaseFont.COURIER" -> BaseFont.COURIER;
+            case "BaseFont.ZAPFDINGBATS" -> BaseFont.ZAPFDINGBATS;
+            default -> throw incompatible();
+        };
+        float x = Float.parseFloat(spec[1]);
+        float y = 792f - Float.parseFloat(spec[2]);
+        float size = Float.parseFloat(spec[5]);
+        if (column.flag() != BaseFont.ZAPFDINGBATS.equals(face)
+                || x < 0 || x >= 612 || y <= 0 || y > 792 || size < 6 || size > 14) throw incompatible();
+        if (value == null || value.isEmpty()) return;
+        if (column.flag()) {
+            if ("0".equals(value)) return;
+            if (!"1".equals(value)) throw new IOException("Review unrecognized checkbox before printing");
+            value = spec[6];
+        }
+        var base = PdfFonts.createFont(face, column.flag() ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252,
+                BaseFont.NOT_EMBEDDED);
+        if (column.kind() == Kind.TEXTAREA) {
+            if (spec.length == 10) {
+                paragraph(canvas, value, new Font(base, size), x, y, Float.parseFloat(spec[7]),
+                        Math.max(12, 792 - Float.parseFloat(spec[8])), Float.parseFloat(spec[9]));
+            } else if (snapshot.form() == NativeRowForm.POSITION_HAZARD) {
+                // These boxes hold several lines. The old single-baseline renderer discarded lines after the first.
+                float bottom = switch (key) {
+                    case "Nanotechnology" -> 792 - 407;
+                    case "AdditionalNotes" -> 792 - 620;
+                    default -> throw incompatible();
+                };
+                paragraph(canvas, value, new Font(base, size), x, y + 10, 580, bottom, 10);
+            } else throw incompatible();
+            return;
+        }
+        // Counseling header boxes are top-aligned and the original right edges extend beyond Letter.
+        float right = spec.length >= 8 ? Math.min(602f, Float.parseFloat(spec[7])) : 602f;
+        if (spec.length == 10) {
+            y -= Float.parseFloat(spec[9]);
+            if (x < 200) right = 300f;
+        }
+        if (value.contains("\n") || value.contains("\r") || value.length() > 1024) throw overflow();
+        float natural = ColumnText.getWidth(PdfFonts.phrase(value, new Font(base, size)));
+        if (natural > right - x) {
+            size *= (right - x) / natural;
+            if (size < 6f) throw overflow();
+        }
+        PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, value, new Font(base, size), x, y, 0);
+    }
+
+    private static void paragraph(PdfContentByte canvas, String value, Font font, float x, float top,
+                                  float right, float bottom, float leading) throws IOException {
+        if (value.length() > 32768) throw overflow();
+        var text = new ColumnText(canvas);
+        text.setSimpleColumn(x, bottom, right, top, leading, PdfContentByte.ALIGN_LEFT);
+        text.setText(PdfFonts.phrase(12, value, font));
+        if (ColumnText.hasMoreText(text.go())) throw overflow();
+    }
+
+    private static IOException overflow() {
+        return new IOException("The entered text does not fit the clinical report");
+    }
+}

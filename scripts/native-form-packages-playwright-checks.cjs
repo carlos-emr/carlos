@@ -24,7 +24,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {projectGeometry, iconPath, loadStyles} = require('./lib/native-form-browser-checks.cjs');
+const {projectGeometry, iconPath, loadStyles, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
 const runtime = path.resolve(__dirname, '../src/main/webapp/js/native-forms');
 
 function packages(roots) {
@@ -62,6 +62,7 @@ function packages(roots) {
                 if (workflow?.banner) assert(banner, 'Missing approved banner');
                 context.geometry = geometry;
                 context.layout = assets.get('assets/presentation.json')?.layout;
+                if (geometry.navigation.mode === 'single') context.rowDetails = syntheticRowDetails;
                 if (geometry.navigation.mode === 'rows') {
                     assert.equal(workflow.pages.length, geometry.pages.length);
                     context.pageNumber = 1;
@@ -153,7 +154,9 @@ async function run() {
                                 const expected = definition.actions.filter(name =>
                                     !view.readOnly || !['save', 'saveExit'].includes(name));
                                 const bars = sheet.querySelectorAll('.native-actions');
-                                if (bars.length !== (nav.mode === 'rows' ? 1 : view.panels.length * 2))
+                                const groups = nav.mode === 'tabs' ? view.panels.length * 2 :
+                                    (nav.mode === 'single' && nav.actionPosition === 'both' ? 2 : 1);
+                                if (bars.length !== groups)
                                     throw new Error('Missing action group');
                                 for (const bar of bars) {
                                     actions.length = 0;

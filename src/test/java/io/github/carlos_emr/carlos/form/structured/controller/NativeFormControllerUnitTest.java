@@ -43,6 +43,20 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("form")
 class NativeFormControllerUnitTest {
     @Test
+    void reportReceiptIdentifiesDurableSaveWithoutReusingAnExpiredEditor() {
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reportReceipt(response, 21, Map.of("structuredEditor", "rotated"));
+        assertThat(response.getHeader("X-Native-Form-Id")).isEqualTo("21");
+        assertThat(response.getHeader("X-Native-Editor")).isEqualTo("rotated");
+        assertThat(response.containsHeader("X-Native-Reopen")).isFalse();
+        response.reset();
+        NativeFormController.reportReceipt(response, 22, Map.of("reopenRequired", true));
+        assertThat(response.getHeader("X-Native-Form-Id")).isEqualTo("22");
+        assertThat(response.containsHeader("X-Native-Editor")).isFalse();
+        assertThat(response.getHeader("X-Native-Reopen")).isEqualTo("1");
+    }
+
+    @Test
     void committedAutosaveReportsSavedRevisionEvenWhenNextEditorIsUnavailable() {
         assertThat(NativeFormController.committedAutosave(7, () -> Map.of("structuredEditor", "issued")))
                 .isEqualTo(Map.of("formId", 7, "structuredEditor", "issued"));

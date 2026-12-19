@@ -42,7 +42,10 @@ final class NativeGeometry {
             "full", "hint", "ink", "inline", "inverse-heading", "left", "light", "link", "no-horizontal-rules",
             "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
             "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
-            "vertical-rules", "visit", "visits", "wide", "wide-title-column");
+            "vertical-rules", "visit", "visits", "wide", "wide-title-column",
+            "bold", "monospace", "sans", "screen-only", "underlined");
+    private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB",
+            "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax");
     private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
     private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
             Map.entry("element", Set.of("items", "tag", "group", "target")),
@@ -59,6 +62,7 @@ final class NativeGeometry {
     private final JsonNode fields;
     private final Set<String> images;
     private final boolean referenceNotes;
+    private final boolean single;
     private final Set<String> placed = new HashSet<>();
     private final Set<String> mirrors = new HashSet<>();
     private final Set<String> slots = new HashSet<>();
@@ -66,7 +70,8 @@ final class NativeGeometry {
     private final Set<String> expected = new HashSet<>();
     private int nodes;
 
-    private NativeGeometry(JsonNode fields, Set<String> images, boolean referenceNotes) {
+    private NativeGeometry(JsonNode fields, Set<String> images, boolean referenceNotes, boolean single) {
+        this.single = single;
         this.referenceNotes = referenceNotes;
         this.fields = fields;
         this.images = images;
@@ -75,10 +80,12 @@ final class NativeGeometry {
     static void verify(JsonNode layout, JsonNode definition, JsonNode workflow, Set<String> images) throws IOException {
         var pages = layout.path("pages");
         check(layout.isObject() && layout.size() == 3 && layout.path("format").isInt()
-                && layout.path("format").intValue() == 1 && pages.isArray() && pages.size() >= 2
+                && layout.path("format").intValue() == 1 && pages.isArray() && !pages.isEmpty() && pages.size() <= 64
                 && pages.size() == definition.path("pages").size(), "Invalid native page count or layout version");
+        boolean single = pages.size() == 1;
+        check(!single || "simple".equals(definition.path("profile").textValue()), "Invalid single-page profile");
         var validator = new NativeGeometry(definition.path("fields"), images,
-                "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()));
+                "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
         if (routed) check(workflow.path("pages").size() == pages.size(), "Unbound navigation page");
@@ -100,6 +107,14 @@ final class NativeGeometry {
     }
 
     private static boolean validateNavigation(JsonNode nav, int count) throws IOException {
+        if (count == 1) {
+            check(nav.isObject() && nav.size() == 4 && "single".equals(nav.path("mode").textValue())
+                    && Set.of("paper", "compact", "shaded").contains(text(nav.path("surface"), 16))
+                    && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
+                    && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
+                    "Invalid single-page navigation");
+            return true;
+        }
         if ("tabs".equals(nav.path("mode").textValue())) {
             text(nav.path("allLabel"), 128);
             var tail = nav.path("trailingNodes");
@@ -228,8 +243,11 @@ final class NativeGeometry {
                     addSlot(node, kind);
                 }
                 case "notice" -> text(node.path("value"), 8192);
-                case "display" -> check(Set.of("age", "sex").contains(text(node.path("value"), 16)),
-                        "Unknown patient display");
+                case "display" -> {
+                    String detail = text(node.path("value"), 16);
+                    check(single ? RECORD_DETAILS.contains(detail) : Set.of("age", "sex").contains(detail),
+                            "Unknown patient display");
+                }
                 default -> throw new IOException("Unhandled layout component");
             }
         }
@@ -292,7 +310,8 @@ final class NativeGeometry {
         return switch (key) {
             case "height", "width" -> DIMENSION.matcher(value).matches();
             case "border", "cellpadding", "cellspacing" -> value.matches("[0-9]{1,2}");
-            case "colspan", "rowspan", "size", "rows", "cols" -> value.matches("[1-9][0-9]{0,2}");
+            case "scope" -> "col".equals(value);
+            case "colspan", "rowspan", "size", "rows", "cols", "start" -> value.matches("[1-9][0-9]{0,2}");
             case "align" -> Set.of("center", "left", "right").contains(value);
             case "valign" -> Set.of("middle", "bottom", "top").contains(value);
             case "nowrap" -> "nowrap".equals(value);
@@ -310,12 +329,13 @@ final class NativeGeometry {
                     "padding-right", "padding-top", "padding-bottom" -> SPACING.matcher(value).matches();
             case "vertical-align" -> Set.of("bottom", "top", "middle").contains(value);
             case "text-align" -> Set.of("left", "center", "right").contains(value);
-            case "font-size" -> value.matches("(?:[89]|1[0-9]|2[0-4])pt");
+            case "font-size" -> value.matches("(?:[89]|1[0-9]|2[0-4])(?:pt|px)");
             case "font-style" -> "italic".equals(value) || "normal".equals(value);
             case "overflow" -> "auto".equals(value);
             case "border-collapse" -> Set.of("collapse", "separate").contains(value);
             case "flex-wrap" -> Set.of("wrap", "nowrap").contains(value);
-            case "border", "border-left", "border-right", "border-top", "border-bottom" ->
+            case "border" -> Set.of("none", "1px solid black", "1px solid whitesmoke", "3px solid black").contains(value);
+            case "border-left", "border-right", "border-top", "border-bottom" ->
                     Set.of("1px solid black", "1px solid whitesmoke").contains(value);
             default -> false;
         };

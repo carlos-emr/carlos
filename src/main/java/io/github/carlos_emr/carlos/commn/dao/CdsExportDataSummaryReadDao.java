@@ -292,7 +292,7 @@ public class CdsExportDataSummaryReadDao {
         };
         if (root == null) return null;
         String statement = """
-                SELECT f.ID, l.form_key, l.edition, LOWER(HEX(l.manifest_sha256))
+                SELECT f.ID, l.form_key, l.edition, l.manifest_sha256
                   FROM %s f LEFT JOIN native_form_ledger l
                     ON l.native_table = :table AND l.demographic_no = f.demographic_no AND l.record_id = f.ID
                  WHERE f.demographic_no = :patient
@@ -303,7 +303,8 @@ public class CdsExportDataSummaryReadDao {
         if (result.size() != 1) throw invalid();
         var row = result.getFirst();
         return new ReportRevision(patient, root, Math.toIntExact(number(row[0])),
-                (String) row[1], (String) row[2], (String) row[3]);
+                (String) row[1], (String) row[2],
+                row[3] == null ? null : java.util.HexFormat.of().formatHex((byte[]) row[3]));
     }
 
     /** The selected patient's rows; zero for a table this database does not have. */

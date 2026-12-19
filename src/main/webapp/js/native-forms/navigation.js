@@ -27,7 +27,7 @@
 class NativeNavigation {
     static build(view, sheet, tabs, spec) {
         const brand = document.getElementById('brand');
-        if (!tabs || !spec || !view.model.definition.actions || view.panels.length < 2) {
+        if (!tabs || !spec || !view.model.definition.actions || !view.panels.length) {
             throw new Error('Incomplete form navigation');
         }
         if (brand) {
@@ -38,9 +38,26 @@ class NativeNavigation {
         tabs.classList.toggle('native-rows', spec.mode === 'rows');
         sheet.classList.toggle('with-tabs', spec.mode === 'tabs');
         sheet.classList.toggle('with-rows', spec.mode === 'rows');
-        if (spec.mode === 'tabs') NativeNavigation.tabStrip(view, spec);
+        if ((view.panels.length === 1) !== (spec.mode === 'single')) throw new Error('Invalid form page count');
+        if (spec.mode === 'single') NativeNavigation.single(view, sheet, tabs, spec);
+        else if (spec.mode === 'tabs') NativeNavigation.tabStrip(view, spec);
         else if (spec.mode === 'rows') NativeNavigation.linkRows(view, sheet, tabs, spec);
         else throw new Error('Unknown navigation mode');
+    }
+
+    static single(view, sheet, tabs, spec) {
+        if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
+                !['paper', 'compact', 'shaded'].includes(spec.surface) ||
+                !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
+                !['left', 'center'].includes(spec.actionAlign) || Object.keys(spec).length !== 4) {
+            throw new Error('Invalid single-page navigation');
+        }
+        tabs.hidden = true;
+        sheet.dataset.surface = spec.surface;
+        sheet.dataset.actionAlign = spec.actionAlign;
+        const actions = () => view.footer(view.model.definition.actions);
+        if (spec.actionPosition !== 'bottom') sheet.prepend(actions());
+        if (spec.actionPosition !== 'top') sheet.append(actions());
     }
 
     static label(text) {

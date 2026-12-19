@@ -1,0 +1,110 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Match the complete screen and inventory to a compiled contract before any patient is loaded. */
+final class NativeRowContract {
+    private NativeRowContract() {}
+
+    static void verify(NativeRowForm form, Definition d) throws IOException {
+        var bindings = d.bindings();
+        require(form != null && form.id.equals(bindings.id()) && "legacy".equals(bindings.edition())
+                && bindings.schema() == 2 && d.views().equals(List.of(form.table))
+                && form.formClass.equals(d.formClass()) && form.table.equals(d.table())
+                && "native-row".equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().isEmpty()
+                && bindings.resets().isEmpty() && bindings.mirrors().isEmpty(), "Unexpected native form identity");
+        var expected = new HashSet<>(form.controls.keySet());
+        for (var field : bindings.fields()) {
+            var column = form.controls.get(field.key());
+            require(column != null && expected.remove(field.key()) && column.kind() == field.kind()
+                    && field.page() == 1 && field.readOnly() == form.readOnly(field.key())
+                    && field.group() == null, "Unknown or incompatible native binding");
+        }
+        require(expected.isEmpty(), "Missing native binding");
+        var actions = new HashSet<>(Set.of(Action.SAVE, Action.SAVE_EXIT, Action.EXIT));
+        if (form != NativeRowForm.SELF_ASSESSMENT) actions.add(Action.BROWSER_PRINT);
+        require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
+        var geometry = d.asset("assets/geometry.json");
+        require(geometry != null && "single".equals(geometry.at("/navigation/mode").asText())
+                && geometry.path("pages").size() == 1, "Expected one clinical screen");
+        workflow(form, d.asset("assets/workflow.json"));
+        storage(form, d.asset("assets/storage.json"));
+    }
+
+    private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
+        var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates");
+        require(workflow != null && workflow.isObject()
+                && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
+                && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
+                && form.id.equals(workflow.path("form").asText())
+                && "legacy".equals(workflow.path("edition").asText())
+                && workflow.path("pages").isArray() && workflow.path("pages").size() == 1
+                && workflow.at("/pages/0").size() == 1 && workflow.at("/pages/0/label").isTextual()
+                && !workflow.at("/pages/0/label").asText().isBlank()
+                && workflow.path("pendingHostCapabilities").isArray()
+                && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
+        var dates = workflow.path("dates");
+        require((dates.isObject() || dates.isMissingNode()) && dates.size() == form.dates.size()
+                && form.dates.entrySet().stream().allMatch(e -> e.getValue().equals(dates.path(e.getKey()).textValue())),
+                "Unexpected native calendar rules");
+    }
+
+    private static void storage(NativeRowForm form, JsonNode spec) throws IOException {
+        require(spec != null && spec.path("schema").isInt() && spec.path("schema").intValue() == 1
+                && form.id.equals(spec.path("id").textValue()) && "legacy".equals(spec.path("backend").textValue())
+                && "native-row".equals(spec.path("adapter").textValue())
+                && "storage-inventory".equals(spec.path("purpose").textValue())
+                && spec.path("authorizesWrites").isBoolean() && !spec.path("authorizesWrites").booleanValue()
+                && spec.path("related").isArray() && spec.path("related").isEmpty()
+                && form.table.equals(spec.at("/parent/table").textValue())
+                && form.primary.equals(spec.at("/parent/primaryKey").textValue())
+                && "demographic_no".equals(spec.at("/parent/patient").textValue()), "Invalid native inventory");
+        var on = spec.at("/profiles/carlos-on").path(form.table);
+        var bc = spec.at("/profiles/carlos-bc").path(form.table);
+        require(on.isTextual() && (form == NativeRowForm.POSITION_HAZARD ? bc.isNull() : on.equals(bc)),
+                "Unexpected provincial storage");
+        var variant = spec.path("variants").path(on.textValue());
+        require(form.table.equals(variant.path("name").textValue()) && "InnoDB".equals(variant.path("engine").textValue())
+                && variant.path("columns").isArray(), "Incompatible native table");
+        var pending = new HashSet<>(form.columns.keySet());
+        for (var node : variant.path("columns")) {
+            var column = form.columns.get(node.path(0).asText());
+            require(node.isArray() && node.size() == 8 && column != null && pending.remove(column.name())
+                    && column.type().equals(node.path(1).textValue()) && node.path(2).isBoolean()
+                    && column.nullable() == node.path(2).booleanValue()
+                    && form.primary.equals(column.name()) == "PRI".equals(node.path(3).textValue()),
+                    "Incompatible native column");
+        }
+        require(pending.isEmpty(), "Incomplete native inventory");
+    }
+
+    private static void require(boolean condition, String message) throws IOException {
+        if (!condition) throw new IOException(message);
+    }
+}

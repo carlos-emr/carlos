@@ -448,7 +448,9 @@ class FormView {
       const label=this.labelText(input);
       if(label)for(const control of this.controls(key))control.setAttribute('aria-label',label);
     }
-    panels.classList.toggle('visit-grid',!!this.geometry && !paged);
+    const single=this.geometry?.layout.navigation?.mode==='single';
+    panels.classList.toggle('single-page',single);
+    panels.classList.toggle('visit-grid',!!this.geometry && !paged && !single);
     panels.classList.toggle('composed',!!this.geometry);
     if(this.geometry) {
       this.geometry.verify(panels);

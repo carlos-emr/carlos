@@ -143,6 +143,72 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     return {page, dialogs, submit, close};
 }
 
+async function documentReportChecks(browser) {
+    const receipt = {'X-Native-Form-Id': '100', 'X-Native-Editor': '11111111-2222-4333-8444-555555555555'};
+    const pdf = {status: 200, contentType: 'application/pdf', body: '%PDF-1.7\nsynthetic\n%%EOF'};
+    const item = {kind: 'field', key: 'note'};
+    const payload = action => ({
+        definition: {
+            schema: 2, id: 'single', edition: 'legacy', locale: 'en', profile: 'simple',
+            license: 'LicenseRef-Clinical-Instrument-Review', title: 'Sample report',
+            fields: {note: {page: 1, type: 'text'}}, pages: [{label: 'Report', items: [item]}],
+            actions: ['save', 'saveExit', 'exit', 'browserPrint']
+        },
+        context: {...context, reportAction: action, geometry: {
+            format: 1, navigation: {mode: 'single', surface: 'compact', actionPosition: 'both', actionAlign: 'left'},
+            pages: [{items: [item]}]
+        }},
+        record: {}, images: {}, readOnly: false
+    });
+    for (const [action, response, expected] of [
+        ['printall', {...pdf, headers: receipt}, /Saved revision 100.*Changes remain unsaved.*PDF ready/],
+        ['preview', pdf, /Preview only.*PDF ready/],
+        ['printall', {status: 500, contentType: 'text/plain', body: 'failed', headers: receipt}, /Saved revision 100.*unavailable/],
+        ['printall', {...pdf, headers: {'X-Native-Form-Id': '100', 'X-Native-Reopen': '1'}}, /Saved revision 100.*Reopen.*PDF ready/],
+        ['printall', pdf, /Save could not be confirmed.*unavailable/],
+        ['preview', {...pdf, body: '%PDF-1.7\ntruncated'}, /Preview only.*unavailable/]
+    ]) {
+        const requests = [];
+        const {page, submit, close} = await mount(browser, payload(action), {xhr: route => {
+            requests.push({url: route.request().url(), body: Object.fromEntries(new URLSearchParams(route.request().postData()))});
+            return route.fulfill(response);
+        }});
+        await page.locator('#item-note').fill('First');
+        const concurrent = response.headers === receipt && response.status === 200;
+        await page.evaluate(concurrent => {
+            window.open = () => null;
+            for (const button of document.querySelectorAll('[data-action=browserPrint]')) button.click();
+            if (concurrent) {
+                const node = document.getElementById('item-note');
+                node.value = 'Later';
+                node.dispatchEvent(new Event('input', {bubbles: true}));
+            }
+        }, concurrent);
+        await page.waitForFunction(() => /PDF ready|unavailable/.test(document.getElementById('status').textContent));
+        assert.equal(requests.length, 1, 'Duplicate report submission');
+        const {url, body} = requests[0];
+        assert.equal(url, 'http://fixture.invalid/form/formname');
+        assert.equal(body.submit, action);
+        assert.equal(body.structuredEditor, 'fixture');
+        assert.equal(body.formId, '99');
+        assert.deepEqual(JSON.parse(body.nativePatch), {note: 'First'});
+        const status = await page.locator('#status').textContent();
+        assert.match(status, expected);
+        assert.equal(await page.locator('#status a[download]').count(), Number(status.includes('PDF ready')));
+        if (response.headers?.['X-Native-Reopen']) {
+            assert(await page.locator('#native-form').evaluate(form => form.inert));
+        } else {
+            const after = await submit();
+            assert.equal(after.structuredEditor, response.headers?.['X-Native-Editor'] ?? 'fixture');
+            assert.equal(after.formId, response.headers?.['X-Native-Form-Id'] ?? '99');
+            assert.deepEqual(JSON.parse(after.nativePatch), concurrent ? {note: 'Later'} : response.headers ? {} : {note: 'First'});
+        }
+        await close();
+    }
+    const invalid = await mount(browser, payload('other'), {invalid: true});
+    await invalid.close();
+}
+
 async function geometryChecks(browser) {
     const data = synthetic();
     const calendar = {kind: 'icon', icon: 'calendar', target: 'date'};
@@ -933,6 +999,7 @@ async function printCoverageChecks(browser) {
 
 async function nativeBrowserChecks(browser) {
     await geometryChecks(browser);
+    await documentReportChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
     await patchChecks(browser);
@@ -959,5 +1026,10 @@ async function nativeBrowserChecks(browser) {
 module.exports = nativeBrowserChecks;
 module.exports.mount = mount;
 module.exports.projectGeometry = projectGeometry;
+module.exports.syntheticRowDetails = Object.freeze({
+    clientName: 'Synthetic client', clientAddress: 'Client address', clientDOB: '2010/01/31',
+    clinicName: 'Synthetic clinic', clinicAddress: 'Clinic address', clinicCity: 'City',
+    clinicPhone: '123', clinicFax: '456'
+});
 module.exports.iconPath = iconPath;
 module.exports.loadStyles = loadStyles;

@@ -78,13 +78,19 @@ class NativeTools {
         return path;
     }
     static post(url, params, autosave = false) {
+        return NativeTools.request(url, params, {autosave});
+    }
+    static request(url, params, {autosave = false, pdf = false}) {
         return new Promise((resolve, reject) => {
             const request = new XMLHttpRequest();
             request.open('POST', NativeTools.local(url));
             request.timeout = 60000;
             request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
+            if (pdf) request.responseType = 'blob';
             if (autosave) request.setRequestHeader('X-Native-Autosave', '1');
             request.onload = () => {
+                // A PDF rendering failure can follow a committed save. Keep its receipt headers.
+                if (pdf) return resolve(request);
                 if (request.status !== 200) return reject(new Error('Request rejected'));
                 try {
                     const data = JSON.parse(request.responseText);
@@ -490,3 +496,78 @@ class NativeTools {
     }
 }
 if (typeof module !== 'undefined') module.exports = NativeTools;
+
+// Open the viewer during the user's click. A blocked or closed window must not
+// lose a delivered report or force a second save to retrieve the same PDF.
+class NativeReport {
+    constructor(status) {
+        this.status = status;
+        window.addEventListener('pagehide', () => this.release());
+    }
+
+    release() {
+        clearTimeout(this.timer);
+        if (this.url) URL.revokeObjectURL(this.url);
+        this.url = null;
+        this.link?.remove();
+    }
+
+    open() {
+        this.release();
+        this.viewer = null;
+        try {
+            const viewer = window.open('', '_blank');
+            if (!viewer) return;
+            this.viewer = viewer;
+            viewer.opener = null;
+            viewer.document.title = 'Preparing report';
+            viewer.document.body.textContent = 'Preparing the PDF…';
+        } catch {
+            this.close();
+        }
+    }
+
+    waiting() {
+        try {
+            return this.viewer && !this.viewer.closed && this.viewer.location.href === 'about:blank';
+        } catch {
+            return false;
+        }
+    }
+
+    close() {
+        if (this.waiting()) this.viewer.close();
+        this.viewer = null;
+    }
+
+    static async pdf(response) {
+        const blob = response.response;
+        if (response.status !== 200 || !(blob instanceof Blob) ||
+                blob.type.split(';')[0] !== 'application/pdf' || await blob.slice(0, 5).text() !== '%PDF-' ||
+                !(await blob.slice(-1024).text()).trimEnd().endsWith('%%EOF'))
+            throw new Error('Invalid report');
+        return blob;
+    }
+
+    present(blob) {
+        this.url = URL.createObjectURL(blob);
+        this.link = element('a', 'alert-link', 'Download PDF');
+        this.link.href = this.url;
+        this.link.download = 'form.pdf';
+        this.status.append(' ', this.link);
+        this.timer = setTimeout(() => {
+            if (this.link.isConnected) this.status.append(' The download link has expired.');
+            this.release();
+        }, 120000);
+        let opened = false;
+        if (this.waiting()) {
+            try {
+                this.viewer.location.replace(this.url);
+                opened = true;
+            } catch {
+                this.close();
+            }
+        }
+        if (!opened) this.status.append(' The viewer could not open. Use the download link.');
+    }
+}
