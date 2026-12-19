@@ -23,6 +23,65 @@ def native_family_selected(family, required_cases, selectors):
 
 
 class RequiredExecutionsTest(unittest.TestCase):
+    def test_native_form_skips_require_the_installed_packages_and_every_invocation(self):
+        plan = gate.load_plan()
+        checks = {check['id']: check for check in plan['checks']}
+        h2 = checks['java-all']
+        forms = checks['java-native-forms']
+        rourke = checks['java-native-rourke']
+        self.assertIn('-Dcarlos.forms.test.root={formsRoot}', forms['command'])
+        self.assertIn('-Dcarlos.forms.root={rourkeRoot}', rourke['command'])
+        self.assertIn('-Dcarlos.forms.catalog={root}/docs/native-forms/qualification-catalog.json', rourke['command'])
+        self.assertEqual(rourke['environment'], {'RBR_QA_DATABASE': '{database}',
+                                                 'RBR_QA_PASSWORD': '{password}', 'RBR_QA_HOST': '127.0.0.1'})
+        self.assertNotIn('{password}', ' '.join(rourke['command']))
+        streams = next(w for w in plan['workstreams'] if w['id'] == 'T27')
+        # Disabled parameterized tests emit one template in H2, then one case per actual argument.
+        invocations = {
+            'deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm)': 33,
+            'unlinkedImportedFormsNeverAcquireAnUnrelatedLaterPregnancy(boolean)': 2,
+            'mountedReleaseRendersFiveLocalesAndAppendsTheBoundEntity(String, String, String)': 3,
+            'untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)': 2,
+            'everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)': 10,
+            'verifiesWorkflowAndKeepsUntouchedBlankFields(String)': 8,
+        }
+        for lane, skips, executions in ((forms, 39, 100), (rourke, 4, 4)):
+            self.assertIn(lane['id'], streams['requiredChecks'])
+            self.assertTrue(lane['requireClassIdentity'] and lane['requireCoverage'])
+            self.assertEqual(set(lane['requiresEnvironment']), set(lane['environmentInputs'].values()))
+            self.assertGreaterEqual(lane['minimumCases'], executions)
+            selectors = next(arg.removeprefix('-Dtest=') for arg in lane['command'] if arg.startswith('-Dtest='))
+            routes = {name.rsplit('.', 1)[-1]: route['cases'] for name, route in h2['routedSkips'].items()
+                      if route['check'] == lane['id']}
+            self.assertEqual(set(selectors.split(',')), set(routes))
+            self.assertEqual(sum(map(len, routes.values())), skips)
+            for family, cases in routes.items():
+                count = h2['requiredFamilies'][family]
+                self.assertGreaterEqual(count, len(cases))
+                for case in cases:
+                    name = case['name']
+                    self.assertEqual(case.get('check', lane['id']), lane['id'])
+                    self.assertEqual(case.get('container', ''), '')
+                    n = invocations.pop(name, 1)
+                    count += n - 1
+                    expected = [{'name': f'{name}[{i}]', 'container': ''} for i in range(1, n + 1)] if n > 1 else []
+                    self.assertEqual(case.get('destinations', []), expected, name)
+                self.assertGreaterEqual(lane['requiredFamilies'][family], count)
+        self.assertFalse(invocations)
+
+    def test_rourke_note_export_skip_requires_the_coordinated_export_suite(self):
+        checks = {check['id']: check for check in gate.load_plan()['checks']}
+        family = 'CdsExportDataSummaryMariaDbIntegrationTest'
+        suite = 'io.github.carlos_emr.carlos.demographic.cdsexport.service.' + family
+        route = checks['java-all']['routedSkips'][suite]
+        self.assertEqual(route['check'], 'java-cds-transfer-export')
+        self.assertIn({'name': 'shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision',
+                       'container': ''}, route['cases'])
+        self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
+        lane = checks[route['check']]
+        self.assertEqual(lane['command'][-2:], ['--coordinated-shard', 'export'])
+        self.assertGreaterEqual(lane['requiredFamilies'][family], 4)
+
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
         checks = {check['id']: check for check in plan['checks']}
