@@ -33,7 +33,7 @@ python3 -B "$KIT/prepare.py" --source "$CARLOS" --package "$RBR" --target "$RUN"
 ```
 
 1. On the disposable server create an empty `cds_export_test` with `utf8mb4_general_ci`. Load the matching provincial CARLOS schema from a schema-only copy of a fully migrated, disposable development database. Use the exact reviewed native source definition for `formRourke2009` when rehearsing an OSCAR profile. Preserve its original collation and engine. The scripts reject a different shape. Do not use an existing chart database.
-2. Create only the two synthetic patients and the matching security identity in this database. Point `CLIENT` to a private MariaDB client settings file for the disposable server.
+2. Create only the two synthetic patients and the matching security identity in this database. Retain the source table's original `AUTO_INCREMENT` even if the schema-only dump has a high next ID and no rows. The append fixture uses the header's generated ID for all four guides and the receipt. The tests compare that ID with the archive's sequence. Point `CLIENT` to a private MariaDB client settings file for the disposable server.
 
 ```sh
 set -eu

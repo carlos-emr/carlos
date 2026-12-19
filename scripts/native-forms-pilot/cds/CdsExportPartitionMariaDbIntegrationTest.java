@@ -48,8 +48,21 @@ final class CdsExportPartitionMariaDbIntegrationTest {
         harness.closeRehearsal();
     }
 
+    private int mountedId() {
+        var sql = harness.rehearsalDatabase();
+        var boundary = sql.queryForObject("""
+                SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                  AND TABLE_NAME='formRourke2009_archive'
+                """, Integer.class);
+        assertThat(boundary).isGreaterThan(734017);
+        var id = sql.queryForObject("SELECT ID FROM native_rourke2009 WHERE demographic_no=555005", Integer.class);
+        assertThat(id).isGreaterThanOrEqualTo(boundary);
+        return id;
+    }
+
     @Test
     void shouldCaptureArchiveAndGuidesAsOneHistory_withoutOtherChartRows() throws Exception {
+        String mounted = Integer.toString(mountedId());
         var captured = harness.capture(555005);
         var historical = captured.rows().get("formRourke2009_archive");
         assertThat(historical).extracting(row -> row.text("ID")).containsExactly("734001", "734017");
@@ -87,11 +100,11 @@ final class CdsExportPartitionMariaDbIntegrationTest {
                 .containsExactly("Updated ☃");
         var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
         assertThat(groups).noneMatch(Group::detached);
-        assertThat(groups).extracting(Group::id).containsExactly("734001", "734017", "734018");
+        assertThat(groups).extracting(Group::id).containsExactly("734001", "734017", mounted);
         assertThat(groups).extracting(Group::subClass).containsExactly(
                 "formRourke2009 revision 1 of 3", "formRourke2009 revision 2 of 3",
                 "formRourke2009 revision 3 of 3");
-        assertThat(groups.getLast().rows()).hasSize(5).allMatch(row -> "734018".equals(row.text("ID")));
+        assertThat(groups.getLast().rows()).hasSize(5).allMatch(row -> mounted.equals(row.text("ID")));
         assertThat(groups.getLast().rows().stream().mapToInt(row -> row.values().size()).sum()).isEqualTo(1231);
         assertThat(harness.emit(groups, 555005)).isEqualTo(3L);
 
@@ -106,18 +119,19 @@ final class CdsExportPartitionMariaDbIntegrationTest {
     @Test
     void shouldRefuseCrossChartAncestry_bothAtPreflightAndDirectGuideRead() {
         var sql = harness.rehearsalDatabase();
+        int mounted = mountedId();
         String change = """
                 UPDATE native_form_ledger SET source_id=?
-                WHERE native_table='formRourke2009' AND demographic_no=555005 AND record_id=734018
+                WHERE native_table='formRourke2009' AND demographic_no=555005 AND record_id=?
                   AND editor_id='f172800e-d815-4281-8fdc-3b8fd7c4521b'
                   AND command_sha256=UNHEX(SHA2('synthetic-cds-rehearsal',256)) AND source_id=?
                 """;
-        assertThat(sql.update(change, 734009, 734017)).isOne();
+        assertThat(sql.update(change, 734009, mounted, 734017)).isOne();
         try {
             assertThatThrownBy(() -> harness.capture(555005)).isInstanceOf(CdsExportReviewException.class);
             assertThatThrownBy(() -> harness.readRehearsalPage(555005)).isInstanceOf(CdsExportReviewException.class);
         } finally {
-            assertThat(sql.update(change, 734017, 734009)).isOne();
+            assertThat(sql.update(change, 734017, mounted, 734009)).isOne();
         }
     }
 }

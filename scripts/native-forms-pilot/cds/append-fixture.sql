@@ -4,6 +4,7 @@
 SET NAMES utf8mb4;
 DELIMITER //
 BEGIN NOT ATOMIC
+  DECLARE revision_id INT;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
   START TRANSACTION;
   IF COALESCE(DATABASE(),'') <> 'cds_export_test'
@@ -20,15 +21,20 @@ BEGIN NOT ATOMIC
      OR (SELECT COUNT(*) FROM native_rourke2009) <> 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unexpected CDS rehearsal fixture';
   END IF;
-  INSERT INTO native_rourke2009(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks)
-    VALUES(734018,555005,'999998','2025-04-04','2025-04-04 16:30:03','Saved follow-up été');
-  INSERT INTO native_rourke2009_p1(ID,p1_pConcern1w) VALUES(734018,'Updated ☃');
-  INSERT INTO native_rourke2009_p2(ID) VALUES(734018);
-  INSERT INTO native_rourke2009_p3(ID) VALUES(734018);
-  INSERT INTO native_rourke2009_p4(ID) VALUES(734018);
+  INSERT INTO native_rourke2009(demographic_no,provider_no,formCreated,formEdited,c_birthRemarks)
+    VALUES(555005,'999998','2025-04-04','2025-04-04 16:30:03','Saved follow-up été');
+  SET revision_id = LAST_INSERT_ID();
+  IF NOT EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+          AND TABLE_NAME='formRourke2009_archive' AND AUTO_INCREMENT BETWEEN 734018 AND revision_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='CDS revision overlaps the historical sequence';
+  END IF;
+  INSERT INTO native_rourke2009_p1(ID,p1_pConcern1w) VALUES(revision_id,'Updated ☃');
+  INSERT INTO native_rourke2009_p2(ID) VALUES(revision_id);
+  INSERT INTO native_rourke2009_p3(ID) VALUES(revision_id);
+  INSERT INTO native_rourke2009_p4(ID) VALUES(revision_id);
   INSERT INTO native_form_ledger(native_table,demographic_no,record_id,form_key,edition,manifest_sha256,
       origin,security_no,provider_no,editor_id,source_id,command_sha256,lastUpdateUser)
-    SELECT native_table,demographic_no,734018,form_key,edition,manifest_sha256,
+    SELECT native_table,demographic_no,revision_id,form_key,edition,manifest_sha256,
            'MOUNTED',security_no,provider_no,'f172800e-d815-4281-8fdc-3b8fd7c4521b',record_id,
            UNHEX(SHA2('synthetic-cds-rehearsal',256)),provider_no
       FROM native_form_ledger WHERE native_table='formRourke2009' AND record_id=734017

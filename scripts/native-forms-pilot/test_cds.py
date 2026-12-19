@@ -22,6 +22,14 @@ class PartitionCdsTest(unittest.TestCase):
         self.assertIn(PILOT.encode(), guard)
         self.assertEqual(APPEND, digest(regular(KIT / "cds/append-fixture.sql")))
 
+    def test_append_uses_the_allocated_id_for_all_guides_and_the_receipt(self):
+        sql = regular(KIT / "cds/append-fixture.sql").decode()
+        self.assertIn("INSERT INTO native_rourke2009(demographic_no,", sql)
+        self.assertIn("SET revision_id = LAST_INSERT_ID()", sql)
+        self.assertIn("AUTO_INCREMENT BETWEEN 734018 AND revision_id", sql)
+        self.assertEqual(4, sql.count("VALUES(revision_id"))
+        self.assertIn("SELECT native_table,demographic_no,revision_id,", sql)
+
     def test_unreviewed_archive_refused_before_touching_assembly(self):
         for name in (*PROFILES, "other"):
             with self.assertRaisesRegex(ValueError, "Unreviewed archive"):
