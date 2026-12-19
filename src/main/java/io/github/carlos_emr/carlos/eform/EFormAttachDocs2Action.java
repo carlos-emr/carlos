@@ -128,6 +128,15 @@ public class EFormAttachDocs2Action extends ActionSupport {
         } catch (org.springframework.dao.OptimisticLockingFailureException e) {
             response.sendError(HttpServletResponse.SC_CONFLICT, "Attachments changed. Reload the form and review the current selection.");
             return NONE;
+        } catch (DocumentAttachmentManager.AmbiguousLabLinksException e) {
+            // Production error pages suppress sendError details. Show only the fixed review guidance.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setContentType("text/plain;charset=UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.getWriter().write("Attachments were not changed. "
+                    + DocumentAttachmentManager.AmbiguousLabLinksException.REVIEW_MESSAGE);
+            return NONE;
         } catch (IllegalArgumentException e) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid attachment selection; reload and select the attachments again");
             return NONE;

@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferr
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -318,6 +319,21 @@ public class DocumentAttach {
         }
     }
 
+    /**
+     * The picker submits source and number, so a repeated unresolved key cannot identify
+     * an individual attachment. Only an in-place edit can leave all matching rows untouched.
+     * Call under the link locks after checking access, before copying or deleting any row.
+     */
+    static void requireDistinctUnresolvedLinks(List<EFormDocs> rows, Set<LabAttachmentReference> unchanged) {
+        Set<Integer> seen = new HashSet<>();
+        for (EFormDocs row : rows) {
+            var ref = LabAttachmentReference.stored(row.getLabType(), row.getDocumentNo());
+            if (LabAttachmentReference.UNRESOLVED.equals(ref.source()) && !unchanged.contains(ref) && !seen.add(ref.id())) {
+                throw new DocumentAttachmentManager.AmbiguousLabLinksException();
+            }
+        }
+    }
+
     private void syncEFormLabs(String[] values, String providerNo, int fdid, int patient) {
         List<EFormDocs> rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(fdid, DocumentType.LAB.getType());
         Set<LabAttachmentReference> existing = new LinkedHashSet<>();
@@ -325,6 +341,7 @@ public class DocumentAttach {
         if (!validateSelection(DocumentType.LAB, patient, Arrays.asList(values),
                 existing.stream().map(LabAttachmentReference::key).toList())) return;
         Set<LabAttachmentReference> wanted = selectedLabs(values, patient, existing);
+        requireDistinctUnresolvedLinks(rows, wanted);
         for (EFormDocs row : rows) {
             LabAttachmentReference ref = LabAttachmentReference.stored(row.getLabType(), row.getDocumentNo());
             if (!wanted.contains(ref)) {

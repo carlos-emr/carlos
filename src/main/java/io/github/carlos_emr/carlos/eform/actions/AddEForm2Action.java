@@ -504,6 +504,10 @@ public class AddEForm2Action extends ActionSupport {
             });
         } catch (IllegalArgumentException e) {
             if (!claim.canRetry()) throw e;
+            if (e instanceof DocumentAttachmentManager.AmbiguousLabLinksException) {
+                return answerConflict("The eForm was not saved. "
+                        + DocumentAttachmentManager.AmbiguousLabLinksException.REVIEW_MESSAGE);
+            }
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             request.setAttribute(ERROR_ATTRIBUTE, "true");
             request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, "The eForm was not saved. Reload and confirm the attachment selections.");

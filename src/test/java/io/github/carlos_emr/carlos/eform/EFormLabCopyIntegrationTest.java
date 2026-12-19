@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttach;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager.AmbiguousLabLinksException;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -25,6 +26,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -79,6 +81,29 @@ class EFormLabCopyIntegrationTest extends CarlosTestBase {
         link.setAttachDate(new Date(1685577600000L));
         entities.persist(link);
         return link;
+    }
+
+    @Test
+    void shouldLeaveBothImportedRowsIntact_whenTwoActiveLinksHaveTheSameLabNumber() {
+        var first = imported(77, "UNRESOLVED");
+        var second = imported(77, "UNRESOLVED");
+        first.setAttachDate(java.sql.Date.valueOf("2023-06-01"));
+        second.setProviderNo("999998");
+        second.setAttachDate(java.sql.Date.valueOf("2023-06-02"));
+        entities.flush();
+        entities.clear();
+
+        var snapshot = new EFormSubmissionGuard.CopySource(source, Set.of("UNRESOLVED:77"));
+        String[] submitted = {"UNRESOLVED:77", "UNRESOLVED:77"};
+        assertThatThrownBy(() -> manager.prepareLabCopy(clinician, snapshot, patient, 1, submitted))
+                .isInstanceOf(AmbiguousLabLinksException.class);
+        entities.flush();
+        entities.clear();
+        assertThat(links.findByFdidIdDocType(source, "L"))
+                .extracting(EFormDocs::getId, EFormDocs::getProviderNo, EFormDocs::getAttachDate)
+                .containsExactlyInAnyOrder(
+                        tuple(first.getId(), "999997", first.getAttachDate()),
+                        tuple(second.getId(), "999998", second.getAttachDate()));
     }
 
     @Test

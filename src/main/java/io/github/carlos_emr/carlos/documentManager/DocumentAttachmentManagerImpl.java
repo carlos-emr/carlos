@@ -258,6 +258,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (!owner.isCurrent() || !activeLabKeys(rows).equals(source.visibleLabs())) {
             throw new IllegalArgumentException("Reload the current eForm before editing attachments");
         }
+        DocumentAttach.requireDistinctUnresolvedLinks(rows, Set.of());
         return retainedMarkers(source.fdid(), rows, selected);
     }
 

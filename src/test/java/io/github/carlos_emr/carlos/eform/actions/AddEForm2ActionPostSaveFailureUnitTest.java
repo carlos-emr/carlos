@@ -251,6 +251,30 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireReviewBeforeSaving_whenImportedLinksCannotBeDistinguished() throws Exception {
+        var source = new EFormSubmissionGuard.CopySource(66, java.util.Set.of("UNRESOLVED:77"));
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
+                EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source));
+        mockRequest.setParameter("labNo", "UNRESOLVED:77", "UNRESOLVED:77");
+        when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any()))
+                .thenThrow(new DocumentAttachmentManager.AmbiguousLabLinksException())
+                .thenThrow(new IllegalArgumentException(PRIVATE_DETAIL));
+
+        assertThat(action().execute()).isEqualTo("none");
+        assertNonSuccessPlainText();
+        assertThat(mockResponse.getContentAsString()).contains("not saved", "Review", "new form")
+                .doesNotContain("77", PATIENT);
+
+        // A rolled back preflight keeps the claim retryable and unrelated validation errors generic.
+        mockResponse = new MockHttpServletResponse();
+        assertThat(action().execute()).isEqualTo("error");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockRequest.getAttribute("errorMessage").toString()).contains("Reload").doesNotContain(PRIVATE_DETAIL);
+        verify(mockEformDataManager, times(0)).saveEformData(any(), any());
+        verifyTemplateWrites(0);
+    }
+
+    @Test
     void shouldRetainImportedMarkersBeforeSelectionSync_whenCopyingASavedLetter() throws Exception {
         var source = new EFormSubmissionGuard.CopySource(66, java.util.Set.of("UNRESOLVED:77"));
         var marker = mock(DocumentAttachmentManager.RetainedLabMarker.class);

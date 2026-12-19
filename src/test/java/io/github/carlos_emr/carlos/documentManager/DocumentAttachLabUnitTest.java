@@ -110,6 +110,29 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepBothRowsButRejectGroupRemoval_whenThePickerCannotDistinguishUnresolvedLinks() {
+        eformOwner(42);
+        var first = new EFormDocs(12, 77, "L", "999998");
+        first.setId(5);
+        first.setLabType("UNRESOLVED");
+        var second = new EFormDocs(12, 77, "L", "999997");
+        second.setId(6);
+        second.setLabType("UNRESOLVED");
+        when(eformDocs.findByFdidIdDocTypeForUpdate(12, "L")).thenReturn(List.of(first, second));
+
+        attachments.attachToEForm(new String[]{"UNRESOLVED:77"}, DocumentType.LAB, "provider", 12);
+        verify(transactions).commit(any());
+        routed("MDS", 77, 42);
+        assertThatThrownBy(() -> attachments.attachToEForm(new String[]{"MDS:77"}, DocumentType.LAB, "provider", 12))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Review");
+        verify(transactions).rollback(any());
+        verify(eformDocs, never()).merge(any());
+        verify(eformDocs, never()).persist(any());
+        assertThat(first.getDeleted()).isNull();
+        assertThat(second.getDeleted()).isNull();
+    }
+
+    @Test
     void shouldValidateWholeSelectionBeforeDetach_whenOneLabBelongsToAnotherPatient() {
         consultOwner(42);
         routed("HL7", 8, 99);

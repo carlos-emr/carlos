@@ -69,6 +69,18 @@ public interface DocumentAttachmentManager {
     /** Compare the picker's original lab keys under the save transaction's locks before replacement. */
     void requireUnchangedEFormLabs(LoggedInInfo info, int fdid, int patient, Set<String> shown);
 
+    /** A picker key cannot identify which of several historical links to copy or detach. */
+    final class AmbiguousLabLinksException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        public static final String REVIEW_MESSAGE = "Multiple unresolved lab links share a number. "
+                + "Review the original results with your lab team. Keep these links on the original form "
+                + "and use a new form for individually verified results.";
+
+        public AmbiguousLabLinksException() {
+            super(REVIEW_MESSAGE);
+        }
+    }
+
     /**
      * Retrieves all attachments associated with a specific eForm.
      *

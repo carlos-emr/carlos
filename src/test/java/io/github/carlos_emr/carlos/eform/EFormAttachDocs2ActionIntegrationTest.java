@@ -144,6 +144,21 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRequireReview_whenOneCheckboxWouldDetachMultipleUnresolvedLabs() throws Exception {
+        mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
+        org.mockito.Mockito.doThrow(new DocumentAttachmentManager.AmbiguousLabLinksException())
+                .when(mockDocumentAttachmentManager)
+                .attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB), any(), eq("999998"), eq(123), eq(456));
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getContentType()).isEqualTo("text/plain;charset=UTF-8");
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(mockResponse.getContentAsString()).contains("not changed", "Review").doesNotContain("77", "456");
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.HRM), any(), any(), any(), any());
+    }
+
+    @Test
     void shouldRejectStaleRemoval_whenAnotherUserAlreadyConfirmedTheLab() throws Exception {
         mockRequest.addParameter("shownLabNo", "UNRESOLVED:77", "HL7:22");
         mockRequest.addParameter("docNo", "10");

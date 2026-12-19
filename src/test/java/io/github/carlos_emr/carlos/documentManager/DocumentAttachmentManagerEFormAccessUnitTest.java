@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.CopySource;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** The patient and eForm must match before any lab identifiers can reach a delegate. */
@@ -124,6 +128,36 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
         var source = shownLab("HL7");
         assertThatThrownBy(() -> manager.prepareLabCopy(user, source, 123, 1, new String[]{"UNRESOLVED:77"}))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopBeforeCopyInEitherOrder_whenTwoImportedLinksShareThePickerKey(boolean reverse) {
+        var source = shownLab("UNRESOLVED");
+        var first = new EFormDocs(66, 77, "L", "999998");
+        first.setId(5);
+        first.setLabType("UNRESOLVED");
+        first.setAttachDate(new Date(1685577600000L));
+        var second = new EFormDocs(66, 77, "L", "999997");
+        second.setId(6);
+        second.setLabType("UNRESOLVED");
+        second.setAttachDate(new Date(1685664000000L));
+        var rows = List.of(first, second);
+        when(links.findByFdidIdDocTypeForUpdate(66, "L")).thenReturn(reverse ? rows.reversed() : rows);
+
+        String key = "UNRESOLVED:77";
+        for (String[] selected : new String[][]{{key, key}, {key}, {}, {"MDS:77"}}) {
+            assertThatThrownBy(() -> manager.prepareLabCopy(user, source, 123, 1, selected))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Review")
+                    .hasMessageNotContaining("77").hasMessageNotContaining("999998").hasMessageNotContaining("999997");
+        }
+        verify(links, times(4)).findByFdidIdDocTypeForUpdate(66, "L");
+        verifyNoMoreInteractions(links);
+        assertThat(rows).extracting(EFormDocs::getId).containsExactly(5, 6);
+        assertThat(rows).extracting(EFormDocs::getProviderNo).containsExactly("999998", "999997");
+        assertThat(rows).extracting(EFormDocs::getAttachDate)
+                .containsExactly(new Date(1685577600000L), new Date(1685664000000L));
+        assertThat(rows).allSatisfy(row -> assertThat(row.getDeleted()).isNull());
     }
 
     @Test
