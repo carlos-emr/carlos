@@ -1459,3 +1459,17 @@ and every line it missed was written by another pull request.
 moved source. No floor was lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/a37333bfe8e53ba69ec3a66936a331bd59b6631393579b2f8c6e336a6610b8f4.json)
 and [the second run](../../scripts/coverage/evidence/c9fd7140c73c26575957dad20baef63bc9e1e46d0610020c6bf079d11bea4be8.json)
+
+`719a21453` makes an eForm filed through the REST instance API refuse a
+message that cannot reach every recipient at the send, through the new
+`MessagingManager.sendSystemMessageToEveryRecipient`. That changes
+`EFormUtil`, `MessagingManager` and `MessagingManagerImpl`. A focused run at
+that commit of the 75 test classes that name any of the three passed 1,483
+tests, with no failures or errors. Two were skipped:
+`DevelopmentAdminSeedRegressionTest`'s cases for the deb demo data. The run
+leaves no line or branch this PR changed unexecuted. It measured `EFormUtil`
+at 91.82% of lines, 93.14% of instructions and 89.29% of branches, above its
+old floor, and those values are the new floor. `MessagingManagerImpl` keeps
+100% on all three metrics, and the interface `MessagingManager` has no
+executable line. No floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/d10cf7710094816c089bded1c8b2c8868d79f138e6ad0677c6ef39d8fede7984.json)
