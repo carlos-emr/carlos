@@ -21,6 +21,9 @@ package io.github.carlos_emr.carlos.form.structured.row;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.DateOrder;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.DoubleClick;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings.ValueType;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 
 import java.io.IOException;
@@ -35,16 +38,24 @@ final class NativeRowContract {
     static void verify(NativeRowForm form, Definition d) throws IOException {
         var bindings = d.bindings();
         require(form != null && form.id.equals(bindings.id()) && "legacy".equals(bindings.edition())
-                && bindings.schema() == 2 && d.views().equals(List.of(form.table))
+                && bindings.schema() == 2 && d.views().equals(List.of(form.view()))
                 && form.formClass.equals(d.formClass()) && form.table.equals(d.table())
-                && "native-row".equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().isEmpty()
+                && "native-row".equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
                 && bindings.resets().isEmpty() && bindings.mirrors().isEmpty(), "Unexpected native form identity");
         var expected = new HashSet<>(form.controls.keySet());
         for (var field : bindings.fields()) {
             var column = form.controls.get(field.key());
             require(column != null && expected.remove(field.key()) && column.kind() == field.kind()
                     && field.page() == 1 && field.readOnly() == form.readOnly(field.key())
-                    && field.group() == null, "Unknown or incompatible native binding");
+                    && java.util.Objects.equals(form.group(field.key()), field.group())
+                    && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
+            if (form == NativeRowForm.CHART_CHECKLIST && form.dates.containsKey(field.key())) {
+                var policy = field.semantics();
+                require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
+                        && policy.minYear() == 1900 && policy.maxYear() == form.maxYear()
+                        && policy.doubleClick() == DoubleClick.SET_TODAY && !policy.required(),
+                        "Invalid checklist date binding");
+            }
         }
         require(expected.isEmpty(), "Missing native binding");
         var actions = new HashSet<>(Set.of(Action.SAVE, Action.SAVE_EXIT, Action.EXIT));
@@ -52,13 +63,14 @@ final class NativeRowContract {
         require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
         var geometry = d.asset("assets/geometry.json");
         require(geometry != null && "single".equals(geometry.at("/navigation/mode").asText())
+                && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2)
                 && geometry.path("pages").size() == 1, "Expected one clinical screen");
         workflow(form, d.asset("assets/workflow.json"));
         storage(form, d.asset("assets/storage.json"));
     }
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
-        var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates");
+        var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -69,6 +81,9 @@ final class NativeRowContract {
                 && !workflow.at("/pages/0/label").asText().isBlank()
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
+        var max = workflow.path("dateMaxYear");
+        require(max.isMissingNode() ? form.maxYear() == 3100 : max.isInt() && max.intValue() == form.maxYear(),
+                "Unexpected native calendar range");
         var dates = workflow.path("dates");
         require((dates.isObject() || dates.isMissingNode()) && dates.size() == form.dates.size()
                 && form.dates.entrySet().stream().allMatch(e -> e.getValue().equals(dates.path(e.getKey()).textValue())),
@@ -87,9 +102,12 @@ final class NativeRowContract {
                 && "demographic_no".equals(spec.at("/parent/patient").textValue()), "Invalid native inventory");
         var on = spec.at("/profiles/carlos-on").path(form.table);
         var bc = spec.at("/profiles/carlos-bc").path(form.table);
-        require(on.isTextual() && (form == NativeRowForm.POSITION_HAZARD ? bc.isNull() : on.equals(bc)),
-                "Unexpected provincial storage");
-        var variant = spec.path("variants").path(on.textValue());
+        require(switch (form) {
+            case POSITION_HAZARD -> on.isTextual() && bc.isNull();
+            case CHART_CHECKLIST -> on.isNull() && bc.isTextual();
+            default -> on.isTextual() && on.equals(bc);
+        }, "Unexpected provincial storage");
+        var variant = spec.path("variants").path((on.isTextual() ? on : bc).textValue());
         require(form.table.equals(variant.path("name").textValue()) && "InnoDB".equals(variant.path("engine").textValue())
                 && variant.path("columns").isArray(), "Incompatible native table");
         var pending = new HashSet<>(form.columns.keySet());

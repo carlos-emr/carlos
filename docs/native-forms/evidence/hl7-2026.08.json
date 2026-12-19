@@ -56,7 +56,7 @@
     {
       "resource": "carlos-forms/adfv2/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "930fd661f1a0b3ada887ea1a12d286b6e6fdd9e9af0b2babd06dd5c41b9d7346",
+      "sha256": "bba3f34794ae769e85c32c2c4cba7c02fcce0671611d748df786c235c002edea",
       "counts": {
         "information": 1,
         "warning": 2
@@ -65,7 +65,7 @@
     {
       "resource": "carlos-forms/adfv2/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "930fd661f1a0b3ada887ea1a12d286b6e6fdd9e9af0b2babd06dd5c41b9d7346",
+      "sha256": "bba3f34794ae769e85c32c2c4cba7c02fcce0671611d748df786c235c002edea",
       "counts": {
         "information": 2,
         "warning": 2
@@ -74,7 +74,7 @@
     {
       "resource": "carlos-forms/alpha/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "8a13952359fbc50f29c26b30250736e1de39e7eb09e236a8934006f568f99ff9",
+      "sha256": "439fe5f0106fa0116edc1b17ae4e24e75245ecee55d5954f15462c5d20aa0cf3",
       "counts": {
         "information": 1,
         "warning": 2
@@ -83,7 +83,7 @@
     {
       "resource": "carlos-forms/alpha/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "8a13952359fbc50f29c26b30250736e1de39e7eb09e236a8934006f568f99ff9",
+      "sha256": "439fe5f0106fa0116edc1b17ae4e24e75245ecee55d5954f15462c5d20aa0cf3",
       "counts": {
         "information": 2,
         "warning": 2
@@ -380,7 +380,7 @@
     {
       "resource": "carlos-forms/chart-checklist/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "197ab7974cf0fdc0ad090de06092171e6b3ec41d89a108dac63090cad503e2d3",
+      "sha256": "583a95ed7df2bdfce63d40d92d5469a887acb6d9ea183eeefc940b5a54a934fb",
       "counts": {
         "information": 628,
         "warning": 2
@@ -389,7 +389,7 @@
     {
       "resource": "carlos-forms/chart-checklist/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "197ab7974cf0fdc0ad090de06092171e6b3ec41d89a108dac63090cad503e2d3",
+      "sha256": "583a95ed7df2bdfce63d40d92d5469a887acb6d9ea183eeefc940b5a54a934fb",
       "counts": {
         "information": 2,
         "warning": 2
@@ -596,7 +596,7 @@
     {
       "resource": "carlos-forms/immunallergies/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "f4b585c23f5e7e3d14b3d637bb596c97ebce66f5196f7d5481c7131632f91fcb",
+      "sha256": "41df259ed1b577c7bd7cf0677750a3ee0c5e127137f24520d334cc4fd1a1c36a",
       "counts": {
         "information": 1,
         "warning": 2
@@ -605,7 +605,7 @@
     {
       "resource": "carlos-forms/immunallergies/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "f4b585c23f5e7e3d14b3d637bb596c97ebce66f5196f7d5481c7131632f91fcb",
+      "sha256": "41df259ed1b577c7bd7cf0677750a3ee0c5e127137f24520d334cc4fd1a1c36a",
       "counts": {
         "information": 2,
         "warning": 2
@@ -812,7 +812,7 @@
     {
       "resource": "carlos-forms/mmse/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "f51e61809234236a57aa9a4f17c31df1d3d533f6f8a043e4c2c35527c2060782",
+      "sha256": "bde97638ddca70d3bd8bec03d8b99bf4af9553f457a3bd2aa2ab0f9ac537aaba",
       "counts": {
         "information": 1,
         "warning": 2
@@ -821,7 +821,7 @@
     {
       "resource": "carlos-forms/mmse/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "f51e61809234236a57aa9a4f17c31df1d3d533f6f8a043e4c2c35527c2060782",
+      "sha256": "bde97638ddca70d3bd8bec03d8b99bf4af9553f457a3bd2aa2ab0f9ac537aaba",
       "counts": {
         "information": 2,
         "warning": 2
@@ -848,7 +848,7 @@
     {
       "resource": "carlos-forms/perimenopausal/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "0ee963a913d9fa62c1736f6d1ff370bac56b984f43c9a57db6ec55cdf0892103",
+      "sha256": "f61d8c639433f60009e16a95b1f2944bc9c65ca9065616e3e60ba42c2973517a",
       "counts": {
         "information": 1,
         "warning": 2
@@ -857,7 +857,7 @@
     {
       "resource": "carlos-forms/perimenopausal/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "0ee963a913d9fa62c1736f6d1ff370bac56b984f43c9a57db6ec55cdf0892103",
+      "sha256": "f61d8c639433f60009e16a95b1f2944bc9c65ca9065616e3e60ba42c2973517a",
       "counts": {
         "information": 2,
         "warning": 2

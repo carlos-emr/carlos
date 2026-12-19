@@ -44,14 +44,15 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     @Override public String family() { return "native-row"; }
     @Override public boolean canFinishLegacyWindow() { return true; }
     @Override public Set<String> capabilities() {
-        return Set.of("choice-group", "clinic-prefill", "date-normalization", "demographic-prefill",
-                "edition-layout", "historical-defaults", "provider-prefill", "provider-signature",
-                "repeat-groups", "save-and-print", "shared-grid", "signature-text", "static-fields",
-                "template-print");
+        return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "date-normalization",
+                "date-picker", "date-shortcut",
+                "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
+                "historical-defaults", "provider-prefill", "provider-signature", "repeat-groups", "repeating-rows",
+                "save-and-print", "shared-grid", "signature-text", "static-fields", "template-print", "visit-grid");
     }
 
     @Override public String legacyRoute(FrmRecord record) {
-        for (var form : NativeRowForm.values()) if (form.legacy.isInstance(record)) return form.table;
+        for (var form : NativeRowForm.values()) if (form.legacy.isInstance(record)) return form.view();
         return null;
     }
 

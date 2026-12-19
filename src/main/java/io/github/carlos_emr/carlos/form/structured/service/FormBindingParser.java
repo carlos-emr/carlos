@@ -287,9 +287,14 @@ public final class FormBindingParser {
         if (node.has("enter")) {
             require(kind == Kind.TEXTAREA && "shift-newline".equals(text(node.get("enter"))), "Invalid enter policy");
         }
+        var shortcut = DoubleClick.DEFAULT;
         if (node.has("doubleClick")) {
-            require(valueType == ValueType.DATE && "toggle-today".equals(text(node.get("doubleClick"))),
-                    "Invalid date shortcut");
+            require(valueType == ValueType.DATE, "Shortcut requires a date");
+            shortcut = switch (text(node.get("doubleClick"))) {
+                case "toggle-today" -> DoubleClick.TOGGLE_TODAY;
+                case "set-today" -> DoubleClick.SET_TODAY;
+                default -> throw new IllegalArgumentException("Invalid date shortcut");
+            };
         }
         if (node.has("invalidMessage")) {
             require(valueType != ValueType.PLAIN && text(node.get("invalidMessage")).length() <= 512,
@@ -298,8 +303,7 @@ public final class FormBindingParser {
         return new Semantics(valueType, digits, scale, node.path("maxlength").intValue(),
                 node.path("required").booleanValue(), node.path("emptyHint").booleanValue(),
                 node.has("enter") ? Enter.SHIFT_NEWLINE : Enter.DEFAULT,
-                node.has("doubleClick") ? DoubleClick.TOGGLE_TODAY : DoubleClick.DEFAULT,
-                node.path("invalidMessage").asText(""),
+                shortcut, node.path("invalidMessage").asText(""),
                 node.has("dateFormat") ? DateOrder.YEAR_FIRST : DateOrder.LEGACY, minYear, maxYear);
     }
 

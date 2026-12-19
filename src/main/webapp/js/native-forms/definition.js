@@ -73,7 +73,8 @@ const Definition = (() => {
       if ('invalidMessage' in f) requireTrue('valueType' in f && text(f.invalidMessage) &&
         f.invalidMessage.length<=512,'Invalid validation message');
       if ('enter' in f) requireTrue(f.type==='textarea' && f.enter==='shift-newline','Invalid keyboard rule');
-      if ('doubleClick' in f) requireTrue(f.valueType==='date' && f.doubleClick==='toggle-today','Invalid shortcut');
+      if ('doubleClick' in f) requireTrue(f.valueType==='date' &&
+        ['toggle-today','set-today'].includes(f.doubleClick),'Invalid shortcut');
       if (f.valueType==='date') dateKeys.add(k);
       if (f.type==='textarea' || f.type==='text') textCount++;
       if (f.type==='checkbox' && !('group' in f)) checkCount++;

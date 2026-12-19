@@ -32,9 +32,10 @@
       "required": ["mode", "surface", "actionPosition", "actionAlign"],
       "properties": {
         "mode": {"const": "single"},
-        "surface": {"enum": ["paper", "compact", "shaded"]},
+        "surface": {"enum": ["paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender"]},
         "actionPosition": {"enum": ["top", "bottom", "both"]},
-        "actionAlign": {"enum": ["left", "center"]}
+        "actionAlign": {"enum": ["left", "center"]},
+        "plannerLabel": {"$ref": "#/$defs/label"}
       }
     },
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}(?![\\s\\S])"},
@@ -46,7 +47,8 @@
         "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
         "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
         "vertical-rules", "visit", "visits", "wide", "wide-title-column",
-        "bold", "monospace", "sans", "screen-only", "underlined"
+        "bold", "monospace", "sans", "screen-only", "underlined",
+        "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before"
       ]
     },
     "text": {"type": "string", "minLength": 1, "maxLength": 8192, "pattern": "\\S"},
@@ -220,7 +222,7 @@
       "anyOf": [
         {"properties": {"kind": {"const": "element"}}, "required": ["tag", "items"]},
         {"properties": {"kind": {"enum": ["field", "mirror"]}}, "required": ["key"]},
-        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex", "clientName", "clientAddress", "clientDOB",
+        {"properties": {"kind": {"const": "display"}, "value": {"enum": ["age", "sex", "clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
           "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax"]}}, "required": ["value"]},
         {"properties": {"kind": {"const": "notice"}}, "required": ["value"]},
         {"properties": {"kind": {"const": "caption"}}, "required": ["items"]},

@@ -2,9 +2,9 @@
 
 **Scope.** Retain the CARLOS chart, existing session, chart permissions, patient and appointment context, names, bookmarks, print destinations and history. The two public form repositories contain separately versioned data. No patient record goes in either repository. No package can install controller code, supply an executable expression or specify a SQL query. eForms are excluded.
 
-The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for twelve forms and seventeen route names. The other 49 forms need a writer, a reader or both. No removal has passed the full clinical acceptance process.
+The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 33 forms and 38 route names. The other 28 still need a reader, a writer or additional capabilities. No removal has passed the full clinical acceptance process.
 
-## Revision 5
+## Release 2026.08
 
 The [FHIR Questionnaire contract](standards.md) defines the input identities, types, constraints and required CARLOS screen extension. The [specification index](specifications.md) lists each package’s required features, examples and gaps. The [visual review](visual-review.md) distinguishes stock CARLOS, OSCAR 19 and the FHIR candidate. Require matching screens for every page, state and supported viewport before retirement unless a specific correction has been reviewed.
 
@@ -66,7 +66,7 @@ A form declares a **date**, its historical spelling and whichever date affordanc
 }
 ```
 
-Use the existing default day-first spelling for a field stored as day/month/year. A field can declare `doubleClick: "toggle-today"` for the historical double-click shortcut. A text box locked against typing can still expose a configured calendar. A read-only chart, locked dependency or historical viewer cannot change it. The package can narrow storage bounds. A contradictory range fails when opening the form.
+Use the existing default day-first spelling for a field stored as day/month/year. A field can declare `doubleClick: "toggle-today"` to clear a populated date or fill a blank one. Use `doubleClick: "set-today"` where a double click always sets the clinic date, including when the field already contains a date. A text box locked against typing can still expose a configured calendar. A read-only chart, locked dependency or historical viewer cannot change it. The package can narrow storage bounds. A contradictory range fails when opening the form.
 
 [NativeCalendar](../../src/main/webapp/js/native-forms/calendar.js) owns calendar interaction, language selection, local-day handling, selection, cancellation, validation and cleanup. Both field editing and measurement observation dates use it. Only the CARLOS host loads [Flatpickr 4.6.13](../../src/main/webapp/library/flatpickr/flatpickr.min.js), the same local distribution as billing. The JSP pins script and stylesheet hashes. It loads the matching bundled locale for French, Portuguese, Polish or Spanish and otherwise uses the English calendar. This does not translate the clinical text. No remote resource, legacy calendar shim or package script is required.
 
@@ -112,11 +112,11 @@ python3 scripts/native-form-specifications.py --forms "$FORMS" --rourke "$ROURKE
 python3 scripts/native-form-dependencies.py --forms "$FORMS" --rourke "$ROURKE" --check
 ```
 
-Preflight must reject a staged directory that is missing, unapproved, duplicated or extra. Keep all other forms on the existing routes. A report of 17 routes includes six BC-AR screens. It represents twelve distinct clinical workflows.
+Preflight must reject a staged directory that is missing, unapproved, duplicated or extra. Keep all other forms on the existing routes. The current 38 routes include six BC-AR screens and represent 33 distinct workflows. See the [release trials](release-2026.08.md) before selecting data for a particular province.
 
 ## Remaining migration order
 
-1. Finish the outstanding calculator and input policies on the eight remaining rehabilitation forms. Verify on-Next prompts, checkbox counts, range warnings, helper images, preserved invalid historical values, capacity and missing scores. Resolve the Grip mean precision and the historical self-efficacy and self-management limitations before writing those scores.
-2. Complete and independently verify the other four Rourke editions, including the two historical layouts in the original unnumbered form. Keep its directory name `rourke-2000` and label **Rourke**. Treat the missing OSCAR 19 Rourke 2020 route as a documented reference gap. Check native revisions, existing flag discriminators, print content and measurements by edition.
-3. Migrate the other 37 destinations by common storage and interaction needs. Use the [individual acceptance checks](capabilities.md) for obstetric and newborn records, general assessments, specialist questionnaires, growth and monitoring, chart lookups, lab presets, letters and billing. Preserve the different provincial layouts. Unavailable tables, ambiguous terminology, unresolved aliases and absent third-party actions need specific evidence before use.
+1. Recheck all existing candidates against the release build after any renderer, database, workflow or package change. Keep the approved release for every historical pin. Inspect stored selections separately from visible suggestions. Record page-level screenshot differences, clinical rule oracles, complete side effects and all native report destinations.
+2. Qualify the older Rourke editions by source layout, including both historical layouts in the original unnumbered form. Keep its directory name `rourke-2000` and label **Rourke**. Do not substitute a current visit grid for unknown or older flag layouts. Rourke 2020 has no native OSCAR 19.5036 source route.
+3. Group the remaining forms by storage and interaction requirements. Use the [individual acceptance checks](capabilities.md) for obstetric and newborn records, general assessments, growth charts, chart lookups, lab presets, letters and billing. Preserve the different provincial layouts. Missing tables, unsupported column widths, ambiguous terminology and absent third-party actions need specific evidence before use.
 4. Repeat the original CARLOS, supported OSCAR and candidate journeys per form, including actual button order, popups, keyboard interaction, printing, history, data changes and recovery. Require actual database comparisons, independent clinical acceptance, backup and rollback tests. Retire only the superseded implementation once all consumers have passed with its old code removed. Preserve the route, historical assets, data reader, migration tests and auditability.

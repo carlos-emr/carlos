@@ -117,7 +117,7 @@ record NativeRowStore(Connection connection, NativeRowForm form) {
     Map<String, String> read(int patient, int source, boolean lock) throws SQLException {
         if (source <= 0 || patient <= 0) throw new IllegalArgumentException("Invalid native revision");
         // A driver can expose TINYINT(1) as boolean. Widening on read preserves noncanonical legacy values.
-        String selected = form.columns.values().stream().map(c -> c.flag()
+        String selected = form.columns.values().stream().map(c -> "tinyint(1)".equals(c.type())
                 ? "CAST(" + c.quoted() + " AS DECIMAL(4,0))" : c.quoted()).collect(Collectors.joining(","));
         String sql = "SELECT " + selected + " FROM " + form.table + " WHERE demographic_no=? AND "
                 + form.primary + "=?" + (lock ? " FOR UPDATE" : "");

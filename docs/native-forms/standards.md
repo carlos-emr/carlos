@@ -14,7 +14,7 @@ Clinical approval remains separate. A valid resource can still display the wrong
 | Question `type`, `required`, `readOnly`, `maxLength`, `answerOption` | Semantic and answer constraints. Numeric precision, date format, empty choices and native control grouping are preserved in the layout. Each legacy radio flag stays a separate Boolean, with the original exclusivity rules. Never coerce a blank to false when loading history. |
 | Question `text` | Verified standalone wording when available. Screen text remains in its reviewed location. Some input meanings rely on a row heading and a visit column together. |
 | `extension` with the CARLOS native-layout URL, `valueAttachment.data` | Base64-encoded UTF-8 JSON, with media type `application/json`, following the [CARLOS layout extension definition](fhir/native-layout.json). The renderer creates approved components and applies bounded presentation properties. The package cannot supply script, a stylesheet, raw HTML, a fetch URL or event handlers. |
-| `artifact-versionAlgorithm` and `answerOption.valueCoding.system` | Geometry releases declare semantic versioning. Every coded choice has a project URI scoped to its form and linkId. Codes preserve the existing stored values. Older R4 packages remain readable. |
+| `artifact-versionAlgorithm` and `answerOption.valueCoding.system` | Every current package declares semantic versioning. Every coded choice has a project URI scoped to its form and linkId. Codes preserve the existing stored values. Older R4 packages remain readable. |
 | `modifierExtension[0]` and `implicitRules` | The HL7 SDC rendering-critical marker. CARLOS rejects resources that omit or change these markers or declare extra modifiers. |
 
 The following fragment shows the two distinct identifiers. The ordinary extension carries the layout. The modifier identifies which ordinary extension must be understood.
@@ -58,7 +58,7 @@ In layout format 1, `template.pages[].items[]` is an ordered tree of grids, rows
 
 ### Screen geometry and interaction
 
-The [geometry schema](schema/geometry.schema.json) defines the shared, declarative screen vocabulary. The two new releases embed `geometry` inside the required layout attachment. The corresponding `assets/geometry.json` is its readable authoring copy. The reader rejects any difference and projects the embedded copy into the view. When geometry is present it specifies the visible pages. The existing template remains the compatibility and binding contract. Older releases without geometry continue through the versioned renderer.
+The [geometry schema](schema/geometry.schema.json) defines the shared, declarative screen vocabulary. Forms with custom geometry embed `geometry` inside the required layout attachment. The corresponding `assets/geometry.json` is its readable authoring copy. The reader rejects any difference and projects the embedded copy into the view. When geometry is present it specifies the visible pages. The existing template remains the compatibility and binding contract. Older releases without geometry continue through the versioned renderer.
 
 | Part | Host behaviour |
 |---|---|
@@ -94,5 +94,7 @@ python3 scripts/native-form-specifications.py --forms "$FORMS" --rourke "$ROURKE
 node scripts/native-form-fhir-schema.cjs "$FHIR_SCHEMA" "$FORMS" "$ROURKE"
 python3 scripts/native-form-fhir-example.py
 ```
+
+The [release validation log](evidence/hl7-2026.08.json) covers all 63 resources against both the R4 core and SDC Advanced Rendering profiles, and the CARLOS extension against R4. This includes the two historical resources. The host preserves approved pre-SDC archives. All new exports include the version algorithm.
 
 Run the [offline HL7 validation procedure](fhir/validation.md) to check R4 and the SDC Advanced Rendering Questionnaire profile. The [release evidence](evidence/hl7-validation.json) records exact resource digests, counts and limitations for Rourke 2017 and BC-AR 2020. The remaining catalogue has schema and projection checks only. External terminology validation, independent exchange and clinical release decisions remain separate.

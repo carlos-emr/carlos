@@ -425,6 +425,90 @@
       ],
       "required": true,
       "active": "70ac95c60a669a9ed7b09fe4119cf74fd8a7478455d500121457791dafb9d7a6"
+    },
+    {
+      "id": "alpha",
+      "views": [
+        "formalpha"
+      ],
+      "formClass": "Alpha",
+      "table": "formAlpha",
+      "family": "native-row",
+      "manifests": [
+        "b2997b674982ded1b2ca00d8f27a5196db2e58516a03ddeb385aa1d5c6f62585"
+      ],
+      "required": true,
+      "active": "b2997b674982ded1b2ca00d8f27a5196db2e58516a03ddeb385aa1d5c6f62585"
+    },
+    {
+      "id": "immunallergies",
+      "views": [
+        "formimmunallergy"
+      ],
+      "formClass": "ImmunAllergy",
+      "table": "formImmunAllergy",
+      "family": "native-row",
+      "manifests": [
+        "1b16e637740298cca1b2e932f1040946c9bf886bc42dde7665f68ecb0727f548"
+      ],
+      "required": true,
+      "active": "1b16e637740298cca1b2e932f1040946c9bf886bc42dde7665f68ecb0727f548"
+    },
+    {
+      "id": "mmse",
+      "views": [
+        "formmmse"
+      ],
+      "formClass": "MMSE",
+      "table": "formMMSE",
+      "family": "native-row",
+      "manifests": [
+        "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f"
+      ],
+      "required": true,
+      "active": "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f"
+    },
+    {
+      "id": "perimenopausal",
+      "views": [
+        "formperimenopausal"
+      ],
+      "formClass": "PeriMenopausal",
+      "table": "formPeriMenopausal",
+      "family": "native-row",
+      "manifests": [
+        "c7dce77064897a966bf737716787d94c703b19a1eba118006f8eec24d6108bbe"
+      ],
+      "required": true,
+      "active": "c7dce77064897a966bf737716787d94c703b19a1eba118006f8eec24d6108bbe"
+    },
+    {
+      "id": "adfv2",
+      "views": [
+        "formadfv2"
+      ],
+      "formClass": "AdfV2",
+      "table": "formAdfV2",
+      "family": "native-row",
+      "manifests": [
+        "aa0b30ba50c944feb152a7174eb22dcf90fe93eac2f3e5b122243fb9d22bde51"
+      ],
+      "required": true,
+      "active": "aa0b30ba50c944feb152a7174eb22dcf90fe93eac2f3e5b122243fb9d22bde51"
+    },
+    {
+      "id": "chart-checklist",
+      "views": [
+        "formbcclientchartchecklist"
+      ],
+      "formClass": "BCClientChartChecklist",
+      "table": "formBCClientChartChecklist",
+      "family": "native-row",
+      "manifests": [
+        "87fb337a136b59542c871cf7f7b594c3d5780b533a3d6ceb86cf4b7208e1b3fc"
+      ],
+      "required": true,
+      "active": "87fb337a136b59542c871cf7f7b594c3d5780b533a3d6ceb86cf4b7208e1b3fc"
     }
   ]
 }

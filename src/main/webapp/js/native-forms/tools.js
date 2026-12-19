@@ -53,6 +53,7 @@ class NativeTools {
                     new Set(pageKeys).size !== pageKeys.length || pageKeys.some(key => !token(key) || reserved.includes(key)))
                 throw new Error('Invalid print selection');
         }
+        if (Object.hasOwn(ctx, 'plannerUrl')) NativeTools.local(ctx.plannerUrl);
         if (ctx.aboutUrl) {
             const link = new URL(ctx.aboutUrl);
             if (link.protocol !== 'https:' || link.username || link.password || link.search || link.hash)
@@ -147,9 +148,9 @@ class NativeTools {
         if (!this.changes.editable(key)) return;
         const field = this.view.model.fields.get(key);
         const current = this.view.read(key);
-        if (action === 'clear' || action === 'toggle') {
-            const today = this.clinicDay();
-            this.changes.setText(key, action === 'toggle' && !current ? Definition.formatDate(today, field) : '');
+        if (action === 'clear' || action === 'toggle' || action === 'today') {
+            const setToday = action === 'today' || (action === 'toggle' && !current);
+            this.changes.setText(key, setToday ? Definition.formatDate(this.clinicDay(), field) : '');
             return;
         }
         this.calendar.open({
@@ -198,10 +199,10 @@ class NativeTools {
         if (node.notes) return this.popup(this.context.notesUrl);
         this.measure(node.target, this.view.model.fields.get(node.target).measurement);
     }
-    popup(url, external = false) {
+    popup(url, external = false, features) {
         if (!url) return window.alert('This reference is unavailable. Please contact support.');
         if (external) return window.open(url, '_blank', 'noopener,noreferrer');
-        const opened = window.open(NativeTools.local(url), '_blank');
+        const opened = window.open(NativeTools.local(url), '_blank', features);
         if (!opened) return window.alert('The window was blocked. Allow pop-ups for this site and try again.');
         opened.opener = null;
     }

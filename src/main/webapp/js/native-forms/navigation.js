@@ -46,16 +46,25 @@ class NativeNavigation {
     }
 
     static single(view, sheet, tabs, spec) {
+        const planner = Object.hasOwn(spec, 'plannerLabel');
+        if (planner !== Object.hasOwn(view.model.context, 'plannerUrl')) throw new Error('Unbound planner');
         if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
-                !['paper', 'compact', 'shaded'].includes(spec.surface) ||
+                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'cream', 'lavender'].includes(spec.surface) ||
                 !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
-                !['left', 'center'].includes(spec.actionAlign) || Object.keys(spec).length !== 4) {
+                !['left', 'center'].includes(spec.actionAlign) || Object.keys(spec).length !== (planner ? 5 : 4)) {
             throw new Error('Invalid single-page navigation');
         }
         tabs.hidden = true;
         sheet.dataset.surface = spec.surface;
         sheet.dataset.actionAlign = spec.actionAlign;
-        const actions = () => view.footer(view.model.definition.actions);
+        const actions = () => {
+            const bar = view.footer(view.model.definition.actions);
+            if (planner) {
+                const label = NativeNavigation.label(spec.plannerLabel);
+                bar.append(makeButton(label, null, () => view.events.planner(), 'planner'));
+            }
+            return bar;
+        };
         if (spec.actionPosition !== 'bottom') sheet.prepend(actions());
         if (spec.actionPosition !== 'top') sheet.append(actions());
     }

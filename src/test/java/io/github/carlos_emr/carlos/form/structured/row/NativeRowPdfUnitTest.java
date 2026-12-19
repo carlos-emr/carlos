@@ -43,7 +43,8 @@ class NativeRowPdfUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = NativeRowForm.class, names = "SELF_ASSESSMENT", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = NativeRowForm.class,
+            names = {"MENTAL_1", "MENTAL_14", "MENTAL_42", "COUNSELING", "POSITION_HAZARD"})
     void rendersEveryPageUsingTheMatchingClinicalTemplate(NativeRowForm form) throws IOException {
         var row = new HashMap<String, String>();
         for (var column : form.controls.values()) {

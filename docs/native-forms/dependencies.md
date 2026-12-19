@@ -72,17 +72,17 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `self-management` | 1 | 1/21/53/0 | global | – | study | eval, index, calculate, print | 49, layout | Test category boundaries, missing Other details, all six cognitive inputs and the communication average. |
 | `sf36` | 1 | 1/11/15/0 | global | – | study | print | 204, layout | Test every page transition, an incomplete group, a Q9 comment and the last Q12 response. |
 | `treatment-preference` | 1 | 1/0/5/0 | global | – | study | print | 3, layout | Choose treatment, control, then either on successive versions. |
-| `adfv2` | 1 | 1/19/12/0 | global | – | – | index, popup, dialog, print | 62, exit only, 6 pending | Toggle capacity and a linked control, enter a leap-day date, then use Save and Save and Exit. |
-| `alpha` | 1 | 1/3/8/0 | global | – | – | dialog, print | 42, exit only, 6 pending | Enter sensitive multiline text using synthetic data, select multiple services, change one Other referral and verify wrapping and line endings after reopen. |
+| `adfv2` | 1 | 1/19/12/0 | global | – | – | index, popup, dialog, print | 62 | Toggle capacity and a linked control, enter a leap-day date, then use Save and Save and Exit. |
+| `alpha` | 1 | 1/3/8/0 | global | – | – | dialog, print | 42 | Enter sensitive multiline text using synthetic data, select multiple services, change one Other referral and verify wrapping and line endings after reopen. |
 | `annual` | 3 | 2/24/25/0 | global | – | – | popup, dialog, print | 184, exit only, 6 pending | Test both branches and page print. |
 | `annual-v2` | 3 | 2/26/24/0 | global | – | – | popup, dialog, print | 367, exit only, 6 pending | Exercise each variant, open and return from consultation, compare new-record defaults with V1 and verify no implicit reuse or conversion of earlier answers. |
-| `chart-checklist` | 1 | 2/20/23/0 | global | dates, setup, locale | – | eval, popup, dialog, calculate, print | 325, exit only, 6 pending | Open an empty checklist and compare every status. |
+| `chart-checklist` | 1 | 2/20/23/0 | global | dates, setup, locale | – | eval, popup, dialog, calculate, print | 325 | Open an empty checklist and compare every status. |
 | `chf` | 1 | 3/21/117/0 | global | dates, setup, English | – | index, popup, dialog, calculate, print | 181, exit only, 6 pending | Check all five corrected aliases, units, visit isolation and print. |
 | `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259, exit only, 6 pending | Change the last second-page medication and an Other vaccine date. |
-| `immunallergies` | 1 | 1/20/5/0 | global | – | – | index, popup, dialog, print | 18, exit only, 6 pending | Test both routes, Other volume, left/right sites and dates. |
-| `mmse` | 1 | 1/4/8/0 | global | – | – | popup, dialog, print | 21, exit only, 6 pending | Reopen an existing row with a missing item and recorded total. |
+| `immunallergies` | 1 | 1/20/5/0 | global | – | – | index, popup, dialog, print | 18 | Test both routes, Other volume, left/right sites and dates. |
+| `mmse` | 1 | 1/4/8/0 | global | – | – | popup, dialog, print | 21 | Reopen an existing row with a missing item and recorded total. |
 | `pall-care` | 1 | 1/12/16/0 | global | – | – | popup, dialog, print | 89, exit only, 6 pending | Save a partially completed middle visit with a later fourth signature. |
-| `perimenopausal` | 1 | 1/12/8/0 | global | – | – | popup, dialog, print | 208, exit only, 6 pending | Exercise Yes/No/blank, variable-length Other values and a fourth-visit change. |
+| `perimenopausal` | 1 | 1/12/8/0 | global | – | – | popup, dialog, print | 208 | Exercise Yes/No/blank, variable-length Other values and a fourth-visit change. |
 | `position-hazard` | 1 | 1/3/8/0 | global | – | – | popup, dialog, print | 91, layout | Combine an exposure and free-text biological hazard, print and return to editing. |
 | `self-assessment` | 1 | 1/3/4/0 | – | – | – | dialog | 93 | Use multiple simultaneous history flags and a blank quantity. |
 | `bc-ar` | 3 | 9/89/453/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 844, exit only, 6 pending | Change a late visit and a risk flag after entering the first page. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 31 |
-| `locale-parity` | 31 |
-| `native-actions` | 31 |
-| `print` | 31 |
-| `validation` | 31 |
-| `value-bindings` | 31 |
+| `conditional-rendering` | 25 |
+| `locale-parity` | 25 |
+| `native-actions` | 25 |
+| `print` | 25 |
+| `validation` | 25 |
+| `value-bindings` | 25 |
 
 ## Reproduce
 

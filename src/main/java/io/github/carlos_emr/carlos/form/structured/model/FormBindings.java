@@ -121,8 +121,8 @@ public record FormBindings(String id, String edition, List<Field> fields, List<S
     public enum DateOrder { LEGACY, YEAR_FIRST }
     /** SHIFT_NEWLINE permits a line break only with Shift and Enter. */
     public enum Enter { DEFAULT, SHIFT_NEWLINE }
-    /** TOGGLE_TODAY clears a populated date or fills an empty date with today. */
-    public enum DoubleClick { DEFAULT, TOGGLE_TODAY }
+    /** TOGGLE_TODAY clears a populated field. SET_TODAY always assigns the clinic date. */
+    public enum DoubleClick { DEFAULT, TOGGLE_TODAY, SET_TODAY }
 
     /**
      * @param valueType scalar validation mode

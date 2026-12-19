@@ -56,8 +56,8 @@ class NativeRowAdapterUnitTest {
 
     private static FormBindings bindings(NativeRowForm form) {
         var fields = form.controls.values().stream().map(c ->
-                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), null, List.of())).toList();
-        return new FormBindings(form.id, "legacy", fields, List.of());
+                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), form.group(c.key()), form.choices(c.key()))).toList();
+        return new FormBindings(form.id, "legacy", fields, form.groups());
     }
 
     @ParameterizedTest
@@ -67,15 +67,17 @@ class NativeRowAdapterUnitTest {
         var opening = fresh(form).opening();
         assertEquals(Boolean.TRUE, opening.context().get("sparse"));
         assertFalse(opening.context().containsKey("pageNumber"));
-        assertTrue(adapter.supports(form.table, form.formClass, form.table));
-        assertFalse(adapter.supports(form.table, form.formClass, "unregistered"));
-        assertFalse(adapter.supportsPrint(form.table, "customReport"));
+        assertTrue(adapter.supports(form.view(), form.formClass, form.table));
+        assertFalse(adapter.supports(form.view(), form.formClass, "unregistered"));
+        assertFalse(adapter.supportsPrint(form.view(), "customReport"));
         assertFalse(adapter.autosave());
         assertTrue(adapter.sparse());
-        assertEquals(form == NativeRowForm.POSITION_HAZARD, adapter.supportsPrint(form.table, "preview"));
-        assertEquals(form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
-                adapter.supportsPrint(form.table, "printall"));
-        assertEquals(NativeRowPdf.action(form), opening.context().get("reportAction"));
+        assertEquals(form == NativeRowForm.POSITION_HAZARD, adapter.supportsPrint(form.view(), "preview"));
+        assertEquals(!form.browserPrint() && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
+                adapter.supportsPrint(form.view(), "printall"));
+        assertEquals(form.browserPrint() ? "browser" : NativeRowPdf.action(form), opening.context().get("reportAction"));
+        assertEquals(form == NativeRowForm.ADF_V2, opening.context().containsKey("plannerUrl"));
+        if (form.browserPrint()) assertFalse(adapter.supportsPrint(form.view(), "browser"));
         assertEquals(form.controls.size(), opening.values().columns().size() + opening.values().flags().size());
         assertEquals(form.controls.keySet().size(), bindings(form).fields().size());
     }
@@ -156,5 +158,105 @@ class NativeRowAdapterUnitTest {
                 Map.of("physicianName", "x".repeat(61)), Map.of("facts", "bad\0text"), Map.of("facts", "\ud800"))) {
             assertThrows(IllegalArgumentException.class, () -> first.apply(fields, invalid, "2"));
         }
+    }
+
+    @Test
+    void admissionKeepsTheApprovedPlannerAndBothPhysicalFlags() {
+        var row = fresh(NativeRowForm.ADF_V2);
+        var fields = bindings(row.form());
+        assertEquals("/decision/annualreview/annualreviewplanner?demographic_no=12&formId=0",
+                row.opening().context().get("plannerUrl"));
+        assertEquals("2024/02/29", row.opening().values().columns().get("sigDate"));
+        assertEquals("Example, Ada", row.details().get("clientName"));
+        assertEquals("1", row.apply(fields, Map.of("capTreatDecN", "on"), "1").get("capTreatDecN"));
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields,
+                Map.of("capTreatDecY", "on", "capTreatDecN", "on"), "1"));
+        var old = new HashMap<>(row.raw());
+        old.put("ID", "8");
+        old.put("capTreatDecN", "1");
+        old.put("capTreatDecY", "1");
+        var conflict = new NativeRowSnapshot(row.form(), 12, 8, 8, old, row.details());
+        var kept = conflict.apply(fields, Map.of("sendFacility", "Test"), "1");
+        assertEquals("1", kept.get("capTreatDecN"));
+        assertEquals("1", kept.get("capTreatDecY"));
+        var repaired = conflict.apply(fields, Map.of("capTreatDecN", "", "capTreatDecY", "on"), "1");
+        assertEquals("0", repaired.get("capTreatDecN"));
+        assertEquals("1", repaired.get("capTreatDecY"));
+    }
+
+    @Test
+    void eachClinicalDateIsValidatedAndStoredInItsColumnType() {
+        var row = fresh(NativeRowForm.IMMUN_ALLERGY);
+        var fields = bindings(row.form());
+        assertEquals("Example, Ada", row.details().get("clientName"));
+        var dates = row.apply(fields, Map.of("dateAdmin", "2024/2/29", "expiDate", "9900/2/28"), "1");
+        assertEquals("2024-02-29", dates.get("dateAdmin"));
+        assertEquals("9900-02-28", dates.get("expiDate"));
+        assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of("expiDate", "9901-01-01"), "1"));
+        var peri = fresh(NativeRowForm.PERI_MENOPAUSAL);
+        var expectedAge = io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAgeAtDate(
+                java.sql.Date.valueOf("2004-02-09"), java.sql.Date.valueOf(LEAP));
+        assertEquals(expectedAge, peri.details().get("clientAge"));
+        assertThrows(IllegalArgumentException.class,
+                () -> peri.apply(bindings(peri.form()), Map.of("ageMenopause", "100"), "1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> peri.apply(bindings(peri.form()), Map.of("date4", "3101-01-01"), "1"));
+        var mmse = fresh(NativeRowForm.MMSE);
+        assertEquals("2024/02/29", mmse.details().get("formDate"));
+        assertEquals(expectedAge, mmse.details().get("clientAge"));
+        var infant = new Demographic(13, "Sam", "Example");
+        infant.setYearOfBirth("2023");
+        infant.setMonthOfBirth("03");
+        infant.setDateOfBirth("20");
+        var actual = NativeRowPrefill.fresh(mmse.form(), infant, null, LEAP).get("age");
+        assertEquals(io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAgeAtDate(
+                java.sql.Date.valueOf("2023-03-20"), java.sql.Date.valueOf(LEAP)), actual);
+        assertTrue(actual.startsWith("11 "));
+        var invalid = new Demographic(12, "Ada", "Example");
+        invalid.setYearOfBirth("2019");
+        invalid.setMonthOfBirth("02");
+        invalid.setDateOfBirth("29");
+        assertEquals("", NativeRowPrefill.fresh(mmse.form(), invalid, null, LEAP).get("age"));
+    }
+
+    @Test
+    void bcChecklistStartsEmptyAndNormalizesOnlyTheSelectedCodeOnScreen() {
+        var row = fresh(NativeRowForm.CHART_CHECKLIST);
+        var fields = bindings(row.form());
+        assertEquals("Test Practice", row.details().get("clinicName"));
+        assertEquals("Ada", row.raw().get("c_givenName"));
+        assertEquals("Example", row.raw().get("c_surname"));
+        assertNull(row.raw().get("c_address"));
+        assertEquals("29/02/2024", row.created());
+        assertEquals(107, row.form().dates.size());
+        assertEquals(107, fields.fields().stream().filter(f -> f.kind() == FormBindings.Kind.SELECT).count());
+        for (var field : fields.fields()) {
+            if (field.kind() == FormBindings.Kind.SELECT) assertEquals("", row.raw().get(field.key()));
+        }
+        var stored = new HashMap<>(row.raw());
+        stored.put("ID", "9");
+        stored.put("status3rd26", "hIgH");
+        stored.put("statusCon0", "coMPLETED");
+        stored.put("status3rd30", "Delayed");
+        stored.put("date3rd26", "2020-02-29");
+        stored.put("c_address", "Preserve the original address");
+        var loaded = new NativeRowSnapshot(row.form(), 12, 9, 9, stored, NativeRowPrefill.details(row.form(), stored));
+        var display = loaded.opening();
+        assertEquals("High", display.values().columns().get("status3rd26"));
+        assertEquals("Completed", display.values().columns().get("statusCon0"));
+        assertEquals("29/02/2020", display.values().columns().get("date3rd26"));
+        assertTrue(display.issues().containsKey("status3rd30"));
+        var changed = loaded.apply(fields, Map.of("dateCon0", "31/12/2025", "status3rd2a1", "Delayed"), "9");
+        assertEquals("2025-12-31", changed.get("dateCon0"));
+        assertEquals("hIgH", changed.get("status3rd26"));
+        assertEquals("coMPLETED", changed.get("statusCon0"));
+        assertEquals("Delayed", changed.get("status3rd30"));
+        assertEquals("Preserve the original address", changed.get("c_address"));
+        assertThrows(IllegalArgumentException.class,
+                () -> loaded.apply(fields, Map.of("status3rd26", "Completed"), "9"));
+        assertThrows(IllegalArgumentException.class,
+                () -> loaded.apply(fields, Map.of("statusCon0", "High"), "9"));
+        assertThrows(IllegalArgumentException.class,
+                () -> loaded.apply(fields, Map.of("status3rd30", "Delayed"), "9"));
     }
 }

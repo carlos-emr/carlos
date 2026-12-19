@@ -43,18 +43,39 @@ class NativeRowPackageIntegrationTest {
     void deployedPackageMatchesItsApprovedColumnsControlsAndWorkflow(NativeRowForm form) throws IOException {
         var directory = Path.of(System.getProperty("carlos.forms.test.root"), form.id);
         var assets = new HashMap<String, String>();
-        for (String file : List.of("assets/workflow.json", "assets/geometry.json", "assets/storage.json")) {
+        for (String file : List.of("assets/workflow.json", "assets/geometry.json", "assets/storage.json", "assets/capabilities.json", "assets/routes.json")) {
             assets.put(file, Files.readString(directory.resolve(file)));
         }
         var formFile = directory.resolve("form.json");
         try (var source = Files.newInputStream(formFile)) {
             var bindings = new FormBindingParser().load(source);
             var adapter = new NativeRowAdapter();
-            var real = new Definition(adapter.family(), form.table, form.formClass, form.table, bindings,
-                    "a".repeat(64), form.id, Files.readString(formFile), assets, null, List.of(form.table));
+            var real = new Definition(adapter.family(), form.view(), form.formClass, form.table, bindings,
+                    "a".repeat(64), form.id, Files.readString(formFile), assets, null, List.of(form.view()));
             adapter.verify(real);
+            var route = real.asset("assets/routes.json");
+            assertEquals("form/" + form.view() + ".jsp", route.required("path").textValue());
+            assertEquals(form.table, route.required("table").textValue());
+            assertEquals(form.formClass, route.required("formClass").textValue());
             assertEquals(form.controls.size(), bindings.fields().size());
-            for (String key : List.copyOf(assets.keySet())) {
+            if (form == NativeRowForm.CHART_CHECKLIST) {
+                var row = new HashMap<String, String>();
+                form.columns.keySet().forEach(k -> row.put(k, null));
+                row.put("demographic_no", "8");
+                var chart = new NativeRowSnapshot(form, 8, 0, 0, row, java.util.Map.of());
+                var edited = chart.apply(bindings, java.util.Map.of("dateCon0", "2024-02-29",
+                        "date3rd26", "29/2/2024", "status3rd26", "High"), "42");
+                assertEquals("2024-02-29", edited.get("dateCon0"));
+                assertEquals("2024-02-29", edited.get("date3rd26"));
+                assertEquals("High", edited.get("status3rd26"));
+                assertThrows(IllegalArgumentException.class,
+                        () -> chart.apply(bindings, java.util.Map.of("dateCon0", "2025-02-29"), "42"));
+            }
+            var requirements = real.asset("assets/capabilities.json");
+            for (var feature : requirements.required("requires")) {
+                assertTrue(adapter.capabilities().contains(feature.textValue()), feature.toString());
+            }
+            for (String key : List.of("assets/workflow.json", "assets/geometry.json", "assets/storage.json")) {
                 var modified = new HashMap<>(assets);
                 modified.put(key, "{}");
                 var bad = new Definition(real.family(), real.view(), real.formClass(), real.table(), bindings,

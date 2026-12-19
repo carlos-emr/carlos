@@ -1,20 +1,20 @@
 # Configurable native forms in CARLOS
 
-**Qualification in progress.** Twelve forms use the configurable host in the test catalogue. The remaining 49 need host integration. Keep the original implementations available until each replacement has completed independent clinical and migration review. This work excludes eForms.
+**[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 33 candidate workflows. The other 28 still use their original implementations. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
 
-See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and two historical variants. The test catalogue admits 12 workflows. None is cleared for retirement.
+See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and two historical variants. None is cleared for retirement.
 
 Start with the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
 
-Read the [qualification report](qualification.md) for the candidate results and limits. The [earlier verification report](verification.md) records the initial three-form baseline.
+The [earlier qualification report](qualification.md) covers the first twelve forms. The [earlier verification report](verification.md) records the initial three-form baseline.
 
 ## Scope and inputs
 
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms 8aa3e86](https://github.com/carlos-emr/carlos-forms/tree/8aa3e86441ac36ad092325f8855516592c32b46f) | 56 non-Rourke package directories |
-| [carlos-forms-rourke 8033b2f](https://github.com/carlos-emr/carlos-forms-rourke/tree/8033b2fd262c175c84fbee63d7c1eac3566d538a) | Five separately licensed Rourke packages |
+| [carlos-forms b1ce786](https://github.com/carlos-emr/carlos-forms/tree/b1ce78617a7d4c1b615fc118a15e55e6f8e12b06) | 56 non-Rourke package directories |
+| [carlos-forms-rourke da6f293](https://github.com/carlos-emr/carlos-forms-rourke/tree/da6f29303c3213f3e71791cc2d302d935aecdad2) | Five separately licensed Rourke packages |
 | OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
 
 The two provincial registries have 150 entries before grouping. There are 55 destinations with a native target and one unresolved BC ECARES registration. The 55 laboratory presets share existing destinations. Add the six direct workflows Internet Access, Satisfaction Scale, Invoice, Counseling, Self Assessment and Rh Immune Globulin. Include suppressed entries when checking a clinic's saved records. Resolve site-defined shortcuts and unmatched registrations during preflight. Keep a historical reader for any local removed form still in use.
@@ -41,7 +41,7 @@ Use the existing session and the [CARLOS MVC standard](../architecture/mvc.md), 
 | 1. Original installation | Walk, Internet Access and Treatment Preference. Verify the OSCAR Walk edition, historical continuations, quotes, Study ID, conflict checks, source wording and print. |
 | 2. Three extensibility proofs | Configure Falls History with the same writer. Use Rourke 2017 for sparse flags, visits and supplemental notes. Use BC-AR 2020 for page-specific and global values, large text, repeated visits and chart imports. |
 | 3. Six more questionnaires | Risk Assessment, Satisfaction Scale, HOME FAST, SF-36, Caregiver SF-36 and CES-D exercise immutable demographics, sequential navigation, textareas, page prompts and explicit scoring. |
-| 4. Remaining 49 | Complete eight rehabilitation questionnaires, the four remaining Rourke editions and the other 37 native workflows in the [capability review](capabilities.md). Require verified clinical calculations, archival readers, historical print fidelity and authorization before release. |
+| 4. Additional workflows | Added 21 qualification candidates across rehabilitation, Rourke and single-screen forms. Verify all interactions, calculations, historical bindings, report destinations and rollback. |
 | 5. Per-form retirement | Rehearse deployment, history and rollback with all earlier steps green. Remove the replaced implementation only after coverage is complete. Repeat tests with its old entry code absent. |
 
 Review-only layouts can support inspection before clinical writes are implemented. Confirm the original handlers, dependencies, hidden controls, conditional blocks and data model of every form individually. Verify all laboratory presets and all six direct workflows even when multiple variants share a writer.

@@ -62,7 +62,10 @@ function packages(roots) {
                 if (workflow?.banner) assert(banner, 'Missing approved banner');
                 context.geometry = geometry;
                 context.layout = assets.get('assets/presentation.json')?.layout;
-                if (geometry.navigation.mode === 'single') context.rowDetails = syntheticRowDetails;
+                if (geometry.navigation.mode === 'single') {
+                    context.rowDetails = syntheticRowDetails;
+                    if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
+                }
                 if (geometry.navigation.mode === 'rows') {
                     assert.equal(workflow.pages.length, geometry.pages.length);
                     context.pageNumber = 1;

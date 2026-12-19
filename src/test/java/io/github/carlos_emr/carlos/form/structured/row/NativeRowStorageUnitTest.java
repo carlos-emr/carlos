@@ -44,7 +44,9 @@ class NativeRowStorageUnitTest {
             case "int(10)", "int(11)" -> "INT";
             case "bigint(11)" -> "BIGINT";
             case "tinyint(1)" -> "TINYINT";
-            case "mediumtext", "longtext" -> "VARCHAR";
+            case "mediumtext", "longtext", "text" -> "VARCHAR";
+            case "char(1)" -> "VARCHAR(1)";
+            case "char(2)" -> "VARCHAR(2)";
             default -> column.type();
         };
         return column.quoted() + " " + type + (column.nullable() ? "" : " NOT NULL");
@@ -66,8 +68,8 @@ class NativeRowStorageUnitTest {
 
     private static FormBindings bindings(NativeRowForm form) {
         var fields = form.controls.values().stream().map(c ->
-                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), null, List.of())).toList();
-        return new FormBindings(form.id, "legacy", fields, List.of());
+                new FormBindings.Field(c.key(), c.kind(), 1, form.readOnly(c.key()), form.group(c.key()), form.choices(c.key()))).toList();
+        return new FormBindings(form.id, "legacy", fields, form.groups());
     }
 
     private static Map<String, String> imported(NativeRowForm form) {
@@ -79,7 +81,7 @@ class NativeRowStorageUnitTest {
                 case "int(10)", "int(11)", "bigint(11)" -> "5";
                 case "date" -> "2019-02-24";
                 case "timestamp" -> null;
-                case "varchar(1)" -> "X";
+                case "varchar(1)", "char(1)", "char(2)" -> "X";
                 default -> "café";
             };
             row.put(c.name(), value);

@@ -77,6 +77,18 @@ class FormBindingParserUnitTest {
     }
 
     @Test
+    void shouldDistinguishSetTodayFromToggleTodayOnDates() throws IOException {
+        var input = sample();
+        ((ObjectNode) input.at("/fields/date")).put("doubleClick", "set-today");
+        var dates = PARSER.project(input).fields().stream()
+                .filter(field -> field.semantics().valueType() == FormBindings.ValueType.DATE)
+                .map(field -> field.semantics().doubleClick()).toList();
+        assertThat(dates).containsExactlyInAnyOrder(FormBindings.DoubleClick.SET_TODAY, FormBindings.DoubleClick.TOGGLE_TODAY);
+        reject(input, d -> ((ObjectNode) d.at("/fields/note")).put("doubleClick", "set-today"));
+        reject(input, d -> ((ObjectNode) d.at("/fields/date")).put("doubleClick", "unknown"));
+    }
+
+    @Test
     void shouldRejectFieldsThatWouldCollideWithSubmissionMetadata() throws IOException {
         var names = new java.util.HashSet<>(FormBindingParser.SUBMISSION_HEADERS);
         names.addAll(List.of("nextPage", "appointmentNo", "nativePatch", "confirmedRanges", "CSRF-TOKEN"));

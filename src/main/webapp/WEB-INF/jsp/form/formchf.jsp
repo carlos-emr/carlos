@@ -457,14 +457,17 @@
                 var today = new Date();
                 var year = today.getFullYear();
                 var age = year - document.forms[0].birthDate.value.split('/', 1);
-                if (age < 18 | age > 85) {
+                if (age < 18 || age > 85) {
                     //alert("Age needs to be between 18 and 85 for the MDRD equation to be valid");
                     return "";
                 }
-                var female_sex = false;
-                if (document.forms[0].sex.value = "F") {
-                    female_sex = true;
+                // Do not assign to the hidden sex control. It is submitted with this revision.
+                var sex = document.forms[0].sex.value.trim().toUpperCase();
+                if ((sex !== "M" && sex !== "F") || !Number.isFinite(age)
+                        || !Number.isFinite(Number(cr)) || Number(cr) <= 0) {
+                    return "";
                 }
+                var female_sex = sex === "F";
                 var eGFR = Math.round(Math.min((186.0
                     * Math.pow((cr / 88.4), -1.154)
                     * Math.pow(age, -0.203)
@@ -1020,19 +1023,19 @@
                                            class="CHFTextarea" name="creat1"
                                            onchange="if (checkIt(this,'^\\d{2,3}$','Creatinine is usually between 62-115!\n Please use just numbers in the format NN or NNN')) {eGFR1.value=geteGFR(this.value);};"
                                            maxlength="3" size="4"
-                                           value="<%= props.getProperty("creat1", "") %>"/> mmol/L
+                                           value="<%= props.getProperty("creat1", "") %>"/> &micro;mol/L
                     </td>
                     <td width="24%"><input tabindex="164" type="text"
                                            class="CHFTextarea" name="creat2"
                                            onchange="if (checkIt(this,'^\\d{2,3}$','Creatinine is usually between 62-115!\n Please use just numbers in the format NN or NNN')) {eGFR2.value=geteGFR(this.value);};"
                                            maxlength="3" size="4"
-                                           value="<%= props.getProperty("creat2", "") %>"/> mmol/L
+                                           value="<%= props.getProperty("creat2", "") %>"/> &micro;mol/L
                     </td>
                     <td width="25%"><input tabindex="264" type="text"
                                            class="CHFTextarea" name="creat3"
                                            onchange="if (checkIt(this,'^\\d{2,3}$','Creatinine is usually between 62-115!\n Please use just numbers in the format NN or NNN')) {eGFR3.value=geteGFR(this.value);};"
                                            maxlength="3" size="4"
-                                           value="<%= props.getProperty("creat3", "") %>"/> mmol/L
+                                           value="<%= props.getProperty("creat3", "") %>"/> &micro;mol/L
                     </td>
                 </tr>
                 </tr>

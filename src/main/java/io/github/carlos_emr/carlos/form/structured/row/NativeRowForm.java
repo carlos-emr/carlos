@@ -19,10 +19,16 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.carlos.form.FrmAdfV2Record;
+import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
+import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
+import io.github.carlos_emr.carlos.form.FrmImmunAllergyRecord;
+import io.github.carlos_emr.carlos.form.FrmMMSERecord;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm1Record;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm14Record;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm42Record;
+import io.github.carlos_emr.carlos.form.FrmPeriMenopausalRecord;
 import io.github.carlos_emr.carlos.form.FrmPositionHazardRecord;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmSelfAssessmentRecord;
@@ -40,6 +46,228 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    CHART_CHECKLIST("chart-checklist", "BCClientChartChecklist", FrmBCClientChartChecklistRecord.class,
+            "day-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(70)", true, null,
+                        "patientName"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "c_surname c_givenName"),
+            group("varchar(100)", true, null,
+                        "c_address c_clinicName"),
+            group("varchar(70)", true, Kind.SELECT,
+                        "statusCon0 statusCon1 statusCon2 statusCon3 statusCon4 statusCon5 statusCon6"
+                        + " statusCon7 statusCon8 statusCon9 statusCon10 statusCon11 statusCon12 statusCon13"
+                        + " statusConA0 statusConA1 statusConA2 statusConA3 statusConA4 statusConA5 statusConA6"
+                        + " statusConA7 statusConA8 statusConA9 statusConA10 status1st0 status1st1 status1st2"
+                        + " status1st3 status1st4 status1st5 status1st6 status1st7 status1st8 status1st9"
+                        + " status1st10 status1st11 status1st12 status1st13 status2nd0 status2nd1 status2nd2"
+                        + " status2nd3 status2nd4 status2nd5 status2nd6 status2nd7 status2nd8 status2nd9"
+                        + " status2nd10 status2nd11 status2nd12 status3rd10 status3rd11 status3rd12 status3rd13"
+                        + " status3rd14 status3rd15 status3rd16 status3rd17 status3rd18 status3rd19 status3rd110"
+                        + " status3rd111 status3rd112 status3rd113 status3rd20 status3rd21 status3rd22"
+                        + " status3rd23 status3rd24 status3rd25 status3rd26 status3rd27 status3rd28 status3rd29"
+                        + " status3rd2a0 status3rd2a1 status3rd2a2 status3rd2a3 status3rd30 status3rd31"
+                        + " status3rd32 status3rd33 status3rd34 status3rd35 status3rd36 status3rd37 status3rd38"
+                        + " status3rd39 status3rd40 status3rd41 status3rd42 status3rd50 status3rd51 status3rd52"
+                        + " status3rd53 status3rd54 status3rd55 status3rd56 statusOther0 statusOther1"
+                        + " statusOther2 statusOther3 statusOther4 statusOther5 statusOther6"),
+            group("date", true, Kind.TEXT,
+                        "dateCon0 dateCon1 dateCon2 dateCon3 dateCon4 dateCon5 dateCon6 dateCon7 dateCon8"
+                        + " dateCon9 dateCon10 dateCon11 dateCon12 dateCon13 dateConA0 dateConA1 dateConA2"
+                        + " dateConA3 dateConA4 dateConA5 dateConA6 dateConA7 dateConA8 dateConA9 dateConA10"
+                        + " date1st0 date1st1 date1st2 date1st3 date1st4 date1st5 date1st6 date1st7 date1st8"
+                        + " date1st9 date1st10 date1st11 date1st12 date1st13 date2nd0 date2nd1 date2nd2 date2nd3"
+                        + " date2nd4 date2nd5 date2nd6 date2nd7 date2nd8 date2nd9 date2nd10 date2nd11 date2nd12"
+                        + " date3rd10 date3rd11 date3rd12 date3rd13 date3rd14 date3rd15 date3rd16 date3rd17"
+                        + " date3rd18 date3rd19 date3rd110 date3rd111 date3rd112 date3rd113 date3rd20 date3rd21"
+                        + " date3rd22 date3rd23 date3rd24 date3rd25 date3rd26 date3rd27 date3rd28 date3rd29"
+                        + " date3rd2a0 date3rd2a1 date3rd2a2 date3rd2a3 date3rd30 date3rd31 date3rd32 date3rd33"
+                        + " date3rd34 date3rd35 date3rd36 date3rd37 date3rd38 date3rd39 date3rd40 date3rd41"
+                        + " date3rd42 date3rd50 date3rd51 date3rd52 date3rd53 date3rd54 date3rd55 date3rd56"
+                        + " dateOther0 dateOther1 dateOther2 dateOther3 dateOther4 dateOther5 dateOther6"),
+            group("varchar(70)", true, Kind.TEXT,
+                        "descOther0 descOther1 descOther2 descOther3 descOther4 descOther5 descOther6 descCon0"
+                        + " descCon1 descCon2 desc1st0 desc1st1 desc2nd0 desc2nd1 desc3rd10 desc3rd11 desc3rd20"
+                        + " desc3rd21 desc3rd30 desc3rd31 desc3rd40 desc3rd41 desc3rd50 desc3rd51"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "genderYes genderNo"),
+            group("varchar(40)", true, Kind.TEXT,
+                        "cCon0 cCon1 cCon2 cCon3 cCon4 cCon5 cCon6 cCon7 cCon8 cCon9 cCon10 cCon11 cCon12"
+                        + " cCon13 cConA0 cConA1 cConA2 cConA3 cConA4 cConA5 cConA6 cConA7 c1st0 c1st1 c1st2"
+                        + " c1st3 c1st4 c1st5 c1st6 c1st7 c1st8 c1st9 c1st10 c1st11 c2nd0 c2nd1 c2nd2 c2nd3 c2nd4"
+                        + " c2nd5 c2nd6 c2nd7 c2nd8 c2nd9 c2nd10 c3rd10 c3rd11 c3rd12 c3rd13 c3rd14 c3rd15 c3rd16"
+                        + " c3rd17 c3rd18 c3rd19 c3rd110 c3rd111 c3rd20 c3rd21 c3rd22 c3rd23 c3rd24 c3rd25 c3rd26"
+                        + " c3rd27 c3rd2a0 c3rd2a1 c3rd2a2 c3rd2a3 c3rd30 c3rd31 c3rd32 c3rd33 c3rd34 c3rd35"
+                        + " c3rd36 c3rd37 c3rd40 c3rd50 c3rd51 c3rd52 c3rd53 c3rd54")),
+    ALPHA("alpha", "Alpha", FrmAlphaRecord.class,
+            Map.of(),
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(60)", true, null,
+                        "pName"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "socialSupport lifeEvents coupleRelationship prenatalCare prenatalEducation"
+                        + " feelingsRePregnancy relationshipParents selfEsteem psychHistory depression"
+                        + " alcoholDrugAbuse abuse womanAbuse childAbuse childDiscipline comments"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "provCounselling homecare assaultedWomen addAppts parentingClasses legalAdvice"
+                        + " postpartumAppts addictPrograms cas babyVisits quitSmoking other1 publicHealth"
+                        + " socialWorker other2 prenatalEdu psych other3 nutritionist therapist other4 resources"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "other1Name other2Name other3Name other4Name")),
+    IMMUN_ALLERGY("immunallergies", "ImmunAllergy", FrmImmunAllergyRecord.class,
+            "year-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(50)", true, null,
+                        "c_surname c_givenName"),
+            group("date", true, Kind.TEXT,
+                        "dateAdmin expiDate"),
+            group("varchar(50)", true, Kind.TEXT,
+                        "tradeName manufacturer lot"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "doseAdminSC doseAdminIM doseAdminml locLtDel locRtDel locLtDelOUQ locRtDelOUQ"
+                        + " locOther InstrStay20 InstrExpectLoc InstrFU disChNoComp"),
+            group("varchar(10)", true, Kind.TEXT,
+                        "doseAdminTxtml")),
+    MMSE("mmse", "MMSE", FrmMMSERecord.class,
+            Map.of(),
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated formDate"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(102)", true, null,
+                        "pName"),
+            group("varchar(32)", true, null,
+                        "age"),
+            group("char(1)", true, null,
+                        "sex"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "diagnosis meds"),
+            group("char(1)", true, Kind.TEXT,
+                        "o_date o_place r_objects a_serial re_name l_name l_repeat l_follow l_read l_write"
+                        + " l_copy"),
+            group("char(2)", true, Kind.TEXT,
+                        "total"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "lc_alert lc_drowsy lc_stupor lc_coma i_dementia i_depression i_normal")),
+    PERI_MENOPAUSAL("perimenopausal", "PeriMenopausal", FrmPeriMenopausalRecord.class,
+            "year-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("char(1)", true, null,
+                        "lastVisited"),
+            group("varchar(102)", true, null,
+                        "pName"),
+            group("char(2)", true, Kind.TEXT,
+                        "ageMenopause ageHysterectomy"),
+            group("varchar(32)", true, null,
+                        "age"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "orf_emYes orf_emNo orf_fhoYes orf_fhoNo orf_fhofYes orf_fhofNo orf_lhYes orf_lhNo"
+                        + " orf_phfYes orf_phfNo orf_warYes orf_warNo orf_tsbYes orf_tsbNo orf_hipYes orf_hipNo"
+                        + " orf_ieYes orf_ieNo orf_llciYes orf_llciNo orf_csYes orf_csNo orf_cYes orf_cNo"
+                        + " orf_aYes orf_aNo orf_cptdYes orf_cptdNo orf_dcYes orf_dcNo orf_adYes orf_adNo"
+                        + " orf_tmYes orf_tmNo cs_mcYes cs_mcNo cs_mpYes cs_mpNo cs_hfYes cs_hfNo cs_vdYes"
+                        + " cs_vdNo cs_dsiYes cs_dsiNo cs_lisaYes cs_lisaNo cs_lbcYes cs_lbcNo cs_hbiYes cs_hbiNo"
+                        + " crf_fhhdYes crf_fhhdNo crf_haYes crf_haNo crf_hchfYes crf_hchfNo crf_hhaYes crf_hhaNo"
+                        + " crf_hdYes crf_hdNo crf_csYes crf_csNo crf_hbpYes crf_hbpNo crf_lhcYes crf_lhcNo"
+                        + " crf_htYes crf_htNo crf_hlcYes crf_hlcNo crf_oYes crf_oNo crf_slYes crf_slNo"
+                        + " rh_fhbcYes rh_fhbcNo rh_phbcYes rh_phbcNo rh_phocYes rh_phocNo rh_hYes rh_hNo"
+                        + " rh_hwroYes rh_hwroNo rh_hpcbYes rh_hpcbNo rh_fhadYes rh_fhadNo rh_fhccYes rh_fhccNo"
+                        + " rh_oYes rh_oNo phrtYes phrtNo estrogenYes estrogenNo progesteroneYes progesteroneNo"
+                        + " hrtYes hrtNo"),
+            group("varchar(255)", true, Kind.TEXTAREA,
+                        "orf_comments cs_comments crf_comments rh_comments cm_comments"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "rh_other"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "cm_cs cm_vds cm_other1 cm_o1 cm_other2 cm_o2 other1 other2 other3"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "whenHrt"),
+            group("varchar(100)", true, Kind.TEXTAREA,
+                        "reasonDiscontinued etohUse1 etohUse2 etohUse3 etohUse4 smokingCessation1"
+                        + " smokingCessation2 smokingCessation3 smokingCessation4 exercise1 exercise2 exercise3"
+                        + " exercise4 vision1 vision2 vision3 vision4 lowFat1 lowFat2 lowFat3 lowFat4 tdLast1"
+                        + " tdLast2 tdLast3 tdLast4 calcium1 calcium2 calcium3 calcium4 flu1 flu2 flu3 flu4"
+                        + " vitaminD1 vitaminD2 vitaminD3 vitaminD4 pneumovax1 pneumovax2 pneumovax3 pneumovax4"
+                        + " papSmear1 papSmear2 papSmear3 papSmear4 height1 height2 height3 height4"
+                        + " bloodPressure1 bloodPressure2 bloodPressure3 bloodPressure4 weight1 weight2 weight3"
+                        + " weight4 cbe1 cbe2 cbe3 cbe4 bmd1 bmd2 bmd3 bmd4 mammography1 mammography2"
+                        + " mammography3 mammography4 other11 other12 other13 other14 other21 other22 other23"
+                        + " other24 other31 other32 other33 other34"),
+            group("date", true, Kind.TEXT,
+                        "date1 date2 date3 date4 date5 date6 date7 date8 pneumovaxDate")),
+    ADF_V2("adfv2", "AdfV2", FrmAdfV2Record.class,
+            "year-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(60)", true, null,
+                        "c_patientname"),
+            group("varchar(80)", true, Kind.TEXT,
+                        "sendFacility poaSdm phyComment phyAbdomen highRiskProb1 investPlanCare1 highRiskProb2"
+                        + " investPlanCare2 highRiskProb3 investPlanCare3 highRiskProb4 investPlanCare4"),
+            group("tinyint(1)", true, Kind.RADIO,
+                        "capTreatDecY capTreatDecN"),
+            group("varchar(100)", true, Kind.TEXT,
+                        "advDirective communication appetDysphWeight sleepEnergy depreSymptom problemBehav"
+                        + " funcStatus fallFracture pain continence sysSkin socialSupp sysOther phyGenAppear"
+                        + " phyRespiratory phySkin"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "actProblem inactProblem courseOverYear medications pertLabInvest"),
+            group("varchar(255)", true, Kind.TEXT,
+                        "allergy diet"),
+            group("date", true, Kind.TEXT,
+                        "influDate pneuDate sigDate"),
+            group("varchar(50)", true, Kind.TEXT,
+                        "mantDateRes immuOthers phyEyes phyEars phyOralHygeine phyBreast"),
+            group("varchar(10)", true, Kind.TEXT,
+                        "phyWeight phyHeight"),
+            group("varchar(16)", true, Kind.TEXT,
+                        "phyBPlying phyBPStanding"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "phyCardHeartSound phyPeriPulse phyOther phyNeurological phyReflexes phyBabinski"
+                        + " phyPower phyTone phyPowerOther"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "phyMMSE"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "signature sigName")),
     COUNSELING("counseling", "Counseling", FrmCounselingRecord.class,
             Map.of("visitCreated", "day-first"),
             group("int(10)", false, null,
@@ -227,6 +455,20 @@ enum NativeRowForm {
     final Map<String, Column> controls;
     final List<Column> insert;
 
+    NativeRowForm(String id, String formClass, Class<? extends FrmRecord> legacy, String order, Group... groups) {
+        this(id, formClass, legacy, dateColumns(order, groups), groups);
+    }
+
+    private static Map<String, String> dateColumns(String order, Group[] groups) {
+        var dates = new LinkedHashMap<String, String>();
+        for (var group : groups) {
+            if (group.kind != null && "date".equals(group.type)) {
+                for (String key : group.names.split(" ")) dates.put(key, order);
+            }
+        }
+        return Map.copyOf(dates);
+    }
+
     NativeRowForm(String id, String formClass, Class<? extends FrmRecord> legacy, Map<String, String> dates,
                   Group... groups) {
         this.id = id;
@@ -260,16 +502,63 @@ enum NativeRowForm {
 
     record Column(String name, String type, boolean nullable, Kind kind) {
         String key() { return "formCreated".equals(name) ? "visitCreated" : name; }
-        boolean flag() { return kind == Kind.CHECKBOX; }
+        boolean flag() { return kind != null && kind.flag(); }
         String quoted() { return "`" + name + "`"; }
+    }
+
+    List<Set<String>> groups() {
+        return this == ADF_V2 ? List.of(Set.of("capTreatDecY", "capTreatDecN")) : List.of();
+    }
+
+    String group(String key) {
+        return this == ADF_V2 && groups().getFirst().contains(key) ? "p1_capTreatDec" : null;
+    }
+
+    /** Codes are specific to their row. Displaying a recognized old spelling never rewrites its stored value. */
+    List<String> choices(String key) {
+        if (this != CHART_CHECKLIST || !controls.containsKey(key) || controls.get(key).kind != Kind.SELECT) {
+            return List.of();
+        }
+        return switch (key) {
+            case "status3rd26" -> List.of("", "Low", "Medium", "High", "Unknown");
+            case "status3rd2a0" -> List.of("", "Discussed", "IM", "PO", "Declined");
+            case "status3rd2a1" -> List.of("", "Discussed", "Yes", "Delayed", "Declined");
+            case "status3rd2a2", "status3rd2a3", "status3rd30" -> List.of("", "Discussed", "Yes", "Declined");
+            default -> List.of("", "Discussed", "Completed", "Not Applicable", "Late Into Care",
+                    "At Physician's Office", "Declined");
+        };
+    }
+
+    boolean dayFirst() {
+        return this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
+    }
+
+    boolean browserPrint() {
+        return switch (this) {
+            case ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST -> true;
+            default -> false;
+        };
+    }
+
+    int maxYear() {
+        return this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
     }
 
     boolean readOnly(String key) {
         return this == SELF_ASSESSMENT && Set.of("name", "sex", "p_birthdate").contains(key);
     }
 
+    /** Native servlet paths are case sensitive, independent of table identifier casing. */
+    String view() {
+        return switch (this) {
+            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST ->
+                    table.toLowerCase(java.util.Locale.ROOT);
+            default -> table;
+        };
+    }
+
     static NativeRowForm find(String view) {
-        for (var form : values()) if (form.table.equals(view)) return form;
+        for (var form : values()) if (form.view().equals(view)) return form;
         return null;
     }
 }

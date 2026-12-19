@@ -205,6 +205,42 @@ async function documentReportChecks(browser) {
         }
         await close();
     }
+    const dated = payload('browser');
+    Object.assign(dated.definition.fields.note, {valueType: 'date', doubleClick: 'set-today'});
+    const calendar = {kind: 'icon', target: 'note', icon: 'calendar'};
+    dated.definition.pages[0].items.push(calendar);
+    dated.context.geometry.pages[0].items.push(calendar);
+    dated.record.note = '15/11/2023';
+    const form = await mount(browser, dated);
+    const field = form.page.locator('#item-note');
+    await field.dblclick();
+    assert.equal(await field.inputValue(), '29/02/2024');
+    await field.dblclick();
+    assert.equal(await field.inputValue(), '29/02/2024');
+    assert.deepEqual(JSON.parse((await form.submit()).nativePatch), {note: '29/02/2024'});
+    await form.close();
+    dated.readOnly = true;
+    const locked = await mount(browser, dated);
+    await locked.page.locator('#item-note').dispatchEvent('dblclick');
+    assert.equal(await locked.page.locator('#item-note').inputValue(), '15/11/2023');
+    await locked.close();
+    const browserOnly = payload('browser');
+    browserOnly.context.geometry.navigation.plannerLabel = 'Open planner';
+    const missing = await mount(browser, browserOnly, {invalid: true});
+    await missing.close();
+    browserOnly.context.plannerUrl = '/planner?formId=99';
+    const local = await mount(browser, browserOnly);
+    await local.page.evaluate(() => {
+        window.print = () => { window.printed = true; };
+        window.open = url => { window.opened = url; return {}; };
+    });
+    await local.page.locator('#item-note').fill('Not yet saved');
+    await local.page.locator('[data-action=browserPrint]').last().click();
+    await local.page.getByRole('button', {name: 'Open planner'}).first().click();
+    assert(await local.page.evaluate(() => window.printed));
+    assert.equal(await local.page.evaluate(() => window.opened), browserOnly.context.plannerUrl);
+    assert.deepEqual(JSON.parse((await local.submit()).nativePatch), {note: 'Not yet saved'});
+    await local.close();
     const invalid = await mount(browser, payload('other'), {invalid: true});
     await invalid.close();
 }
@@ -1036,6 +1072,7 @@ module.exports = nativeBrowserChecks;
 module.exports.mount = mount;
 module.exports.projectGeometry = projectGeometry;
 module.exports.syntheticRowDetails = Object.freeze({
+    clientAge: '25 years', clientSex: 'F', formDate: '2026/03/01',
     clientName: 'Synthetic client', clientAddress: 'Client address', clientDOB: '2010/01/31',
     clinicName: 'Synthetic clinic', clinicAddress: 'Clinic address', clinicCity: 'City',
     clinicPhone: '123', clinicFax: '456'

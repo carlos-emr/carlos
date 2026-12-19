@@ -109,7 +109,7 @@
         "measurement": {"enum": ["WT", "HT", "HEAD"]},
         "valueType": {"enum": ["date", "decimal"]},
         "dateFormat": {"const": "yyyy/mm/dd"},
-        "doubleClick": {"const": "toggle-today"},
+        "doubleClick": {"enum": ["toggle-today", "set-today"]},
         "minYear": {"$ref": "#/$defs/year"},
         "maxYear": {"$ref": "#/$defs/year"},
         "integerDigits": {"$ref": "#/$defs/digits"},

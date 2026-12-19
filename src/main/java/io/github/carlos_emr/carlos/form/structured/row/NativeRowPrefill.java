@@ -26,7 +26,9 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.sql.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +42,8 @@ final class NativeRowPrefill {
         if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
             throw new SecurityException("Chart not available");
         }
-        var clinic = form == NativeRowForm.COUNSELING ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
+        var clinic = form == NativeRowForm.COUNSELING || form == NativeRowForm.CHART_CHECKLIST
+                ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
         return fresh(form, chart, clinic, LocalDate.now());
     }
 
@@ -52,8 +55,32 @@ final class NativeRowPrefill {
         values.put("demographic_no", chart.getDemographicNo().toString());
         values.put("formCreated", today.toString());
         switch (form) {
+            case ALPHA, MMSE, PERI_MENOPAUSAL -> {
+                values.put("pName", patientName(chart));
+                if (form == NativeRowForm.MMSE || form == NativeRowForm.PERI_MENOPAUSAL) {
+                    values.put("age", age(chart, today));
+                }
+                if (form == NativeRowForm.MMSE) {
+                    values.put("formDate", today.toString());
+                    values.put("sex", text(chart.getSex()));
+                }
+            }
+            case CHART_CHECKLIST -> {
+                if (clinic == null) throw new IllegalStateException("Clinic data unavailable");
+                values.put("c_clinicName", text(clinic.getClinicName()));
+                values.put("c_surname", text(chart.getLastName()));
+                values.put("c_givenName", text(chart.getFirstName()));
+            }
+            case IMMUN_ALLERGY -> {
+                values.put("c_surname", text(chart.getLastName()));
+                values.put("c_givenName", text(chart.getFirstName()));
+            }
+            case ADF_V2 -> {
+                values.put("c_patientname", patientName(chart));
+                values.put("sigDate", today.toString());
+            }
             case MENTAL_1, MENTAL_14 -> {
-                values.put("clientName", text(chart.getLastName()) + ", " + text(chart.getFirstName()));
+                values.put("clientName", patientName(chart));
                 if (form == NativeRowForm.MENTAL_1) {
                     values.put("clientAddress", String.join(" ", text(chart.getAddress()),
                             text(chart.getCity()), text(chart.getProvince()), text(chart.getPostal())));
@@ -83,6 +110,22 @@ final class NativeRowPrefill {
         return values;
     }
 
+    private static String patientName(Demographic chart) {
+        return text(chart.getLastName()) + ", " + text(chart.getFirstName());
+    }
+
+    private static String age(Demographic chart, LocalDate today) {
+        try {
+            LocalDate born = LocalDate.parse(birth(chart, "-"));
+            if (born.getYear() < 1 || born.isAfter(today)) return "";
+            // The historical column contains a localized age snapshot, including days, weeks and months.
+            return io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAgeAtDate(Date.valueOf(born), Date.valueOf(today));
+        } catch (DateTimeException invalid) {
+            // A partial or invalid chart DOB cannot supply a reliable age.
+            return "";
+        }
+    }
+
     private static String birth(Demographic chart, String separator) {
         String year = text(chart.getYearOfBirth());
         String month = text(chart.getMonthOfBirth());
@@ -101,6 +144,12 @@ final class NativeRowPrefill {
 
     static Map<String, String> details(NativeRowForm form, Map<String, String> row) {
         return switch (form) {
+            case ADF_V2 -> Map.of("clientName", text(row.get("c_patientname")));
+            case CHART_CHECKLIST -> Map.of("clinicName", text(row.get("c_clinicName")));
+            case IMMUN_ALLERGY -> Map.of("clientName", text(row.get("c_surname")) + ", " + text(row.get("c_givenName")));
+            case MMSE -> Map.of("clientName", text(row.get("pName")), "clientAge", text(row.get("age")),
+                    "clientSex", text(row.get("sex")), "formDate", text(row.get("formDate")).replace('-', '/'));
+            case PERI_MENOPAUSAL -> Map.of("clientName", text(row.get("pName")), "clientAge", text(row.get("age")));
             case MENTAL_1 -> Map.of("clientName", text(row.get("clientName")),
                     "clientAddress", text(row.get("clientAddress")));
             case MENTAL_14 -> Map.of("clientName", text(row.get("clientName")),

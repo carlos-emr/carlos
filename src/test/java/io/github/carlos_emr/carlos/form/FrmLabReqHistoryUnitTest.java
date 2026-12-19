@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form;
+
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import javax.sql.DataSource;
+import java.sql.Timestamp;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+@Tag("form")
+class FrmLabReqHistoryUnitTest extends CarlosUnitTestBase {
+    private static final String NOTE = "\n  Review Δ\r\n\t";
+    private static final String OTHER = "  Additional test \n";
+    private static final String ADDRESS = " \nClinic\r\nUnit 3  ";
+
+    @Test
+    void reopensAndPrintsOnlyTheRequestedPatientsNarrativeIncludingOriginalSpacing() throws Exception {
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
+        registerMock(ClinicDAO.class, mock(ClinicDAO.class));
+        var source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:lab-history-" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false");
+        registerMock(DataSource.class, source);
+        try (var db = source.getConnection(); var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE formLabReq(ID INT PRIMARY KEY, demographic_no INT, aci TEXT, otherTest TEXT)");
+            sql.execute("""
+                    CREATE TABLE formLabReq07(ID INT PRIMARY KEY, demographic_no INT, aci TEXT,
+                        patientChartNo VARCHAR(30), formEdited TIMESTAMP)
+                    """);
+            sql.execute("""
+                    CREATE TABLE formLabReq10(ID INT PRIMARY KEY, demographic_no INT, aci TEXT,
+                        patientChartNo VARCHAR(30), copyAddress VARCHAR(100))
+                    """);
+            try (var insert = db.prepareStatement("INSERT INTO formLabReq VALUES(2, 17, ?, ?)")) {
+                insert.setString(1, NOTE);
+                insert.setString(2, OTHER);
+                insert.executeUpdate();
+            }
+            sql.execute("""
+                    INSERT INTO formLabReq07 VALUES
+                        (1, 17, 'older', 'A', '2020-03-10 10:00:00'),
+                        (3, 23, 'other patient', 'B', '2020-03-10 12:00:00')
+                    """);
+            try (var insert = db.prepareStatement("""
+                    INSERT INTO formLabReq07 VALUES(2, 17, ?, 'A', '2020-03-10 11:00:00')
+                    """)) {
+                insert.setString(1, NOTE);
+                insert.executeUpdate();
+            }
+            try (var insert = db.prepareStatement("INSERT INTO formLabReq10 VALUES(2, 17, ?, 'A', ?)")) {
+                insert.setString(1, NOTE);
+                insert.setString(2, ADDRESS);
+                insert.executeUpdate();
+            }
+
+            var original = new FrmLabReqRecord();
+            assertThat(original.getFormRecord(null, 17, 2)).containsEntry("aci", NOTE).containsEntry("otherTest", OTHER);
+            assertThat(original.getPrintRecord(17, 2)).containsEntry("aci", NOTE).containsEntry("otherTest", OTHER);
+            assertThat(original.getPrintRecord(23, 2)).isEmpty();
+
+            var first = new FrmLabReq07Record();
+            assertThat(first.getFormRecord(null, 17, 2)).containsEntry("aci", NOTE);
+            assertThat(first.getPrintRecord(17, 2)).containsEntry("aci", NOTE);
+            assertThat(FrmLabReq07Record.getPrintRecords(17)).extracting(p -> p.getProperty("aci"))
+                    .containsExactlyInAnyOrder("older", NOTE);
+            var cutoff = Timestamp.valueOf("2020-03-10 10:00:00");
+            assertThat(FrmLabReq07Record.getPrintRecordsSince(17, cutoff))
+                    .extracting(p -> p.getProperty("aci")).containsExactly(NOTE);
+
+            var second = new FrmLabReq10Record();
+            assertThat(second.getFormRecord(null, 17, 2)).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS);
+            assertThat(second.getPrintRecord(17, 2)).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS);
+            assertThat(FrmLabReq10Record.getPrintRecords(17)).singleElement()
+                    .satisfies(row -> assertThat(row).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS));
+        }
+    }
+}

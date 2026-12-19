@@ -242,7 +242,7 @@ body:has(#sheet.single-page[data-surface=shaded]) {margin: 0; background: #eee}
     & .form-grid tr {vertical-align: inherit}
     & .form-grid :is(td, th) {padding: 1px; vertical-align: inherit; box-sizing: content-box}
     & .form-grid th {text-align: center; font-weight: bold}
-    &:not([data-surface=shaded]) {
+    &:is([data-surface=paper], [data-surface=compact]) {
         font: 16px Verdana, Helvetica, sans-serif;
         margin-bottom: 1em;
         & .form-grid textarea {vertical-align: top}
@@ -292,4 +292,77 @@ body:has(#sheet.single-page[data-surface=shaded]) {margin: 0; background: #eee}
 }
 @media print {
     #sheet.single-page :is(.native-actions, .gl-screen-only, .print-overflow) {display: none !important}
+}
+
+/* Single-sheet colour, type and table conventions shared by the clinical grids. */
+body:has(#sheet.single-page[data-surface=blue]) {margin-inline: 1px; background: #c4e9f6}
+body:has(#sheet.single-page[data-surface=linen]) {margin: 8px; background: #eee9e9}
+body:has(#sheet.single-page[data-surface=cream]) {background: #fff8dc}
+#sheet.single-page:is([data-surface=plain], [data-surface=blue], [data-surface=linen], [data-surface=cream], [data-surface=lavender]) {
+    margin-bottom: 1em;
+    & .form-grid table {font: 16px Arial, Verdana, Tahoma, Helvetica, sans-serif; text-align: start}
+    & .form-grid td[align=center] > table {margin-inline: auto}
+    & .form-grid li {list-style-position: inside}
+    & .form-grid textarea {vertical-align: top}
+    & .form-grid :is(input, textarea) {box-sizing: border-box}
+    & .form-grid table[cellpadding="2"] > tbody > tr > :is(td,th) {padding: 2px}
+    & .form-grid table[cellpadding="5"] > tbody > tr > :is(td,th) {padding: 5px}
+    & .form-grid table[cellspacing="3"] {border-spacing: 3px}
+    & .form-grid .gl-no-border-left {border-left: 0 !important}
+    & .form-grid .gl-no-border-right {border-right: 0 !important}
+    & .form-grid .gl-fill textarea {width: 100%; overflow: auto}
+    & .form-grid .gl-blue {color: blue}
+    & .form-grid .gl-inverse-heading {background: #486ebd}
+    & .form-grid .gl-mint {background: #99ff99}
+    & .form-grid .gl-ivory {background: ivory}
+    & .native-actions {font: 16px Arial, sans-serif; background: #bbb; padding: 6px 3px; max-width: 940px; gap: 4.46px}
+    & .native-actions .native-button {width: 100px}
+    &[data-surface=plain] {
+        & .form-grid table {font-family: "Times New Roman", serif}
+        & .form-grid th:has(> .gl-sans:only-child) {line-height: 0}
+        & .form-grid th > .gl-sans {line-height: normal}
+        & .form-grid td > input[type=checkbox]:only-child {vertical-align: top}
+        & .form-grid li:has(> span:only-child) {line-height: 0}
+        & .form-grid li::marker, & .form-grid li > span {line-height: normal}
+        & .native-actions {font: inherit; background: white; padding: 3px; gap: .25em}
+        & .native-actions .native-button {width:auto}
+    }
+    &[data-surface=blue] {
+        font: 16px Arial, sans-serif;
+        & .form-grid td:has(> span:only-child) {line-height: 0}
+        & .form-grid td > span:only-child {line-height: normal}
+    }
+    &[data-surface=linen] {margin-bottom: 10pt}
+    &:is([data-surface=linen],[data-surface=cream]) .form-grid table {font-size: 10pt}
+    &:is([data-surface=linen],[data-surface=linen]) {
+        & .form-grid td {vertical-align: top}
+        & .form-grid table, & .form-grid table[border="1"] > tbody > tr > td {border-color: #999}
+    }
+    &[data-surface=cream] {
+        & .form-grid table {border-spacing: 0}
+        & .form-grid table[border="2"] {border: 2px outset}
+        & .form-grid table[border="2"] > tbody > tr > :is(td,th) {border: 1px inset}
+        & .form-grid img {vertical-align: top}
+        & .native-actions {max-width: none; padding: 4px 1px}
+    }
+}
+@media print {
+    #sheet.single-page .gl-break-before {break-before: page}
+}
+#sheet.single-page .native-actions .planner {
+    margin-inline-start: auto;
+    color: #0000ee;
+    text-decoration: underline;
+    font: inherit;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+body:has(#sheet.single-page[data-surface=lavender]) {margin-inline: 1px; background: #bbccff}
+#sheet.single-page[data-surface=lavender] {
+    & .form-grid table {font: 10pt Helvetica, Arial, Verdana, Tahoma, sans-serif}
+    & .form-grid select {all: revert}
+    & .form-grid .date-tool {display: inline-block; padding: 0; border: none; background: transparent; line-height: 0}
+    & .form-grid .date-tool img {vertical-align: baseline}
 }

@@ -95,11 +95,11 @@
         const patch = context.sparse ? hidden('nativePatch') : null;
         const documentReport = context.geometry?.navigation?.mode === 'single' && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
-                !['printall', 'preview'].includes(context.reportAction))) throw new Error('Invalid report action');
+                !['printall', 'preview', 'browser'].includes(context.reportAction))) throw new Error('Invalid report action');
         if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
         if (documentReport && readOnly && !context.printUrl)
             context.labels = {...context.labels, browserPrint: 'Print screen'};
-        const report = documentReport && !readOnly ? new NativeReport(status) : null;
+        const report = documentReport && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
         const view = new FormView(model, {
             action: dispatch, navigate, step,
             change: key => changes.change(key),
@@ -109,7 +109,8 @@
             help: node => tools.help(node),
             age: () => tools.showAge(),
             about: () => tools.popup(context.aboutUrl, true),
-            report: key => tools.report(key)
+            report: key => tools.report(key),
+            planner: () => tools.popup(context.plannerUrl, false, 'width=950,height=700,scrollbars=yes,resizable=yes')
         });
         view.build(readOnly);
         view.refresh(record);

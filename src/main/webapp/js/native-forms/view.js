@@ -149,7 +149,9 @@ class FormView {
     if(f.enter==='shift-newline') node.addEventListener('keydown',event=>{
       if(event.key==='Enter' && !event.shiftKey && !event.isComposing) event.preventDefault();
     });
-    if(f.doubleClick==='toggle-today') node.addEventListener('dblclick',()=>this.events.date(key,'toggle'));
+    if(f.doubleClick) node.addEventListener('dblclick',()=>{
+      this.events.date(key,f.doubleClick==='set-today'?'today':'toggle');
+    });
     if(this.model.context?.layout?.staticText===1 && !mirror && f.readOnly && f.type==='text') {
       if(this.model.definition.profile!=='simple' || f.valueType==='date')throw new Error('Invalid static field');
       node.type='hidden';

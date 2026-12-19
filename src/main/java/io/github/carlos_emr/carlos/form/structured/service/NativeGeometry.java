@@ -43,8 +43,9 @@ final class NativeGeometry {
             "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
             "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
             "vertical-rules", "visit", "visits", "wide", "wide-title-column",
-            "bold", "monospace", "sans", "screen-only", "underlined");
-    private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB",
+            "bold", "monospace", "sans", "screen-only", "underlined",
+            "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before");
+    private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
             "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax");
     private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
     private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
@@ -108,8 +109,11 @@ final class NativeGeometry {
 
     private static boolean validateNavigation(JsonNode nav, int count) throws IOException {
         if (count == 1) {
-            check(nav.isObject() && nav.size() == 4 && "single".equals(nav.path("mode").textValue())
-                    && Set.of("paper", "compact", "shaded").contains(text(nav.path("surface"), 16))
+            if (nav.has("plannerLabel")) text(nav.path("plannerLabel"), 128);
+            check(nav.isObject() && nav.size() == (nav.has("plannerLabel") ? 5 : 4)
+                    && "single".equals(nav.path("mode").textValue())
+                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender")
+                    .contains(text(nav.path("surface"), 16))
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
                     "Invalid single-page navigation");

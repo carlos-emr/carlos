@@ -1,5 +1,7 @@
 # Native form qualification, revision 4
 
+This report describes the initial twelve forms. For later work see the [release qualification](release-2026.08.md).
+
 **Twelve candidate implementations, 49 pending and zero retirements.** All records used in these checks were synthetic. No clinical database was changed. Preserve existing handlers while individual workflows complete verification. Review the [six design changes and release procedure](implementation.md), [individual capabilities](capabilities.md) and [current migration matrix](matrix.md) together.
 
 This report records the pre-FHIR builds. See [revision 5](visual-review.md) for the current build, data and live visual checks.

@@ -143,10 +143,13 @@ function load(dir) {
     };
     if (geometry?.navigation.mode === 'single') {
         context.rowDetails = syntheticRowDetails;
+        if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
         context.sparse = true;
-        if (definition.actions.includes('browserPrint'))
-            context.reportAction = assets.get('assets/capabilities.json')?.requires.includes('save-and-print') ?
-                'printall' : 'preview';
+        if (definition.actions.includes('browserPrint')) {
+            const features = assets.get('assets/capabilities.json').requires;
+            context.reportAction = features.includes('save-and-print') ? 'printall' :
+                features.includes('browser-print') ? 'browser' : 'preview';
+        }
     }
     if (!paged && (workflow?.ranges?.length || workflow?.calculations?.length || workflow?.guide || workflow?.stepLabels)) {
         const {ranges, calculations, guide, stepLabels} = workflow;
@@ -292,6 +295,13 @@ async function inspect(page, index, data) {
             const bars = navigation.mode === 'tabs' || (single && navigation.actionPosition === 'both') ? 2 : 1;
             if (actions.length !== bars || !actions.every(visible))
                 errors.push('Missing or hidden form actions');
+            if (single && navigation.plannerLabel) {
+                for (const bar of actions) {
+                    const planner = bar.querySelector('button.planner');
+                    if (!planner || planner.textContent !== navigation.plannerLabel ||
+                            !visible(planner) || !window.listens(planner, 'click')) errors.push('Unbound planner');
+                }
+            }
             const links = Array.from(document.querySelectorAll('#pages button.nav-link'));
             if (single && (pageCount !== 1 || links.some(visible))) errors.push('Unexpected page navigation');
             if (!single && links.some(link => !visible(link))) errors.push('Hidden page link');

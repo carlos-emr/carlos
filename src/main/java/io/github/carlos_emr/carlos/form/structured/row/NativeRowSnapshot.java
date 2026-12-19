@@ -64,12 +64,14 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     }
 
     String created() {
-        String value = raw.get("formCreated");
+        return displayDate(raw.get("formCreated"));
+    }
+
+    private String displayDate(String value) {
         if (value == null || value.startsWith("0000-")) return value == null ? "" : value;
         try {
             var date = LocalDate.parse(value);
-            return form == NativeRowForm.COUNSELING || form == NativeRowForm.SELF_ASSESSMENT
-                    ? DISPLAY.format(date) : value.replace('-', '/');
+            return form.dayFirst() ? DISPLAY.format(date) : value.replace('-', '/');
         } catch (DateTimeException invalid) {
             return value;
         }
@@ -88,10 +90,17 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     issues.put(key, Issue.UNRECOGNIZED.code());
                 }
             } else {
-                String shown = "formCreated".equals(column.name()) && rawValue != null ? created() : rawValue;
+                String shown = rawValue;
+                if ("date".equals(column.type()) && rawValue != null) {
+                    shown = displayDate(rawValue);
+                } else if (column.kind() == FormBindings.Kind.SELECT && rawValue != null) {
+                    var choice = form.choices(key).stream().filter(rawValue::equalsIgnoreCase).findFirst();
+                    if (choice.isPresent()) shown = choice.get();
+                    else issues.put(key, Issue.UNRECOGNIZED.code());
+                }
                 values.put(key, shown);
                 if (form.dates.containsKey(key) && shown != null && !shown.isEmpty()
-                        && date(shown, form.dates.get(key)) == null) {
+                        && date(shown, form.dates.get(key), form.maxYear()) == null) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
                 }
             }
@@ -99,7 +108,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         context.put("rowDetails", details);
-        String report = NativeRowPdf.action(form);
+        if (form == NativeRowForm.ADF_V2) {
+            context.put("plannerUrl", "/decision/annualreview/annualreviewplanner?demographic_no=" + patient + "&formId=" + source);
+        }
+        String report = form.browserPrint() ? "browser" : NativeRowPdf.action(form);
         if (report != null) context.put("reportAction", report);
         return new Opening(created(), "", fingerprint(), new LegacyFormValues(values, flags, Map.of()), Set.of(),
                 context, issues, false);
@@ -138,7 +150,11 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                 }
                 String rule = form.dates.get(key);
                 if (rule != null) {
-                    var parsed = date(value, rule);
+                    // The browser date control can also post ISO. FieldValueRules has already
+                    // checked the calendar bounds and year range of this typed date.
+                    boolean iso = field.semantics().valueType() == FormBindings.ValueType.DATE
+                            && value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+                    var parsed = iso ? LocalDate.parse(value) : date(value, rule, form.maxYear());
                     if (!value.isEmpty() && parsed == null) throw new IllegalArgumentException("Invalid native date");
                     // Only DATE columns are normalized. An approved date in a varchar keeps the user's spelling.
                     if ("date".equals(column.type())) value = parsed == null ? null : parsed.toString();
@@ -146,12 +162,19 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             }
             candidate.put(column.name(), value);
         }
+        for (var group : form.groups()) {
+            if (group.stream().anyMatch(edits::containsKey)
+                    && group.stream().filter(k -> "1".equals(candidate.get(k))).count() > 1) {
+                throw new IllegalArgumentException("Conflicting native choices");
+            }
+        }
         for (var column : form.insert) {
             String text = candidate.get(column.name());
             if (text == null) continue;
             String type = column.type();
-            if (type.startsWith("varchar(") && text.codePointCount(0, text.length()) >
-                    Integer.parseInt(type.substring(8, type.length() - 1))
+            if ((type.startsWith("varchar(") || type.startsWith("char(")) && text.codePointCount(0, text.length()) >
+                    Integer.parseInt(type.substring(type.indexOf('(') + 1, type.length() - 1))
+                    || "text".equals(type) && text.getBytes(StandardCharsets.UTF_8).length > 65535
                     || "mediumtext".equals(type) && text.getBytes(StandardCharsets.UTF_8).length > 16777215) {
                 throw new IllegalArgumentException("Value exceeds native storage");
             }
@@ -160,6 +183,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     }
 
     static LocalDate date(String value, String order) {
+        return date(value, order, 3100);
+    }
+
+    private static LocalDate date(String value, String order, int maxYear) {
         boolean yearFirst = value.matches("[0-9]{4}([/-])[0-9]{1,2}\\1[0-9]{1,2}");
         boolean dayFirst = value.matches("[0-9]{1,2}([/-])[0-9]{1,2}\\1[0-9]{4}");
         if (!yearFirst && !dayFirst || yearFirst && "day-first".equals(order) || dayFirst && "year-first".equals(order)) {
@@ -167,7 +194,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         var parts = value.split("[/-]");
         int year = Integer.parseInt(parts[yearFirst ? 0 : 2]);
-        if (year < 1900 || year > 3100) return null;
+        if (year < 1900 || year > maxYear) return null;
         try {
             return LocalDate.of(year, Integer.parseInt(parts[1]), Integer.parseInt(parts[yearFirst ? 2 : 0]));
         } catch (DateTimeException invalid) {
