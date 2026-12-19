@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -117,6 +118,6 @@ public class BcPrivatePaymentService {
     }
 
     private static boolean isPaidPrivate(String status) {
-        return status != null && MSPReconcile.PAIDPRIVATE.equals(status.trim());
+        return MSPReconcile.PAIDPRIVATE.equals(StringUtils.trim(status));
     }
 }

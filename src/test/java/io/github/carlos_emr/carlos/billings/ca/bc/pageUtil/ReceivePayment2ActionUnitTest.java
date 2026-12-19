@@ -117,15 +117,15 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** The action with its own recording payment service, in this test's transactions. */
-    private class RecordingAction extends ReceivePayment2Action {
+    /** The action with its own recording payment service, in the given transactions. */
+    private static class RecordingAction extends ReceivePayment2Action {
         final RecordingPayments payments;
 
-        RecordingAction() {
-            this(new RecordingPayments());
+        RecordingAction(RecordingTransactionManager transactions) {
+            this(new RecordingPayments(), transactions);
         }
 
-        private RecordingAction(RecordingPayments payments) {
+        private RecordingAction(RecordingPayments payments, RecordingTransactionManager transactions) {
             super(payments, transactions);
             this.payments = payments;
         }
@@ -222,7 +222,7 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
 
     private RecordingAction postAction(String master, String bill, String amount, String method) {
         request.setMethod("POST");
-        RecordingAction action = new RecordingAction();
+        RecordingAction action = new RecordingAction(transactions);
         action.setBillingmasterNo(master);
         action.setBillNo(bill);
         action.setAmountReceived(amount);
