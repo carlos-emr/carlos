@@ -15,6 +15,14 @@ public interface ClinicalSummaryAgent {
     default boolean providesChartCoverageAudit() { return false; }
 
     /**
+     * True only for an agent that can PROVE a document was screened for instructions to an AI before it was summarised: a
+     * gateway whose answer to a request carrying {@code "prescreen": "required"} holds the pre-screen's counts (see
+     * {@link HttpClinicalSummaryAgent}). The direct Ollama adapter calls the model with the document text and has no
+     * pre-screen, so it answers false; a document summary that requires the pre-screen refuses with it.
+     */
+    default boolean screensDocuments() { return false; }
+
+    /**
      * Revalidate the backend and return an immutable model/configuration revision for caching.
      * Null opts out: an agent display name alone cannot identify changing downstream models.
      * Implementations must not include source text or credentials in this identity.

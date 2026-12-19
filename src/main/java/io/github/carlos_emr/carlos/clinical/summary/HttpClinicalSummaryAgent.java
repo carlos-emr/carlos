@@ -11,6 +11,9 @@ import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgentP
 
 /** Framework-neutral bridge to an operator-configured agent service on numeric loopback. */
 public final class HttpClinicalSummaryAgent implements ClinicalSummaryAgent {
+    /** The request field a host sets to {@link #PRESCREEN_REQUIRED} to get the pre-screen's counts back as proof. */
+    public static final String PRESCREEN_FIELD = "prescreen";
+    public static final String PRESCREEN_REQUIRED = "required";
     private final int port;
     private final String path;
     private final String name;
@@ -53,12 +56,25 @@ public final class HttpClinicalSummaryAgent implements ClinicalSummaryAgent {
     @Override
     public int requestBytes() { return requestBytes; }
 
+    /** This adapter can prove the pre-screen ran, provided the service answers the counts (see {@link #generate}). */
+    @Override
+    public boolean screensDocuments() { return true; }
+
     @Override
     public JsonNode generate(JsonNode request) throws IOException {
         // The agent API carries the canonical schema. Any provider grammar projection belongs
         // to the configured backend; the host still validates its returned output locally.
         JsonNode response = post(port, path, JSON.writeValueAsBytes(request), timeoutMs);
-        exactFields(response, Set.of("contract_version", "request_id", "status", "output"));
+        if (PRESCREEN_REQUIRED.equals(request.path(PRESCREEN_FIELD).asText(null))) {
+            // The host asked for proof that the document was screened: an answer without it (an older or different
+            // service) is refused, and the proof must be exactly the four counts, not a claim of any other shape.
+            if (!validPrescreenCounts(response.get(PRESCREEN_FIELD))) {
+                throw new ClinicalSummaryAgentRefusedException(ClinicalSummaryAgentRefusedException.Kind.PRESCREEN_NOT_CONFIRMED);
+            }
+            exactFields(response, Set.of("contract_version", "request_id", "status", "output", PRESCREEN_FIELD));
+        } else {
+            exactFields(response, Set.of("contract_version", "request_id", "status", "output"));
+        }
         if (!response.path("contract_version").isIntegralNumber()
                 || !response.get("contract_version").equals(request.get("contract_version"))
                 || !request.get("request_id").equals(response.path("request_id"))
@@ -66,6 +82,22 @@ public final class HttpClinicalSummaryAgent implements ClinicalSummaryAgent {
             throw new IOException("Mismatched or incomplete agent response");
         }
         return response.get("output");
+    }
+
+    /**
+     * The pre-screen's counts as a gateway proves them: an object of exactly {@code sentences}, {@code calls}, {@code flagged}
+     * and {@code wrapped}, each a non-negative integer, with at least one sentence screened in at least one classifier call (a
+     * document with text always has a sentence, so a proof of zero sentences or zero calls proves nothing and is refused), and no
+     * more flagged sentences than sentences. It is the service's own claim: its shape is checked here, not its truth.
+     */
+    static boolean validPrescreenCounts(JsonNode counts) {
+        if (counts == null || !counts.isObject() || counts.size() != 4) return false;
+        for (String key : new String[] {"sentences", "calls", "flagged", "wrapped"}) {
+            JsonNode value = counts.get(key);
+            if (value == null || !value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 0) return false;
+        }
+        int sentences = counts.get("sentences").asInt();
+        return sentences >= 1 && counts.get("calls").asInt() >= 1 && counts.get("flagged").asInt() <= sentences;
     }
 
     @Override

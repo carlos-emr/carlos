@@ -222,7 +222,8 @@ final class ClinicalSummaryGenerationPipeline {
         ClinicalSummaryHostChecks.Tolerated settled = ClinicalSummaryHostChecks.tolerateStructure(
                 ClinicalSummaryHostChecks.mergeIdenticalClaims(generated), part.get("sources"));
         synchronized (tolerated) { tolerated.addAll(settled.notes()); }
-        generated = completeCoverage(settled.output(), part.get("sources"));
+        // A claim that cites a source the agent itself marked excluded contradicts that review: refused here.
+        generated = completeCoverage(ClinicalSummaryInstructionText.refuseExcludedCitations(settled.output()), part.get("sources"));
         ClinicalSummaryGenerationService.validateGenerated(generated, part.get("sources"), true);
         for (String field : List.of("sections", "claims", "coverage")) part.set(field, generated.get(field).deepCopy());
         ClinicalSummaryArtifact validated = new ClinicalSummaryArtifact(part);
@@ -272,7 +273,7 @@ final class ClinicalSummaryGenerationPipeline {
         return List.of(left, right);
     }
 
-    static final String UNEXPLAINED = "no statement cites this note and the model gave no reason; recorded by the host.";
+    static final String UNEXPLAINED = "no statement cites this note and the model gave no reason.";
 
     /** Sources the agent neither cited nor reviewed, as recorded by {@link #completeCoverage}. */
     static List<String> unexplainedSources(JsonNode generated) {
@@ -323,7 +324,7 @@ final class ClinicalSummaryGenerationPipeline {
             if (count != null && !reviewed.contains(id)) {
                 coverage.addObject().put("source_id", id).put("status", "cited")
                         .put("reason", id + ": cited by " + count + (count == 1 ? " statement" : " statements")
-                                + " in this draft; recorded by the host.");
+                                + " in this draft.");
             }
             if (count == null && !reviewed.contains(id)) {
                 coverage.addObject().put("source_id", id).put("status", "reviewed_not_cited")

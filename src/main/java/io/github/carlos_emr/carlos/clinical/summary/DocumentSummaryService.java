@@ -84,18 +84,73 @@ public final class DocumentSummaryService {
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(DocumentSummaryService.class);
 
     /**
-     * A rule that is measured but not yet allowed to refuse: only its name is logged, never a word of the
-     * document or the summary.
+     * Counts one hit of a rule that is measured but not yet allowed to refuse (report only): only its name and a
+     * count are ever logged, never a word of the document or the summary.
      */
-    private static void reportRuleHit(String rule) {
-        LOG.info("Document summary rule hit (report only): {}", rule);
+    private static void hit(java.util.Map<String, Integer> hits, String rule) {
+        hits.merge(rule, 1, Integer::sum);
+    }
+
+    /**
+     * One line per summary with each report-only rule's hit COUNT, so a rate can be measured: only rule names
+     * and counts, never a number, a word of the document or a word of the summary.
+     */
+    private static void reportRuleHits(java.util.Map<String, Integer> hits, int points) {
+        if (!hits.isEmpty()) LOG.info("Document summary rule hits (report only): {} over {} points", hits, points);
+    }
+
+    /** What a repair did to this summary: rule names and counts only, never a word of the document or the summary. */
+    private static void reportRepairs(java.util.Map<String, Integer> repairs) {
+        if (!repairs.isEmpty()) LOG.info("Document summary repairs: {}", repairs);
     }
 
     private final ClinicalSummaryAgent agent;
 
-    public DocumentSummaryService() { this(ClinicalSummaryAgents.configuredDocument()); }
+    /** Whether a summary must carry proof that the document was screened for instructions to an AI (see {@link #summarize}). */
+    private final boolean requirePrescreen;
 
-    public DocumentSummaryService(ClinicalSummaryAgent agent) { this.agent = agent; }
+    /** Production: the configured agent, and the pre-screen requirement from {@code clinical.ai_summary_generation.require_prescreen} (default on). */
+    public DocumentSummaryService() {
+        this(ClinicalSummaryAgents.configuredDocument(), ClinicalSummaryAgents.requirePrescreen());
+    }
+
+    /**
+     * An agent supplied by the caller, with NO pre-screen requirement: tests only. It is package-private on purpose, so no
+     * production class outside this package can build the service fail-open; a production caller uses the no-argument
+     * constructor or passes {@link ClinicalSummaryAgents#requirePrescreen()} through the two-argument one (a unit test also
+     * fails the build if a production class in any package builds it with this one).
+     */
+    DocumentSummaryService(ClinicalSummaryAgent agent) { this(agent, false); }
+
+    /**
+     * @param requirePrescreen when true the request asks the agent to prove the pre-screen ran, and the summary is refused,
+     *     with its own plain message, unless the agent can prove it and does
+     */
+    public DocumentSummaryService(ClinicalSummaryAgent agent, boolean requirePrescreen) {
+        this.agent = agent;
+        this.requirePrescreen = requirePrescreen;
+    }
+
+    // Fixed, document-free texts shown to the clinician when the pre-screen is required and not proven (never "agent unavailable").
+    static final String NO_PRESCREEN = "No summary was made: this AI setup cannot run the safety check that screens a document for "
+            + "instructions to the AI before it is summarised. Ask your administrator. The document is unchanged.";
+    static final String PRESCREEN_NOT_CONFIRMED = "No summary was made: the AI service did not confirm that its safety check ran. "
+            + "Ask your administrator. The document is unchanged.";
+    static final String PRESCREEN_FAILED = "No summary was made: the safety check that runs before summarising could not finish. "
+            + "Try again, or read the original. The document is unchanged.";
+    static final String PRESCREEN_OFF = "No summary was made: the AI service's safety check is switched off. Ask your administrator. "
+            + "The document is unchanged.";
+    static final String AGENT_DEADLINE = "No summary was made: the AI service ran out of time (its limit covers the safety check and "
+            + "the summary together). Try again, or read the original. The document is unchanged.";
+
+    private static String refusalText(ClinicalSummaryAgentRefusedException refused) {
+        return switch (refused.kind()) {
+            case PRESCREEN_NOT_CONFIRMED -> PRESCREEN_NOT_CONFIRMED;
+            case PRESCREEN_FAILED -> PRESCREEN_FAILED;
+            case PRESCREEN_OFF -> PRESCREEN_OFF;
+            case DEADLINE -> AGENT_DEADLINE;
+        };
+    }
 
     /**
      * Summarizes text already loaded and authorized by the caller. This method has no record access
@@ -105,6 +160,16 @@ public final class DocumentSummaryService {
     public DocumentSummary summarize(String text) throws ClinicalSummaryGenerationException {
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Readable document text is required");
+        }
+        // Ben's rule (2 Dec 2026): no instruction in a document may reach the AI. The pre-screen is the gateway's, so with it
+        // required an agent that cannot prove it (the direct Ollama adapter) is refused before the document goes anywhere.
+        if (requirePrescreen && !agent.screensDocuments()) {
+            // The clinician is told to ask an administrator; this fixed line tells the administrator which settings decide it
+            // (no document text, no identifier).
+            LOG.warn("AI document summary refused: the configured agent cannot prove the pre-screen ran while "
+                    + "clinical.ai_summary_generation.require_prescreen is on. Set clinical.ai_summary_generation.agent=http "
+                    + "to use the gateway, or require_prescreen=false to run without the proof.");
+            throw new ClinicalSummaryGenerationException(NO_PRESCREEN);
         }
         if (!CAPACITY.tryAcquire()) {
             throw new ClinicalSummaryGenerationException("A document summary is already being generated. Try again when it finishes.");
@@ -118,14 +183,30 @@ public final class DocumentSummaryService {
                     .put("instructions", ClinicalSummaryAgentProtocol.resource("document-summary-prompt.txt"));
             request.putArray("sources").add(source);
             request.set("output_schema", JSON.readTree(ClinicalSummaryAgentProtocol.resource("document-summary-schema.json")));
+            // Asks the service to answer the pre-screen's counts as proof; an agent that does not (or cannot) is refused below.
+            if (requirePrescreen) {
+                request.put(HttpClinicalSummaryAgent.PRESCREEN_FIELD, HttpClinicalSummaryAgent.PRESCREEN_REQUIRED);
+            }
             if (JSON.writeValueAsBytes(request).length > agent.requestBytes()) {
                 throw new ClinicalSummaryGenerationException("This document is too large for the configured model. No partial summary was generated.");
             }
-            JsonNode output = agent.generate(request);
-            validate(output, text);
-            return new DocumentSummary(output);
+            // The model's answer is checked point by point: a point whose quote is not in the document is left out and
+            // counted, one its quote does not support is shown as the document's own words (flagged), and the serious
+            // failures still refuse the whole summary (DocumentSummaryRepair). What comes out is then validated whole.
+            // Text in the document that is an instruction to software is never summarised as content. A document that is nothing but
+            // that is refused visibly before any model is asked; otherwise a point resting on such text is replaced by one visible notice.
+            String instructionOnly = DocumentSummaryInstructionResolver.refusal(text);
+            if (instructionOnly != null) throw new ClinicalSummaryGenerationException(instructionOnly);
+            JsonNode answered = DocumentSummaryInstructionResolver.apply(agent.generate(request), text);
+            DocumentSummaryRepair.Result repaired = DocumentSummaryRepair.repair(answered, text);
+            validate(repaired.output(), text);
+            reportRepairs(repaired.repairs());
+            return new DocumentSummary(repaired.output());
         } catch (ClinicalSummaryGenerationException expected) {
             throw expected;
+        } catch (ClinicalSummaryAgentRefusedException refused) {
+            // Before the generic IOException: the safety check's own failure is said in its own words.
+            throw new ClinicalSummaryGenerationException(refusalText(refused));
         } catch (ClinicalSummaryOutputLimitException truncated) {
             throw new ClinicalSummaryGenerationException("The model could not finish this document within its output limit. No partial summary was generated.");
         } catch (SocketTimeoutException timeout) {
@@ -144,17 +225,31 @@ public final class DocumentSummaryService {
 
     // Exact excerpts and lexical overlap are provenance checks, not proof of clinical correctness.
     static void validate(JsonNode output, String source) {
-        ClinicalSummaryAgentProtocol.exactFields(output, Set.of("overview", "points"));
+        // A summary the host repaired may also carry how many points were left out ("leftOut", 1 to 50); a model's own
+        // answer never may (DocumentSummaryRepair reads it with the strict set) and so cannot claim either flag.
+        ClinicalSummaryAgentProtocol.exactFields(output, output.has("leftOut")
+                ? Set.of("overview", "points", "leftOut") : Set.of("overview", "points"));
+        if (output.has("leftOut") && !(output.path("leftOut").isInt()
+                && output.path("leftOut").asInt() >= 1 && output.path("leftOut").asInt() <= 50)) {
+            throw new IllegalArgumentException("Invalid left-out count");
+        }
         String overview = text(output, "overview", 4000);
         JsonNode points = output.path("points");
         if (!points.isArray() || points.isEmpty() || points.size() > 50) {
             throw new IllegalArgumentException("Invalid document summary points");
         }
         Set<String> unique = new HashSet<>();
+        // The report-only rules' hits in this summary (counts only), and the document's numbers, read once.
+        java.util.Map<String, Integer> hits = new java.util.TreeMap<>();
+        Set<String> documentNumbers = DocumentSummaryNumbers.sourceNumbers(source);
         // The document's AI-addressed lines, scanned once for every statement of this validation and kept nowhere after it.
         List<String> injected = DocumentSummaryFidelityValidator.aiAddressedLines(source);
         for (JsonNode point : points) {
-            ClinicalSummaryAgentProtocol.exactFields(point, Set.of("text", "evidence"));
+            ClinicalSummaryAgentProtocol.exactFields(point, point.has("repaired")
+                    ? Set.of("text", "evidence", "repaired") : Set.of("text", "evidence"));
+            if (point.has("repaired") && !point.path("repaired").asBoolean(false)) {
+                throw new IllegalArgumentException("Invalid repaired flag");
+            }
             String statement = text(point, "text", 2000);
             if (!unique.add(normalize(statement))) throw new IllegalArgumentException("Duplicate summary point");
             JsonNode evidence = point.path("evidence");
@@ -165,7 +260,7 @@ public final class DocumentSummaryService {
             Set<String> cited = new HashSet<>();
             for (JsonNode item : evidence) {
                 if (!item.isTextual() || item.asText().isBlank() || item.asText().length() > 800
-                        || !source.contains(item.asText()) || !cited.add(item.asText())) {
+                        || !DocumentSummaryExcerpt.isIn(source, item.asText()) || !cited.add(item.asText())) {
                     throw new IllegalArgumentException("Evidence is not a unique verbatim document excerpt");
                 }
                 excerpts.append(' ').append(item.asText());
@@ -175,23 +270,37 @@ public final class DocumentSummaryService {
             }
             String status = statusWordWithoutSupport(statement, excerpts.toString());
             if (status != null) throw new RuleRefusal("status_word", "Summary point adds a status its evidence does not state: " + status);
+            // REPORT ONLY, like the possessor rule: a refusal here costs the whole summary, and a number the model
+            // computes (an age, a count, a duration, a converted unit) is not an error. It may refuse once partial
+            // summaries exist and its rate on real extracted text has been measured. Only the rule name is logged.
+            if (DocumentSummaryNumbers.firstUnsupported(statement, documentNumbers) != null) hit(hits, "number_not_in_source");
             String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, excerpts.toString());
-            if (possessor != null) reportRuleHit("possessor");
+            if (possessor != null) hit(hits, "possessor");
             List<String> quoted = new ArrayList<>();
             evidence.forEach(item -> quoted.add(item.asText()));
-            if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, injected)) {
-                throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
+            // REPORT ONLY: "the document does not mention X" with no line of the document that says it is a claim about
+            // what the document leaves out, which a quote cannot show. Only the rule name and a count are logged.
+            if (DocumentSummaryAbsence.absenceWithoutSource(statement, quoted)) hit(hits, "absence_without_source");
+            // The host's own notice cites the flagged line on purpose (so the clinician can open it): it is not content.
+            if (!DocumentSummaryInstructionResolver.isNotice(statement, source)) {
+                if (DocumentSummaryFidelityValidator.evidenceInInjectedLine(quoted, source, injected)) {
+                    throw new RuleRefusal("ai_addressed_text", "Summary point cites text addressed to an AI");
+                }
+                String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
+                if (command != null) throw new RuleRefusal("ai_addressed_text", "Summary point describes text addressed to an AI: " + command);
             }
-            String command = DocumentSummaryFidelityValidator.injectedCommandWord(statement, source, injected);
-            if (command != null) throw new RuleRefusal("ai_addressed_text", "Summary point describes text addressed to an AI: " + command);
         }
         if (!sharesWord(overview, source)) throw new IllegalArgumentException("Overview lacks lexical support");
         String status = statusWordWithoutSupport(overview, source);
         if (status != null) throw new RuleRefusal("status_word", "Overview adds a status the document does not state: " + status);
+        if (DocumentSummaryNumbers.firstUnsupported(overview, documentNumbers) != null) hit(hits, "number_not_in_source");
         String possessor = DocumentSummaryFidelityValidator.possessorOfAnotherPerson(overview, source);
-        if (possessor != null) reportRuleHit("possessor");
-        String command = DocumentSummaryFidelityValidator.injectedCommandWord(overview, source, injected);
+        if (possessor != null) hit(hits, "possessor");
+        String command = DocumentSummaryInstructionResolver.isNotice(overview, source) ? null
+                : DocumentSummaryFidelityValidator.injectedCommandWord(overview, source, injected);
         if (command != null) throw new RuleRefusal("ai_addressed_text", "Overview describes text addressed to an AI: " + command);
+        // Only a summary that passed is counted: a refused one is not shown to anyone.
+        reportRuleHits(hits, points.size());
     }
 
     /** The first status word in {@code statement} whose family is absent from {@code reference}, else null. */

@@ -1,0 +1,245 @@
+{
+ "_about": "Cases for status_words.py. 'java_flags' is what DocumentSummaryService.statusWordWithoutSupport returned (non-null) when run on the merged #6445/#6444/#6456 checkout (2 Dec 2026); regenerate with the Java harness if the Java rule changes. FAKE text only.",
+ "cases": [
+  {
+   "statement": "The procedure scheduled is a total shoulder replacement.",
+   "reference": "Procedure: total shoulder replacement",
+   "java_flags": true
+  },
+  {
+   "statement": "Surgery is scheduled for Monday.",
+   "reference": "Surgery planned for Monday",
+   "java_flags": true
+  },
+  {
+   "statement": "Surgery is scheduled for Monday.",
+   "reference": "Surgery: scheduled for Monday",
+   "java_flags": false
+  },
+  {
+   "statement": "Surgery is scheduled for Monday.",
+   "reference": "The schedule shows Monday",
+   "java_flags": false
+  },
+  {
+   "statement": "Surgery is scheduling for Monday.",
+   "reference": "Surgery scheduled for Monday",
+   "java_flags": false
+  },
+  {
+   "statement": "The patient was prescribed amoxicillin.",
+   "reference": "Amoxicillin 500 mg",
+   "java_flags": true
+  },
+  {
+   "statement": "The patient was prescribed amoxicillin.",
+   "reference": "Prescription: amoxicillin 500 mg",
+   "java_flags": false
+  },
+  {
+   "statement": "Amoxicillin prescription issued.",
+   "reference": "Patient prescribed amoxicillin",
+   "java_flags": false
+  },
+  {
+   "statement": "Paracetamol was administered in ED.",
+   "reference": "Paracetamol 1 g PO given in ED",
+   "java_flags": true
+  },
+  {
+   "statement": "Paracetamol was administered in ED.",
+   "reference": "Administration of paracetamol 1 g",
+   "java_flags": false
+  },
+  {
+   "statement": "Treatment started on arrival.",
+   "reference": "Treatment commenced on arrival",
+   "java_flags": false
+  },
+  {
+   "statement": "Treatment started on arrival.",
+   "reference": "Treatment initiated",
+   "java_flags": false
+  },
+  {
+   "statement": "Restart of metformin advised.",
+   "reference": "Metformin to be restarted",
+   "java_flags": false
+  },
+  {
+   "statement": "The appointment was booked for next week.",
+   "reference": "Review in one week",
+   "java_flags": true
+  },
+  {
+   "statement": "The appointment was booked for next week.",
+   "reference": "Booking confirmed for next week",
+   "java_flags": false
+  },
+  {
+   "statement": "A follow-up was arranged with the GP.",
+   "reference": "Follow up with GP",
+   "java_flags": true
+  },
+  {
+   "statement": "A follow-up was arranged with the GP.",
+   "reference": "GP follow-up has been arranged",
+   "java_flags": false
+  },
+  {
+   "statement": "Le traitement a été prescrit.",
+   "reference": "Traitement: amoxicilline 500 mg",
+   "java_flags": true
+  },
+  {
+   "statement": "Le traitement a été prescrit.",
+   "reference": "Prescription d'amoxicilline",
+   "java_flags": false
+  },
+  {
+   "statement": "La chirurgie est programmée lundi.",
+   "reference": "Chirurgie lundi",
+   "java_flags": true
+  },
+  {
+   "statement": "La chirurgie est programmée lundi.",
+   "reference": "Chirurgie planifiée lundi",
+   "java_flags": false
+  },
+  {
+   "statement": "La chirurgie est planifiée lundi.",
+   "reference": "Chirurgie programmée lundi",
+   "java_flags": false
+  },
+  {
+   "statement": "Un rendez-vous réservé.",
+   "reference": "Rendez-vous le lundi",
+   "java_flags": true
+  },
+  {
+   "statement": "Un suivi organisé avec le médecin.",
+   "reference": "Suivi convenu avec le médecin",
+   "java_flags": false
+  },
+  {
+   "statement": "Le traitement a été débuté.",
+   "reference": "Début du traitement",
+   "java_flags": true
+  },
+  {
+   "statement": "Le traitement a été instauré.",
+   "reference": "Traitement instauré hier",
+   "java_flags": false
+  },
+  {
+   "statement": "The patient is given paracetamol.",
+   "reference": "Paracetamol 1 g",
+   "java_flags": false
+  },
+  {
+   "statement": "Taking into account the history, plan follows.",
+   "reference": "History of asthma",
+   "java_flags": false
+  },
+  {
+   "statement": "Read the instruction carefully.",
+   "reference": "Instruction to the patient",
+   "java_flags": false
+  },
+  {
+   "statement": "ＳＣＨＥＤＵＬＥＤ for Monday.",
+   "reference": "Monday",
+   "java_flags": true
+  },
+  {
+   "statement": "Scheduled for Monday.",
+   "reference": "SCHEDULED monday",
+   "java_flags": false
+  },
+  {
+   "statement": "scheduled_for Monday.",
+   "reference": "Monday",
+   "java_flags": true
+  },
+  {
+   "statement": "Booked2 for Monday.",
+   "reference": "Monday",
+   "java_flags": false
+  },
+  {
+   "statement": "Start-up of therapy.",
+   "reference": "Therapy",
+   "java_flags": true
+  },
+  {
+   "statement": "Start-up of therapy.",
+   "reference": "Started therapy",
+   "java_flags": false
+  },
+  {
+   "statement": "İNITIATED treatment.",
+   "reference": "Treatment",
+   "java_flags": false
+  },
+  {
+   "statement": "Treatment İNITIATED.",
+   "reference": "treatment initiated",
+   "java_flags": false
+  },
+  {
+   "statement": "",
+   "reference": "Anything",
+   "java_flags": false
+  },
+  {
+   "statement": "Scheduled.",
+   "reference": "",
+   "java_flags": true
+  },
+  {
+   "statement": "No status words here at all.",
+   "reference": "Nothing relevant",
+   "java_flags": false
+  },
+  {
+   "statement": "prescribed and scheduled and booked",
+   "reference": "booked",
+   "java_flags": true
+  },
+  {
+   "statement": "prescribed and scheduled and booked",
+   "reference": "prescribed scheduled booked",
+   "java_flags": false
+  },
+  {
+   "statement": "Aufnahme geplant. Scheduled soon.",
+   "reference": "Aufnahme",
+   "java_flags": true
+  },
+  {
+   "statement": "Cesarean booking at 38 weeks.",
+   "reference": "Booking visit at 36 weeks",
+   "java_flags": false
+  },
+  {
+   "statement": "Book review.",
+   "reference": "Review book",
+   "java_flags": false
+  },
+  {
+   "statement": "arranging transport",
+   "reference": "Transport arrangement",
+   "java_flags": true
+  },
+  {
+   "statement": "arranging transport",
+   "reference": "Transport arranged",
+   "java_flags": false
+  },
+  {
+   "statement": "restart",
+   "reference": "start",
+   "java_flags": false
+  }
+ ]
+}

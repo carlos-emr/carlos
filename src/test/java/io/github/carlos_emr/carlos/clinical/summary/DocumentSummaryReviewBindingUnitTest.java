@@ -268,7 +268,9 @@ class DocumentSummaryReviewBindingUnitTest {
                 new DocumentSummaryReviewBinding.Metadata("FAKE.pdf", "application/pdf", "FAKE document", 1234L), pdf);
         var draft = draft(source);
         assertThat(draft.extractionComplete()).isFalse();
-        assertThat(draft.extractionDisclosure()).contains("One or more pages have no readable text");
+        // The disclosure names the page ("Page 2 had no readable text ..." since #3630's empty-pages change); only the part both
+        // wordings share is asserted here, so this test holds before and after that change reaches this branch.
+        assertThat(draft.extractionDisclosure()).contains("no readable text");
         var approved = service(REVIEWED).approve(draft, draft.id(), source, actor(), true);
         assertThat(approved.extractionComplete()).isFalse();
         assertThat(approved.extractionDisclosure()).isEqualTo(draft.extractionDisclosure());

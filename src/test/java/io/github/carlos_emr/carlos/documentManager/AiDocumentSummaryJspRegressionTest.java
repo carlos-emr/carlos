@@ -211,8 +211,10 @@ class AiDocumentSummaryJspRegressionTest {
         java.util.regex.Matcher withParam = java.util.regex.Pattern
                 .compile("<fmt:message\\b[^>]*\\bkey=\"([^\"$]+)\"\\s*>\\s*<fmt:param\\b").matcher(source);
         while (withParam.find()) parameterised.add(withParam.group(1));
+        // documentSummary.leftOut (#6445, "lose one bad point, not the whole summary"): the count of points left out, shown as
+        // a warning; its {0} is a number the host sets, so it needs no encoding beside the two dates below.
         assertThat(parameterised).containsExactlyInAnyOrder("documentSummary.review.point", "documentSummary.review.removePoint",
-                "documentSummary.review.generatedAt", "documentSummary.review.revisedAt");
+                "documentSummary.review.generatedAt", "documentSummary.review.revisedAt", "documentSummary.leftOut");
         assertThat(source).contains(
                 "<fmt:param><carlos:encode value=\"${documentSummaryGeneratedAt}\"/></fmt:param>",
                 "<fmt:param><carlos:encode value=\"${documentSummaryRevisedAt}\"/></fmt:param>");

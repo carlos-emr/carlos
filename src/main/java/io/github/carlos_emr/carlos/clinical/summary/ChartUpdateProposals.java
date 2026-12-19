@@ -42,6 +42,7 @@ public final class ChartUpdateProposals {
     public static final String ENABLED = "clinical.ai_chart_updates.enabled";
     public static final int MAX_PROPOSALS = 200;
     private static final Semaphore CAPACITY = new Semaphore(1);
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(ChartUpdateProposals.class);
     private final ClinicalSummaryAgent agent;
 
     public record Proposal(String kind, String evidence, String destination) implements Serializable {
@@ -52,8 +53,34 @@ public final class ChartUpdateProposals {
         public String key() { return hash(kind + "\n" + evidence); }
     }
 
-    public ChartUpdateProposals() { this(ClinicalSummaryAgents.configuredChartUpdates()); }
-    public ChartUpdateProposals(ClinicalSummaryAgent agent) { this.agent = agent; }
+    /** Whether document text may reach the agent only with proof it was screened for instructions to an AI (default on). */
+    private final boolean requirePrescreen;
+
+    /** Fixed, document-free text shown when the pre-screen is required: chart-update proposals have no pre-screen yet. */
+    static final String NOT_SCREENED = "No proposals were made: the safety check that screens a document for instructions to the AI "
+            + "before it is read does not cover chart updates yet. Ask your administrator. Nothing was sent to the AI.";
+
+    /** Production: the configured agent, and the pre-screen requirement from {@code clinical.ai_summary_generation.require_prescreen}. */
+    public ChartUpdateProposals() {
+        this(ClinicalSummaryAgents.configuredChartUpdates(), ClinicalSummaryAgents.requirePrescreen());
+    }
+
+    /**
+     * An agent supplied by the caller, with NO pre-screen requirement: tests only, and package-private on purpose so no production
+     * class outside this package can build it fail-open (a unit test also scans for production callers).
+     */
+    ChartUpdateProposals(ClinicalSummaryAgent agent) { this(agent, false); }
+
+    /**
+     * @param requirePrescreen when true (the default in production) the document is refused BEFORE it goes anywhere: the chart-update
+     *     route of the gateway has no pre-screen, so it cannot prove one, and Ben's rule (2 Dec 2026) is that no instruction in a
+     *     document may reach the AI. An operator who sets {@code clinical.ai_summary_generation.require_prescreen=false} chooses to
+     *     run without that proof.
+     */
+    public ChartUpdateProposals(ClinicalSummaryAgent agent, boolean requirePrescreen) {
+        this.agent = agent;
+        this.requirePrescreen = requirePrescreen;
+    }
     public String displayName() { return agent.displayName(); }
 
     public record Report(List<Proposal> proposals, ChartUpdateCoverage coverage) {}
@@ -64,6 +91,12 @@ public final class ChartUpdateProposals {
 
     public Report generateReport(String source) throws ClinicalSummaryGenerationException {
         if (source == null || source.isBlank()) throw new IllegalArgumentException("Readable source required");
+        if (requirePrescreen) {
+            // For the administrator: which setting decides it (no document text, no identifier).
+            LOG.warn("AI chart-update proposals refused: the chart-update gateway route has no pre-screen while "
+                    + "clinical.ai_summary_generation.require_prescreen is on. Set require_prescreen=false to run without the proof.");
+            throw new ClinicalSummaryGenerationException(NOT_SCREENED);
+        }
         if (!CAPACITY.tryAcquire()) throw new ClinicalSummaryGenerationException("Another proposal request is running. Try again shortly.");
         try {
             ObjectNode request = JSON.createObjectNode().put("contract_version", 1)

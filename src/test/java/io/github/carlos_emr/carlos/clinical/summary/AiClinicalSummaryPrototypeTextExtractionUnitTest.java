@@ -60,7 +60,24 @@ class AiClinicalSummaryPrototypeTextExtractionUnitTest {
         var result = ClinicalSummaryTextExtractor.bytes(bytes, "application/pdf");
         assertThat(result.text()).contains("no penicillin allergy", "aspirin discontinued", "Page 3");
         assertThat(result.complete()).isFalse();
-        assertThat(result.reason()).contains("pages have no readable text");
+        assertThat(result.reason()).contains("Page 2 had no readable text").contains("not in this summary");
+    }
+
+    @Test
+    void shouldNameAScannedPdfPlainly_whenNoPageHasAnyText() throws Exception {
+        byte[] bytes;
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            pdf.addPage(new PDPage());
+            pdf.addPage(new PDPage());
+            pdf.save(output);
+            bytes = output.toByteArray();
+        }
+        var result = ClinicalSummaryTextExtractor.bytes(bytes, "application/pdf");
+        // Nothing to summarise: the text is empty (so no model request is ever built) and the reason says why.
+        assertThat(result.text()).isEmpty();
+        assertThat(result.complete()).isFalse();
+        assertThat(result.reason()).isEqualTo(ClinicalSummaryTextExtractor.NO_TEXT_LAYER)
+                .contains("scanned or image-only", "cannot be summarised");
     }
 
     @Test

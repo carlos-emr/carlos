@@ -31,6 +31,25 @@ HEADINGS = (
     ('Disposition', r'referral|disposition|transfer'),
     ('Plan', r'plan|next steps'),
 )
+# Headings that start a section of a note but do not change how its facts are categorised above, so they are not in HEADINGS.
+# ``section_heading`` reads both lists: one place that says what a section heading is, for the hollow-document guard
+# (``document_distill.opens_with_heading``) as much as for the categories.
+SECTION_HEADING_PATTERNS = (
+    r'history', r'subjective', r'objective', r'findings?', r'results?', r'assessment(?:\s+(?:and|/|&)\s+plan)?',
+    r'impression\s+(?:and|/|&)\s+plan', r'diagnoses', r'reason\s+for\s+(?:admission|visit|referral)', r'chief complaint',
+    r'history of (?:the )?present(?:ing)? (?:illness|complaint)', r'physical examination', r'follow[\s-]?up',
+    r'(?:hospital\s+)?course(?:\s+in\s+hospital)?', r'discharge\s+(?:medications?|diagnos[ie]s|plan|summary)', r'summary',
+    r'recommendations?', r'conclusions?', r'(?:problem|medication)\s+list', r'labs?|laboratory(?:\s+results)?', r'imaging',
+    r'past\s+surgical\s+history')
+_SECTION_HEADING = re.compile(
+    r'\s*[-*]?\s*(?:' + '|'.join(pattern for _, pattern in HEADINGS) + '|' + '|'.join(SECTION_HEADING_PATTERNS) + r')\s*:?\s*',
+    re.I)
+
+
+def section_heading(line):
+    """Whether ``line`` is, as a whole, a section heading of the host's own lists (a colon is allowed; any other text on the
+    line makes it not a heading)."""
+    return bool(_SECTION_HEADING.fullmatch(line))
 ADMIN_HEADER = re.compile(r'(?:Patient|Patient Name|Patient ID|Name|NHS No\.?|NHS Number|Date of Birth|DOB|'
                           r'Clerking Doctor|Pre-clerking Doctor|Seen By|Staff present)\s*:?$', re.I)
 FIELD = re.compile(r'\s*[-*]?\s*([^:\n]+):\s*(\S.*)')

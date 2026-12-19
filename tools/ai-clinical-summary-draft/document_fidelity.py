@@ -4,6 +4,7 @@ import json
 import re
 
 import document_summary as document
+import pdf_structure
 from validate_artifact import require
 
 EXTRACTIVE_PROMPT = """Select the clinically useful passages from this ONE document for a clinician's summary.
@@ -49,7 +50,10 @@ DEPENDENT_BULLET = re.compile(
     r"subsequently|previously|respectively|despite|although)\b", re.I)
 BRIEF_REQUIRED_SECTION = re.compile(
     r"\s*(?:[-*]\s*)?(?:(?:current\s+)?medications?|(?:drug\s+)?allerg(?:y|ies)|"
-    r"impression|(?:ED\s+)?diagnosis|referral|disposition|transfer|(?:initial\s+)?observations|vital signs|plan|next steps)\s*(?::|\n|$)", re.I)
+    r"impression|(?:ED\s+)?diagnosis|referral|disposition|transfer|(?:initial\s+)?observations|vital signs|plan|next steps)"
+    # The heading may run into its text as a PDF's extracted text writes it ("Plan 1. Start ...", "Allergies None"):
+    # a capital, a digit, a dash or a bracket right after it, never a lower-case word ("Plan to review ...").
+    r"(?:\s*(?::|\n|$)|(?-i:[ \t]+(?=[-0-9A-Z(\[])))", re.I)
 
 # Some synthetic triage notes put identity and clinical fields in a single paragraph.
 # Only split this exact flat field structure; wrapped fields/unknown labels remain together.
@@ -57,7 +61,10 @@ FLAT_FIELD = re.compile(
     r"\s*(?:[-*]\s*)?(?:Patient Name|Patient ID|NHS Number|Date of Birth|Gender|"
     r"Allergies|Current Medications)\s*:\s*\S.+", re.I)
 INLINE_OBSERVATION = re.compile(r"^\s*(?:[-*]\s*)?(?:BP|HR|RR|Temp|SpO2|GCS)\s*[: ]\s*\d", re.I | re.M)
-FOLLOW_UP = re.compile(r"\b(?:follow[- ]?up|scheduled|reassess|recheck|safety[- ]?net)\b", re.I)
+# "f/u", "F/U" and "fu" are clinic shorthand for follow-up ("Cardiology f/u in 6 wks"); "review in 2 weeks" and "see again in
+# clinic" name one too. The overview's `overview_addback.FOLLOW` takes the same forms.
+FOLLOW_UP = re.compile(r"\b(?:follow[- ]?up|f/?u|scheduled|reassess|recheck|safety[- ]?net|"
+                       r"review(?:ed)? (?:in|with|by|after)|see(?:n)? again)\b", re.I)
 TREATMENT_STATUS = re.compile(
     r"\b(?:received|administered|given|started|prescribed|commenced|stopped|discontinued)\b", re.I)
 TREATMENT_DETAIL = re.compile(r"\b(?:IV|oxygen|fluids)\b|\d\s*(?:mg|mcg|g|mL|litres?|L)\b", re.I)
@@ -87,18 +94,59 @@ def paragraph_context(source):
     passages = document.source_passages(source)
     groups = []
     cursor = 0
+    # In a PDF extractor's text a section begins where pdf_structure cuts, not at a blank line.
+    cut_at = set(pdf_structure.cuts(source))
+    furniture = pdf_structure.boilerplate_lines(source)
+    last_text = None   # the last group that is not page furniture
+    current = None     # the group the next contiguous passage joins
     for ref, excerpt in passages.items():
         start = source.find(excerpt, cursor)
         require(start >= cursor, 'Invalid source passage position')
-        if not groups or re.search(r"\r?\n[ \t]*\r?\n", source[cursor:start]):
-            groups.append({'ids': [], 'start': start})
-        groups[-1]['ids'].append(ref)
+        furnishing = pdf_structure.is_boilerplate(excerpt, furniture) if furniture else False
+        if current is None or re.search(r"\r?\n[ \t]*\r?\n", source[cursor:start]) or start in cut_at:
+            # A sentence a page break cut in two stays one group (the furniture lines between them are groups of their
+            # own that no one is offered): the second half is not read as a section of its own.
+            if (not furnishing and last_text is not None and groups[-1] is not last_text
+                    and all(g['furniture'] for g in groups[groups.index(last_text) + 1:])
+                    and pdf_structure.is_page_break_continuation(
+                        ''.join(passages[i] for i in last_text['ids']), excerpt)):
+                current = last_text
+                current['pieces'].append((start, start + len(excerpt)))
+            else:
+                current = {'ids': [], 'furniture': furnishing, 'pieces': [(start, start + len(excerpt))]}
+                groups.append(current)
+                if not furnishing:
+                    last_text = current
+        else:
+            current['pieces'][-1] = (current['pieces'][-1][0], start + len(excerpt))
+        current['ids'].append(ref)
         cursor = start + len(excerpt)
-        groups[-1]['end'] = cursor
-    required = [ref for group in groups if needs_retention(source[group['start']:group['end']])
+    required = [ref for group in groups if needs_retention(' '.join(source[a:b] for a, b in group['pieces']))
                 for ref in group['ids']]
     return {'passages': passages, 'mandatory_ids': required,
             'paragraph_groups': [group['ids'] for group in groups]}
+
+
+def group_runs(paragraph_groups):
+    """``(run, continues)`` for each stretch of a group's passages that is contiguous in the source. A group a page break
+    joined has two runs. The text of one run is read as a paragraph of its own (a passage is always an exact piece of
+    the source, never two pieces glued together), and ``continues`` is True for the second run, whose first resulting
+    group the caller then merges into the previous one with ``join_with_previous``."""
+    for group in paragraph_groups:
+        runs = [[group[0]]]
+        for ref in group[1:]:
+            if int(ref) == int(runs[-1][-1]) + 1:
+                runs[-1].append(ref)
+            else:
+                runs.append([ref])
+        for index, run in enumerate(runs):
+            yield run, index > 0
+
+
+def join_with_previous(groups, first):
+    """Merge ``groups[first]`` into the group before it (the second half of a sentence a page break cut in two)."""
+    if 0 < first < len(groups):
+        groups[first - 1].extend(groups.pop(first))
 
 
 def prepare(source, *, compact=True):
@@ -107,7 +155,8 @@ def prepare(source, *, compact=True):
         return context
     passages, evidence, groups, required, headings = {}, {}, [], [], {}
     # Reconstruct each original paragraph before considering structural list boundaries.
-    for old_group in context['paragraph_groups']:
+    for old_group, continues in group_runs(context['paragraph_groups']):
+        first_new = len(groups)
         paragraph = ''.join(context['passages'][ref] for ref in old_group)
         lines = paragraph.splitlines(keepends=True)
         header = lines[0] if lines else ''
@@ -155,6 +204,8 @@ def prepare(source, *, compact=True):
             if heading and len(group) == 1:
                 headings[group[0]] = (old_group[0], heading)
             groups.append(group)
+        if continues:
+            join_with_previous(groups, first_new)
     negated = {}
     for ref, passage in passages.items():
         for match in NEGATED_TERM.finditer(passage):
