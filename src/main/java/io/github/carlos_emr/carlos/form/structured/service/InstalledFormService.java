@@ -231,6 +231,7 @@ public final class InstalledFormService {
                     && assets.containsKey("assets/notes.pdf")), "Missing approved reference notes");
             var geometry = FormBindingParser.parse(assets.get(NativeGeometry.ASSET).getBytes(StandardCharsets.UTF_8));
             NativeGeometry.verify(geometry, definition, workflow, images);
+            NativeQuestionnaire.verifyGeometry(assets, workflow, images);
         }
         if (assets.containsKey(NativeFormRequirements.ASSET)) {
             NativeFormRequirements.read(FormBindingParser.parse(

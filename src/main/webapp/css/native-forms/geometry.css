@@ -398,3 +398,106 @@ body:has(#sheet.single-page[data-surface=letter]) {margin: 8px}
     #sheet.single-page[data-surface=letter] textarea.gl-ruled {border: 0}
     #sheet.single-page[data-surface=letter] .print-answer {border: 0}
 }
+
+body:has(#sheet.single-page[data-surface=letter]) {margin: 8px}
+#sheet.single-page[data-surface=letter] {
+    overflow: visible;
+    & .form-grid table {font: 13px Arial, Helvetica, sans-serif; text-align: start; box-sizing: border-box}
+    & .form-grid table[align=center] {margin-inline: auto}
+    & .form-grid .gl-sans {font-family: Arial, Helvetica, sans-serif}
+    & .form-grid :is(.referral, .date-label) {
+        background: transparent;
+        border: none;
+        padding: 0;
+        color: #0000ee;
+        font: smaller Arial, Helvetica, sans-serif;
+        text-decoration: underline;
+    }
+    & .form-grid .referral:disabled {color: #555; text-decoration: none; cursor: not-allowed}
+    & .form-grid textarea {vertical-align: top; field-sizing: content; min-height: 3lh}
+    & .form-grid textarea.gl-ruled {
+        display: block;
+        border: 1px dotted black;
+        width: 100%;
+        font: 13px Arial, Helvetica, sans-serif;
+    }
+    & .native-actions {padding: 0; gap: 4.46px}
+    & .print-review {white-space: pre-wrap; overflow-wrap: anywhere; font: 13px Arial, Helvetica, sans-serif}
+    & .form-grid.reviewing :is(.gl-ruled, .referral, .date-label) {display: none}
+}
+@media print {
+    #sheet.single-page .referral {display: none !important}
+    #sheet.single-page[data-surface=letter] textarea.gl-ruled {border: 0}
+    #sheet.single-page[data-surface=letter] .print-answer {border: 0}
+}
+
+/* Routed visit grids retain the original serif guide and native form metrics. */
+body:has(#sheet.guide-links) {
+    margin: 0;
+    font: 10pt "Times New Roman", serif;
+    color: black;
+}
+#sheet.visit-grid.guide-links {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    & .guide-actions {
+        & .guide-buttons, & .guide-pages { white-space: nowrap; }
+        & .guide-graphs {text-align:center;width:100%}
+        & .guide-link:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+        all: revert;
+        width: 100%;
+        border-spacing: 0;
+        padding-block: 3px;
+        border-collapse: separate;
+        font: 10pt "Times New Roman", serif;
+        & tr {vertical-align:top}
+        & td {padding:0}
+        & .native-actions {all:revert;display:inline}
+        & .native-button {
+            all:revert;
+            box-sizing:border-box;
+            width: 100px;
+            background-color: #f4ead7;
+            border: 1px solid #0097cf;
+        }
+        & .guide-link {
+            all:unset;
+            color:#486ebd;
+            text-decoration:underline;
+            cursor:pointer;
+        }
+    }
+    & .form-grid :is(.gl-body, .gl-body table) { font: 10pt "Times New Roman", serif; }
+    & .form-grid .gl-body :is(input,textarea,button,small,img) {all:revert}
+    & .form-grid .gl-body :is(input,textarea,button.group-reset) {background-color: #f4ead7;border: 1px solid #0097cf}
+    & .form-grid .gl-body textarea {font-size:10pt}
+    & .form-grid .gl-body button.group-reset {font-size:8pt}
+    & .form-grid .gl-body button.date-tool {background:none;border:0;padding:0;line-height:0}
+    & .form-grid .gl-body :is(b,strong) {font-weight:bold}
+    & .form-grid .gl-body td:has(> :is(input[type=radio], img.tick):only-child) {line-height:normal}
+    & .form-grid .gl-body .gl-column small {display:inline}
+    & .form-grid .gl-body .gl-column small + br {display:inline}
+    & .form-grid .gl-body .gl-visit span {color:inherit}
+    & .form-grid .gl-body .gl-column table {font-weight:bold}
+    & .form-grid .gl-body .gl-link {font: inherit}
+}
+#sheet.visit-grid.guide-links .form-grid .gl-body {
+    & :is(input,textarea,button) {box-sizing: border-box}
+    & .gl-wide {width: 100%}
+    & textarea {vertical-align: bottom}
+    & button.date-tool.gl-inline {vertical-align:baseline}
+}
+#sheet.visit-grid.guide-links .form-grid .gl-body {
+    & img.tick {width:20px;height:15px}
+    & td.gl-inline:has(> :is(input,img.tick):only-child) {line-height:0}
+    & td:not(.gl-column):has(>small) {line-height:0}
+    & td:not(.gl-column):has(>small)>:is(small,span) {line-height:normal}
+}
+
+form:has(>#sheet.guide-links) {margin-bottom:1em}
+
+@media print {
+    #sheet.visit-grid.guide-links .guide-actions { display:none }
+    #sheet.visit-grid.guide-links .form-grid[hidden] { display:none !important }
+}

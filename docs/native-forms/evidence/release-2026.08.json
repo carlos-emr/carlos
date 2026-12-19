@@ -3084,8 +3084,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "49e9893299aca4c0a0b644a259666774087028d1fb27eac38726d7c827f0f7c2",
       "screens": [
         {
           "view": "rourke-2000",

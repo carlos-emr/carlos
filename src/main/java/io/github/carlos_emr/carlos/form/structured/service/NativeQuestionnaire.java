@@ -68,7 +68,11 @@ final class NativeQuestionnaire {
         require(assets.containsKey(NativeFormRequirements.ASSET), "Missing Questionnaire requirements");
         var expected = new HashSet<>(Set.of(PRIMARY));
         for (var entry : ALTERNATES.entrySet()) {
-            if (!assets.containsKey(entry.getKey())) continue;
+            if (!assets.containsKey(entry.getKey())) {
+                require(!assets.containsKey("assets/geometry" + entry.getValue() + ".json"),
+                        "Unbound Questionnaire geometry");
+                continue;
+            }
             String name = "assets/questionnaire" + entry.getValue() + ".json";
             expected.add(name);
             var historical = parse(assets.get(entry.getKey()));
@@ -77,6 +81,24 @@ final class NativeQuestionnaire {
         }
         require(resources.keySet().equals(expected), "Missing or unexpected Questionnaire");
         return decode(resources.get(PRIMARY), id, "", release, legacy, assets);
+    }
+
+    /** An explicitly declared alternate layout belongs to one verified Questionnaire only. */
+    static String componentPath(Map<String, String> assets, String component, String suffix) {
+        String alternate = "assets/" + component + suffix + ".json";
+        if ("presentation".equals(component) || ("geometry".equals(component) && assets.containsKey(alternate))) {
+            return alternate;
+        }
+        return "assets/" + component + ".json";
+    }
+
+    /** Validate every alternate with the same restrictions as the primary page. */
+    static void verifyGeometry(Map<String, String> assets, JsonNode workflow, Set<String> images) throws IOException {
+        for (var variant : ALTERNATES.entrySet()) {
+            String path = componentPath(assets, "geometry", variant.getValue());
+            if (!assets.containsKey(variant.getKey()) || !assets.containsKey(path)) continue;
+            NativeGeometry.verify(parse(assets.get(path)), parse(assets.get(variant.getKey())), workflow, images);
+        }
     }
 
     private static JsonNode decode(byte[] bytes, String id, String suffix, String release,
@@ -101,13 +123,13 @@ final class NativeQuestionnaire {
         require(CRITICAL.equals(form.path("implicitRules").textValue())
                 && CRITICAL.equals(critical.path("url").textValue())
                 && LAYOUT.equals(critical.path("valueCanonical").textValue()), "Unsupported rendering requirement");
-        var layout = readLayout(form.path("extension"), release, assets.containsKey("assets/geometry.json"));
+        var geometry = componentPath(assets, "geometry", suffix);
+        var layout = readLayout(form.path("extension"), release, assets.containsKey(geometry));
         require(layout.isObject() && layout.path("format").isInt() && layout.path("format").intValue() == 1
                 && layout.path("template").isObject(), "Unsupported native layout");
         var keys = new HashSet<>(Set.of("format", "template"));
         for (String component : COMPONENTS) {
-            String variant = "presentation".equals(component) ? suffix : "";
-            String path = "assets/" + component + variant + ".json";
+            String path = componentPath(assets, component, suffix);
             if (assets.containsKey(path)) {
                 keys.add(component);
                 require(parse(assets.get(path)).equals(layout.get(component)), "Questionnaire component drift");

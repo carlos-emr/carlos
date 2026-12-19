@@ -98,32 +98,41 @@ final class NativeRowContract {
     }
 
     private static void storage(NativeRowForm form, JsonNode spec) throws IOException {
+        storage(form.id, new NativeRowStore.Schema(form.table, form.primary, form.columns, form.insert), spec, form);
+    }
+
+    static void visitStorage(String id, NativeRowStore.Schema schema, JsonNode spec) throws IOException {
+        storage(id, schema, spec, null);
+    }
+
+    private static void storage(String id, NativeRowStore.Schema form, JsonNode spec, NativeRowForm single) throws IOException {
         require(spec != null && spec.path("schema").isInt() && spec.path("schema").intValue() == 1
-                && form.id.equals(spec.path("id").textValue()) && "legacy".equals(spec.path("backend").textValue())
+                && id.equals(spec.path("id").textValue()) && "legacy".equals(spec.path("backend").textValue())
                 && "native-row".equals(spec.path("adapter").textValue())
                 && "storage-inventory".equals(spec.path("purpose").textValue())
                 && spec.path("authorizesWrites").isBoolean() && !spec.path("authorizesWrites").booleanValue()
                 && spec.path("related").isArray() && spec.path("related").isEmpty()
-                && form.table.equals(spec.at("/parent/table").textValue())
-                && form.primary.equals(spec.at("/parent/primaryKey").textValue())
+                && form.table().equals(spec.at("/parent/table").textValue())
+                && form.primary().equals(spec.at("/parent/primaryKey").textValue())
                 && "demographic_no".equals(spec.at("/parent/patient").textValue()), "Invalid native inventory");
-        var on = spec.at("/profiles/carlos-on").path(form.table);
-        var bc = spec.at("/profiles/carlos-bc").path(form.table);
-        require(switch (form) {
+        var on = spec.at("/profiles/carlos-on").path(form.table());
+        var bc = spec.at("/profiles/carlos-bc").path(form.table());
+        require(switch (single) {
+            case null -> on.isTextual() && on.equals(bc);
             case POSITION_HAZARD -> on.isTextual() && bc.isNull();
             case CHART_CHECKLIST -> on.isNull() && bc.isTextual();
             default -> on.isTextual() && on.equals(bc);
         }, "Unexpected provincial storage");
         var variant = spec.path("variants").path((on.isTextual() ? on : bc).textValue());
-        require(form.table.equals(variant.path("name").textValue()) && "InnoDB".equals(variant.path("engine").textValue())
+        require(form.table().equals(variant.path("name").textValue()) && "InnoDB".equals(variant.path("engine").textValue())
                 && variant.path("columns").isArray(), "Incompatible native table");
-        var pending = new HashSet<>(form.columns.keySet());
+        var pending = new HashSet<>(form.columns().keySet());
         for (var node : variant.path("columns")) {
-            var column = form.columns.get(node.path(0).asText());
+            var column = form.columns().get(node.path(0).asText());
             require(node.isArray() && node.size() == 8 && column != null && pending.remove(column.name())
                     && column.type().equals(node.path(1).textValue()) && node.path(2).isBoolean()
                     && column.nullable() == node.path(2).booleanValue()
-                    && form.primary.equals(column.name()) == "PRI".equals(node.path(3).textValue()),
+                    && form.primary().equals(column.name()) == "PRI".equals(node.path(3).textValue()),
                     "Incompatible native column");
         }
         require(pending.isEmpty(), "Incomplete native inventory");

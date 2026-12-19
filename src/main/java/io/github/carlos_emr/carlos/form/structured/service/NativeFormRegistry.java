@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Release;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.row.NativeRowAdapter;
+import io.github.carlos_emr.carlos.form.structured.row.NativeVisitRowAdapter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -49,7 +50,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
-            List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter());
+            List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
+                    NativeVisitRowAdapter.original());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);
@@ -209,6 +211,21 @@ public final class NativeFormRegistry {
         return INSTANCE.select(current, origin.orElse(null));
     }
 
+    /** Resolve an entry page to the pinned release, even if the installation changed while opening. */
+    public static Definition initialView(io.github.carlos_emr.carlos.utility.LoggedInInfo actor,
+                                         Definition current, int patient, int source) throws IOException {
+        String view = current.adapter().initialView(actor, current, patient, source);
+        if (current.view().equals(view)) return current;
+        if (!current.adapter().supports(view, current.formClass(), current.table())) {
+            throw new IOException("Unapproved landing page");
+        }
+        var selected = resolve(view, patient, source).orElseThrow(() -> new IOException("Missing landing page"));
+        if (!current.family().equals(selected.family()) || !current.table().equals(selected.table())) {
+            throw new IOException("Inconsistent landing page");
+        }
+        return historical(selected, Optional.of(current.release()));
+    }
+
     /** Recover the definition used to open this editor. An expired or evicted key requires reopening. */
     public static Definition pinned(String key) {
         synchronized (INSTANCE.pinned) {
@@ -251,6 +268,7 @@ public final class NativeFormRegistry {
             var current = new Definition(route.family(), view, route.formClass(), route.table(), form.bindings(),
                     verified.manifestDigest(), verified.definition().required("title").textValue(),
                     verified.definition().toString(), verified.assets(), route.unmarked(), route.views());
+            current = current.adapter().bindViews(current);
             verify(current, false);
             NativeFormRequirements.verify(current, historical == null && route.active() != null);
             installed.add(view);

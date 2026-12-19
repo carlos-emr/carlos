@@ -39,10 +39,79 @@ class NativeNavigation {
         sheet.classList.toggle('with-tabs', spec.mode === 'tabs');
         sheet.classList.toggle('with-rows', spec.mode === 'rows');
         if ((view.panels.length === 1) !== (spec.mode === 'single')) throw new Error('Invalid form page count');
-        if (spec.mode === 'single') NativeNavigation.single(view, sheet, tabs, spec);
+        if (spec.mode === 'links') NativeNavigation.guideLinks(view, sheet, tabs, spec);
+        else if (spec.mode === 'single') NativeNavigation.single(view, sheet, tabs, spec);
         else if (spec.mode === 'tabs') NativeNavigation.tabStrip(view, spec);
         else if (spec.mode === 'rows') NativeNavigation.linkRows(view, sheet, tabs, spec);
         else throw new Error('Unknown navigation mode');
+    }
+
+    /** Host actions flank each routed page, with optional graphs in the middle. */
+    static guideLinks(view, sheet, tabs, spec) {
+        const context = view.model.context;
+        const graphs = context.graphs ?? [];
+        if (spec.labels?.length !== view.panels.length || context.pageUrls?.length !== view.panels.length ||
+                !Number.isSafeInteger(context.pageNumber) || graphs.length !== (spec.graphLinks?.length ?? 0) ||
+                graphs.some((graph, index) => graph.label !== spec.graphLinks[index])) {
+            throw new Error('Inconsistent guide links');
+        }
+        sheet.classList.add('guide-links');
+        tabs.hidden = true;
+        const controls = (page, side) => {
+            const table = element('table', 'guide-actions');
+            table.setAttribute('role', 'presentation');
+            const row = table.insertRow();
+            const actions = row.insertCell();
+            actions.className = 'guide-buttons';
+            const footer = view.footer(view.model.definition.actions);
+            for (const extra of spec.secondary ?? []) {
+                const labels = {about: 'About', printAll: 'Print All'};
+                if (!Object.hasOwn(labels, extra)) throw new Error('Unknown guide action');
+                const button = makeButton(labels[extra], null, () => view.events.action(extra), 'native-button');
+                button.dataset.action = extra;
+                footer.append(button);
+            }
+            for (const [index, button] of Array.from(footer.children).entries()) {
+                const label = spec.actionLabels?.find(item =>
+                    item.page === page + 1 && item.side === side && item.key === button.dataset.action);
+                if (label && label.text.trim() === button.textContent) {
+                    button.textContent = label.text;
+                    button.style.whiteSpace = 'pre';
+                }
+                if (index) button.before(' ');
+            }
+            actions.append(footer);
+            const middle = row.insertCell();
+            middle.className = 'guide-graphs';
+            if (spec.graphSides?.[page]?.includes(side)) {
+                for (const [index, graph] of graphs.entries()) {
+                    if (index) middle.append(element('br'));
+                    middle.append(makeButton(graph.label, null, () => view.events.report(graph.urlKey), 'guide-link'));
+                }
+            }
+            const links = row.insertCell();
+            links.className = 'guide-pages';
+            for (const [index, label] of spec.labels.entries()) {
+                if (index) links.append('\u00a0|\u00a0 ');
+                if (index === page) {
+                    const active = element('span', null, NativeNavigation.label(label));
+                    active.setAttribute('aria-current', 'page');
+                    links.append(active);
+                } else {
+                    const button = makeButton(NativeNavigation.label(label), null,
+                        () => view.events.navigate(index + 1), 'guide-link');
+                    button.setAttribute('aria-controls', view.panels[index].id);
+                    links.append(button);
+                }
+            }
+            return table;
+        };
+        for (const [page, panel] of view.panels.entries()) {
+            const trailing = panel.childNodes.length - spec.trailingNodes;
+            if (!Number.isSafeInteger(trailing) || trailing < 0) throw new Error('Invalid guide footer');
+            panel.insertBefore(controls(page, 'bottom'), panel.childNodes[trailing] ?? null);
+            panel.prepend(controls(page, 'top'));
+        }
     }
 
     static single(view, sheet, tabs, spec) {

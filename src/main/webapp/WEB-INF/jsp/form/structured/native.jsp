@@ -43,20 +43,20 @@
         <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pt.js" integrity="sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"></script>
     </c:if>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-VaRzUaOIcS2CvLlDg6EMGJ16Mg8uF90dx79ncZHXuJPJywvWAdaKW0b6+hHZVxwp">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-F/p5fmpwWIMsjPEh2gAQLT42jNL+L+DhgYJWxalEI3zDhMi5HuDOcDKyjgYWN3Dn">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-Q4H350vD7EFQmqxhRtk05x0tdBm90ckTIimmuPgBwaDWN1bjuBJM632mtxyS7GR/">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/navigation.css" integrity="sha384-pHhmv5P41cz3NWhrtO/bRGBAdlZ/I8PbEikWDs+S0pRNZUbhc1pk+koDJdvZHncJ">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/rehab.css" integrity="sha384-h1RqupwDRH5QGmBy9izz2Fdjg0HNUoY4xuUF3X8V5PgA6HB6OqYRCHPnISYUdJRM">
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/definition.js" integrity="sha384-z/U1sYq5jxkxN4UspLSfoalcQ4kQ3BIfKxYNscG1NJMZWbOd3o1U27hqRPg3s9PG"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-MpzdDN8nErr4R7SC3DI+GmgdPnH1JgbYIXSxNc+9ZBGugVLTHvq1iIQkOIwvb5GD"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-dGUxrFdvLS2Dc8vte2BhCQRVdKkXOImvZ6Qp43JfcNKgyIzDHWIIkj3BGiNDkjQ/"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-mhMPgLGIBy9tqQq4hZck18lJVYkfUv+pnxj9JsgIGXUg8oHHakS/iNF589t45JVs"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/geometry.js" integrity="sha384-7fDhRcTnDg58ToCE4ISrJuAxpD7/FeWMRKWYEwry72K8/Kew/dnyXKUUGHopPxuG"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/navigation.js" integrity="sha384-jw1lpvbsKZJ+PnOTfbgSwsM0cMx+Mnoh+lupL+TB4ZTiRMSpdDyRd7WD5jjb0BN2"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/view.js" integrity="sha384-eRKEN9s3XsZJGp/I7qP4rzwhdQsKKNgHFXX06fMyEeEEqDUfebSuGXwaPd4hdg3+"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rules.js" integrity="sha384-KjolAAAWccW3HqQ9MoIu8EyaHcFMapbhLitPkNuJR34oCTTsZKKXKzIUK3Ivu2gk"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-s9OfnMoNPOFo5cDmg0sw852+h4m+I8qZ9ItBGVA0uN5KS08PlrZ7E8DozMFEqbB5"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-veJeM1Q1GVpnQM2SCuzapx9KhWOML4S11xlJ5ECjVoStH97UJ4xBEeqOXU84rwBE"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-FMmlImCOhewYfNWee9VA7LQJd84fEOL+ErFzeLUXVY749MWabuwxRPF5G1z3mRs3"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-PEC0FRGM8DkwV86FXLoins/EDBXyHtDip6kLeatbCcNtyuFQsXqPCGfuH3BgflIW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-tQrLXjrFvPjGqYo3+LMsZLPiKGqSnOZKSsmOhXklymqPnfMIyRk9kXCZCbifXFW6"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-Z5B5CdI7Oi+numfyxgA6hJy/eU4CwBoyymvtw2ls40mWh55da/d6NFi/+ALeTX8c"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-p9C6qh77hFlZsr2AQe6O5ebhnTicIYTzggZQR9JoL2IaeksCXMrBwCdL4zZgzNNX"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-qLKj0TskbRWRBC6+fZvCSP41teeljBPRZ+kIBCQbN/b06Z++ISe/4yWLsuWLVH1x"></script>
 </head>
 <body>
 <main class="container-fluid p-0" aria-labelledby="form-title">

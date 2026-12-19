@@ -108,7 +108,8 @@ class FormView {
     sheet.classList.toggle('questionnaire',layout.answerHeight!==undefined);
     sheet.classList.toggle('fluid',layout.fluidWidth===1);
     sheet.classList.toggle('inset',layout.inset===1);
-    sheet.classList.toggle('paged',this.model.context?.pageNumber!==undefined);
+    sheet.classList.toggle('paged',this.model.context?.pageNumber!==undefined &&
+      this.model.context.geometry?.navigation.mode!=='links');
   }
   // The canonical input is the single successful control for this field. Repeated views
   // share its value and access policy without adding duplicate request parameters.
@@ -359,13 +360,15 @@ class FormView {
     for(const action of actions) {
       if(this.readOnly && ['save','saveExit'].includes(action)) continue;
       const tone={save:'primary',exit:'danger'}[action]??'secondary';
-      const css=this.model.context?.pageNumber?'btn btn-'+tone:'native-button';
+      const css=this.model.context?.pageNumber && this.model.context.geometry?.navigation.mode!=='links'
+        ?'btn btn-'+tone:'native-button';
       const button=makeButton(labels[action],null,()=>this.events.action(action),css);
       button.dataset.action=action;
       footer.append(button);
     }
     const context=this.model.context??{};
     if(context.aboutUrl)footer.append(makeButton(labels.about??'About',null,this.events.about,'about'));
+    if(context.geometry?.navigation.mode==='links')return footer;
     const reports=element('div','reports');
     for(const {label,urlKey} of context.graphs??[]) {
       if(context[urlKey])reports.append(makeButton(label,null,()=>this.events.report(urlKey),'report'));
@@ -478,7 +481,9 @@ class FormView {
     }
     const single=this.geometry?.layout.navigation?.mode==='single';
     panels.classList.toggle('single-page',single);
-    panels.classList.toggle('visit-grid',!!this.geometry && !paged && !single);
+    const linked=this.geometry?.layout.navigation?.mode==='links';
+    panels.classList.toggle('guide-links',linked);
+    panels.classList.toggle('visit-grid',!!this.geometry && (!paged || linked) && !single);
     panels.classList.toggle('composed',!!this.geometry);
     if(this.geometry) {
       this.geometry.verify(panels);

@@ -45,7 +45,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | PeriMenopausal | 1 | 1 | reopened | failed | 216 SQL | update reopened (208 controls) |
 | Position Hazard | 1 | 1 | reopened | reopened | 97 GUI | update reopened (91 controls) |
 | Rh Immune Globulin | 3 | 3 | reopened | failed | 81 SQL | layout only |
-| Rourke | 3 | 3 | reopened | reopened | 425 GUI | layout only |
+| Rourke | 3 | 3 | reopened | reopened | 425 GUI | candidate pending live verification |
 | Rourke2006 | 4 | 4 | reopened | reopened | 627 GUI | layout only |
 | Rourke2009 | 4 | 5 | reopened | reopened | 1227 GUI | layout only |
 | Rourke2020 | 5 | 0 | reopened | route absent | — | CARLOS only |

@@ -1,6 +1,6 @@
 # Native forms on release/2026.08
 
-**Draft for review.** The [test catalogue](qualification-catalog.json) covers 34 workflows and 39 routes. Of these, 22 are from the 49 in this round. The other 27 lack one or more necessary capabilities. No original workflow has been retired. The qualification catalogue is for an isolated synthetic installation. It must never be substituted for a clinic's deployment policy.
+**Draft for review.** The [test catalogue](qualification-catalog.json) covers 35 workflows and 46 routes. Of these, 23 are from the 49 in this round. The other 26 lack one or more necessary capabilities. No original workflow has been retired. The qualification catalogue is for an isolated synthetic installation. It must never be substituted for a clinic's deployment policy.
 
 Use the [49-form results](release-trials.md) to distinguish baseline tests, migrations and candidate writes. The [screen and storage checks](evidence/release-2026.08.json) contain synthetic evidence only. The [earlier report](qualification.md) covers the original twelve candidates. See the [implementation and test procedure](implementation.md) for the installation layout.
 
@@ -8,7 +8,7 @@ Use the [49-form results](release-trials.md) to distinguish baseline tests, migr
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
 
-The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/d0fa9aba50615dd6b941555d39d1d38b161b1178) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/da6f29303c3213f3e71791cc2d302d935aecdad2) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
+The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/d0fa9aba50615dd6b941555d39d1d38b161b1178) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/d6cbdc197a443d8a24116f5688bd9b80ff67abf9) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
 
 ### What the original applications did
 

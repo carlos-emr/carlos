@@ -91,7 +91,8 @@ def compile_form(directory, filename, suffix, release, rourke):
     template = copy.deepcopy(source)
     extension = {'format': 1, 'template': template}
     for name in ('screen', 'presentation', 'rules', 'scoring', 'geometry'):
-        variant = suffix if name == 'presentation' else ''
+        variant = suffix if name == 'presentation' or (
+            name == 'geometry' and (directory / 'assets' / f'geometry{suffix}.json').exists()) else ''
         asset = directory / 'assets' / f'{name}{variant}.json'
         if asset.exists():
             extension[name] = read(asset)

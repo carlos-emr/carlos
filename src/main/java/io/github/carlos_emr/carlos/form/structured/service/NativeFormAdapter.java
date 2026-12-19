@@ -114,6 +114,14 @@ public interface NativeFormAdapter {
 
     /** @return number of separately routed views, which may differ from the number of panels */
     default int screenCount() { return 1; }
+
+    /** Bind a compiled route group to its verified definition, without reading a patient. */
+    default Definition bindViews(Definition definition) throws IOException { return definition; }
+
+    /** Choose an approved page after resolving the selected revision and its historical package. */
+    default String initialView(LoggedInInfo actor, Definition definition, int patient, int source) {
+        return definition.view();
+    }
     /** @return whether the adapter consumes a patch with untouched keys omitted */
     default boolean sparse() { return true; }
     /**

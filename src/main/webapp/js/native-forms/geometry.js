@@ -151,6 +151,12 @@ class NativeGeometry {
                     this.lists.push(list);
                 }
                 break;
+            case 'reset':
+                if (!Array.isArray(n.keys) || n.keys.length === 0 || n.keys.some(k =>
+                    !['checkbox', 'radio'].includes(view.model.fields.get(k)?.type) ||
+                    view.model.fields.get(k).page !== page)) throw new Error('Invalid reset targets');
+                el = view.layout(n, page);
+                break;
             case 'mirror':
                 el = view.control(n.key, n, page);
                 break;
@@ -192,7 +198,7 @@ class NativeGeometry {
                 break;
             }
             case 'caption':
-                if (n.notes || n.target) {
+                if (n.notes || n.target || n.reference) {
                     el = element('span', 'ref-link');
                     el.setAttribute('role', 'button');
                     el.tabIndex = 0;

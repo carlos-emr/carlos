@@ -200,6 +200,9 @@ class NativeTools {
             this.changes.setText(key, String(result));
     }
     help(node) {
+        if (node.reference) {
+            return window.alert('The historical reference is unavailable. Consult the current clinical guidance.');
+        }
         if (node.notes) return this.popup(this.context.notesUrl);
         this.measure(node.target, this.view.model.fields.get(node.target).measurement);
     }

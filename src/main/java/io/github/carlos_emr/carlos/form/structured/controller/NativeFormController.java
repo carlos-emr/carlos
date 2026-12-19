@@ -86,6 +86,8 @@ public final class NativeFormController {
         var d = installed.get();
         if (source > 0) d = NativeFormRegistry.historical(d, SpringUtils.getBean(NativeFormLedger.class)
                 .provenance(actor, d.table(), chart, source));
+        d = NativeFormRegistry.initialView(actor, d, chart, source);
+        view = d.view();
         var snapshot = d.adapter().open(actor, d, chart, source, view);
         String notes = request.getParameter("nativeNotes");
         String report = request.getParameter("nativeReport");

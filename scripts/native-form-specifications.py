@@ -213,6 +213,17 @@ def geometry(payload, assets):
             'Invalid geometry workflow pages')
     if nav['mode'] == 'single':
         require(count == 1 and form['profile'] == 'simple' and len(actions) == 1, 'Invalid single-page geometry')
+    elif nav['mode'] == 'links':
+        require(len(nav['labels']) == count and all(nav['trailingNodes'] <= len(p['items']) for p in pages),
+                'Incomplete guide navigation')
+        if nav.get('calendar') == 'text':
+            require(all(not f.get('readOnly') for f in fields.values() if f.get('valueType') == 'date'),
+                    'Manual dates must remain editable')
+        if 'graphSides' in nav:
+            require(len(nav['graphSides']) == count, 'Graph placement missing')
+        labels = {'save': 'Save', 'saveExit': 'Save and Exit', 'exit': 'Exit', 'browserPrint': 'Print'}
+        for item in nav.get('actionLabels', []):
+            require(item['page'] <= count and labels[item['key']] == item['text'].strip(), 'Unexpected guide action')
     elif nav['mode'] == 'rows':
         links = [link for row in nav['rows'] for link in row]
         require(len(actions) == len(nav['labels']) == count, 'Unbound geometry navigation labels or workflow')
@@ -227,7 +238,17 @@ def geometry(payload, assets):
 
     # Each action belongs to one control on its declared page, including the first key of a bulk action.
     expected = Counter((field['page'], 'calendar', key) for key, field in fields.items()
-                       if field.get('valueType') == 'date')
+                       if field.get('valueType') == 'date' and nav.get('calendar') != 'text')
+    def resets(items):
+        for item in items:
+            if isinstance(item, dict):
+                if item.get('kind') == 'reset':
+                    yield item
+                yield from resets(item.get('items', []))
+
+    for number, panel in enumerate(form['pages'], 1):
+        for node in resets(panel['items']):
+            expected[number, 'reset', (tuple(node['keys']), node['value'])] += 1
     for number, action in enumerate(actions, 1):
         for bulk in action.get('bulkChoices', []):
             expected[number, 'bulk', bulk['keys'][0]] += 1
@@ -285,6 +306,8 @@ def geometry(payload, assets):
                 require(key in placed and fields[key]['page'] < number and (number, key) not in mirrors
                         and fields[key]['type'] in ('text', 'textarea'), f'Invalid mirror {key} on page {number}')
                 mirrors.add((number, key))
+            elif kind == 'reset':
+                slots[number, 'reset', (tuple(node['keys']), node['value'])] += 1
             elif kind == 'caption':
                 require(not node.get('notes') or notes, 'Missing reference notes for geometry caption')
                 require(not target or fields[target].get('measurement') in ('WT', 'HT', 'HEAD', 'BP', 'HR'),
@@ -368,6 +391,16 @@ def audit(directory, title, count, schemas, qualification, bootstrap):
     variants(payload, schemas, screen)
     if 'assets/geometry.json' in payload:
         geometry(payload, manifest['sha256'])
+        for suffix, legacy in (('numeric', 'numeric-pages'), ('5036', 'history-5036')):
+            alternate = f'assets/geometry-{suffix}.json'
+            if alternate not in payload:
+                continue
+            validate(schemas['geometry'], payload[alternate], alternate)
+            variant = dict(payload)
+            variant['assets/geometry.json'] = payload[alternate]
+            variant['assets/questionnaire.json'] = payload[f'assets/questionnaire-{suffix}.json']
+            variant['form.json'] = payload[f'assets/{legacy}.json']
+            geometry(variant, manifest['sha256'])
     require((contract['scope'] == 'candidate') == (key in qualification), 'Scope differs from qualification policy')
     if key in qualification:
         route = qualification[key]

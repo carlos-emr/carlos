@@ -89,7 +89,9 @@ class NativeChanges {
     }
     active(key) {
         const page = this.model.context.pageNumber;
-        return page === undefined || page === this.model.fields.get(key).page;
+        return page === undefined || page === this.model.fields.get(key).page ||
+            (this.model.context.geometry?.navigation?.mode === 'links' &&
+                this.view.mirrors.get(key)?.some(control => this.view.panels[page - 1].contains(control)) === true);
     }
     editable(key) {
         return !this.view.readOnly && this.active(key) && !this.view.inputs.get(key).disabled;

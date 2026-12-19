@@ -51,7 +51,8 @@ final class NativeGeometry {
     private static final Set<String> COMMON = Set.of("kind", "attrs", "classes", "style");
     private static final Map<String, Set<String>> PROPERTIES = Map.ofEntries(
             Map.entry("element", Set.of("items", "tag", "group", "target")),
-            Map.entry("caption", Set.of("items", "target", "hint", "notes")),
+            Map.entry("caption", Set.of("items", "target", "hint", "notes", "reference")),
+            Map.entry("reset", Set.of("keys", "value")),
             Map.entry("field", Set.of("key", "suggestions", "referral")), Map.entry("mirror", Set.of("key")),
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
@@ -91,6 +92,8 @@ final class NativeGeometry {
                 "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
+        boolean manualDates = "links".equals(navigation.path("mode").textValue())
+                && "text".equals(navigation.path("calendar").textValue());
         if (routed) check(workflow.path("pages").size() == pages.size(), "Unbound navigation page");
         for (int i = 0; i < pages.size(); i++) {
             var page = pages.path(i);
@@ -98,11 +101,13 @@ final class NativeGeometry {
             if (!routed) check(navigation.path("trailingNodes").intValue() <= page.path("items").size(),
                     "Invalid footer position");
             validator.expect(workflow.path("pages").path(i), i + 1);
+            validator.resets(definition.path("pages").path(i).path("items"), i + 1, 0);
             validator.items(page.path("items"), i + 1, 0, false);
         }
         for (var field : validator.fields.properties()) {
             if ("date".equals(field.getValue().path("valueType").textValue())) {
-                validator.expected.add("calendar:" + field.getKey());
+                if (manualDates) check(!field.getValue().path("readOnly").asBoolean(), "Manual date is protected");
+                else validator.expected.add("calendar:" + field.getKey());
             }
         }
         check(validator.placed.size() == validator.fields.size(), "Layout omits clinical fields");
@@ -134,6 +139,10 @@ final class NativeGeometry {
                     "Invalid tab configuration");
             return false;
         }
+        if ("links".equals(nav.path("mode").textValue())) {
+            verifyLinks(nav, count);
+            return false;
+        }
         var rows = nav.path("rows");
         var labels = nav.path("labels");
         check("rows".equals(nav.path("mode").textValue()) && nav.size() == 4 && rows.isArray()
@@ -148,6 +157,76 @@ final class NativeGeometry {
         }
         check(used.size() == count, "Unreachable page");
         return true;
+    }
+
+    private static void verifyLinks(JsonNode nav, int count) throws IOException {
+        var allowed = Set.of("mode", "labels", "trailingNodes", "graphSides", "graphLinks", "calendar",
+                "actionLabels", "secondary");
+        check(nav.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
+                && nav.path("labels").isArray() && nav.path("labels").size() == count
+                && nav.path("trailingNodes").isInt() && nav.path("trailingNodes").intValue() >= 0
+                && nav.path("trailingNodes").intValue() <= 64, "Invalid page link bar");
+        for (var label : nav.get("labels")) text(label, 128);
+        if (nav.has("calendar")) check("text".equals(nav.get("calendar").textValue()), "Invalid date input mode");
+        if (nav.has("secondary")) {
+            var secondary = nav.get("secondary");
+            check(secondary.isArray() && secondary.size() == 2
+                    && "printAll".equals(secondary.path(0).textValue()) && "about".equals(secondary.path(1).textValue()),
+                    "Invalid guide command");
+        }
+        if (nav.has("graphSides") || nav.has("graphLinks")) {
+            check(nav.path("graphLinks").isArray() && nav.get("graphLinks").size() == 2
+                    && nav.path("graphSides").isArray() && nav.get("graphSides").size() == count, "Invalid graph controls");
+            for (var label : nav.get("graphLinks")) text(label, 128);
+            for (var locations : nav.get("graphSides")) {
+                var sides = new HashSet<String>();
+                check(locations.isArray() && locations.size() <= 2, "Invalid graph placement");
+                for (var side : locations) {
+                    String position = text(side, 6);
+                    check(Set.of("top", "bottom").contains(position) && sides.add(position), "Repeated graph placement");
+                }
+            }
+        }
+        if (nav.has("actionLabels")) {
+            var labels = nav.get("actionLabels");
+            var seen = new HashSet<String>();
+            var actions = Map.of("save", "Save", "saveExit", "Save and Exit", "exit", "Exit", "browserPrint", "Print");
+            check(labels.isArray() && labels.size() <= count * 8, "Invalid action labels");
+            for (var label : labels) {
+                int number = label.path("page").intValue();
+                String side = text(label.path("side"), 6);
+                String key = text(label.path("key"), 16);
+                String words = text(label.path("text"), 64);
+                check(label.size() == 4 && label.path("page").isInt() && number >= 1 && number <= count
+                        && Set.of("top", "bottom").contains(side) && words.trim().equals(actions.get(key))
+                        && words.matches("[A-Za-z ]+") && seen.add(number + ":" + side + ":" + key),
+                        "Invalid action label");
+            }
+        }
+    }
+
+    private void resets(JsonNode items, int page, int depth) throws IOException {
+        check(depth <= 40, "Excessive reset nesting");
+        for (var item : items) {
+            if ("reset".equals(item.path("kind").textValue())) {
+                check(expected.add(resetKey(item, page)), "Duplicate reset");
+            }
+            if (item.has("items")) resets(item.get("items"), page, depth + 1);
+        }
+    }
+
+    private String resetKey(JsonNode item, int page) throws IOException {
+        var keys = item.path("keys");
+        check(keys.isArray() && !keys.isEmpty() && keys.size() <= 128, "Missing reset fields");
+        var seen = new HashSet<String>();
+        for (var key : keys) {
+            String name = text(key, 128);
+            var field = fields.path(name);
+            check(seen.add(name) && field.path("page").intValue() == page
+                    && Set.of("checkbox", "radio").contains(field.path("type").asText(""))
+                    && !field.path("readOnly").asBoolean(), "Invalid reset target");
+        }
+        return "reset:" + page + ":" + keys + ":" + text(item.path("value"), 128);
     }
 
     private void expect(JsonNode page, int number) throws IOException {
@@ -208,7 +287,13 @@ final class NativeGeometry {
                     if (Set.of("br", "hr", "col").contains(tag)) check(node.path("items").isEmpty(), "Invalid child");
                     items(node.path("items"), page, depth + 1, inline);
                 }
+                case "reset" -> check(slots.add(resetKey(node, page)), "Repeated reset placement");
                 case "caption" -> {
+                    if (node.has("reference")) {
+                        check(!node.has("notes") && !node.has("target")
+                                && text(node.get("reference"), 64).matches("[a-zA-Z][a-zA-Z0-9_]{0,63}"),
+                                "Invalid reference topic");
+                    }
                     if (node.has("hint")) text(node.get("hint"), 1024);
                     if (node.has("notes")) check(node.get("notes").isBoolean()
                             && !(node.get("notes").booleanValue() && node.has("target")), "Ambiguous help target");

@@ -28,7 +28,20 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /** One connection owned by the host ledger transaction. Every physical identifier comes from NativeRowForm. */
-record NativeRowStore(Connection connection, NativeRowForm form) {
+record NativeRowStore(Connection connection, Schema form) {
+    /** SQL identifiers always come from compiled column contracts. Preserve physical column order. */
+    record Schema(String table, String primary, Map<String, NativeRowForm.Column> columns,
+                  java.util.List<NativeRowForm.Column> insert) {
+        Schema {
+            columns = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(columns));
+            insert = java.util.List.copyOf(insert);
+        }
+    }
+
+    NativeRowStore(Connection connection, NativeRowForm form) {
+        this(connection, new Schema(form.table, form.primary, form.columns, form.insert));
+    }
+
     private static final String INSPECT = """
             SELECT c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE, c.COLUMN_KEY, c.EXTRA, c.CHARACTER_SET_NAME
             FROM information_schema.COLUMNS c JOIN information_schema.TABLES t

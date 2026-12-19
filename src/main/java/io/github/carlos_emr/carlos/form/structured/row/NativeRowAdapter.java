@@ -22,21 +22,12 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import javax.sql.DataSource;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ConcurrentModificationException;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /** Single-screen native tables with one patient owner and one immutable revision per save. */
@@ -139,40 +130,18 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                            Operation<T> operation) {
         if (actor == null || patient <= 0 || source < 0 || !supports(d.view(), d.formClass(), d.table())
                 || !family().equals(d.family())) throw new IllegalArgumentException("Invalid native identity");
-        if (writing && (!TransactionSynchronizationManager.isActualTransactionActive()
-                || TransactionSynchronizationManager.isCurrentTransactionReadOnly())) {
-            throw new IllegalStateException("Native save transaction required");
-        }
         var form = NativeRowForm.find(d.view());
-        var template = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
-        return Objects.requireNonNull(template.execute(_ -> {
-            var security = SpringUtils.getBean(SecurityInfoManager.class);
-            String chart = Integer.toString(patient);
-            PatientRecordAccess.require(security, actor, chart, "_form", "r");
-            PatientRecordAccess.require(security, actor, chart, "_demographic", "r");
-            if (writing) PatientRecordAccess.require(security, actor, chart, "_form", "w");
-            var dataSource = SpringUtils.getBean(DataSource.class);
-            var connection = DataSourceUtils.getConnection(dataSource);
-            try {
-                if (!DataSourceUtils.isConnectionTransactional(connection, dataSource)) {
-                    throw new IllegalStateException("Detached native connection");
-                }
-                var store = new NativeRowStore(connection, form);
-                store.verify();
-                int latest = store.latest(patient, writing);
-                boolean referralAccess = form == NativeRowForm.LETTERHEAD
-                        && security.hasPrivilege(actor, "_billing", "r", null);
-                var initial = source == 0 ? NativeRowPrefill.load(form, actor, patient, referralAccess) : null;
-                var raw = initial == null ? store.read(patient, source, writing) : initial.values();
-                var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
-                        NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable());
-                return operation.run(store, snapshot);
-            } catch (SQLException failure) {
-                // Driver diagnostics may contain the contents of a clinical row.
-                throw new IllegalStateException("Native form storage failed (" + failure.getSQLState() + ")");
-            } finally {
-                DataSourceUtils.releaseConnection(connection, dataSource);
-            }
-        }));
+        return NativeRowTransaction.authorized(actor, patient, writing, (connection, security) -> {
+            var store = new NativeRowStore(connection, form);
+            store.verify();
+            int latest = store.latest(patient, writing);
+            boolean referralAccess = form == NativeRowForm.LETTERHEAD
+                    && security.hasPrivilege(actor, "_billing", "r", null);
+            var initial = source == 0 ? NativeRowPrefill.load(form, actor, patient, referralAccess) : null;
+            var raw = initial == null ? store.read(patient, source, writing) : initial.values();
+            var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
+                    NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable());
+            return operation.run(store, snapshot);
+        });
     }
 }
