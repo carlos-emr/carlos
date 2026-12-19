@@ -37,28 +37,33 @@ import java.util.TreeMap;
 final class NativeAntenatalStamps {
     private NativeAntenatalStamps() {}
 
-    private record Stamp(String key, String[] spec, float x, float y, int alignment) {
-        Stamp(String key, String[] spec) throws IOException {
-            this(key, spec, number(spec[1]), 792 - number(spec[2]), switch (spec[0]) {
+    private record Stamp(String key, List<String> spec, float x, float y, int alignment) {
+        static Stamp parse(String key, List<String> spec) throws IOException {
+            if (spec.size() != 6 && spec.size() != 7 && spec.size() != 10) {
+                throw new IOException("Invalid antenatal stamp");
+            }
+            var stamp = new Stamp(key, spec, number(spec.get(1)), 792 - number(spec.get(2)), switch (spec.get(0)) {
                 case "left" -> PdfContentByte.ALIGN_LEFT;
                 case "center" -> PdfContentByte.ALIGN_CENTER;
                 default -> throw new IOException("Unknown antenatal alignment");
             });
-            if ((spec.length != 6 && spec.length != 7 && spec.length != 10) || !"0".equals(spec[3])
-                    || x <= 0 || x >= 612 || y <= 0 || y >= 792 || number(spec[5]) < 4 || number(spec[5]) > 12) {
+            float size = number(spec.get(5));
+            if (!"0".equals(spec.get(3)) || stamp.x <= 0 || stamp.x >= 612 || stamp.y <= 0 || stamp.y >= 792
+                    || size < 4 || size > 12) {
                 throw new IOException("Invalid antenatal stamp");
             }
+            return stamp;
         }
 
         Font font() throws IOException {
-            String face = switch (spec[4]) {
+            String face = switch (spec.get(4)) {
                 // The 2007 BMI entries spell this BaseFone.
                 case "BaseFont.HELVETICA", "BaseFone.HELVETICA", "BaseFont.ZAPFDINGBATS" -> BaseFont.HELVETICA;
                 case "BaseFont.HELVETICA_OBLIQUE" -> BaseFont.HELVETICA_OBLIQUE;
                 case "BaseFont.TIMES_ROMAN" -> BaseFont.TIMES_ROMAN;
                 default -> throw new IOException("Unknown antenatal font");
             };
-            return new Font(PdfFonts.createFont(face, BaseFont.CP1252, BaseFont.NOT_EMBEDDED), number(spec[5]));
+            return new Font(PdfFonts.createFont(face, BaseFont.CP1252, BaseFont.NOT_EMBEDDED), number(spec.get(5)));
         }
 
         float available(List<Stamp> stamps) {
@@ -79,19 +84,19 @@ final class NativeAntenatalStamps {
         return number;
     }
 
-    private static void shape(PdfContentByte canvas, String key, String[] spec) throws IOException {
-        if (spec.length != 5) throw new IOException("Invalid antenatal drawing");
-        float x = number(spec[0]);
-        float y = number(spec[1]);
-        float right = number(spec[2]);
-        float top = number(spec[3]);
+    private static void shape(PdfContentByte canvas, String key, List<String> spec) throws IOException {
+        if (spec.size() != 5) throw new IOException("Invalid antenatal drawing");
+        float x = number(spec.get(0));
+        float y = number(spec.get(1));
+        float right = number(spec.get(2));
+        float top = number(spec.get(3));
         canvas.saveState();
-        if (key.startsWith("__$rectangle") && "_".equals(spec[4])) {
+        if (key.startsWith("__$rectangle") && "_".equals(spec.get(4))) {
             canvas.setRGBColorFill(255, 255, 255);
             canvas.rectangle(x, y, right - x, top - y);
             canvas.fill();
         } else if (key.startsWith("__$line")) {
-            canvas.setLineWidth(number(spec[4]));
+            canvas.setLineWidth(number(spec.get(4)));
             canvas.moveTo(x, y);
             canvas.lineTo(right, top);
             canvas.stroke();
@@ -101,10 +106,10 @@ final class NativeAntenatalStamps {
 
     private static boolean paragraph(PdfContentByte canvas, Stamp stamp, String value, Font font) throws IOException {
         var spec = stamp.spec();
-        if (!"_".equals(spec[6])) throw new IOException("Undefined antenatal text bounds");
-        float right = Math.min(601, number(spec[7]));
-        float other = 792 - number(spec[8]);
-        float leading = number(spec[9]);
+        if (!"_".equals(spec.get(6))) throw new IOException("Undefined antenatal text bounds");
+        float right = Math.min(601, number(spec.get(7)));
+        float other = 792 - number(spec.get(8));
+        float leading = number(spec.get(9));
         if (right <= stamp.x() || leading <= 0 || other < 0 || other > 792) {
             throw new IOException("Invalid antenatal paragraph");
         }
@@ -125,30 +130,30 @@ final class NativeAntenatalStamps {
         // Clear superseded printed labels before drawing any lines, captions or answers.
         for (String key : properties.stringPropertyNames().stream().sorted(java.util.Comparator.reverseOrder()).toList()) {
             if ("forms_promotext".equals(key)) continue; // Disabled in the host properties service.
-            var spec = Arrays.stream(properties.getProperty(key).split(",")).map(String::trim).toArray(String[]::new);
+            var spec = Arrays.stream(properties.getProperty(key).split(",")).map(String::trim).toList();
             if (key.startsWith("__$")) shape(canvas, key, spec);
-            else stamps.add(new Stamp(key, spec));
+            else stamps.add(Stamp.parse(key, spec));
         }
         for (var stamp : stamps) {
             String key = stamp.key();
-            String[] spec = stamp.spec();
+            List<String> spec = stamp.spec();
             var font = stamp.font();
             String value;
             if (key.startsWith("__")) {
-                if (spec.length != 7) throw new IOException("Invalid antenatal caption");
-                value = spec[6];
+                if (spec.size() != 7) throw new IOException("Invalid antenatal caption");
+                value = spec.get(6);
             } else {
                 var column = columns.get(key);
-                if (column == null || "tinyint(1)".equals(column.type()) != (spec.length == 7)) {
+                if (column == null || "tinyint(1)".equals(column.type()) != (spec.size() == 7)) {
                     throw new IOException("Invalid antenatal report binding");
                 }
                 seen.add(column.name());
                 value = NativeAntenatalPdf.answer(row, column);
                 if (value.isEmpty()) continue;
-                if (spec.length == 7) {
-                    value = spec[6];
+                if (spec.size() == 7) {
+                    value = spec.get(6);
                 } else {
-                    boolean wrapped = spec.length == 10;
+                    boolean wrapped = spec.size() == 10;
                     if (wrapped && paragraph(canvas, stamp, value, font)) continue;
                     float width = stamp.available(stamps);
                     float natural = value.length() > 1024 ? Float.MAX_VALUE : ColumnText.getWidth(PdfFonts.phrase(value, font));

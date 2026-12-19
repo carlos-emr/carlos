@@ -240,7 +240,8 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
     });
     if (!readOnly) {
         const quick = sheet.querySelector('.wc-code');
-        quick.textContent = quick.textContent;
+        // Keep the caption without nesting the fee input's label inside the picker button.
+        quick.replaceChildren(quick.textContent);
         asLink(quick, () => choices('WCB code', layout.fees.map(([code]) => ({w_feeitem: code})),
             row => layout.fees.find(pair => pair[0] === row.w_feeitem).join(' – ')));
         const employer = row => [row.w_empname, row.w_opaddress, row.w_opcity, row.w_emparea, row.w_empphone].filter(Boolean).join(' ');

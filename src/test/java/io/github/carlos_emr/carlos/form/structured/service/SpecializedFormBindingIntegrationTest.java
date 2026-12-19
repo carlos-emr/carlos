@@ -113,6 +113,12 @@ class SpecializedFormBindingIntegrationTest {
             registry.when(() -> NativeFormRegistry.resolve("formBPMH", 42, 50)).thenReturn(Optional.of(definition));
             registry.when(() -> NativeFormRegistry.resolve("formBPMH", 42, 0)).thenReturn(Optional.of(definition));
             var history = SpecializedForms.select(request, actor, "formBPMH", 42, 50, "open").orElseThrow();
+            assertThatThrownBy(() -> history.project(null, Locale.ENGLISH, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            for (String path : List.of("form//BPMH", "/formBPMH", "formBPMH.do/", "a/".repeat(20_000) + ".")) {
+                assertThatThrownBy(() -> history.project(null, Locale.ENGLISH, path))
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
             for (var locale : List.of(Locale.ENGLISH, Locale.CANADA_FRENCH, Locale.of("es"), Locale.of("pl"),
                     Locale.of("pt", "BR"))) {
                 request.setPreferredLocales(List.of(locale));

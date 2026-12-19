@@ -27,14 +27,15 @@ body:has(#sheet[data-form="bc-wcb"]) #native-form, #sheet[data-form="bc-wcb"] {
     color: black;
     width: 100%;
     max-width: none;
-    font: 16px/normal Verdana;
+    /* Preserve the original browser fallback on workstations without Verdana. */
+    font: 16px/normal Verdana, serif;
 }
 #sheet[data-form="bc-wcb"] {
     & :where(table, tbody, tr, td, p, label, input, textarea, select, small, span, b, img, button) {
         all: revert;
     }
     & [hidden], & .wcb-print-answer {display: none}
-    & table {width: 100%; border-spacing: 0; margin: 0; padding: 0; font-family: Verdana}
+    & table {width: 100%; border-spacing: 0; margin: 0; padding: 0; font-family: Verdana, serif}
     & td[width="10%"] {width: 10%}
     & td[width="90%"] {width: 90%}
     & td[width="100%"] {width: 100%}
@@ -49,7 +50,7 @@ body:has(#sheet[data-form="bc-wcb"]) #native-form, #sheet[data-form="bc-wcb"] {
     & td:has(> small) > label {line-height: normal}
     & td table tr:first-child:not(.wc-shaded-heading) td:not(.wc-small-text) {line-height: 15px}
     & td {padding: 0 0 1px; border-left: 1px solid #d4d4d4; border-bottom: 1px solid #d4d4d4}
-    & input, & textarea, & select {font: 11px/normal Verdana; color: black}
+    & input, & textarea, & select {font: 11px/normal Verdana, serif; color: black}
     & textarea {vertical-align: top; width: 100%; height: 50px; box-sizing: border-box}
     & textarea.wc-larger {height: 80px}
     & .wc-inverse-heading {background: black; color: white}
@@ -83,7 +84,7 @@ body:has(#sheet[data-form="bc-wcb"]) #native-form, #sheet[data-form="bc-wcb"] {
         display: inline;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        font: 11px/normal Verdana;
+        font: 11px/normal Verdana, serif;
     }
     #sheet[data-form="bc-wcb"] textarea + .wcb-print-answer {
         display: block;

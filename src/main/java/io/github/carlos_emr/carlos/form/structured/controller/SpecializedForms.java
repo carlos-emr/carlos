@@ -166,7 +166,8 @@ public final class SpecializedForms {
         /** Bind this editor to the caller's non-clinical state key, never to patient answers. */
         public NativeFormPage project(Opening opening, Locale locale, String postPath, String scope) throws IOException {
             validate(scope);
-            if (!postPath.matches("[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:[.]do)?")) {
+            // Segments cannot consume a slash or the action suffix. Match each one just once.
+            if (postPath == null || !postPath.matches("[A-Za-z0-9_-]++(?:/[A-Za-z0-9_-]++)*+(?:[.]do)?")) {
                 throw new IllegalArgumentException("Invalid form destination");
             }
             boolean readOnly = history || opening.readOnly();
