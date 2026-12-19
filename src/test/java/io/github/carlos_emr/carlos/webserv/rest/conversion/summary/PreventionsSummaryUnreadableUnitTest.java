@@ -122,6 +122,20 @@ class PreventionsSummaryUnreadableUnitTest {
     }
 
     @Test
+    void shouldKeepDatedAndConfiguredRows_whenALegacyPreventionHasNoType() {
+        var dose = mock(io.github.carlos_emr.carlos.commn.model.Prevention.class);
+        when(dose.getId()).thenReturn(47);
+        when(dose.getPreventionDate()).thenReturn(java.sql.Date.valueOf("2024-10-01"));
+
+        var rows = summarize(new LoggedInInfo(), false, List.of(dose)).getSummaryItem();
+
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(1).getDisplayName()).isEqualTo("PAP");
+        assertThat(rows.getLast().getDate()).isEqualTo(dose.getPreventionDate());
+        assertThat(rows.getLast().getWarning()).isNullOrEmpty();
+    }
+
+    @Test
     void shouldMarkOnlyTheUncertainDoseAndPreserveItsDate() {
         var user = new LoggedInInfo();
         user.setLocale(Locale.FRENCH);

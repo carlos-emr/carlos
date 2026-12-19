@@ -205,7 +205,7 @@ public class PreventionsSummary implements Summary {
     private boolean isPreventionExist(List<Prevention> preventions, String prevName) {
 
         for (Prevention prevention : preventions) {
-            if (prevention.getPreventionType().equals(prevName)) {
+            if (java.util.Objects.equals(prevention.getPreventionType(), prevName)) {
                 return true;
             }
         }

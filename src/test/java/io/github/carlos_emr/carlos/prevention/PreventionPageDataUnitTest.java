@@ -678,6 +678,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .flatMap(set -> Arrays.stream((String[]) set.get("prevList"))).toList();
         assertThat(recordedIds(config, classic)).containsExactly("42");
         assertThat(config.getDisplay(config.getConfigurationSets().getLast(), patient)).isEmpty();
+        assertThat(config.isCatalogueUncertain(null)).isFalse();
         assertThat(config.isCatalogueUncertain(name)).isTrue();
         assertThat(config.isCatalogueUncertain("Inf")).isFalse();
         assertThat(config.getPrevention(name)).containsEntry("catalogueUncertain", "true")
@@ -846,6 +847,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                     List.of(collision, missingCode), List.of(match, alternate), List.of(alternate, match))) {
                 when(catalogue.getGenericImmunizationList()).thenReturn(offered);
                 config.loadPreventions();
+                assertThat(config.isCatalogueUncertain(null)).isFalse();
                 assertThat(config.getPrevention("Inf")).doesNotContainKey("snomedConceptCode");
                 assertThat(config.getPreventions()).extracting(item -> item.get("name"))
                         .containsOnlyOnce("Inf");

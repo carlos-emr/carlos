@@ -110,7 +110,7 @@ public class PreventionDisplayConfig {
 
     /** Whether the recorded name has no unique, reliable catalogue code. */
     public boolean isCatalogueUncertain(String name) {
-        return uncertainNames.contains(name);
+        return name != null && uncertainNames.contains(name);
     }
 
     /** A historical picklist key remains readable without creating a duplicate add option. */

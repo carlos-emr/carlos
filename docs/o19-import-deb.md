@@ -930,6 +930,13 @@ safeguards automatically. Clinics do not need to run a conversion script.
   check its delivery status in Ocean before continuing. If still unsent,
   review and select the intended attachments on that referral.
 
+Vaccination history needs no manual remapping at cutover. If a recorded
+vaccine name has missing or conflicting catalogue codes, both chart views
+and the printout keep the recorded name and date. The classic view groups
+these doses under **Immunizations to verify**. Check the original record
+before relying on that catalogue match. CARLOS does not choose a code for
+a new dose from an uncertain name.
+
 CARLOS automatically checks for unconfirmed imported eForm lab attachments and
 pending DHIR submissions at every clinical startup. The import operator
 can find both counts in the service journal after the post-import restart.
@@ -972,6 +979,12 @@ SELECT
     the checked imported link. It remains unavailable until confirmed.
     An API revision with an unresolved link rolls back in full, preserving
     the previous form and its attachments.
+  - Copying an eForm with an active lab link requires permission to read
+    the patient's labs, even when editing only the form text. If the save
+    is refused, the original form and its attachments remain intact. Have
+    a clinician with the required access reopen the original, review the
+    attachments and save the intended changes. A user who cannot see the
+    links cannot safely decide which ones the copy should retain.
   - If the correct patient route is missing, reconcile it with the clinic's lab team
     first. Reselecting the lab cannot restore a missing route. Never infer a source
     from the lab number alone or route a result to another patient to clear the check.

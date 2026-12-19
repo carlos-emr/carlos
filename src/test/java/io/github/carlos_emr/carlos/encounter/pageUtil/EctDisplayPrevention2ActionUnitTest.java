@@ -309,8 +309,44 @@ class EctDisplayPrevention2ActionUnitTest {
 
         private boolean uncertainFlu;
         private boolean dueFlu;
+        private boolean hideFlu;
+        private String fluResult;
         /** Makes the PAP read fail as an unavailable prevention source. */
         private boolean unavailablePap;
+
+        @Test
+        void shouldOmitOnlyTheHiddenItem_whenTheDisplayRuleDoesNotApply() throws Exception {
+            hideFlu = true;
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.numItems()).isEqualTo(2);
+            assertThat(panel.getItem(0).getTitle()).doesNotEndWith("Flu");
+            assertThat(panel.getItem(1).getTitle()).doesNotEndWith("Flu");
+        }
+
+        private NavBarDisplayDAO.Item fluItem(NavBarDisplayDAO panel) {
+            for (int i = 0; i < panel.numItems(); i++) {
+                if (panel.getItem(i).getTitle().endsWith("Flu")) return panel.getItem(i);
+            }
+            throw new AssertionError("Flu is missing from the prevention list");
+        }
+
+        @Test
+        void shouldShowIneligible_whenTheRecordHasRefusalCodeTwo() throws Exception {
+            var dose = history("917", new java.util.Date(2000));
+            dose.put("refused", "2");
+            var panel = render(true, mock(CVCMappingDao.class), List.of(dose), false);
+            var item = fluItem(panel);
+            assertThat(item.getTitle()).isEqualTo("– Flu");
+            assertThat(item.getURL()).contains("id=917");
+        }
+
+        @Test
+        void shouldShowPendingOnlyForAPendingResult_whenTheDoseWasNotRefused() throws Exception {
+            fluResult = "PENDING";
+            assertThat(fluItem(render(true, mock(CVCMappingDao.class))).getTitle()).isEqualTo("⏳ Flu");
+            fluResult = "normal";
+            assertThat(fluItem(render(true, mock(CVCMappingDao.class))).getTitle()).isEqualTo("✓ Flu");
+        }
 
         @Test
         void shouldKeepDecisionSupportWarnings_whenTheCatalogueMatchIsCertain() throws Exception {
@@ -379,7 +415,8 @@ class EctDisplayPrevention2ActionUnitTest {
                 }
                 when(config.getPreventions()).thenReturn(new ArrayList<>(List.of(
                         flu, configured("PAP", null), configured("HepAB", "SCT1"))));
-                when(config.display(any(), any(), eq("42"), anyInt())).thenReturn(true);
+                when(config.display(any(), any(), eq("42"), anyInt()))
+                        .thenAnswer(call -> !hideFlu || call.getArgument(1) != flu);
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
@@ -397,7 +434,9 @@ class EctDisplayPrevention2ActionUnitTest {
                             .thenReturn(new ArrayList<>(List.of(pap)));
                     data.when(() -> PreventionData.getPreventionKeyValues("918")).thenReturn(new HashMap<>());
                 }
-                data.when(() -> PreventionData.getPreventionKeyValues("917")).thenReturn(new HashMap<>());
+                var extensions = new HashMap<String, String>();
+                if (fluResult != null) extensions.put("result", fluResult);
+                data.when(() -> PreventionData.getPreventionKeyValues("917")).thenReturn(extensions);
                 if (unavailablePap) {
                     data.when(() -> PreventionData.getPreventionData(loggedInInfo, "PAP", 42))
                             .thenThrow(new io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException(
