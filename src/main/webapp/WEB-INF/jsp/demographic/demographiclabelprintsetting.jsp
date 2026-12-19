@@ -328,7 +328,7 @@
                                 <td style="border: solid 1px; background-color: white;">
 				<span id="copytext5"
                       class="copytext"> <carlos:encode value='<%= chart_no %>' context="html"/> &nbsp;&nbsp;<carlos:encode value='<%= last_name %>' context="html"/>, <carlos:encode value='<%= first_name %>' context="html"/><br><carlos:encode value='<%= address %>' context="html"/>, <carlos:encode value='<%= city %>' context="html"/>, <carlos:encode value='<%= province %>' context="html"/>, <carlos:encode value='<%= postal %>' context="html"/>
-				<br><carlos:encode value='<%= dob %>' context="html"/> &nbsp;&nbsp;&nbsp;<carlos:encode value='<%= String.valueOf(age) %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> &nbsp;<carlos:encode value='<%= hin %>' context="html"/><br><carlos:encode value='<%= phone %>' context="html"/>&nbsp;&nbsp;&nbsp;<%=phone2Display%><br><carlos:encode value='<%= refDoc %>' context="html"/>
+				<br><carlos:encode value='<%= dob %>' context="html"/> &nbsp;&nbsp;&nbsp;<carlos:encode value='<%= ageText %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> &nbsp;<carlos:encode value='<%= hin %>' context="html"/><br><carlos:encode value='<%= phone %>' context="html"/>&nbsp;&nbsp;&nbsp;<%=phone2Display%><br><carlos:encode value='<%= refDoc %>' context="html"/>
 				</span></td>
                             </tr>
                         </table>

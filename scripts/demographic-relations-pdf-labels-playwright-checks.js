@@ -20,7 +20,9 @@
  * the address is reproduced literally, markup-like characters included (the label
  * page now encodes patient fields); and, last, that the summary label and the label
  * print page still open for the patient once its date of birth is removed (#6919:
- * both failed with HTTP 500), and show and post no age for it rather than 0.
+ * both failed with HTTP 500), and show and post no age for it rather than 0, in the
+ * label print page's Label 5 preview too; a patient under one still shows and posts
+ * an age of 0.
  *
  * Fixtures and cleanup: the owned FAKE- patient from runWorkflow, given a
  * synthetic address, a roster date, a different health card renewal date and a
@@ -65,6 +67,22 @@ function pickUnusedProviderNo(sql, taken = []) {
   }
   h.assert(false, 'No unused provider number was found in the fixture range');
   return null;
+}
+
+// The age in the label print page's Label 5 preview, on the line that starts with the date of birth.
+function labelFiveAge(body) {
+  const preview = body.match(/<span id="copytext5"[\s\S]*?<\/span>/);
+  h.assert(preview, 'The label print page has no Label 5 preview');
+  const line = preview[0].match(/<br>((?:\d{4}\/\d{1,2}\/\d{1,2})?) &nbsp;&nbsp;&nbsp;([^ <]*) /);
+  h.assert(line, 'The Label 5 preview has no date-of-birth line');
+  return line[2];
+}
+
+// The age the label print page posts to the labels it prints.
+function postedAge(body) {
+  const field = body.match(/name="age" value="([^"]*)"/);
+  h.assert(field, 'The label print page has no age field');
+  return field[1];
 }
 
 async function workflow(s) {
@@ -147,8 +165,11 @@ async function workflow(s) {
     }
     const setting = await labelPage('ViewDemographicLabelPrintSetting');
     h.assert(setting.status() === 200, `The label print page answered HTTP ${setting.status()}`);
-    h.assert(/name="age" value="\d+"/.test(await setting.text()),
-      'The label print page posts no age for a patient with a date of birth');
+    const settingBody = await setting.text();
+    const age = postedAge(settingBody);
+    h.assert(/^\d+$/.test(age), 'The label print page posts no age for a patient with a date of birth');
+    h.assert(labelFiveAge(settingBody) === age,
+      'The Label 5 preview does not show the age the label print page posts');
   });
 
   await s.step('E-Chart ▸ Messenger + opens compose with the owned patient linked', async () => {
@@ -257,7 +278,28 @@ async function workflow(s) {
       'The patient-information PDF lost markup-like characters of the address: DemographicPdfLabel no longer encodes patient fields');
   });
 
-  // Last: it removes the owned patient's date of birth, which the steps above print.
+  // Next to last: it moves the owned patient's date of birth, which the steps above print, to two months ago.
+  await s.step('a patient under one still shows and posts an age of 0 on both label pages', async () => {
+    s.sql.execute(`UPDATE demographic SET year_of_birth=DATE_FORMAT(CURDATE() - INTERVAL 2 MONTH,'%Y'),
+        month_of_birth=DATE_FORMAT(CURDATE() - INTERVAL 2 MONTH,'%m'),
+        date_of_birth=DATE_FORMAT(CURDATE() - INTERVAL 2 MONTH,'%d')
+      WHERE demographic_no=${s.patient} AND last_name=${h.sqlString(s.marker)}`);
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=${s.patient}
+      AND year_of_birth=DATE_FORMAT(CURDATE() - INTERVAL 2 MONTH,'%Y')`) === '1',
+    'The owned patient\'s date of birth was not moved to two months ago');
+    const summary = await labelPage('DemographicPdfLabel');
+    h.assert(summary.status() === 200, `The summary label answered HTTP ${summary.status()} for a patient under one`);
+    const summaryBody = await summary.text();
+    h.assert(/\b0 years/.test(summaryBody) && /<b>Age: <\/b>\s*0\s*</.test(summaryBody),
+      'The summary label does not show an age of 0 for a patient under one');
+    const setting = await labelPage('ViewDemographicLabelPrintSetting');
+    h.assert(setting.status() === 200, `The label print page answered HTTP ${setting.status()} for a patient under one`);
+    const settingBody = await setting.text();
+    h.assert(postedAge(settingBody) === '0' && labelFiveAge(settingBody) === '0',
+      'The label print page does not show and post an age of 0 for a patient under one');
+  });
+
+  // Last: it removes the owned patient's date of birth.
   await s.step('a patient saved without a date of birth still gets the summary label and the label print page, '
     + 'with no age (#6919)', async () => {
     s.sql.execute(`UPDATE demographic SET year_of_birth=NULL,month_of_birth=NULL,date_of_birth=NULL
@@ -282,8 +324,10 @@ async function workflow(s) {
     // label print page posts none to the labels it prints.
     h.assert(!/\d\s*years/.test(bodies.DemographicPdfLabel) && /<b>Age: <\/b>\s*<\/td>/.test(bodies.DemographicPdfLabel),
       'The summary label shows an age for a patient without a date of birth');
-    h.assert(/name="age" value=""/.test(bodies.ViewDemographicLabelPrintSetting),
+    h.assert(postedAge(bodies.ViewDemographicLabelPrintSetting) === '',
       'The label print page posts an age for a patient without a date of birth');
+    h.assert(labelFiveAge(bodies.ViewDemographicLabelPrintSetting) === '',
+      'The Label 5 preview shows an age for a patient without a date of birth');
   });
 }
 
