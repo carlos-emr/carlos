@@ -1,0 +1,294 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #f4f6f8;
+    color: #212529;
+}
+
+#mastercontainer {
+    display: flex;
+    flex-direction: row;
+    height: 100vh;
+    width: 100%;
+    overflow: hidden;
+}
+
+#buildercontainer,
+#pickercontainer {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 50%;
+    min-width: 0;
+    height: 100%;
+    padding: 0.75rem;
+}
+
+#buildercontainer {
+    border-right: 1px solid #d0d7de;
+    background-color: #ffffff;
+    padding-bottom: 5.5rem;
+}
+
+#pickercontainer {
+    background-color: #f4f6f8;
+}
+
+.split-pane-heading {
+    margin: 0 0 0.5rem 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1f2328;
+}
+
+.split-source-warning {
+    margin: 0 0 0.5rem 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.25rem;
+    background-color: #fff3cd;
+    border: 1px solid #ffecb5;
+    color: #664d03;
+    font-size: 0.875rem;
+}
+
+#builderContainerWindow,
+#pickercontainerWindow {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.5rem;
+    border: 1px solid #d0d7de;
+    border-radius: 0.375rem;
+    background-color: #fafbfc;
+}
+
+#builder,
+#picker {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+#builder > li,
+#picker > li {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+}
+
+.split-page-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0.5rem;
+    border: 2px solid #d0d7de;
+    border-radius: 0.375rem;
+    background-color: #ffffff;
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.split-page-card:hover {
+    border-color: #0d6efd;
+}
+
+.split-page-card.selected {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25);
+    background-color: #f0f6ff;
+}
+
+#builder img.page,
+#builder canvas.page,
+#picker img.page,
+#picker canvas.page {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    pointer-events: none;
+}
+
+.split-page-card span.num {
+    position: absolute;
+    top: 0.4rem;
+    left: 0.4rem;
+    min-width: 1.75rem;
+    padding: 0.15rem 0.4rem;
+    border-radius: 0.25rem;
+    background-color: rgba(33, 37, 41, 0.82);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.2;
+}
+
+.jog-control {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+    display: flex;
+    gap: 0.25rem;
+    opacity: 0.88;
+}
+
+.jog-control:hover,
+.split-page-card.selected .jog-control {
+    opacity: 1;
+}
+
+.jog-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid #ced4da;
+    border-radius: 0.25rem;
+    background-color: #ffffff;
+    color: #212529;
+    cursor: pointer;
+}
+
+.jog-btn:hover {
+    background-color: #e9ecef;
+    border-color: #0d6efd;
+    color: #0d6efd;
+}
+
+#mastercontainer #buildercontainer #pickertoolscontainer {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 50%;
+    z-index: 20;
+    padding: 0.6rem 0.75rem;
+    background-color: #ffffff;
+    border-top: 1px solid #d0d7de;
+    border-right: 1px solid #d0d7de;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+ul#pickertools {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+ul#pickertools li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid #adb5bd;
+    border-radius: 0.3rem;
+    background-color: #f8f9fa;
+    color: #212529;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+
+ul#pickertools li:hover {
+    background-color: #e9ecef;
+    border-color: #0d6efd;
+    color: #0d6efd;
+}
+
+#pickertools li[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: auto;
+}
+
+.split-tool-icon {
+    flex-shrink: 0;
+}
+
+#split-save-status {
+    font-size: 0.85rem;
+    color: #495057;
+    margin-left: 0.25rem;
+}
+
+#split-save-status[role="alert"] {
+    color: #b02a37;
+    font-weight: 600;
+}
+
+#split-save-cancel {
+    padding: 0.3rem 0.6rem;
+    border: 1px solid #dc3545;
+    border-radius: 0.25rem;
+    background-color: #ffffff;
+    color: #dc3545;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+#split-save-cancel:hover {
+    background-color: #dc3545;
+    color: #ffffff;
+}
+
+.ui-dialog .split-zoom-dialog {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow: auto;
+}
+
+.ui-dialog .split-zoom-media,
+.ui-dialog img,
+.ui-dialog canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
