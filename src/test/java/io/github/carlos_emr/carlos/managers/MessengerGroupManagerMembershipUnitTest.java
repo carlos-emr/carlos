@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -405,16 +406,19 @@ class MessengerGroupManagerMembershipUnitTest {
 
     private static Stream<Arguments> messengerReads() {
         return Stream.of(
-                Arguments.of("getGroups", (MessengerRead) MessengerGroupManager::getGroups),
-                Arguments.of("getAllMembers", (MessengerRead) MessengerGroupManager::getAllMembers),
-                Arguments.of("getAllLocalMembers", (MessengerRead) MessengerGroupManager::getAllLocalMembers),
-                Arguments.of("getAllGroupsWithMembers", (MessengerRead) MessengerGroupManager::getAllGroupsWithMembers),
-                Arguments.of("getGroupMembers", (MessengerRead) (manager, info) -> manager.getGroupMembers(info, GROUP_ID)),
-                Arguments.of("getMemberData(GroupMembers)",
-                        (MessengerRead) (manager, info) -> manager.getMemberData(info, row(1, GROUP_ID))),
-                Arguments.of("getMemberData(ContactIdentifier)",
-                        (MessengerRead) (manager, info) -> manager.getMemberData(info, contact())),
-                Arguments.of("getLocalMember", (MessengerRead) (manager, info) -> manager.getLocalMember(info, PROVIDER_NO)));
+                read("getGroups", MessengerGroupManager::getGroups),
+                read("getAllMembers", MessengerGroupManager::getAllMembers),
+                read("getAllLocalMembers", MessengerGroupManager::getAllLocalMembers),
+                read("getAllGroupsWithMembers", MessengerGroupManager::getAllGroupsWithMembers),
+                read("getGroupMembers", (manager, info) -> manager.getGroupMembers(info, GROUP_ID)),
+                read("getMemberData(GroupMembers)", (manager, info) -> manager.getMemberData(info, row(1, GROUP_ID))),
+                read("getMemberData(ContactIdentifier)", (manager, info) -> manager.getMemberData(info, contact())),
+                read("getLocalMember", (manager, info) -> manager.getLocalMember(info, PROVIDER_NO)));
+    }
+
+    /** One Messenger read, named after the manager method it calls so each case's report says which refused. */
+    private static Arguments read(String method, MessengerRead read) {
+        return Arguments.of(Named.of(method, read));
     }
 
     /**
@@ -423,7 +427,7 @@ class MessengerGroupManagerMembershipUnitTest {
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("messengerReads")
-    void shouldNameMsgInTheRefusal_whenMessengerReadIsMissing(String method, MessengerRead read) {
+    void shouldNameMsgInTheRefusal_whenMessengerReadIsMissing(MessengerRead read) {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)).thenReturn(false);
 
         assertThatThrownBy(() -> read.run(manager, loggedInInfo))
