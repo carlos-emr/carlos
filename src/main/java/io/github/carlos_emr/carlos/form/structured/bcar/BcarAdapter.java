@@ -30,6 +30,8 @@ import java.util.Map;
 
 /** Six BC-AR screens share a header, global values on page zero and two versioned child collections. */
 public final class BcarAdapter implements NativeFormAdapter {
+    private static final String TABLE = "formBCAR2020";
+
     private static final String PREFIX = "formBCAR2020pg";
     private static final String ATTACHMENTS = "formBCAR2020Attachments";
 
@@ -50,11 +52,11 @@ public final class BcarAdapter implements NativeFormAdapter {
     @Override public boolean needsDemographicWrite() { return true; }
     @Override public int screenCount() { return 6; }
     @Override public boolean canFinishLegacyWindow() { return true; }
-    @Override public String legacyTable(String view) { return supports(view, "BCAR2020", "formBCAR2020") ? "formBCAR2020" : null; }
+    @Override public String legacyTable(String view) { return supports(view, "BCAR2020", TABLE) ? TABLE : null; }
     @Override public String family() { return "page-value-service"; }
 
     @Override public boolean supports(String view, String formClass, String table) {
-        return "BCAR2020".equals(formClass) && "formBCAR2020".equals(table) && view != null
+        return "BCAR2020".equals(formClass) && TABLE.equals(table) && view != null
                 && (ATTACHMENTS.equals(view) || view.matches("formBCAR2020pg[1-5]"));
     }
 

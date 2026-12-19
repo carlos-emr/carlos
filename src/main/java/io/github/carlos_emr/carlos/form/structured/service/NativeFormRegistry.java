@@ -54,6 +54,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Host catalogue and exact edition selection. Only compiled adapters can touch clinical storage. */
 public final class NativeFormRegistry {
+    private static final String WORKFLOW_ASSET = "assets/workflow.json";
+    private static final String PRESENTATION_ASSET = "assets/presentation.json";
+    private static final String COMPLETION_ACTIONS = "completionActions";
+    private static final String SOURCE_SPECIFIC_HISTORY = "sourceSpecificHistory";
+    private static final String ROOT_PROPERTY = "carlos.forms.root";
+    private static final String ROOT_SETTING = "structured_forms_root";
+    private static final String CATALOG_PROPERTY = "carlos.forms.catalog";
+    private static final String CATALOG_SETTING = "structured_forms_catalog";
+
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
             List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
@@ -75,9 +84,9 @@ public final class NativeFormRegistry {
         }
 
         public Set<String> completionActions() {
-            var workflow = asset("assets/workflow.json");
-            if (workflow == null || !workflow.has("completionActions")) return Set.of("save", "saveExit");
-            var actions = workflow.get("completionActions");
+            var workflow = asset(WORKFLOW_ASSET);
+            if (workflow == null || !workflow.has(COMPLETION_ACTIONS)) return Set.of("save", "saveExit");
+            var actions = workflow.get(COMPLETION_ACTIONS);
             if (!actions.isArray()) throw new IllegalArgumentException("Invalid completion policy");
             var result = new LinkedHashSet<String>();
             for (var action : actions) {
@@ -100,7 +109,7 @@ public final class NativeFormRegistry {
 
         /** Page targets come exclusively from the ordered host-approved routes. */
         public String pageLink(String number) {
-            if (views.size() < 2 || !number.matches("[1-9][0-9]{0,2}")) {
+            if (views.size() < 2 || !number.matches("[1-9]\\d{0,2}")) {
                 throw new IllegalArgumentException("Invalid page");
             }
             int target = Integer.parseInt(number);
@@ -136,21 +145,7 @@ public final class NativeFormRegistry {
             if (installed.isEmpty()) continue;
             Definition current = installed.get();
             ids.add(entry.getValue().id());
-            var workflow = current.asset("assets/workflow.json");
-            if (workflow != null && workflow.has("sourceSpecificHistory")) {
-                var variants = workflow.get("sourceSpecificHistory");
-                if (!variants.isObject() || variants.isEmpty()) throw new IOException("Invalid historical inventory");
-                var editions = new java.util.HashSet<Release>();
-                editions.add(current.release());
-                for (var variant : variants.properties()) {
-                    var data = current.asset(variant.getValue().asText());
-                    if (data == null) throw new IOException("Missing historical layout");
-                    var release = new Release(data.path("id").asText(), data.path("edition").asText(), current.digest());
-                    if (!editions.add(release)) throw new IOException("Ambiguous historical release");
-                    registry.select(current, release);
-                }
-                if (current.unmarked() != null) registry.select(current, null);
-            }
+            registry.verifyVariants(current);
             count++;
         }
         var actual = registry.packages.discover(stage).keySet();
@@ -205,20 +200,20 @@ public final class NativeFormRegistry {
     public static Optional<Definition> resolve(String view, int patient, int record) throws IOException {
         // An unavailable deployment must not take unrelated native handlers offline.
         if (view == null || !supportsLegacy(view)) return Optional.empty();
-        return INSTANCE.chartLookup(view, patient, record, config("carlos.forms.root", "structured_forms_root"),
-                config("carlos.forms.catalog", "structured_forms_catalog"));
+        return INSTANCE.chartLookup(view, patient, record, config(ROOT_PROPERTY, ROOT_SETTING),
+                config(CATALOG_PROPERTY, CATALOG_SETTING));
     }
 
-    Optional<Definition> chartLookup(String view, int patient, int record, String root, String catalog)
+    Optional<Definition> chartLookup(String view, int patient, int recordId, String root, String catalog)
             throws IOException {
-        var mode = patient > 0 && record > 0 ? Lookup.EXACT_RECORD : Lookup.CURRENT;
+        var mode = patient > 0 && recordId > 0 ? Lookup.EXACT_RECORD : Lookup.CURRENT;
         var selected = lookup(view, root, catalog, null, mode);
         if (selected.isEmpty()) {
             // A removed catalogue must not make an existing implementation appear uninstalled on restart.
             var ledger = SpringUtils.getBean(NativeFormLedger.class);
             for (var adapter : ADAPTERS) {
                 String table = adapter.legacyTable(view);
-                if (table != null && (patient > 0 ? ledger.hasReferences(table, patient, Math.max(0, record))
+                if (table != null && (patient > 0 ? ledger.hasReferences(table, patient, Math.max(0, recordId))
                         : ledger.hasReferences(table))) {
                     throw new IOException("Referenced native form unavailable");
                 }
@@ -234,8 +229,8 @@ public final class NativeFormRegistry {
      */
     public static Definition historical(Definition current, Optional<Release> origin) throws IOException {
         if (origin.isPresent() && !current.digest().equals(origin.get().digest())) {
-            return INSTANCE.lookup(current.view(), config("carlos.forms.root", "structured_forms_root"),
-                    config("carlos.forms.catalog", "structured_forms_catalog"), origin.get())
+            return INSTANCE.lookup(current.view(), config(ROOT_PROPERTY, ROOT_SETTING),
+                    config(CATALOG_PROPERTY, CATALOG_SETTING), origin.get())
                     .orElseThrow(() -> new IOException("Historical native release missing"));
         }
         return INSTANCE.select(current, origin.orElse(null));
@@ -268,8 +263,8 @@ public final class NativeFormRegistry {
      */
     public static Definition captured(String view, Release release) throws IOException {
         if (release == null || view == null || !supportsLegacy(view)) throw new IOException("Invalid native report pin");
-        return INSTANCE.lookup(view, config("carlos.forms.root", "structured_forms_root"),
-                config("carlos.forms.catalog", "structured_forms_catalog"), release, Lookup.CAPTURED)
+        return INSTANCE.lookup(view, config(ROOT_PROPERTY, ROOT_SETTING),
+                config(CATALOG_PROPERTY, CATALOG_SETTING), release, Lookup.CAPTURED)
                 .orElseThrow(() -> new IOException("Historical native release missing"));
     }
 
@@ -296,30 +291,11 @@ public final class NativeFormRegistry {
             Path base = root == null ? null : Path.of(root);
             var route = NativeFormCatalog.read(base, catalog).get(view);
             if (route != null && historical != null) {
-                if (!route.manifests().contains(historical.digest()) || base == null) {
-                    throw new IOException("Unreviewed historical release");
-                }
-                var archive = base.resolveSibling(base.getFileName() + ".archive").resolve(historical.digest());
-                // An absent archive may use the same bytes from the installed directory. A
-                // present but incomplete or damaged archive must still fail verification.
-                if (mode != Lookup.CAPTURED || !historical.digest().equals(route.active())
-                        || !java.nio.file.Files.notExists(archive, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                    base = archive;
-                }
+                base = archive(base, route, historical, mode);
             }
             var verified = route == null || base == null ? null : packages.load(base, route.id());
             if (verified == null) {
-                if (historical != null || route != null && route.required()) {
-                    throw new IOException("Required native release missing");
-                }
-                if (installed.contains(view)) {
-                    // A missing optional directory may affect an unrelated, never-mounted row.
-                    // Only chartLookup can request this mode, and it still checks the ledger.
-                    if (mode != Lookup.EXACT_RECORD || route == null || base == null) {
-                        throw new IOException("Previously installed native release missing");
-                    }
-                    MiscUtils.getLogger().warn("Missing optional native package {}, checking record provenance", route.id());
-                }
+                checkMissing(view, route, historical, mode, base);
                 return Optional.empty();
             }
             if (!route.manifests().contains(verified.manifestDigest())) {
@@ -344,34 +320,88 @@ public final class NativeFormRegistry {
         }
     }
 
+    private void verifyVariants(Definition current) throws IOException {
+        var workflow = current.asset(WORKFLOW_ASSET);
+        if (workflow != null && workflow.has(SOURCE_SPECIFIC_HISTORY)) {
+            var variants = workflow.get(SOURCE_SPECIFIC_HISTORY);
+            if (!variants.isObject() || variants.isEmpty()) throw new IOException("Invalid historical inventory");
+            var editions = new java.util.HashSet<Release>();
+            editions.add(current.release());
+            for (var variant : variants.properties()) {
+                var data = current.asset(variant.getValue().asText());
+                if (data == null) throw new IOException("Missing historical layout");
+                var release = new Release(data.path("id").asText(), data.path("edition").asText(), current.digest());
+                if (!editions.add(release)) throw new IOException("Ambiguous historical release");
+                select(current, release);
+            }
+            if (current.unmarked() != null) select(current, null);
+        }
+    }
+
+    private static Path archive(Path base, NativeFormCatalog.Route route, Release historical, Lookup mode) throws IOException {
+        if (!route.manifests().contains(historical.digest()) || base == null) {
+            throw new IOException("Unreviewed historical release");
+        }
+        var archive = base.resolveSibling(base.getFileName() + ".archive").resolve(historical.digest());
+        // An absent archive may use the same bytes from the installed directory. A
+        // present but incomplete or damaged archive must still fail verification.
+        if (mode != Lookup.CAPTURED || !historical.digest().equals(route.active())
+                || !java.nio.file.Files.notExists(archive, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            base = archive;
+        }
+        return base;
+    }
+
+    private void checkMissing(String view, NativeFormCatalog.Route route, Release historical, Lookup mode, Path base)
+            throws IOException {
+        if (historical != null || route != null && route.required()) {
+            throw new IOException("Required native release missing");
+        }
+        if (installed.contains(view)) {
+            // A missing optional directory may affect an unrelated, never-mounted row.
+            // Only chartLookup can request this mode, and it still checks the ledger.
+            if (mode != Lookup.EXACT_RECORD || route == null || base == null) {
+                throw new IOException("Previously installed native release missing");
+            }
+            MiscUtils.getLogger().warn("Missing optional native package {}, checking record provenance", route.id());
+        }
+    }
+
+    private static Definition historicalDefinition(Definition current, JsonNode variant) throws IOException {
+        String name = variant.textValue();
+        if (name == null || !name.matches("assets/history-[A-Za-z0-9_-]+[.]json")) {
+            throw new IOException("Invalid historical release");
+        }
+        var data = current.asset(name);
+        if (data == null) throw new IOException("Missing historical release");
+        var bindings = new FormBindingParser().project(data);
+        var assets = new HashMap<>(current.assets());
+        String presentation = assets.get(name.replace("history-", "presentation-"));
+        if (presentation == null) assets.remove(PRESENTATION_ASSET);
+        else assets.put(PRESENTATION_ASSET, presentation);
+        return new Definition(current.family(), current.view(), current.formClass(), current.table(),
+                bindings, current.digest(), data.required("title").textValue(), data.toString(), assets, null, current.views());
+    }
+
     private Definition select(Definition current, Release origin) throws IOException {
         if (current.release().equals(origin)) return current;
-        var workflow = current.asset("assets/workflow.json");
-        var variants = workflow == null ? null : workflow.get("sourceSpecificHistory");
+        var workflow = current.asset(WORKFLOW_ASSET);
+        var variants = workflow == null ? null : workflow.get(SOURCE_SPECIFIC_HISTORY);
         if (origin == null && (variants == null || "current".equals(current.unmarked()))) return current;
-        if (variants != null && variants.isObject()) {
-            for (var entry : variants.properties()) {
-                if (origin == null && !entry.getKey().equals(current.unmarked())) continue;
-                String name = entry.getValue().textValue();
-                if (name == null || !name.matches("assets/history-[A-Za-z0-9_-]+[.]json")) {
-                    throw new IOException("Invalid historical release");
-                }
-                var data = current.asset(name);
-                if (data == null) throw new IOException("Missing historical release");
-                var bindings = new FormBindingParser().project(data);
-                var assets = new HashMap<>(current.assets());
-                String presentation = assets.get(name.replace("history-", "presentation-"));
-                if (presentation == null) assets.remove("assets/presentation.json");
-                else assets.put("assets/presentation.json", presentation);
-                var candidate = new Definition(current.family(), current.view(), current.formClass(), current.table(),
-                        bindings, current.digest(), data.required("title").textValue(), data.toString(), assets, null, current.views());
-                if (origin == null || candidate.release().equals(origin)) {
-                    verify(candidate, true);
-                    return candidate;
-                }
+        if (variants == null || !variants.isObject()) throw missingSource();
+        for (var entry : variants.properties()) {
+            if (origin == null && !entry.getKey().equals(current.unmarked())) continue;
+            var candidate = historicalDefinition(current, entry.getValue());
+            if (origin == null || candidate.release().equals(origin)) {
+                verify(candidate, true);
+                return candidate;
             }
         }
-        throw new IOException("Missing verified source or edition");
+        throw missingSource();
+    }
+
+    private static IOException missingSource() {
+        return new IOException("Missing verified source or edition");
     }
 
     private void verify(Definition d, boolean historicalLayout) throws IOException {
@@ -385,15 +415,15 @@ public final class NativeFormRegistry {
         d.completionActions();
         var rules = d.asset("assets/rules.json");
         if (rules != null) {
-            var workflow = d.asset("assets/workflow.json");
-            if (!d.adapter().supportsCompletionRules() || (workflow != null && workflow.has("completionActions"))) {
+            var workflow = d.asset(WORKFLOW_ASSET);
+            if (!d.adapter().supportsCompletionRules() || (workflow != null && workflow.has(COMPLETION_ACTIONS))) {
                 throw new IOException("Unsupported or conflicting completion policy");
             }
             NativeFormRules.compile(rules, d.bindings());
         }
         if (!d.assets().keySet().containsAll(d.bindings().imageKeys())) throw new IOException("Missing image");
         NativeFormLabels.validate((ObjectNode) FormBindingParser.parse(d.json().getBytes(StandardCharsets.UTF_8)),
-                d.asset("assets/presentation.json"));
+                d.asset(PRESENTATION_ASSET));
         synchronized (pinned) {
             pinned.put(d.key(), d);
             while (pinned.size() > 128) pinned.pollFirstEntry();

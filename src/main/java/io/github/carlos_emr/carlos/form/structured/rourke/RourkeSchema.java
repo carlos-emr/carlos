@@ -179,22 +179,28 @@ final class RourkeSchema {
         if (type == null || edition.preserved(key)) {
             throw new IllegalArgumentException("Unknown or preserved column");
         }
-        if ("date".equals(type)) {
-            if (value.isEmpty()) return null;
-            var parsed = parseDate(value);
-            if (parsed.getYear() < 1000 || parsed.getYear() > 9999) throw new IllegalArgumentException("Invalid year");
-            return DISPLAY_DATE.format(parsed);
-        }
+        if ("date".equals(type)) return normalizedDate(value);
         if ("text".equals(type) || "mediumtext".equals(type)) {
             int limit = "text".equals(type) ? 65535 : 16777215;
             if (value.getBytes(StandardCharsets.UTF_8).length > limit) throw new IllegalArgumentException("Note too long");
         } else {
-            if (value.contains("\n") || value.contains("\r")) throw new IllegalArgumentException("Single line required");
-            if (type.startsWith("varchar(") || type.startsWith("char(")) {
-                int limit = Integer.parseInt(type.substring(type.indexOf('(') + 1, type.length() - 1));
-                if (value.codePointCount(0, value.length()) > limit) throw new IllegalArgumentException("Value too long");
-            }
+            checkSingleLine(type, value);
         }
         return value;
+    }
+
+    private static String normalizedDate(String value) {
+        if (value.isEmpty()) return null;
+        var parsed = parseDate(value);
+        if (parsed.getYear() < 1000 || parsed.getYear() > 9999) throw new IllegalArgumentException("Invalid year");
+        return DISPLAY_DATE.format(parsed);
+    }
+
+    private static void checkSingleLine(String type, String value) {
+        if (value.contains("\n") || value.contains("\r")) throw new IllegalArgumentException("Single line required");
+        if (type.startsWith("varchar(") || type.startsWith("char(")) {
+            int limit = Integer.parseInt(type.substring(type.indexOf('(') + 1, type.length() - 1));
+            if (value.codePointCount(0, value.length()) > limit) throw new IllegalArgumentException("Value too long");
+        }
     }
 }

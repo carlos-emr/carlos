@@ -200,10 +200,10 @@ class NativeFormLedgerDao {
     }
 
     private static void bind(PreparedStatement statement, Actor actor, String table,
-                             int patient, int record, Release release, String origin) throws SQLException {
+                             int patient, int recordId, Release release, String origin) throws SQLException {
         statement.setString(1, table);
         statement.setInt(2, patient);
-        statement.setInt(3, record);
+        statement.setInt(3, recordId);
         statement.setString(4, release.form());
         statement.setString(5, release.edition());
         statement.setBytes(6, HexFormat.of().parseHex(release.digest()));

@@ -35,13 +35,13 @@ import java.util.regex.Pattern;
  * @since 2026-12-19
  */
 public final class FieldValueRules {
-    private static final Pattern LOCAL = Pattern.compile("[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}");
-    private static final Pattern YEAR_FIRST = Pattern.compile("[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}");
+    private static final Pattern LOCAL = Pattern.compile("\\d{1,2}/\\d{1,2}/\\d{4}");
+    private static final Pattern YEAR_FIRST = Pattern.compile("\\d{4}/\\d{1,2}/\\d{1,2}");
     private static final DateTimeFormatter YEAR_FIRST_DATE = DateTimeFormatter.ofPattern("uuuu/M/d", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
-    private static final Pattern ISO = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
-    private static final Pattern NUMBER = Pattern.compile("[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)");
-    private static final Pattern FIXED = Pattern.compile("[0-9]+[.][0-9]+");
+    private static final Pattern ISO = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    private static final Pattern NUMBER = Pattern.compile("[+-]?(?:\\d+(?:[.]\\d*)?|[.]\\d+)");
+    private static final Pattern FIXED = Pattern.compile("\\d+[.]\\d+");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d/M/uuuu", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
 
@@ -100,7 +100,8 @@ public final class FieldValueRules {
      */
     public static boolean number(String value) {
         if (value == null) return false;
-        int start = 0, end = value.length();
+        int start = 0;
+        int end = value.length();
         while (start < end && whitespace(value.charAt(start))) start++;
         while (end > start && whitespace(value.charAt(end - 1))) end--;
         String number = value.substring(start, end);

@@ -77,7 +77,7 @@ final class NativeReferenceLinks {
             var result = new HashMap<String, String>();
             for (String topic : section.topics()) result.put(topic, path + topic);
             return Map.copyOf(result);
-        } catch (URISyntaxException invalid) {
+        } catch (URISyntaxException _) {
             return Map.of();
         }
     }

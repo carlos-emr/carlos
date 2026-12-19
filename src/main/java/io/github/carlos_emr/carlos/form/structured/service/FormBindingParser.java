@@ -55,6 +55,51 @@ import java.util.regex.Pattern;
  * @since 2026-12-19
  */
 public final class FormBindingParser {
+    private static final String TITLE = "title";
+    private static final String ACTIONS = "actions";
+    private static final String COMPLETION = "completion";
+    private static final String EXPECTED_TEXT_KEYS = "expectedTextKeys";
+    private static final String MEASUREMENT = "measurement";
+    private static final String OPTIONS = "options";
+    private static final String READ_ONLY = "readOnly";
+    private static final String GROUP = "group";
+    private static final String SHADE = "shade";
+    private static final String EMPTY_HINT = "emptyHint";
+    private static final String MAX_LENGTH = "maxlength";
+    private static final String MIN_YEAR = "minYear";
+    private static final String MAX_YEAR = "maxYear";
+    private static final String REQUIRED = "required";
+    private static final String ENTER = "enter";
+    private static final String DATE_FORMAT = "dateFormat";
+    private static final String VALUE_TYPE = "valueType";
+    private static final String DOUBLE_CLICK = "doubleClick";
+    private static final String INTEGER_DIGITS = "integerDigits";
+    private static final String SCALE = "scale";
+    private static final String INVALID_MESSAGE = "invalidMessage";
+    private static final String TARGET = "target";
+    private static final String ITEMS = "items";
+    private static final String VALUE = "value";
+    private static final String ASSET = "asset";
+    private static final String ROW_SPAN = "rowspan";
+    private static final String HEIGHT = "height";
+    private static final String NODE_STYLES = "styles";
+    private static final String COL_SPAN = "colspan";
+    private static final String SPACING = "spacing";
+    private static final String NOTES = "notes";
+    private static final String ALIGN = "align";
+    private static final String RULED = "ruled";
+    private static final String PERCENT = "percent";
+    private static final String PADDING = "padding";
+    private static final String LABEL = "label";
+    private static final String CAPTION = "caption";
+    private static final String HEADING = "heading";
+    private static final String FIELD_NODE = "field";
+    private static final String DISPLAY = "display";
+    private static final String IMAGE_NODE = "image";
+    private static final String MIRROR = "mirror";
+    private static final String RESET = "reset";
+    private static final String CALENDAR = "calendar";
+
     /** Mandatory post metadata shared with the controller. These names cannot identify fields. */
     public static final Set<String> SUBMISSION_HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
             "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
@@ -64,7 +109,7 @@ public final class FormBindingParser {
     private static final Pattern IMAGE = Pattern.compile("assets/[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[.]png");
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
     private static final Set<String> META = Set.of("schema", "id", "edition", "locale", "profile",
-            "title", "license", "fields", "pages", "visits", "actions", "completion");
+            TITLE, "license", "fields", "pages", "visits", ACTIONS, COMPLETION);
     // These otherwise valid names collide with inherited properties of a browser record.
     private static final Set<String> RESERVED = Set.of("constructor", "hasOwnProperty", "isPrototypeOf",
             "propertyIsEnumerable", "toString", "valueOf", "toLocaleString");
@@ -72,16 +117,16 @@ public final class FormBindingParser {
             "gap", "mark", "heading", "measurement", "visit", "compact", "title", "choice", "pad", "tiny",
             "fixed", "division", "data", "delete",
             "assessment", "subject", "question", "section-title", "paper", "top", "red", "amber");
-    private static final Set<String> FIELD = Set.of("type", "page", "group", "readOnly", "options",
-            "size", "rows", "maxlength", "cols", "measurement", "shade", "emptyHint",
-            "valueType", "dateFormat", "minYear", "maxYear", "enter", "doubleClick", "integerDigits", "scale", "required", "invalidMessage");
-    private static final Set<String> SEMANTIC_KEYS = Set.of("valueType", "dateFormat", "minYear", "maxYear", "enter", "doubleClick",
-            "integerDigits", "scale", "required", "invalidMessage");
-    private static final Set<String> NODE = Set.of("kind", "items", "key", "target", "value", "icon",
-            "keys", "asset", "alt", "rows", "cols", "size",
-            "hint", "notes", "align", "percent", "styles", "ruled", "rowspan", "colspan", "height", "spacing", "padding");
-    private static final Set<String> CONTAINERS = Set.of("grid", "row", "cell", "heading", "small", "block",
-            "paragraph", "caption", "italic", "bold", "label", "span", "underline", "sup", "bullet");
+    private static final Set<String> FIELD = Set.of("type", "page", GROUP, READ_ONLY, OPTIONS,
+            "size", "rows", MAX_LENGTH, "cols", MEASUREMENT, SHADE, EMPTY_HINT,
+            VALUE_TYPE, DATE_FORMAT, MIN_YEAR, MAX_YEAR, ENTER, DOUBLE_CLICK, INTEGER_DIGITS, SCALE, REQUIRED, INVALID_MESSAGE);
+    private static final Set<String> SEMANTIC_KEYS = Set.of(VALUE_TYPE, DATE_FORMAT, MIN_YEAR, MAX_YEAR, ENTER, DOUBLE_CLICK,
+            INTEGER_DIGITS, SCALE, REQUIRED, INVALID_MESSAGE);
+    private static final Set<String> NODE = Set.of("kind", ITEMS, "key", TARGET, VALUE, "icon",
+            "keys", ASSET, "alt", "rows", "cols", "size",
+            "hint", NOTES, ALIGN, PERCENT, NODE_STYLES, RULED, ROW_SPAN, COL_SPAN, HEIGHT, SPACING, PADDING);
+    private static final Set<String> CONTAINERS = Set.of("grid", "row", "cell", HEADING, "small", "block",
+            "paragraph", CAPTION, "italic", "bold", LABEL, "span", "underline", "sup", "bullet");
     private static final ObjectMapper JSON = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder()
@@ -143,13 +188,13 @@ public final class FormBindingParser {
     FormBindings project(JsonNode root) {
         keys(root, META);
         int schema = number(root.path("schema"), 2);
-        require(schema == 2 || !(root.has("actions") || root.has("completion")), "Legacy action declarations");
+        require(schema == 2 || !(root.has(ACTIONS) || root.has(COMPLETION)), "Legacy action declarations");
         require(Set.of("simple", "visit-grid").contains(text(root.path("profile"))), "Unsupported profile");
         String id = identifier(root.path("id"));
         String edition = identifier(root.path("edition"));
         identifier(root.path("locale"));
         text(root.path("license"));
-        text(root.path("title"));
+        text(root.path(TITLE));
         var pages = root.path("pages");
         var fields = root.path("fields");
         require(pages.isArray() && pages.size() > 0 && pages.size() <= 64, "Invalid pages");
@@ -162,65 +207,7 @@ public final class FormBindingParser {
             require(validId(key), "Invalid key");
             require(!SUBMISSION_HEADERS.contains(key) && !OPTIONAL_HEADERS.contains(key), "Reserved form metadata");
             var node = entry.getValue();
-            keys(node, FIELD);
-            Kind kind = switch (text(node.path("type"))) {
-                case "text" -> Kind.TEXT;
-                case "textarea" -> Kind.TEXTAREA;
-                case "checkbox" -> Kind.CHECKBOX;
-                case "radio" -> Kind.RADIO;
-                case "select" -> Kind.SELECT;
-                default -> throw new IllegalArgumentException("Unknown control");
-            };
-            int page = number(node.path("page"), pages.size());
-            if (node.has("readOnly")) {
-                require((kind == Kind.TEXT || kind == Kind.TEXTAREA) && node.get("readOnly").isBoolean(),
-                        "Invalid read policy");
-            }
-            dimensions(node, kind);
-            if (node.has("measurement")) {
-                require(kind == Kind.TEXT && !node.path("readOnly").booleanValue()
-                        && Set.of("WT", "HT", "HEAD").contains(text(node.get("measurement"))), "Invalid measurement");
-            }
-            var semantics = semantics(schema, node, kind);
-            String group = null;
-            if (kind == Kind.RADIO) {
-                if (node.has("shade")) {
-                    require(Set.of("red", "amber").contains(text(node.get("shade"))), "Invalid shade");
-                }
-                group = identifier(node.path("group"));
-                groups.computeIfAbsent(group, _ -> new LinkedHashSet<>()).add(key);
-                if (node.has("emptyHint")) {
-                    require(node.get("emptyHint").isBoolean()
-                            && (!node.get("emptyHint").booleanValue() || hints.add(group)), "Ambiguous hint");
-                }
-            } else {
-                require(!node.has("emptyHint") && !node.has("shade"), "Unexpected group attributes");
-                if (node.has("group")) {
-                    require(schema == 2 && kind == Kind.CHECKBOX, "Unexpected group");
-                    group = identifier(node.get("group"));
-                    groups.computeIfAbsent(group, _ -> new LinkedHashSet<>()).add(key);
-                }
-            }
-            var options = new LinkedHashSet<String>();
-            if (kind == Kind.SELECT) {
-                var list = node.path("options");
-                require(list.isArray() && list.size() > 0 && list.size() <= 512, "Invalid options");
-                for (var pair : list) {
-                    require(pair.isArray() && pair.size() == 2, "Invalid option");
-                    // Some native lists start with an explicitly empty choice. Never infer a status.
-                    if (schema == 2 && options.isEmpty() && "".equals(pair.get(0).textValue())
-                            && "".equals(pair.get(1).textValue())) {
-                        options.add("");
-                    } else {
-                        require(options.add(text(pair.get(0))), "Duplicate option");
-                        text(pair.get(1));
-                    }
-                }
-            } else {
-                require(!node.has("options"), "Unexpected options");
-            }
-            dictionary.put(key, new Field(key, kind, page, node.path("readOnly").booleanValue(), group,
-                    List.copyOf(options), semantics));
+            dictionary.put(key, parseField(key, node, schema, pages.size(), groups, hints));
         }
         for (var group : groups.values()) {
             require(group.size() > 1 && group.stream().map(key -> dictionary.get(key).page()).distinct().count() == 1
@@ -232,79 +219,144 @@ public final class FormBindingParser {
         var pageCompletion = new LinkedHashMap<Integer, Completion>();
         int page = 0;
         for (var screen : pages) {
-            keys(screen, schema == 2 ? Set.of("label", "items", "completion") : Set.of("label", "items"));
-            text(screen.path("label"));
-            require(screen.path("items").size() > 0, "Empty page");
-            layout.visit(screen.path("items"), ++page, 0);
-            if (screen.has("completion")) {
-                var local = new HashMap<String, Field>();
-                var localGroups = new HashSet<String>();
-                for (var field : dictionary.values()) {
-                    if (field.page() != page) continue;
-                    local.put(field.key(), field);
-                    if (field.group() != null) localGroups.add(field.group());
-                }
-                pageCompletion.put(page, completion(screen.get("completion"), local, localGroups.size()));
+            keys(screen, schema == 2 ? Set.of(LABEL, ITEMS, COMPLETION) : Set.of(LABEL, ITEMS));
+            text(screen.path(LABEL));
+            require(screen.path(ITEMS).size() > 0, "Empty page");
+            layout.visit(screen.path(ITEMS), ++page, 0);
+            if (screen.has(COMPLETION)) {
+                pageCompletion.put(page, pageCompletion(screen.get(COMPLETION), dictionary, page));
             }
         }
         return new FormBindings(id, edition, layout.finish(), List.copyOf(groups.values()), visits, schema,
-                actions(root.get("actions")), completion(root.get("completion"), dictionary, groups.size()),
+                actions(root.get(ACTIONS)), completion(root.get(COMPLETION), dictionary, groups.size()),
                 layout.mirrors, layout.resets, layout.imageKeys, pageCompletion);
+    }
+
+    private static Field parseField(String key, JsonNode node, int schema, int pageCount,
+                                    Map<String, Set<String>> groups, Set<String> hints) {
+        keys(node, FIELD);
+        Kind kind = switch (text(node.path("type"))) {
+            case "text" -> Kind.TEXT;
+            case "textarea" -> Kind.TEXTAREA;
+            case "checkbox" -> Kind.CHECKBOX;
+            case "radio" -> Kind.RADIO;
+            case "select" -> Kind.SELECT;
+            default -> throw new IllegalArgumentException("Unknown control");
+        };
+        int page = number(node.path("page"), pageCount);
+        if (node.has(READ_ONLY)) {
+            require((kind == Kind.TEXT || kind == Kind.TEXTAREA) && node.get(READ_ONLY).isBoolean(),
+                    "Invalid read policy");
+        }
+        dimensions(node, kind);
+        if (node.has(MEASUREMENT)) {
+            require(kind == Kind.TEXT && !node.path(READ_ONLY).booleanValue()
+                    && Set.of("WT", "HT", "HEAD").contains(text(node.get(MEASUREMENT))), "Invalid measurement");
+        }
+        var semantics = semantics(schema, node, kind);
+        String group = registerGroup(key, node, kind, schema, groups, hints);
+        var options = options(node, kind, schema);
+        return new Field(key, kind, page, node.path(READ_ONLY).booleanValue(), group, options, semantics);
+    }
+
+    private static String registerGroup(String key, JsonNode node, Kind kind, int schema,
+                                        Map<String, Set<String>> groups, Set<String> hints) {
+        String group = null;
+        if (kind == Kind.RADIO) {
+            if (node.has(SHADE)) {
+                require(Set.of("red", "amber").contains(text(node.get(SHADE))), "Invalid shade");
+            }
+            group = identifier(node.path(GROUP));
+            groups.computeIfAbsent(group, _ -> new LinkedHashSet<>()).add(key);
+            if (node.has(EMPTY_HINT)) {
+                require(node.get(EMPTY_HINT).isBoolean()
+                        && (!node.get(EMPTY_HINT).booleanValue() || hints.add(group)), "Ambiguous hint");
+            }
+        } else {
+            require(!node.has(EMPTY_HINT) && !node.has(SHADE), "Unexpected group attributes");
+            if (node.has(GROUP)) {
+                require(schema == 2 && kind == Kind.CHECKBOX, "Unexpected group");
+                group = identifier(node.get(GROUP));
+                groups.computeIfAbsent(group, _ -> new LinkedHashSet<>()).add(key);
+            }
+        }
+        return group;
+    }
+
+    private static List<String> options(JsonNode node, Kind kind, int schema) {
+        var options = new LinkedHashSet<String>();
+        if (kind == Kind.SELECT) {
+            var list = node.path(OPTIONS);
+            require(list.isArray() && list.size() > 0 && list.size() <= 512, "Invalid options");
+            for (var pair : list) {
+                require(pair.isArray() && pair.size() == 2, "Invalid option");
+                // Some native lists start with an explicitly empty choice. Never infer a status.
+                if (schema == 2 && options.isEmpty() && "".equals(pair.get(0).textValue())
+                        && "".equals(pair.get(1).textValue())) {
+                    options.add("");
+                } else {
+                    require(options.add(text(pair.get(0))), "Duplicate option");
+                    text(pair.get(1));
+                }
+            }
+        } else {
+            require(!node.has(OPTIONS), "Unexpected options");
+        }
+        return List.copyOf(options);
+    }
+
+    private static Completion pageCompletion(JsonNode completion, Map<String, Field> dictionary, int page) {
+        var local = new HashMap<String, Field>();
+        var localGroups = new HashSet<String>();
+        for (var field : dictionary.values()) {
+            if (field.page() != page) continue;
+            local.put(field.key(), field);
+            if (field.group() != null) localGroups.add(field.group());
+        }
+        return completion(completion, local, localGroups.size());
     }
 
     private static Semantics semantics(int schema, JsonNode node, Kind kind) {
         require(schema == 2 || SEMANTIC_KEYS.stream().noneMatch(node::has), "Legacy field semantics");
-        ValueType valueType = ValueType.PLAIN;
-        if (node.has("valueType")) {
-            require(kind == Kind.TEXT, "Misplaced value type");
-            valueType = switch (text(node.get("valueType"))) {
-                case "date" -> ValueType.DATE;
-                case "decimal" -> ValueType.DECIMAL;
-                default -> throw new IllegalArgumentException("Unknown field value type");
-            };
-        }
-        if (node.has("dateFormat")) {
-            require(valueType == ValueType.DATE && "yyyy/mm/dd".equals(text(node.get("dateFormat"))),
-                    "Invalid date format");
-        }
+        ValueType valueType = valueType(node, kind);
         int minYear = 1;
         int maxYear = 9999;
-        if (node.has("minYear") || node.has("maxYear")) {
-            minYear = number(node.path("minYear"), 9999);
-            maxYear = number(node.path("maxYear"), 9999);
+        if (node.has(MIN_YEAR) || node.has(MAX_YEAR)) {
+            minYear = number(node.path(MIN_YEAR), 9999);
+            maxYear = number(node.path(MAX_YEAR), 9999);
             require(valueType == ValueType.DATE && minYear <= maxYear, "Invalid date bounds");
         }
         int digits = 0;
         int scale = 0;
-        if (node.has("integerDigits") || node.has("scale")) {
+        if (node.has(INTEGER_DIGITS) || node.has(SCALE)) {
             require(valueType == ValueType.DECIMAL, "Invalid decimal constraints");
-            digits = number(node.path("integerDigits"), 18);
-            scale = number(node.path("scale"), 18);
+            digits = number(node.path(INTEGER_DIGITS), 18);
+            scale = number(node.path(SCALE), 18);
         }
-        if (node.has("required")) {
-            require(kind == Kind.TEXT && node.get("required").isBoolean(), "Invalid required flag");
+        if (node.has(REQUIRED)) {
+            require(kind == Kind.TEXT && node.get(REQUIRED).isBoolean(), "Invalid required flag");
         }
-        if (node.has("enter")) {
-            require(kind == Kind.TEXTAREA && "shift-newline".equals(text(node.get("enter"))), "Invalid enter policy");
+        if (node.has(ENTER)) {
+            require(kind == Kind.TEXTAREA && "shift-newline".equals(text(node.get(ENTER))), "Invalid enter policy");
         }
         var shortcut = DoubleClick.DEFAULT;
-        if (node.has("doubleClick")) {
+        if (node.has(DOUBLE_CLICK)) {
             require(valueType == ValueType.DATE, "Shortcut requires a date");
-            shortcut = switch (text(node.get("doubleClick"))) {
+            shortcut = switch (text(node.get(DOUBLE_CLICK))) {
                 case "toggle-today" -> DoubleClick.TOGGLE_TODAY;
                 case "set-today" -> DoubleClick.SET_TODAY;
                 default -> throw new IllegalArgumentException("Invalid date shortcut");
             };
         }
-        if (node.has("invalidMessage")) {
-            require(valueType != ValueType.PLAIN && text(node.get("invalidMessage")).length() <= 512,
+        if (node.has(INVALID_MESSAGE)) {
+            require(valueType != ValueType.PLAIN && text(node.get(INVALID_MESSAGE)).length() <= 512,
                     "Invalid typed value message");
         }
-        return new Semantics(valueType, digits, scale, node.path("maxlength").intValue(),
-                node.path("required").booleanValue(), node.path("emptyHint").booleanValue(),
-                node.has("enter") ? Enter.SHIFT_NEWLINE : Enter.DEFAULT,
-                shortcut, node.path("invalidMessage").asText(""),
-                node.has("dateFormat") ? DateOrder.YEAR_FIRST : DateOrder.LEGACY, minYear, maxYear);
+        return new Semantics(valueType, digits, scale, node.path(MAX_LENGTH).intValue(),
+                node.path(REQUIRED).booleanValue(), node.path(EMPTY_HINT).booleanValue(),
+                node.has(ENTER) ? Enter.SHIFT_NEWLINE : Enter.DEFAULT,
+                shortcut, node.path(INVALID_MESSAGE).asText(""),
+                node.has(DATE_FORMAT) ? DateOrder.YEAR_FIRST : DateOrder.LEGACY, minYear, maxYear);
     }
 
     private static List<Action> actions(JsonNode declarations) {
@@ -325,18 +377,46 @@ public final class FormBindingParser {
         return List.copyOf(enabled);
     }
 
+    private static ValueType valueType(JsonNode node, Kind kind) {
+        ValueType valueType = ValueType.PLAIN;
+        if (node.has(VALUE_TYPE)) {
+            require(kind == Kind.TEXT, "Misplaced value type");
+            valueType = switch (text(node.get(VALUE_TYPE))) {
+                case "date" -> ValueType.DATE;
+                case "decimal" -> ValueType.DECIMAL;
+                default -> throw new IllegalArgumentException("Unknown field value type");
+            };
+        }
+        if (node.has(DATE_FORMAT)) {
+            require(valueType == ValueType.DATE && "yyyy/mm/dd".equals(text(node.get(DATE_FORMAT))),
+                    "Invalid date format");
+        }
+        return valueType;
+    }
+
     private static Completion completion(JsonNode node, Map<String, Field> dictionary, int groups) {
         if (node == null) return new Completion(0, 0);
-        keys(node, Set.of("minimumChecks", "minimumTexts", "expectedTextKeys"));
+        keys(node, Set.of("minimumChecks", "minimumTexts", EXPECTED_TEXT_KEYS));
         int checks = groups;
         int texts = 0;
         for (var field : dictionary.values()) {
             if (field.kind().flag() && field.group() == null) checks++;
             if (field.kind() == Kind.TEXT || field.kind() == Kind.TEXTAREA) texts++;
         }
+        var expected = expectedTextKeys(node, dictionary, texts);
+        var minimumChecks = node.path("minimumChecks");
+        var minimumTexts = node.path("minimumTexts");
+        require(minimumChecks.isInt() && minimumChecks.intValue() >= 0 && minimumChecks.intValue() <= checks
+                && minimumTexts.isInt() && minimumTexts.intValue() >= 0 && minimumTexts.intValue() <= texts
+                && (!expected.isEmpty() || minimumChecks.intValue() + minimumTexts.intValue() > 0),
+                "Invalid completion thresholds");
+        return new Completion(minimumChecks.intValue(), minimumTexts.intValue(), expected);
+    }
+
+    private static Set<String> expectedTextKeys(JsonNode node, Map<String, Field> dictionary, int texts) {
         var expected = new HashSet<String>();
-        if (node.has("expectedTextKeys")) {
-            var names = node.get("expectedTextKeys");
+        if (node.has(EXPECTED_TEXT_KEYS)) {
+            var names = node.get(EXPECTED_TEXT_KEYS);
             require(names.isArray() && !names.isEmpty() && names.size() <= texts, "Invalid expected text list");
             for (var name : names) {
                 var key = identifier(name);
@@ -345,13 +425,7 @@ public final class FormBindingParser {
                         && expected.add(key), "Unknown, misplaced or duplicate expected text key");
             }
         }
-        var minimumChecks = node.path("minimumChecks");
-        var minimumTexts = node.path("minimumTexts");
-        require(minimumChecks.isInt() && minimumChecks.intValue() >= 0 && minimumChecks.intValue() <= checks
-                && minimumTexts.isInt() && minimumTexts.intValue() >= 0 && minimumTexts.intValue() <= texts
-                && (!expected.isEmpty() || minimumChecks.intValue() + minimumTexts.intValue() > 0),
-                "Invalid completion thresholds");
-        return new Completion(minimumChecks.intValue(), minimumTexts.intValue(), expected);
+        return expected;
     }
 
     private static void dimensions(JsonNode node, Kind kind) {
@@ -364,9 +438,9 @@ public final class FormBindingParser {
             require(kind == Kind.TEXT || kind == Kind.SELECT, "Unexpected size");
             number(node.get("size"), 300);
         }
-        if (node.has("maxlength")) {
+        if (node.has(MAX_LENGTH)) {
             require(kind == Kind.TEXT || kind == Kind.TEXTAREA, "Unexpected length");
-            number(node.get("maxlength"), 65_535);
+            number(node.get(MAX_LENGTH), 65_535);
         }
     }
 
@@ -379,7 +453,7 @@ public final class FormBindingParser {
             keys(visit, Set.of("date", "measurements"));
             String date = identifier(visit.path("date"));
             Field anchor = dictionary.get(date);
-            require(anchor != null && anchor.kind() == Kind.TEXT && !fields.get(date).has("measurement")
+            require(anchor != null && anchor.kind() == Kind.TEXT && !fields.get(date).has(MEASUREMENT)
                     && (schema == 1 || anchor.semantics().valueType() == ValueType.DATE)
                     && seen.add(date), "Invalid visit date");
             var keys = visit.path("measurements");
@@ -447,58 +521,71 @@ public final class FormBindingParser {
                     require(!node.textValue().isEmpty() && node.textValue().length() <= 8192, "Invalid layout text");
                     continue;
                 }
-                keys(node, NODE);
-                String kind = text(node.path("kind"));
-                require(CONTAINERS.contains(kind) || Set.of("field", "break", "icon", "display").contains(kind)
-                        || (schema == 2 && Set.of("mirror", "reset", "image", "calculate").contains(kind)),
-                        "Unknown node");
-                presentation(node, kind);
-                require(node.has("key") == (kind.equals("field") || kind.equals("mirror"))
-                        && node.has("value") == (kind.equals("display") || kind.equals("reset"))
-                        && node.has("icon") == kind.equals("icon") && node.has("keys") == kind.equals("reset")
-                        && node.has("asset") == kind.equals("image") && node.has("alt") == kind.equals("image")
-                        && (kind.equals("mirror") || !(node.has("size") || node.has("rows") || node.has("cols"))),
-                        "Misplaced layout binding");
-                if (node.has("notes")) {
-                    require(kind.equals("caption") && node.get("notes").isBoolean(), "Unexpected notes action");
-                }
-                Field target = null;
-                if (node.has("target")) {
-                    target = dictionary.get(identifier(node.get("target")));
-                    require(target != null && target.page() == page, "Unknown or misplaced target");
-                }
-                switch (kind) {
-                    case "icon" -> icon(text(node.path("icon")), target);
-                    case "label" -> require(target != null, "Missing label target");
-                    case "calculate" -> require(target != null && target.kind() == Kind.TEXT
-                            && !target.readOnly() && target.semantics().valueType() == ValueType.DECIMAL,
-                            "Invalid calculation target");
-                    case "caption" -> require(target == null || (!node.path("notes").booleanValue()
-                            && fields.get(target.key()).has("measurement")), "Invalid observation target");
-                    default -> require(target == null, "Unexpected layout target");
-                }
-                if (kind.equals("field")) {
-                    Field field = dictionary.get(identifier(node.get("key")));
-                    require(field != null && field.page() == page && seen.add(field.key()),
-                            "Duplicate, unknown or misplaced binding");
-                    order.add(field);
-                } else if (kind.equals("mirror")) {
-                    mirror(node, page);
-                } else if (kind.equals("reset")) {
-                    reset(node, page);
-                } else if (kind.equals("image")) {
-                    String path = text(node.get("asset"));
-                    require(IMAGE.matcher(path).matches() && text(node.get("alt")).length() <= 512,
-                            "Invalid image reference");
-                    imageKeys.add(path);
-                } else if (kind.equals("display")) {
-                    require(Set.of("age", "name", "sex", "birthDate").contains(text(node.get("value"))),
-                            "Unknown context");
-                }
-                if (node.has("items")) {
+                String kind = layoutKind(node);
+                verifyTarget(node, kind, page);
+                bindComponent(node, kind, page);
+                if (node.has(ITEMS)) {
                     require(CONTAINERS.contains(kind), "Unexpected children");
-                    visit(node.get("items"), page, depth + 1);
+                    visit(node.get(ITEMS), page, depth + 1);
                 }
+            }
+        }
+
+        private String layoutKind(JsonNode node) {
+            keys(node, NODE);
+            String kind = text(node.path("kind"));
+            require(CONTAINERS.contains(kind) || Set.of(FIELD_NODE, "break", "icon", DISPLAY).contains(kind)
+                    || (schema == 2 && Set.of(MIRROR, RESET, IMAGE_NODE, "calculate").contains(kind)),
+                    "Unknown node");
+            presentation(node, kind);
+            require(node.has("key") == (kind.equals(FIELD_NODE) || kind.equals(MIRROR))
+                    && node.has(VALUE) == (kind.equals(DISPLAY) || kind.equals(RESET))
+                    && node.has("icon") == kind.equals("icon") && node.has("keys") == kind.equals(RESET)
+                    && node.has(ASSET) == kind.equals(IMAGE_NODE) && node.has("alt") == kind.equals(IMAGE_NODE)
+                    && (kind.equals(MIRROR) || !(node.has("size") || node.has("rows") || node.has("cols"))),
+                    "Misplaced layout binding");
+            if (node.has(NOTES)) {
+                require(kind.equals(CAPTION) && node.get(NOTES).isBoolean(), "Unexpected notes action");
+            }
+            return kind;
+        }
+
+        private void verifyTarget(JsonNode node, String kind, int page) {
+            Field target = null;
+            if (node.has(TARGET)) {
+                target = dictionary.get(identifier(node.get(TARGET)));
+                require(target != null && target.page() == page, "Unknown or misplaced target");
+            }
+            switch (kind) {
+                case "icon" -> icon(text(node.path("icon")), target);
+                case LABEL -> require(target != null, "Missing label target");
+                case "calculate" -> require(target != null && target.kind() == Kind.TEXT
+                        && !target.readOnly() && target.semantics().valueType() == ValueType.DECIMAL,
+                        "Invalid calculation target");
+                case CAPTION -> require(target == null || (!node.path(NOTES).booleanValue()
+                        && fields.get(target.key()).has(MEASUREMENT)), "Invalid observation target");
+                default -> require(target == null, "Unexpected layout target");
+            }
+        }
+
+        private void bindComponent(JsonNode node, String kind, int page) {
+            if (kind.equals(FIELD_NODE)) {
+                Field field = dictionary.get(identifier(node.get("key")));
+                require(field != null && field.page() == page && seen.add(field.key()),
+                        "Duplicate, unknown or misplaced binding");
+                order.add(field);
+            } else if (kind.equals(MIRROR)) {
+                mirror(node, page);
+            } else if (kind.equals(RESET)) {
+                reset(node, page);
+            } else if (kind.equals(IMAGE_NODE)) {
+                String path = text(node.get(ASSET));
+                require(IMAGE.matcher(path).matches() && text(node.get("alt")).length() <= 512,
+                        "Invalid image reference");
+                imageKeys.add(path);
+            } else if (kind.equals(DISPLAY)) {
+                require(Set.of("age", "name", "sex", "birthDate").contains(text(node.get(VALUE))),
+                        "Unknown context");
             }
         }
 
@@ -514,7 +601,7 @@ public final class FormBindingParser {
         }
 
         private void reset(JsonNode node, int page) {
-            String label = text(node.get("value"));
+            String label = text(node.get(VALUE));
             var targets = node.get("keys");
             require(label.length() <= 128 && targets.isArray() && !targets.isEmpty()
                     && targets.size() <= dictionary.size(), "Invalid group reset");
@@ -536,48 +623,56 @@ public final class FormBindingParser {
                 require(target == null, "Unexpected check target");
                 return;
             }
-            require(Set.of("calendar", "clear").contains(name) && target != null && target.kind() == Kind.TEXT
-                    && !fields.get(target.key()).has("measurement") && !measurements.contains(target.key()),
+            require(Set.of(CALENDAR, "clear").contains(name) && target != null && target.kind() == Kind.TEXT
+                    && !fields.get(target.key()).has(MEASUREMENT) && !measurements.contains(target.key()),
                     "Invalid date target");
             // Original releases had read-only date inputs with an explicit calendar but no visits array.
             if (schema == 2) {
                 require(target.semantics().valueType() == ValueType.DATE, "Date action requires date semantics");
             }
-            require(!target.readOnly() || (name.equals("calendar")
+            require(!target.readOnly() || (name.equals(CALENDAR)
                     && (schema == 2 || dates.isEmpty() || dates.contains(target.key())))
                     || (schema == 2 && target.semantics().doubleClick() == DoubleClick.TOGGLE_TODAY),
                     "Read-only date action");
-            if (name.equals("calendar")) calendars.add(target.key());
+            if (name.equals(CALENDAR)) calendars.add(target.key());
         }
-    }
 
-    private static void presentation(JsonNode node, String kind) {
-        if (node.has("styles")) {
-            require(node.get("styles").isArray(), "Invalid styles");
-            for (var style : node.get("styles")) require(STYLES.contains(text(style)), "Invalid style");
-        }
-        if (node.has("align")) {
-            require(Set.of("left", "center", "right").contains(text(node.get("align"))), "Invalid alignment");
-        }
-        if (node.has("ruled")) require(node.get("ruled").isBoolean(), "Invalid border");
-        if (node.has("hint")) {
-            require(CONTAINERS.contains(kind), "Unexpected hint");
-            text(node.get("hint"));
-        }
-        if (node.has("percent")) number(node.get("percent"), 100);
-        if (node.has("height") || node.has("spacing") || node.has("padding")) {
-            require(kind.equals("grid"), "Misplaced grid dimensions");
-            if (node.has("height")) number(node.get("height"), 1200);
-            for (String key : List.of("spacing", "padding")) {
-                var value = node.get(key);
-                if (value != null) require(value.isInt() && value.intValue() >= 0 && value.intValue() <= 10,
-                        "Invalid grid spacing");
+        private static void presentation(JsonNode node, String kind) {
+            if (node.has(NODE_STYLES)) {
+                require(node.get(NODE_STYLES).isArray(), "Invalid styles");
+                for (var style : node.get(NODE_STYLES)) require(STYLES.contains(text(style)), "Invalid style");
             }
+            if (node.has(ALIGN)) {
+                require(Set.of("left", "center", "right").contains(text(node.get(ALIGN))), "Invalid alignment");
+            }
+            if (node.has(RULED)) require(node.get(RULED).isBoolean(), "Invalid border");
+            if (node.has("hint")) {
+                require(CONTAINERS.contains(kind), "Unexpected hint");
+                text(node.get("hint"));
+            }
+            dimensionsAndSpacing(node, kind);
         }
-        if (node.has("rowspan") || node.has("colspan")) {
-            require(kind.equals("cell") || kind.equals("heading"), "Unexpected span");
-            if (node.has("rowspan")) number(node.get("rowspan"), 100);
-            if (node.has("colspan")) number(node.get("colspan"), 100);
+
+        private static void dimensionsAndSpacing(JsonNode node, String kind) {
+            if (node.has(PERCENT)) number(node.get(PERCENT), 100);
+            if (node.has(HEIGHT) || node.has(SPACING) || node.has(PADDING)) {
+                require(kind.equals("grid"), "Misplaced grid dimensions");
+                if (node.has(HEIGHT)) number(node.get(HEIGHT), 1200);
+                for (String key : List.of(SPACING, PADDING)) {
+                    var value = node.get(key);
+                    if (value != null) require(value.isInt() && value.intValue() >= 0 && value.intValue() <= 10,
+                            "Invalid grid spacing");
+                }
+            }
+            checkSpan(node, kind);
+        }
+
+        private static void checkSpan(JsonNode node, String kind) {
+            if (node.has(ROW_SPAN) || node.has(COL_SPAN)) {
+                require(kind.equals("cell") || kind.equals(HEADING), "Unexpected span");
+                if (node.has(ROW_SPAN)) number(node.get(ROW_SPAN), 100);
+                if (node.has(COL_SPAN)) number(node.get(COL_SPAN), 100);
+            }
         }
     }
 

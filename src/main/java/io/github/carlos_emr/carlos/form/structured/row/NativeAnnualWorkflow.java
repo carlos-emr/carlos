@@ -32,6 +32,8 @@ import java.util.Objects;
 
 /** Two views of the same annual examination. The legacy tables do not record which view created a row. */
 final class NativeAnnualWorkflow {
+    private static final String SAVED_DETAILS = "savedDetails";
+
     private NativeAnnualWorkflow() {}
 
     /** Historical report-only columns. They never become ordinary editable answers. */
@@ -40,8 +42,8 @@ final class NativeAnnualWorkflow {
 
     static void verifyWorkflow(NativeRowForm form, JsonNode workflow) throws IOException {
         if (form == NativeRowForm.ANNUAL
-                ? !new ObjectMapper().valueToTree(PRINT).equals(workflow.path("savedDetails"))
-                : workflow.has("savedDetails")) {
+                ? !new ObjectMapper().valueToTree(PRINT).equals(workflow.path(SAVED_DETAILS))
+                : workflow.has(SAVED_DETAILS)) {
             throw new IOException("Unexpected historical report bindings");
         }
     }
@@ -84,7 +86,7 @@ final class NativeAnnualWorkflow {
         if (form == NativeRowForm.ANNUAL && snapshot.page() == 1) {
             var saved = new HashMap<String, String>();
             for (var key : PRINT) saved.put(key, Objects.toString(snapshot.raw().get(key), ""));
-            context.put("savedDetails", Map.copyOf(saved));
+            context.put(SAVED_DETAILS, Map.copyOf(saved));
         }
         String sex = details.get("chartSex");
         boolean expected = (snapshot.page() == 1 ? "F" : "M").equals(sex);
@@ -101,16 +103,18 @@ final class NativeAnnualWorkflow {
 
     private static boolean hasAdditionalAnswers(NativeRowForm form, Map<String, String> row, int alternate) {
         for (var column : form.columns.values()) {
-            String key = column.key();
-            if (column.kind() == null) {
-                if (form != NativeRowForm.ANNUAL || alternate != 1 || !PRINT.contains(key)) continue;
-            } else if (form.controls.containsKey(key + "_2") || form.controlPages.get(key) != alternate) {
-                continue;
-            }
+            if (!onAlternatePage(form, column, alternate)) continue;
             String value = row.get(column.name());
-            if (value == null || value.isBlank()) continue;
-            if (!"tinyint(1)".equals(column.type()) || !"0".equals(value)) return true;
+            if (value != null && !value.isBlank() && (!"tinyint(1)".equals(column.type()) || !"0".equals(value))) {
+                return true;
+            }
         }
         return false;
+    }
+
+    private static boolean onAlternatePage(NativeRowForm form, NativeRowForm.Column column, int page) {
+        String key = column.key();
+        if (column.kind() == null) return form == NativeRowForm.ANNUAL && page == 1 && PRINT.contains(key);
+        return !form.controls.containsKey(key + "_2") && form.controlPages.get(key) == page;
     }
 }

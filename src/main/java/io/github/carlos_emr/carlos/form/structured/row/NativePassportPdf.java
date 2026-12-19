@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 final class NativePassportPdf {
     private static final float WIDTH = 396f;
     private static final float HEIGHT = 612f;
-    private static final Pattern MEDICATION = Pattern.compile("pg([12])_(date|medName|dose|howOften|reason)([0-9]+)");
+    private static final Pattern MEDICATION = Pattern.compile("pg([12])_(date|medName|dose|howOften|reason)(\\d+)");
     private static final Pattern OMITTED = Pattern.compile("pg1_(pneumoVaccDate[3-7]|tdDate[67]|hep[ab]Date[4-7])");
     private static final Map<String, String> MEDICATION_LABELS = Map.of("date", "date", "medName", "name",
             "dose", "dose", "howOften", "frequency", "reason", "reason");
@@ -89,9 +89,7 @@ final class NativePassportPdf {
     private static void draw(PdfContentByte canvas, BaseFont base, String key, String setting,
                              NativeRowSnapshot snapshot, StringBuilder extra) throws IOException {
         var column = snapshot.form().controls.get(key);
-        var spec = Arrays.stream(setting.split(",")).map(String::strip).toArray(String[]::new);
-        require(spec.length == (column.flag() ? 7 : 6) && "left".equals(spec[0]) && "0".equals(spec[3])
-                && "BaseFont.HELVETICA".equals(spec[4]) && (!column.flag() || "X".equals(spec[6])));
+        var spec = placement(setting, column);
         float x = Float.parseFloat(spec[1]);
         float y = HEIGHT - Float.parseFloat(spec[2]);
         float size = Float.parseFloat(spec[5]);
@@ -113,6 +111,13 @@ final class NativePassportPdf {
             size = 8;
         }
         PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, value, new Font(base, size), x, y, 0);
+    }
+
+    private static String[] placement(String setting, NativeRowForm.Column column) throws IOException {
+        var spec = Arrays.stream(setting.split(",")).map(String::strip).toArray(String[]::new);
+        require(spec.length == (column.flag() ? 7 : 6) && "left".equals(spec[0]) && "0".equals(spec[3])
+                && "BaseFont.HELVETICA".equals(spec[4]) && (!column.flag() || "X".equals(spec[6])));
+        return spec;
     }
 
     private static float rightEdge(String key, float x) {

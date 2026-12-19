@@ -55,6 +55,12 @@ import java.util.Set;
  * Only touched answers replace stored data. The form and clinical writes share one receipt.
  */
 public final class ObservationForms {
+    private static final String VISIT_CODE = "visitCod";
+    private static final String VALUE_SUFFIX = "Value";
+    private static final String COMMENTS_SUFFIX = "Comments";
+    private static final String WORKSHEET = "worksheet";
+    private static final String FACTS = "facts";
+
     public static final String VIEW = "formVTForm";
     private static final String ID = "vascular-tracker";
     private static final Set<String> RETAINED = Set.of("WHR", "iEx");
@@ -96,27 +102,16 @@ public final class ObservationForms {
 
     private static Map<String, Column> fields() {
         Map<String, Column> fields = new HashMap<>();
-        fields.put(key("visitCod"), new Column(Kind.TEXT, "visitCod", ""));
+        fields.put(key(VISIT_CODE), new Column(Kind.TEXT, VISIT_CODE, ""));
         NOTES.forEach((name, column) -> fields.put(key(name), new Column(Kind.TEXTAREA, column, "")));
         for (String type : TYPES) {
             if (RETAINED.contains(type)) continue;
-            String value = type + "Value";
-            if (RADIO.contains(type)) {
-                fields.put(key(value), new Column(Kind.RADIO, value, type));
-                fields.put(key(value) + "_2", new Column(Kind.RADIO, value, type));
-            } else {
-                boolean flag = CONDITIONS.contains(type) || COUNSELLING.contains(type);
-                fields.put(key(value), new Column(flag ? Kind.CHECKBOX : Kind.TEXT, value, type));
-            }
-            if (!CONDITIONS.contains(type) && GROUPS.values().stream().noneMatch(group -> group.contains(type))) {
-                fields.put(key(type + "Comments"), new Column(Kind.TEXT, type + "Comments", type));
-                if (LABS.contains(type)) fields.put(key(type + "Date"), new Column(Kind.TEXT, type + "Date", type));
-            }
+            registerMeasurement(fields, type);
         }
         GROUPS.forEach((group, members) -> {
-            for (String suffix : List.of("Date", "Comments")) {
+            for (String suffix : List.of("Date", COMMENTS_SUFFIX)) {
                 var writes = members.stream().map(name -> name + suffix).toList();
-                boolean multiline = "Comments".equals(suffix) && !"Smk".equals(group);
+                boolean multiline = COMMENTS_SUFFIX.equals(suffix) && !"Smk".equals(group);
                 String display = "FTDate".equals(group + suffix) ? "FTNeDate" : writes.getFirst();
                 fields.put(group + suffix, new Column(multiline ? Kind.TEXTAREA : Kind.TEXT, display, writes, members.getFirst()));
             }
@@ -140,7 +135,7 @@ public final class ObservationForms {
     private static void verify(Definition definition) throws IOException {
         var bindings = definition.bindings();
         var workflow = definition.asset("assets/workflow.json");
-        var plan = workflow.path("worksheet");
+        var plan = workflow.path(WORKSHEET);
         require("legacy".equals(bindings.edition()) && bindings.fields().size() == FIELDS.size()
                 && bindings.actions().equals(List.of(Action.SAVE, Action.SAVE_EXIT, Action.EXIT, Action.BROWSER_PRINT))
                 && workflow.at("/controller/readOnly").isEmpty() && "Update VT".equals(plan.path("updateLabel").textValue())
@@ -154,11 +149,11 @@ public final class ObservationForms {
         for (var group : GROUPS.entrySet()) {
             require(names(plan.path("shared").path(group.getKey())).equals(Set.copyOf(group.getValue())));
         }
-        var dates = new HashSet<>(Set.of(key("visitCod"), key("SmkCValue"), "SmkDate", "FTDate", "iDate"));
+        var dates = new HashSet<>(Set.of(key(VISIT_CODE), key("SmkCValue"), "SmkDate", "FTDate", "iDate"));
         LABS.forEach(name -> dates.add(key(name + "Date")));
         require(names(plan.path("dates")).equals(dates));
         var clear = new HashSet<String>();
-        RADIO.forEach(name -> clear.add(key(name + "Value")));
+        RADIO.forEach(name -> clear.add(key(name + VALUE_SUFFIX)));
         require(names(plan.path("clear")).equals(clear));
         var regions = names(plan.path("regions"));
         var visible = names(plan.path("expanded"));
@@ -172,8 +167,8 @@ public final class ObservationForms {
         var set = new HashSet<String>();
         var disable = new HashSet<String>();
         for (String type : FINDINGS) {
-            disable.add(key(type + "Value"));
-            set.add(key(type + "Value") + "_2");
+            disable.add(key(type + VALUE_SUFFIX));
+            set.add(key(type + VALUE_SUFFIX) + "_2");
         }
         disable.add("value_FTReValue_");
         require("value_FTExValue__2".equals(negative.path("when").textValue())
@@ -182,7 +177,7 @@ public final class ObservationForms {
         for (String type : TYPES) {
             for (String suffix : List.of("LastData", "Display", "Desc", "MeasuringInstrc", "LDDate")) sources.add(type + suffix);
         }
-        require(sources.containsAll(names(plan.path("facts"))));
+        require(sources.containsAll(names(plan.path(FACTS))));
     }
 
     private static boolean foot(String type) { return GROUPS.get("FT").contains(type); }
@@ -210,13 +205,6 @@ public final class ObservationForms {
         require(remaining.isEmpty());
     }
 
-    private static Map<String, String> snapshot(SpecializedForms.Binding binding) {
-        if (binding.source() == 0) return Map.of();
-        var source = SpringUtils.getBean(EncounterFormDao.class).findPatientRecord(VIEW, binding.source(), binding.patient());
-        if (source == null) throw new RehabSubmission.Stale();
-        return source;
-    }
-
     /** A refusal carries typed answers, not an alternate set of trusted record identifiers. */
     public static final class Edit {
         private final SpecializedForms.Binding binding;
@@ -227,6 +215,13 @@ public final class ObservationForms {
         private final List<String> errors = new ArrayList<>();
         private final Set<String> touched = new HashSet<>();
 
+        private static Map<String, String> snapshot(SpecializedForms.Binding binding) {
+            if (binding.source() == 0) return Map.of();
+            var source = SpringUtils.getBean(EncounterFormDao.class).findPatientRecord(VIEW, binding.source(), binding.patient());
+            if (source == null) throw new RehabSubmission.Stale();
+            return source;
+        }
+
         private Edit(SpecializedForms.Binding binding, JsonNode patch, String today, int revision) {
             this.revision = revision;
             this.binding = binding;
@@ -236,7 +231,7 @@ public final class ObservationForms {
                 if (value != null) row.setProperty(key, value);
             });
             if (binding.source() == 0) {
-                row.setProperty("visitCod", today);
+                row.setProperty(VISIT_CODE, today);
                 for (String type : TYPES) {
                     if (!RETAINED.contains(type) && !CONDITIONS.contains(type)) row.setProperty(type + "Date", today);
                 }
@@ -253,7 +248,7 @@ public final class ObservationForms {
         public Properties row() { return row; }
         public List<String> errors() { return List.copyOf(errors); }
         public boolean changed(String type) { return touched.contains(type); }
-        public String measurement(String type) { return clinicalValue(type, row.getProperty(type + "Value")); }
+        public String measurement(String type) { return clinicalValue(type, row.getProperty(type + VALUE_SUFFIX)); }
         public boolean active(String type) { return enabled(type, row); }
         public void recheckSource() {
             if (revision != latest(binding.patient()) || !source.equals(snapshot(binding))) {
@@ -287,61 +282,25 @@ public final class ObservationForms {
             String key = entry.getKey();
             var field = FIELDS.get(key);
             var input = entry.getValue();
-            if (field == null || !(field.kind.flag() ? input.isBoolean() : input.isTextual())) {
-                throw new IllegalArgumentException("Invalid observation answer");
-            }
+            checkInput(field, input);
             if (!field.type.isEmpty()) touched.add(field.type);
             if (field.kind == Kind.RADIO) {
-                String first = key(field.display);
-                var yes = patch.path(first);
-                var no = patch.path(first + "_2");
-                if (!yes.isBoolean() || !no.isBoolean() || yes.booleanValue() && no.booleanValue()) {
-                    throw new IllegalArgumentException("Select one answer per observation");
-                }
-                if (yes.booleanValue()) row.setProperty(field.display, "yes");
-                else if (no.booleanValue()) row.setProperty(field.display, "no");
-                else row.remove(field.display);
+                applyRadio(row, patch, field);
             } else if (field.kind == Kind.CHECKBOX) {
                 if (input.booleanValue()) row.setProperty(field.display, "yes");
                 else row.remove(field.display);
             } else {
-                String value = input.textValue();
-                if (value.indexOf('\0') >= 0 || field.kind == Kind.TEXT && (value.contains("\r") || value.contains("\n"))) {
-                    throw new IllegalArgumentException("Invalid observation text");
-                }
-                if (NOTES.containsValue(field.display)) {
-                    if (value.getBytes(StandardCharsets.UTF_8).length > 65_535) errors.add("Shorten the " + field.display + " entry.");
-                } else if (value.codePointCount(0, value.length()) > (field.display.endsWith("Comments") ? 255 : 10)) {
-                    errors.add("Shorten the entry for " + field.display + ".");
-                }
-                if (field.display.equals("visitCod") && value.isEmpty()) errors.add("Enter the date of the visit.");
-                if ((field.display.endsWith("Date") || field.display.equals("visitCod") || field.display.equals("SmkCValue"))
-                        && !value.isEmpty() && !date(value)) {
-                    errors.add("Enter a valid date (yyyy-MM-dd) for " + field.display + ".");
-                }
-                for (String column : field.writes) row.setProperty(column, value);
-                if (field.writes.size() > 1) touched.addAll(GROUPS.get(key.startsWith("Smk") ? "Smk" : key.startsWith("FT") ? "FT" : "i"));
+                applyText(row, key, field, input.textValue(), touched, errors);
             }
         }
-        if (touched.stream().anyMatch(type -> !enabled(type, row))) {
-            throw new IllegalArgumentException("Inactive observation");
-        }
-        if (negative(row.getProperty("FTExValue"))) {
-            for (String type : GROUPS.get("FT")) {
-                if (!"FTEx".equals(type) && (touched.contains("FTEx") || touched.contains(type))
-                        && positive(row.getProperty(type + "Value"))) {
-                    errors.add("Review the foot findings against the significant pathology selection.");
-                    break;
-                }
-            }
-        }
+        validateGroups(row, touched, errors);
     }
 
     public static boolean date(String value) {
-        if (value == null || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) return false;
+        if (value == null || !value.matches("\\d{4}-\\d{2}-\\d{2}")) return false;
         try {
             return LocalDate.parse(value).getYear() > 0;
-        } catch (DateTimeParseException invalid) {
+        } catch (DateTimeParseException _) {
             return false;
         }
     }
@@ -353,7 +312,7 @@ public final class ObservationForms {
 
     private static int revision(HttpServletRequest request) {
         var values = request.getParameterValues("nativeRevision");
-        if (values == null || values.length != 1 || !values[0].matches("[0-9]{1,10}")) {
+        if (values == null || values.length != 1 || !values[0].matches("\\d{1,10}")) {
             throw new IllegalArgumentException("Invalid observation revision");
         }
         return Integer.parseInt(values[0]);
@@ -399,15 +358,91 @@ public final class ObservationForms {
         var flags = new HashMap<String, Boolean>();
         var columns = new HashMap<String, String>();
         var warnings = new HashMap<String, String>();
+        projectAnswers(edit, flags, columns, warnings);
+        var plan = (ObjectNode) binding.definition().asset("assets/workflow.json").path(WORKSHEET);
+        includeFacts(request, patient, plan);
+        var context = new HashMap<String, Object>();
+        context.put(WORKSHEET, plan);
+        context.put("reportAction", "browser");
+        if (retry != null) {
+            context.put("initialPatchKeys", retry.patch.propertyStream().map(Map.Entry::getKey).toList());
+            context.put("validationErrors", request.getAttribute("actionErrors"));
+        }
+        if (binding.source() == 0 && !readOnly) {
+            includeInitialPatch(edit, retry, context);
+        }
+        context.put("revision", edit.revision);
+        return new Opening("", "", scope(edit.source, edit.revision), new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, warnings, readOnly);
+    }
+
+    private static void registerMeasurement(Map<String, Column> fields, String type) {
+        String value = type + VALUE_SUFFIX;
+        if (RADIO.contains(type)) {
+            fields.put(key(value), new Column(Kind.RADIO, value, type));
+            fields.put(key(value) + "_2", new Column(Kind.RADIO, value, type));
+        } else {
+            boolean flag = CONDITIONS.contains(type) || COUNSELLING.contains(type);
+            fields.put(key(value), new Column(flag ? Kind.CHECKBOX : Kind.TEXT, value, type));
+        }
+        if (!CONDITIONS.contains(type) && GROUPS.values().stream().noneMatch(group -> group.contains(type))) {
+            fields.put(key(type + COMMENTS_SUFFIX), new Column(Kind.TEXT, type + COMMENTS_SUFFIX, type));
+            if (LABS.contains(type)) fields.put(key(type + "Date"), new Column(Kind.TEXT, type + "Date", type));
+        }
+    }
+
+    private static void applyRadio(Properties row, JsonNode patch, Column field) {
+        String first = key(field.display);
+        var yes = patch.path(first);
+        var no = patch.path(first + "_2");
+        if (!yes.isBoolean() || !no.isBoolean() || yes.booleanValue() && no.booleanValue()) {
+            throw new IllegalArgumentException("Select one answer per observation");
+        }
+        if (yes.booleanValue()) row.setProperty(field.display, "yes");
+        else if (no.booleanValue()) row.setProperty(field.display, "no");
+        else row.remove(field.display);
+    }
+
+    private static void applyText(Properties row, String key, Column field, String value,
+                                  Set<String> touched, List<String> errors) {
+        if (value.indexOf('\0') >= 0 || field.kind == Kind.TEXT && (value.contains("\r") || value.contains("\n"))) {
+            throw new IllegalArgumentException("Invalid observation text");
+        }
+        checkLength(field, value, errors);
+        if (field.display.equals(VISIT_CODE) && value.isEmpty()) errors.add("Enter the date of the visit.");
+        if ((field.display.endsWith("Date") || field.display.equals(VISIT_CODE) || field.display.equals("SmkCValue"))
+                && !value.isEmpty() && !date(value)) {
+            errors.add("Enter a valid date (yyyy-MM-dd) for " + field.display + ".");
+        }
+        for (String column : field.writes) row.setProperty(column, value);
+        if (field.writes.size() > 1) touched.addAll(GROUPS.get(editedGroup(key)));
+    }
+
+    private static String editedGroup(String key) {
+        if (key.startsWith("Smk")) return "Smk";
+        return key.startsWith("FT") ? "FT" : "i";
+    }
+
+    private static void validateGroups(Properties row, Set<String> touched, List<String> errors) {
+        if (touched.stream().anyMatch(type -> !enabled(type, row))) {
+            throw new IllegalArgumentException("Inactive observation");
+        }
+        if (negative(row.getProperty("FTExValue"))) {
+            for (String type : GROUPS.get("FT")) {
+                if (!"FTEx".equals(type) && (touched.contains("FTEx") || touched.contains(type))
+                        && positive(row.getProperty(type + VALUE_SUFFIX))) {
+                    errors.add("Review the foot findings against the significant pathology selection.");
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void projectAnswers(Edit edit, Map<String, Boolean> flags, Map<String, String> columns,
+                                       Map<String, String> warnings) {
         FIELDS.forEach((key, field) -> {
             String stored = edit.row.getProperty(field.display);
             if (field.kind.flag()) {
-                stored = clinicalValue(field.type, stored);
-                boolean second = key.endsWith("_2");
-                flags.put(key, second ? negative(stored) : positive(stored));
-                if (!second && stored != null && !stored.isBlank() && !negative(stored) && !positive(stored)) {
-                    warnings.put(key, "Unrecognized " + field.type + " selection retained. Review before posting.");
-                }
+                projectFlag(key, field, stored, flags, warnings);
             } else {
                 if ("iComments".equals(key) && (stored == null || stored.isEmpty()) && !edit.patch.has(key)) {
                     stored = edit.row.getProperty("iExComments");
@@ -415,29 +450,47 @@ public final class ObservationForms {
                 columns.put(key, stored);
             }
         });
-        var plan = (ObjectNode) binding.definition().asset("assets/workflow.json").path("worksheet");
+    }
+
+    private static void includeFacts(HttpServletRequest request, Demographic patient, ObjectNode plan) {
         var facts = plan.withObjectProperty("clinicalValues");
-        for (var name : plan.path("facts")) {
+        for (var name : plan.path(FACTS)) {
             var values = facts.putArray(name.textValue());
             for (var value : fact(request, patient, name.textValue())) values.add(value);
         }
-        plan.set("facts", plan.remove("clinicalValues"));
-        var context = new HashMap<String, Object>();
-        context.put("worksheet", plan);
-        context.put("reportAction", "browser");
-        if (retry != null) {
-            context.put("initialPatchKeys", retry.patch.propertyStream().map(Map.Entry::getKey).toList());
-            context.put("validationErrors", request.getAttribute("actionErrors"));
+        plan.set(FACTS, plan.remove("clinicalValues"));
+    }
+
+    private static void includeInitialPatch(Edit edit, Edit retry, Map<String, Object> context) {
+        var keys = new HashSet<String>();
+        keys.add("value_visitCod_");
+        keys.add("SmkDate");
+        for (String type : LABS) if (enabled(type, edit.row)) keys.add(key(type + "Date"));
+        if (retry != null) keys.addAll(retry.patch.properties().stream().map(Map.Entry::getKey).toList());
+        context.put("initialPatchKeys", keys);
+    }
+
+    private static void checkInput(Column field, JsonNode input) {
+        if (field == null || !(field.kind.flag() ? input.isBoolean() : input.isTextual())) {
+            throw new IllegalArgumentException("Invalid observation answer");
         }
-        if (binding.source() == 0 && !readOnly) {
-            var keys = new HashSet<String>();
-            keys.add("value_visitCod_");
-            keys.add("SmkDate");
-            for (String type : LABS) if (enabled(type, edit.row)) keys.add(key(type + "Date"));
-            if (retry != null) keys.addAll(retry.patch.properties().stream().map(Map.Entry::getKey).toList());
-            context.put("initialPatchKeys", keys);
+    }
+
+    private static void checkLength(Column field, String value, List<String> errors) {
+        if (NOTES.containsValue(field.display)) {
+            if (value.getBytes(StandardCharsets.UTF_8).length > 65_535) errors.add("Shorten the " + field.display + " entry.");
+        } else if (value.codePointCount(0, value.length()) > (field.display.endsWith(COMMENTS_SUFFIX) ? 255 : 10)) {
+            errors.add("Shorten the entry for " + field.display + ".");
         }
-        context.put("revision", edit.revision);
-        return new Opening("", "", scope(edit.source, edit.revision), new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, warnings, readOnly);
+    }
+
+    private static void projectFlag(String key, Column field, String stored, Map<String, Boolean> flags,
+                                    Map<String, String> warnings) {
+        stored = clinicalValue(field.type, stored);
+        boolean second = key.endsWith("_2");
+        flags.put(key, second ? negative(stored) : positive(stored));
+        if (!second && stored != null && !stored.isBlank() && !negative(stored) && !positive(stored)) {
+            warnings.put(key, "Unrecognized " + field.type + " selection retained. Review before posting.");
+        }
     }
 }

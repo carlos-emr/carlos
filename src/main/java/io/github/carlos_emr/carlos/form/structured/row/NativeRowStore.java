@@ -38,19 +38,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** One connection owned by the host ledger transaction. Every physical identifier comes from NativeRowForm. */
 record NativeRowStore(Connection connection, Schema form) {
+    private static final String DEMOGRAPHIC_NUMBER = "demographic_no";
+    private static final String SELECT = "SELECT ";
+    private static final String FOR_UPDATE = " FOR UPDATE";
+
     /**
      * Compile once, exclusively from the physical schema declared by the host.
      * The read projection and insert parameters share the same immutable column order.
      * No package property, answer or request supplies a statement or an identifier.
      */
     static final class Schema {
-        private static final Pattern TABLE_NAME_PATTERN = Pattern.compile("form[A-Za-z0-9_]+");
-        private static final Pattern COLUMN_NAME_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
+        private static final Pattern TABLE_NAME_PATTERN = Pattern.compile("form\\w+");
+        private static final Pattern COLUMN_NAME_PATTERN = Pattern.compile("\\w+");
         private final String table;
         private final String primary;
         private final Map<String, NativeRowForm.Column> columns;
@@ -73,7 +78,7 @@ record NativeRowStore(Connection connection, Schema form) {
             columns = Collections.unmodifiableMap(new LinkedHashMap<>(declared));
             insert = List.copyOf(bindings);
             if (!TABLE_NAME_PATTERN.matcher(table).matches() || !"ID".equalsIgnoreCase(primary)
-                    || !columns.keySet().containsAll(List.of(primary, "formEdited", "demographic_no"))) {
+                    || !columns.keySet().containsAll(List.of(primary, "formEdited", DEMOGRAPHIC_NUMBER))) {
                 throw new IllegalArgumentException("Invalid native row identity");
             }
             columns.forEach((key, column) -> {
@@ -92,12 +97,12 @@ record NativeRowStore(Connection connection, Schema form) {
             String chart = " FROM " + table + " WHERE demographic_no=?";
             String revision = chart + " AND " + primary + "=?";
             inspect = "SELECT * FROM " + table + " WHERE 1=0";
-            latest = "SELECT " + primary + chart + " ORDER BY " + primary + " DESC LIMIT 1";
-            lockLatest = latest + " FOR UPDATE";
-            read = "SELECT " + projection + revision;
-            lockRead = read + " FOR UPDATE";
-            readReserved = "SELECT " + projection + ",UNIX_TIMESTAMP(formEdited),CAST(formEdited AS CHAR(19))"
-                    + revision + " FOR UPDATE";
+            latest = SELECT + primary + chart + " ORDER BY " + primary + " DESC LIMIT 1";
+            lockLatest = latest + FOR_UPDATE;
+            read = SELECT + projection + revision;
+            lockRead = read + FOR_UPDATE;
+            readReserved = SELECT + projection + ",UNIX_TIMESTAMP(formEdited),CAST(formEdited AS CHAR(19))"
+                    + revision + FOR_UPDATE;
             reserve = "SELECT formEdited" + chart + " AND formEdited>=? FOR UPDATE";
             archive = "SELECT *" + revision;
             String names = insert.stream().map(NativeRowForm.Column::quoted).collect(Collectors.joining(","));
@@ -128,43 +133,55 @@ record NativeRowStore(Connection connection, Schema form) {
         var remaining = new HashSet<>(form.columns.keySet());
         String database = connection.getMetaData().getDatabaseProductName();
         if ("H2".equals(database)) {
-            // Embedded transactional integration fixtures use H2's normalized SQL type names.
-            try (var query = connection.prepareStatement(form.inspect);
-                 var rows = query.executeQuery()) {
-                var columns = rows.getMetaData();
-                for (int i = 1; i <= columns.getColumnCount(); i++) {
-                    String name = columns.getColumnName(i);
-                    if (!remaining.removeIf(key -> key.equalsIgnoreCase(name))) throw new StorageUnavailable();
-                }
-            }
+            verifyEmbedded(remaining);
         } else {
-            if (!"MariaDB".equals(database) && !"MySQL".equals(database)) throw new StorageUnavailable();
-            try (var query = connection.prepareStatement(INSPECT)) {
-                query.setString(1, form.table);
-                try (var rows = query.executeQuery()) {
-                    while (rows.next()) {
-                        String name = rows.getString(1);
-                        var column = form.columns.get(name);
-                        boolean primary = form.primary.equals(name);
-                        String extra = rows.getString(5);
-                        String charset = rows.getString(6);
-                        if (!remaining.remove(name) || column == null
-                                || !compatibleType(column.type(), rows.getString(2))
-                                || column.nullable() != "YES".equals(rows.getString(3))
-                                || primary != "PRI".equals(rows.getString(4))
-                                || primary != extra.contains("auto_increment")
-                                || extra.contains("GENERATED") && !extra.contains("DEFAULT_GENERATED")
-                                || charset != null && !"utf8mb4".equals(charset)) throw new StorageUnavailable();
-                    }
-                }
-            }
+            verifyPhysical(database, remaining);
         }
         if (!remaining.isEmpty()) throw new StorageUnavailable();
     }
 
+    private void verifyEmbedded(Set<String> remaining) throws SQLException {
+        // Embedded transactional integration fixtures use H2's normalized SQL type names.
+        try (var query = connection.prepareStatement(form.inspect);
+             var rows = query.executeQuery()) {
+            var columns = rows.getMetaData();
+            for (int i = 1; i <= columns.getColumnCount(); i++) {
+                String name = columns.getColumnName(i);
+                if (!remaining.removeIf(key -> key.equalsIgnoreCase(name))) throw new StorageUnavailable();
+            }
+        }
+    }
+
+    private void verifyPhysical(String database, Set<String> remaining) throws SQLException {
+        if (!"MariaDB".equals(database) && !"MySQL".equals(database)) throw new StorageUnavailable();
+        try (var query = connection.prepareStatement(INSPECT)) {
+            query.setString(1, form.table);
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) {
+                    verifyColumn(remaining, rows);
+                }
+            }
+        }
+    }
+
+    private void verifyColumn(Set<String> remaining, ResultSet rows) throws SQLException {
+        String name = rows.getString(1);
+        var column = form.columns.get(name);
+        boolean primary = form.primary.equals(name);
+        String extra = rows.getString(5);
+        String charset = rows.getString(6);
+        if (!remaining.remove(name) || column == null
+                || !compatibleType(column.type(), rows.getString(2))
+                || column.nullable() != "YES".equals(rows.getString(3))
+                || primary != "PRI".equals(rows.getString(4))
+                || primary != extra.contains("auto_increment")
+                || extra.contains("GENERATED") && !extra.contains("DEFAULT_GENERATED")
+                || charset != null && !"utf8mb4".equals(charset)) throw new StorageUnavailable();
+    }
+
     static boolean compatibleType(String expected, String actual) {
         return expected.equals(actual)
-                || expected.matches("(?:big)?int[(][0-9]+[)]") && expected.startsWith(actual + "(");
+                || expected.matches("(?:big)?int\\(\\d+\\)") && expected.startsWith(actual + "(");
     }
 
     private static IllegalStateException incompatible() {
@@ -216,7 +233,7 @@ record NativeRowStore(Connection connection, Schema form) {
                 for (var key : form.columns.keySet()) raw.put(key, rows.getString(index++));
                 // A trigger may rewrite the reserved second. Refuse it before staging any XML or receipt.
                 if (archive != null) verifyArchiveTime(archive, rows, index);
-                if (!Integer.toString(patient).equals(raw.get("demographic_no"))
+                if (!Integer.toString(patient).equals(raw.get(DEMOGRAPHIC_NUMBER))
                         || !Integer.toString(source).equals(raw.get(form.primary)) || rows.next()) throw incompatible();
                 return raw;
             }
@@ -287,7 +304,7 @@ record NativeRowStore(Connection connection, Schema form) {
 
     int append(int patient, int latest, Map<String, String> candidate) throws SQLException {
         if (connection.getAutoCommit() || connection.isReadOnly() || patient <= 0 || latest < 0
-                || !Integer.toString(patient).equals(candidate.get("demographic_no"))
+                || !Integer.toString(patient).equals(candidate.get(DEMOGRAPHIC_NUMBER))
                 || !form.columns.keySet().equals(candidate.keySet())) throw incompatible();
         var archive = reserveArchive(patient);
         int id;

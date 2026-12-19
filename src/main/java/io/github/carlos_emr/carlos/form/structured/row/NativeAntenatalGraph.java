@@ -77,28 +77,37 @@ final class NativeAntenatalGraph {
         // In the two later editions the chart includes the full sequence of visits from both pages.
         int first = row.form().screening() ? 2 : page;
         int last = row.form().screening() ? 3 : page;
-        int count = row.form().screening() ? 16 : 17;
         for (int p = first; p <= last; p++) {
-            String prefix = "pg" + p + "_";
-            for (int i = 1; i <= count; i++) {
-                String key = prefix + "date" + i;
-                String field = prefix + "ht" + i;
-                if (!field.equals(graph.getProperty(key))) throw new IOException("Unexpected antenatal chart pair");
-                String cm = row.raw().get(field);
-                if (cm == null || cm.isBlank()) continue;
-                var day = date(row.raw().get(key));
-                var point = axes.position(due, day, cm);
-                if (point == null) {
-                    String reason = due == null ? "missing or invalid EDD"
-                            : day == null ? "missing or invalid visit date" : "invalid value or outside the chart axes";
-                    notes.add("Page " + p + ", visit " + i + " — fundal height not plotted (" + reason + ")", cm);
-                } else {
-                    // Never reduce to a map keyed by week. Multiple observations can share an x-coordinate.
-                    canvas.circle(point.x(), point.y(), 1.5f);
-                    canvas.stroke();
-                }
-            }
+            plotVisits(canvas, row, notes, graph, axes, due, p);
         }
         canvas.restoreState();
+    }
+
+    private static void plotVisits(PdfContentByte canvas, NativeRowSnapshot row, NativeReportContinuation notes,
+                                    Properties graph, Axes axes, LocalDate due, int p) throws IOException {
+        int count = row.form().screening() ? 16 : 17;
+        String prefix = "pg" + p + "_";
+        for (int i = 1; i <= count; i++) {
+            String key = prefix + "date" + i;
+            String field = prefix + "ht" + i;
+            if (!field.equals(graph.getProperty(key))) throw new IOException("Unexpected antenatal chart pair");
+            String cm = row.raw().get(field);
+            if (cm == null || cm.isBlank()) continue;
+            var day = date(row.raw().get(key));
+            var point = axes.position(due, day, cm);
+            if (point == null) {
+                String reason = unavailableReason(due, day);
+                notes.add("Page " + p + ", visit " + i + " — fundal height not plotted (" + reason + ")", cm);
+            } else {
+                // Never reduce to a map keyed by week. Multiple observations can share an x-coordinate.
+                canvas.circle(point.x(), point.y(), 1.5f);
+                canvas.stroke();
+            }
+        }
+    }
+
+    private static String unavailableReason(LocalDate due, LocalDate day) {
+        if (due == null) return "missing or invalid EDD";
+        return day == null ? "missing or invalid visit date" : "invalid value or outside the chart axes";
     }
 }

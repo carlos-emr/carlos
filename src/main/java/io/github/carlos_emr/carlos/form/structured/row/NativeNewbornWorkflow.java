@@ -35,6 +35,9 @@ import java.util.regex.Pattern;
 
 /** Page-local BC Newborn calendar, time and chart-copy controls. */
 final class NativeNewbornWorkflow {
+    private static final String DAY_FIRST = "day-first";
+    private static final String TIMING_KEY = "timing";
+
     private NativeNewbornWorkflow() {}
 
     private static final List<String> SYNC = List.of("c_surname", "c_givenName", "c_address", "c_city",
@@ -46,8 +49,8 @@ final class NativeNewbornWorkflow {
             "dateTimes", List.of(), "elapsed", List.of(), "withSeconds", true);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
-    private static final Pattern CLOCK = Pattern.compile("(?:(?:[01]?[0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?"
-            + "|(?:[01][0-9]|2[0-3])[0-5][0-9])");
+    private static final Pattern COLON_CLOCK = Pattern.compile("(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?");
+    private static final Pattern COMPACT_CLOCK = Pattern.compile("(?:[01]\\d|2[0-3])[0-5]\\d");
 
     static List<String> options(String key) {
         return switch (key) {
@@ -64,16 +67,16 @@ final class NativeNewbornWorkflow {
     static Map<String, String> revisedDates() {
         var result = new HashMap<String, String>();
         for (String name : List.of("EDD", "Section8Date", "Section4Birthdate", "pg1_formDate",
-                "pg1_formDate_2", "pg1_formDate_3")) result.put(name, "day-first");
+                "pg1_formDate_2", "pg1_formDate_3")) result.put(name, DAY_FIRST);
         for (String suffix : List.of("", "Pg3")) {
             for (String key : List.of("Section9Date", "Section10Date", "Section11Date", "Section12Date", "Date")) {
-                result.put(key + suffix, "day-first");
+                result.put(key + suffix, DAY_FIRST);
             }
             for (int row = 1; row <= 3; row++) {
-                result.put("Section13Note" + row + "Date" + suffix, "day-first");
-                result.put("Section13Note" + row + "DateResolved" + suffix, "day-first");
+                result.put("Section13Note" + row + "Date" + suffix, DAY_FIRST);
+                result.put("Section13Note" + row + "DateResolved" + suffix, DAY_FIRST);
             }
-            for (int row = 1; row <= 8; row++) result.put("Section14Date" + row + suffix, "day-first");
+            for (int row = 1; row <= 8; row++) result.put("Section14Date" + row + suffix, DAY_FIRST);
         }
         return Map.copyOf(result);
     }
@@ -86,8 +89,8 @@ final class NativeNewbornWorkflow {
         boolean timing = form == NativeRowForm.NEWBORN;
         if (!NativeBirthWorkflow.PROVIDER_TARGET.equals(workflow.path("providerTarget").textValue())
                 || !JSON.valueToTree(TARGETS).equals(workflow.path("syncTargetsByPage"))
-                || workflow.has("syncTargets") || workflow.has("timing") != timing
-                || timing && !JSON.valueToTree(TIMING).equals(workflow.path("timing"))) {
+                || workflow.has("syncTargets") || workflow.has(TIMING_KEY) != timing
+                || timing && !JSON.valueToTree(TIMING).equals(workflow.path(TIMING_KEY))) {
             throw new IOException("Incompatible newborn synchronization or time controls");
         }
     }
@@ -96,7 +99,7 @@ final class NativeNewbornWorkflow {
         context.put("today", LocalDate.now().toString());
         context.put("providerTarget", NativeBirthWorkflow.PROVIDER_TARGET);
         context.put("syncTargetsByPage", TARGETS);
-        if (form == NativeRowForm.NEWBORN) context.put("timing", TIMING);
+        if (form == NativeRowForm.NEWBORN) context.put(TIMING_KEY, TIMING);
         if (!sync.isEmpty()) {
             var aliases = new HashMap<String, String>();
             for (var page : TARGETS) {
@@ -115,7 +118,8 @@ final class NativeNewbornWorkflow {
     }
 
     static boolean validClock(String value) {
-        return value == null || value.isEmpty() || CLOCK.matcher(value).matches();
+        return value == null || value.isEmpty() || COLON_CLOCK.matcher(value).matches()
+                || COMPACT_CLOCK.matcher(value).matches();
     }
 
     /** JDBC returns TIME as HH:mm:ss. Preserve imported seconds and normalize new edits before readback. */

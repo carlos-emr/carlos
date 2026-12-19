@@ -31,6 +31,8 @@ enum RourkeEdition {
     GUIDE_2017("2017", RourkeSchema.TYPES, RourkeSchema.NOTES, 1505, 435),
     GUIDE_2020("2020", RourkeSchema.columns2020(), Set.of(), 1551, 451);
 
+    private static final String ARCHIVED = "archived";
+
     final String year;
     final String form;
     final String table;
@@ -55,10 +57,10 @@ enum RourkeEdition {
     }
 
     boolean preserved(String key) {
-        return RourkeSchema.HIDDEN.contains(key) || "archived".equals(key) || key.startsWith("p5_");
+        return RourkeSchema.HIDDEN.contains(key) || ARCHIVED.equals(key) || key.startsWith("p5_");
     }
 
     boolean archived(Map<String, String> columns) {
-        return types.containsKey("archived") && !"0".equals(columns.get("archived"));
+        return types.containsKey(ARCHIVED) && !"0".equals(columns.get(ARCHIVED));
     }
 }

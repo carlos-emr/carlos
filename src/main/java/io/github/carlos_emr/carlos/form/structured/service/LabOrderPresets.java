@@ -77,20 +77,7 @@ public final class LabOrderPresets {
             }
             LabCoverage.reviewPreset(choices, controls.keySet(), warnings);
             choices.forEach((key, values) -> {
-                Kind kind = controls.get(key);
-                String value = values.iterator().next();
-                if (kind == null) {
-                    warnings.add("This edition cannot apply the preset field " + key + ".");
-                } else if (values.size() != 1) {
-                    warnings.add("Conflicting defaults for " + label(key) + " (“" + String.join("” and “", values)
-                            + "”). No choice was made for this field.");
-                } else if (kind == Kind.CHECKBOX && flag(value) != null) {
-                    flags.put(key, flag(value));
-                } else if (kind == Kind.TEXTAREA || kind == Kind.TEXT && !value.contains("\n") && !value.contains("\r")) {
-                    text.put(key, value);
-                } else {
-                    warnings.add("Invalid default “" + value + "” for " + label(key) + ". This field was left unchanged.");
-                }
+                applyChoice(key, values, controls, warnings, flags, text);
             });
         }
         return new Result(new LegacyFormValues(text, flags, Map.of()), warnings);
@@ -108,5 +95,23 @@ public final class LabOrderPresets {
     private static String label(String key) {
         if (key.startsWith("o_otherTests")) return "additional test " + key.substring("o_otherTests".length());
         return "m_chlamydia".equals(key) ? "Chlamydia" : key;
+    }
+
+    private static void applyChoice(String key, Set<String> values, Map<String, Kind> controls,
+                                    List<String> warnings, Map<String, Boolean> flags, Map<String, String> text) {
+        Kind kind = controls.get(key);
+        String value = values.iterator().next();
+        if (kind == null) {
+            warnings.add("This edition cannot apply the preset field " + key + ".");
+        } else if (values.size() != 1) {
+            warnings.add("Conflicting defaults for " + label(key) + " (“" + String.join("” and “", values)
+                    + "”). No choice was made for this field.");
+        } else if (kind == Kind.CHECKBOX && flag(value) != null) {
+            flags.put(key, flag(value));
+        } else if (kind == Kind.TEXTAREA || kind == Kind.TEXT && !value.contains("\n") && !value.contains("\r")) {
+            text.put(key, value);
+        } else {
+            warnings.add("Invalid default “" + value + "” for " + label(key) + ". This field was left unchanged.");
+        }
     }
 }

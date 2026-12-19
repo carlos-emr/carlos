@@ -36,6 +36,11 @@ import java.util.Set;
 
 /** Single-table native forms with one patient owner and one immutable revision per save. */
 public final class NativeRowAdapter implements NativeFormAdapter {
+    private static final String BROWSER_PRINT = "browser-print";
+    private static final String CHOICE_GROUP = "choice-group";
+    private static final String DATE_NORMALIZATION = "date-normalization";
+    private static final String DEMOGRAPHIC_PREFILL = "demographic-prefill";
+
     private final Navigation navigation;
 
     public NativeRowAdapter() { this(Navigation.SINGLE); }
@@ -54,23 +59,23 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     @Override public boolean canFinishLegacyWindow() { return true; }
     @Override public Set<String> capabilities() {
         if (navigation == Navigation.VARIANT) {
-            return Set.of("age-display", "browser-print", "choice-group", "conditional-layout", "consultation-launch",
-                    "date-normalization", "demographic-prefill", "historical-provenance");
+            return Set.of("age-display", BROWSER_PRINT, CHOICE_GROUP, "conditional-layout", "consultation-launch",
+                    DATE_NORMALIZATION, DEMOGRAPHIC_PREFILL, "historical-provenance");
         }
         if (navigation == Navigation.PAGER) {
             return Set.of("age-at-date", "bmi", "chart-graph", "clinical-threshold", "date-arithmetic", "exclusive-choice",
                     "gestational-age", "missing-value-policy", "range-validation", "unit-conversion", "visit-grid", "weighted-sum",
                     "contextual-help", "historical-defaults", "immunization-read", "prescription-read",
-                    "browser-print", "catalogue-slots", "print-selection", "provider-prefill", "resume-stage",
-                    "roster-warning", "choice-group", "date-normalization", "date-picker", "demographic-prefill", "mirrored-fields",
+                    BROWSER_PRINT, "catalogue-slots", "print-selection", "provider-prefill", "resume-stage",
+                    "roster-warning", CHOICE_GROUP, DATE_NORMALIZATION, "date-picker", DEMOGRAPHIC_PREFILL, "mirrored-fields",
                     "multi-page", "provider-signature", "repeating-rows", "shared-grid", "tab-navigation", "template-print",
                     "time-entry", "unsaved-navigation", "variant-storage");
         }
         return Set.of("clinical-threshold", "copy-fields", "derived-score", "range-validation",
                 "age-at-date", "bmi", "growth-graph", "numeric-precision", "print-selection", "unit-conversion",
-                "age-display", "browser-print", "choice-group", "clinic-prefill", "contextual-help", "date-normalization",
+                "age-display", BROWSER_PRINT, CHOICE_GROUP, "clinic-prefill", "contextual-help", DATE_NORMALIZATION,
                 "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
-                "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images", "focus-order",
+                DEMOGRAPHIC_PREFILL, "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images", "focus-order",
                 "conditional-layout", "historical-defaults", "lab-presets", "lab-results", "program-context",
                 "variant-storage", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
                 "save-and-print", "shared-grid", "signature-text", "static-fields", "template-print", "visit-grid");
@@ -247,17 +252,21 @@ public final class NativeRowAdapter implements NativeFormAdapter {
 
     /** The native personal invoice is restricted to its author, including previews and history. */
     static void requireInvoiceAuthor(String provider, int source, String author) {
-        if (provider == null || !provider.matches("[0-9]{1,6}")
+        if (provider == null || !provider.matches("\\d{1,6}")
                 || source > 0 && !Integer.toString(Integer.parseInt(provider)).equals(author)) {
             throw new SecurityException("Invoice unavailable");
         }
     }
 
-    private <T> T transact(LoggedInInfo actor, Definition d, int patient, int source, boolean writing,
-                           Operation<T> operation) {
+    private NativeRowForm requireIdentity(LoggedInInfo actor, Definition d, int patient, int source) {
         if (actor == null || patient <= 0 || source < 0 || !supports(d.view(), d.formClass(), d.table())
                 || !family().equals(d.family())) throw new IllegalArgumentException("Invalid native identity");
-        var form = NativeRowForm.find(d.view());
+        return NativeRowForm.find(d.view());
+    }
+
+    private <T> T transact(LoggedInInfo actor, Definition d, int patient, int source, boolean writing,
+                           Operation<T> operation) {
+        var form = requireIdentity(actor, d, patient, source);
         return NativeRowTransaction.authorized(actor, patient, writing, (connection, security) -> {
             if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.authorize(actor, security);
             var store = new NativeRowStore(connection, form);
@@ -265,36 +274,56 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             int latest = store.latest(patient, writing);
             boolean referralAccess = form == NativeRowForm.LETTERHEAD
                     && security.hasPrivilege(actor, "_billing", "r", null);
-            var initial = source == 0 ? (form.order()
-                    ? NativeOrderWorkflow.fresh(form, actor, patient)
-                    : NativeRowPrefill.load(form, actor, patient, referralAccess)) : null;
+            var initial = source == 0 ? prefill(form, actor, patient, referralAccess) : null;
             var raw = initial == null ? store.read(patient, source, writing) : initial.values();
             if (form == NativeRowForm.INVOICE) {
                 requireInvoiceAuthor(actor.getLoggedInProviderNo(), source, raw.get("provider_no"));
             }
-            var sync = form.antenatal() && source > 0
-                    ? NativeAntenatalWorkflow.offer(form, NativeRowPrefill.chart(actor, patient), raw)
-                    : (form.birth() || form.newborn()) && source > 0
-                    ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
+            var sync = offerDemographics(form, actor, patient, source, raw);
             var labs = form == NativeRowForm.BC_INR
                     ? NativeInrLabs.load(connection, security, actor, patient, source, latest, raw) : NativeInrLabs.NONE;
             int page = form.pages().indexOf(d.view()) + 1;
-            var details = switch (form) {
-                case GROWTH, GROWTH_INFANT -> NativeGrowthWorkflow.details(NativeRowPrefill.chart(actor, patient));
-                case HEALTH_PASSPORT -> initial == null ? Map.<String, String>of()
-                        : NativePassportWorkflow.populate(raw, actor, security, patient);
-                case MENTAL_HEALTH -> NativeMentalHealth.details(page,
-                        page == 1 ? NativeRowPrefill.chart(actor, patient).getRosterStatus() : null,
-                        raw, source, latest, java.time.LocalDate.now());
-                case ANNUAL, ANNUAL_V2 -> NativeAnnualWorkflow.details(form, actor, security, patient,
-                        NativeRowPrefill.chart(actor, patient).getSex());
-                case LAB, LAB_2007, LAB_2010 -> NativeOrderWorkflow.details(form, raw);
-                default -> NativeRowPrefill.details(form, raw);
-            };
+            var details = details(form, actor, security, patient, raw, initial != null, new Revision(page, source, latest));
             var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw, details, referralAccess,
                     initial != null && initial.referralUnavailable(), sync, page, labs,
                     form == NativeRowForm.LAB_2010 ? NativeLetterheads.load() : java.util.List.of());
             return operation.run(store, snapshot);
         });
+    }
+
+    private static NativeRowPrefill.Initial prefill(NativeRowForm form, LoggedInInfo actor, int patient,
+                                                    boolean referralAccess) throws SQLException {
+        return form.order() ? NativeOrderWorkflow.fresh(form, actor, patient)
+                : NativeRowPrefill.load(form, actor, patient, referralAccess);
+    }
+
+    private static Map<String, String> offerDemographics(NativeRowForm form, LoggedInInfo actor, int patient,
+                                                        int source, Map<String, String> raw) {
+        if (form.antenatal() && source > 0) {
+            return NativeAntenatalWorkflow.offer(form, NativeRowPrefill.chart(actor, patient), raw);
+        }
+        if ((form.birth() || form.newborn()) && source > 0) {
+            return NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw);
+        }
+        return Map.of();
+    }
+
+    private record Revision(int page, int source, int latest) {}
+
+    private static Map<String, String> details(NativeRowForm form, LoggedInInfo actor, SecurityInfoManager security,
+                                                int patient, Map<String, String> raw, boolean fresh, Revision revision)
+            throws SQLException {
+        return switch (form) {
+            case GROWTH, GROWTH_INFANT -> NativeGrowthWorkflow.details(NativeRowPrefill.chart(actor, patient));
+            case HEALTH_PASSPORT -> !fresh ? Map.<String, String>of()
+                    : NativePassportWorkflow.populate(raw, actor, security, patient);
+            case MENTAL_HEALTH -> NativeMentalHealth.details(revision.page(),
+                    revision.page() == 1 ? NativeRowPrefill.chart(actor, patient).getRosterStatus() : null,
+                    raw, revision.source(), revision.latest(), java.time.LocalDate.now());
+            case ANNUAL, ANNUAL_V2 -> NativeAnnualWorkflow.details(form, actor, security, patient,
+                    NativeRowPrefill.chart(actor, patient).getSex());
+            case LAB, LAB_2007, LAB_2010 -> NativeOrderWorkflow.details(form, raw);
+            default -> NativeRowPrefill.details(form, raw);
+        };
     }
 }

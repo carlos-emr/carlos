@@ -52,6 +52,15 @@ import java.util.Set;
 
 /** Requisitions keep the provider attribution, preset and prenatal order distinct from stored answers. */
 final class NativeOrderWorkflow {
+    private static final String ALIASES = "aliases";
+    private static final String BIRTH_DATE = "birthDate";
+    private static final String HEALTH_CARD_TYPE = "hcType";
+    private static final String PROVINCE = "province";
+    private static final String CLINIC_CITY = "clinicCity";
+    private static final String FECAL_OCCULT_BLOOD = "m_fecalOccultBlood";
+    private static final String CLINIC_NAME = "clinicName";
+    private static final String PRINT_UNAVAILABLE = " Printing is unavailable.";
+
     private NativeOrderWorkflow() {}
 
     static Launch launch(NativeRowForm form) {
@@ -71,15 +80,19 @@ final class NativeOrderWorkflow {
                 || !order.path("handoff").isBoolean() || order.path("handoff").booleanValue() != (launch(form).sessionPrefix() != null)
                 || !order.path("directory").isBoolean() || directory != order.path("directory").booleanValue()
                 || (directory ? !NativeLetterheads.FIELD.equals(toolbar.textValue()) : !toolbar.isMissingNode())
-                || !order.path("aliases").isArray() || order.path("aliases").size() > 512) throw incompatible();
-        var names = new HashSet<String>();
-        for (var name : order.path("aliases")) {
-            if (!name.isTextual() || !name.textValue().matches("[A-Za-z0-9_-]{1,64}")
-                    || !names.add(name.textValue())) throw incompatible();
-        }
+                || !order.path(ALIASES).isArray() || order.path(ALIASES).size() > 512) throw incompatible();
+        verifyAliases(order);
         for (var entry : LegacyLabOrder.controls(form.formClass).entrySet()) {
             var column = form.controls.get(entry.getKey());
             if (column == null || column.kind() != entry.getValue()) throw incompatible();
+        }
+    }
+
+    private static void verifyAliases(JsonNode order) throws IOException {
+        var names = new HashSet<String>();
+        for (var name : order.path(ALIASES)) {
+            if (!name.isTextual() || !name.textValue().matches("[A-Za-z0-9_-]{1,64}")
+                    || !names.add(name.textValue())) throw incompatible();
         }
     }
 
@@ -107,16 +120,20 @@ final class NativeOrderWorkflow {
         var flags = new HashMap<>(base.values().flags());
         var initial = new HashSet<String>();
         for (var entry : LegacyLabOrder.controls(form.formClass).entrySet()) {
-            String key = entry.getKey(), value = order.values().getProperty(key);
+            String key = entry.getKey();
+            String value = order.values().getProperty(key);
             if (value == null) continue;
             if (entry.getValue() == Kind.CHECKBOX) {
                 var selected = LabOrderPresets.flag(value);
-                if (selected == null) continue; // LegacyLabOrder exposes an explicit warning.
-                flags.put(key, selected);
+                // LegacyLabOrder exposes an explicit warning for an unrecognized flag.
+                if (selected != null) {
+                    flags.put(key, selected);
+                    initial.add(key);
+                }
             } else {
                 scalars.put(key, value);
+                initial.add(key);
             }
-            initial.add(key);
         }
         var context = new HashMap<>(base.context());
         context.put("initialPatchKeys", initial.stream().sorted().toList());
@@ -137,16 +154,16 @@ final class NativeOrderWorkflow {
         var provider = actor.getLoggedInProviderNo();
         var props = switch (form) {
             case LAB -> {
-                var record = new FrmLabReqRecord();
-                yield record.getFormCustRecord(record.getFormRecord(actor, patient, 0), Integer.parseInt(provider));
+                var handler = new FrmLabReqRecord();
+                yield handler.getFormCustRecord(handler.getFormRecord(actor, patient, 0), Integer.parseInt(provider));
             }
             case LAB_2007 -> {
-                var record = new FrmLabReq07Record();
-                yield record.getFormCustRecord(actor, record.getFormRecord(actor, patient, 0), provider);
+                var handler = new FrmLabReq07Record();
+                yield handler.getFormCustRecord(actor, handler.getFormRecord(actor, patient, 0), provider);
             }
             case LAB_2010 -> {
-                var record = new FrmLabReq10Record();
-                yield record.getFormCustRecord(record.getFormRecord(actor, patient, 0), provider);
+                var handler = new FrmLabReq10Record();
+                yield handler.getFormCustRecord(handler.getFormRecord(actor, patient, 0), provider);
             }
             default -> throw new IllegalArgumentException("Unexpected order family");
         };
@@ -168,39 +185,45 @@ final class NativeOrderWorkflow {
         String marker = LegacyLabOrder.sexMarker(props.getProperty("sex"));
         for (var column : form.columns.values()) {
             var key = column.name();
-            String value = props.getProperty(key);
-            if (form == NativeRowForm.LAB_2010 && ("male".equals(key) || "female".equals(key))) {
-                // A new requisition must never inherit an old helper's default or a draft's marker.
-                value = key.equals(marker) ? "1" : null;
-            } else if ("date".equals(column.type())) {
-                if (value == null || value.isBlank()) value = null;
-                else value = LocalDate.parse(value.replace('/', '-')).toString();
-            } else if ("tinyint(1)".equals(column.type())) {
-                if (value == null) value = column.flag() ? "0" : null;
-                else value = Objects.requireNonNull(LabOrderPresets.flag(value), "Unrecognized order answer") ? "1" : "0";
-            } else if (value == null && column.kind() != null) {
-                value = "";
-            }
-            values.put(key, value);
+            values.put(key, initialValue(form, column, props.getProperty(key), marker));
         }
         values.put("formCreated", today.toString());
         if (form != NativeRowForm.LAB) {
             if (clinicCode != null && !props.containsKey("aci")) values.put("aci", " \n" + clinicCode);
             values.put("b_dateSigned", today.toString());
-            var birth = values.get("birthDate");
+            var birth = values.get(BIRTH_DATE);
             if (birth != null) {
                 values.put("patientBirthYear", birth.substring(0, 4));
                 values.put("patientBirthMth", birth.substring(5, 7));
                 values.put("patientBirthDay", birth.substring(8));
             }
         }
-        if (form == NativeRowForm.LAB_2007) values.put("province", props.getProperty("hcType"));
+        if (form == NativeRowForm.LAB_2007) values.put(PROVINCE, props.getProperty(HEALTH_CARD_TYPE));
         if (form == NativeRowForm.LAB_2010) {
             values.put(NativeLetterheads.FIELD, "-1");
-            values.put("clinicCity", (props.getProperty("clinicCity", "") + " " + props.getProperty("clinicProvince", "")).strip());
+            values.put(CLINIC_CITY, (props.getProperty(CLINIC_CITY, "") + " " + props.getProperty("clinicProvince", "")).strip());
         }
         if (!values.keySet().equals(form.columns.keySet())) throw new IllegalStateException("Unexpected order column");
         return values;
+    }
+
+    private static String initialValue(NativeRowForm form, NativeRowForm.Column column, String value, String marker) {
+        String key = column.name();
+        if (form == NativeRowForm.LAB_2010 && ("male".equals(key) || "female".equals(key))) {
+            // A new requisition must never inherit an old helper's default or a draft's marker.
+            return key.equals(marker) ? "1" : null;
+        }
+        if ("date".equals(column.type())) {
+            return value == null || value.isBlank() ? null : LocalDate.parse(value.replace('/', '-')).toString();
+        }
+        if ("tinyint(1)".equals(column.type())) return initialFlag(column, value);
+        return value == null && column.kind() != null ? "" : value;
+    }
+
+    private static String initialFlag(NativeRowForm.Column column, String value) {
+        if (value == null) return column.flag() ? "0" : null;
+        boolean selected = Objects.requireNonNull(LabOrderPresets.flag(value), "Unrecognized order answer");
+        return selected ? "1" : "0";
     }
 
     static LegacyLabOrder.SexReview sexReview(NativeRowForm form, Map<String, String> raw) {
@@ -210,7 +233,7 @@ final class NativeOrderWorkflow {
     }
 
     static Optional<Map<String, String>> birthDateForPrint(Map<String, String> raw) {
-        return LegacyLabOrder.birthDateForPrint(raw.get("birthDate"), raw.get("patientBirthYear"),
+        return LegacyLabOrder.birthDateForPrint(raw.get(BIRTH_DATE), raw.get("patientBirthYear"),
                 raw.get("patientBirthMth"), raw.get("patientBirthDay"));
     }
 
@@ -219,26 +242,27 @@ final class NativeOrderWorkflow {
         if (!unmapped(form, raw).isEmpty()) {
             warnings.add("Additional historical test fields have no place in this edition. Review the original before ordering. Printing is unavailable.");
         }
-        LabCoverage.warning(form.formClass, raw::get).ifPresent(note -> warnings.add(note + " Printing is unavailable."));
+        LabCoverage.warning(form.formClass, raw::get).ifPresent(note -> warnings.add(note + PRINT_UNAVAILABLE));
         var review = sexReview(form, raw);
         if (review != LegacyLabOrder.SexReview.NONE) {
-            warnings.add(review.message() + (review == LegacyLabOrder.SexReview.CONFLICT ? " Printing is unavailable." : ""));
+            warnings.add(review.message() + (review == LegacyLabOrder.SexReview.CONFLICT ? PRINT_UNAVAILABLE : ""));
         }
         if (birthDateForPrint(raw).isEmpty()) {
-            warnings.add(LegacyLabOrder.BIRTH_DATE_WARNING + " Printing is unavailable.");
+            warnings.add(LegacyLabOrder.BIRTH_DATE_WARNING + PRINT_UNAVAILABLE);
         }
         return List.copyOf(warnings);
     }
 
     static Set<String> unmapped(NativeRowForm form, Map<String, String> raw) {
         var keys = new HashSet<String>();
-        for (var key : raw.keySet()) {
-            if (key.startsWith("o_otherTests") && !form.controls.containsKey(key) && !text(raw.get(key)).isBlank()) {
+        for (var entry : raw.entrySet()) {
+            String key = entry.getKey();
+            if (key.startsWith("o_otherTests") && !form.controls.containsKey(key) && !text(entry.getValue()).isBlank()) {
                 keys.add(key);
             }
         }
-        if (form == NativeRowForm.LAB_2010 && raw.get("m_fecalOccultBlood") != null
-                && !"0".equals(raw.get("m_fecalOccultBlood"))) keys.add("m_fecalOccultBlood");
+        if (form == NativeRowForm.LAB_2010 && raw.get(FECAL_OCCULT_BLOOD) != null
+                && !"0".equals(raw.get(FECAL_OCCULT_BLOOD))) keys.add(FECAL_OCCULT_BLOOD);
         return Set.copyOf(keys);
     }
 
@@ -268,19 +292,19 @@ final class NativeOrderWorkflow {
                                        boolean family, String title) {
         var details = new HashMap<String, String>();
         for (String key : List.of("reqProvName", "clinicAddress", "clinicPC", "practitionerNo", "healthNumber",
-                "version", "province", "phoneNumber", "patientAddress", "patientCity", "patientPC", "patientChartNo")) {
+                "version", PROVINCE, "phoneNumber", "patientAddress", "patientCity", "patientPC", "patientChartNo")) {
             details.put(key, text(raw.get(key)));
         }
         details.put("clientName", text(raw.get("patientName")));
-        details.put("clientDOB", text(raw.get("birthDate")).replace('-', '/'));
+        details.put("clientDOB", text(raw.get(BIRTH_DATE)).replace('-', '/'));
         details.put("clientSex", text(raw.get("sex")));
-        details.put("hcType", text(raw.get(form == NativeRowForm.LAB_2007 ? "province" : "hcType")));
-        details.put("clinicName", raw.containsKey("clinicName") ? text(raw.get("clinicName")) : clinicName);
-        var city = text(raw.get("clinicCity"));
+        details.put(HEALTH_CARD_TYPE, text(raw.get(form == NativeRowForm.LAB_2007 ? PROVINCE : HEALTH_CARD_TYPE)));
+        details.put(CLINIC_NAME, raw.containsKey(CLINIC_NAME) ? text(raw.get(CLINIC_NAME)) : clinicName);
+        var city = text(raw.get(CLINIC_CITY));
         if (form != NativeRowForm.LAB_2010 && !province.isEmpty()) {
             city += (form == NativeRowForm.LAB ? " ," : ",") + province;
         }
-        details.put("clinicCity", city);
+        details.put(CLINIC_CITY, city);
         details.put("familyTitle", family ? title : "");
         details.put("familyProvider", family ? text(raw.get("provName")) : "");
         return Map.copyOf(details);

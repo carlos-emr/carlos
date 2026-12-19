@@ -40,10 +40,14 @@ import java.util.Set;
 
 /** One adapter covers all host-registered rehabilitation study questionnaires. */
 public final class RehabAdapter implements NativeFormAdapter {
-    private static final Set<String> WORKFLOW_KEYS = Set.of("format", "form", "edition", "sourceRevision",
+    private static final String EDITION = "edition";
+    private static final String CURRENT = "current";
+    private static final String SELECTION = "selection";
+
+    private static final Set<String> WORKFLOW_KEYS = Set.of("format", "form", EDITION, "sourceRevision",
             "studyId", "demographicPrefill", "pages", "completionActions", "forwardNavigationPrompts",
-            "ranges", "calculations", "corrections", "pendingHostCapabilities", "current",
-            "sourceSpecificHistory", "selection", "guide", "stepLabels");
+            "ranges", "calculations", "corrections", "pendingHostCapabilities", CURRENT,
+            "sourceSpecificHistory", SELECTION, "guide", "stepLabels");
 
     @Override public Set<String> capabilities() {
         return Set.of(
@@ -97,9 +101,9 @@ public final class RehabAdapter implements NativeFormAdapter {
             throw new IOException("Unknown rehabilitation workflow property");
         }
         RehabWorkflow.verify(d);
-        if (!historicalLayout && (workflow.has("form") || workflow.has("edition"))
+        if (!historicalLayout && (workflow.has("form") || workflow.has(EDITION))
                 && (!d.bindings().id().equals(workflow.path("form").textValue())
-                || !d.bindings().edition().equals(workflow.path("edition").textValue()))) {
+                || !d.bindings().edition().equals(workflow.path(EDITION).textValue()))) {
             throw new IOException("Rehabilitation workflow names another edition");
         }
         for (var label : workflow.path("pages")) {
@@ -107,8 +111,12 @@ public final class RehabAdapter implements NativeFormAdapter {
                 throw new IOException("Invalid rehabilitation workflow page");
             }
         }
+        verifyHistorySelection(d, workflow, historicalLayout);
+    }
+
+    private static void verifyHistorySelection(Definition d, JsonNode workflow, boolean historicalLayout) throws IOException {
         var history = workflow.get("sourceSpecificHistory");
-        if (history != null || workflow.has("current") || workflow.has("selection")) {
+        if (history != null || workflow.has(CURRENT) || workflow.has(SELECTION)) {
             verifyHistory(d, workflow, history);
         }
         if (historicalLayout) {
@@ -128,8 +136,8 @@ public final class RehabAdapter implements NativeFormAdapter {
 
     private static void verifyHistory(Definition d, JsonNode workflow, JsonNode history) throws IOException {
         if (history == null || !history.isObject() || history.isEmpty()
-                || !"form.json".equals(workflow.path("current").textValue())
-                || !"verified-origin-only".equals(workflow.path("selection").textValue())) {
+                || !"form.json".equals(workflow.path(CURRENT).textValue())
+                || !"verified-origin-only".equals(workflow.path(SELECTION).textValue())) {
             throw new IOException("Invalid rehabilitation history selection");
         }
         var files = new HashSet<String>();

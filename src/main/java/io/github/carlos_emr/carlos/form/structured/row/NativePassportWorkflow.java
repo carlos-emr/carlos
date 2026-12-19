@@ -175,10 +175,13 @@ final class NativePassportWorkflow {
         if (screening && (injection || "PAPMAM".equals(layout) || "history".equals(layout))) {
             return Category.SCREENING;
         }
-        if ("Other".equals(heading)) {
-            if ("OtherA".equals(name) && "injection".equals(layout)) return Category.VACCINE;
-            if ("OtherB".equals(name) && "PAPMAM".equals(layout)) return Category.SCREENING;
-        }
+        if ("Other".equals(heading)) return other(name, layout);
+        return Category.REVIEW;
+    }
+
+    private static Category other(String name, String layout) {
+        if ("OtherA".equals(name) && "injection".equals(layout)) return Category.VACCINE;
+        if ("OtherB".equals(name) && "PAPMAM".equals(layout)) return Category.SCREENING;
         return Category.REVIEW;
     }
 
@@ -187,47 +190,59 @@ final class NativePassportWorkflow {
         var dates = new HashMap<String, Integer>();
         var others = new HashMap<String, Integer>();
         for (var event : events) {
-            var status = (String) event.get("refused");
-            // The clinical source reports refused (1) and ineligible (2) alongside performed
-            // (0) and completed externally (3). Only performed vaccinations have administration dates.
-            if ("1".equals(status) || "2".equals(status)) continue;
-            var original = (String) event.get("type");
-            var code = PreventionTypeAliases.current(original);
-            var item = code == null || code.isBlank() ? null : catalogue.apply(code);
-            if (item == null && !Objects.equals(code, original)) item = catalogue.apply(original);
-            var kind = category(item);
-            if (kind == Category.SCREENING) continue;
-            if (kind == Category.REVIEW) {
-                notices.put("unclassified", "Some prevention types could not be classified. Verify vaccinations in the chart.");
-                continue;
-            }
-            if (!("0".equals(status) || "3".equals(status))
-                    || !(event.get("prevention_date_asDate") instanceof Date administered)) {
-                notices.put("uncertain", "Some immunization records have incomplete details. Review the original chart.");
-                continue;
-            }
-            var occurrence = dates.merge(code, 1, Integer::sum);
-            var vaccine = VACCINES.get(code);
-            boolean continued = "Inf".equals(code) && occurrence > DATE_COLUMNS;
-            if (continued) occurrence -= DATE_COLUMNS;
-            if (occurrence > DATE_COLUMNS) {
-                moreDates(notices);
-                continue;
-            }
-            var page = continued ? "pg2_" : "pg1_";
-            if (vaccine == null) {
-                int slot = others.computeIfAbsent(code, _ -> others.size());
-                if (slot > 5) {
-                    moreDates(notices);
-                    continue;
-                }
-                if (slot > 0) page = "pg2_";
-                String suffix = slot == 0 ? "" : Integer.toString(slot);
-                values.put(page + "otherVac" + suffix, code);
-                vaccine = "other" + suffix;
-            }
-            values.put(page + vaccine + "Date" + occurrence, date(administered));
+            addEvent(event, catalogue, values, notices, dates, others);
         }
+    }
+
+    private static void addEvent(Map<String, Object> event, Function<String, Map<String, String>> catalogue,
+                                 Map<String, String> values, Map<String, String> notices,
+                                 Map<String, Integer> dates, Map<String, Integer> others) {
+        var status = (String) event.get("refused");
+        // The clinical source reports refused (1) and ineligible (2) alongside performed
+        // (0) and completed externally (3). Only performed vaccinations have administration dates.
+        if ("1".equals(status) || "2".equals(status)) return;
+        var original = (String) event.get("type");
+        var code = PreventionTypeAliases.current(original);
+        var item = code == null || code.isBlank() ? null : catalogue.apply(code);
+        if (item == null && !Objects.equals(code, original)) item = catalogue.apply(original);
+        var kind = category(item);
+        if (kind == Category.SCREENING) return;
+        if (kind == Category.REVIEW) {
+            notices.put("unclassified", "Some prevention types could not be classified. Verify vaccinations in the chart.");
+            return;
+        }
+        if (!("0".equals(status) || "3".equals(status))
+                || !(event.get("prevention_date_asDate") instanceof Date administered)) {
+            notices.put("uncertain", "Some immunization records have incomplete details. Review the original chart.");
+            return;
+        }
+        addVaccine(values, notices, dates, others, code, administered);
+    }
+
+    private static void addVaccine(Map<String, String> values, Map<String, String> notices,
+                                   Map<String, Integer> dates, Map<String, Integer> others, String code,
+                                   Date administered) {
+        var occurrence = dates.merge(code, 1, Integer::sum);
+        var vaccine = VACCINES.get(code);
+        boolean continued = "Inf".equals(code) && occurrence > DATE_COLUMNS;
+        if (continued) occurrence -= DATE_COLUMNS;
+        if (occurrence > DATE_COLUMNS) {
+            moreDates(notices);
+            return;
+        }
+        var page = continued ? "pg2_" : "pg1_";
+        if (vaccine == null) {
+            int slot = others.computeIfAbsent(code, _ -> others.size());
+            if (slot > 5) {
+                moreDates(notices);
+                return;
+            }
+            if (slot > 0) page = "pg2_";
+            String suffix = slot == 0 ? "" : Integer.toString(slot);
+            values.put(page + "otherVac" + suffix, code);
+            vaccine = "other" + suffix;
+        }
+        values.put(page + vaccine + "Date" + occurrence, date(administered));
     }
 
     private static void moreDates(Map<String, String> notices) {

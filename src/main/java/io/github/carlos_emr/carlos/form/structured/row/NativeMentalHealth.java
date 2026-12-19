@@ -36,6 +36,9 @@ import java.util.stream.IntStream;
 
 /** Clinical catalogue identities, stage-specific prompts and the native mental health exclusion rule. */
 final class NativeMentalHealth {
+    private static final String CATALOGUE_KEY = "catalogues";
+    private static final String INITIAL_DATE = "initialDate";
+
     private NativeMentalHealth() {}
 
     private static final String OBJECT = "_formMentalHealth";
@@ -60,8 +63,8 @@ final class NativeMentalHealth {
 
     static void verify(JsonNode workflow, NativeRowForm form) throws IOException {
         if (form == NativeRowForm.MENTAL_HEALTH
-                ? !new ObjectMapper().valueToTree(CATALOGUES).equals(workflow.path("catalogues"))
-                : workflow.has("catalogues")) {
+                ? !new ObjectMapper().valueToTree(CATALOGUES).equals(workflow.path(CATALOGUE_KEY))
+                : workflow.has(CATALOGUE_KEY)) {
             throw new IOException("Unexpected native catalogue assignments");
         }
     }
@@ -88,20 +91,20 @@ final class NativeMentalHealth {
                                        int source, int latest, LocalDate today) {
         if (page == 1) return Map.of("roster", Objects.toString(status, ""));
         if (page == 2 && (source == 0 || source == latest) && Objects.toString(row.get("a_formDate"), "").isEmpty()) {
-            return Map.of("initialDate", today.toString().replace('-', '/'));
+            return Map.of(INITIAL_DATE, today.toString().replace('-', '/'));
         }
         return Map.of();
     }
 
     static void project(Map<String, Object> context, Map<String, String> details) {
-        context.put("catalogues", CATALOGUES);
+        context.put(CATALOGUE_KEY, CATALOGUES);
         String status = details.get("roster");
         if (status != null && !"RO".equalsIgnoreCase(status)) {
             context.put("rosterWarning", "Only rostered patients can be referred to Social Worker.\n"
                     + "(Roster Status: \"" + status + "\")");
         }
-        if (details.containsKey("initialDate")) {
-            context.put("initialAnswers", Map.of("a_formDate", details.get("initialDate")));
+        if (details.containsKey(INITIAL_DATE)) {
+            context.put("initialAnswers", Map.of("a_formDate", details.get(INITIAL_DATE)));
         }
     }
 }

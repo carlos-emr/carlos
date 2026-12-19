@@ -57,22 +57,27 @@ public final class VisitValidator {
             }
         }
         for (var visit : bindings.visits()) {
-            var date = visit.date();
-            boolean dateChanged = changed(previous, candidate, date);
-            String when = candidate.get(date);
-            boolean validDate = FieldValueRules.date(formats.getOrDefault(date, FormBindings.Semantics.PLAIN), when);
-            if (dateChanged && present(when) && !validDate) {
-                throw new IllegalArgumentException("Invalid visit date");
-            }
-            for (String key : visit.measurements()) {
-                boolean valueChanged = changed(previous, candidate, key);
-                String value = candidate.get(key);
-                if ((!dateChanged && !valueChanged) || !present(value)) continue;
-                if (!validDate) throw new IllegalArgumentException("Valid visit date required");
-                // Reassigning a historical observation to another date must respect its decimal format.
-                if (!FieldValueRules.decimal(formats.getOrDefault(key, FormBindings.Semantics.PLAIN), value)) {
-                    throw new IllegalArgumentException("Invalid measurement");
-                }
+            validateVisit(visit, formats, previous, candidate);
+        }
+    }
+
+    private static void validateVisit(FormBindings.Visit visit, Map<String, FormBindings.Semantics> formats,
+                                      Map<String, String> previous, Map<String, String> candidate) {
+        var date = visit.date();
+        boolean dateChanged = changed(previous, candidate, date);
+        String when = candidate.get(date);
+        boolean validDate = FieldValueRules.date(formats.getOrDefault(date, FormBindings.Semantics.PLAIN), when);
+        if (dateChanged && present(when) && !validDate) {
+            throw new IllegalArgumentException("Invalid visit date");
+        }
+        for (String key : visit.measurements()) {
+            boolean valueChanged = changed(previous, candidate, key);
+            String value = candidate.get(key);
+            if ((!dateChanged && !valueChanged) || !present(value)) continue;
+            if (!validDate) throw new IllegalArgumentException("Valid visit date required");
+            // Reassigning a historical observation to another date must respect its decimal format.
+            if (!FieldValueRules.decimal(formats.getOrDefault(key, FormBindings.Semantics.PLAIN), value)) {
+                throw new IllegalArgumentException("Invalid measurement");
             }
         }
     }

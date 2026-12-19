@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -46,6 +48,15 @@ import java.util.Set;
  * @since 2026-12-19
  */
 public final class NativeVisitRowAdapter implements NativeFormAdapter {
+    private static final String WORKFLOW_PATH = "assets/workflow.json";
+    private static final String PREVIEW = "preview";
+    private static final String PREVIEW_ALL = "previewall";
+    private static final String INTRODUCTION_PATH = "assets/introduction.json";
+    private static final String PARAGRAPHS = "paragraphs";
+    private static final String TO_CENTIMETRES = "toCentimetres";
+    private static final String TO_KILOGRAMS = "toKilograms";
+    private static final String FEMALE = "Female";
+
     private final NativeVisitTable table;
 
     private NativeVisitRowAdapter(NativeVisitTable table) { this.table = table; }
@@ -144,7 +155,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
         boolean numeric = table.alternate.contains(d.view());
         table.validate(d.bindings(), numeric);
         var expected = numeric ? table.alternate : table.pages;
-        var workflow = d.asset("assets/workflow.json");
+        var workflow = d.asset(WORKFLOW_PATH);
         var geometry = d.asset("assets/geometry.json");
         if (!expected.equals(d.views()) || geometry == null || workflow == null
                 || !"links".equals(geometry.at("/navigation/mode").asText())
@@ -215,7 +226,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
 
     @Override public boolean supportsPrint(String view, String submit) {
         return table == NativeVisitTable.FOUR_GUIDE && table.pages.contains(view)
-                && ("preview".equals(submit) || "previewall".equals(submit));
+                && (PREVIEW.equals(submit) || PREVIEW_ALL.equals(submit));
     }
 
     /**
@@ -242,7 +253,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
             var candidate = snapshot.forEdit(fingerprint).apply(d.bindings(), posted, actor.getLoggedInProviderNo());
             return new NativeVisitSnapshot(table, snapshot.view(), patient, source, snapshot.latest(), candidate, snapshot.sex());
         });
-        return NativeVisitPdf.render(d, staged, "previewall".equals(command));
+        return NativeVisitPdf.render(d, staged, PREVIEW_ALL.equals(command));
     }
 
     /**
@@ -276,7 +287,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
      */
     @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int savedId, boolean all)
             throws IOException {
-        if (savedId <= 0 || !supportsPrint(d.view(), all ? "previewall" : "preview")) {
+        if (savedId <= 0 || !supportsPrint(d.view(), all ? PREVIEW_ALL : PREVIEW)) {
             throw new IllegalArgumentException("Saved guide unavailable");
         }
         var snapshot = transact(actor, d, patient, savedId, false, (_, current) -> current);
@@ -284,52 +295,62 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
     }
 
     private static void verifySupport(Definition d) throws IOException {
-        var workflow = d.asset("assets/workflow.json");
+        var workflow = d.asset(WORKFLOW_PATH);
         if (!"assets/print.json".equals(workflow.path("reports").textValue())
                 || !"assets/notes.pdf".equals(workflow.path("referenceNotes").textValue())
-                || !"assets/introduction.json".equals(workflow.path("introduction").textValue())) {
+                || !INTRODUCTION_PATH.equals(workflow.path("introduction").textValue())) {
             throw new IOException("Incomplete guide reports");
         }
-        var note = d.asset("assets/introduction.json");
-        if (note == null || note.path("format").asInt() != 1 || !note.path("paragraphs").isArray()
-                || note.get("paragraphs").isEmpty() || note.get("paragraphs").size() > 100) {
+        verifyIntroduction(d.asset(INTRODUCTION_PATH));
+        verifyConversions(d, workflow);
+        NativeVisitPdf.verify(d);
+    }
+
+    private static void verifyIntroduction(JsonNode note) throws IOException {
+        if (note == null || note.path("format").asInt() != 1 || !note.path(PARAGRAPHS).isArray()
+                || note.get(PARAGRAPHS).isEmpty() || note.get(PARAGRAPHS).size() > 100) {
             throw new IOException("Invalid introduction");
         }
-        for (var paragraph : note.get("paragraphs")) {
+        for (var paragraph : note.get(PARAGRAPHS)) {
             if (!Set.of("h2", "p", "li").contains(paragraph.path("kind").asText())
                     || !paragraph.path("text").isTextual() || paragraph.get("text").asText().isBlank()
                     || paragraph.get("text").asText().length() > 4096) throw new IOException("Invalid guide text");
         }
+    }
+
+    private static void verifyConversions(Definition d, JsonNode workflow) throws IOException {
         var lengths = new java.util.HashSet<>(Set.of("c_length", "c_headCirc"));
         var weights = new java.util.HashSet<>(Set.of("c_birthWeight", "c_dischargeWeight"));
         for (var field : d.bindings().fields()) {
-            if (field.key().matches("p[1-4]_(?:ht|hc)[0-9]+[wm]")) lengths.add(field.key());
-            if (field.key().matches("p[1-4]_wt[0-9]+[wm]")) weights.add(field.key());
+            if (field.key().matches("p[1-4]_(?:ht|hc)\\d+[wm]")) lengths.add(field.key());
+            if (field.key().matches("p[1-4]_wt\\d+[wm]")) weights.add(field.key());
         }
-        for (var key : Set.of("toCentimetres", "toKilograms")) {
-            var targets = key.equals("toCentimetres") ? lengths : weights;
-            if (!workflow.path(key).isArray()) throw new IOException("Missing conversion");
-            for (var target : workflow.get(key)) {
-                if (!targets.remove(target.textValue())) throw new IOException("Incompatible conversion");
-            }
-            if (!targets.isEmpty()) throw new IOException("Incomplete conversions");
+        for (var key : Set.of(TO_CENTIMETRES, TO_KILOGRAMS)) {
+            verifyTargets(workflow, key, key.equals(TO_CENTIMETRES) ? lengths : weights);
         }
-        NativeVisitPdf.verify(d);
+    }
+
+    private static void verifyTargets(JsonNode workflow, String key, Set<String> targets) throws IOException {
+        if (!workflow.path(key).isArray()) throw new IOException("Missing conversion");
+        for (var target : workflow.get(key)) {
+            if (!targets.remove(target.textValue())) throw new IOException("Incompatible conversion");
+        }
+        if (!targets.isEmpty()) throw new IOException("Incomplete conversions");
     }
 
     static Opening guideSupport(Definition d, NativeVisitSnapshot snapshot, Opening opening) {
         var context = new HashMap<>(opening.context());
-        var workflow = d.asset("assets/workflow.json");
-        context.put("introduction", d.asset("assets/introduction.json").get("paragraphs"));
-        context.put("reportAction", "preview");
-        context.put("toCentimetres", workflow.get("toCentimetres"));
-        context.put("toKilograms", workflow.get("toKilograms"));
+        var workflow = d.asset(WORKFLOW_PATH);
+        context.put("introduction", d.asset(INTRODUCTION_PATH).get(PARAGRAPHS));
+        context.put("reportAction", PREVIEW);
+        context.put(TO_CENTIMETRES, workflow.get(TO_CENTIMETRES));
+        context.put(TO_KILOGRAMS, workflow.get(TO_KILOGRAMS));
         context.put("graphs", java.util.List.of(Map.of("label", "Graph Length and Weight", "urlKey", "lengthUrl"),
                 Map.of("label", "Graph Head Circumference", "urlKey", "headUrl")));
         context.put("graphRequiresRecord", true);
         context.put("showGraphs", snapshot.source() > 0);
-        if (snapshot.source() > 0 && Set.of("Male", "Female").contains(snapshot.sex())) {
-            String prefix = "GrowthChartRourke2006" + ("Female".equals(snapshot.sex()) ? "Girl" : "Boy");
+        if (snapshot.source() > 0 && Set.of("Male", FEMALE).contains(snapshot.sex())) {
+            String prefix = "GrowthChartRourke2006" + (FEMALE.equals(snapshot.sex()) ? "Girl" : "Boy");
             String graph = "/form/formname?form_class=" + d.formClass() + "&demographic_no=" + snapshot.patient()
                     + "&formId=" + snapshot.source() + "&submit=graph&__cfgfile=" + prefix + "s";
             String data = "&__cfgGraphicFile=" + prefix + "Graphic";
@@ -359,8 +380,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
             }
             var raw = source == 0 ? NativeVisitSnapshot.fresh(table, chart, LocalDate.now())
                     : store.read(patient, source, writing);
-            String sex = "F".equalsIgnoreCase(chart.getSex()) ? "Female"
-                    : "M".equalsIgnoreCase(chart.getSex()) ? "Male" : "Unknown";
+            String sex = displaySex(chart);
             // Older guides substituted the current chart values on open. Retain the signed
             // identity and alert the user when either field no longer matches the chart.
             boolean mismatch = false;
@@ -372,5 +392,10 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
             var snapshot = new NativeVisitSnapshot(table, d.view(), patient, source, latest, raw, sex, mismatch);
             return operation.run(store, snapshot);
         });
+    }
+
+    private static String displaySex(Demographic chart) {
+        if ("F".equalsIgnoreCase(chart.getSex())) return FEMALE;
+        return "M".equalsIgnoreCase(chart.getSex()) ? "Male" : "Unknown";
     }
 }

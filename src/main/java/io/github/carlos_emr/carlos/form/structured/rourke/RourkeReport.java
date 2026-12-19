@@ -42,16 +42,28 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
 /** Draw the pinned edition's inert placements. Never execute report expressions supplied by a package. */
 public final class RourkeReport {
+    private static final String PAGES = "pages";
+    private static final String PLACEMENTS = "placements";
+    private static final String FIELD = "field";
+    private static final String CHECK = "check";
+    private static final String CROSS = "cross";
+    private static final String SUPPLEMENTAL = "supplemental";
+    private static final String ITEMS = "items";
+    private static final String UNPLACED_LABELS = "unplacedLabels";
+    private static final String POSTAL_METADATA = "c_fsa";
+
     private static final String FONT = "/net/sf/jasperreports/fonts/dejavu/DejaVuSans.ttf";
     private static final String PNG = "data:image/png;base64,";
     private static final int WIDTH = 1700;
     private static final int HEIGHT = 2200;
     private static final int MINIMUM = 8;
+    private static final int NOTE_LINES = 43;
 
     private RourkeReport() {}
 
@@ -65,6 +77,10 @@ public final class RourkeReport {
                 throw new IOException("Invalid report bounds");
             }
             return box;
+        }
+
+        Placement pdfCoordinates() {
+            return new Placement(x, HEIGHT - y - height, width, height);
         }
     }
 
@@ -84,8 +100,8 @@ public final class RourkeReport {
 
     static JsonNode verify(Definition definition) throws IOException {
         var layout = definition.asset("assets/print.json");
-        if (layout == null || integer(layout, "format") != 1 || !layout.path("pages").isArray()
-                || layout.path("pages").size() != 4
+        if (layout == null || integer(layout, "format") != 1 || !layout.path(PAGES).isArray()
+                || layout.path(PAGES).size() != 4
                 || !"DejaVu Sans".equals(layout.path("font").textValue())
                 || integer(layout, "minimumFontSize") != MINIMUM) {
             throw new IOException("Unrecognized report format");
@@ -95,46 +111,53 @@ public final class RourkeReport {
         for (var field : definition.bindings().fields()) (field.kind().flag() ? flags : text).add(field.key());
         var notes = new HashSet<>(RourkeSchema.NOTES);
         int index = 0;
-        for (var page : layout.path("pages")) {
-            if (integer(page, "page") != ++index || integer(page, "width") != WIDTH
-                    || integer(page, "height") != HEIGHT
-                    || !("page" + index + ".png").equals(page.path("background").textValue())
-                    || !page.path("placements").isArray() || page.path("placements").isEmpty()) {
-                throw new IOException("Invalid report page");
-            }
-            for (var item : page.path("placements")) {
-                Placement.read(item);
-                switch (item.path("kind").asText()) {
-                    case "text" -> {
-                        String name = item.path("field").textValue();
-                        if (!text.contains(name)) throw new IOException("Invalid report text");
-                        fontSize(item);
-                        if (("p" + index + "_immunization").equals(name)) notes.remove(name);
-                    }
-                    case "mark" -> {
-                        for (String mark : List.of("check", "cross")) {
-                            if (!item.path(mark).isArray() || item.path(mark).isEmpty()) {
-                                throw new IOException("Invalid report mark");
-                            }
-                            for (var key : item.path(mark)) {
-                                if (!flags.contains(key.textValue())) throw new IOException("Unknown report mark");
-                            }
-                        }
-                    }
-                    default -> throw new IOException("Unsupported report placement");
-                }
-            }
+        for (var page : layout.path(PAGES)) {
+            verifyPage(page, ++index, text, flags, notes);
         }
         var supplemental = supplementalFields(definition, layout);
         notes.removeAll(supplemental);
         if (!notes.isEmpty()) throw new IOException("Missing report notes");
         verifyOmissions(definition, layout);
-        for (String name : List.of("page1", "page2", "page3", "page4", "check", "cross")) {
+        for (String name : List.of("page1", "page2", "page3", "page4", CHECK, CROSS)) {
             if (!definition.assets().getOrDefault("assets/" + name + ".png", "").startsWith(PNG)) {
                 throw new IOException("Missing report asset");
             }
         }
         return layout;
+    }
+
+    private static void verifyPage(JsonNode page, int index, Set<String> text, Set<String> flags,
+                                   Set<String> notes) throws IOException {
+        if (integer(page, "page") != index || integer(page, "width") != WIDTH
+                || integer(page, "height") != HEIGHT
+                || !("page" + index + ".png").equals(page.path("background").textValue())
+                || !page.path(PLACEMENTS).isArray() || page.path(PLACEMENTS).isEmpty()) {
+            throw new IOException("Invalid report page");
+        }
+        for (var item : page.path(PLACEMENTS)) {
+            Placement.read(item);
+            switch (item.path("kind").asText()) {
+                case "text" -> {
+                    String name = item.path(FIELD).textValue();
+                    if (!text.contains(name)) throw new IOException("Invalid report text");
+                    fontSize(item);
+                    if (("p" + index + "_immunization").equals(name)) notes.remove(name);
+                }
+                case "mark" -> verifyMark(item, flags);
+                    default -> throw new IOException("Unsupported report placement");
+                }
+            }
+    }
+
+    private static void verifyMark(JsonNode item, Set<String> flags) throws IOException {
+        for (String mark : List.of(CHECK, CROSS)) {
+            if (!item.path(mark).isArray() || item.path(mark).isEmpty()) {
+                throw new IOException("Invalid report mark");
+            }
+            for (var key : item.path(mark)) {
+                if (!flags.contains(key.textValue())) throw new IOException("Unknown report mark");
+            }
+        }
     }
 
     /** Supplemental note sheets belong to one clinical page, never to an unrelated visit. */
@@ -146,24 +169,29 @@ public final class RourkeReport {
             }
         }
         var seen = new HashSet<String>();
-        var sheets = layout.path("supplemental");
+        var sheets = layout.path(SUPPLEMENTAL);
         if (!sheets.isMissingNode() && (!sheets.isArray() || sheets.size() > 4)) {
             throw new IOException("Invalid supplemental report sheets");
         }
         var pages = new HashSet<Integer>();
         for (var sheet : sheets) {
             int page = integer(sheet, "page");
-            if (!pages.add(page) || page < 1 || page > 4 || !sheet.path("items").isArray()
-                    || sheet.path("items").isEmpty() || !label(sheet.path("title"))) {
+            if (!pages.add(page) || page < 1 || page > 4 || !sheet.path(ITEMS).isArray()
+                    || sheet.path(ITEMS).isEmpty() || !label(sheet.path("title"))) {
                 throw new IOException("Invalid supplemental report page");
             }
-            for (var item : sheet.required("items")) {
-                String key = item.path("field").textValue();
-                if (!Integer.valueOf(page).equals(eligible.get(key)) || !seen.add(key)
-                        || !label(item.path("label"))) throw new IOException("Invalid supplemental field");
-            }
+            checkSheet(sheet, page, eligible, seen);
         }
         return seen;
+    }
+
+    private static void checkSheet(JsonNode sheet, int page, java.util.Map<String, Integer> eligible,
+                                   Set<String> seen) throws IOException {
+        for (var item : sheet.required(ITEMS)) {
+            String key = item.path(FIELD).textValue();
+            if (!Integer.valueOf(page).equals(eligible.get(key)) || !seen.add(key)
+                    || !label(item.path("label"))) throw new IOException("Invalid supplemental field");
+        }
     }
 
     private static boolean label(JsonNode node) {
@@ -173,27 +201,31 @@ public final class RourkeReport {
 
     private static Set<String> mapped(JsonNode layout, java.util.function.Predicate<JsonNode> drawn) {
         var keys = new HashSet<String>();
-        for (var page : layout.required("pages")) {
-            for (var item : page.required("placements")) {
-                if (item.has("field")) keys.add(item.required("field").textValue());
-                for (String kind : List.of("check", "cross")) {
-                    var members = item.path(kind);
-                    if (drawn.test(members)) for (var key : members) keys.add(key.textValue());
-                }
-            }
+        for (var page : layout.required(PAGES)) {
+            addPlacements(keys, page, drawn);
         }
-        for (var sheet : layout.path("supplemental")) {
-            for (var item : sheet.path("items")) keys.add(item.required("field").textValue());
+        for (var sheet : layout.path(SUPPLEMENTAL)) {
+            for (var item : sheet.path(ITEMS)) keys.add(item.required(FIELD).textValue());
         }
         return keys;
     }
 
+    private static void addPlacements(Set<String> keys, JsonNode page, java.util.function.Predicate<JsonNode> drawn) {
+        for (var item : page.required(PLACEMENTS)) {
+            if (item.has(FIELD)) keys.add(item.required(FIELD).textValue());
+            for (String kind : List.of(CHECK, CROSS)) {
+                var members = item.path(kind);
+                if (drawn.test(members)) for (var key : members) keys.add(key.textValue());
+            }
+        }
+    }
+
     private static void verifyOmissions(Definition definition, JsonNode layout) throws IOException {
-        if (!layout.has("unplacedLabels")) return; // Archived guides predate explicit labels.
+        if (!layout.has(UNPLACED_LABELS)) return; // Archived guides predate explicit labels.
         var coverage = mapped(layout, members -> true);
-        var labels = layout.required("unplacedLabels");
+        var labels = layout.required(UNPLACED_LABELS);
         if (!labels.isObject() || layout.path("demographicMetadata").size() != 1
-                || !"c_fsa".equals(layout.at("/demographicMetadata/0").asText())
+                || !POSTAL_METADATA.equals(layout.at("/demographicMetadata/0").asText())
                 || layout.path("unsetValues").size() != 2
                 || !"-1".equals(layout.at("/unsetValues/c_APGAR1min").asText())
                 || !"-1".equals(layout.at("/unsetValues/c_APGAR5min").asText())) {
@@ -201,7 +233,7 @@ public final class RourkeReport {
         }
         int count = 0;
         for (var field : definition.bindings().fields()) {
-            if (coverage.contains(field.key()) || field.semantics().emptyHint() || "c_fsa".equals(field.key())) continue;
+            if (coverage.contains(field.key()) || field.semantics().emptyHint() || POSTAL_METADATA.equals(field.key())) continue;
             String label = labels.path(field.key()).textValue();
             if (label == null || label.isBlank() || label.length() > 160 || label.chars().anyMatch(Character::isISOControl)) {
                 throw new IOException("Unclassified clinical print field");
@@ -216,11 +248,8 @@ public final class RourkeReport {
         var layout = definition.asset("assets/print.json");
         // Union the symbols actually drawn. A partial composite cannot hide an omission,
         // and an independent printed symbol still covers its answer.
-        var mapped = mapped(layout, members -> {
-            for (var key : members) if (!Boolean.TRUE.equals(values.flags().get(key.textValue()))) return false;
-            return true;
-        });
-        var labels = layout.path("unplacedLabels");
+        var mapped = mapped(layout, members -> allSelected(members, values));
+        var labels = layout.path(UNPLACED_LABELS);
         var remaining = new HashSet<>(values.flags().keySet());
         var result = new LinkedHashSet<String>();
         for (var field : definition.bindings().fields()) {
@@ -228,14 +257,7 @@ public final class RourkeReport {
             if (field.kind().flag()) remaining.remove(key);
             // Visual suggestions are absent from values.flags(). An explicitly saved answer
             // with the same key still needs disclosure if it has no visible mark.
-            if (mapped.contains(key) || "c_fsa".equals(key)) continue;
-            if (field.kind().flag()) {
-                if (!Boolean.TRUE.equals(values.flags().get(key))) continue;
-            } else {
-                String value = values.columns().get(key);
-                if (!FieldValueRules.hasText(value)) continue;
-                if (("-1".equals(value) && ("c_APGAR1min".equals(key) || "c_APGAR5min".equals(key)))) continue;
-            }
+            if (mapped.contains(key) || POSTAL_METADATA.equals(key) || !hasAnswer(field, values)) continue;
             String label = labels.path(key).textValue();
             // Older pinned releases have the same identifiers, but no label catalogue.
             if (label == null) label = key.replaceFirst("^[pc][0-4]?_", "")
@@ -253,24 +275,25 @@ public final class RourkeReport {
         return List.copyOf(result);
     }
 
+    private static boolean hasAnswer(FormBindings.Field field, LegacyFormValues values) {
+        String key = field.key();
+        if (field.kind().flag()) return Boolean.TRUE.equals(values.flags().get(key));
+        String value = values.columns().get(key);
+        if (!FieldValueRules.hasText(value)) return false;
+        return !"-1".equals(value) || !("c_APGAR1min".equals(key) || "c_APGAR5min".equals(key));
+    }
+
     /** Fully render all requested pages before sending any bytes to the clinician. */
     public static void write(OutputStream output, Definition definition, Properties values, List<Integer> pages)
             throws IOException {
         var specification = verify(definition);
-        if (pages.isEmpty() || pages.size() > 4 || new HashSet<>(pages).size() != pages.size()
-                || !Set.of(1, 2, 3, 4).containsAll(pages)) throw new IOException("Invalid page selection");
-        for (var group : definition.bindings().groups()) {
-            if (group.stream().filter(key -> "checked='checked'".equals(values.getProperty(key))).count() > 1) {
-                throw new IOException("Conflicting report selections");
-            }
-        }
-        var layout = specification.required("pages");
+        verifySelection(definition, values, pages);
+        var layout = specification.required(PAGES);
         var buffer = new ByteArrayOutputStream();
         try (var document = new PDDocument(); var stream = RourkeReport.class.getResourceAsStream(FONT)) {
             if (stream == null) throw new RenderingException(Reason.FONT_UNAVAILABLE, "Rourke Baby Record");
             var font = PDType0Font.load(document, stream);
-            var check = image(document, definition, "check.png");
-            var cross = image(document, definition, "cross.png");
+            var symbols = new Symbols(image(document, definition, "check.png"), image(document, definition, "cross.png"));
             for (int number : pages) {
                 var page = new PDPage(PDRectangle.LETTER);
                 document.addPage(page);
@@ -280,26 +303,10 @@ public final class RourkeReport {
                     canvas.transform(Matrix.getScaleInstance(
                             PDRectangle.LETTER.getWidth() / WIDTH, PDRectangle.LETTER.getHeight() / HEIGHT));
                     canvas.drawImage(image(document, definition, "page" + number + ".png"), 0, 0, WIDTH, HEIGHT);
-                    for (var item : layout.get(number - 1).required("placements")) {
-                        var placement = Placement.read(item);
-                        int x = placement.x();
-                        int w = placement.width();
-                        int h = placement.height();
-                        int y = HEIGHT - placement.y() - h;
-                        if ("mark".equals(item.required("kind").textValue())) {
-                            boolean yes = allSelected(item.required("check"), values);
-                            boolean no = allSelected(item.required("cross"), values);
-                            if (yes && no) throw new IOException("Conflicting report marks");
-                            if (yes || no) canvas.drawImage(yes ? check : cross, x, y, w, h);
-                        } else {
-                            String value = values.getProperty(item.required("field").textValue(), "");
-                            if (!value.isEmpty()) draw(canvas, font, fontSize(item),
-                                    value, x, y, w, h);
-                        }
-                    }
+                    drawItems(canvas, font, symbols, layout.get(number - 1), values);
                 }
             }
-            for (var sheet : specification.path("supplemental")) {
+            for (var sheet : specification.path(SUPPLEMENTAL)) {
                 if (pages.contains(sheet.required("page").intValue())) writeNotes(document, font, sheet, values);
             }
             document.save(buffer);
@@ -309,23 +316,53 @@ public final class RourkeReport {
         buffer.writeTo(output);
     }
 
+    private static void verifySelection(Definition definition, Properties values, List<Integer> pages) throws IOException {
+        if (pages.isEmpty() || pages.size() > 4 || new HashSet<>(pages).size() != pages.size()
+                || !Set.of(1, 2, 3, 4).containsAll(pages)) throw new IOException("Invalid page selection");
+        for (var group : definition.bindings().groups()) {
+            if (group.stream().filter(key -> "checked='checked'".equals(values.getProperty(key))).count() > 1) {
+                throw new IOException("Conflicting report selections");
+            }
+        }
+    }
+
+    private record Symbols(PDImageXObject check, PDImageXObject cross) {}
+
+    private static void drawItems(PDPageContentStream canvas, PDType0Font font, Symbols symbols, JsonNode page,
+                                  Properties values) throws IOException {
+        for (var item : page.required(PLACEMENTS)) {
+            var placement = Placement.read(item).pdfCoordinates();
+            if ("mark".equals(item.required("kind").textValue())) {
+                drawMark(canvas, symbols, item, values, placement);
+            } else {
+                String value = values.getProperty(item.required(FIELD).textValue(), "");
+                if (!value.isEmpty()) draw(canvas, font, fontSize(item), value, placement);
+            }
+        }
+    }
+
+    private static void drawMark(PDPageContentStream canvas, Symbols symbols, JsonNode item, Properties values,
+                                 Placement box) throws IOException {
+        boolean yes = allSelected(item.required(CHECK), values);
+        boolean no = allSelected(item.required(CROSS), values);
+        if (yes && no) throw new IOException("Conflicting report marks");
+        if (yes || no) canvas.drawImage(yes ? symbols.check() : symbols.cross(),
+                (float) box.x(), (float) box.y(), (float) box.width(), (float) box.height());
+    }
+
     /** Render complete notes on extra sheets with repeated identifiers and continuation labels. */
     private static void writeNotes(PDDocument document, PDType0Font font, JsonNode sheet, Properties values)
             throws IOException {
-        final int width = 540;
-        final int size = 11;
-        final int capacity = 43;
         var lines = new ArrayList<String>();
         int number = 1;
-        for (var item : sheet.required("items")) {
-            var text = values.getProperty(item.required("field").textValue(), "");
+        for (var item : sheet.required(ITEMS)) {
+            var text = values.getProperty(item.required(FIELD).textValue(), "");
             if (!FieldValueRules.hasText(text)) continue;
-            var content = wrap(font, text.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    "),
-                    1000f * width / size, 65536);
-            if (content == null) throw new RenderingException(Reason.TEXT_OVERFLOW, "Rourke Baby Record");
+            var content = wrap(font, printable(text), 1000f * 540 / 11, 65536)
+                    .orElseThrow(() -> new RenderingException(Reason.TEXT_OVERFLOW, "Rourke Baby Record"));
             boolean heading = true;
             for (String line : content) {
-                if (lines.size() + (heading ? 2 : 1) > capacity) {
+                if (!fitsOnSheet(lines.size(), heading)) {
                     writeSheet(document, font, sheet, values, number++, lines);
                     lines.clear();
                     heading = true;
@@ -334,9 +371,18 @@ public final class RourkeReport {
                 heading = false;
                 lines.add(line);
             }
-            if (lines.size() < capacity) lines.add("");
+            if (lines.size() < NOTE_LINES) lines.add("");
         }
         if (!lines.isEmpty()) writeSheet(document, font, sheet, values, number, lines);
+    }
+
+    private static boolean fitsOnSheet(int lineCount, boolean heading) {
+        // Never place a heading on a sheet without its first line of text.
+        return lineCount + (heading ? 2 : 1) <= NOTE_LINES;
+    }
+
+    private static String printable(String value) {
+        return value.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ");
     }
 
     private static void writeSheet(PDDocument document, PDType0Font font, JsonNode sheet, Properties values,
@@ -344,16 +390,23 @@ public final class RourkeReport {
         var page = new PDPage(PDRectangle.LETTER);
         document.addPage(page);
         try (var canvas = new PDPageContentStream(document, page)) {
-            draw(canvas, font, 14, sheet.required("title").textValue(), 36, 736, 540, 20);
-            draw(canvas, font, 11, values.getProperty("c_pName", ""), 36, 712, 540, 18);
-            draw(canvas, font, 11, "Date of birth: " + values.getProperty("c_birthDate", ""), 36, 692, 540, 18);
+            draw(canvas, font, 14, sheet.required("title").textValue(), new Placement(36, 736, 540, 20));
+            draw(canvas, font, 11, values.getProperty("c_pName", ""), new Placement(36, 712, 540, 18));
+            draw(canvas, font, 11, "Date of birth: " + values.getProperty("c_birthDate", ""), new Placement(36, 692, 540, 18));
             int y = 666;
             for (String line : lines) {
-                if (!line.isEmpty()) draw(canvas, font, 11, line, 36, y, 540, 14);
+                if (!line.isEmpty()) draw(canvas, font, 11, line, new Placement(36, y, 540, 14));
                 y -= 14;
             }
-            draw(canvas, font, 9, "Notes " + number, 36, 36, 540, 16);
+            draw(canvas, font, 9, "Notes " + number, new Placement(36, 36, 540, 16));
         }
+    }
+
+    private static boolean allSelected(JsonNode keys, LegacyFormValues values) {
+        for (var key : keys) {
+            if (!Boolean.TRUE.equals(values.flags().get(key.textValue()))) return false;
+        }
+        return true;
     }
 
     private static boolean allSelected(JsonNode keys, Properties values) {
@@ -369,18 +422,18 @@ public final class RourkeReport {
     }
 
     private static void draw(PDPageContentStream canvas, PDType0Font font, int maximum, String value,
-                             int x, int y, int width, int height) throws IOException {
-        String text = value.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ");
+                             Placement box) throws IOException {
+        String text = printable(value);
         for (int size = maximum; size >= MINIMUM; size--) {
             float leading = size * 1.2f;
-            int limit = (int) (height / leading);
-            var lines = wrap(font, text, 1000f * width / size, limit);
-            if (lines == null) continue;
+            int limit = (int) (box.height() / leading);
+            var lines = wrap(font, text, 1000f * box.width() / size, limit);
+            if (lines.isEmpty()) continue;
             canvas.beginText();
-            canvas.setFont(font, size);
+            canvas.setFont(font, (float) size);
             canvas.setLeading(leading);
-            canvas.newLineAtOffset(x, (float) y + height - size);
-            for (String line : lines) {
+            canvas.newLineAtOffset((float) box.x(), (float) box.y() + box.height() - size);
+            for (String line : lines.orElseThrow()) {
                 canvas.showText(line);
                 canvas.newLine();
             }
@@ -390,18 +443,21 @@ public final class RourkeReport {
         throw new RenderingException(Reason.TEXT_OVERFLOW, "Rourke Baby Record");
     }
 
-    private static List<String> wrap(PDType0Font font, String text, float width, int maxLines) throws IOException {
+    /** Empty means overflow. A present result can contain an intentionally blank line. */
+    private static Optional<List<String>> wrap(PDType0Font font, String text, float width, int maxLines)
+            throws IOException {
         var lines = new ArrayList<String>();
         int start = 0;
         float used = 0;
-        for (int i = 0; i < text.length();) {
+        int i = 0;
+        while (i < text.length()) {
             int point = text.codePointAt(i);
             int next = i + Character.charCount(point);
             float glyph = point == '\n' ? 0 : font.getStringWidth(text.substring(i, next));
-            if (glyph > width) return null;
+            if (glyph > width) return Optional.empty();
             if (point == '\n' || used + glyph > width) {
                 lines.add(text.substring(start, i));
-                if (lines.size() >= maxLines) return null;
+                if (lines.size() >= maxLines) return Optional.empty();
                 start = point == '\n' ? next : i;
                 used = 0;
             }
@@ -409,6 +465,6 @@ public final class RourkeReport {
             i = next;
         }
         lines.add(text.substring(start));
-        return lines.size() <= maxLines ? lines : null;
+        return lines.size() <= maxLines ? Optional.of(lines) : Optional.empty();
     }
 }

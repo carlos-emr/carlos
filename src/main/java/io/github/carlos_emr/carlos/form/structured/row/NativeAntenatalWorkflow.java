@@ -40,18 +40,26 @@ import java.util.regex.Pattern;
 
 /** BC antenatal chart defaults, explicit chart-copy actions and approved screening instruments. */
 final class NativeAntenatalWorkflow {
+    private static final String SURNAME = "c_surname";
+    private static final String GIVEN_NAME = "c_givenName";
+    private static final String SECOND_ALTERNATE_PHONE = "c_phoneAlt2";
+    private static final String SECONDARY_PROVIDER = "secondaryProvider";
+    private static final String SCORES_KEY = "scores";
+    private static final String SYNC_TARGETS_BY_PAGE = "syncTargetsByPage";
+    private static final String MOTHER_NAME = "pg1_moName";
+
     private NativeAntenatalWorkflow() {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String PRIMARY = "pg1_priCare";
-    private static final List<String> CHART = List.of("c_surname", "c_givenName", "c_address", "c_city",
-            "c_province", "c_postal", "c_phone", "c_phn", "c_phoneAlt1", "c_phoneAlt2");
+    private static final List<String> CHART = List.of(SURNAME, GIVEN_NAME, "c_address", "c_city",
+            "c_province", "c_postal", "c_phone", "c_phn", "c_phoneAlt1", SECOND_ALTERNATE_PHONE);
     private static final Set<String> ORIGINAL_TEXT_DATES = Set.of("pg1_formDate", "pg1_signDate", "pg1_quitDate",
             "pg2_formDate", "ar2_lmpDate", "pg3_formDate", "ar2_lmpDate_2");
 
-    private static final Pattern HEIGHT = Pattern.compile("pg[23]_ht[0-9]+");
-    private static final Pattern NON_NEGATIVE = Pattern.compile("[+]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)");
-    private static final Pattern VISIT_DATE = Pattern.compile("pg[23]_date[0-9]+");
+    private static final Pattern HEIGHT = Pattern.compile("pg[23]_ht\\d+");
+    private static final Pattern NON_NEGATIVE = Pattern.compile("[+]?(?:\\d+(?:[.]\\d*)?|[.]\\d+)");
+    private static final Pattern VISIT_DATE = Pattern.compile("pg[23]_date\\d+");
 
     static boolean height(String key) { return HEIGHT.matcher(key).matches(); }
 
@@ -72,7 +80,7 @@ final class NativeAntenatalWorkflow {
 
     static void verify(NativeRowForm form, JsonNode workflow) throws IOException {
         if (!form.antenatal()) {
-            if (workflow.has("manualDates") || workflow.has("scores") || workflow.has("secondaryProvider")) {
+            if (workflow.has("manualDates") || workflow.has(SCORES_KEY) || workflow.has(SECONDARY_PROVIDER)) {
                 throw new IOException("Unexpected antenatal controls");
             }
             return;
@@ -83,13 +91,13 @@ final class NativeAntenatalWorkflow {
         if (!dates.isArray() || dates.size() != expected.size()
                 || !dates.valueStream().map(JsonNode::textValue).toList().containsAll(expected)
                 || !PRIMARY.equals(workflow.path("providerTarget").textValue())
-                || (form.screening() ? workflow.has("secondaryProvider")
-                    : !NativeBirthWorkflow.PROVIDER_TARGET.equals(workflow.path("secondaryProvider").textValue()))
+                || (form.screening() ? workflow.has(SECONDARY_PROVIDER)
+                    : !NativeBirthWorkflow.PROVIDER_TARGET.equals(workflow.path(SECONDARY_PROVIDER).textValue()))
                 || workflow.has("syncTargets") || workflow.has("timing")
-                || (form == NativeRowForm.BCAR2012 ? workflow.has("syncTargetsByPage")
-                    : !JSON.valueToTree(targets(form)).equals(workflow.path("syncTargetsByPage")))
-                || (form.screening() ? !JSON.valueToTree(NativeAntenatalScreening.SCORES).equals(workflow.path("scores"))
-                    : workflow.has("scores"))) {
+                || (form == NativeRowForm.BCAR2012 ? workflow.has(SYNC_TARGETS_BY_PAGE)
+                    : !JSON.valueToTree(targets(form)).equals(workflow.path(SYNC_TARGETS_BY_PAGE)))
+                || (form.screening() ? !JSON.valueToTree(NativeAntenatalScreening.SCORES).equals(workflow.path(SCORES_KEY))
+                    : workflow.has(SCORES_KEY))) {
             throw new IOException("Incompatible antenatal date, chart or screening instructions");
         }
     }
@@ -103,7 +111,7 @@ final class NativeAntenatalWorkflow {
         var values = new HashMap<>(NativeBirthWorkflow.demographic(patient));
         if (form.screening()) {
             values.put("c_phoneAlt1", Objects.requireNonNullElse(patient.getPhone2(), "").trim());
-            values.put("c_phoneAlt2", "");
+            values.put(SECOND_ALTERNATE_PHONE, "");
         }
         return values;
     }
@@ -111,16 +119,9 @@ final class NativeAntenatalWorkflow {
     static void fresh(NativeRowForm form, Map<String, String> values, Demographic patient, LocalDate today) {
         values.putAll(chart(form, patient));
         // The legacy page defaults the editable name only when creating the draft.
-        var parts = List.of(values.get("c_surname"), values.get("c_givenName"));
-        values.put("pg1_moName", String.join(", ", parts.stream().filter(name -> !name.isBlank()).toList()));
-        // These selects have no blank option. A new native HTML form displayed and submitted
-        // their first option. Apply this only when creating a draft, never when reading an old row.
-        for (var entry : form.controls.entrySet()) {
-            if (entry.getValue().kind() == Kind.SELECT) {
-                var options = form.choices(entry.getKey());
-                if (!options.contains("")) values.put(entry.getValue().name(), options.getFirst());
-            }
-        }
+        var parts = List.of(values.get(SURNAME), values.get(GIVEN_NAME));
+        values.put(MOTHER_NAME, String.join(", ", parts.stream().filter(name -> !name.isBlank()).toList()));
+        applyDefaultChoices(form, values);
         var birth = NativeRowPrefill.birth(patient, "-");
         values.put("pg1_dateOfBirth", birth.isBlank() ? null : LocalDate.parse(birth).toString());
         String family = patient.getFamilyDoctor();
@@ -135,9 +136,20 @@ final class NativeAntenatalWorkflow {
         }
     }
 
+    private static void applyDefaultChoices(NativeRowForm form, Map<String, String> values) {
+        // These selects have no blank option. A new native HTML form displayed and submitted
+        // their first option. Apply this only when creating a draft, never when reading an old row.
+        for (var entry : form.controls.entrySet()) {
+            if (entry.getValue().kind() == Kind.SELECT) {
+                var options = form.choices(entry.getKey());
+                if (!options.contains("")) values.put(entry.getValue().name(), options.getFirst());
+            }
+        }
+    }
+
     static Map<String, String> offer(NativeRowForm form, Demographic patient, Map<String, String> raw) {
         var values = chart(form, patient);
-        if (form.screening()) values.put("c_phoneAlt2", cell(patient.getDemographicNo()));
+        if (form.screening()) values.put(SECOND_ALTERNATE_PHONE, cell(patient.getDemographicNo()));
         return values.entrySet().stream().anyMatch(e -> !e.getValue().equals(Objects.requireNonNullElse(raw.get(e.getKey()), "")))
                 ? values : Map.of();
     }
@@ -145,10 +157,10 @@ final class NativeAntenatalWorkflow {
     /** The chart can hold longer names than the antenatal tables. Never abbreviate a patient identity. */
     static String nameWarning(NativeRowForm form, Map<String, String> values) {
         var fields = new ArrayList<String>();
-        if (!form.columns.get("c_surname").fits(values.get("c_surname"))) fields.add("Surname (30 characters)");
-        if (!form.columns.get("c_givenName").fits(values.get("c_givenName"))) fields.add("Given Name (30 characters)");
+        if (!form.columns.get(SURNAME).fits(values.get(SURNAME))) fields.add("Surname (30 characters)");
+        if (!form.columns.get(GIVEN_NAME).fits(values.get(GIVEN_NAME))) fields.add("Given Name (30 characters)");
         boolean locked = !fields.isEmpty() && form == NativeRowForm.BCAR2012;
-        if (!form.columns.get("pg1_moName").fits(values.get("pg1_moName"))) fields.add("Mother's Name (60 characters)");
+        if (!form.columns.get(MOTHER_NAME).fits(values.get(MOTHER_NAME))) fields.add("Mother's Name (60 characters)");
         if (fields.isEmpty()) return null;
         String action = locked
                 ? "A chart field is read-only. Contact support before entering more information."
@@ -166,22 +178,26 @@ final class NativeAntenatalWorkflow {
         context.put("providerTarget", PRIMARY);
         String url = NativeBirthWorkflow.PROVIDER + "&demographic_no=" + row.patient();
         context.put("providerLookupUrl", url.replace(NativeBirthWorkflow.PROVIDER_TARGET, PRIMARY));
-        if (form.screening()) context.put("scores", NativeAntenatalScreening.SCORES);
+        if (form.screening()) context.put(SCORES_KEY, NativeAntenatalScreening.SCORES);
         else {
-            context.put("secondaryProvider", NativeBirthWorkflow.PROVIDER_TARGET);
+            context.put(SECONDARY_PROVIDER, NativeBirthWorkflow.PROVIDER_TARGET);
             context.put("secondaryProviderUrl", url);
         }
         var settings = CarlosProperties.getInstance();
         var hospital = settings.containsKey("BCAR_hospital") ? settings.getProperty("BCAR_hospital") : null;
         if (hospital != null && !hospital.isBlank() && hospital.length() <= 60
                 && hospital.codePoints().noneMatch(Character::isISOControl)) context.put("hospitalDefault", hospital);
+        projectChartChanges(context, row, form);
+    }
+
+    private static void projectChartChanges(Map<String, Object> context, NativeRowSnapshot row, NativeRowForm form) {
         if (form == NativeRowForm.BCAR2012) {
             if (!row.demographicSync().isEmpty()) {
                 context.put("chartWarning", "The chart has changed. This record retains the demographics saved with it.");
             }
         } else {
             var targets = targets(form);
-            context.put("syncTargetsByPage", targets);
+            context.put(SYNC_TARGETS_BY_PAGE, targets);
             if (!row.demographicSync().isEmpty()) {
                 var aliases = new HashMap<String, String>();
                 for (var page : targets) {

@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -130,37 +131,51 @@ public final class LegacyPatchService {
             if (!touched.add(key)) {
                 throw new Rejected(Reason.DUPLICATE);
             }
-            switch (edit) {
-                case ColumnEdit(_, var value) -> {
-                    if (!columns.contains(key)) {
-                        throw new Rejected(Reason.FORBIDDEN);
-                    }
-                    if (!values.containsKey(key) || choices.containsKey(key)) {
-                        throw new Rejected(Reason.UNBOUND);
-                    }
-                    values.put(key, value);
+            applyChange(edit, key, values, choices, extra);
+        }
+        checkGroups(touched, choices);
+        return new LegacyFormValues(values, choices, extra);
+    }
+
+    private void applyChange(Edit edit, String key, Map<String, String> values, Map<String, Boolean> choices,
+                             Map<String, String> extra) {
+        switch (edit) {
+            case ColumnEdit(_, var value) -> {
+                if (!columns.contains(key)) {
+                    throw new Rejected(Reason.FORBIDDEN);
                 }
-                case ExtensionEdit(_, var value) -> {
-                    if (!extensions.contains(key)) throw new Rejected(Reason.FORBIDDEN);
-                    extra.put(key, value);
+                if (!values.containsKey(key) || choices.containsKey(key)) {
+                    throw new Rejected(Reason.UNBOUND);
                 }
-                case FlagEdit(_, var state) -> {
-                    if (!flags.contains(key)) {
-                        throw new Rejected(Reason.FORBIDDEN);
-                    }
-                    if (values.containsKey(key)) {
-                        throw new Rejected(Reason.UNBOUND);
-                    }
-                    switch (state) {
-                        case TRUE -> choices.put(key, true);
-                        case FALSE -> choices.put(key, false);
-                        case SQL_NULL -> choices.put(key, null);
-                        case REMOVE_ROW -> choices.remove(key);
-                        default -> throw new Rejected(Reason.FORBIDDEN);
-                    }
+                values.put(key, value);
+            }
+            case ExtensionEdit(_, var value) -> {
+                if (!extensions.contains(key)) throw new Rejected(Reason.FORBIDDEN);
+                extra.put(key, value);
+            }
+            case FlagEdit(_, var state) -> {
+                if (!flags.contains(key)) {
+                    throw new Rejected(Reason.FORBIDDEN);
                 }
+                if (values.containsKey(key)) {
+                    throw new Rejected(Reason.UNBOUND);
+                }
+                updateFlag(choices, key, state);
             }
         }
+    }
+
+    private static void updateFlag(Map<String, Boolean> choices, String key, State state) {
+        switch (state) {
+            case TRUE -> choices.put(key, true);
+            case FALSE -> choices.put(key, false);
+            case SQL_NULL -> choices.put(key, null);
+            case REMOVE_ROW -> choices.remove(key);
+            default -> throw new Rejected(Reason.FORBIDDEN);
+        }
+    }
+
+    private void checkGroups(Set<String> touched, Map<String, Boolean> choices) {
         for (var group : exclusiveGroups) {
             if (Collections.disjoint(touched, group)) continue;
             if (!touched.containsAll(group)) throw new Rejected(Reason.PARTIAL_GROUP);
@@ -168,6 +183,5 @@ public final class LegacyPatchService {
                 throw new Rejected(Reason.CONFLICT);
             }
         }
-        return new LegacyFormValues(values, choices, extra);
     }
 }

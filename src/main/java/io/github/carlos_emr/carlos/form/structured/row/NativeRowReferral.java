@@ -59,7 +59,7 @@ final class NativeRowReferral {
     /** A missing referral is SQL NULL. VARCHAR directory identifiers may start with zeroes. */
     static String number(String value) {
         if (value == null || value.isEmpty()) return null;
-        if (!value.matches("[0-9]{1,10}")) throw new IllegalArgumentException("Invalid referral number");
+        if (!value.matches("\\d{1,10}")) throw new IllegalArgumentException("Invalid referral number");
         long id = Long.parseLong(value);
         if (id < 1 || id > Integer.MAX_VALUE) throw new IllegalArgumentException("Referral number out of range");
         return Long.toString(id);
@@ -93,7 +93,7 @@ final class NativeRowReferral {
         String stored;
         try {
             stored = number(code);
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
         var match = resolve(code, lookup);

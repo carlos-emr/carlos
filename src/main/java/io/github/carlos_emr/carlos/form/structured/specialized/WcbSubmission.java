@@ -46,9 +46,14 @@ import java.util.Set;
 
 /** Validated handoff from the specialised editor to the established BC billing workflow. */
 public final class WcbSubmission {
-    private static final Set<String> BILLING = Set.of("demographic_no", "demographic_name", "providerview",
+    private static final String DEMOGRAPHIC_NO = "demographic_no";
+    private static final String PROVIDER_VIEW = "providerview";
+    private static final String SERVICE_LOCATION = "w_servicelocation";
+    private static final String FORM_NEEDED = "formNeeded";
+
+    private static final Set<String> BILLING = Set.of(DEMOGRAPHIC_NO, "demographic_name", PROVIDER_VIEW,
             "user_no", "apptProvider_no", "appointment_no", "appointment_date", "billForm", "billRegion",
-            "bNewForm", "status", "fromBilling", "wcbFormId", "w_servicelocation", "method");
+            "bNewForm", "status", "fromBilling", "wcbFormId", SERVICE_LOCATION, "method");
 
     private WcbSubmission() {}
 
@@ -60,7 +65,7 @@ public final class WcbSubmission {
 
         var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
         var values = submitted(request);
-        check(Integer.toString(patient).equals(values.get("demographic_no")));
+        check(Integer.toString(patient).equals(values.get(DEMOGRAPHIC_NO)));
         check(actor.getLoggedInProviderNo().equals(values.get("user_no")));
         var report = report(values);
         var result = transaction.execute(_ -> binding.get().save(values, () -> {
@@ -81,13 +86,13 @@ public final class WcbSubmission {
         if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(actor, "_billing", "w", null)) {
             throw new SecurityException("Missing WCB privilege");
         }
-        var patient = values.get("demographic_no");
+        var patient = values.get(DEMOGRAPHIC_NO);
         var chart = SpringUtils.getBean(DemographicManager.class).getDemographic(actor, patient);
         if (chart == null || !patient.equals(chart.getDemographicNo().toString())) {
             throw new SecurityException("WCB chart unavailable");
         }
         requireCurrentChart(values, chart);
-        var provider = SpringUtils.getBean(ProviderDao.class).getProvider(values.get("providerview"));
+        var provider = SpringUtils.getBean(ProviderDao.class).getProvider(values.get(PROVIDER_VIEW));
         if (provider == null || !values.get("w_pracno").equals(Objects.toString(provider.getOhipNo(), ""))
                 || !values.get("w_payeeno").equals(Objects.toString(provider.getBillingNo(), ""))) {
             throw new RehabSubmission.Stale();
@@ -117,9 +122,19 @@ public final class WcbSubmission {
     }
 
     static Map<String, String> submitted(HttpServletRequest request) {
+        var values = normalize(request);
+        checkBilling(values);
+        checkCodes(values);
+        WcbFormAdapter.LIMITS.forEach((name, max) -> check(values.get(name).length() <= max));
+        WcbFormAdapter.ASCII.forEach(name -> check(values.get(name).chars()
+                .allMatch(c -> c == '\n' || c >= 32 && c <= 126)));
+        return Map.copyOf(values);
+    }
+
+    private static Map<String, String> normalize(HttpServletRequest request) {
         var values = new LinkedHashMap<String, String>();
         for (String key : request.getParameterMap().keySet()) {
-            if (!key.startsWith("w_") && !key.equals("formNeeded") && !BILLING.contains(key)) continue;
+            if (!key.startsWith("w_") && !key.equals(FORM_NEEDED) && !BILLING.contains(key)) continue;
             var sequence = request.getParameterValues(key);
             check(sequence != null && sequence.length == 1);
             String value = sequence[0];
@@ -127,19 +142,26 @@ public final class WcbSubmission {
             if (WcbFormAdapter.NARRATIVES.contains(key)) value = value.replace("\r\n", "\n").replace('\r', '\n');
             values.put(key, value);
         }
+        return values;
+    }
+
+    private static void checkBilling(Map<String, String> values) {
         check(values.keySet().containsAll(BILLING) && values.keySet().containsAll(WcbFormAdapter.LIMITS.keySet())
                 && values.keySet().containsAll(WcbFormAdapter.DATES));
         check("0".equals(values.get("wcbFormId")) && "0".equals(values.get("appointment_no"))
                 && "save".equals(values.get("method")) && "BC".equals(values.get("billRegion"))
                 && "GP".equals(values.get("billForm")) && "t".equals(values.get("status"))
-                && "1".equals(values.get("bNewForm")) && values.get("w_servicelocation").isEmpty());
-        check(values.get("providerview").equals(values.get("apptProvider_no"))
-                && values.get("providerview").matches("[A-Za-z0-9_-]{1,6}"));
+                && "1".equals(values.get("bNewForm")) && values.get(SERVICE_LOCATION).isEmpty());
+        check(values.get(PROVIDER_VIEW).equals(values.get("apptProvider_no"))
+                && values.get(PROVIDER_VIEW).matches("[A-Za-z0-9_-]{1,6}"));
         date(values.get("appointment_date"), true);
-        check(!values.containsKey("formNeeded") || "1".equals(values.get("formNeeded")));
-        check(values.get("w_wcbno").matches("[0-9]*"));
+        check(!values.containsKey(FORM_NEEDED) || "1".equals(values.get(FORM_NEEDED)));
+        check(values.get("w_wcbno").matches("\\d*"));
+    }
+
+    private static void checkCodes(Map<String, String> values) {
         for (String name : values.keySet()) {
-            if (BILLING.contains(name) || name.equals("formNeeded") || WcbFormAdapter.DATES.contains(name)) continue;
+            if (BILLING.contains(name) || name.equals(FORM_NEEDED) || WcbFormAdapter.DATES.contains(name)) continue;
             check(WcbFormAdapter.CODES.containsKey(name) || WcbFormAdapter.LIMITS.containsKey(name));
         }
         for (var entry : WcbFormAdapter.CODES.entrySet()) {
@@ -147,15 +169,11 @@ public final class WcbSubmission {
             if (value == null && "w_rehabtype".equals(entry.getKey())) continue;
             check(value != null && value.length() == 1 && entry.getValue().contains(value));
         }
-        WcbFormAdapter.LIMITS.forEach((name, max) -> check(values.get(name).length() <= max));
-        WcbFormAdapter.ASCII.forEach(name -> check(values.get(name).chars()
-                .allMatch(c -> c == '\n' || c >= 32 && c <= 126)));
-        return Map.copyOf(values);
     }
 
     static Date date(String input, boolean required) {
         if (!required && input.isEmpty()) return null;
-        check(input.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"));
+        check(input.matches("\\d{4}-\\d{2}-\\d{2}"));
         try {
             var parsed = LocalDate.parse(input);
             check(parsed.getYear() >= 1900 && parsed.getYear() <= 3100);
@@ -171,9 +189,9 @@ public final class WcbSubmission {
 
     static WCB report(Map<String, String> values) {
         var report = new WCB();
-        report.setDemographic_no(Integer.parseInt(values.get("demographic_no")));
-        report.setFormNeeded(values.containsKey("formNeeded") ? 1 : 0);
-        report.setW_servicelocation(values.get("w_servicelocation"));
+        report.setDemographic_no(Integer.parseInt(values.get(DEMOGRAPHIC_NO)));
+        report.setFormNeeded(values.containsKey(FORM_NEEDED) ? 1 : 0);
+        report.setW_servicelocation(values.get(SERVICE_LOCATION));
         report.setW_reporttype(values.get("w_reporttype"));
         report.setW_wcbno(values.get("w_wcbno"));
         report.setW_empname(values.get("w_empname"));

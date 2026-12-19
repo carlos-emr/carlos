@@ -43,6 +43,22 @@ import java.util.Set;
  * permits a large string, for the inline attachment. Decoded data uses normal form limits.
  */
 final class NativeQuestionnaire {
+    private static final String GEOMETRY = "geometry";
+    private static final String JSON_SUFFIX = ".json";
+    private static final String EXTENSION = "extension";
+    private static final String TITLE = "title";
+    private static final String COPYRIGHT = "copyright";
+    private static final String EXPERIMENTAL = "experimental";
+    private static final String FORMAT = "format";
+    private static final String TEMPLATE = "template";
+    private static final String CODING_SYSTEM = "system";
+    private static final String LINK_ID = "linkId";
+    private static final String MAX_LENGTH = "maxLength";
+    private static final String ANSWER_OPTION = "answerOption";
+    private static final String VALUE_CODING = "valueCoding";
+    private static final String DISPLAY_TYPE = "display";
+    private static final String STRING_TYPE = "string";
+
     static final String PRIMARY = "assets/questionnaire.json";
     private static final String BASE = "https://carlos-emr.github.io/native-forms/";
     private static final String LAYOUT = BASE + "StructureDefinition/native-layout";
@@ -51,7 +67,7 @@ final class NativeQuestionnaire {
     private static final String CRITICAL = "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension";
     private static final Map<String, String> ALTERNATES = Map.of(
             "assets/history-5036.json", "-5036", "assets/numeric-pages.json", "-numeric");
-    private static final List<String> COMPONENTS = List.of("screen", "presentation", "rules", "scoring", "geometry");
+    private static final List<String> COMPONENTS = List.of("screen", "presentation", "rules", "scoring", GEOMETRY);
     private static final ObjectMapper RESOURCE = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(16)
@@ -75,11 +91,11 @@ final class NativeQuestionnaire {
         var expected = new HashSet<>(Set.of(PRIMARY));
         for (var entry : ALTERNATES.entrySet()) {
             if (!assets.containsKey(entry.getKey())) {
-                require(!assets.containsKey("assets/geometry" + entry.getValue() + ".json"),
+                require(!assets.containsKey("assets/geometry" + entry.getValue() + JSON_SUFFIX),
                         "Unbound Questionnaire geometry");
                 continue;
             }
-            String name = "assets/questionnaire" + entry.getValue() + ".json";
+            String name = "assets/questionnaire" + entry.getValue() + JSON_SUFFIX;
             expected.add(name);
             var historical = parse(assets.get(entry.getKey()));
             var definition = decode(resources.get(name), id, entry.getValue(), release, historical, assets);
@@ -91,17 +107,17 @@ final class NativeQuestionnaire {
 
     /** An explicitly declared alternate layout belongs to one verified Questionnaire only. */
     static String componentPath(Map<String, String> assets, String component, String suffix) {
-        String alternate = "assets/" + component + suffix + ".json";
-        if ("presentation".equals(component) || ("geometry".equals(component) && assets.containsKey(alternate))) {
+        String alternate = "assets/" + component + suffix + JSON_SUFFIX;
+        if ("presentation".equals(component) || (GEOMETRY.equals(component) && assets.containsKey(alternate))) {
             return alternate;
         }
-        return "assets/" + component + ".json";
+        return "assets/" + component + JSON_SUFFIX;
     }
 
     /** Validate every alternate with the same restrictions as the primary page. */
     static void verifyGeometry(Map<String, String> assets, JsonNode workflow, Set<String> images) throws IOException {
         for (var variant : ALTERNATES.entrySet()) {
-            String path = componentPath(assets, "geometry", variant.getValue());
+            String path = componentPath(assets, GEOMETRY, variant.getValue());
             if (!assets.containsKey(variant.getKey()) || !assets.containsKey(path)) continue;
             NativeGeometry.verify(parse(assets.get(path)), parse(assets.get(variant.getKey())), workflow, images);
         }
@@ -116,24 +132,24 @@ final class NativeQuestionnaire {
         } catch (IOException _) {
             throw new IOException("Malformed or duplicate Questionnaire data");
         }
-        exact(form, "resourceType", "implicitRules", "language", "extension", "modifierExtension",
-                "url", "version", "title", "status", "experimental", "copyright", "item");
+        exact(form, "resourceType", "implicitRules", "language", EXTENSION, "modifierExtension",
+                "url", "version", TITLE, "status", EXPERIMENTAL, COPYRIGHT, "item");
         require("Questionnaire".equals(form.path("resourceType").textValue())
                 && (BASE + "Questionnaire/" + id + suffix).equals(form.path("url").textValue())
                 && release.equals(form.path("version").textValue())
-                && "draft".equals(form.path("status").textValue()) && form.path("experimental").isBoolean()
-                && form.path("experimental").booleanValue() && form.path("copyright").isTextual()
-                && !form.path("copyright").textValue().isBlank(), "Invalid Questionnaire identity or publication status");
+                && "draft".equals(form.path("status").textValue()) && form.path(EXPERIMENTAL).isBoolean()
+                && form.path(EXPERIMENTAL).booleanValue() && form.path(COPYRIGHT).isTextual()
+                && !form.path(COPYRIGHT).textValue().isBlank(), "Invalid Questionnaire identity or publication status");
         var critical = single(form.path("modifierExtension"));
         exact(critical, "url", "valueCanonical");
         require(CRITICAL.equals(form.path("implicitRules").textValue())
                 && CRITICAL.equals(critical.path("url").textValue())
                 && LAYOUT.equals(critical.path("valueCanonical").textValue()), "Unsupported rendering requirement");
-        var geometry = componentPath(assets, "geometry", suffix);
-        var layout = readLayout(form.path("extension"), release, assets.containsKey(geometry));
-        require(layout.isObject() && layout.path("format").isInt() && layout.path("format").intValue() == 1
-                && layout.path("template").isObject(), "Unsupported native layout");
-        var keys = new HashSet<>(Set.of("format", "template"));
+        var geometry = componentPath(assets, GEOMETRY, suffix);
+        var layout = readLayout(form.path(EXTENSION), release, assets.containsKey(geometry));
+        require(layout.isObject() && layout.path(FORMAT).isInt() && layout.path(FORMAT).intValue() == 1
+                && layout.path(TEMPLATE).isObject(), "Unsupported native layout");
+        var keys = new HashSet<>(Set.of(FORMAT, TEMPLATE));
         for (String component : COMPONENTS) {
             String path = componentPath(assets, component, suffix);
             if (assets.containsKey(path)) {
@@ -143,16 +159,16 @@ final class NativeQuestionnaire {
             }
         }
         require(layout.size() == keys.size(), "Unknown layout component");
-        ObjectNode display = (ObjectNode) layout.get("template");
-        require(!display.has("locale") && !display.has("title")
+        ObjectNode display = (ObjectNode) layout.get(TEMPLATE);
+        require(!display.has("locale") && !display.has(TITLE)
                 && display.path("fields").isObject() && display.path("pages").isArray(), "Invalid layout template");
         display.set("locale", form.get("language"));
-        display.set("title", form.get("title"));
+        display.set(TITLE, form.get(TITLE));
         var screen = NativeScreenSpecification.project(layout.get("screen"), display);
         var names = screen.get("accessibleNames") instanceof Map<?, ?> map ? map : Map.of();
         // SDC sdc-base-2. A legacy pre-geometry resource can omit systems only throughout
         // the entire Questionnaire. Never accept a foreign or partially specified code set.
-        boolean withSystems = form.path("extension").size() == 2 || !form.path("item").findValues("system").isEmpty();
+        boolean withSystems = form.path(EXTENSION).size() == 2 || !form.path("item").findValues(CODING_SYSTEM).isEmpty();
         bindPages(display, form.path("item"), names, withSystems);
         require(display.equals(compatibility), "Questionnaire and legacy projection differ");
         return display;
@@ -169,21 +185,13 @@ final class NativeQuestionnaire {
             var page = pages.path(i);
             var group = groups.get(i);
             require(page.isObject() && !page.has("label") && group.path("text").isTextual()
-                    && ("page-" + number).equals(group.path("linkId").textValue())
-                    && ids.add(group.path("linkId").textValue()), "Invalid Questionnaire group");
+                    && ("page-" + number).equals(group.path(LINK_ID).textValue())
+                    && ids.add(group.path(LINK_ID).textValue()), "Invalid Questionnaire group");
             ((ObjectNode) page).set("label", group.get("text"));
-            var items = group.path("item");
-            if (items.isMissingNode()) {
-                exact(group, "linkId", "type", "text");
-                require("display".equals(group.path("type").textValue()), "Missing Questionnaire items");
-            } else {
-                exact(group, "linkId", "type", "text", "item");
-                require("group".equals(group.path("type").textValue()) && items.isArray() && !items.isEmpty(),
-                        "Invalid Questionnaire item group");
-            }
+            var items = groupItems(group);
             // FHIR item order is explicit. JSON object property order carries no binding semantics.
             for (var item : items) {
-                String key = item.path("linkId").textValue();
+                String key = item.path(LINK_ID).textValue();
                 var field = key == null ? null : fields.get(key);
                 require(field != null && field.isObject() && field.path("page").intValue() == number && ids.add(key),
                         "Missing, duplicate or misplaced Questionnaire linkId");
@@ -194,8 +202,21 @@ final class NativeQuestionnaire {
         require(ids.size() == fields.size() + pages.size(), "Unbound layout controls");
     }
 
+    private static JsonNode groupItems(JsonNode group) throws IOException {
+        var items = group.path("item");
+        if (items.isMissingNode()) {
+            exact(group, LINK_ID, "type", "text");
+            require(DISPLAY_TYPE.equals(group.path("type").textValue()), "Missing Questionnaire items");
+        } else {
+            exact(group, LINK_ID, "type", "text", "item");
+            require("group".equals(group.path("type").textValue()) && items.isArray() && !items.isEmpty(),
+                    "Invalid Questionnaire item group");
+        }
+        return items;
+    }
+
     private static void bindItem(ObjectNode field, JsonNode item, Object prompt, String system) throws IOException {
-        var expected = new HashSet<>(Set.of("linkId", "type"));
+        var expected = new HashSet<>(Set.of(LINK_ID, "type"));
         if (prompt != null) {
             expected.add("text");
             require(prompt.equals(item.path("text").textValue()), "Questionnaire prompt differs from layout");
@@ -203,7 +224,7 @@ final class NativeQuestionnaire {
         String type = switch (field.path("type").asText("")) {
             case "checkbox", "radio" -> "boolean";
             case "textarea" -> "text";
-            case "text" -> field.path("valueType").asText("string");
+            case "text" -> field.path("valueType").asText(STRING_TYPE);
             case "select" -> bindChoices(field, item, expected, system);
             default -> throw new IOException("Unknown Questionnaire control");
         };
@@ -216,11 +237,11 @@ final class NativeQuestionnaire {
                 field.set(key, item.get(key));
             }
         }
-        if ("string".equals(type) || "text".equals(type)) {
+        if (STRING_TYPE.equals(type) || "text".equals(type)) {
             require(!field.has("maxlength"), "Duplicated Questionnaire length");
-            if (item.has("maxLength")) {
-                expected.add("maxLength");
-                field.set("maxlength", item.get("maxLength"));
+            if (item.has(MAX_LENGTH)) {
+                expected.add(MAX_LENGTH);
+                field.set("maxlength", item.get(MAX_LENGTH));
             }
         }
         require(item.size() == expected.size(), "Unsupported Questionnaire behavior");
@@ -230,22 +251,22 @@ final class NativeQuestionnaire {
                                       String system) throws IOException {
         require(!field.has("options"), "Duplicated Questionnaire choices");
         var choices = field.putArray("options");
-        if (item.has("answerOption")) {
-            expected.add("answerOption");
-            var options = item.get("answerOption");
+        if (item.has(ANSWER_OPTION)) {
+            expected.add(ANSWER_OPTION);
+            var options = item.get(ANSWER_OPTION);
             require(options.isArray() && !options.isEmpty(), "Invalid answer options");
             for (var option : options) {
-                exact(option, "valueCoding");
-                var coding = option.get("valueCoding");
+                exact(option, VALUE_CODING);
+                var coding = option.get(VALUE_CODING);
                 if (system == null) {
-                    exact(coding, "code", "display");
+                    exact(coding, "code", DISPLAY_TYPE);
                 } else {
-                    exact(coding, "system", "code", "display");
-                    require(system.equals(coding.path("system").textValue()), "Unexpected answer code system");
+                    exact(coding, CODING_SYSTEM, "code", DISPLAY_TYPE);
+                    require(system.equals(coding.path(CODING_SYSTEM).textValue()), "Unexpected answer code system");
                 }
                 require(coding.path("code").isTextual() && !coding.path("code").textValue().isBlank()
-                        && coding.path("display").isTextual(), "Invalid coded option");
-                choices.addArray().add(coding.get("code")).add(coding.get("display"));
+                        && coding.path(DISPLAY_TYPE).isTextual(), "Invalid coded option");
+                choices.addArray().add(coding.get("code")).add(coding.get(DISPLAY_TYPE));
             }
         }
         var empty = field.remove("emptyOption");
@@ -254,7 +275,7 @@ final class NativeQuestionnaire {
                     "Misplaced blank option");
             choices.insert(empty.intValue(), JsonNodeFactory.instance.arrayNode().add("").add(""));
         }
-        return item.has("answerOption") ? "choice" : "string";
+        return item.has(ANSWER_OPTION) ? "choice" : STRING_TYPE;
     }
 
     /** Extensions have no order significance. Accept approved pre-SDC packages only for historical use. */
@@ -270,12 +291,12 @@ final class NativeQuestionnaire {
                 exact(extension, "url", "valueAttachment");
                 attachment = extension.get("valueAttachment");
             } else if (VERSION_ALGORITHM.equals(url) && !versioned) {
-                exact(extension, "url", "valueCoding");
-                var algorithm = extension.get("valueCoding");
-                exact(algorithm, "system", "code");
-                require(ALGORITHM_SYSTEM.equals(algorithm.path("system").textValue())
+                exact(extension, "url", VALUE_CODING);
+                var algorithm = extension.get(VALUE_CODING);
+                exact(algorithm, CODING_SYSTEM, "code");
+                require(ALGORITHM_SYSTEM.equals(algorithm.path(CODING_SYSTEM).textValue())
                         && "semver".equals(algorithm.path("code").textValue())
-                        && release.matches("(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}"),
+                        && release.matches("(?:0|[1-9]\\d*)(?:\\.(?:0|[1-9]\\d*)){2}"),
                         "Invalid SDC version algorithm or package version");
                 versioned = true;
             } else {

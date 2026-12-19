@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.row.NativeRowForm.Column;
 import io.github.carlos_emr.carlos.form.structured.row.NativeRowForm.Group;
 
 import static io.github.carlos_emr.carlos.form.structured.row.NativeRowForm.group;
@@ -33,57 +34,57 @@ final class NativeNewbornColumns {
 
     static Group[] original() {
         return new Group[] {
-            group("int(10)", false, null,
+            group(Column.INT_10, false, null,
                         "ID demographic_no"),
-            group("int(10)", true, null,
+            group(Column.INT_10, true, null,
                         "provider_no"),
             group("date", true, null,
                         "formCreated"),
-            group("timestamp", true, null,
+            group(Column.TIMESTAMP, true, null,
                         "formEdited"),
-            group("char(3)", true, null,
+            group(Column.fixedChar(3), true, null,
                         "c_lastVisited"),
-            group("varchar(80)", true, Kind.TEXT,
+            group(Column.varchar(80), true, Kind.TEXT,
                         "c_motherName c_partnerName pg1_Signature"),
-            group("varchar(4)", true, Kind.TEXT,
+            group(Column.varchar(4), true, Kind.TEXT,
                         "c_motherAge c_partnerAge c_g c_t c_p c_a c_l"),
-            group("varchar(30)", true, Kind.TEXT,
+            group(Column.varchar(30), true, Kind.TEXT,
                         "c_hospitalNo"),
-            group("varchar(60)", true, Kind.TEXT,
+            group(Column.varchar(60), true, Kind.TEXT,
                         "c_newBornSurname pg1_delRomBirthBy pg1_delRomBirthBySig pg1_delRomTranBy"
                         + " pg1_delRomTranBySig pg1_ResSig1 pg1_ResSig2 pg1_ResSig3"),
             group("date", true, Kind.TEXT,
                         "pg1_eddByDate pg1_formDate pg1_delRomBirthDay pg1_Date"),
-            group("varchar(20)", true, Kind.SELECT,
+            group(Column.varchar(20), true, Kind.SELECT,
                         "pg1_bloodGrpRh pg1_RhAntib pg1_HBsAg"),
-            group("varchar(6)", true, Kind.SELECT,
+            group(Column.varchar(6), true, Kind.SELECT,
                         "pg1_bloodRh"),
-            group("varchar(255)", true, Kind.TEXTAREA,
+            group(Column.varchar(255), true, Kind.TEXTAREA,
                         "c_riskFactor pg1_ResComment pg1_phy1Comm pg1_phy2Comm pg1_phy3Comm pg1_phy4Comm"
                         + " pg1_phy5Comm pg1_phy6Comm pg1_phy7Comm pg1_phy8Comm pg1_phy9Comm pg1_phy10Comm"
                         + " pg1_phy11Comm pg1_phy12Other"),
-            group("varchar(80)", true, Kind.TEXT,
+            group(Column.varchar(80), true, Kind.TEXT,
                         "c_hospitalName", 1, 2, 3),
-            group("varchar(30)", true, Kind.TEXT,
+            group(Column.varchar(30), true, Kind.TEXT,
                         "c_surname c_givenName", 1, 2, 3),
-            group("varchar(60)", true, Kind.TEXT,
+            group(Column.varchar(60), true, Kind.TEXT,
                         "c_address c_city c_phone c_phyMid", 1, 2, 3),
-            group("varchar(50)", true, Kind.TEXT,
+            group(Column.varchar(50), true, Kind.TEXT,
                         "c_province", 1, 2, 3),
-            group("varchar(8)", true, Kind.TEXT,
+            group(Column.varchar(8), true, Kind.TEXT,
                         "c_postal", 1, 2, 3),
-            group("varchar(5)", true, Kind.TEXT,
+            group(Column.varchar(5), true, Kind.TEXT,
                         "pg1_apgarHeart1 pg1_apgarHeart5 pg1_apgarHeart10 pg1_apgarResp1 pg1_apgarResp5"
                         + " pg1_apgarResp10 pg1_apgarMuscle1 pg1_apgarMuscle5 pg1_apgarMuscle10 pg1_apgarStim1"
                         + " pg1_apgarStim5 pg1_apgarStim10 pg1_apgarColor1 pg1_apgarColor5 pg1_apgarColor10"
                         + " pg1_apgarTotal1 pg1_apgarTotal5 pg1_apgarTotal10"),
             group("time", true, Kind.TEXT,
                         "pg1_delRomBirthTime pg1_routProEyeTime pg1_routProVitTime pg1_Time"),
-            group("varchar(30)", true, Kind.SELECT,
+            group(Column.varchar(30), true, Kind.SELECT,
                         "pg1_delRomDelType"),
-            group("varchar(20)", true, Kind.TEXT,
+            group(Column.varchar(20), true, Kind.TEXT,
                         "pg1_delRomHospNo pg1_routProEyeOtherSpec"),
-            group("tinyint(1)", true, Kind.CHECKBOX,
+            group(Column.TINYINT_1, true, Kind.CHECKBOX,
                         "pg1_delRomVoidN pg1_delRomVoidY pg1_delRomPassN pg1_delRomPassY pg1_delRomBreast"
                         + " pg1_delRomFormula pg1_delRomDonorMilk pg1_routProBldRh pg1_routProBldOther"
                         + " pg1_routProEyeEryth pg1_routProEyeOther pg1_routProVitIM pg1_routProVitPO"
@@ -103,16 +104,16 @@ final class NativeNewbornColumns {
                         + " pg1_phy8Mec pg1_phy8Vess pg1_phy8Thin pg1_phy9Genito pg1_phy9Hypos pg1_phy9Imper"
                         + " pg1_phy9UndesTest pg1_phy10Muscu pg1_phy10Spine pg1_phy10Hip pg1_phy10Extre"
                         + " pg1_phy11Neuro pg1_phy11Hypo pg1_phy11Cry pg1_phy11Jittery pg1_phy11Reflexes"),
-            group("varchar(50)", true, Kind.TEXT,
+            group(Column.varchar(50), true, Kind.TEXT,
                         "pg1_routProEyeSig pg1_routProVitSig"),
-            group("varchar(10)", true, Kind.TEXT,
+            group(Column.varchar(10), true, Kind.TEXT,
                         "pg1_evaBirG pg1_evaBirP pg1_evaLenCm pg1_evaLenP pg1_evaHeadCm pg1_evaHeadP"
                         + " pg1_stillUmbCordLen pg1_ResO2Start pg1_ResO2Stop pg1_ResIPPVStart pg1_ResIPPVStop"
                         + " pg1_ResIPPVTimeSpBrea pg1_ResIPPVTimeHR pg1_ResCordPh pg1_ResCordPco2 pg1_ResCordPo2"
                         + " pg1_ResCordBe pg1_ResCordUVPh pg1_ResCordUVPco2 pg1_ResCordUVPo2 pg1_ResCordUVBe"),
-            group("varchar(6)", true, Kind.TEXT,
+            group(Column.varchar(6), true, Kind.TEXT,
                         "pg1_phyHistWk pg1_phyAgeWk pg1_phy1Temp pg1_phy1RR pg1_phy1HR"),
-            group("tinyint(1)", true, Kind.CHECKBOX,
+            group(Column.TINYINT_1, true, Kind.CHECKBOX,
                         "ar2_9Test1 ar2_9Test1a ar2_9Test2 ar2_9Test3 ar2_9Test4 ar2_9Test5 ar2_9Test6"
                         + " ar2_12Done ar2_13Normal1 ar2_13Abnormal1 ar2_13Normal2 ar2_13Abnormal2 ar2_13Normal3"
                         + " ar2_13Abnormal3 ar2_13Normal4 ar2_13Abnormal4 ar2_13Normal5 ar2_13Abnormal5"
@@ -132,55 +133,55 @@ final class NativeNewbornColumns {
                         "pg2_formDate pg2_11Date1 pg2_11Date2 pg2_11Date3 pg2_11Date4 pg2_11Date5 pg2_11Date6"
                         + " pg2_11Date7 pg2_11Date8 pg2_11Date9 pg2_11Date10 pg2_11Date11 pg2_11Date12"
                         + " pg2_11Date13", 2),
-            group("varchar(200)", true, Kind.TEXT,
+            group(Column.varchar(200), true, Kind.TEXT,
                         "ar2_10List1 ar2_10List2 ar2_10List3", 2, 3),
-            group("varchar(200)", true, Kind.TEXT,
+            group(Column.varchar(200), true, Kind.TEXT,
                         "pg2_11List1 pg2_11List2 pg2_11List3 pg2_11List4 pg2_11List5 pg2_11List6 pg2_11List7"
                         + " pg2_11List8 pg2_11List9 pg2_11List10 pg2_11List11 pg2_11List12 pg2_11List13", 2),
-            group("varchar(30)", true, Kind.TEXT,
+            group(Column.varchar(30), true, Kind.TEXT,
                         "ar2_12Method ar2_12Analg", 2, 3),
-            group("varchar(60)", true, Kind.TEXT,
+            group(Column.varchar(60), true, Kind.TEXT,
                         "ar2_12Signature ar2_13Comment1 ar2_13Comment2 ar2_13Comment3 ar2_13Comment4"
                         + " ar2_13Comment5 ar2_13Comment6 ar2_13Comment7 ar2_13Comment8 ar2_13Comment9"
                         + " ar2_13Comment10 ar2_13Comment11 ar2_13Comment12", 2, 3),
-            group("varchar(6)", true, Kind.TEXT,
+            group(Column.varchar(6), true, Kind.TEXT,
                         "ar2_13Weight ar2_13HeadLen", 2, 3),
-            group("varchar(255)", true, Kind.TEXTAREA,
+            group(Column.varchar(255), true, Kind.TEXTAREA,
                         "ar2_14 ar2_14Problem", 2, 3),
-            group("varchar(200)", true, Kind.TEXTAREA,
+            group(Column.varchar(200), true, Kind.TEXTAREA,
                         "ar2_15OtherHospSpec", 2, 3),
-            group("varchar(20)", true, Kind.TEXT,
+            group(Column.varchar(20), true, Kind.TEXT,
                         "ar2_16FamPhyWhen ar2_16MidwifeWhen ar2_16PediatWhen ar2_16OtherConsulWhen"
                         + " ar2_16ComNurseWhen ar2_16MinistryWhen", 2, 3),
-            group("varchar(80)", true, Kind.TEXT,
+            group(Column.varchar(80), true, Kind.TEXT,
                         "pg2_Signature", 2),
             group("date", true, Kind.TEXT,
                         "pg3_formDate pg3_11Date1 pg3_11Date2 pg3_11Date3 pg3_11Date4 pg3_11Date5 pg3_11Date6"
                         + " pg3_11Date7 pg3_11Date8 pg3_11Date9 pg3_11Date10 pg3_11Date11 pg3_11Date12"
                         + " pg3_11Date13", 3),
-            group("varchar(200)", true, Kind.TEXT,
+            group(Column.varchar(200), true, Kind.TEXT,
                         "pg3_11List1 pg3_11List2 pg3_11List3 pg3_11List4 pg3_11List5 pg3_11List6 pg3_11List7"
                         + " pg3_11List8 pg3_11List9 pg3_11List10 pg3_11List11 pg3_11List12 pg3_11List13", 3),
-            group("varchar(80)", true, Kind.TEXT,
+            group(Column.varchar(80), true, Kind.TEXT,
                         "pg3_Signature", 3)
         };
     }
 
     static Group[] revised() {
         return new Group[] {
-            group("int(10)", false, null,
+            group(Column.INT_10, false, null,
                         "ID demographic_no"),
-            group("int(10)", true, null,
+            group(Column.INT_10, true, null,
                         "provider_no"),
             group("date", true, null,
                         "formCreated Section13Note1DatePg2 Section13Note2DatePg2 Section13Note3DatePg2"
                         + " Section13Note1DateResolvedPg2 Section13Note2DateResolvedPg2"
                         + " Section13Note3DateResolvedPg2"),
-            group("timestamp", false, null,
+            group(Column.TIMESTAMP, false, null,
                         "formEdited"),
-            group("char(3)", true, null,
+            group(Column.fixedChar(3), true, null,
                         "c_lastVisited"),
-            group("varchar(70)", true, Kind.TEXT,
+            group(Column.varchar(70), true, Kind.TEXT,
                         "MothersName MothersAge MothersHospitalID SurNewBorn FathersName FathersAge G T P A L"
                         + " EDD ExposuretoSubstancesOtherRisk HeartRate1min HeartRate5min HeartRate10min"
                         + " Resp1min Resp5min Resp10min MuscleTone1min MuscleTone5min MuscleTone10min"
@@ -196,7 +197,7 @@ final class NativeNewbornColumns {
                         + " Section6HeadCircumferenceCM Section6HeadCircumferencePercent Section7umbilicalCM"
                         + " Section8GestationalAgeAntenatalHistory Section8GestationalAgeByExam Section12Other"
                         + " Section8DATE Section8TIME Section8SIGNATURE"),
-            group("varchar(70)", true, null,
+            group(Column.varchar(70), true, null,
                         "LastName Section9DatePg2 Section9PrintNamePg2 Section9SignaturePg2 Section10DatePg2"
                         + " Section10MetabolicScreeningAgePg2"
                         + " Section10MetabolicScreeningBilirubinScreeningAgePg2 Section11DatePg2"
@@ -207,7 +208,7 @@ final class NativeNewbornColumns {
                         + " Section18FamilyPhsicianDatePg2 Section18MidwifeDatePg2 Section18PediatricianDatePg2"
                         + " Section18OtherConsultantDatePg2 Section18PublicHealthNurseDatePg2"
                         + " Section18MinistryforChildernDatePg2 Pg2_formDate"),
-            group("tinyint(1)", true, Kind.CHECKBOX,
+            group(Column.TINYINT_1, true, Kind.CHECKBOX,
                         "LMP US ExposuretoSubstancesTobacco ExposuretoSubstancesAlcohol"
                         + " ExposuretoSubstancesMedication ExposuretoSubstancesOther SkinToSkin RadiantWarmer"
                         + " PositionedOther AmnioticFluidClear AmnioticFluidMeconium AmnioticFluidBloody"
@@ -243,7 +244,7 @@ final class NativeNewbornColumns {
                         + " Section8MusculoSkeletalHipAbnormality Section8MusculoSkeletalExtremityAbnormality"
                         + " Section8NeurologicalNormal Section8NeurologicalHypotonia Section8NeurologicalCry"
                         + " Section8NeurologicalJittery Section8NeurologicalReflexes"),
-            group("varchar(70)", true, Kind.SELECT,
+            group(Column.varchar(70), true, Kind.SELECT,
                         "BloodGroup Rh Antibodies Section4DeliveryType"),
             group("text", true, Kind.TEXT,
                         "ExposuretoSubstancesOtherText PositionedOtherText Section5EyeProphylaxisOtherText"
@@ -251,7 +252,7 @@ final class NativeNewbornColumns {
                         + " Section8HeadText Section8EENTText Section8RespiratoryText Section8CVSText"
                         + " Section8AbdomenText Section8UmbilicalCordText Section8GenitorectalText"
                         + " Section8MusculoSkeletaltext Section8NeurologicalText"),
-            group("varchar(70)", true, Kind.TEXT,
+            group(Column.varchar(70), true, Kind.TEXT,
                         "Section9Date Section9PrintName Section9Signature Section10Date"
                         + " Section10MetabolicScreeningAge Section10MetabolicScreeningBilirubinScreeningAge"
                         + " Section11Date Section12Date Section12Supplementation Section14Date1 Section14Date2"
@@ -260,7 +261,7 @@ final class NativeNewbornColumns {
                         + " Section17OtherHospitalSpecify Section18FamilyPhsicianDate Section18MidwifeDate"
                         + " Section18PediatricianDate Section18OtherConsultantDate"
                         + " Section18PublicHealthNurseDate Section18MinistryforChildernDate", 2),
-            group("tinyint(1)", true, Kind.CHECKBOX,
+            group(Column.TINYINT_1, true, Kind.CHECKBOX,
                         "Section9Yes Section9Passed Section9PassedWithRiskFactor Section9No Section9Declined"
                         + " Section9NA Section9AdditionalScreening Section9DiagnosticAssessment Section9Other"
                         + " Section10MetabolicScreeningYes Section10MetabolicScreeningNo"
@@ -300,10 +301,10 @@ final class NativeNewbornColumns {
                         + " Section13Note2DateResolved Section13Note3DateResolved", 2),
             group("text", true, Kind.TEXTAREA,
                         "Section16Text ProblemsrequiringFollowup", 2),
-            group("varchar(70)", true, Kind.TEXT,
+            group(Column.varchar(70), true, Kind.TEXT,
                         "c_hospitalName c_surname c_givenName c_address c_city c_province c_postal c_phone"
                         + " c_phyMid", 1, 2, 3),
-            group("tinyint(1)", true, null,
+            group(Column.TINYINT_1, true, null,
                         "Section9YesPg2 Section9PassedPg2 Section9PassedWithRiskFactorPg2 Section9NoPg2"
                         + " Section9DeclinedPg2 Section9NAPg2 Section9AdditionalScreeningPg2"
                         + " Section9DiagnosticAssessmentPg2 Section9OtherPg2 Section10MetabolicScreeningYesPg2"
@@ -344,7 +345,7 @@ final class NativeNewbornColumns {
                         + " Section15MusculoskeletalCommentPg2 Section15NeurologicalCommentPg2"
                         + " Section15OtherCommentPg2 Section16TextPg2 Section16CommentPg2"
                         + " ProblemsrequiringFollowupPg2"),
-            group("varchar(70)", true, Kind.TEXT,
+            group(Column.varchar(70), true, Kind.TEXT,
                         "Section9DatePg3 Section9PrintNamePg3 Section9SignaturePg3 Section10DatePg3"
                         + " Section10MetabolicScreeningAgePg3"
                         + " Section10MetabolicScreeningBilirubinScreeningAgePg3 Section11DatePg3"
@@ -355,7 +356,7 @@ final class NativeNewbornColumns {
                         + " Section18FamilyPhsicianDatePg3 Section18MidwifeDatePg3 Section18PediatricianDatePg3"
                         + " Section18OtherConsultantDatePg3 Section18PublicHealthNurseDatePg3"
                         + " Section18MinistryforChildernDatePg3", 3),
-            group("tinyint(1)", true, Kind.CHECKBOX,
+            group(Column.TINYINT_1, true, Kind.CHECKBOX,
                         "Section9YesPg3 Section9PassedPg3 Section9PassedWithRiskFactorPg3 Section9NoPg3"
                         + " Section9DeclinedPg3 Section9NAPg3 Section9AdditionalScreeningPg3"
                         + " Section9DiagnosticAssessmentPg3 Section9OtherPg3 Section10MetabolicScreeningYesPg3"
@@ -401,7 +402,7 @@ final class NativeNewbornColumns {
                         + " Section13Note3DateResolvedPg3", 3),
             group("text", true, Kind.TEXTAREA,
                         "Section16TextPg3 ProblemsrequiringFollowupPg3", 3),
-            group("varchar(12)", true, Kind.TEXT,
+            group(Column.varchar(12), true, Kind.TEXT,
                         "pg1_formDate", 1, 2, 3)
         };
     }

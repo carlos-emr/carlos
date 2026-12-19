@@ -44,12 +44,16 @@ import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
 /** One authorized version, including columns that have no corresponding screen control. */
 record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues values,
                       Map<String, Integer> unusual, RourkeEdition edition) {
+    private static final String FORM_CREATED = "formCreated";
+    private static final String CONFIRMED_INCOMPLETE = "confirmedIncomplete";
+    private static final String START_OF_GESTATION = "c_startOfGestation";
+
     RourkeSnapshot(int patient, int source, int latest, LegacyFormValues values, Map<String, Integer> unusual) {
         this(patient, source, latest, values, unusual, RourkeEdition.GUIDE_2017);
     }
 
     private static final Set<String> HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
-            "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
+            FORM_CREATED, "studyID", "structuredEditor", CONFIRMED_INCOMPLETE, "submit");
 
     RourkeSnapshot {
         unusual = Map.copyOf(unusual);
@@ -67,7 +71,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
     }
 
     String created() {
-        return Objects.toString(values.columns().get("formCreated"), "");
+        return Objects.toString(values.columns().get(FORM_CREATED), "");
     }
 
     String fingerprint() {
@@ -81,14 +85,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
 
     /** The host decoded duplicate-free sparse edits. An unchecked member of a touched group is explicit. */
     Revision patch(FormBindings bindings, String expected, Map<String, String> posted) {
-        if (!edition.year.equals(bindings.edition()) || edition.archived(values.columns())) {
-            throw new IllegalArgumentException("Unavailable edition or archived record");
-        }
-        if (!fingerprint().equals(expected)) throw new RehabSubmission.Stale();
-        if (!created().equals(posted.get("formCreated")) || !"".equals(posted.get("studyID"))
-                || !("".equals(posted.get("confirmedIncomplete")) || "true".equals(posted.get("confirmedIncomplete")))) {
-            throw new IllegalArgumentException("Invalid native headers");
-        }
+        checkHeaders(bindings, expected, posted);
         var pending = new HashSet<>(posted.keySet());
         pending.removeAll(HEADERS);
         var edits = new ArrayList<LegacyPatchService.Edit>();
@@ -101,33 +98,48 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
             else if (!edition.preserved(key) && !LOCKED.contains(key) && !edition.noteKeys.contains(key)) columns.add(key);
             if (!pending.remove(key)) continue;
             var value = posted.get(key);
-            if (field.kind().flag()) {
-                State state = switch (value) {
-                    case "on" -> State.TRUE;
-                    case "" -> State.FALSE;
-                    default -> throw new IllegalArgumentException("Invalid native flag");
-                };
-                edits.add(new FlagEdit(key, state));
-                // A header or scalar name can also occur in imported flags. Only a flag edit replaces its raw value.
-                retained.remove(key);
-            } else if (edition.noteKeys.contains(key)) {
-                edits.add(new ExtensionEdit(key, normalize(edition, key, value)));
-            } else {
-                if (!columns.contains(key)) throw new IllegalArgumentException("Read-only column");
-                edits.add(new ColumnEdit(key, normalize(edition, key, value)));
-            }
+            edits.add(edit(field, value, columns, retained));
         }
         if (!pending.isEmpty()) throw new IllegalArgumentException("Unknown native edit");
         var policy = new LegacyPatchService(columns, flags, bindings.groups(), edition.noteKeys);
         var candidate = policy.apply(values, fingerprint(), expected, edits);
         FormSubmissionValidator.validate(bindings, values, candidate, source == 0,
-                "true".equals(posted.get("confirmedIncomplete")), edition.noteKeys);
-        String start = candidate.columns().get("c_startOfGestation");
+                "true".equals(posted.get(CONFIRMED_INCOMPLETE)), edition.noteKeys);
+        String start = candidate.columns().get(START_OF_GESTATION);
         String birth = candidate.columns().get("c_birthDate");
-        if (start != null && birth != null && !Objects.equals(start, values.columns().get("c_startOfGestation"))) {
+        if (start != null && birth != null && !Objects.equals(start, values.columns().get(START_OF_GESTATION))) {
             CompletedWeeksCalculator.calculate(parseDate(start), parseDate(birth));
         }
         return new Revision(candidate, retained);
+    }
+
+    private void checkHeaders(FormBindings bindings, String expected, Map<String, String> posted) {
+        if (!edition.year.equals(bindings.edition()) || edition.archived(values.columns())) {
+            throw new IllegalArgumentException("Unavailable edition or archived record");
+        }
+        if (!fingerprint().equals(expected)) throw new RehabSubmission.Stale();
+        if (!created().equals(posted.get(FORM_CREATED)) || !"".equals(posted.get("studyID"))
+                || !("".equals(posted.get(CONFIRMED_INCOMPLETE)) || "true".equals(posted.get(CONFIRMED_INCOMPLETE)))) {
+            throw new IllegalArgumentException("Invalid native headers");
+        }
+    }
+
+    private LegacyPatchService.Edit edit(FormBindings.Field field, String value, Set<String> columns,
+                                         Map<String, Integer> retained) {
+        String key = field.key();
+        if (field.kind().flag()) {
+            State state = switch (value) {
+                case "on" -> State.TRUE;
+                case "" -> State.FALSE;
+                default -> throw new IllegalArgumentException("Invalid native flag");
+            };
+            // A header or scalar name can also occur in imported flags. Only a flag edit replaces its raw value.
+            retained.remove(key);
+            return new FlagEdit(key, state);
+        }
+        if (edition.noteKeys.contains(key)) return new ExtensionEdit(key, normalize(edition, key, value));
+        if (!columns.contains(key)) throw new IllegalArgumentException("Read-only column");
+        return new ColumnEdit(key, normalize(edition, key, value));
     }
 
     /** Prevent unknown imported flags from shadowing report parameters or supplying image URLs. */
@@ -143,7 +155,13 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
             }
         }
         for (String key : HIDDEN) result.setProperty(key, Objects.toString(values.columns().get(key), ""));
-        String start = result.getProperty("c_startOfGestation", "");
+        result.setProperty("c_gestationalAge", gestationalAge(result));
+        result.setProperty("updated", "false");
+        return result;
+    }
+
+    private static String gestationalAge(Properties result) {
+        String start = result.getProperty(START_OF_GESTATION, "");
         String birth = result.getProperty("c_birthDate", "");
         String age = "";
         if (!start.isBlank() && !birth.isBlank()) {
@@ -155,12 +173,10 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
                 if (from.getYear() > 0 && !to.isBefore(from)) {
                     age = CompletedWeeksCalculator.calculate(from, to).orElseThrow() + " weeks";
                 }
-            } catch (IllegalArgumentException | ArithmeticException invalidHistory) {
+            } catch (IllegalArgumentException | ArithmeticException _) {
                 age = "";
             }
         }
-        result.setProperty("c_gestationalAge", age);
-        result.setProperty("updated", "false");
-        return result;
+        return age;
     }
 }

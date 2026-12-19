@@ -41,6 +41,10 @@ enum NativeVisitTable {
     ORIGINAL("Rourke", "2000", 3, originalColumns()),
     FOUR_GUIDE("Rourke2006", "2006", 4, fourGuideColumns());
 
+    private static final String FORM_EDITED = "formEdited";
+    private static final String PATIENT_NAME = "c_pName";
+    private static final String BIRTH_DATE = "c_birthDate";
+
     final String formClass;
     final String edition;
     final String entry;
@@ -80,7 +84,7 @@ enum NativeVisitTable {
         String table = "form" + formClass;
         this.entry = table.toLowerCase(Locale.ROOT);
         this.schema = new NativeRowStore.Schema(table, "ID", columns, columns.values().stream()
-                .filter(c -> !"ID".equals(c.name()) && !"formEdited".equals(c.name())).toList());
+                .filter(c -> !"ID".equals(c.name()) && !FORM_EDITED.equals(c.name())).toList());
         this.pages = IntStream.rangeClosed(1, count).mapToObj(i -> entry + "p" + i).toList();
         this.alternate = count == 3 ? IntStream.rangeClosed(1, count).mapToObj(i -> entry + i).toList() : List.of();
         var approved = new java.util.ArrayList<>(List.of(entry));
@@ -110,7 +114,7 @@ enum NativeVisitTable {
     }
 
     boolean editable(String key, int page, boolean numeric) {
-        return visible(key, numeric) && !Set.of("c_birthDate", "c_pName").contains(key)
+        return visible(key, numeric) && !Set.of(BIRTH_DATE, PATIENT_NAME).contains(key)
                 && (pageOf(key) == page || key.startsWith("c_") && pageOf(key) < page && mirrored(key));
     }
 
@@ -127,23 +131,27 @@ enum NativeVisitTable {
         var expected = new HashSet<>(schema.columns().keySet());
         expected.removeIf(key -> !visible(key, numeric));
         for (var field : bindings.fields()) {
-            String key = field.key();
-            Column column = schema.columns().get(key);
-            if (column == null || !expected.remove(key) || field.page() != pageOf(key)
-                    || field.kind() != (this == ORIGINAL && !numeric && LEGACY_SINGLE_LINES.contains(key)
-                        ? Kind.TEXTAREA : column.kind())) {
-                throw new IOException("Invalid visit guide binding");
-            }
-            boolean date = "date".equals(column.type()) && !"c_birthDate".equals(key);
-            boolean protectedField = Set.of("c_pName", "c_birthDate").contains(key) || (date && this == FOUR_GUIDE);
-            if (field.readOnly() != protectedField || date != (field.semantics().valueType() == FormBindings.ValueType.DATE)
-                    || date && (field.semantics().dateOrder() == FormBindings.DateOrder.YEAR_FIRST) != (this == ORIGINAL)
-                    || (field.kind() == Kind.RADIO && (field.group() == null
-                        || !Set.of(field.group() + "Ok", field.group() + "No").contains(key)))) {
-                throw new IOException("Inconsistent visit guide semantics");
-            }
+            validateField(field, numeric, expected);
         }
         if (!expected.isEmpty()) throw new IOException("Missing visit guide fields");
+    }
+
+    private void validateField(FormBindings.Field field, boolean numeric, Set<String> expected) throws IOException {
+        String key = field.key();
+        Column column = schema.columns().get(key);
+        if (column == null || !expected.remove(key) || field.page() != pageOf(key)
+                || field.kind() != (this == ORIGINAL && !numeric && LEGACY_SINGLE_LINES.contains(key)
+                    ? Kind.TEXTAREA : column.kind())) {
+            throw new IOException("Invalid visit guide binding");
+        }
+        boolean date = "date".equals(column.type()) && !BIRTH_DATE.equals(key);
+        boolean protectedField = Set.of(PATIENT_NAME, BIRTH_DATE).contains(key) || (date && this == FOUR_GUIDE);
+        if (field.readOnly() != protectedField || date != (field.semantics().valueType() == FormBindings.ValueType.DATE)
+                || date && (field.semantics().dateOrder() == FormBindings.DateOrder.YEAR_FIRST) != (this == ORIGINAL)
+                || (field.kind() == Kind.RADIO && (field.group() == null
+                    || !Set.of(field.group() + "Ok", field.group() + "No").contains(key)))) {
+            throw new IOException("Inconsistent visit guide semantics");
+        }
     }
 
     private static void columns(Map<String, Column> columns, String type, boolean nullable, Kind kind, String names) {
@@ -156,17 +164,17 @@ enum NativeVisitTable {
 
     private static Map<String, Column> originalColumns() {
         var result = new LinkedHashMap<String, Column>();
-        columns(result, "int(10)", false, null,
+        columns(result, Column.INT_10, false, null,
                 "ID");
-        columns(result, "int(10)", true, null,
+        columns(result, Column.INT_10, true, null,
                 "demographic_no provider_no");
         columns(result, "date", true, null,
                 "formCreated");
-        columns(result, "timestamp", false, null,
-                "formEdited");
-        columns(result, "char(3)", true, null,
+        columns(result, Column.TIMESTAMP, false, null,
+                FORM_EDITED);
+        columns(result, Column.fixedChar(3), true, null,
                 "c_lastVisited");
-        columns(result, "mediumtext", true, Kind.TEXTAREA,
+        columns(result, Column.MEDIUMTEXT, true, Kind.TEXTAREA,
                 "c_birthRemarks c_riskFactors p1_pConcern1w p1_pConcern2w p1_pConcern1m p1_pConcern2m"
                 + " p2_pConcern4m p2_pConcern6m p2_pConcern9m p2_pConcern12m p3_pConcern18m p3_pConcern2y"
                 + " p3_pConcern4y");
@@ -193,7 +201,7 @@ enum NativeVisitTable {
         columns(result, "date", true, Kind.TEXT,
                 "c_birthDate p1_date1w p1_date2w p1_date1m p1_date2m p2_date4m p2_date6m p2_date9m p2_date12m"
                 + " p3_date18m p3_date2y p3_date4y");
-        columns(result, "tinyint(1)", true, Kind.CHECKBOX,
+        columns(result, Column.TINYINT_1, true, Kind.CHECKBOX,
                 "p1_breastFeeding1w p1_formulaFeeding1w p1_stoolUrine1w p1_breastFeeding2w p1_formulaFeeding2w"
                 + " p1_stoolUrine2w p1_breastFeeding1m p1_formulaFeeding1m p1_stoolUrine1m p1_breastFeeding2m"
                 + " p1_formulaFeeding2m p1_carSeat1w p1_cribSafety1w p1_sleeping1w p1_sooth1w p1_bonding1w"
@@ -241,17 +249,17 @@ enum NativeVisitTable {
 
     private static Map<String, Column> fourGuideColumns() {
         var result = new LinkedHashMap<String, Column>();
-        columns(result, "int(10)", false, null,
+        columns(result, Column.INT_10, false, null,
                 "ID");
-        columns(result, "int(10)", true, null,
+        columns(result, Column.INT_10, true, null,
                 "demographic_no provider_no");
         columns(result, "date", true, null,
                 "formCreated");
-        columns(result, "timestamp", false, null,
-                "formEdited");
-        columns(result, "char(3)", true, null,
+        columns(result, Column.TIMESTAMP, false, null,
+                FORM_EDITED);
+        columns(result, Column.fixedChar(3), true, null,
                 "c_lastVisited");
-        columns(result, "mediumtext", true, Kind.TEXTAREA,
+        columns(result, Column.MEDIUMTEXT, true, Kind.TEXTAREA,
                 "c_birthRemarks c_riskFactors c_famHistory p1_pConcern1w p1_pConcern2w p1_pConcern1m"
                 + " p1_development1w p1_development2w p1_development1m p1_problems1w p1_problems2w p1_problems1m"
                 + " p2_pConcern2m p2_pConcern4m p2_pConcern6m p2_nutrition2m p2_nutrition4m p2_development2m"
@@ -259,21 +267,21 @@ enum NativeVisitTable {
                 + " p3_pConcern12m p3_pConcern15m p3_nutrition12m p3_nutrition15m p3_development9m"
                 + " p3_development12m p3_problems9m p3_problems12m p3_problems15m p4_pConcern18m p4_pConcern24m"
                 + " p4_pConcern48m p4_problems18m p4_problems24m p4_problems48m");
-        columns(result, "varchar(60)", true, Kind.TEXT,
-                "c_pName");
+        columns(result, Column.varchar(60), true, Kind.TEXT,
+                PATIENT_NAME);
         columns(result, "date", true, Kind.TEXT,
                 "c_birthDate p1_date1w p1_date2w p1_date1m p2_date2m p2_date4m p2_date6m p3_date9m p3_date12m"
                 + " p3_date15m p4_date18m p4_date24m p4_date48m");
-        columns(result, "varchar(6)", true, Kind.TEXT,
+        columns(result, Column.varchar(6), true, Kind.TEXT,
                 "c_length c_headCirc");
-        columns(result, "varchar(7)", true, Kind.TEXT,
+        columns(result, Column.varchar(7), true, Kind.TEXT,
                 "c_birthWeight c_dischargeWeight");
-        columns(result, "varchar(5)", true, Kind.TEXT,
+        columns(result, Column.varchar(5), true, Kind.TEXT,
                 "p1_ht1w p1_wt1w p1_hc1w p1_ht2w p1_wt2w p1_hc2w p1_ht1m p1_wt1m p1_hc1m p2_ht2m p2_wt2m"
                 + " p2_hc2m p2_ht4m p2_wt4m p2_hc4m p2_ht6m p2_wt6m p2_hc6m p3_ht9m p3_wt9m p3_hc9m p3_ht12m"
                 + " p3_wt12m p3_hc12m p3_ht15m p3_wt15m p3_hc15m p4_ht18m p4_wt18m p4_hc18m p4_ht24m p4_wt24m"
                 + " p4_hc24m p4_ht48m p4_wt48m");
-        columns(result, "tinyint(1)", true, Kind.CHECKBOX,
+        columns(result, Column.TINYINT_1, true, Kind.CHECKBOX,
                 "p1_breastFeeding1w p1_formulaFeeding1w p1_stoolUrine1w p1_breastFeeding2w p1_formulaFeeding2w"
                 + " p1_stoolUrine2w p1_breastFeeding1m p1_formulaFeeding1m p1_stoolUrine1m p1_skin1w"
                 + " p1_fontanelles1w p1_eyes1w p1_ears1w p1_heartLungs1w p1_umbilicus1w p1_femoralPulses1w"
@@ -296,9 +304,9 @@ enum NativeVisitTable {
                 + " p4_corneal18m p4_hearing18m p4_tonsil18m p4_bloodpressure24m p4_eyes24m p4_corneal24m"
                 + " p4_hearing24m p4_tonsil24m p4_bloodpressure48m p4_eyes48m p4_corneal48m p4_hearing48m"
                 + " p4_tonsil48m");
-        columns(result, "varchar(250)", true, null,
+        columns(result, Column.varchar(250), true, null,
                 "p1_nutrition1w p1_nutrition2w p1_nutrition1m");
-        columns(result, "tinyint(1)", true, Kind.RADIO,
+        columns(result, Column.TINYINT_1, true, Kind.RADIO,
                 "p1_carSeatOk p1_carSeatNo p1_sleepPosOk p1_sleepPosNo p1_cribSafetyOk p1_cribSafetyNo"
                 + " p1_firearmSafetyOk p1_firearmSafetyNo p1_smokeSafetyOk p1_smokeSafetyNo p1_hotWaterOk"
                 + " p1_hotWaterNo p1_safeToysOk p1_safeToysNo p1_sleepCryOk p1_sleepCryNo p1_soothabilityOk"
@@ -370,7 +378,7 @@ enum NativeVisitTable {
                 + " p4_hops1footOk p4_hops1footNo p4_sharesWillinglyOk p4_sharesWillinglyNo p4_worksAloneOk"
                 + " p4_worksAloneNo p4_separatesOk p4_separatesNo p4_noParentsConcerns60mOk"
                 + " p4_noParentsConcerns60mNo");
-        columns(result, "varchar(250)", true, Kind.TEXT,
+        columns(result, Column.varchar(250), true, Kind.TEXT,
                 "p1_signature2w p2_signature2m p2_signature4m p3_signature9m p3_signature12m p3_signature15m"
                 + " p4_signature18m p4_signature24m p4_signature48m p1_signature1w p1_signature1m p2_signature6m");
         return result;

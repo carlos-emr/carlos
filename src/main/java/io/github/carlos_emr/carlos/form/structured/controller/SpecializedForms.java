@@ -74,15 +74,7 @@ public final class SpecializedForms {
             if (tokens != null) throw new RehabSubmission.Stale();
             return Optional.empty();
         }
-        var account = actor == null ? null : actor.getLoggedInSecurity();
-        if (account == null || account.getSecurityNo() == null || account.getSecurityNo() <= 0
-                || actor.getLoggedInProviderNo() == null || actor.getLoggedInProviderNo().isBlank()) {
-            throw new SecurityException("Authenticated clinician required");
-        }
-        var security = SpringUtils.getBean(SecurityInfoManager.class);
-        String chart = Integer.toString(patient);
-        PatientRecordAccess.require(security, actor, chart, "_demographic", "r");
-        PatientRecordAccess.require(security, actor, chart, "_form", "r");
+        authorizeChart(actor, patient);
         var editors = NativeEditors.forSession(request.getSession(false));
         var ledger = SpringUtils.getBean(NativeFormLedger.class);
         var d = selected.get();
@@ -93,22 +85,45 @@ public final class SpecializedForms {
             d = NativeFormRegistry.historical(d, ledger.provenance(actor, d.table(), patient, source));
         }
         boolean opening = "open".equals(operation);
+        String editor = editorToken(request, operation, adapter, tokens, opening);
+        var target = new Target(d, patient, source);
+        boolean history = !opening && historyEditor(editors, actor, target, operation, editor, scope);
+        return Optional.of(new Binding(editors, ledger, actor, target, operation, editor, history));
+    }
+
+    private record Target(Definition definition, int patient, int source) {}
+
+    private static void authorizeChart(LoggedInInfo actor, int patient) {
+        var account = actor == null ? null : actor.getLoggedInSecurity();
+        if (account == null || account.getSecurityNo() == null || account.getSecurityNo() <= 0
+                || actor.getLoggedInProviderNo() == null || actor.getLoggedInProviderNo().isBlank()) {
+            throw new SecurityException("Authenticated clinician required");
+        }
+        var security = SpringUtils.getBean(SecurityInfoManager.class);
+        String chart = Integer.toString(patient);
+        PatientRecordAccess.require(security, actor, chart, "_demographic", "r");
+        PatientRecordAccess.require(security, actor, chart, "_form", "r");
+    }
+
+    private static String editorToken(HttpServletRequest request, String operation, SpecializedFormAdapter adapter,
+                                      String[] tokens, boolean opening) {
         if (opening && tokens != null || !opening && (!"POST".equals(request.getMethod())
                 || !adapter.operations().contains(operation) || tokens == null || tokens.length != 1)) {
             throw new RehabSubmission.Stale();
         }
-        var editor = opening ? "" : tokens[0];
-        boolean history = false;
-        if (!opening) {
-            var ticket = editors.pending(editor, actor, patient, source);
-            if (ticket == null || !ticket.key().equals(d.key())) throw new RehabSubmission.Stale();
-            history = (HISTORY + "/" + scope).equals(ticket.fingerprint());
-            if (!history && !(EDIT + "/" + scope).equals(ticket.fingerprint())) throw new RehabSubmission.Stale();
-            if (history && !readOnlyAction(d, operation)) {
-                throw new SecurityException("Unsupported specialized form operation");
-            }
+        return opening ? "" : tokens[0];
+    }
+
+    private static boolean historyEditor(NativeEditors editors, LoggedInInfo actor, Target target, String operation,
+                                         String editor, String scope) {
+        var ticket = editors.pending(editor, actor, target.patient(), target.source());
+        if (ticket == null || !ticket.key().equals(target.definition().key())) throw new RehabSubmission.Stale();
+        boolean history = (HISTORY + "/" + scope).equals(ticket.fingerprint());
+        if (!history && !(EDIT + "/" + scope).equals(ticket.fingerprint())) throw new RehabSubmission.Stale();
+        if (history && !readOnlyAction(target.definition(), operation)) {
+            throw new SecurityException("Unsupported specialized form operation");
         }
-        return Optional.of(new Binding(editors, ledger, actor, d, patient, source, operation, editor, history));
+        return history;
     }
 
     private static void validate(String scope) {
@@ -134,14 +149,14 @@ public final class SpecializedForms {
         private final String editor;
         private final boolean history;
 
-        private Binding(NativeEditors editors, NativeFormLedger ledger, LoggedInInfo actor, Definition definition,
-                        int patient, int source, String operation, String editor, boolean history) {
+        private Binding(NativeEditors editors, NativeFormLedger ledger, LoggedInInfo actor, Target target,
+                        String operation, String editor, boolean history) {
             this.editors = editors;
             this.ledger = ledger;
             this.actor = actor;
-            this.definition = definition;
-            this.patient = patient;
-            this.source = source;
+            this.definition = target.definition();
+            this.patient = target.patient();
+            this.source = target.source();
             this.operation = operation;
             this.editor = editor;
             this.history = history;

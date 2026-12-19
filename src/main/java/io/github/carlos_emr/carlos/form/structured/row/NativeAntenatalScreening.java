@@ -28,6 +28,9 @@ import java.util.Set;
 
 /** EPDS has four controls per nullable integer, not four independent checkbox columns. */
 final class NativeAntenatalScreening {
+    private static final String SCORE_WEIGHT = "weight";
+    private static final String ANSWER_PATTERN = "[0-3]";
+
     private NativeAntenatalScreening() {}
 
     private static final String EPDS = "ar2_EPDSscore";
@@ -51,15 +54,15 @@ final class NativeAntenatalScreening {
                 String key = index == 0 ? name : name + "_" + (index + 1);
                 int score = number == 3 || number >= 5 ? 3 - index : index;
                 codes.put(key, Integer.toString(score));
-                terms.add(Map.of("key", key, "weight", score));
+                terms.add(Map.of("key", key, SCORE_WEIGHT, score));
             }
         }
         GROUPS = List.copyOf(groups);
         CODES = Map.copyOf(codes);
         var tweak = new ArrayList<Map<String, Object>>();
-        tweak.add(Map.of("key", DRINKS, "above", 2, "weight", 2));
+        tweak.add(Map.of("key", DRINKS, "above", 2, SCORE_WEIGHT, 2));
         for (var question : QUESTIONS) {
-            tweak.add(Map.of("key", question, "equals", "Yes", "weight", weight(question)));
+            tweak.add(Map.of("key", question, "equals", "Yes", SCORE_WEIGHT, weight(question)));
         }
         SCORES = List.of(Map.of("output", EPDS, "terms", List.copyOf(terms)),
                 Map.of("output", TWEAK, "terms", List.copyOf(tweak)));
@@ -82,28 +85,28 @@ final class NativeAntenatalScreening {
 
     static boolean validStored(String key, String value, Map<String, String> raw) {
         if (value == null || value.isEmpty()) return true;
-        if (CODES.containsKey(key)) return value.matches("[0-3]");
+        if (CODES.containsKey(key)) return value.matches(ANSWER_PATTERN);
         if (QUESTIONS.contains(key)) return "Yes".equalsIgnoreCase(value) || "No".equalsIgnoreCase(value);
         if (DRINKS.equals(key)) return validDrinks(value);
         try {
             if (EPDS.equals(key)) {
-                return value.matches("[0-9]|[12][0-9]|30") && epdsTotal(raw).consistent(value, GROUPS.size());
+                return value.matches("\\d|[12]\\d|30") && epdsTotal(raw).consistent(value, GROUPS.size());
             }
             if (TWEAK_COLUMN.equals(key) || TWEAK.equals(key)) {
                 return value.matches("[0-7]") && tweakTotal(raw).consistent(value, QUESTIONS.size() + 1);
             }
             return true;
-        } catch (IllegalArgumentException invalidAnswer) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
 
     private static boolean validDrinks(String value) {
         if (value == null || value.isEmpty()) return true;
-        if (!value.matches("[0-9]+")) return false;
+        if (!value.matches("\\d+")) return false;
         try {
             return Integer.parseInt(value) >= 0;
-        } catch (NumberFormatException overflow) {
+        } catch (NumberFormatException _) {
             return false;
         }
     }
@@ -145,7 +148,7 @@ final class NativeAntenatalScreening {
         for (int i = 1; i <= GROUPS.size(); i++) {
             String value = candidate.get(epds(i));
             if (value == null) continue;
-            if (!value.matches("[0-3]")) throw new IllegalArgumentException("Unrecognized EPDS answer");
+            if (!value.matches(ANSWER_PATTERN)) throw new IllegalArgumentException("Unrecognized EPDS answer");
             answered++;
             total += Integer.parseInt(value);
         }
@@ -162,7 +165,7 @@ final class NativeAntenatalScreening {
             else if (!"".equals(value)) throw new IllegalArgumentException("Conflicting screening choices");
         }
         if (selected != null) return selected;
-        if (old != null && !old.matches("[0-3]")) {
+        if (old != null && !old.matches(ANSWER_PATTERN)) {
             throw new IllegalArgumentException("Choose a replacement for the unrecognized EPDS answer");
         }
         // A sparse unchecked post for a different radio must not erase the stored choice.

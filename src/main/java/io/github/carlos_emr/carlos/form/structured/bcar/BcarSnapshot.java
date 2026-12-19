@@ -90,11 +90,41 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         var text = new HashMap<String, String>();
         var flags = new HashMap<String, Boolean>();
         var issues = new HashMap<String, String>();
+        var projection = new Projection(text, flags, issues);
         for (Binding binding : layout.bindings().values()) {
+            if (!binding.name().equals(BcarLayout.COPY)) projection.add(binding, layout, raw, source, chart);
+        }
+        projectCopyFlags(layout, text, flags);
+        markConflicts(layout, flags, issues);
+        return new BcarSnapshot(patient, source, latest, created, author, raw,
+                new LegacyFormValues(text, flags, Map.of()), issues);
+    }
+
+    private static void projectCopyFlags(BcarLayout layout, Map<String, String> text, Map<String, Boolean> flags) {
+        for (var binding : layout.bindings().values()) {
+            if (!BcarLayout.COPY.equals(binding.name())) continue;
+            int page = binding.field().page();
+            String partner = text.get(layout.displayKey(page, "t_partnerName"));
+            String father = text.get(layout.displayKey(page, "t_biologicalFatherName"));
+            flags.put(binding.field().key(), partner != null && partner.equals(father));
+        }
+    }
+
+    private static void markConflicts(BcarLayout layout, Map<String, Boolean> flags, Map<String, String> issues) {
+        for (var groups : layout.groups().values()) {
+            for (var group : groups) {
+                if (group.stream().filter(k -> Boolean.TRUE.equals(flags.get(k))).count() > 1) {
+                    for (String key : group) issues.put(key, Issue.CONFLICT.code());
+                }
+            }
+        }
+    }
+
+    private record Projection(Map<String, String> text, Map<String, Boolean> flags, Map<String, String> issues) {
+        void add(Binding binding, BcarLayout layout, Map<Key, Stored> raw, int source, Properties chart) {
             var field = binding.field();
             String key = field.key();
             String name = binding.name();
-            if (name.equals(BcarLayout.COPY)) continue;
             Stored shortRow = raw.get(new Key(binding.coordinate(), false));
             Stored longRow = raw.get(new Key(binding.coordinate(), true));
             Stored row = longRow == null ? shortRow : longRow;
@@ -112,22 +142,6 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 }
             }
         }
-        for (var binding : layout.bindings().values()) {
-            if (!BcarLayout.COPY.equals(binding.name())) continue;
-            int page = binding.field().page();
-            String partner = text.get(layout.displayKey(page, "t_partnerName"));
-            String father = text.get(layout.displayKey(page, "t_biologicalFatherName"));
-            flags.put(binding.field().key(), partner != null && partner.equals(father));
-        }
-        for (var groups : layout.groups().values()) {
-            for (var group : groups) {
-                if (group.stream().filter(k -> Boolean.TRUE.equals(flags.get(k))).count() > 1) {
-                    for (String key : group) issues.put(key, Issue.CONFLICT.code());
-                }
-            }
-        }
-        return new BcarSnapshot(patient, source, latest, created, author, raw,
-                new LegacyFormValues(text, flags, Map.of()), issues);
     }
 
     String fingerprint(int page) {
@@ -151,7 +165,7 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         try {
             var parsed = LocalDate.parse(value, DOB);
             return parsed.getYear() > 0 && !parsed.isAfter(LocalDate.now()) ? parsed : null;
-        } catch (DateTimeParseException invalid) {
+        } catch (DateTimeParseException _) {
             return null; // Keep the original visible and flagged, without calculating a misleading age.
         }
     }
@@ -189,24 +203,8 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         for (var entry : posted.entrySet()) {
             var key = entry.getKey();
             if (HEADERS.contains(key)) continue;
-            var binding = layout.bindings().get(key);
-            if (binding == null || binding.field().page() != page || binding.field().readOnly()
-                    || binding.name().equals(BcarLayout.COPY)) {
-                throw new IllegalArgumentException("Unexpected BC-AR field");
-            }
-            String value = entry.getValue();
-            if (value == null) throw new IllegalArgumentException("Missing BC-AR field value");
-            if (binding.field().kind().flag()) {
-                value = switch (value) {
-                    case "on" -> "X";
-                    case "" -> "";
-                    default -> throw new IllegalArgumentException("Invalid BC-AR checkbox");
-                };
-                flags.put(key, !value.isEmpty());
-            } else if (!FieldValueRules.valid(binding.field(), value)
-                    || binding.name().startsWith("d_") && !value.isEmpty() && !value.contains("/")) {
-                throw new IllegalArgumentException("Invalid BC-AR field value");
-            }
+            var binding = editableBinding(layout, page, key);
+            String value = submittedValue(binding, key, entry.getValue(), flags);
             touched.add(key);
             change(candidate, binding, value, provider);
         }
@@ -217,16 +215,43 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 throw new IllegalArgumentException("Conflicting BC-AR choices");
             }
         }
-        if (source == 0) {
-            for (var binding : layout.bindings().values()) {
-                var field = binding.field();
-                if (field.page() == page && !field.kind().flag() && !touched.contains(field.key())) {
-                    var prefill = values.columns().get(field.key());
-                    if (prefill != null && !prefill.isEmpty()) change(candidate, binding, prefill, provider);
-                }
+        if (source == 0) applyPrefill(layout, page, touched, candidate, provider);
+        return Map.copyOf(candidate);
+    }
+
+    private static Binding editableBinding(BcarLayout layout, int page, String key) {
+        var binding = layout.bindings().get(key);
+        if (binding == null || binding.field().page() != page || binding.field().readOnly()
+                || binding.name().equals(BcarLayout.COPY)) {
+            throw new IllegalArgumentException("Unexpected BC-AR field");
+        }
+        return binding;
+    }
+
+    private static String submittedValue(Binding binding, String key, String value, Map<String, Boolean> flags) {
+        if (value == null) throw new IllegalArgumentException("Missing BC-AR field value");
+        if (binding.field().kind().flag()) {
+            value = switch (value) {
+                case "on" -> "X";
+                case "" -> "";
+                default -> throw new IllegalArgumentException("Invalid BC-AR checkbox");
+            };
+            flags.put(key, !value.isEmpty());
+        } else if (!FieldValueRules.valid(binding.field(), value)
+                || binding.name().startsWith("d_") && !value.isEmpty() && !value.contains("/")) {
+            throw new IllegalArgumentException("Invalid BC-AR field value");
+        }
+        return value;
+    }
+
+    private void applyPrefill(BcarLayout layout, int page, Set<String> touched, Map<Key, Stored> candidate, String provider) {
+        for (var binding : layout.bindings().values()) {
+            var field = binding.field();
+            if (field.page() == page && !field.kind().flag() && !touched.contains(field.key())) {
+                var prefill = values.columns().get(field.key());
+                if (prefill != null && !prefill.isEmpty()) change(candidate, binding, prefill, provider);
             }
         }
-        return Map.copyOf(candidate);
     }
 
     private static Key storageKey(Map<Key, Stored> candidate, Binding binding) {

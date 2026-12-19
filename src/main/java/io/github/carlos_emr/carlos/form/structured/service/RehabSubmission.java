@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -109,6 +110,21 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
     private LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings,
                                       java.util.function.Predicate<LegacyFormValues> completion,
                                       RehabWorkflow workflow) {
+        String acknowledgement = validateHeader(snapshot);
+        var previous = snapshot.values();
+        var flags = new HashMap<>(previous.flags());
+        var text = new HashMap<>(previous.columns());
+        applyFlags(flags);
+        applyText(bindings, text);
+        var candidate = new LegacyFormValues(text, flags, Map.of());
+        var verified = workflow == null ? Set.<String>of()
+                : workflow.validate(snapshot, candidate, posted.get("confirmedRanges"));
+        FormSubmissionValidator.validate(bindings, previous, candidate, snapshot.source() == 0,
+                !completion.test(candidate) || "true".equals(acknowledgement), Set.of(), verified);
+        return candidate;
+    }
+
+    private String validateHeader(RehabSnapshot snapshot) {
         if (!snapshot.fingerprint().equals(fingerprint)) throw new Stale();
         if (!snapshot.created().equals(posted.get("formCreated"))
                 || !snapshot.studyId().equals(posted.get("studyID"))) {
@@ -118,44 +134,47 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
         if (!"".equals(acknowledgement) && !"true".equals(acknowledgement)) {
             throw new IllegalArgumentException("Invalid acknowledgement");
         }
-        var previous = snapshot.values();
-        var flags = new HashMap<>(previous.flags());
-        var text = new HashMap<>(previous.columns());
-        for (String key : flags.keySet()) {
-            String value = posted.get(key);
+        return acknowledgement;
+    }
+
+    private void applyFlags(Map<String, Boolean> flags) {
+        for (var entry : flags.entrySet()) {
+            String value = posted.get(entry.getKey());
             if (value != null && !"on".equals(value)) throw new IllegalArgumentException("Invalid checkbox");
             boolean checked = value != null;
-            if (checked != Boolean.TRUE.equals(flags.get(key))) flags.put(key, checked);
+            if (checked != Boolean.TRUE.equals(entry.getValue())) entry.setValue(checked);
         }
+    }
+
+    private void applyText(FormBindings bindings, Map<String, String> text) {
         var multiline = bindings.fields().stream().filter(field -> field.kind() == FormBindings.Kind.TEXTAREA)
                 .map(FormBindings.Field::key).collect(Collectors.toUnmodifiableSet());
-        for (String key : text.keySet()) {
-            String value = posted.get(key);
-            if (value == null || value.indexOf(0) >= 0) throw new IllegalArgumentException("Invalid text input");
-            // Browsers submit a textarea with CRLF. Compare its rendered lines without rewriting
-            // untouched imported text, including mixed endings, single-line projections and SQL NULL.
-            String stored = text.get(key);
-            String displayed = stored == null ? "" : stored;
-            if (multiline.contains(key)) {
-                value = lines(value);
-                displayed = lines(displayed);
-            } else {
-                if (value.contains("\n") || value.contains("\r")) {
-                    throw new IllegalArgumentException("Invalid single-line input");
-                }
-                displayed = displayed.replace("\r", "").replace("\n", "");
-            }
-            if (!value.equals(displayed)) {
-                if (value.codePointCount(0, value.length()) > 255) throw new IllegalArgumentException("Text too long");
-                text.put(key, value);
-            }
+        for (var entry : text.entrySet()) {
+            applyTextEntry(entry, multiline);
         }
-        var candidate = new LegacyFormValues(text, flags, Map.of());
-        var verified = workflow == null ? java.util.Set.<String>of()
-                : workflow.validate(snapshot, candidate, posted.get("confirmedRanges"));
-        FormSubmissionValidator.validate(bindings, previous, candidate, snapshot.source() == 0,
-                !completion.test(candidate) || "true".equals(acknowledgement), java.util.Set.of(), verified);
-        return candidate;
+    }
+
+    private void applyTextEntry(Map.Entry<String, String> entry, Set<String> multiline) {
+        String key = entry.getKey();
+        String value = posted.get(key);
+        if (value == null || value.indexOf(0) >= 0) throw new IllegalArgumentException("Invalid text input");
+        // Browsers submit a textarea with CRLF. Compare its rendered lines without rewriting
+        // untouched imported text, including mixed endings, single-line projections and SQL NULL.
+        String stored = entry.getValue();
+        String displayed = stored == null ? "" : stored;
+        if (multiline.contains(key)) {
+            value = lines(value);
+            displayed = lines(displayed);
+        } else {
+            if (value.contains("\n") || value.contains("\r")) {
+                throw new IllegalArgumentException("Invalid single-line input");
+            }
+            displayed = displayed.replace("\r", "").replace("\n", "");
+        }
+        if (!value.equals(displayed)) {
+            if (value.codePointCount(0, value.length()) > 255) throw new IllegalArgumentException("Text too long");
+            entry.setValue(value);
+        }
     }
 
     private static String lines(String value) {

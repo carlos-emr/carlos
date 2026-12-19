@@ -109,7 +109,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
 
     private static boolean validAmount(NativeRowForm form, String key, String value) {
         return form != NativeRowForm.INVOICE || !"amountBilled".equals(key) || value == null || value.isEmpty()
-                || value.matches("[0-9]{1,10}(?:[.][0-9]{1,2})?") && value.length() <= 10;
+                || value.matches("\\d{1,10}(?:[.]\\d{1,2})?") && value.length() <= 10;
     }
 
     String created() {
@@ -121,7 +121,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         try {
             var date = LocalDate.parse(value);
             return form.dayFirst() ? DISPLAY.format(date) : value.replace('-', '/');
-        } catch (DateTimeException invalid) {
+        } catch (DateTimeException _) {
             return value;
         }
     }
@@ -134,39 +134,64 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             var column = control.getValue();
             String key = control.getKey();
             String rawValue = raw.get(column.name());
-            if (form.screening() && column.kind() == FormBindings.Kind.RADIO) {
-                flags.put(key, rawValue == null ? null : rawValue.equals(NativeAntenatalScreening.CODES.get(key)));
-                if (rawValue != null && !rawValue.matches("[0-3]")) issues.put(key, Issue.UNRECOGNIZED.code());
-            } else if (column.flag()) {
-                flags.put(key, rawValue == null ? null : "1".equals(rawValue));
-                if (rawValue != null && !"1".equals(rawValue) && !"0".equals(rawValue)) {
-                    issues.put(key, Issue.UNRECOGNIZED.code());
-                }
+            if (column.flag()) {
+                displayFlag(key, column, rawValue, flags, issues);
             } else {
-                String shown = rawValue;
-                if ("date".equals(column.type()) && rawValue != null) {
-                    shown = form.order() && source == 0 ? rawValue : displayDate(rawValue);
-                } else if (column.kind() == FormBindings.Kind.SELECT && rawValue != null) {
-                    var choice = form.choices(key).stream().filter(rawValue::equalsIgnoreCase).findFirst();
-                    if (choice.isPresent()) shown = choice.get();
-                    else issues.put(key, Issue.UNRECOGNIZED.code());
-                }
+                String shown = displayValue(key, column, rawValue, issues);
                 values.put(key, shown);
-                if (!validAmount(form, key, shown)
-                        || form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, shown)
-                        || form.screening() && !NativeAntenatalScreening.validStored(key, shown, raw)
-                        || form.growth() && !NativeGrowthWorkflow.valid(key, shown)
-                        || form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
-                        || "time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
-                        || form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
-                    issues.put(key, Issue.UNRECOGNIZED.code());
-                }
-                if (form.dates.containsKey(key) && shown != null && !shown.isEmpty()
-                        && date(shown, iso(shown) ? "year-first" : form.dates.get(key), form.maxYear()) == null) {
-                    issues.put(key, Issue.UNRECOGNIZED.code());
-                }
+                checkDisplay(key, column, shown, issues);
             }
         }
+        var context = openingContext(issues);
+        return new Opening(created(), "", fingerprint(), new LegacyFormValues(values, flags, Map.of()), Set.of(),
+                context, issues, false);
+    }
+
+    private void displayFlag(String key, NativeRowForm.Column column, String rawValue,
+                             Map<String, Boolean> flags, Map<String, String> issues) {
+        if (form.screening() && column.kind() == FormBindings.Kind.RADIO) {
+            flags.put(key, rawValue == null ? null : rawValue.equals(NativeAntenatalScreening.CODES.get(key)));
+            if (rawValue != null && !rawValue.matches("[0-3]")) issues.put(key, Issue.UNRECOGNIZED.code());
+        } else {
+            flags.put(key, rawValue == null ? null : "1".equals(rawValue));
+            if (rawValue != null && !"1".equals(rawValue) && !"0".equals(rawValue)) {
+                issues.put(key, Issue.UNRECOGNIZED.code());
+            }
+        }
+    }
+
+    private String displayValue(String key, NativeRowForm.Column column, String rawValue,
+                                Map<String, String> issues) {
+        String shown = rawValue;
+        if ("date".equals(column.type()) && rawValue != null) {
+            shown = form.order() && source == 0 ? rawValue : displayDate(rawValue);
+        } else if (column.kind() == FormBindings.Kind.SELECT && rawValue != null) {
+            var choice = form.choices(key).stream().filter(rawValue::equalsIgnoreCase).findFirst();
+            if (choice.isPresent()) shown = choice.get();
+            else issues.put(key, Issue.UNRECOGNIZED.code());
+        }
+        return shown;
+    }
+
+    private void checkDisplay(String key, NativeRowForm.Column column, String shown, Map<String, String> issues) {
+        if (!validAmount(form, key, shown)
+                || form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, shown)
+                || form.screening() && !NativeAntenatalScreening.validStored(key, shown, raw)
+                || form.growth() && !NativeGrowthWorkflow.valid(key, shown)
+                || form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
+                || "time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
+                || form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
+            issues.put(key, Issue.UNRECOGNIZED.code());
+        }
+        if (invalidDisplayDate(key, shown)) issues.put(key, Issue.UNRECOGNIZED.code());
+    }
+
+    private boolean invalidDisplayDate(String key, String shown) {
+        return form.dates.containsKey(key) && shown != null && !shown.isEmpty()
+                && date(shown, iso(shown) ? "year-first" : form.dates.get(key), form.maxYear()) == null;
+    }
+
+    private Map<String, Object> openingContext(Map<String, String> issues) {
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         if (form == NativeRowForm.CHF) {
@@ -176,6 +201,15 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         if (form.growth()) NativeGrowthWorkflow.project(context, this);
         if (form.antenatal()) NativeAntenatalWorkflow.project(context, this);
+        projectDetails(context);
+        projectOrders(context, issues);
+        projectNavigation(context);
+        String report = reportAction();
+        if (report != null) context.put("reportAction", report);
+        return context;
+    }
+
+    private void projectDetails(Map<String, Object> context) {
         context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH || form == NativeRowForm.HEALTH_PASSPORT
                 || form.growth() || form.annual() ? Map.of() : details);
         if (form == NativeRowForm.HEALTH_PASSPORT) {
@@ -190,6 +224,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER + "&demographic_no=" + patient);
         }
         if (form.newborn()) NativeNewbornWorkflow.project(context, form, demographicSync);
+    }
+
+    private void projectOrders(Map<String, Object> context, Map<String, String> issues) {
         if (form.order()) {
             // The verified workflow permits both yyyy-M-d and yyyy/M/d in these text controls.
             context.put("yearFirstDates", Map.of("fields", form.dates.keySet().stream().sorted().toList(),
@@ -206,6 +243,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                 issues.put(NativeLetterheads.FIELD, Issue.UNRECOGNIZED.code());
             }
         }
+    }
+
+    private void projectNavigation(Map<String, Object> context) {
         if (form.birth()) {
             context.put("today", LocalDate.now().toString());
             context.put("timing", NativeBirthWorkflow.timing(form));
@@ -220,14 +260,25 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             if (referralAccess) context.put("referralUrl", NativeRowReferral.URL);
             if (referralUnavailable) context.put("referralUnavailable", true);
         }
-        String report = form == NativeRowForm.MENTAL_HEALTH ? "catalogue"
-                : form.browserPrint() ? "browser" : NativeRowPdf.action(form);
-        if (report != null) context.put("reportAction", report);
-        return new Opening(created(), "", fingerprint(), new LegacyFormValues(values, flags, Map.of()), Set.of(),
-                context, issues, false);
+    }
+
+    private String reportAction() {
+        if (form == NativeRowForm.MENTAL_HEALTH) return "catalogue";
+        return form.browserPrint() ? "browser" : NativeRowPdf.action(form);
     }
 
     Map<String, String> apply(FormBindings bindings, Map<String, String> edits, String provider) {
+        var candidate = revision(provider);
+        var fields = new HashMap<String, FormBindings.Field>();
+        bindings.fields().forEach(f -> fields.put(f.key(), f));
+        for (var entry : edits.entrySet()) {
+            applyEdit(candidate, fields, entry);
+        }
+        checkRevision(edits, candidate);
+        return candidate;
+    }
+
+    private Map<String, String> revision(String provider) {
         if (provider == null || provider.isBlank() || provider.length() > 6) {
             throw new IllegalArgumentException("Missing native author");
         }
@@ -238,76 +289,85 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         // The letter's signatory is part of the historical heading. The ledger records the editing actor.
         if (form.columns.containsKey("provider_no") && (form != NativeRowForm.LETTERHEAD || source == 0)) {
-            if (!provider.matches("[0-9]{1,6}")) throw new IllegalArgumentException("Numeric provider required");
+            if (!provider.matches("\\d{1,6}")) throw new IllegalArgumentException("Numeric provider required");
             candidate.put("provider_no", Integer.toString(Integer.parseInt(provider)));
         }
         if (form.columns.containsKey("formCreatedBy") && source == 0) candidate.put("formCreatedBy", provider);
-        var fields = new HashMap<String, FormBindings.Field>();
-        bindings.fields().forEach(f -> fields.put(f.key(), f));
-        for (var entry : edits.entrySet()) {
-            String key = entry.getKey();
-            if (FormBindingParser.SUBMISSION_HEADERS.contains(key)) continue;
-            var column = form.controls.get(key);
-            var field = fields.get(key);
-            String value = entry.getValue();
-            if (form.screening() && page == 2 && NativeAntenatalScreening.OUTPUTS.contains(key)) continue;
-            if (column == null || field == null || column.kind() != field.kind() || value == null
-                    || field.page() != page || form.controlPages.get(key) != page
-                    || field.readOnly() || form.readOnly(key)) throw new IllegalArgumentException("Unexpected native edit");
-            if (form.screening() && column.kind() == FormBindings.Kind.RADIO) continue;
-            if (column.flag()) {
-                value = switch (value) {
-                    case "on" -> "1";
-                    case "" -> "0";
-                    default -> throw new IllegalArgumentException("Unexpected checkbox value");
-                };
-            } else {
-                if (form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, value)) {
-                    throw new IllegalArgumentException("Invalid fundal height");
-                }
-                if (form.growth() && !NativeGrowthWorkflow.valid(key, value)) {
-                    throw new IllegalArgumentException("Invalid growth measurement");
-                }
-                if (form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, value)) {
-                    throw new IllegalArgumentException("Unknown catalogue answer");
-                }
-                if (form.birth() && !NativeBirthWorkflow.valid(form, key, value)) {
-                    throw new IllegalArgumentException("Invalid native time");
-                }
-                if (!validAmount(form, key, value) || !FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
-                        || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
-                    throw new IllegalArgumentException("Invalid native text");
-                }
-                if (form == NativeRowForm.LETTERHEAD && NativeRowReferral.KEY.equals(key)) {
-                    if (!referralAccess) throw new SecurityException("Referral picker unavailable");
-                    value = NativeRowReferral.number(value);
-                }
-                if ("time".equals(column.type())) value = NativeNewbornWorkflow.time(value);
-                String rule = form.dates.get(key);
-                if (rule != null) {
-                    // The browser date control can also post ISO. FieldValueRules has already
-                    // checked the calendar bounds and year range of this typed date.
-                    boolean iso = field.semantics().valueType() == FormBindings.ValueType.DATE
-                            && iso(value);
-                    var parsed = iso ? LocalDate.parse(value) : date(value, rule, form.maxYear());
-                    if (!value.isEmpty() && parsed == null) throw new IllegalArgumentException("Invalid native date");
-                    // Only DATE columns are normalized. An approved date in a varchar keeps the user's spelling.
-                    if ("date".equals(column.type())) value = parsed == null ? null : parsed.toString();
-                }
-            }
-            candidate.put(column.name(), value);
+        return candidate;
+    }
+
+    private void applyEdit(Map<String, String> candidate, Map<String, FormBindings.Field> fields,
+                           Map.Entry<String, String> entry) {
+        String key = entry.getKey();
+        if (FormBindingParser.SUBMISSION_HEADERS.contains(key)) return;
+        var column = form.controls.get(key);
+        var field = fields.get(key);
+        String value = entry.getValue();
+        if (form.screening() && page == 2 && NativeAntenatalScreening.OUTPUTS.contains(key)) return;
+        if (column == null || field == null || column.kind() != field.kind() || value == null
+                || field.page() != page || form.controlPages.get(key) != page
+                || field.readOnly() || form.readOnly(key)) throw new IllegalArgumentException("Unexpected native edit");
+        if (form.screening() && column.kind() == FormBindings.Kind.RADIO) return;
+        if (column.flag()) {
+            value = switch (value) {
+                case "on" -> "1";
+                case "" -> "0";
+                default -> throw new IllegalArgumentException("Unexpected checkbox value");
+            };
+        } else {
+            validateText(key, field, value);
+            value = storageValue(key, column, field, value);
         }
+        candidate.put(column.name(), value);
+    }
+
+    private void validateText(String key, FormBindings.Field field, String value) {
+        if (form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, value)) {
+            throw new IllegalArgumentException("Invalid fundal height");
+        }
+        if (form.growth() && !NativeGrowthWorkflow.valid(key, value)) {
+            throw new IllegalArgumentException("Invalid growth measurement");
+        }
+        if (form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, value)) {
+            throw new IllegalArgumentException("Unknown catalogue answer");
+        }
+        if (form.birth() && !NativeBirthWorkflow.valid(form, key, value)) {
+            throw new IllegalArgumentException("Invalid native time");
+        }
+        if (!validAmount(form, key, value) || !FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
+                || !StandardCharsets.UTF_8.newEncoder().canEncode(value)) {
+            throw new IllegalArgumentException("Invalid native text");
+        }
+    }
+
+    private String storageValue(String key, NativeRowForm.Column column, FormBindings.Field field, String value) {
+        if (form == NativeRowForm.LETTERHEAD && NativeRowReferral.KEY.equals(key)) {
+            if (!referralAccess) throw new SecurityException("Referral picker unavailable");
+            value = NativeRowReferral.number(value);
+        }
+        if ("time".equals(column.type())) value = NativeNewbornWorkflow.time(value);
+        String rule = form.dates.get(key);
+        return rule == null ? value : storageDate(column, field, value, rule);
+    }
+
+    private String storageDate(NativeRowForm.Column column, FormBindings.Field field, String value, String rule) {
+        // The browser date control can also post ISO. FieldValueRules has already
+        // checked the calendar bounds and year range of this typed date.
+        boolean iso = field.semantics().valueType() == FormBindings.ValueType.DATE && iso(value);
+        var parsed = iso ? LocalDate.parse(value) : date(value, rule, form.maxYear());
+        if (!value.isEmpty() && parsed == null) throw new IllegalArgumentException("Invalid native date");
+        // Only DATE columns are normalized. An approved date in a varchar keeps the user's spelling.
+        if (!"date".equals(column.type())) return value;
+        return parsed == null ? null : parsed.toString();
+    }
+
+    private void checkRevision(Map<String, String> edits, Map<String, String> candidate) {
         if (form == NativeRowForm.CHF) NativeObservationWorkflow.checkRevisions(edits, candidate);
         if (form.order()) LabCoverage.validateEdits(form.formClass, edits.keySet(), candidate);
         if (form.screening()) {
             NativeAntenatalScreening.apply(edits, raw, candidate);
         } else {
-            for (var group : form.groups()) {
-                if (group.stream().anyMatch(edits::containsKey)
-                        && group.stream().filter(k -> "1".equals(candidate.get(k))).count() > 1) {
-                    throw new IllegalArgumentException("Conflicting native choices");
-                }
-            }
+            checkChoices(edits, candidate);
         }
         if (form == NativeRowForm.LAB_2010 && edits.containsKey(NativeLetterheads.FIELD)) {
             NativeLetterheads.apply(candidate, letterheads, edits.get(NativeLetterheads.FIELD));
@@ -322,11 +382,19 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                 throw new IllegalArgumentException("Value exceeds native storage");
             }
         }
-        return candidate;
+    }
+
+    private void checkChoices(Map<String, String> edits, Map<String, String> candidate) {
+        for (var group : form.groups()) {
+            if (group.stream().anyMatch(edits::containsKey)
+                    && group.stream().filter(k -> "1".equals(candidate.get(k))).count() > 1) {
+                throw new IllegalArgumentException("Conflicting native choices");
+            }
+        }
     }
 
     private static boolean iso(String value) {
-        return value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+        return value.matches("\\d{4}-\\d{2}-\\d{2}");
     }
 
     static LocalDate date(String value, String order) {
@@ -334,8 +402,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     }
 
     static LocalDate date(String value, String order, int maxYear) {
-        boolean yearFirst = value.matches("[0-9]{4}([/-])[0-9]{1,2}\\1[0-9]{1,2}");
-        boolean dayFirst = value.matches("[0-9]{1,2}([/-])[0-9]{1,2}\\1[0-9]{4}");
+        boolean yearFirst = value.matches("\\d{4}([/-])\\d{1,2}\\1\\d{1,2}");
+        boolean dayFirst = value.matches("\\d{1,2}([/-])\\d{1,2}\\1\\d{4}");
         if (!yearFirst && !dayFirst || yearFirst && "day-first".equals(order) || dayFirst && "year-first".equals(order)) {
             return null;
         }
@@ -344,7 +412,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         if (year < 1900 || year > maxYear) return null;
         try {
             return LocalDate.of(year, Integer.parseInt(parts[1]), Integer.parseInt(parts[yearFirst ? 2 : 0]));
-        } catch (DateTimeException invalid) {
+        } catch (DateTimeException _) {
             return null;
         }
     }

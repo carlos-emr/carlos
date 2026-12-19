@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 
 /** Resolves optional screen aids against the localized definition, never against patient values. */
 public final class NativeScreenSpecification {
-    private static final String INDEX = "(?:0|[1-9][0-9]{0,4})";
+    private static final String INDEX = "(?:0|[1-9]\\d{0,4})";
     private static final Pattern DISPLAY_TEXT = Pattern.compile("/pages/" + INDEX + "(?:/items/" + INDEX + "){1,48}");
     private static final Pattern SPACES = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final int MAX_FIELDS = 10_000;

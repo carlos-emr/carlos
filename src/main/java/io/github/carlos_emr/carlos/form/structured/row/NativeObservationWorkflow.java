@@ -32,14 +32,17 @@ import java.util.Map;
  * visit. The recorded assessment and estimate remain editable clinical answers.
  */
 final class NativeObservationWorkflow {
+    private static final String DECIMAL_FORMAT = "decimal";
+    private static final String CREATININE = "creat";
+
     private NativeObservationWorkflow() {}
 
     private static final List<String> MEDICATIONS = List.of("ACE", "bb", "ARB");
     private static final List<String> FINDINGS = List.of("JVP", "edema", "crackles");
     private static final List<String> FUNCTION = List.of("NYHAI", "NYHAII", "NYHAIII", "NYHAIV");
     private static final Map<String, String> FORMATS = Map.of(
-            "weight", "decimal", "BP", "blood-pressure", "Na", "decimal", "K", "single-decimal",
-            "creat", "whole", "eGFR", "whole", "spironolactone", "decimal", "digoxin", "fraction", "ASA", "integer");
+            "weight", DECIMAL_FORMAT, "BP", "blood-pressure", "Na", DECIMAL_FORMAT, "K", "single-decimal",
+            CREATININE, "whole", "eGFR", "whole", "spironolactone", DECIMAL_FORMAT, "digoxin", "fraction", "ASA", "integer");
     private static final int VISITS = 3;
 
     static void verify(NativeRowForm form, JsonNode workflow) throws IOException {
@@ -53,6 +56,12 @@ final class NativeObservationWorkflow {
         require("reference".equals(actions.path(0).path("action").textValue())
                 && "order".equals(actions.path(1).path("action").textValue()));
         for (var action : actions) require(action.size() == 2 && !text(action, "label").isBlank());
+        verifyMedicationPickers(spec);
+        verifyVisits(spec);
+        verifyFormats(spec);
+    }
+
+    private static void verifyMedicationPickers(JsonNode spec) throws IOException {
         var menus = spec.path("menus");
         require(menus.isObject() && menus.size() == MEDICATIONS.size());
         var pickers = entries(spec, "pickers", MEDICATIONS.size() * VISITS);
@@ -67,6 +76,9 @@ final class NativeObservationWorkflow {
                         && (medication + "targetN" + visit).equals(text(selector, "no")));
             }
         }
+    }
+
+    private static void verifyVisits(JsonNode spec) throws IOException {
         var inputs = entries(spec, "conversions", VISITS);
         var ranks = entries(spec, "priorities", VISITS);
         var findings = entries(spec, "opposites", FINDINGS.size() * VISITS);
@@ -90,10 +102,13 @@ final class NativeObservationWorkflow {
                 keys(findings.path((visit - 1) * FINDINGS.size() + i), List.of(field + "yes" + visit, field + "no" + visit));
             }
             var estimate = estimates.path(visit - 1);
-            require(estimate.size() == 4 && ("creat" + visit).equals(text(estimate, "input"))
+            require(estimate.size() == 4 && (CREATININE + visit).equals(text(estimate, "input"))
                     && ("eGFR" + visit).equals(text(estimate, "output"))
                     && "mdrd-186".equals(text(estimate, "method")) && "umol/L".equals(text(estimate, "unit")));
         }
+    }
+
+    private static void verifyFormats(JsonNode spec) throws IOException {
         var checked = new HashSet<String>();
         for (var rule : entries(spec, "formats", FORMATS.size())) {
             var fields = entries(rule, "keys", VISITS);
@@ -136,9 +151,9 @@ final class NativeObservationWorkflow {
 
     /** A changed creatinine must not silently inherit an estimate from the previous result. */
     private static void checkCreatinine(int visit, Map<String, String> edits, Map<String, String> candidate) {
-        String value = edits.get("creat" + visit);
+        String value = edits.get(CREATININE + visit);
         if (value == null) return;
-        if (!value.isEmpty() && (!value.matches("[0-9]{2,3}") || Integer.parseInt(value) == 0)) {
+        if (!value.isEmpty() && (!value.matches("\\d{2,3}") || Integer.parseInt(value) == 0)) {
             throw new IllegalArgumentException("Invalid serum creatinine");
         }
         // Calculated, manually entered and cleared estimates are all deliberate answers.

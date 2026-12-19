@@ -45,6 +45,8 @@ import java.util.Set;
 
 /** Convert the existing BC billing view model to bound answers. Never expose entities in the browser context. */
 public final class WcbProjection {
+    private static final String EMPLOYER_NAME = "w_empname";
+
     private static final DateTimeFormatter CHART_DATE = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
 
@@ -79,10 +81,10 @@ public final class WcbProjection {
         var employers = new ArrayList<Map<String, String>>();
         for (var row : previous) {
             if (row.getDemographicNo() != patient) throw new SecurityException("Wrong WCB patient");
-            var employer = Map.of("w_empname", text(row.getEmpName()), "w_opaddress", text(row.getOpAddress()),
+            var employer = Map.of(EMPLOYER_NAME, text(row.getEmpName()), "w_opaddress", text(row.getOpAddress()),
                     "w_opcity", text(row.getOpCity()), "w_emparea", text(row.getEmpArea()),
                     "w_empphone", text(row.getEmpPhone()));
-            if (!employer.get("w_empname").isBlank() && !employers.contains(employer)) employers.add(employer);
+            if (!employer.get(EMPLOYER_NAME).isBlank() && !employers.contains(employer)) employers.add(employer);
             var number = text(row.getWcbNo());
             if (number.isBlank()) continue;
             var claim = new LinkedHashMap<>(employer);
@@ -109,11 +111,11 @@ public final class WcbProjection {
 
     /** Chart month and day columns permit single digits. A missing or invalid DOB must still block submission. */
     static String chartBirthDate(String input) {
-        if (!text(input).matches("[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}")) return "";
+        if (!text(input).matches("\\d{4}-\\d{1,2}-\\d{1,2}")) return "";
         try {
             var date = LocalDate.parse(input, CHART_DATE);
             return date.getYear() >= 1900 && date.getYear() <= 3100 ? date.toString() : "";
-        } catch (DateTimeParseException invalid) {
+        } catch (DateTimeParseException _) {
             return "";
         }
     }
@@ -124,7 +126,7 @@ public final class WcbProjection {
         flags.put("formNeeded", "true".equals(form.getFormNeeded()) || "1".equals(form.getFormNeeded()));
         choice(flags, "w_reporttype", form.getW_reporttype());
         columns.put("w_wcbno", text(form.getW_wcbno()));
-        columns.put("w_empname", text(form.getW_empname()));
+        columns.put(EMPLOYER_NAME, text(form.getW_empname()));
         columns.put("w_opaddress", text(form.getW_opaddress()));
         columns.put("w_opcity", text(form.getW_opcity()));
         columns.put("w_emparea", text(form.getW_emparea()));

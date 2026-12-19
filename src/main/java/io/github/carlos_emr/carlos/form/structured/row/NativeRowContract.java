@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.DateOrder;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.DoubleClick;
@@ -32,47 +33,28 @@ import java.util.Set;
 
 /** Match the complete screen and inventory to a compiled contract before any patient is loaded. */
 final class NativeRowContract {
+    private static final String LEGACY_EDITION = "legacy";
+    private static final String PAGES = "pages";
+    private static final String PENDING_CAPABILITIES = "pendingHostCapabilities";
+    private static final String FORMAT = "format";
+    private static final String CURRENCY_FIELDS = "currencyFields";
+    private static final String INITIAL_FOCUS = "initialFocus";
+    private static final String AUTHORIZES_WRITES = "authorizesWrites";
+    private static final String PROFILES = "profiles";
+
     private NativeRowContract() {}
 
     static void verify(NativeRowForm form, Definition d) throws IOException {
         var bindings = d.bindings();
-        require(form != null && form.id.equals(bindings.id()) && "legacy".equals(bindings.edition())
+        require(form != null && form.id.equals(bindings.id()) && LEGACY_EDITION.equals(bindings.edition())
                 && bindings.schema() == 2 && d.views().equals(form.pages())
                 && form.formClass.equals(d.formClass()) && form.table.equals(d.table())
                 && form.navigation().family.equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
                 && bindings.resets().isEmpty() && bindings.mirrors().isEmpty(), "Unexpected native form identity");
         var expected = new HashSet<>(form.controls.keySet());
         for (var field : bindings.fields()) {
-            var column = form.controls.get(field.key());
-            require(column != null && expected.remove(field.key()) && column.kind() == field.kind()
-                    && field.page() == form.controlPages.get(field.key()) && field.readOnly() == form.readOnly(field.key())
-                    && java.util.Objects.equals(form.group(field.key()), field.group())
-                    && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
-            if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())
-                    || (form == NativeRowForm.MENTAL_HEALTH || form.annual() || form == NativeRowForm.CHF
-                    || form == NativeRowForm.INVOICE || form.growth()) && !field.readOnly() && form.dates.containsKey(field.key())) {
-                var policy = field.semantics();
-                require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
-                        && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
-                        "Invalid native year-first date");
-            }
-            if (form.antenatal() && NativeAntenatalWorkflow.height(field.key())) {
-                require(field.semantics().valueType() == ValueType.DECIMAL && !field.semantics().required()
-                        && field.semantics().maxLength() == 8, "Invalid antenatal fundal height binding");
-            }
-            if ((form.antenatal() || form.newborn() || form.birth() || form == NativeRowForm.HEALTH_PASSPORT
-                    || form == NativeRowForm.CHART_CHECKLIST
-                    || form == NativeRowForm.BC_INR) && form.dates.containsKey(field.key())) {
-                var policy = field.semantics();
-                boolean today = form.antenatal() && NativeAntenatalWorkflow.visitDate(field.key())
-                        || form == NativeRowForm.CHART_CHECKLIST
-                        || form == NativeRowForm.BC_INR && field.key().matches("date[0-9]+");
-                var shortcut = today ? DoubleClick.SET_TODAY : DoubleClick.DEFAULT;
-                require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
-                        && policy.minYear() == 1900 && policy.maxYear() == form.maxYear()
-                        && policy.doubleClick() == shortcut && !policy.required(),
-                        "Invalid native day-first date binding");
-            }
+            checkField(form, field, expected);
+            checkDate(form, field);
         }
         require(expected.isEmpty(), "Missing native binding");
         if (form == NativeRowForm.INVOICE) {
@@ -86,7 +68,7 @@ final class NativeRowContract {
         var geometry = d.asset("assets/geometry.json");
         require(geometry != null && (form.antenatal() ? "routed" : form.navigation().mode).equals(geometry.at("/navigation/mode").asText())
                 && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2 || form.annual())
-                && geometry.path("pages").size() == form.pages().size(), "Unexpected clinical screens");
+                && geometry.path(PAGES).size() == form.pages().size(), "Unexpected clinical screens");
         NativeAnnualWorkflow.verifyGeometry(form, geometry);
         NativeReferenceLinks.verify(form, geometry);
         NativeOrderWorkflow.verify(form, geometry, d.asset("assets/workflow.json"));
@@ -95,30 +77,67 @@ final class NativeRowContract {
         storage(form, d.asset("assets/storage.json"));
     }
 
+    private static void checkField(NativeRowForm form, FormBindings.Field field, Set<String> expected)
+            throws IOException {
+        var column = form.controls.get(field.key());
+        require(column != null && expected.remove(field.key()) && column.kind() == field.kind()
+                && field.page() == form.controlPages.get(field.key()) && field.readOnly() == form.readOnly(field.key())
+                && java.util.Objects.equals(form.group(field.key()), field.group())
+                && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
+        if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())
+                || (form == NativeRowForm.MENTAL_HEALTH || form.annual() || form == NativeRowForm.CHF
+                || form == NativeRowForm.INVOICE || form.growth()) && !field.readOnly() && form.dates.containsKey(field.key())) {
+            var policy = field.semantics();
+            require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
+                    && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
+                    "Invalid native year-first date");
+        }
+        if (form.antenatal() && NativeAntenatalWorkflow.height(field.key())) {
+            require(field.semantics().valueType() == ValueType.DECIMAL && !field.semantics().required()
+                    && field.semantics().maxLength() == 8, "Invalid antenatal fundal height binding");
+        }
+    }
+
+    private static void checkDate(NativeRowForm form, FormBindings.Field field) throws IOException {
+        if ((form.antenatal() || form.newborn() || form.birth() || form == NativeRowForm.HEALTH_PASSPORT
+                || form == NativeRowForm.CHART_CHECKLIST
+                || form == NativeRowForm.BC_INR) && form.dates.containsKey(field.key())) {
+            var policy = field.semantics();
+            boolean today = form.antenatal() && NativeAntenatalWorkflow.visitDate(field.key())
+                    || form == NativeRowForm.CHART_CHECKLIST
+                    || form == NativeRowForm.BC_INR && field.key().matches("date\\d+");
+            var shortcut = today ? DoubleClick.SET_TODAY : DoubleClick.DEFAULT;
+            require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
+                    && policy.minYear() == 1900 && policy.maxYear() == form.maxYear()
+                    && policy.doubleClick() == shortcut && !policy.required(),
+                    "Invalid native day-first date binding");
+        }
+    }
+
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
-        var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
+        var allowed = Set.of(FORMAT, "form", "edition", PAGES, PENDING_CAPABILITIES, "dates", "dateMaxYear",
                 "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "order", "catalogues", "savedDetails",
-                "initialFocus", "currencyFields", "growth", "manualDates", "scores", "secondaryProvider", "observations");
+                INITIAL_FOCUS, CURRENCY_FIELDS, "growth", "manualDates", "scores", "secondaryProvider", "observations");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
-                && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
+                && workflow.path(FORMAT).isInt() && workflow.path(FORMAT).intValue() == 1
                 && form.id.equals(workflow.path("form").asText())
-                && "legacy".equals(workflow.path("edition").asText())
-                && workflow.path("pages").isArray() && workflow.path("pages").size() == form.pages().size()
-                && workflow.path("pages").valueStream().allMatch(page -> page.size() == 1
+                && LEGACY_EDITION.equals(workflow.path("edition").asText())
+                && workflow.path(PAGES).isArray() && workflow.path(PAGES).size() == form.pages().size()
+                && workflow.path(PAGES).valueStream().allMatch(page -> page.size() == 1
                         && page.path("label").isTextual() && !page.path("label").asText().isBlank())
-                && workflow.path("pendingHostCapabilities").isArray()
-                && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
+                && workflow.path(PENDING_CAPABILITIES).isArray()
+                && workflow.path(PENDING_CAPABILITIES).isEmpty(), "Unexpected native workflow");
         NativeAnnualWorkflow.verifyWorkflow(form, workflow);
         NativeGrowthWorkflow.verify(form, workflow);
         NativeObservationWorkflow.verify(form, workflow);
         if (form == NativeRowForm.INVOICE) {
-            var amounts = workflow.path("currencyFields");
-            require("invoiceTo".equals(workflow.path("initialFocus").textValue())
+            var amounts = workflow.path(CURRENCY_FIELDS);
+            require("invoiceTo".equals(workflow.path(INITIAL_FOCUS).textValue())
                     && amounts.isArray() && amounts.size() == 1 && "amountBilled".equals(amounts.path(0).textValue()),
                     "Invalid invoice rules");
         } else {
-            require(!workflow.has("currencyFields") && !workflow.has("initialFocus"), "Unexpected entry rules");
+            require(!workflow.has(CURRENCY_FIELDS) && !workflow.has(INITIAL_FOCUS), "Unexpected entry rules");
         }
         NativeInrLabs.verify(workflow, form);
         NativeMentalHealth.verify(workflow, form);
@@ -143,10 +162,10 @@ final class NativeRowContract {
         if (form == NativeRowForm.INVOICE) {
             require(spec != null && form.id.equals(spec.path("id").textValue())
                     && form.table.equals(spec.at("/parent/table").textValue())
-                    && spec.path("authorizesWrites").isBoolean() && !spec.path("authorizesWrites").booleanValue()
+                    && spec.path(AUTHORIZES_WRITES).isBoolean() && !spec.path(AUTHORIZES_WRITES).booleanValue()
                     && "unresolved".equals(spec.path("adapter").textValue())
-                    && spec.path("profiles").isObject() && !spec.path("profiles").isEmpty()
-                    && spec.path("profiles").valueStream().allMatch(p -> p.path(form.table).isNull()),
+                    && spec.path(PROFILES).isObject() && !spec.path(PROFILES).isEmpty()
+                    && spec.path(PROFILES).valueStream().allMatch(p -> p.path(form.table).isNull()),
                     "Unexpected stock invoice inventory");
             return;
         }
@@ -159,10 +178,10 @@ final class NativeRowContract {
 
     private static void storage(String id, NativeRowStore.Schema form, JsonNode spec, NativeRowForm single) throws IOException {
         require(spec != null && spec.path("schema").isInt() && spec.path("schema").intValue() == 1
-                && id.equals(spec.path("id").textValue()) && "legacy".equals(spec.path("backend").textValue())
+                && id.equals(spec.path("id").textValue()) && LEGACY_EDITION.equals(spec.path("backend").textValue())
                 && (single == NativeRowForm.GROWTH_INFANT ? "growth-0-36" : "native-row").equals(spec.path("adapter").textValue())
                 && "storage-inventory".equals(spec.path("purpose").textValue())
-                && spec.path("authorizesWrites").isBoolean() && !spec.path("authorizesWrites").booleanValue()
+                && spec.path(AUTHORIZES_WRITES).isBoolean() && !spec.path(AUTHORIZES_WRITES).booleanValue()
                 && spec.path("related").isArray() && spec.path("related").isEmpty()
                 && form.table().equals(spec.at("/parent/table").textValue())
                 && form.primary().equals(spec.at("/parent/primaryKey").textValue())

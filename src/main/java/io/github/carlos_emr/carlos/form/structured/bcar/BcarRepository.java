@@ -97,6 +97,12 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
         if (id == null || id <= 0) {
             throw new IllegalStateException("BC-AR revision did not receive a valid identifier");
         }
+        appendChildren(patient, id, candidate);
+        verifyCopy(id, candidate);
+        return id;
+    }
+
+    private void appendChildren(int patient, int id, Map<Key, Stored> candidate) {
         var ordinary = new ArrayList<FormBCAR2020Data>();
         var large = new ArrayList<FormBCAR2020Text>();
         candidate.forEach((key, value) -> {
@@ -115,6 +121,9 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
         });
         data.batchPersistAtomically(ordinary, 50);
         text.batchPersistAtomically(large, 50);
+    }
+
+    private void verifyCopy(int id, Map<Key, Stored> candidate) {
         // Catch coercion and truncation even under a permissive SQL mode before the receipt commits.
         var stored = rows(id);
         if (!candidate.keySet().equals(stored.keySet())) throw new IllegalStateException("Missing BC-AR values");
@@ -126,6 +135,5 @@ record BcarRepository(FormBCAR2020Dao versions, FormBCAR2020DataDao data,
                 throw new IllegalStateException("BC-AR copy verification failed");
             }
         });
-        return id;
     }
 }

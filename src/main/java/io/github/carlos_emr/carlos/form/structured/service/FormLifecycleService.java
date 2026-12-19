@@ -352,14 +352,7 @@ public final class FormLifecycleService {
             var prior = session.receipt(requestId);
             if (prior.isPresent()) {
                 var receipt = prior.get();
-                require(receipt.requestId().equals(requestId) && receipt.fingerprint().equals(fingerprint)
-                        && receipt.status() == status && receipt.operation() == operation, Failure.REQUEST_REUSED);
-                var committed = session.load(receipt.revision());
-                require(committed != null && committed.context().equals(context)
-                        && committed.number() == receipt.revision() && committed.status() == status
-                        && committed.parent() == opening.selected() && committed.base() == opening.base()
-                        && committed.demographicVersion().equals(opening.demographicVersion()),
-                        Failure.INCOMPLETE_WRITE);
+                verifyReplay(session, receipt, requestId, fingerprint, status, operation, opening);
                 return receipt;
             }
             long selected = checkSource(session, editor, operation);
@@ -384,6 +377,18 @@ public final class FormLifecycleService {
                     && session.receipt(requestId).filter(receipt::equals).isPresent(), Failure.INCOMPLETE_WRITE);
             return receipt;
         });
+    }
+
+    private static void verifyReplay(Session session, Receipt receipt, UUID requestId, String fingerprint,
+                                     Status status, Operation operation, Opening opening) {
+        require(receipt.requestId().equals(requestId) && receipt.fingerprint().equals(fingerprint)
+                && receipt.status() == status && receipt.operation() == operation, Failure.REQUEST_REUSED);
+        var committed = session.load(receipt.revision());
+        require(committed != null && committed.context().equals(opening.context())
+                && committed.number() == receipt.revision() && committed.status() == status
+                && committed.parent() == opening.selected() && committed.base() == opening.base()
+                && committed.demographicVersion().equals(opening.demographicVersion()),
+                Failure.INCOMPLETE_WRITE);
     }
 
     private static Status destination(Opening opening, Operation operation) {

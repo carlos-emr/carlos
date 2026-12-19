@@ -44,6 +44,10 @@ import java.util.Set;
  * parameter supplies a filename, a print processor, substitute answers or a font.
  */
 final class NativeRowPdf {
+    private static final String PREVIEW = "preview";
+    private static final String PRINT_ALL = "printall";
+    private static final String COMMENTS = "comments";
+
     private NativeRowPdf() {}
 
     private record Report(String action, String template, List<String> pages) {}
@@ -51,29 +55,29 @@ final class NativeRowPdf {
     private static Report report(NativeRowForm form, int screen) {
         if (screen < 1 || screen > form.pages().size()) throw new IllegalArgumentException("Unsupported native page");
         return switch (form) {
-            case HEALTH_PASSPORT -> new Report("preview", "bchp", List.of("bchpPrintCfgPg1", "bchpPrintCfgPg2"));
+            case HEALTH_PASSPORT -> new Report(PREVIEW, "bchp", List.of("bchpPrintCfgPg1", "bchpPrintCfgPg2"));
             case NEWBORN -> switch (screen) {
-                case 1 -> new Report("preview", "bcnewborn1", List.of("bcnb1PrintCfgPg1"));
-                case 2 -> new Report("preview", "bcnewborn2", List.of("bcnb2PrintCfgPg1"));
-                case 3 -> new Report("preview", "bcnewborn2", List.of("bcnb2PrintCfgPg2"));
+                case 1 -> new Report(PREVIEW, "bcnewborn1", List.of("bcnb1PrintCfgPg1"));
+                case 2 -> new Report(PREVIEW, "bcnewborn2", List.of("bcnb2PrintCfgPg1"));
+                case 3 -> new Report(PREVIEW, "bcnewborn2", List.of("bcnb2PrintCfgPg2"));
                 default -> throw new IllegalArgumentException("Unknown newborn report page");
             };
-            case NEWBORN_2008 -> new Report("preview", screen == 1 ? "bcNewBorn2008pg1" : "bcNewBorn2008pg2",
+            case NEWBORN_2008 -> new Report(PREVIEW, screen == 1 ? "bcNewBorn2008pg1" : "bcNewBorn2008pg2",
                     List.of("bcNB2008PrintCfgPg" + screen));
 
-            case INVOICE -> new Report("preview", "invoice", List.of("invoice"));
-            case LAB -> new Report("printall", "newReqLab", List.of("labReqPrint"));
-            case LAB_2007 -> new Report("printall", "labReqForm07", List.of("labReqPrint07"));
-            case LAB_2010 -> new Report("printall", "labReqForm2010", List.of("labReqPrintEncounterForm2010"));
-            case BIRTH -> new Report("preview", "bcbirthsummary", List.of("bclbPrintCfgPg1"));
-            case BIRTH_2008 -> new Report("preview", "bcbirthsummary2008", List.of("bclb2008PrintCfgPg1"));
-            case COUNSELING -> new Report("printall", "CounselingNoteForm", List.of("CounselingNotePrint"));
-            case MENTAL_1 -> new Report("printall", "mentalHealthForm1",
+            case INVOICE -> new Report(PREVIEW, "invoice", List.of("invoice"));
+            case LAB -> new Report(PRINT_ALL, "newReqLab", List.of("labReqPrint"));
+            case LAB_2007 -> new Report(PRINT_ALL, "labReqForm07", List.of("labReqPrint07"));
+            case LAB_2010 -> new Report(PRINT_ALL, "labReqForm2010", List.of("labReqPrintEncounterForm2010"));
+            case BIRTH -> new Report(PREVIEW, "bcbirthsummary", List.of("bclbPrintCfgPg1"));
+            case BIRTH_2008 -> new Report(PREVIEW, "bcbirthsummary2008", List.of("bclb2008PrintCfgPg1"));
+            case COUNSELING -> new Report(PRINT_ALL, "CounselingNoteForm", List.of("CounselingNotePrint"));
+            case MENTAL_1 -> new Report(PRINT_ALL, "mentalHealthForm1",
                     List.of("mentalHealthForm1Print", "mentalHealthForm1Print_2", "mentalHealthForm1Print_3"));
-            case MENTAL_14 -> new Report("printall", "mentalHealthForm14", List.of("mentalHealthForm14Print"));
-            case MENTAL_42 -> new Report("printall", "mentalHealthForm42",
+            case MENTAL_14 -> new Report(PRINT_ALL, "mentalHealthForm14", List.of("mentalHealthForm14Print"));
+            case MENTAL_42 -> new Report(PRINT_ALL, "mentalHealthForm42",
                     List.of("mentalHealthForm42Print", "mentalHealthForm42Print_2"));
-            case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
+            case POSITION_HAZARD -> new Report(PREVIEW, "PositionHazardForm",
                     List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
             case CHF, SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH,
                     ANNUAL, ANNUAL_V2, GROWTH, GROWTH_INFANT, BCAR, BCAR2007, BCAR2012 -> null;
@@ -81,7 +85,7 @@ final class NativeRowPdf {
     }
 
     static String action(NativeRowForm form) {
-        if (form.growth() || form.antenatal()) return "preview";
+        if (form.growth() || form.antenatal()) return PREVIEW;
         var report = report(form, 1);
         return report == null ? null : report.action();
     }
@@ -94,20 +98,13 @@ final class NativeRowPdf {
 
     static byte[] render(NativeRowSnapshot snapshot) throws IOException {
         var report = report(snapshot.form(), snapshot.page());
-        if (report == null || "printall".equals(report.action()) && snapshot.source() == 0) {
+        if (report == null || PRINT_ALL.equals(report.action()) && snapshot.source() == 0) {
             throw new IllegalArgumentException("No matching native report");
         }
         var output = new ByteArrayOutputStream();
         try (var input = resource(report.template() + ".pdf"); var reader = new PdfReader(input)) {
             if (reader.getNumberOfPages() != report.pages().size()) throw incompatible();
-            // The original BC Newborn continuation sheet has default resources but no interactive
-            // fields. ISO 32000 requires a Fields array whenever the AcroForm dictionary exists.
-            if (snapshot.form() == NativeRowForm.NEWBORN && snapshot.page() > 1) {
-                var acroForm = reader.getCatalog().getAsDict(PdfName.ACROFORM);
-                if (acroForm != null && !acroForm.contains(PdfName.FIELDS)) {
-                    acroForm.put(PdfName.FIELDS, new PdfArray());
-                }
-            }
+            prepareTemplate(reader, snapshot);
             if (snapshot.form() == NativeRowForm.HEALTH_PASSPORT) {
                 return NativePassportPdf.render(reader, snapshot, report.pages());
             }
@@ -115,70 +112,101 @@ final class NativeRowPdf {
             try (var stamper = new PdfStamper(reader, output)) {
                 var overflow = new NativeReportContinuation();
                 for (int page = 1; page <= report.pages().size(); page++) {
-                    var size = reader.getPageSize(page);
-                    boolean originalBirth = snapshot.form() == NativeRowForm.BIRTH || snapshot.form() == NativeRowForm.NEWBORN;
-                    if (Math.abs(size.getWidth() - (originalBirth ? 609.67f : 612f)) > .01f
-                            || Math.abs(size.getHeight() - (originalBirth ? 789.85f : 792f)) > .01f
-                            || reader.getPageRotation(page) != 0) {
-                        throw incompatible();
-                    }
-                    var settings = new Properties();
-                    // Same last-declaration-wins behavior as FrmPDFServlet, including Position Hazard page 2.
-                    try (var inputPage = resource(report.pages().get(page - 1) + ".txt")) {
-                        settings.load(inputPage);
-                    }
-                    var canvas = stamper.getOverContent(page);
-                    if (snapshot.form().order()) {
-                        NativeOrderPdf.render(canvas, snapshot, settings, size.getHeight());
-                        settings.stringPropertyNames().stream().filter(snapshot.form().controls::containsKey).forEach(seen::add);
-                        seen.addAll(NativeOrderPdf.additional(snapshot.form()));
-                        continue;
-                    }
-                    for (var key : settings.stringPropertyNames().stream().sorted().toList()) {
-                        String[] spec = Arrays.stream(settings.getProperty(key).strip().split(","))
-                                .map(String::strip).toArray(String[]::new);
-                        // The original config also puts this page 3 check beyond the bottom of page 2.
-                        if (snapshot.form() == NativeRowForm.MENTAL_1 && page == 2 && "harmHimselfB2".equals(key)
-                                && spec.length == 7 && "851".equals(spec[2])) continue;
-                        if (snapshot.form() == NativeRowForm.NEWBORN && key.startsWith("__$line")) {
-                            line(canvas, spec);
-                            continue;
-                        }
-                        if ((snapshot.form().birth() || snapshot.form().newborn()
-                                || snapshot.form() == NativeRowForm.INVOICE) && key.startsWith("__")) {
-                            caption(canvas, size.getHeight(), spec);
-                            continue;
-                        }
-                        var column = snapshot.form().columns.get(key);
-                        // The host's 2008 config retains 39 placeholders from the earlier edition.
-                        // They have no 2008 answer and cannot be populated from any other source.
-                        if (column == null && snapshot.form() == NativeRowForm.BIRTH_2008
-                                && NativeRowForm.BIRTH.controls.containsKey(key)) continue;
-                        if (column == null || !seen.add(key)) throw incompatible();
-                        draw(stamper, canvas, snapshot, column, spec, size.getHeight(), overflow);
-                    }
+                    renderPage(reader, stamper, snapshot, report, page, seen, overflow);
                 }
                 if (!overflow.isEmpty()) {
                     if (snapshot.form() != NativeRowForm.INVOICE) throw incompatible();
                     overflow.append(stamper, report.pages().size(), "Invoice", snapshot);
                 }
             }
-            var required = new HashSet<String>();
-            snapshot.form().controls.forEach((key, column) -> {
-                if (snapshot.form().controlPages.get(key) == snapshot.page()) required.add(column.name());
-            });
-            switch (snapshot.form()) {
-                case MENTAL_1 -> required.addAll(Set.of("clientName", "clientAddress"));
-                case MENTAL_14 -> required.addAll(Set.of("clientName", "clientDOB"));
-                case COUNSELING -> required.addAll(Set.of("cl_name", "cl_address1", "cl_address2", "cl_phone", "cl_fax"));
-                default -> { }
-            }
-            if (!seen.equals(required)) throw incompatible();
-        } catch (RuntimeException failure) {
+            verifyCoverage(snapshot, seen);
+        } catch (RuntimeException _) {
             // Keep document contents and library diagnostics out of error responses.
             throw new IOException("Native report could not be rendered");
         }
         return output.toByteArray();
+    }
+
+    private static void prepareTemplate(PdfReader reader, NativeRowSnapshot snapshot) {
+        // The original BC Newborn continuation sheet has default resources but no interactive
+        // fields. ISO 32000 requires a Fields array whenever the AcroForm dictionary exists.
+        if (snapshot.form() == NativeRowForm.NEWBORN && snapshot.page() > 1) {
+            var acroForm = reader.getCatalog().getAsDict(PdfName.ACROFORM);
+            if (acroForm != null && !acroForm.contains(PdfName.FIELDS)) {
+                acroForm.put(PdfName.FIELDS, new PdfArray());
+            }
+        }
+    }
+
+    private record Page(PdfStamper stamper, PdfContentByte canvas, float height, int number,
+                        NativeReportContinuation overflow) {}
+
+    private static void renderPage(PdfReader reader, PdfStamper stamper, NativeRowSnapshot snapshot, Report report,
+                                   int page, Set<String> seen, NativeReportContinuation overflow) throws IOException {
+        var size = reader.getPageSize(page);
+        boolean originalBirth = snapshot.form() == NativeRowForm.BIRTH || snapshot.form() == NativeRowForm.NEWBORN;
+        if (Math.abs(size.getWidth() - (originalBirth ? 609.67f : 612f)) > .01f
+                || Math.abs(size.getHeight() - (originalBirth ? 789.85f : 792f)) > .01f
+                || reader.getPageRotation(page) != 0) {
+            throw incompatible();
+        }
+        var settings = new Properties();
+        // Same last-declaration-wins behavior as FrmPDFServlet, including Position Hazard page 2.
+        try (var inputPage = resource(report.pages().get(page - 1) + ".txt")) {
+            settings.load(inputPage);
+        }
+        var canvas = stamper.getOverContent(page);
+        if (snapshot.form().order()) {
+            NativeOrderPdf.render(canvas, snapshot, settings, size.getHeight());
+            settings.stringPropertyNames().stream().filter(snapshot.form().controls::containsKey).forEach(seen::add);
+            seen.addAll(NativeOrderPdf.additional(snapshot.form()));
+            return;
+        }
+        var target = new Page(stamper, canvas, size.getHeight(), page, overflow);
+        for (var key : settings.stringPropertyNames().stream().sorted().toList()) {
+            String[] spec = Arrays.stream(settings.getProperty(key).strip().split(","))
+                    .map(String::strip).toArray(String[]::new);
+            renderField(target, snapshot, key, spec, seen);
+        }
+    }
+
+    private static void renderField(Page target, NativeRowSnapshot snapshot, String key, String[] spec,
+                                    Set<String> seen) throws IOException {
+        // The original config also puts this page 3 check beyond the bottom of page 2.
+        if (snapshot.form() == NativeRowForm.MENTAL_1 && target.number() == 2 && "harmHimselfB2".equals(key)
+                && spec.length == 7 && "851".equals(spec[2])) return;
+        if (snapshot.form() == NativeRowForm.NEWBORN && key.startsWith("__$line")) {
+            line(target.canvas(), spec);
+            return;
+        }
+        if ((snapshot.form().birth() || snapshot.form().newborn()
+                || snapshot.form() == NativeRowForm.INVOICE) && key.startsWith("__")) {
+            caption(target.canvas(), target.height(), spec);
+            return;
+        }
+        var column = snapshot.form().columns.get(key);
+        // The host's 2008 config retains 39 placeholders from the earlier edition.
+        // They have no 2008 answer and cannot be populated from any other source.
+        if (column == null && snapshot.form() == NativeRowForm.BIRTH_2008
+                && NativeRowForm.BIRTH.controls.containsKey(key)) return;
+        if (column == null || !seen.add(key)) throw incompatible();
+        draw(target, snapshot, column, spec);
+    }
+
+    private static void verifyCoverage(NativeRowSnapshot snapshot, Set<String> seen) throws IOException {
+        var required = new HashSet<String>();
+        snapshot.form().controls.forEach((key, column) -> {
+            if (snapshot.form().controlPages.get(key) == snapshot.page()) required.add(column.name());
+        });
+        switch (snapshot.form()) {
+            case MENTAL_1 -> required.addAll(Set.of("clientName", "clientAddress"));
+            case MENTAL_14 -> required.addAll(Set.of("clientName", "clientDOB"));
+            case COUNSELING -> required.addAll(Set.of("cl_name", "cl_address1", "cl_address2", "cl_phone", "cl_fax"));
+            default -> {
+                // Other reports only require the visible controls collected above.
+            }
+        }
+        if (!seen.equals(required)) throw incompatible();
     }
 
     private static IOException incompatible() {
@@ -205,33 +233,24 @@ final class NativeRowPdf {
                 Float.parseFloat(spec[1]), height - Float.parseFloat(spec[2]), 0);
     }
 
-    private static void draw(PdfStamper stamper, PdfContentByte canvas, NativeRowSnapshot snapshot,
-                             NativeRowForm.Column column, String[] spec, float height,
-                             NativeReportContinuation continuation) throws IOException {
-        boolean rightAligned = "right".equals(spec[0]) && snapshot.form().birth();
-        if (spec.length != 6 && spec.length != 7 && spec.length != 8 && spec.length != 10
-                || !rightAligned && !"left".equals(spec[0]) || !"0".equals(spec[3]) || column.flag() != (spec.length == 7)
-                || spec.length == 8 && !"fit".equals(spec[6]) || spec.length == 10 && !"_".equals(spec[6])) {
-            throw incompatible();
-        }
+    private record Placement(float x, float y, float size, BaseFont base) {
+        Font font() { return new Font(base, size); }
+    }
+
+    private static void draw(Page page, NativeRowSnapshot snapshot, NativeRowForm.Column column, String[] spec)
+            throws IOException {
+        boolean rightAligned = checkLayout(snapshot, column, spec);
         String key = column.name();
         String value = snapshot.raw().get(key);
         if ("date".equals(column.type()) && value != null) value = snapshot.displayDate(value);
-        String face = switch (spec[4]) {
-            case "BaseFont.HELVETICA" -> BaseFont.HELVETICA;
-            case "BaseFont.COURIER" -> BaseFont.COURIER;
-            case "BaseFont.TIMES_ROMAN" -> BaseFont.TIMES_ROMAN;
-            case "BaseFont.ZAPFDINGBATS" -> BaseFont.ZAPFDINGBATS;
-            default -> throw incompatible();
-        };
+        String face = fontFace(spec[4]);
+        float height = page.height();
         float x = Float.parseFloat(spec[1]);
         float y = height - Float.parseFloat(spec[2]);
         float size = Float.parseFloat(spec[5]);
         boolean dingbat = BaseFont.ZAPFDINGBATS.equals(face);
-        boolean printedFlag = column.flag() && (snapshot.form().birth() || snapshot.form().newborn())
-                && ("X".equals(spec[6]) || "ar2_9Test1a".equals(key) && "DEFERRED".equals(spec[6]));
-        if (column.flag() != dingbat && !printedFlag
-                || x < 0 || x >= 612 || y <= 0 || y > height || size < 6 || size > 14) throw incompatible();
+        checkFont(snapshot, column, spec, dingbat);
+        if (x < 0 || x >= 612 || y <= 0 || y > height || size < 6 || size > 14) throw incompatible();
         if (value == null || value.isEmpty() || !column.flag() && value.isBlank()) return;
         if (column.flag()) {
             if ("0".equals(value)) return;
@@ -240,46 +259,112 @@ final class NativeRowPdf {
         }
         var base = PdfFonts.createFont(face, dingbat ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252,
                 BaseFont.NOT_EMBEDDED);
+        var placement = new Placement(x, y, size, base);
         if (column.kind() == Kind.TEXTAREA) {
-            if (snapshot.form() == NativeRowForm.INVOICE && "comments".equals(key)) {
-                if (spec.length != 10) throw incompatible();
-                var text = new ColumnText(canvas);
-                text.setSimpleColumn(x, height - Float.parseFloat(spec[8]), Float.parseFloat(spec[7]), y,
-                        Float.parseFloat(spec[9]), PdfContentByte.ALIGN_LEFT);
-                text.setText(PdfFonts.phrase(12, value, new Font(base, size)));
-                // Simulate with an independent cursor so an overflowing answer never prints in part.
-                if (ColumnText.hasMoreText(ColumnText.duplicate(text).go(true))) {
-                    attached(canvas, continuation, key, value, base, x, y - size);
-                } else if (ColumnText.hasMoreText(text.go())) {
-                    throw overflow();
-                }
-            } else if (snapshot.form() == NativeRowForm.COUNSELING && "comments".equals(key)) {
-                if (spec.length != 10) throw incompatible();
-                counseling(stamper, canvas, snapshot, value, new Font(base, size), x, y, Float.parseFloat(spec[7]));
-            } else if (spec.length == 10) {
-                paragraph(canvas, value, new Font(base, size), x, y, Math.min(601, Float.parseFloat(spec[7])),
-                        Math.max(12, height - Float.parseFloat(spec[8])), Float.parseFloat(spec[9]));
-            } else if (snapshot.form() == NativeRowForm.NEWBORN_2008) {
-                float bottom = switch (key) {
-                    case "Section16Text", "Section16TextPg3" -> height - 480;
-                    case "ProblemsrequiringFollowup", "ProblemsrequiringFollowupPg3" -> height - 580;
-                    default -> throw incompatible();
-                };
-                paragraph(canvas, value, new Font(base, size), x, y + 9, 582, bottom, 9);
-            } else if (snapshot.form() == NativeRowForm.BIRTH_2008
-                    && Set.of("birMDPres", "birNurPres", "birOtherPres").contains(key)) {
-                paragraph(canvas, value, new Font(base, size), x, y + 9, 582, y - 24, 9);
-            } else if (snapshot.form() == NativeRowForm.POSITION_HAZARD) {
-                // These boxes hold several lines. The old single-baseline renderer discarded lines after the first.
-                float bottom = switch (key) {
-                    case "Nanotechnology" -> 792 - 407;
-                    case "AdditionalNotes" -> 792 - 620;
-                    default -> throw incompatible();
-                };
-                paragraph(canvas, value, new Font(base, size), x, y + 10, 580, bottom, 10);
-            } else throw incompatible();
-            return;
+            drawArea(page, snapshot, placement, key, spec, value);
+        } else {
+            drawLine(page, snapshot.form(), placement, key, spec, value, rightAligned);
         }
+    }
+
+    private static boolean checkLayout(NativeRowSnapshot snapshot, NativeRowForm.Column column, String[] spec)
+            throws IOException {
+        boolean rightAligned = "right".equals(spec[0]) && snapshot.form().birth();
+        if (spec.length != 6 && spec.length != 7 && spec.length != 8 && spec.length != 10
+                || !rightAligned && !"left".equals(spec[0]) || !"0".equals(spec[3]) || column.flag() != (spec.length == 7)
+                || spec.length == 8 && !"fit".equals(spec[6]) || spec.length == 10 && !"_".equals(spec[6])) {
+            throw incompatible();
+        }
+        return rightAligned;
+    }
+
+    private static String fontFace(String name) throws IOException {
+        return switch (name) {
+            case "BaseFont.HELVETICA" -> BaseFont.HELVETICA;
+            case "BaseFont.COURIER" -> BaseFont.COURIER;
+            case "BaseFont.TIMES_ROMAN" -> BaseFont.TIMES_ROMAN;
+            case "BaseFont.ZAPFDINGBATS" -> BaseFont.ZAPFDINGBATS;
+            default -> throw incompatible();
+        };
+    }
+
+    private static void checkFont(NativeRowSnapshot snapshot, NativeRowForm.Column column, String[] spec,
+                                  boolean dingbat) throws IOException {
+        boolean printedFlag = column.flag() && (snapshot.form().birth() || snapshot.form().newborn())
+                && ("X".equals(spec[6]) || "ar2_9Test1a".equals(column.name()) && "DEFERRED".equals(spec[6]));
+        if (column.flag() != dingbat && !printedFlag) throw incompatible();
+    }
+
+    private static void drawArea(Page page, NativeRowSnapshot snapshot, Placement placement, String key,
+                                 String[] spec, String value) throws IOException {
+        float x = placement.x();
+        float y = placement.y();
+        float height = page.height();
+        var canvas = page.canvas();
+        if (snapshot.form() == NativeRowForm.INVOICE && COMMENTS.equals(key)) {
+            invoiceComments(page, placement, key, spec, value);
+        } else if (snapshot.form() == NativeRowForm.COUNSELING && COMMENTS.equals(key)) {
+            if (spec.length != 10) throw incompatible();
+            counseling(page, snapshot, value, placement, Float.parseFloat(spec[7]));
+        } else if (spec.length == 10) {
+            paragraph(canvas, value, placement.font(), new Bounds(x, y, Math.min(601, Float.parseFloat(spec[7])),
+                    Math.max(12, height - Float.parseFloat(spec[8])), Float.parseFloat(spec[9])));
+        } else {
+            drawFixedArea(page, snapshot.form(), placement, key, value);
+        }
+    }
+
+    private static void invoiceComments(Page page, Placement placement, String key, String[] spec, String value)
+            throws IOException {
+        float x = placement.x();
+        float y = placement.y();
+        if (spec.length != 10) throw incompatible();
+        var text = new ColumnText(page.canvas());
+        text.setSimpleColumn(x, page.height() - Float.parseFloat(spec[8]), Float.parseFloat(spec[7]), y,
+                Float.parseFloat(spec[9]), PdfContentByte.ALIGN_LEFT);
+        text.setText(PdfFonts.phrase(12, value, placement.font()));
+        // Simulate with an independent cursor so an overflowing answer never prints in part.
+        if (ColumnText.hasMoreText(ColumnText.duplicate(text).go(true))) {
+            attached(page.canvas(), page.overflow(), key, value, placement.base(), x, y - placement.size());
+        } else if (ColumnText.hasMoreText(text.go())) {
+            throw overflow();
+        }
+    }
+
+    private static void drawFixedArea(Page page, NativeRowForm form, Placement placement, String key, String value)
+            throws IOException {
+        float x = placement.x();
+        float y = placement.y();
+        float height = page.height();
+        var canvas = page.canvas();
+        if (form == NativeRowForm.NEWBORN_2008) {
+            float bottom = switch (key) {
+                case "Section16Text", "Section16TextPg3" -> height - 480;
+                case "ProblemsrequiringFollowup", "ProblemsrequiringFollowupPg3" -> height - 580;
+                default -> throw incompatible();
+            };
+            paragraph(canvas, value, placement.font(), new Bounds(x, y + 9, 582, bottom, 9));
+        } else if (form == NativeRowForm.BIRTH_2008
+                && Set.of("birMDPres", "birNurPres", "birOtherPres").contains(key)) {
+            paragraph(canvas, value, placement.font(), new Bounds(x, y + 9, 582, y - 24, 9));
+        } else if (form == NativeRowForm.POSITION_HAZARD) {
+            // These boxes hold several lines. The old single-baseline renderer discarded lines after the first.
+            float bottom = switch (key) {
+                case "Nanotechnology" -> 792 - 407;
+                case "AdditionalNotes" -> 792 - 620;
+                default -> throw incompatible();
+            };
+            paragraph(canvas, value, placement.font(), new Bounds(x, y + 10, 580, bottom, 10));
+        } else throw incompatible();
+    }
+
+    private static void drawLine(Page page, NativeRowForm form, Placement placement, String key, String[] spec,
+                                 String value, boolean rightAligned) throws IOException {
+        float x = placement.x();
+        float y = placement.y();
+        float size = placement.size();
+        var base = placement.base();
+        var canvas = page.canvas();
         // Counseling header boxes are top-aligned and the original right edges extend beyond Letter.
         float right = spec.length >= 8 ? Math.min(602f, Float.parseFloat(spec[7])) : 602f;
         if (spec.length == 10) {
@@ -287,28 +372,33 @@ final class NativeRowPdf {
             if (x < 200) right = 300f;
         }
         if (value.contains("\n") || value.contains("\r") || value.length() > 1024) throw overflow();
+        right = rightEdge(form, key, right);
+        float width = rightAligned ? x - 12 : right - x;
+        float natural = ColumnText.getWidth(PdfFonts.phrase(value, new Font(base, size)));
+        if (natural > width) {
+            size *= width / natural;
+            if (size < 6f) {
+                if (form != NativeRowForm.INVOICE) throw overflow();
+                attached(canvas, page.overflow(), key, value, base, x, y);
+                return;
+            }
+        }
+        PdfFonts.showTextAligned(canvas, rightAligned ? PdfContentByte.ALIGN_RIGHT : PdfContentByte.ALIGN_LEFT,
+                value, new Font(base, size), x, y, 0);
+    }
+
+    private static float rightEdge(NativeRowForm form, String key, float right) {
         // The two adjacent "Other" and "Primary indication" blanks formerly shared one origin.
-        if (snapshot.form() == NativeRowForm.BIRTH_2008 && "labOther2".equals(key)) right = 382f;
-        if (snapshot.form() == NativeRowForm.NEWBORN_2008) {
+        if (form == NativeRowForm.BIRTH_2008 && "labOther2".equals(key)) right = 382f;
+        if (form == NativeRowForm.NEWBORN_2008) {
             right = switch (key) {
                 case "c_surname", "c_hospitalName", "c_city", "c_address" -> 495f;
                 case "c_province" -> 412f;
                 default -> right;
             };
         }
-        if (snapshot.form() == NativeRowForm.INVOICE && "dateOfBirth".equals(key)) right = 448f;
-        float width = rightAligned ? x - 12 : right - x;
-        float natural = ColumnText.getWidth(PdfFonts.phrase(value, new Font(base, size)));
-        if (natural > width) {
-            size *= width / natural;
-            if (size < 6f) {
-                if (snapshot.form() != NativeRowForm.INVOICE) throw overflow();
-                attached(canvas, continuation, key, value, base, x, y);
-                return;
-            }
-        }
-        PdfFonts.showTextAligned(canvas, rightAligned ? PdfContentByte.ALIGN_RIGHT : PdfContentByte.ALIGN_LEFT,
-                value, new Font(base, size), x, y, 0);
+        if (form == NativeRowForm.INVOICE && "dateOfBirth".equals(key)) right = 448f;
+        return right;
     }
 
     /** Fixed-width Invoice boxes use an explicit cross-reference for text that would be illegible. */
@@ -323,7 +413,7 @@ final class NativeRowPdf {
             case "invoiceTo" -> "Invoice recipient";
             case "invoiceRef" -> "Reference";
             case "serviceType" -> "Service";
-            case "comments" -> "Comments";
+            case COMMENTS -> "Comments";
             case "signature" -> "Signature";
             default -> throw incompatible();
         };
@@ -333,8 +423,13 @@ final class NativeRowPdf {
     }
 
     /** Preserve the native first page and carry the same text cursor across additional sheets. */
-    private static void counseling(PdfStamper stamper, PdfContentByte canvas, NativeRowSnapshot snapshot,
-                                   String value, Font font, float x, float top, float right) throws IOException {
+    private static void counseling(Page target, NativeRowSnapshot snapshot, String value, Placement placement,
+                                   float right) throws IOException {
+        var canvas = target.canvas();
+        var stamper = target.stamper();
+        var font = placement.font();
+        float x = placement.x();
+        float top = placement.y();
         var text = new ColumnText(canvas);
         text.setText(PdfFonts.phrase(12, value, font));
         text.setSimpleColumn(x, 30, right, top, 9, PdfContentByte.ALIGN_LEFT);
@@ -353,11 +448,12 @@ final class NativeRowPdf {
         }
     }
 
-    private static void paragraph(PdfContentByte canvas, String value, Font font, float x, float top,
-                                  float right, float bottom, float leading) throws IOException {
+    private record Bounds(float left, float top, float right, float bottom, float leading) {}
+
+    private static void paragraph(PdfContentByte canvas, String value, Font font, Bounds box) throws IOException {
         if (value.length() > 32768) throw overflow();
         var text = new ColumnText(canvas);
-        text.setSimpleColumn(x, bottom, right, top, leading, PdfContentByte.ALIGN_LEFT);
+        text.setSimpleColumn(box.left(), box.bottom(), box.right(), box.top(), box.leading(), PdfContentByte.ALIGN_LEFT);
         text.setText(PdfFonts.phrase(12, value, font));
         if (ColumnText.hasMoreText(text.go())) throw overflow();
     }

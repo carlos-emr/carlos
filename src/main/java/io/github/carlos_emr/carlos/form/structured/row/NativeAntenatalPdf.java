@@ -136,8 +136,8 @@ final class NativeAntenatalPdf {
             Map.entry("c_phoneAlt1", "Alternate phone"), Map.entry("c_phoneAlt2", "Cell phone"));
 
     static String label(String key) {
-        if (key.matches("pg[23]_bmi[0-9]+")) return "Page " + key.charAt(2) + ", visit " + key.substring(7) + " BMI";
-        if (key.matches("pg[23]_comment[0-9]+")) return "Page " + key.charAt(2) + ", visit " + key.substring(11) + " comments";
+        if (key.matches("pg[23]_bmi\\d+")) return "Page " + key.charAt(2) + ", visit " + key.substring(7) + " BMI";
+        if (key.matches("pg[23]_comment\\d+")) return "Page " + key.charAt(2) + ", visit " + key.substring(11) + " comments";
         return EXTRA.getOrDefault(key, key.replace("_", " ").replaceAll("([a-z])([A-Z])", "$1 $2"));
     }
 
@@ -189,7 +189,7 @@ final class NativeAntenatalPdf {
                     notes.append(stamper, count, "BC antenatal record", row);
                 }
             }
-        } catch (RuntimeException invalid) {
+        } catch (RuntimeException _) {
             throw new IOException("Invalid bundled antenatal report");
         }
         return output.toByteArray();

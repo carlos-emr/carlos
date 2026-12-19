@@ -31,10 +31,15 @@ import java.util.Set;
 
 /** BC WCB reports use the billing service and its WCB row, never the general chart-row writer. */
 public final class WcbFormAdapter {
+    private static final String CLINIC_INFO = "w_clinicinfo";
+    private static final String PROBLEM = "w_problem";
+    private static final String CAPACITY_REASON = "w_capreason";
+    private static final String FORM_NEEDED = "formNeeded";
+
     public static final String VIEW = "viewformwcb";
     static final Set<String> ACTIONS = Set.of("save", "saveAndClose", "saveandbill");
-    static final Set<String> NARRATIVES = Set.of("w_problem", "w_capreason", "w_clinicinfo");
-    static final Set<String> ASCII = Set.of("w_problem", "w_diagnosis", "w_capreason", "w_clinicinfo");
+    static final Set<String> NARRATIVES = Set.of(PROBLEM, CAPACITY_REASON, CLINIC_INFO);
+    static final Set<String> ASCII = Set.of(PROBLEM, "w_diagnosis", CAPACITY_REASON, CLINIC_INFO);
     static final Set<String> DATES = Set.of("w_servicedate", "w_workdate", "w_estimatedate", "w_doi");
     static final Set<String> PROTECTED = Set.of("w_dob", "w_gender", "w_payeeno", "w_pracno");
     static final Map<String, String> CODES = Map.of(
@@ -46,10 +51,10 @@ public final class WcbFormAdapter {
             Map.entry("w_lname", 18), Map.entry("w_fname", 12), Map.entry("w_mname", 1),
             Map.entry("w_gender", 1), Map.entry("w_phn", 12), Map.entry("w_area", 3), Map.entry("w_phone", 7),
             Map.entry("w_address", 25), Map.entry("w_city", 20), Map.entry("w_postal", 6),
-            Map.entry("w_ftreatment", 25), Map.entry("w_problem", 160), Map.entry("w_diagnosis", 120),
+            Map.entry("w_ftreatment", 25), Map.entry(PROBLEM, 160), Map.entry("w_diagnosis", 120),
             Map.entry("w_feeitem", 5), Map.entry("w_extrafeeitem", 5), Map.entry("w_icd9", 5),
-            Map.entry("w_bp", 5), Map.entry("w_noi", 5), Map.entry("w_clinicinfo", 800),
-            Map.entry("w_capreason", 240), Map.entry("w_payeeno", 10), Map.entry("w_pracno", 10),
+            Map.entry("w_bp", 5), Map.entry("w_noi", 5), Map.entry(CLINIC_INFO, 800),
+            Map.entry(CAPACITY_REASON, 240), Map.entry("w_payeeno", 10), Map.entry("w_pracno", 10),
             Map.entry("w_dob", 10), Map.entry("w_side", 2));
 
     private WcbFormAdapter() {}
@@ -79,31 +84,9 @@ public final class WcbFormAdapter {
         var groups = settings.path("groups");
         var remaining = new HashSet<>(LIMITS.keySet());
         remaining.addAll(DATES);
-        remaining.add("formNeeded");
-        int choices = 0;
-        for (var codes : CODES.entrySet()) {
-            for (int i = 0; i < codes.getValue().length(); i++) {
-                var name = key(codes.getKey(), i);
-                var option = groups.path(name);
-                check(option.size() == 2 && codes.getKey().equals(option.path("name").textValue())
-                        && codes.getValue().substring(i, i + 1).equals(option.path("value").textValue()));
-                remaining.add(name);
-                choices++;
-            }
-        }
-        check(groups.size() == choices);
-        for (var field : definition.bindings().fields()) {
-            var name = field.key();
-            var kind = switch (name) {
-                case "formNeeded" -> Kind.CHECKBOX;
-                case "w_side" -> Kind.SELECT;
-                default -> groups.has(name) ? Kind.RADIO : NARRATIVES.contains(name) ? Kind.TEXTAREA : Kind.TEXT;
-            };
-            check(remaining.remove(name) && field.kind() == kind && field.page() == 1
-                    && field.readOnly() == PROTECTED.contains(name) && screen.path("accessibleNames").has(name));
-            if (kind == Kind.RADIO) check(field.group().equals("p1_" + groups.path(name).path("name").textValue()));
-            if (kind == Kind.TEXTAREA) check(screen.path("textCounters").path(name).path("characters").asInt() == LIMITS.get(name));
-        }
+        remaining.add(FORM_NEEDED);
+        verifyChoices(groups, remaining);
+        verifyFields(definition, groups, screen, remaining);
         check(remaining.isEmpty());
         check(strings(settings, "actions").equals(List.of("save", "saveAndClose", "saveandbill", "cancel", "print")));
         check(strings(settings, "lookups").equals(List.of("w_feeitem", "w_extrafeeitem", "w_icd9", "w_bp", "w_noi")));
@@ -116,14 +99,14 @@ public final class WcbFormAdapter {
                 case 12 -> "w_work";
                 case 16 -> "w_capability_2";
                 case 19 -> "w_rehab";
-                default -> "formNeeded";
+                default -> FORM_NEEDED;
             };
             check(key.equals(conditions.get(index)));
         }
         var fees = new HashSet<String>();
         check(settings.path("fees").isArray() && !settings.path("fees").isEmpty() && settings.path("fees").size() <= 100);
         for (var fee : settings.path("fees")) {
-            check(fee.isArray() && fee.size() == 2 && fee.path(0).asText("").matches("[0-9]{5}")
+            check(fee.isArray() && fee.size() == 2 && fee.path(0).asText("").matches("\\d{5}")
                     && fees.add(fee.path(0).asText()) && fee.path(1).isTextual()
                     && !fee.path(1).textValue().isBlank() && fee.path(1).textValue().length() <= 240);
         }
@@ -136,5 +119,39 @@ public final class WcbFormAdapter {
 
     private static void check(boolean valid) throws IOException {
         if (!valid) throw new IOException("Incompatible BC WCB form package");
+    }
+
+    private static void verifyChoices(JsonNode groups, Set<String> remaining) throws IOException {
+        int choices = 0;
+        for (var codes : CODES.entrySet()) {
+            for (int i = 0; i < codes.getValue().length(); i++) {
+                var name = key(codes.getKey(), i);
+                var option = groups.path(name);
+                check(option.size() == 2 && codes.getKey().equals(option.path("name").textValue())
+                        && codes.getValue().substring(i, i + 1).equals(option.path("value").textValue()));
+                remaining.add(name);
+                choices++;
+            }
+        }
+        check(groups.size() == choices);
+    }
+
+    private static void verifyFields(Definition definition, JsonNode groups, JsonNode screen, Set<String> remaining)
+            throws IOException {
+        for (var field : definition.bindings().fields()) {
+            var name = field.key();
+            var kind = switch (name) {
+                case FORM_NEEDED -> Kind.CHECKBOX;
+                case "w_side" -> Kind.SELECT;
+                default -> {
+                    if (groups.has(name)) yield Kind.RADIO;
+                    yield NARRATIVES.contains(name) ? Kind.TEXTAREA : Kind.TEXT;
+                }
+            };
+            check(remaining.remove(name) && field.kind() == kind && field.page() == 1
+                    && field.readOnly() == PROTECTED.contains(name) && screen.path("accessibleNames").has(name));
+            if (kind == Kind.RADIO) check(field.group().equals("p1_" + groups.path(name).path("name").textValue()));
+            if (kind == Kind.TEXTAREA) check(screen.path("textCounters").path(name).path("characters").asInt() == LIMITS.get(name));
+        }
     }
 }

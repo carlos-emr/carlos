@@ -109,35 +109,59 @@ public final class FormSubmissionValidator {
             throw new Rejected(Reason.HISTORICAL_ONLY);
         }
         var pending = new HashSet<>(Set.copyOf(extensionKeys));
-        var before = new HashMap<String, String>();
-        var after = new HashMap<String, String>();
-        var totals = new Counts();
-        var pages = new HashMap<Integer, Counts>();
-        var grouped = new HashMap<String, Counts>();
+        var validation = new Validation(previous, candidate, firstSave, verifiedOutputs);
         for (var field : bindings.fields()) {
-            String key = field.key();
-            boolean extension = pending.remove(key);
+            validation.checkField(field, pending.remove(field.key()));
+        }
+        if (!pending.isEmpty()) throw new Rejected(Reason.INVALID_BINDING);
+        validation.checkGroups(bindings);
+        validation.checkVisits(bindings);
+        if (!confirmedIncomplete) validation.checkCompletion(bindings);
+    }
+
+    /** Counts and normalized visit inputs belong to one validation pass, never a session. */
+    private static final class Validation {
+        private final LegacyFormValues previous;
+        private final LegacyFormValues candidate;
+        private final boolean firstSave;
+        private final Set<String> verifiedOutputs;
+        private final Map<String, String> before = new HashMap<>();
+        private final Map<String, String> after = new HashMap<>();
+        private final Counts totals = new Counts();
+        private final Map<Integer, Counts> pages = new HashMap<>();
+        private final Map<String, Counts> grouped = new HashMap<>();
+
+        private Validation(LegacyFormValues previous, LegacyFormValues candidate, boolean firstSave, Set<String> verifiedOutputs) {
+            this.previous = previous;
+            this.candidate = candidate;
+            this.firstSave = firstSave;
+            this.verifiedOutputs = verifiedOutputs;
+        }
+
+        private void checkField(FormBindings.Field field, boolean extension) {
             Counts local = pages.computeIfAbsent(field.page(), _ -> new Counts());
-            if (field.kind().flag()) {
-                if (extension || previous.columns().containsKey(key) || candidate.columns().containsKey(key)) {
-                    throw new Rejected(Reason.INVALID_BINDING, key);
-                }
-                if (field.group() != null) {
-                    grouped.put(key, local);
-                } else if (Boolean.TRUE.equals(candidate.flags().get(key))) {
-                    totals.checks++;
-                    local.checks++;
-                }
-                continue;
-            }
-            var old = extension ? previous.extensions() : previous.columns();
-            var current = extension ? candidate.extensions() : candidate.columns();
-            if (previous.flags().containsKey(key) || candidate.flags().containsKey(key)
-                    || (extension && (previous.columns().containsKey(key) || candidate.columns().containsKey(key)))
-                    || (!extension && (!old.containsKey(key) || !current.containsKey(key)))
-                    || (old.containsKey(key) && !current.containsKey(key))) {
+            if (field.kind().flag()) checkFlag(field, extension, local);
+            else checkText(field, extension, local);
+        }
+
+        private void checkFlag(FormBindings.Field field, boolean extension, Counts local) {
+            String key = field.key();
+            if (extension || previous.columns().containsKey(key) || candidate.columns().containsKey(key)) {
                 throw new Rejected(Reason.INVALID_BINDING, key);
             }
+            if (field.group() != null) {
+                grouped.put(key, local);
+            } else if (Boolean.TRUE.equals(candidate.flags().get(key))) {
+                totals.checks++;
+                local.checks++;
+            }
+        }
+
+        private void checkText(FormBindings.Field field, boolean extension, Counts local) {
+            String key = field.key();
+            var old = extension ? previous.extensions() : previous.columns();
+            var current = extension ? candidate.extensions() : candidate.columns();
+            checkTextBinding(key, extension, old, current);
             String value = current.get(key);
             boolean changed = old.containsKey(key) != current.containsKey(key) || !Objects.equals(old.get(key), value);
             if (changed && field.readOnly() && field.semantics().valueType() != FormBindings.ValueType.DATE
@@ -154,27 +178,42 @@ public final class FormSubmissionValidator {
             before.put(key, firstSave ? null : old.get(key));
             after.put(key, value);
         }
-        if (!pending.isEmpty()) throw new Rejected(Reason.INVALID_BINDING);
-        for (var group : bindings.groups()) {
-            long count = group.stream().filter(key -> Boolean.TRUE.equals(candidate.flags().get(key))).count();
-            if (count == 1) {
-                totals.checks++;
-                var local = grouped.get(group.iterator().next());
-                if (local == null) throw new Rejected(Reason.INVALID_BINDING);
-                local.checks++;
-            }
-            if (count > 1 && (firstSave || group.stream().anyMatch(key ->
-                    previous.flags().containsKey(key) != candidate.flags().containsKey(key)
-                    || !Objects.equals(previous.flags().get(key), candidate.flags().get(key))))) {
-                throw new Rejected(Reason.CONFLICT);
+
+        private void checkTextBinding(String key, boolean extension, Map<String, String> old, Map<String, String> current) {
+            if (previous.flags().containsKey(key) || candidate.flags().containsKey(key)
+                    || (extension && (previous.columns().containsKey(key) || candidate.columns().containsKey(key)))
+                    || (!extension && (!old.containsKey(key) || !current.containsKey(key)))
+                    || (old.containsKey(key) && !current.containsKey(key))) {
+                throw new Rejected(Reason.INVALID_BINDING, key);
             }
         }
-        try {
-            VisitValidator.validateReferences(bindings, before, after);
-        } catch (IllegalArgumentException _) {
-            throw new Rejected(Reason.INVALID_VISIT);
+
+        private void checkGroups(FormBindings bindings) {
+            for (var group : bindings.groups()) {
+                long count = group.stream().filter(key -> Boolean.TRUE.equals(candidate.flags().get(key))).count();
+                if (count == 1) {
+                    totals.checks++;
+                    var local = grouped.get(group.iterator().next());
+                    if (local == null) throw new Rejected(Reason.INVALID_BINDING);
+                    local.checks++;
+                }
+                if (count > 1 && (firstSave || group.stream().anyMatch(key ->
+                        previous.flags().containsKey(key) != candidate.flags().containsKey(key)
+                        || !Objects.equals(previous.flags().get(key), candidate.flags().get(key))))) {
+                    throw new Rejected(Reason.CONFLICT);
+                }
+            }
         }
-        if (!confirmedIncomplete) {
+
+        private void checkVisits(FormBindings bindings) {
+            try {
+                VisitValidator.validateReferences(bindings, before, after);
+            } catch (IllegalArgumentException _) {
+                throw new Rejected(Reason.INVALID_VISIT);
+            }
+        }
+
+        private void checkCompletion(FormBindings bindings) {
             totals.verify(bindings.completion(), after);
             for (var entry : bindings.pageCompletion().entrySet()) {
                 var local = pages.get(entry.getKey());

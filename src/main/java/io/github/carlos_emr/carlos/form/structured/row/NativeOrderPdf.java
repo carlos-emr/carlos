@@ -63,53 +63,86 @@ final class NativeOrderPdf {
             if (!all.containsKey(key)) throw new IOException("Unknown order report mapping");
             String value = all.get(key);
             if (value == null || value.isEmpty()) continue;
-            var spec = Arrays.stream(settings.getProperty(key).split(",")).map(String::strip).toArray(String[]::new);
-            if (spec.length != 6 && spec.length != 7 && spec.length != 10 || !"0".equals(spec[3])) {
-                throw new IOException("Invalid order report mapping");
-            }
-            float x = Float.parseFloat(spec[1]);
-            float top = Float.parseFloat(spec[2]);
-            float size = Float.parseFloat(spec[5]);
-            int alignment = switch (spec[0]) {
-                case "left" -> PdfContentByte.ALIGN_LEFT;
-                case "center" -> PdfContentByte.ALIGN_CENTER;
-                case "right" -> PdfContentByte.ALIGN_RIGHT;
-                default -> throw new IOException("Invalid order report alignment");
-            };
-            var column = row.form().columns.get(key);
-            boolean flag = column != null && (column.flag() || ANCILLARY_FLAGS.contains(key));
-            var face = flag ? BaseFont.ZAPFDINGBATS : BaseFont.HELVETICA;
-            if (flag) {
-                if ("0".equals(value)) continue;
-                if (!"1".equals(value)) throw new NativeReportIssue(Reason.AMBIGUOUS_ORDER);
-                if (spec.length != 7 || !"BaseFont.ZAPFDINGBATS".equals(spec[4])) {
-                    throw new IOException("Missing order selection mapping");
-                }
-                value = spec[6];
-            }
-            var base = PdfFonts.createFont(face, flag ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
-            var font = new Font(base, size);
-            if (value.length() > 32768) throw new NativeReportIssue(Reason.CONTENT_TOO_LONG);
-            if (spec.length == 10) {
-                float right = Float.parseFloat(spec[7]);
-                float bottom = Float.parseFloat(spec[8]);
-                float leading = Float.parseFloat(spec[9]);
-                if (Math.abs(top - bottom) < 2 * Math.max(leading, size)) {
-                    font = fit(font, value, right - x);
-                    leading = Math.min(Math.abs(top - bottom), Math.max(leading, font.getSize()));
-                }
-                var box = new ColumnText(canvas);
-                box.setSimpleColumn(x, height - Math.max(top, bottom), right, height - Math.min(top, bottom), leading, alignment);
-                box.setText(PdfFonts.phrase(12, value, font));
-                if (ColumnText.hasMoreText(box.go())) throw new NativeReportIssue(Reason.CONTENT_TOO_LONG);
-            } else {
-                // The historical mapping draws a checkmark over a free-text answer on these two lines.
-                if (HEPATITIS.contains(key)) x = 105;
-                var right = end(row.form(), key);
-                if (!flag) font = fit(font, value, right - x);
-                PdfFonts.showTextAligned(canvas, alignment, value, font, x, height - top, 0);
-            }
+            drawAnswer(canvas, row, settings, height, key, value);
         }
+    }
+
+    private static void drawAnswer(PdfContentByte canvas, NativeRowSnapshot row, Properties settings,
+                                   float height, String key, String value) throws IOException {
+        String[] spec = mapping(settings.getProperty(key));
+        float x = Float.parseFloat(spec[1]);
+        float top = Float.parseFloat(spec[2]);
+        float size = Float.parseFloat(spec[5]);
+        int alignment = alignment(spec[0]);
+        boolean flag = selection(row.form(), key);
+        var face = flag ? BaseFont.ZAPFDINGBATS : BaseFont.HELVETICA;
+        if (flag) {
+            if ("0".equals(value)) return;
+            if (!"1".equals(value)) throw new NativeReportIssue(Reason.AMBIGUOUS_ORDER);
+            value = selectedMark(spec);
+        }
+        var base = PdfFonts.createFont(face, flag ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+        var font = new Font(base, size);
+        if (value.length() > 32768) throw new NativeReportIssue(Reason.CONTENT_TOO_LONG);
+        var origin = new Origin(x, top, height, alignment);
+        if (spec.length == 10) {
+            drawBox(canvas, origin, font, size, value, spec);
+        } else {
+            // The historical mapping draws a checkmark over a free-text answer on these two lines.
+            if (HEPATITIS.contains(key)) x = 105;
+            var right = end(row.form(), key);
+            if (!flag) font = fit(font, value, right - x);
+            PdfFonts.showTextAligned(canvas, alignment, value, font, x, height - top, 0);
+        }
+    }
+
+    private static String[] mapping(String setting) throws IOException {
+        var spec = Arrays.stream(setting.split(",")).map(String::strip).toArray(String[]::new);
+        if (spec.length != 6 && spec.length != 7 && spec.length != 10 || !"0".equals(spec[3])) {
+            throw new IOException("Invalid order report mapping");
+        }
+        return spec;
+    }
+
+    private static boolean selection(NativeRowForm form, String key) {
+        var column = form.columns.get(key);
+        return column != null && (column.flag() || ANCILLARY_FLAGS.contains(key));
+    }
+
+    private static int alignment(String alignment) throws IOException {
+        return switch (alignment) {
+            case "left" -> PdfContentByte.ALIGN_LEFT;
+            case "center" -> PdfContentByte.ALIGN_CENTER;
+            case "right" -> PdfContentByte.ALIGN_RIGHT;
+            default -> throw new IOException("Invalid order report alignment");
+        };
+    }
+
+    private static String selectedMark(String[] spec) throws IOException {
+        if (spec.length != 7 || !"BaseFont.ZAPFDINGBATS".equals(spec[4])) {
+            throw new IOException("Missing order selection mapping");
+        }
+        return spec[6];
+    }
+
+    private record Origin(float x, float top, float height, int alignment) {}
+
+    private static void drawBox(PdfContentByte canvas, Origin origin, Font font, float size, String value,
+                                String[] spec) throws IOException {
+        float x = origin.x();
+        float top = origin.top();
+        float height = origin.height();
+        float right = Float.parseFloat(spec[7]);
+        float bottom = Float.parseFloat(spec[8]);
+        float leading = Float.parseFloat(spec[9]);
+        if (Math.abs(top - bottom) < 2 * Math.max(leading, size)) {
+            font = fit(font, value, right - x);
+            leading = Math.min(Math.abs(top - bottom), Math.max(leading, font.getSize()));
+        }
+        var box = new ColumnText(canvas);
+        box.setSimpleColumn(x, height - Math.max(top, bottom), right, height - Math.min(top, bottom), leading, origin.alignment());
+        box.setText(PdfFonts.phrase(12, value, font));
+        if (ColumnText.hasMoreText(box.go())) throw new NativeReportIssue(Reason.CONTENT_TOO_LONG);
     }
 
     private static Font fit(Font font, String value, float width) throws NativeReportIssue {

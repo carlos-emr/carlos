@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.structured.viewmodel.StructuredFormViewM
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /** Project approved fields only. No raw HTML, automatic defaults or implicit writes. */
@@ -55,31 +56,42 @@ public final class StructuredFormViewModelAssembler {
             String key = field.key();
             boolean flag = field.kind().flag();
             boolean extension = pending.remove(key);
-            if (!readableKeys.contains(key) || (flag ? row.columns() : row.flags()).containsKey(key)) {
-                throw new IllegalArgumentException("Unauthorized or mismatched binding");
-            }
-            if (extension && (flag || row.columns().containsKey(key))) {
-                throw new IllegalArgumentException("Ambiguous extension binding");
-            }
-            if (!flag && !extension && !row.columns().containsKey(key)) {
-                throw new IllegalArgumentException("Missing native column");
-            }
+            checkBinding(row, readableKeys, key, flag, extension);
             var scalars = extension ? row.extensions() : row.columns();
             var source = flag ? row.flags() : scalars;
-            Presence presence = !source.containsKey(key) ? Presence.ABSENT
-                    : source.get(key) == null ? Presence.SQL_NULL : Presence.PRESENT;
-            Issue issue = Issue.NONE;
-            if (conflicts.contains(key)) {
-                issue = Issue.CONFLICT;
-            } else if (presence == Presence.SQL_NULL) {
-                issue = Issue.SQL_NULL;
-            } else if (!flag && presence == Presence.PRESENT && !FieldValueRules.valid(field, scalars.get(key))) {
-                issue = Issue.UNRECOGNIZED;
-            }
+            Presence presence = presence(source, key);
+            Issue issue = issue(field, presence, scalars, flag, conflicts.contains(key));
             boolean suggested = field.semantics().emptyHint() && untouched.contains(key);
             controls.add(new Control(field, presence, scalars.get(key), row.flags().get(key), issue, suggested));
         }
         if (!pending.isEmpty()) throw new IllegalArgumentException("Unknown extension binding");
         return new StructuredFormViewModel(bindings.id(), bindings.edition(), controls);
+    }
+
+    private static void checkBinding(LegacyFormValues row, Set<String> readableKeys, String key, boolean flag, boolean extension) {
+        if (!readableKeys.contains(key) || (flag ? row.columns() : row.flags()).containsKey(key)) {
+            throw new IllegalArgumentException("Unauthorized or mismatched binding");
+        }
+        if (extension && (flag || row.columns().containsKey(key))) {
+            throw new IllegalArgumentException("Ambiguous extension binding");
+        }
+        if (!flag && !extension && !row.columns().containsKey(key)) {
+            throw new IllegalArgumentException("Missing native column");
+        }
+    }
+
+    private static Presence presence(Map<String, ?> source, String key) {
+        if (!source.containsKey(key)) return Presence.ABSENT;
+        return source.get(key) == null ? Presence.SQL_NULL : Presence.PRESENT;
+    }
+
+    private static Issue issue(FormBindings.Field field, Presence presence, Map<String, String> scalars,
+                               boolean flag, boolean conflict) {
+        if (conflict) return Issue.CONFLICT;
+        if (presence == Presence.SQL_NULL) return Issue.SQL_NULL;
+        if (!flag && presence == Presence.PRESENT && !FieldValueRules.valid(field, scalars.get(field.key()))) {
+            return Issue.UNRECOGNIZED;
+        }
+        return Issue.NONE;
     }
 }

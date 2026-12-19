@@ -46,6 +46,10 @@ import static io.github.carlos_emr.carlos.form.structured.row.NativeRowForm.grou
 
 /** Growth chart contracts. Each slot is a distinct stored observation, even at identical ages. */
 final class NativeGrowthWorkflow {
+    private static final String WEIGHT = "weight";
+    private static final String GROWTH_RULES = "growth";
+    private static final String BIRTH_DATE = "birthDate";
+
     private NativeGrowthWorkflow() {}
 
     static int slots(boolean infant) { return infant ? 20 : 42; }
@@ -66,7 +70,7 @@ final class NativeGrowthWorkflow {
         if (infant) layout.add(group("varchar(5)", true, Kind.TEXT, "gestationalAge"));
         layout.add(group(infant ? "varchar(5)" : "text", true, Kind.TEXT, series("age", slots(infant))));
         layout.add(group(infant ? "varchar(25)" : "text", true, Kind.TEXT, series("comment", slots(infant))));
-        for (String name : infant ? List.of("weight", "length", "headCirc") : List.of("weight", "stature", "bmi")) {
+        for (String name : infant ? List.of(WEIGHT, "length", "headCirc") : List.of(WEIGHT, "stature", "bmi")) {
             layout.add(group(infant ? "varchar(6)" : "text", true, Kind.TEXT, series(name, slots(infant))));
         }
         return layout.toArray(NativeRowForm.Group[]::new);
@@ -95,7 +99,7 @@ final class NativeGrowthWorkflow {
     static Map<String, Object> specification(boolean infant) {
         var rows = new ArrayList<Map<String, String>>();
         for (int i = 1; i <= slots(infant); i++) {
-            rows.add(Map.of("date", "date_" + i, "age", "age_" + i, "weight", "weight_" + i,
+            rows.add(Map.of("date", "date_" + i, "age", "age_" + i, WEIGHT, "weight_" + i,
                     "height", (infant ? "length_" : "stature_") + i, infant ? "head" : "bmi", (infant ? "headCirc_" : "bmi_") + i));
         }
         var metadata = new HashMap<String, Object>();
@@ -113,7 +117,7 @@ final class NativeGrowthWorkflow {
 
     static void verify(NativeRowForm form, JsonNode workflow) throws IOException {
         if (form.growth() ? !new ObjectMapper().valueToTree(specification(form == NativeRowForm.GROWTH_INFANT))
-                .equals(workflow.path("growth")) : workflow.has("growth")) {
+                .equals(workflow.path(GROWTH_RULES)) : workflow.has(GROWTH_RULES)) {
             throw new IOException("Invalid growth measurement slots");
         }
     }
@@ -124,22 +128,22 @@ final class NativeGrowthWorkflow {
         try {
             LocalDate dob = LocalDate.parse(NativeRowPrefill.birth(chart, "-"));
             if (dob.getYear() >= 1000 && !dob.isAfter(LocalDate.now())) birth = dob.toString().replace('-', '/');
-        } catch (DateTimeException incomplete) {
+        } catch (DateTimeException _) {
             // The editor shows that age calculation is unavailable until there is a valid chart DOB.
         }
-        return Map.of("sex", "M".equals(sex) || "F".equals(sex) ? sex : "", "birthDate", birth);
+        return Map.of("sex", "M".equals(sex) || "F".equals(sex) ? sex : "", BIRTH_DATE, birth);
     }
 
     static void project(Map<String, Object> context, NativeRowSnapshot snapshot) {
         var model = new HashMap<>(specification(snapshot.form() == NativeRowForm.GROWTH_INFANT));
         model.put("sex", snapshot.details().getOrDefault("sex", ""));
-        model.put("birthDate", snapshot.details().getOrDefault("birthDate", ""));
-        context.put("growth", Map.copyOf(model));
+        model.put(BIRTH_DATE, snapshot.details().getOrDefault(BIRTH_DATE, ""));
+        context.put(GROWTH_RULES, Map.copyOf(model));
     }
 
     static boolean valid(String key, String value) {
-        if (value == null || value.isEmpty() || !key.matches("(?:age|stature|length|headCirc|weight|bmi)_[0-9]+")) return true;
-        if (!value.matches("(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)")) return false;
+        if (value == null || value.isEmpty() || !key.matches("(?:age|stature|length|headCirc|weight|bmi)_\\d+")) return true;
+        if (!value.matches("(?:\\d+(?:[.]\\d*)?|[.]\\d+)")) return false;
         BigDecimal number = new BigDecimal(value);
         return Double.isFinite(number.doubleValue()) && (key.startsWith("age_") || number.signum() > 0);
     }

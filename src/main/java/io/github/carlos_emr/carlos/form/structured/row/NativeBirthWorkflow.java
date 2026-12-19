@@ -31,12 +31,17 @@ import java.util.Objects;
 
 /** Approved timing and synchronization contracts for the two BC Labour and Birth Summary editions. */
 final class NativeBirthWorkflow {
+    private static final String SURNAME = "c_surname";
+    private static final String HEALTH_NUMBER = "c_phn";
+    private static final String PHONE = "c_phone";
+    private static final String DAY_FIRST = "day-first";
+
     private NativeBirthWorkflow() {}
 
     static final String PROVIDER = "/form/formbcarpg1namepopup?fieldname=c_phyMid&nativeProvider=1";
     static final String PROVIDER_TARGET = "c_phyMid";
-    static final List<String> SYNC_TARGETS = List.of("c_surname", "c_givenName", "c_address", "c_city",
-            "c_province", "c_postal", "c_phn", "c_phone");
+    static final List<String> SYNC_TARGETS = List.of(SURNAME, "c_givenName", "c_address", "c_city",
+            "c_province", "c_postal", HEALTH_NUMBER, PHONE);
     private static final String ADMIT = "admisDateTime";
     private static final String DISCHARGE = "dischargeDateTime";
     private static final List<String> TIMES = List.of("birTimeHour1", "birTimeHour2", "birTimeHour3",
@@ -90,13 +95,13 @@ final class NativeBirthWorkflow {
 
     static Map<String, String> dates(boolean revised) {
         var fields = new HashMap<String, String>();
-        for (String stage : STAGES) fields.put(stage, "day-first");
-        fields.put("pg1_formDate", "day-first");
+        for (String stage : STAGES) fields.put(stage, DAY_FIRST);
+        fields.put("pg1_formDate", DAY_FIRST);
         if (revised) {
-            fields.put("pg1_EDD", "day-first");
-            fields.put("delDecisionDate", "day-first");
+            fields.put("pg1_EDD", DAY_FIRST);
+            fields.put("delDecisionDate", DAY_FIRST);
         } else {
-            fields.put("birFHR", "day-first");
+            fields.put("birFHR", DAY_FIRST);
         }
         return Map.copyOf(fields);
     }
@@ -107,30 +112,30 @@ final class NativeBirthWorkflow {
         if (TIMES.contains(key) || additionalTime(form).equals(key)) return clock(value);
         if (!COMBINED.contains(key)) return true;
         int split = value.indexOf(' ');
-        return split > 0 && NativeRowSnapshot.date(value.substring(0, split), "day-first", 9900) != null
+        return split > 0 && NativeRowSnapshot.date(value.substring(0, split), DAY_FIRST, 9900) != null
                 && clock(value.substring(split + 1));
     }
 
     private static boolean clock(String value) {
-        return value.matches("(?:(?:[01]?[0-9]|2[0-3]):|(?:[01][0-9]|2[0-3]))[0-5][0-9]");
+        return value.matches("(?:(?:[01]?\\d|2[0-3]):|(?:[01]\\d|2[0-3]))[0-5]\\d");
     }
 
     private static String text(String value) { return Objects.requireNonNullElse(value, "").trim(); }
 
     static Map<String, String> demographic(Demographic chart) {
-        return Map.of("c_surname", text(chart.getLastName()), "c_givenName", text(chart.getFirstName()),
+        return Map.of(SURNAME, text(chart.getLastName()), "c_givenName", text(chart.getFirstName()),
                 "c_address", text(chart.getAddress()), "c_city", text(chart.getCity()), "c_province", text(chart.getProvince()),
-                "c_postal", text(chart.getPostal()), "c_phn", text(chart.getHin()), "c_phone", text(chart.getPhone()));
+                "c_postal", text(chart.getPostal()), HEALTH_NUMBER, text(chart.getHin()), PHONE, text(chart.getPhone()));
     }
 
     /** Offer an explicit copy into the draft. Reading a historical row never applies new chart details. */
     static Map<String, String> offer(Demographic chart, Map<String, String> stored) {
         var current = demographic(chart);
-        if (current.get("c_surname").isEmpty()) return Map.of();
+        if (current.get(SURNAME).isEmpty()) return Map.of();
         for (var entry : current.entrySet()) {
-            if ("c_phn".equals(entry.getKey())) continue;
+            if (HEALTH_NUMBER.equals(entry.getKey())) continue;
             String old = Objects.requireNonNullElse(stored.get(entry.getKey()), "");
-            if ("c_phone".equals(entry.getKey())) old = old.trim();
+            if (PHONE.equals(entry.getKey())) old = old.trim();
             if (!old.equals(entry.getValue())) return current;
         }
         return Map.of();

@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
@@ -135,37 +136,55 @@ final class NativeAntenatalStamps {
             else stamps.add(Stamp.parse(key, spec));
         }
         for (var stamp : stamps) {
-            String key = stamp.key();
-            List<String> spec = stamp.spec();
-            var font = stamp.font();
-            String value;
-            if (key.startsWith("__")) {
-                if (spec.size() != 7) throw new IOException("Invalid antenatal caption");
+            drawStamp(canvas, row, seen, notes, columns, stamps, stamp);
+        }
+    }
+
+    private static void drawStamp(PdfContentByte canvas, NativeRowSnapshot row, Set<String> seen,
+                                  NativeReportContinuation notes, Map<String, NativeRowForm.Column> columns,
+                                  List<Stamp> stamps, Stamp stamp) throws IOException {
+        String key = stamp.key();
+        List<String> spec = stamp.spec();
+        var font = stamp.font();
+        String value;
+        if (key.startsWith("__")) {
+            if (spec.size() != 7) throw new IOException("Invalid antenatal caption");
+            value = spec.get(6);
+        } else {
+            var column = boundColumn(columns, stamp);
+            seen.add(column.name());
+            value = NativeAntenatalPdf.answer(row, column);
+            if (value.isEmpty()) return;
+            if (spec.size() == 7) {
                 value = spec.get(6);
             } else {
-                var column = columns.get(key);
-                if (column == null || "tinyint(1)".equals(column.type()) != (spec.size() == 7)) {
-                    throw new IOException("Invalid antenatal report binding");
-                }
-                seen.add(column.name());
-                value = NativeAntenatalPdf.answer(row, column);
-                if (value.isEmpty()) continue;
-                if (spec.size() == 7) {
-                    value = spec.get(6);
-                } else {
-                    boolean wrapped = spec.size() == 10;
-                    if (wrapped && paragraph(canvas, stamp, value, font)) continue;
-                    float width = stamp.available(stamps);
-                    float natural = value.length() > 1024 ? Float.MAX_VALUE : ColumnText.getWidth(PdfFonts.phrase(value, font));
-                    if (natural > width) font.setSize(font.getSize() * width / natural);
-                    if (wrapped || font.getSize() < 5.5f || value.contains("\n") || value.contains("\r")) {
-                        notes.add(NativeAntenatalPdf.label(column.name()), value);
-                        font.setSize(7f);
-                        value = "*";
-                    }
-                }
+                boolean wrapped = spec.size() == 10;
+                if (wrapped && paragraph(canvas, stamp, value, font)) return;
+                value = fit(stamp, stamps, value, font, wrapped, column, notes);
             }
-            PdfFonts.showTextAligned(canvas, stamp.alignment(), value, font, stamp.x(), stamp.y(), 0);
         }
+        PdfFonts.showTextAligned(canvas, stamp.alignment(), value, font, stamp.x(), stamp.y(), 0);
+    }
+
+    private static NativeRowForm.Column boundColumn(Map<String, NativeRowForm.Column> columns, Stamp stamp)
+            throws IOException {
+        var column = columns.get(stamp.key());
+        if (column == null || "tinyint(1)".equals(column.type()) != (stamp.spec().size() == 7)) {
+            throw new IOException("Invalid antenatal report binding");
+        }
+        return column;
+    }
+
+    private static String fit(Stamp stamp, List<Stamp> stamps, String value, Font font, boolean wrapped,
+                              NativeRowForm.Column column, NativeReportContinuation notes) {
+        float width = stamp.available(stamps);
+        float natural = value.length() > 1024 ? Float.MAX_VALUE : ColumnText.getWidth(PdfFonts.phrase(value, font));
+        if (natural > width) font.setSize(font.getSize() * width / natural);
+        if (wrapped || font.getSize() < 5.5f || value.contains("\n") || value.contains("\r")) {
+            notes.add(NativeAntenatalPdf.label(column.name()), value);
+            font.setSize(7f);
+            value = "*";
+        }
+        return value;
     }
 }

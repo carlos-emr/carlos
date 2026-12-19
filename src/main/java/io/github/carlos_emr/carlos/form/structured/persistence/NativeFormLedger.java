@@ -51,7 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
 public class NativeFormLedger {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
-    private static final Pattern TABLE = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,63}");
+    private static final Pattern TABLE = Pattern.compile("[A-Za-z][A-Za-z\\d_]{0,63}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
     private final SecurityInfoManager security;
@@ -269,8 +269,8 @@ public class NativeFormLedger {
         ledger.requireTransactional(required);
     }
 
-    private static void checkKey(String table, int patient, int record, boolean allowNew) {
-        if (table == null || !TABLE.matcher(table).matches() || patient <= 0 || record < (allowNew ? 0 : 1)) {
+    private static void checkKey(String table, int patient, int recordId, boolean allowNew) {
+        if (table == null || !TABLE.matcher(table).matches() || patient <= 0 || recordId < (allowNew ? 0 : 1)) {
             throw new IllegalArgumentException("Invalid native form reference");
         }
     }

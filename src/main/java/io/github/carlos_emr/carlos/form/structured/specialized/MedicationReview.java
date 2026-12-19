@@ -40,6 +40,9 @@ import java.util.Set;
 
 /** Display-only projection of the existing medication review. No chart entities reach the browser. */
 public final class MedicationReview {
+    private static final String PRINT_ACTION = "print";
+    private static final String REVIEW_LAYOUT = "review";
+
     public static final String VIEW = "formBPMH";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, Kind> FIELDS = Map.of("form.note", Kind.TEXTAREA, "form.confirm", Kind.CHECKBOX,
@@ -68,17 +71,17 @@ public final class MedicationReview {
         return new SpecializedFormAdapter("native-medication-review", "bpmh", VIEW, "BPMH", "formBPMH",
                 Set.of("opaque-payload", "prescription-read", "provider-prefill", "read-only-history",
                         "repeat-groups", "report-generation", "save-and-print"),
-                Set.of("save", "print", "review"), MedicationReview::verify);
+                Set.of("save", PRINT_ACTION, "review"), MedicationReview::verify);
     }
 
     private static void verify(Definition d) throws IOException {
         var workflow = d.asset("assets/workflow.json");
-        var layout = workflow.path("review");
+        var layout = workflow.path(REVIEW_LAYOUT);
         var display = JSON.readTree(d.json());
         if (layout.size() != 4 || !layout.path("maximumReported").isInt()
                 || layout.path("maximumReported").intValue() != 256 || display.path("pages").size() != 1
                 || !display.path("actions").equals(JSON.valueToTree(List.of("save", "browserPrint")))
-                || !workflow.at("/controller/readOnly").equals(JSON.valueToTree(List.of("print")))) {
+                || !workflow.at("/controller/readOnly").equals(JSON.valueToTree(List.of(PRINT_ACTION)))) {
             throw new IOException("Invalid medication review contract");
         }
         var remaining = new HashMap<>(FIELDS);
@@ -94,7 +97,7 @@ public final class MedicationReview {
         if (!labels.isObject() || labels.size() != LABELS.size()) throw new IOException("Invalid medication labels");
         for (var name : LABELS) {
             String path = labels.path(name).textValue();
-            if (path == null || !path.matches("/pages/0(?:/items/[0-9]{1,4}){1,12}")
+            if (path == null || !path.matches("/pages/0(?:/items/\\d{1,4}){1,12}")
                     || !display.at(path).isTextual() || display.at(path).textValue().isBlank()) {
                 throw new IOException("Missing medication label");
             }
@@ -154,7 +157,7 @@ public final class MedicationReview {
             profile.put("dateOfBirth", patient.getFormattedDob());
             profile.put("phone", patient.getPhone());
         }
-        profile.put("layout", binding.definition().asset("assets/workflow.json").path("review"));
+        profile.put("layout", binding.definition().asset("assets/workflow.json").path(REVIEW_LAYOUT));
         profile.put("allergies", bean.getAllergiesString());
         profile.put("familyName", bean.getFamilyDrName());
         profile.put("familyPhone", bean.getFamilyDrPhone());

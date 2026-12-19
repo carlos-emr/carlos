@@ -123,11 +123,7 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         for (var column : type.columns()) {
             switch (column) {
                 case Text<E> item -> text.put(item.name(), item.reader().apply(form));
-                case Checkbox<E> item -> {
-                    Byte value = item.reader().apply(form);
-                    if (value != null && value != 0 && value != 1) nonstandard.put(item.name(), value);
-                    flags.put(item.name(), value == null ? null : value == 1);
-                }
+                case Checkbox<E> item -> readFlag(item.name(), item.reader().apply(form), flags, nonstandard);
                 case Day<E> item -> {
                     var day = item.reader().apply(form);
                     text.put(item.name(), day == null ? null : UtilDateUtilities.DateToString(day, DATE_FORMAT));
@@ -138,6 +134,11 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
                 : UtilDateUtilities.DateToString(form.getFormCreated(), DATE_FORMAT);
         return new RehabSnapshot(patient, source, latest, created, form.getStudyId(),
                 new LegacyFormValues(text, flags, Map.of()), nonstandard);
+    }
+
+    private static void readFlag(String column, Byte value, Map<String, Boolean> flags, Map<String, Byte> nonstandard) {
+        if (value != null && value != 0 && value != 1) nonstandard.put(column, value);
+        flags.put(column, value == null ? null : value == 1);
     }
 
     /** Clinical demographic copies come from the server snapshot, including on historical append. */
@@ -213,17 +214,18 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
             }
             switch (column) {
                 case Text<E> item -> item.writer().accept(target, candidate.columns().get(item.name()));
-                case Checkbox<E> item -> {
-                    Boolean value = candidate.flags().get(item.name());
-                    Byte raw = nonstandard.get(item.name());
-                    if (raw == null || !Objects.equals(values.flags().get(item.name()), value)) {
-                        raw = value == null ? null : (byte) (value ? 1 : 0);
-                    }
-                    item.writer().accept(target, raw);
-                }
+                case Checkbox<E> item -> item.writer().accept(target, rawFlag(item.name(), candidate));
                 case Day<E> item -> item.writer().accept(target, parseDay(values.columns().get(item.name())));
             }
         }
         return target;
+    }
+
+    private Byte rawFlag(String column, LegacyFormValues candidate) {
+        Boolean value = candidate.flags().get(column);
+        Byte raw = nonstandard.get(column);
+        if (raw != null && Objects.equals(values.flags().get(column), value)) return raw;
+        if (value == null) return null;
+        return (byte) (value ? 1 : 0);
     }
 }

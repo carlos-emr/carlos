@@ -32,11 +32,14 @@ import java.util.regex.Pattern;
 
 /** Independent, read-only host policy. Packages can neither enroll routes nor nominate classes. */
 final class NativeFormCatalog {
+    private static final String UNMARKED = "unmarked";
+    private static final String REQUIRED = "required";
+
     private static final Pattern NAME = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}");
     private static final Pattern HASH = Pattern.compile("[0-9a-f]{64}");
     private static final int LIMIT = 512 * 1024;
     private static final Set<String> KEYS = Set.of("id", "views", "formClass", "table", "family",
-            "manifests", "required", "unmarked");
+            "manifests", REQUIRED, UNMARKED);
     /** Format 1 uses an allowlist. Format 2 additionally pins one digest for the active directory. */
     record Route(String id, String formClass, String table, String family, Set<String> manifests, String active,
                  boolean required, String unmarked, List<String> views) {}
@@ -44,18 +47,7 @@ final class NativeFormCatalog {
     private NativeFormCatalog() {}
 
     static Map<String, Route> read(Path root, String file) throws IOException {
-        byte[] bytes;
-        if (file == null) {
-            try (var in = NativeFormCatalog.class.getResourceAsStream("/native-forms/catalog.json")) {
-                if (in == null) throw new IOException("Missing host policy");
-                bytes = in.readNBytes(LIMIT + 1);
-            }
-        } else {
-            var path = Path.of(file);
-            check(path.isAbsolute() && root != null && root.isAbsolute() && !path.toRealPath().startsWith(root.toRealPath()));
-            bytes = InstalledFormService.read(path, LIMIT);
-        }
-        check(bytes.length <= LIMIT);
+        var bytes = policyBytes(root, file);
         var policy = FormBindingParser.parse(bytes);
         var routes = new HashMap<String, Route>();
         var releases = policy.path("releases");
@@ -66,7 +58,7 @@ final class NativeFormCatalog {
         for (var entry : releases) {
             check(entry.isObject() && entry.propertyStream().allMatch(e -> KEYS.contains(e.getKey())
                     || (format == 2 && "active".equals(e.getKey())))
-                    && entry.path("required").isBoolean());
+                    && entry.path(REQUIRED).isBoolean());
             var id = name(entry.path("id"));
             check(ids.add(id));
             var manifests = tokens(entry.path("manifests"), HASH);
@@ -77,8 +69,8 @@ final class NativeFormCatalog {
             }
             var route = new Route(id, name(entry.path("formClass")), name(entry.path("table")),
                     name(entry.path("family")), manifests, active,
-                    entry.path("required").booleanValue(),
-                    entry.has("unmarked") ? name(entry.path("unmarked")) : null,
+                    entry.path(REQUIRED).booleanValue(),
+                    entry.has(UNMARKED) ? name(entry.path(UNMARKED)) : null,
                     List.copyOf(tokens(entry.path("views"), NAME)));
             for (var view : route.views()) {
                 check(routes.put(view, route) == null);
@@ -102,5 +94,21 @@ final class NativeFormCatalog {
 
     private static void check(boolean valid) throws IOException {
         if (!valid) throw new IOException("Invalid native form host policy");
+    }
+
+    private static byte[] policyBytes(Path root, String file) throws IOException {
+        byte[] bytes;
+        if (file == null) {
+            try (var in = NativeFormCatalog.class.getResourceAsStream("/native-forms/catalog.json")) {
+                if (in == null) throw new IOException("Missing host policy");
+                bytes = in.readNBytes(LIMIT + 1);
+            }
+        } else {
+            var path = Path.of(file);
+            check(path.isAbsolute() && root != null && root.isAbsolute() && !path.toRealPath().startsWith(root.toRealPath()));
+            bytes = InstalledFormService.read(path, LIMIT);
+        }
+        check(bytes.length <= LIMIT);
+        return bytes;
     }
 }

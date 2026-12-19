@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -82,24 +83,30 @@ public final class NativeFormRules {
             var entry = n.properties().iterator().next();
             String op = entry.getKey();
             var args = entry.getValue();
-            if ("var".equals(op)) {
-                require(args.isTextual());
-                String path = args.textValue();
-                if ("action".equals(path)) return new Expression(false, Scope::action);
-                require(path.matches("fields[.][A-Za-z0-9][A-Za-z0-9_-]{0,127}"));
-                String key = path.substring(7);
-                require(fields.containsKey(key));
-                if (fields.get(key)) return new Expression(true, scope ->
-                        Boolean.TRUE.equals(scope.values().flags().get(key)));
-                return new Expression(false, scope -> {
-                    var values = scope.values();
-                    return Objects.toString(values.columns().containsKey(key) ? values.columns().get(key)
-                            : values.extensions().get(key), "");
-                });
-            }
+            if ("var".equals(op)) return variable(args);
             require(args.isArray() && args.size() <= 32);
             var operands = new ArrayList<Expression>();
             for (var arg : args) operands.add(node(arg, depth + 1));
+            return operator(op, operands);
+        }
+
+        private Expression variable(JsonNode args) {
+            require(args.isTextual());
+            String path = args.textValue();
+            if ("action".equals(path)) return new Expression(false, Scope::action);
+            require(path.matches("fields[.][A-Za-z0-9][A-Za-z0-9_-]{0,127}"));
+            String key = path.substring(7);
+            require(fields.containsKey(key));
+            if (fields.get(key).booleanValue()) return new Expression(true, scope ->
+                    Boolean.TRUE.equals(scope.values().flags().get(key)));
+            return new Expression(false, scope -> {
+                var values = scope.values();
+                return Objects.toString(values.columns().containsKey(key) ? values.columns().get(key)
+                        : values.extensions().get(key), "");
+            });
+        }
+
+        private static Expression operator(String op, List<Expression> operands) {
             if (op.equals("===") || op.equals("!==")) {
                 require(operands.size() == 2 && operands.getFirst().logical() == operands.getLast().logical());
                 return new Expression(true, scope -> op.equals("===") == Objects.equals(

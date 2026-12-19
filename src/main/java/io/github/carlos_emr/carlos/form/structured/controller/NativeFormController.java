@@ -54,6 +54,29 @@ import java.util.function.Function;
 
 /** Bridge to the existing patient-authorized chart and CSRF-protected formname actions. */
 public final class NativeFormController {
+    private static final String FORM_ID = "formId";
+    private static final String NATIVE_REPORT = "nativeReport";
+    private static final String NATIVE_NOTES = "nativeNotes";
+    private static final String NATIVE_SELECTION = "nativeSelection";
+    private static final String NATIVE_PATCH = "nativePatch";
+    private static final String APPOINTMENT_NO = "appointmentNo";
+    private static final String DEMOGRAPHIC_NO = "demographic_no";
+    private static final String STRUCTURED_EDITOR = "structuredEditor";
+    private static final String FORM_LINK = "form_link";
+    private static final String NEXT_PAGE = "nextPage";
+    private static final String PRINT_OMISSIONS = "printOmissions";
+    private static final String SUBMIT = "submit";
+    private static final String PREVIEW_ALL = "previewall";
+    private static final String PRINT_ALL = "printall";
+    private static final String PREVIEW = "preview";
+    private static final String RECORD_NUMBER = "-?\\d{1,9}";
+    private static final String PATIENT_NUMBER = "\\d{1,9}";
+    private static final String NO_STORE = "no-store";
+    private static final String CACHE_CONTROL = "Cache-Control";
+    private static final String FORM_PATH = "/form/";
+    private static final String PATIENT_QUERY = "?demographic_no=";
+    private static final String RECORD_QUERY = "&formId=";
+
     public static final String VIEW = "/WEB-INF/jsp/form/structured/native.jsp";
     private static final Set<String> HEADERS = FormBindingParser.SUBMISSION_HEADERS;
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -61,32 +84,14 @@ public final class NativeFormController {
 
     public static boolean open(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor,
             String view, String patient) throws IOException {
-        String id = request.getParameter("formId");
+        String id = request.getParameter(FORM_ID);
         var installed = route(request, view, patient, id);
         if (installed.isEmpty()) {
-            NativeFormRegistry.authorizeLegacy(actor, view);
-            if (request.getParameter("nativeNotes") != null || request.getParameter("nativeReport") != null
-                    || request.getParameter("nativeSelection") != null)
-                throw new IOException("Missing reference");
-            if (NativeFormRegistry.supportsLegacy(view)
-                    && actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null
-                    && id != null && id.matches("-?[0-9]{1,9}") && patient != null && patient.matches("[0-9]{1,9}")
-                    && !"1".equals(request.getParameter("view"))) {
-                NativeEditors.forSession(request.getSession(false)).legacy(actor, NativeFormRegistry.legacyEditorRoute(view),
-                        Integer.parseInt(patient), Math.max(0, Integer.parseInt(id)), false);
-            }
+            prepareLegacy(request, actor, view, id, patient);
             return false;
         }
-        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes", "nativeReport", "nativeAll", "nativeSelection")) {
-            String[] values = request.getParameterValues(key);
-            if (values != null && values.length != 1) throw new IllegalArgumentException("Ambiguous form request");
-        }
-        String mode = request.getParameter("view");
-        if (mode != null && !Set.of("", "0", "1").contains(mode)) throw new IllegalArgumentException("Invalid view");
-        if (id == null || request.getParameter("ID") != null) throw new IllegalArgumentException("Missing version");
-        int source = Integer.parseInt(id);
-        if (source < -1) throw new IllegalArgumentException("Invalid version");
-        source = Math.max(0, source);
+        String mode = openingMode(request);
+        int source = openingSource(request, id);
         int chart = Integer.parseInt(patient.trim());
         var d = installed.get();
         if (source > 0) d = NativeFormRegistry.historical(d, SpringUtils.getBean(NativeFormLedger.class)
@@ -95,30 +100,84 @@ public final class NativeFormController {
         view = d.view();
         var base = d.adapter().open(actor, d, chart, source, view);
         var snapshot = source == 0 ? initialize(request, d, chart, base) : base;
-        String notes = request.getParameter("nativeNotes");
-        String report = request.getParameter("nativeReport");
+        if (writeReference(request, response, actor, d, chart, source, mode)) return true;
+        boolean readOnly = readOnly(request, actor, d, chart, mode, snapshot);
+        var links = links(request, snapshot);
+        if (readOnly && source > 0 && canPrint(d)) {
+            links.put("printUrl", request.getContextPath() + FORM_PATH + d.view() + PATIENT_QUERY + chart
+                    + RECORD_QUERY + source + "&view=1&nativeReport=" + d.digest());
+            if (d.adapter().supportsPrint(view, PREVIEW_ALL)) {
+                links.put("fullReportUrl", links.get("printUrl") + "&nativeAll=1");
+            }
+        }
+        String editor = readOnly ? "" : NativeEditors.forSession(request.getSession(false))
+                .issue(actor, d, chart, source, snapshot.fingerprint(), links.getOrDefault(APPOINTMENT_NO, "").toString());
+        if (d.views().size() > 1) addPageLinks(request, d, links, chart, source, readOnly);
+        if (d.assets().containsKey("assets/notes.pdf")) {
+            links.put("notesUrl", request.getContextPath() + FORM_PATH + d.view() + PATIENT_QUERY + chart
+                    + RECORD_QUERY + source + "&nativeNotes=" + d.digest());
+        }
+        request.setAttribute("structuredForm", new NativeFormPageAssembler().assemble(
+                d, snapshot, chart, source, editor, actor.getLocale(), links));
+        response.addHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                "script-src 'self'; script-src-attr 'none'");
+        response.setHeader(CACHE_CONTROL, NO_STORE);
+        return true;
+    }
+
+    private static void prepareLegacy(HttpServletRequest request, LoggedInInfo actor, String view,
+                                      String id, String patient) throws IOException {
+        NativeFormRegistry.authorizeLegacy(actor, view);
+        if (request.getParameter(NATIVE_NOTES) != null || request.getParameter(NATIVE_REPORT) != null
+                || request.getParameter(NATIVE_SELECTION) != null)
+            throw new IOException("Missing reference");
+        if (NativeFormRegistry.supportsLegacy(view)
+                && actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null
+                && id != null && id.matches(RECORD_NUMBER) && patient != null && patient.matches(PATIENT_NUMBER)
+                && !"1".equals(request.getParameter("view"))) {
+            NativeEditors.forSession(request.getSession(false)).legacy(actor, NativeFormRegistry.legacyEditorRoute(view),
+                    Integer.parseInt(patient), Math.max(0, Integer.parseInt(id)), false);
+        }
+    }
+
+    private static String openingMode(HttpServletRequest request) {
+        for (String key : Set.of(DEMOGRAPHIC_NO, "demographicNo", FORM_ID, "view", APPOINTMENT_NO, NATIVE_NOTES, NATIVE_REPORT, "nativeAll", NATIVE_SELECTION)) {
+            String[] values = request.getParameterValues(key);
+            if (values != null && values.length != 1) throw new IllegalArgumentException("Ambiguous form request");
+        }
+        String mode = request.getParameter("view");
+        if (mode != null && !Set.of("", "0", "1").contains(mode)) throw new IllegalArgumentException("Invalid view");
+        return mode;
+    }
+
+    private static int openingSource(HttpServletRequest request, String id) {
+        if (id == null || request.getParameter("ID") != null) throw new IllegalArgumentException("Missing version");
+        int source = Integer.parseInt(id);
+        if (source < -1) throw new IllegalArgumentException("Invalid version");
+        return Math.max(0, source);
+    }
+
+    private static boolean writeReference(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor,
+                                          Definition d, int chart, int source, String mode) throws IOException {
+        String view = d.view();
+        String notes = request.getParameter(NATIVE_NOTES);
+        String report = request.getParameter(NATIVE_REPORT);
         String all = request.getParameter("nativeAll");
-        String selection = request.getParameter("nativeSelection");
+        String selection = request.getParameter(NATIVE_SELECTION);
         if (selection != null && (report == null || all != null || !d.adapter().reportSelections(view).contains(selection))) {
             throw new IllegalArgumentException("Unexpected report selection");
         }
-        if (all != null && (!"1".equals(all) || report == null || !d.adapter().supportsPrint(view, "previewall"))) {
+        if (all != null && (!"1".equals(all) || report == null || !d.adapter().supportsPrint(view, PREVIEW_ALL))) {
             throw new IllegalArgumentException("Invalid complete report command");
         }
         if (report != null) {
             if (source <= 0 || !"1".equals(mode) || notes != null || !report.equals(d.digest())
                     || !canPrint(d)) throw new RehabSubmission.Stale();
-            if (selection != null) {
-                writeReport(response, d.adapter().savedSelection(actor, d, chart, source, selection));
-            } else {
-                if (!d.adapter().reportSelections(view).isEmpty()) throw new IllegalArgumentException("Choose a report");
-                writeReport(response, all == null ? d.adapter().savedReport(actor, d, chart, source)
-                        : d.adapter().savedReport(actor, d, chart, source, true));
-            }
+            writeSavedReport(response, actor, d, chart, source, selection, all != null);
             return true;
         }
         if (notes != null) {
-            response.setHeader("Cache-Control", "no-store");
+            response.setHeader(CACHE_CONTROL, NO_STORE);
             String pdf = d.assets().get("assets/notes.pdf");
             if (!notes.equals(d.digest()) || pdf == null) throw new RehabSubmission.Stale();
             response.setHeader("X-Content-Type-Options", "nosniff");
@@ -127,7 +186,23 @@ public final class NativeFormController {
             response.flushBuffer();
             return true;
         }
-        var launch = d.adapter().launch(view);
+        return false;
+    }
+
+    private static void writeSavedReport(HttpServletResponse response, LoggedInInfo actor, Definition d,
+                                          int chart, int source, String selection, boolean all) throws IOException {
+        if (selection != null) {
+            writeReport(response, d.adapter().savedSelection(actor, d, chart, source, selection));
+        } else {
+            if (!d.adapter().reportSelections(d.view()).isEmpty()) throw new IllegalArgumentException("Choose a report");
+            writeReport(response, all ? d.adapter().savedReport(actor, d, chart, source, true)
+                    : d.adapter().savedReport(actor, d, chart, source));
+        }
+    }
+
+    private static boolean readOnly(HttpServletRequest request, LoggedInInfo actor, Definition d,
+                                    int chart, String mode, Opening snapshot) {
+        var launch = d.adapter().launch(d.view());
         boolean readOnly = "1".equals(mode) || snapshot.readOnly()
                 || (launch != null && request.getParameter(launch.readOnlyParameter()) != null)
                 || d.bindings().actions().stream().noneMatch(a -> a == Action.SAVE || a == Action.SAVE_EXIT);
@@ -137,43 +212,25 @@ public final class NativeFormController {
                     || (d.adapter().needsDemographicWrite()
                     && !security.hasPrivilege(actor, "_demographic", "w", Integer.toString(chart)));
         }
-        var links = links(request, snapshot);
-        if (readOnly && source > 0 && canPrint(d)) {
-            links.put("printUrl", request.getContextPath() + "/form/" + d.view() + "?demographic_no=" + chart
-                    + "&formId=" + source + "&view=1&nativeReport=" + d.digest());
-            if (d.adapter().supportsPrint(view, "previewall")) {
-                links.put("fullReportUrl", links.get("printUrl") + "&nativeAll=1");
-            }
+        return readOnly;
+    }
+
+    private static void addPageLinks(HttpServletRequest request, Definition d, Map<String, Object> links,
+                                     int chart, int version, boolean readOnly) {
+        String suffix = (readOnly ? "&view=1" : "") + (links.containsKey(APPOINTMENT_NO)
+                ? "&appointmentNo=" + links.get(APPOINTMENT_NO) : "");
+        if (d.adapter().hasPageLinks()) {
+            links.put("pageUrls", d.views().stream().map(route -> request.getContextPath() + FORM_PATH
+                    + route + PATIENT_QUERY + chart + RECORD_QUERY + version + suffix).toList());
+        } else if (links.get("alternateUrl") instanceof String alternate) {
+            links.put("alternateUrl", alternate + suffix);
         }
-        String editor = readOnly ? "" : NativeEditors.forSession(request.getSession(false))
-                .issue(actor, d, chart, source, snapshot.fingerprint(), links.getOrDefault("appointmentNo", "").toString());
-        if (d.views().size() > 1) {
-            final int version = source;
-            String suffix = (readOnly ? "&view=1" : "") + (links.containsKey("appointmentNo")
-                    ? "&appointmentNo=" + links.get("appointmentNo") : "");
-            if (d.adapter().hasPageLinks()) {
-                links.put("pageUrls", d.views().stream().map(route -> request.getContextPath() + "/form/"
-                        + route + "?demographic_no=" + chart + "&formId=" + version + suffix).toList());
-            } else if (links.get("alternateUrl") instanceof String alternate) {
-                links.put("alternateUrl", alternate + suffix);
-            }
-            links.put("pageNumber", d.views().indexOf(view) + 1);
-        }
-        if (d.assets().containsKey("assets/notes.pdf")) {
-            links.put("notesUrl", request.getContextPath() + "/form/" + d.view() + "?demographic_no=" + chart
-                    + "&formId=" + source + "&nativeNotes=" + d.digest());
-        }
-        request.setAttribute("structuredForm", new NativeFormPageAssembler().assemble(
-                d, snapshot, chart, source, editor, actor.getLocale(), links));
-        response.addHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
-                "script-src 'self'; script-src-attr 'none'");
-        response.setHeader("Cache-Control", "no-store");
-        return true;
+        links.put("pageNumber", d.views().indexOf(d.view()) + 1);
     }
 
     private static boolean canPrint(Definition d) {
         return d.bindings().actions().contains(Action.BROWSER_PRINT)
-                && (d.adapter().supportsPrint(d.view(), "printall") || d.adapter().supportsPrint(d.view(), "preview"));
+                && (d.adapter().supportsPrint(d.view(), PRINT_ALL) || d.adapter().supportsPrint(d.view(), PREVIEW));
     }
 
     private static void writeReport(HttpServletResponse response, byte[] pdf) throws IOException {
@@ -207,9 +264,9 @@ public final class NativeFormController {
                 result.put(key, urls.stream().map(url -> request.getContextPath() + url).toList());
             }
         });
-        String appointment = request.getParameter("appointmentNo");
-        if (appointment != null && appointment.matches("[1-9][0-9]{0,8}")) {
-            result.put("appointmentNo", Integer.parseInt(appointment));
+        String appointment = request.getParameter(APPOINTMENT_NO);
+        if (appointment != null && appointment.matches("[1-9]\\d{0,8}")) {
+            result.put(APPOINTMENT_NO, Integer.parseInt(appointment));
         }
         return result;
     }
@@ -217,11 +274,11 @@ public final class NativeFormController {
     private static java.util.Optional<Definition> route(HttpServletRequest request, String view,
                                                        String patient, String id) throws IOException {
         if (view == null) return java.util.Optional.empty();
-        if (patient == null || !patient.matches("[0-9]{1,9}") || id == null || !id.matches("-?[0-9]{1,9}")
+        if (patient == null || !patient.matches(PATIENT_NUMBER) || id == null || !id.matches(RECORD_NUMBER)
                 || request.getParameter("ID") != null) return NativeFormRegistry.resolve(view);
-        for (String key : List.of("demographic_no", "demographicNo", "formId")) {
+        for (String key : List.of(DEMOGRAPHIC_NO, "demographicNo", FORM_ID)) {
             var values = request.getParameterValues(key);
-            if (values != null && (values.length != 1 || !("formId".equals(key) ? id : patient).equals(values[0]))) {
+            if (values != null && (values.length != 1 || !(FORM_ID.equals(key) ? id : patient).equals(values[0]))) {
                 return NativeFormRegistry.resolve(view);
             }
         }
@@ -232,28 +289,28 @@ public final class NativeFormController {
     public static void checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord record) throws IOException {
         String previous = NativeFormRegistry.previousView(record);
         NativeFormRegistry.authorizeLegacy(actor, previous);
-        String patient = request.getParameter("demographic_no");
-        String id = request.getParameter("formId");
+        String patient = request.getParameter(DEMOGRAPHIC_NO);
+        String id = request.getParameter(FORM_ID);
         var installed = route(request, previous, patient, id);
         if (installed.isEmpty()) {
             if (previous != null && "POST".equals(request.getMethod())
-                    && patient != null && patient.matches("[0-9]{1,9}") && id != null && id.matches("-?[0-9]{1,9}")) {
+                    && patient != null && patient.matches(PATIENT_NUMBER) && id != null && id.matches(RECORD_NUMBER)) {
                 finishIfOpen(request, actor, previous, Integer.parseInt(patient), Integer.parseInt(id));
             }
             return;
         }
         var adapter = installed.get().adapter();
         String view = installed.get().view();
-        for (String key : Set.of("demographic_no", "form_class", "formId", "submit")) {
+        for (String key : Set.of(DEMOGRAPHIC_NO, "form_class", FORM_ID, SUBMIT)) {
             var values = request.getParameterValues(key);
             if (values == null || values.length != 1) throw new IllegalArgumentException("Ambiguous legacy route");
         }
-        int chart = Integer.parseInt(request.getParameter("demographic_no"));
-        int source = Integer.parseInt(request.getParameter("formId"));
+        int chart = Integer.parseInt(request.getParameter(DEMOGRAPHIC_NO));
+        int source = Integer.parseInt(request.getParameter(FORM_ID));
         if (chart > 0 && source > 0
-                && adapter.legacyReports().contains(request.getParameter("submit"))) return;
+                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) return;
         // A pre-installation visit-grid writer cannot persist the two supplemental notes.
-        if (!adapter.canFinishLegacyWindow() || request.getParameter("nativePatch") != null) {
+        if (!adapter.canFinishLegacyWindow() || request.getParameter(NATIVE_PATCH) != null) {
             throw new RehabSubmission.Stale();
         }
         NativeEditors.forSession(request.getSession(false)).legacy(actor, view, chart, Math.max(0, source), true);
@@ -304,73 +361,107 @@ public final class NativeFormController {
 
     public static Saved submit(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor)
             throws IOException {
-        response.setHeader("Cache-Control", "no-store");
+        response.setHeader(CACHE_CONTROL, NO_STORE);
         var raw = posted(request);
-        int patient = Integer.parseInt(raw.get("demographic_no"));
-        int source = Integer.parseInt(raw.get("formId"));
-        if (patient <= 0 || source < 0) throw new IllegalArgumentException("Invalid identifiers");
-        String token = raw.get("structuredEditor");
-        UUID editor = UUID.fromString(token);
-        if (!editor.toString().equals(token)) throw new IllegalArgumentException("Invalid editor");
-        boolean autosave = "1".equals(request.getHeader("X-Native-Autosave"));
-        boolean print = "printall".equals(raw.get("submit"));
-        boolean preview = "preview".equals(raw.get("submit")) || "previewall".equals(raw.get("submit"));
-        if (autosave && (print || preview)) throw new IllegalArgumentException("Invalid report command");
+        var command = decodeCommand(request, raw);
+        int patient = command.patient();
+        int source = command.source();
+        String token = raw.get(STRUCTURED_EDITOR);
+        boolean autosave = command.autosave();
+        boolean print = command.print();
         var ledger = SpringUtils.getBean(NativeFormLedger.class);
-        var receipt = new HashMap<>(raw);
-        if (raw.containsKey("@autosave")) throw new IllegalArgumentException("Invalid command metadata");
-        if (autosave) receipt.put("@autosave", "1");
+        var receipt = receiptFields(raw, autosave);
         var editors = NativeEditors.forSession(request.getSession(false));
         var pending = editors.pending(token, actor, patient, source);
-        String appointment = raw.getOrDefault("appointmentNo", "");
-        if ((!appointment.isEmpty() && !appointment.matches("[1-9][0-9]{0,8}"))
-                || (pending != null && !pending.appointment().equals(appointment))) {
-            throw new IllegalArgumentException("Inconsistent appointment");
-        }
-        if (preview) {
-            if (pending == null) throw new RehabSubmission.Stale();
-            var form = NativeFormRegistry.pinned(pending.key());
-            var fields = parameters(raw, form);
-            String selection = raw.get("nativeSelection");
-            writeReport(response, selection == null
-                    ? form.adapter().preview(actor, form, patient, source, pending.fingerprint(), fields)
-                    : form.adapter().previewSelected(actor, form, patient, source, pending.fingerprint(), fields, selection));
-            return new Saved(source, patient, raw.get("form_link"), false, false, true, appointment);
+        String appointment = appointment(raw, pending);
+        if (command.preview()) {
+            return preview(response, actor, raw, command, pending, appointment);
         }
         int result;
         Definition d;
         var appended = new AtomicBoolean();
         if (pending == null) {
-            result = ledger.replay(actor, editor, patient, source, receipt).orElseThrow(RehabSubmission.Stale::new);
+            result = ledger.replay(actor, command.editor(), patient, source, receipt).orElseThrow(RehabSubmission.Stale::new);
             d = null;
         } else {
             d = NativeFormRegistry.pinned(pending.key());
-            var fields = parameters(raw, d);
-            if (autosave && (!"save".equals(raw.get("submit")) || !d.adapter().autosave())) {
-                throw new IllegalArgumentException("Invalid autosave");
-            }
-            Definition pinned = d;
-            String fingerprint = pending.fingerprint();
-            var command = new NativeFormLedger.Command(editor, d.table(), patient, source, d.release(), receipt);
-            result = ledger.save(actor, command, d.adapter().childTables(), () -> {
-                int saved = pinned.adapter().save(actor, pinned, patient, source, fingerprint, fields);
-                appended.set(true);
-                return saved;
-            });
+            var fields = saveFields(raw, d, autosave);
+            var write = new NativeFormLedger.Command(command.editor(), d.table(), patient, source, d.release(), receipt);
+            result = append(ledger, actor, d, write, pending.fingerprint(), fields, appended);
             editors.committed(token);
         }
-        String link = raw.get("form_link");
-        if (!autosave && raw.containsKey("nextPage")) {
+        String link = raw.get(FORM_LINK);
+        if (!autosave && raw.containsKey(NEXT_PAGE)) {
             if (d == null) d = replayDefinition(actor, ledger, link, patient, result);
-            link = d.pageLink(raw.get("nextPage"));
+            link = d.pageLink(raw.get(NEXT_PAGE));
         }
-        if (print) {
+        if (print || autosave) {
+            var committed = new Committed(actor, ledger, editors, patient, result, appointment);
+            if (print) committed.print(response, d, link);
+            else committed.autosave(request, response, d, raw);
+        }
+        return new Saved(result, patient, link, "exit".equals(raw.get(SUBMIT)), appended.get(), autosave || print, appointment);
+    }
+
+    private record Submission(int patient, int source, UUID editor, boolean autosave, boolean print, boolean preview) {}
+
+    private static Submission decodeCommand(HttpServletRequest request, Map<String, String> raw) {
+        int patient = Integer.parseInt(raw.get(DEMOGRAPHIC_NO));
+        int source = Integer.parseInt(raw.get(FORM_ID));
+        if (patient <= 0 || source < 0) throw new IllegalArgumentException("Invalid identifiers");
+        String token = raw.get(STRUCTURED_EDITOR);
+        UUID editor = UUID.fromString(token);
+        if (!editor.toString().equals(token)) throw new IllegalArgumentException("Invalid editor");
+        boolean autosave = "1".equals(request.getHeader("X-Native-Autosave"));
+        boolean print = PRINT_ALL.equals(raw.get(SUBMIT));
+        boolean preview = PREVIEW.equals(raw.get(SUBMIT)) || PREVIEW_ALL.equals(raw.get(SUBMIT));
+        if (autosave && (print || preview)) throw new IllegalArgumentException("Invalid report command");
+        return new Submission(patient, source, editor, autosave, print, preview);
+    }
+
+    private static String appointment(Map<String, String> raw, NativeEditors.Pending pending) {
+        String appointment = raw.getOrDefault(APPOINTMENT_NO, "");
+        if ((!appointment.isEmpty() && !appointment.matches("[1-9]\\d{0,8}"))
+                || (pending != null && !pending.appointment().equals(appointment))) {
+            throw new IllegalArgumentException("Inconsistent appointment");
+        }
+        return appointment;
+    }
+
+    private static Saved preview(HttpServletResponse response, LoggedInInfo actor, Map<String, String> raw,
+                                 Submission command, NativeEditors.Pending pending, String appointment) throws IOException {
+        int patient = command.patient();
+        int source = command.source();
+        if (pending == null) throw new RehabSubmission.Stale();
+        var form = NativeFormRegistry.pinned(pending.key());
+        var fields = parameters(raw, form);
+        String selection = raw.get(NATIVE_SELECTION);
+        writeReport(response, selection == null
+                ? form.adapter().preview(actor, form, patient, source, pending.fingerprint(), fields)
+                : form.adapter().previewSelected(actor, form, patient, source, pending.fingerprint(), fields, selection));
+        return new Saved(source, patient, raw.get(FORM_LINK), false, false, true, appointment);
+    }
+
+    private static int append(NativeFormLedger ledger, LoggedInInfo actor, Definition pinned,
+                              NativeFormLedger.Command command, String fingerprint,
+                              Map<String, String> fields, AtomicBoolean appended) throws IOException {
+        return ledger.save(actor, command, pinned.adapter().childTables(), () -> {
+            int saved = pinned.adapter().save(actor, pinned, command.patient(), command.source(), fingerprint, fields);
+            appended.set(true);
+            return saved;
+        });
+    }
+
+    /** Report and editor responses refer to the committed revision, including an exact replay. */
+    private record Committed(LoggedInInfo actor, NativeFormLedger ledger, NativeEditors editors,
+                             int patient, int result, String appointment) {
+        void print(HttpServletResponse response, Definition d, String link) {
             try {
                 var current = d != null ? d : replayDefinition(actor, ledger, link, patient, result);
                 var next = committedAutosave(result, () -> {
                     var opened = current.adapter().resumeAutosave(actor, current, patient, result);
                     if (opened.readOnly()) throw new RehabSubmission.Stale();
-                    return Map.of("structuredEditor",
+                    return Map.of(STRUCTURED_EDITOR,
                             editors.issue(actor, current, patient, result, opened.fingerprint(), appointment));
                 });
                 reportReceipt(response, result, next);
@@ -391,31 +482,32 @@ public final class NativeFormController {
                     response.setContentLength(0);
                 }
             }
-        } else if (autosave) {
-            Definition saved = d;
+        }
+
+        void autosave(HttpServletRequest request, HttpServletResponse response, Definition saved,
+                      Map<String, String> raw) throws IOException {
             var data = committedAutosave(result, () -> {
                 var current = saved != null ? saved
-                        : replayDefinition(actor, ledger, raw.get("form_link"), patient, result);
+                        : replayDefinition(actor, ledger, raw.get(FORM_LINK), patient, result);
                 if (!current.adapter().autosave()) throw new RehabSubmission.Stale();
                 var opened = current.adapter().resumeAutosave(actor, current, patient, result);
                 if (opened.readOnly()) throw new RehabSubmission.Stale();
                 var next = links(request, opened);
-                if (opened.context().containsKey("printOmissions")) {
-                    next.put("printOmissions", opened.context().get("printOmissions"));
+                if (opened.context().containsKey(PRINT_OMISSIONS)) {
+                    next.put(PRINT_OMISSIONS, opened.context().get(PRINT_OMISSIONS));
                 }
-                next.put("structuredEditor", editors.issue(actor, current, patient, result, opened.fingerprint(), appointment));
+                next.put(STRUCTURED_EDITOR, editors.issue(actor, current, patient, result, opened.fingerprint(), appointment));
                 return next;
             });
             response.setContentType("application/json");
             response.setCharacterEncoding("UTF-8");
             JSON.writeValue(response.getWriter(), data);
         }
-        return new Saved(result, patient, link, "exit".equals(raw.get("submit")), appended.get(), autosave || print, appointment);
     }
 
     static void reportReceipt(HttpServletResponse response, int result, Map<String, Object> next) {
         response.setHeader("X-Native-Form-Id", Integer.toString(result));
-        if (next.get("structuredEditor") instanceof String editor && !editor.isBlank()) {
+        if (next.get(STRUCTURED_EDITOR) instanceof String editor && !editor.isBlank()) {
             response.setHeader("X-Native-Editor", editor);
         } else {
             response.setHeader("X-Native-Reopen", "1");
@@ -439,12 +531,12 @@ public final class NativeFormController {
         if (result <= 0) throw new IllegalArgumentException("Invalid saved revision");
         try {
             var data = new HashMap<>(resume.open());
-            data.put("formId", result);
+            data.put(FORM_ID, result);
             return data;
         } catch (IOException | RuntimeException failure) {
             MiscUtils.getLogger().warn("Committed native autosave requires reopening ({})",
                     failure.getClass().getSimpleName());
-            return Map.of("formId", result, "reopenRequired", true);
+            return Map.of(FORM_ID, result, "reopenRequired", true);
         }
     }
 
@@ -465,15 +557,27 @@ public final class NativeFormController {
     }
 
     private static Map<String, String> parameters(Map<String, String> raw, Definition d) {
-        if (!d.formClass().equals(raw.get("form_class")) || !(d.view() + ".jsp").equals(raw.get("form_link"))) {
+        if (!d.formClass().equals(raw.get("form_class")) || !(d.view() + ".jsp").equals(raw.get(FORM_LINK))) {
             throw new IllegalArgumentException("Invalid native form route");
         }
-        Action action = switch (raw.get("submit")) {
+        Action action = submittedAction(raw, d);
+        var allowed = new HashSet<String>();
+        d.bindings().fields().forEach(field -> allowed.add(field.key()));
+        var values = new HashMap<>(raw);
+        values.remove(APPOINTMENT_NO);
+        validatePageAndSelection(raw, d, values, action);
+        if (d.adapter().sparse()) applyChanges(d, values, allowed);
+        else validateFullPost(d, values, allowed);
+        return Map.copyOf(values);
+    }
+
+    private static Action submittedAction(Map<String, String> raw, Definition d) {
+        Action action = switch (raw.get(SUBMIT)) {
             case "save" -> Action.SAVE;
             case "exit" -> Action.SAVE_EXIT;
-            case "preview", "previewall", "printall" -> {
-                if (!d.adapter().supportsPrint(d.view(), raw.get("submit"))
-                        || ("printall".equals(raw.get("submit")) && !d.bindings().actions().contains(Action.SAVE))) {
+            case PREVIEW, PREVIEW_ALL, PRINT_ALL -> {
+                if (!d.adapter().supportsPrint(d.view(), raw.get(SUBMIT))
+                        || (PRINT_ALL.equals(raw.get(SUBMIT)) && !d.bindings().actions().contains(Action.SAVE))) {
                     throw new IllegalArgumentException("Unavailable report");
                 }
                 yield Action.BROWSER_PRINT;
@@ -481,49 +585,56 @@ public final class NativeFormController {
             default -> throw new IllegalArgumentException("Unsupported native form operation");
         };
         if (!d.bindings().actions().contains(action)) throw new IllegalArgumentException("Unavailable action");
-        var allowed = new HashSet<String>();
-        d.bindings().fields().forEach(field -> allowed.add(field.key()));
-        var values = new HashMap<>(raw);
-        values.remove("appointmentNo");
-        String selection = values.remove("nativeSelection");
-        if ("preview".equals(raw.get("submit"))) {
+        return action;
+    }
+
+    private static void validatePageAndSelection(Map<String, String> raw, Definition d, Map<String, String> values,
+                                                 Action action) {
+        String selection = values.remove(NATIVE_SELECTION);
+        if (PREVIEW.equals(raw.get(SUBMIT))) {
             var choices = d.adapter().reportSelections(d.view());
             if (selection == null ? !choices.isEmpty() : !choices.contains(selection)) {
                 throw new IllegalArgumentException("Invalid report selection");
             }
         } else if (selection != null) throw new IllegalArgumentException("Unexpected report selection");
-        String page = values.remove("nextPage");
+        String page = values.remove(NEXT_PAGE);
         if (page != null) {
             if (action != Action.SAVE) throw new IllegalArgumentException("Invalid page action");
             d.pageLink(page);
         }
-        if (d.adapter().sparse()) {
-            String payload = values.remove("nativePatch");
-            if (payload == null || !values.keySet().equals(HEADERS)) throw new IllegalArgumentException("Invalid headers");
-            var patch = FormBindingParser.parseChanges(payload);
-            if (!patch.isObject()) throw new IllegalArgumentException("Patch must be an object");
-            var flags = new HashSet<String>();
-            d.bindings().fields().forEach(field -> { if (field.kind().flag()) flags.add(field.key()); });
-            for (var entry : patch.properties()) {
-                String key = entry.getKey();
-                var value = entry.getValue();
-                boolean flag = flags.contains(key);
-                if (!allowed.contains(key) || values.containsKey(key)
-                        || (flag ? !value.isBoolean() : !value.isTextual())) {
-                    throw new IllegalArgumentException("Invalid native change");
-                }
-                values.put(key, flag ? (value.booleanValue() ? "on" : "") : value.textValue());
+    }
+
+    private static void applyChanges(Definition d, Map<String, String> values, Set<String> allowed) {
+        String payload = values.remove(NATIVE_PATCH);
+        if (payload == null || !values.keySet().equals(HEADERS)) throw new IllegalArgumentException("Invalid headers");
+        var patch = FormBindingParser.parseChanges(payload);
+        if (!patch.isObject()) throw new IllegalArgumentException("Patch must be an object");
+        var flags = flags(d);
+        for (var entry : patch.properties()) {
+            String key = entry.getKey();
+            var value = entry.getValue();
+            boolean flag = flags.contains(key);
+            if (!allowed.contains(key) || values.containsKey(key)
+                    || (flag ? !value.isBoolean() : !value.isTextual())) {
+                throw new IllegalArgumentException("Invalid native change");
             }
-        } else {
-            allowed.addAll(HEADERS);
-            if ("rehab".equals(d.family()) && values.containsKey("confirmedRanges")) {
-                var workflow = d.asset("assets/workflow.json");
-                if (workflow != null && workflow.path("ranges").valueStream().anyMatch(rule -> rule.has("confirmation")))
-                    allowed.add("confirmedRanges");
-            }
-            if (!allowed.containsAll(values.keySet())) throw new IllegalArgumentException("Unknown form field");
+            String submitted = flag ? checkboxValue(value.booleanValue()) : value.textValue();
+            values.put(key, submitted);
         }
-        return Map.copyOf(values);
+    }
+
+    private static String checkboxValue(boolean selected) {
+        return selected ? "on" : "";
+    }
+
+    private static void validateFullPost(Definition d, Map<String, String> values, Set<String> allowed) {
+        allowed.addAll(HEADERS);
+        if ("rehab".equals(d.family()) && values.containsKey("confirmedRanges")) {
+            var workflow = d.asset("assets/workflow.json");
+            if (workflow != null && workflow.path("ranges").valueStream().anyMatch(rule -> rule.has("confirmation")))
+                allowed.add("confirmedRanges");
+        }
+        if (!allowed.containsAll(values.keySet())) throw new IllegalArgumentException("Unknown form field");
     }
 
     /** Never log submitted values, exception messages, identifiers or potentially sensitive paths. */
@@ -552,5 +663,26 @@ public final class NativeFormController {
         } catch (IOException _) {
             MiscUtils.getLogger().error("Could not send native form error response");
         }
+    }
+
+    private static Map<String, String> receiptFields(Map<String, String> raw, boolean autosave) {
+        var receipt = new HashMap<>(raw);
+        if (raw.containsKey("@autosave")) throw new IllegalArgumentException("Invalid command metadata");
+        if (autosave) receipt.put("@autosave", "1");
+        return receipt;
+    }
+
+    private static Map<String, String> saveFields(Map<String, String> raw, Definition d, boolean autosave) {
+        var fields = parameters(raw, d);
+        if (autosave && (!"save".equals(raw.get(SUBMIT)) || !d.adapter().autosave())) {
+            throw new IllegalArgumentException("Invalid autosave");
+        }
+        return fields;
+    }
+
+    private static Set<String> flags(Definition d) {
+        var flags = new HashSet<String>();
+        d.bindings().fields().forEach(field -> { if (field.kind().flag()) flags.add(field.key()); });
+        return flags;
     }
 }

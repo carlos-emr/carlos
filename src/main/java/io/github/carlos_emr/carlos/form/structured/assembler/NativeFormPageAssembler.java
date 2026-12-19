@@ -35,6 +35,10 @@ import java.util.Map;
 
 /** Project only fields authorized by the typed adapter. Never expose storage or package inventories. */
 public final class NativeFormPageAssembler {
+    private static final String OBSERVATIONS = "observations";
+    private static final String INITIAL_FOCUS = "initialFocus";
+    private static final String CURRENCY_FIELDS = "currencyFields";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     static Map<String, Object> projectContext(Opening source, Map<String, Object> links, String editor) {
@@ -70,20 +74,7 @@ public final class NativeFormPageAssembler {
         var presentation = d.asset("assets/presentation.json");
         labels.localize(display, presentation);
         var context = projectContext(source, links, editor);
-        var workflow = d.asset("assets/workflow.json");
-        if (workflow != null && workflow.has("observations") && "native-row".equals(d.family())) {
-            context.put("observations", workflow.path("observations"));
-        }
-        if (workflow != null && "native-row".equals(d.family()) && !editor.isEmpty() && !source.readOnly()) {
-            if (workflow.has("initialFocus")) context.put("initialFocus", workflow.path("initialFocus").textValue());
-            if (workflow.has("currencyFields")) {
-                context.put("currencyFields", workflow.path("currencyFields").valueStream().map(n -> n.textValue()).toList());
-            }
-        }
-        // The measurement API interprets date-only values in the clinic server's zone.
-        if (context.containsKey("today") || context.containsKey("measurementsUrl")) {
-            context.put("clinicTimeZone", java.time.ZoneId.systemDefault().getId());
-        }
+        includeWorkflow(d, source, editor, context);
         context.putAll(NativeScreenSpecification.project(d.asset("assets/screen.json"), display));
         context.put("studyID", source.studyId());
         context.put("labels", labels.buttons(presentation));
@@ -94,6 +85,34 @@ public final class NativeFormPageAssembler {
         if (rules == null) context.put("completionActions", d.completionActions());
         else context.put("rules", rules);
         context.put("sparse", d.adapter().sparse());
+        var images = images(d, context);
+        var payload = Map.of("definition", display, "context", context, "images", images,
+                "banner", d.assets().getOrDefault("assets/banner.png", ""), "record", model.record(),
+                "readOnly", editor.isEmpty(), "issues", issues);
+        String data = JSON.writeValueAsString(payload).replace("<", "\\u003c").replace(">", "\\u003e")
+                .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+        return new NativeFormPage(display.required("title").textValue(), labels.language(),
+                d.formClass(), d.view() + ".jsp", patient, version, source.created(), source.studyId(), editor, data);
+    }
+
+    private static void includeWorkflow(Definition d, Opening source, String editor, Map<String, Object> context) {
+        var workflow = d.asset("assets/workflow.json");
+        if (workflow != null && workflow.has(OBSERVATIONS) && "native-row".equals(d.family())) {
+            context.put(OBSERVATIONS, workflow.path(OBSERVATIONS));
+        }
+        if (workflow != null && "native-row".equals(d.family()) && !editor.isEmpty() && !source.readOnly()) {
+            if (workflow.has(INITIAL_FOCUS)) context.put(INITIAL_FOCUS, workflow.path(INITIAL_FOCUS).textValue());
+            if (workflow.has(CURRENCY_FIELDS)) {
+                context.put(CURRENCY_FIELDS, workflow.path(CURRENCY_FIELDS).valueStream().map(n -> n.textValue()).toList());
+            }
+        }
+        // The measurement API interprets date-only values in the clinic server's zone.
+        if (context.containsKey("today") || context.containsKey("measurementsUrl")) {
+            context.put("clinicTimeZone", java.time.ZoneId.systemDefault().getId());
+        }
+    }
+
+    private static Map<String, String> images(Definition d, Map<String, Object> context) throws IOException {
         var images = new HashMap<String, String>();
         for (String key : d.bindings().imageKeys()) images.put(key, d.assets().get(key));
         var geometry = d.asset("assets/geometry.json");
@@ -105,12 +124,6 @@ public final class NativeFormPageAssembler {
                 images.put(asset, d.assets().get(asset));
             }
         }
-        var payload = Map.of("definition", display, "context", context, "images", images,
-                "banner", d.assets().getOrDefault("assets/banner.png", ""), "record", model.record(),
-                "readOnly", editor.isEmpty(), "issues", issues);
-        String data = JSON.writeValueAsString(payload).replace("<", "\\u003c").replace(">", "\\u003e")
-                .replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
-        return new NativeFormPage(display.required("title").textValue(), labels.language(),
-                d.formClass(), d.view() + ".jsp", patient, version, source.created(), source.studyId(), editor, data);
+        return images;
     }
 }
