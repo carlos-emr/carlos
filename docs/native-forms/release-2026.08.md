@@ -91,9 +91,9 @@ On the Health Passport, the original prescription view lost the PRN flag and sub
 
 A [Health Passport recheck](evidence/historical-2026.08.json) on `df601d53d4` passed 42 browser checks with 259 controls each, six ledger-linked saves and eight two-page PDF checks on six synthetic charts. Both opening pages matched stock CARLOS at full height and at 1280 by 960. Long directions and a second-page PRN entry without a frequency printed in full. The trial retained 265 original OSCAR fields and 2,153 prescription and prevention cells. The launch route reopened the last visited page. Four failed Tomcat root favicon requests were unrelated to the form.
 
-The CHF entry checks now refuse changed nonblank creatinine values outside the original two- or three-digit format, zero values and a change that silently inherits a previous eGFR. An explicit manual estimate and a blank remain distinct. The six combinations of three visits and the two recognized sex codes were tested in Chromium.
+The CHF entry checks now refuse changed nonblank creatinine values outside the original two- or three-digit format, zero values and a change that silently inherits a previous eGFR. An explicit manual estimate and a blank remain distinct. Undoing an edit restores the original creatinine and eGFR pair, including a manual estimate. The six combinations of three visits and the two recognized sex codes were tested in Chromium.
 
-Lab presets that request insured or uninsured vitamin D testing display a warning. The 2010 order requires the clinician to confirm OHIP eligibility or patient payment. Applying either choice automatically would make a patient-specific declaration. Existing saved answers still load. Confirm each payment option manually during acceptance testing.
+PSA on the 2007 and 2010 orders and vitamin D on the 2010 order require an explicit payment choice when requested. Presets and prenatal handoffs leave the declaration to the clinician. Conflicting insured and patient-paid marks block printing until reviewed. Applying either choice automatically would make a patient-specific declaration. Existing saved answers still load. Confirm each payment option manually during acceptance testing.
 
 New 2010 lab requisitions check the male or female box only for a recognized chart code. Existing markers are retained. Review an unverifiable marker on screen. A direct contradiction within a revision blocks modular PDF output. On 2007 and 2010 records, missing split birth-date fields can be supplied from the same saved birth date for printing. Conflicting dates require review. The original JSP entry path warns on uncertain stored values. For BC WCB, the editor and chart recheck now normalize a single-digit month or day to a valid ISO date without changing the saved form.
 
@@ -102,6 +102,8 @@ The original CARLOS lab preset parser missed 209 expected selections on 47 of 55
 The original lab implementation passed 55 shortcut and three primary-route trials. The missing fields failed to persist before the migration. Afterward they all reopened. A populated print displayed its four test marks and a blank print displayed none. Real P4 copy and P7 comparison passed for both a 121-column OSCAR 19 source and a 131-column patched source. The BC contract is unchanged. Use matching releases of the schema, application and import maps throughout an import. Do not switch manifests in the middle of a conversion. Repeat these checks with the configurable lab adapter before deployment.
 
 Both 36-month head circumference JPEGs in the original checkout were corrupt. The replacements match the last intact CARLOS files before commit c47ba476d82 and the originals in OSCAR EMR 19.5036 byte for byte. All 51 raster images under the form assets directory decoded. Verify actual graph data separately from image decoding.
+
+See the [native forms recovery procedure](../../scripts/native-forms-recovery/README.md) for the full backup, receipt verification, independent data checks and the limits of older XML files.
 
 ## Validation and release gates
 
