@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
@@ -64,6 +65,11 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     private final Set<CdsCategory> categories;
     /** Whether the table is a legacy-format laboratory report table. */
     private final boolean laboratory;
+
+    @Override
+    public ReportRevision reportRevision(int patient) {
+        return source.reportRevision(plan, patient);
+    }
 
     CdsExportDataSummaryReadDao.Plan plan() {
         return plan;

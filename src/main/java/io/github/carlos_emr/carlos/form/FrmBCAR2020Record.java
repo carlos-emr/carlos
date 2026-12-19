@@ -225,6 +225,12 @@ public class FrmBCAR2020Record extends FrmRecord {
         return isGlobalFieldName(fieldName);
     }
 
+    /**
+     * Classifies legacy storage names so the native layout can select the correct page coordinate.
+     *
+     * @param fieldName String legacy field name without a display suffix
+     * @return boolean {@code true} when the answer is stored once on page zero and shared across pages
+     */
     public static boolean isGlobalFieldName(String fieldName) {
         return globalFields.contains(fieldName);
     }

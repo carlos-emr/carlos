@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportRawCellDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
@@ -275,6 +276,34 @@ public class CdsExportDataSummaryReadDao {
         for (var key : keys) primary.add((String) key[0]);
         visible(plan);
         return new CdsExportTableSchemaDto(plan.table(), engine, captured, primary);
+    }
+
+    /**
+     * Capture the sole printable revision in the same snapshot as its clinical rows. The planner
+     * orders these tables by numeric ID. Operational retry and operator metadata never enter
+     * the capture. The outer join distinguishes a genuine legacy row from a missing revision.
+     */
+    public ReportRevision reportRevision(Plan plan, int patient) {
+        patient(patient);
+        String root = switch (plan.table()) {
+            case "formRourke2017" -> "formRourke2017";
+            case "formRourke2020" -> "formRourke2020";
+            default -> null;
+        };
+        if (root == null) return null;
+        String statement = """
+                SELECT f.ID, l.form_key, l.edition, LOWER(HEX(l.manifest_sha256))
+                  FROM %s f LEFT JOIN native_form_ledger l
+                    ON l.native_table = :table AND l.demographic_no = f.demographic_no AND l.record_id = f.ID
+                 WHERE f.demographic_no = :patient
+                 ORDER BY f.ID DESC LIMIT 1
+                """.formatted(root);
+        var result = rows(CdsExportPatientTableReadSupport.query(entityManager, statement)
+                .setParameter("table", root).setParameter("patient", patient));
+        if (result.size() != 1) throw invalid();
+        var row = result.getFirst();
+        return new ReportRevision(patient, root, Math.toIntExact(number(row[0])),
+                (String) row[1], (String) row[2], (String) row[3]);
     }
 
     /** The selected patient's rows; zero for a table this database does not have. */

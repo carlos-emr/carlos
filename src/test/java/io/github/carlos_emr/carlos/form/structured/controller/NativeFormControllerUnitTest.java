@@ -42,6 +42,20 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("unit")
 @Tag("form")
 class NativeFormControllerUnitTest {
+    @Test
+    void committedAutosaveReportsSavedRevisionEvenWhenNextEditorIsUnavailable() {
+        assertThat(NativeFormController.committedAutosave(7, () -> Map.of("structuredEditor", "issued")))
+                .isEqualTo(Map.of("formId", 7, "structuredEditor", "issued"));
+        assertThat(NativeFormController.committedAutosave(7, () -> {
+            throw new io.github.carlos_emr.carlos.form.structured.service.RehabSubmission.Stale();
+        })).isEqualTo(Map.of("formId", 7, "reopenRequired", true));
+        assertThat(NativeFormController.committedAutosave(7, () -> {
+            throw new java.io.IOException("Package no longer available");
+        })).isEqualTo(Map.of("formId", 7, "reopenRequired", true));
+        assertThatThrownBy(() -> NativeFormController.committedAutosave(0, Map::of))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static MockHttpServletRequest request() {
         var request = new MockHttpServletRequest("POST", "/form/formname");
         post(blank()).forEach(request::addParameter);

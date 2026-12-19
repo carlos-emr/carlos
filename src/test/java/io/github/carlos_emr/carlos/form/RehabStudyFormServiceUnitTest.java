@@ -20,6 +20,8 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.model.rehab.FormIntakeInfo;
 import io.github.carlos_emr.carlos.form.model.rehab.FormSF36;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
+import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSnapshot;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
@@ -137,6 +139,21 @@ class RehabStudyFormServiceUnitTest {
         var all = new java.util.HashSet<>(fields);
         all.addAll(Set.of(more));
         return all;
+    }
+
+    @Test
+    void shouldLeaveAnImpossibleBirthDateBlankAndWarnOnlyForNewDemographicCopies() {
+        var chart = patient();
+        chart.setDateOfBirth("29");
+        when(demographics.getDemographic(actor, PATIENT)).thenReturn(chart);
+        var type = type("IntakeInfo");
+        var defaults = service.load(actor, type, PATIENT, 0);
+        assertThat(defaults.getProperty("dob")).isEmpty();
+        var newForm = RehabSnapshot.initial(type, PATIENT, 0, defaults);
+        assertThat(RehabAdapter.opening(newForm).context())
+                .containsEntry("birthDateUnavailable", true);
+        chart.setYearOfBirth("1952");
+        assertThat(service.load(actor, type, PATIENT, 0).getProperty("dob")).isEqualTo("1952/02/29");
     }
 
     @Test

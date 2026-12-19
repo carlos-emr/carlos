@@ -37,6 +37,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import java.io.ByteArrayOutputStream;
 import java.io.UncheckedIOException;
 
@@ -104,15 +106,32 @@ public class FrmBCAR20202Action extends ActionSupport {
      * already sent by {@link #save()} would have committed the response before the close page (issue #4919).
      */
     public String saveAndExit() throws Exception {
-        persistForm();
-        return "exit";
+        return savePage(true);
     }
 
     /** Stores the form and shows the page it was asked to go to next ({@code forwardTo}). */
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String save() throws Exception {
-        response.sendRedirect(request.getContextPath() + persistForm());
+        return savePage(false);
+    }
+
+    private boolean acceptsPost() {
+        if ("POST".equals(request.getMethod())) return true;
+        response.setHeader("Allow", "POST");
+        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        return false;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "The target uses a validated BC-AR page and IDs from the committed header.")
+    private String savePage(boolean exit) throws Exception {
+        if (!acceptsPost()) return NONE;
+        try {
+            String next = persistForm();
+            if (exit) return "exit";
+            response.sendRedirect(request.getContextPath() + next);
+        } catch (RehabSubmission.Stale stale) {
+            NativeFormController.reject(response, stale);
+        }
         return NONE;
     }
 
@@ -133,20 +152,20 @@ public class FrmBCAR20202Action extends ActionSupport {
         if (page < 1 || page > 6 || forwardTo < 1 || forwardTo > 6) {
             throw new IllegalArgumentException("Unknown BC-AR page");
         }
-        io.github.carlos_emr.carlos.form.structured.controller.NativeFormController.checkLegacyWindow(
-                request, LoggedInInfo.getLoggedInInfoFromSession(request),
-                pageRoute(page).substring("/form/".length()), demographicNo, formId);
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         Map<String, String> values = new HashMap<>();
         for (String key : request.getParameterMap().keySet()) {
             values.put(key, request.getParameter(key));
         }
-        FormBCAR2020 saved = formSaveService.saveVersion(LoggedInInfo.getLoggedInInfoFromSession(request),
-                formId, demographicNo, page, values);
+        FormBCAR2020 saved = NativeFormController.saveLegacyWindow(request, actor,
+                pageRoute(page).substring("/form/".length()), demographicNo, formId,
+                installed -> formSaveService.saveVersion(actor, formId, demographicNo, page, values, installed));
         return pageRoute(forwardTo) + "?demographic_no=" + demographicNo + "&formId=" + saved.getId()
                 + "&provNo=" + saved.getProviderNo();
     }
 
     public String print() {
+        if (!acceptsPost()) return NONE;
         Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
         Integer formId = Integer.parseInt(request.getParameter("formId"));
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

@@ -80,6 +80,19 @@ public final class BcarAdapter implements NativeFormAdapter {
         layout(d);
     }
 
+    /**
+     * Projects the requested revision onto the exact view selected by the host.
+     *
+     * @param actor logged-in provider with access to the chart
+     * @param d verified definition for the requested screen
+     * @param patient chart identifier
+     * @param source revision ID, or zero for a new form
+     * @param view legacy route, which must equal {@link Definition#view()}
+     * @return page values, workflow and the fingerprint required when saving this opening
+     * @throws IllegalArgumentException if the requested view differs from the definition
+     * @throws IOException if the screen definition cannot be loaded
+     * @throws SecurityException if the actor lacks access or the revision belongs to another patient
+     */
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view)
             throws IOException {
         if (!d.view().equals(view)) throw new IllegalArgumentException("Wrong BC-AR screen");
@@ -88,6 +101,22 @@ public final class BcarAdapter implements NativeFormAdapter {
         return ATTACHMENTS.equals(view) ? BcarImports.include(actor, patient, opening, layout.workflow()) : opening;
     }
 
+    /**
+     * Appends a revision under the host's patient lock, in the same writable transaction as its receipt.
+     *
+     * @param actor logged-in provider authorized to update this chart
+     * @param d verified definition for the opened screen
+     * @param patient chart identifier
+     * @param source revision ID used at opening, or zero for a new form
+     * @param fingerprint original {@link Opening#fingerprint()} for this patient, source and screen
+     * @param posted changes to writable fields on this screen
+     * @return ID of the newly appended revision
+     * @throws IllegalStateException if there is no active writable host transaction or storage is unavailable
+     * @throws ConcurrentModificationException if the current page snapshot no longer matches the opening
+     *         fingerprint, including a new revision or a change to displayed chart demographics
+     * @throws IllegalArgumentException if a submitted field or value is invalid
+     * @throws SecurityException if the actor lacks write access or the revision belongs to another patient
+     */
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint,
                               Map<String, String> posted) {
         // The host acquires the patient lock and writes its receipt in this same transaction.

@@ -199,7 +199,8 @@ public final class InstalledFormService {
             String actual = HexFormat.of().formatHex(digest.digest(bytes));
             require(actual.equals(expected), "Digest mismatch for " + name);
             verified.put(name, actual);
-            if (name.endsWith(".png") && pngHeader(bytes)) {
+            if (name.endsWith(".png")) {
+                require(validPng(bytes), "Invalid package image");
                 images.add(name);
                 assets.put(name, "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(bytes));
             }
@@ -241,14 +242,42 @@ public final class InstalledFormService {
     }
 
     // Bound the decoded dimensions of declared PNG images before supplying verified bytes to the browser.
-    private static boolean pngHeader(byte[] bytes) {
+    private static boolean validPng(byte[] bytes) throws IOException {
         if (bytes.length < 45) return false;
         var buffer = ByteBuffer.wrap(bytes);
         if (buffer.getLong() != 0x89504e470d0a1a0aL || buffer.getInt() != 13
                 || buffer.getInt() != 0x49484452) return false; // PNG signature and first IHDR chunk
         int width = buffer.getInt();
         int height = buffer.getInt();
-        return width > 0 && height > 0 && (long) width * height <= 16_777_216;
+        if (width <= 0 || height <= 0 || (long) width * height > 16_777_216) return false;
+        // ImageIO tolerates missing trailers. Check the chunk framing and CRCs before decoding.
+        buffer.position(8);
+        while (buffer.remaining() >= 12) {
+            int size = buffer.getInt();
+            if (size < 0 || size > buffer.remaining() - 8) return false;
+            var crc = new java.util.zip.CRC32();
+            crc.update(bytes, buffer.position(), size + 4);
+            int type = buffer.getInt();
+            buffer.position(buffer.position() + size);
+            if ((int) crc.getValue() != buffer.getInt()) return false;
+            if (type == 0x49454e44) { // IEND
+                if (size != 0 || buffer.hasRemaining()) return false;
+                try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(
+                        new java.io.ByteArrayInputStream(bytes))) {
+                    var readers = javax.imageio.ImageIO.getImageReadersByFormatName("PNG");
+                    if (!readers.hasNext()) throw new IOException("PNG reader unavailable");
+                    var reader = readers.next();
+                    try {
+                        reader.setInput(input, true, true);
+                        var decoded = reader.read(0);
+                        return decoded.getWidth() == width && decoded.getHeight() == height;
+                    } finally {
+                        reader.dispose();
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static Map<String, Path> inventory(Path dir) throws IOException {

@@ -101,6 +101,17 @@ class NativeFormGeometryUnitTest {
     }
 
     @Test
+    void enforcesFieldLengthForBothSuggestionRepresentations() throws IOException {
+        var name = (ObjectNode) definition.at("/fields/name");
+        name.put("maxlength", 4);
+        verify();
+        name.put("maxlength", 3);
+        rejects("Suggestion exceeds field maxlength");
+        ((ArrayNode) first.at("/0/suggestions")).removeAll().addObject().put("label", "First").put("value", "Alex");
+        rejects("Suggestion exceeds field maxlength");
+    }
+
+    @Test
     void mirrorCannotReplaceOriginalField() {
         first.remove(0);
         rejects("Invalid mirror");

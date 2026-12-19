@@ -74,6 +74,14 @@ public final class SingleResultPrefill<T> {
         this.valid = Objects.requireNonNull(valid);
     }
 
+    /**
+     * Run the authorized lookup in the caller's open-new transaction.
+     * @param context authorized clinic, patient, form and actor
+     * @return the sole validated value, or an empty optional only after a successful zero-row lookup
+     * @throws NullPointerException if the context is null
+     * @throws Rejected for failed or null lookup results, multiple matches, a scope mismatch,
+     *         a null row or value, or a failed or throwing validator
+     */
     public Optional<T> forNewRecord(Context context) {
         var scope = Objects.requireNonNull(context).scope();
         final List<Row<T>> rows;

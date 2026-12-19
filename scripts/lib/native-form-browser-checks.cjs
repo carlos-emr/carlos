@@ -171,7 +171,27 @@ async function geometryChecks(browser) {
     assert.equal(await tabs.page.locator('.native-actions:visible').count(), 6);
     const saved = await tabs.submit('#native-page-2 .native-actions:last-child [data-action="save"]');
     assert.deepEqual(JSON.parse(saved.nativePatch), {date: '2024/02/29', note: 'Composed'});
+    const extended = 'Long text '.repeat(5);
+    await tabs.page.locator('#item-note').fill(extended);
+    await tabs.page.locator('#item-note').evaluate(node => {node.style.width = '30px';});
+    await tabs.page.emulateMedia({media: 'print'});
+    await tabs.page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    assert.equal(await tabs.page.locator('#item-note').isVisible(), false);
+    const answer = tabs.page.locator('#item-note + .print-answer');
+    assert(await answer.isVisible());
+    assert.equal(await answer.textContent(), extended);
+    await tabs.page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await tabs.page.emulateMedia({media: 'screen'});
+    assert.equal(await tabs.page.locator('#item-note').inputValue(), extended);
+    assert.equal(await tabs.page.locator('.print-answer').count(), 0);
     await tabs.close();
+
+    const fallback = structuredClone(data);
+    fallback.context.geometry.pages[0].items.splice(1, 1);
+    const compact = await mount(browser, fallback);
+    await compact.page.locator('[aria-label="Set date"]').click();
+    assert(await compact.page.locator('#calendar').isVisible());
+    await compact.close();
 
     const grouped = structuredClone(data);
     const label = 'Select all positive answers in this column';
@@ -236,7 +256,7 @@ async function geometryChecks(browser) {
         layout => { layout.navigation.rows = [[1, 3]]; },
         layout => { layout.navigation.labels.pop(); },
         layout => { layout.pages[0].items.push(calendar); },
-        layout => { layout.pages[0].items.splice(1, 1); },
+        layout => { layout.pages[0].items[1].target = 'note'; },
         layout => { layout.pages[0].items.push(field('note')); },
         layout => { layout.pages[1].items.shift(); },
         layout => { layout.pages[0].items[0].tag = 'script'; }
@@ -382,6 +402,12 @@ async function workflowChecks(browser) {
     assert.deepEqual(JSON.parse(post.nativePatch), {source: 'AAA', target: 'AAA', yes: true, no: false, note: 'Existing'});
     assert.equal(post.nextPage, '2');
     assert.equal((await submit()).nextPage, undefined);
+    await page.locator('#item-yes').uncheck();
+    assert(await page.locator('#item-note').isEnabled(), 'Preserve an existing dependent answer');
+    await page.locator('#item-note').fill('');
+    assert(await page.locator('#item-note').isDisabled(), 'Cleared dependent remained enabled');
+    assert(await page.locator('[data-import]').isDisabled());
+    assert.equal(JSON.parse((await submit()).nativePatch).note, '', 'Clearing must still reach the server');
     await close();
     const history = await mount(browser, {...data, readOnly: true});
     assert.equal(await history.page.locator('[data-action="save"]').count(), 0);
@@ -508,6 +534,14 @@ async function rehabChecks(browser) {
     await page.locator('#item-a').uncheck();
     assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
     await close();
+    data.context.rules.completionWhen = {'===': [{var: 'action'}, 'save']};
+    const onSave = await mount(browser, data, {dismiss: prompt => prompt.includes('question')});
+    await onSave.page.locator('[data-step="next"]').click();
+    assert.equal(onSave.dialogs.length, 0);
+    assert.equal(await onSave.submit(), undefined);
+    assert.match(onSave.dialogs.at(-1), /question/);
+    assert(await onSave.page.locator('#item-note').isVisible());
+    await onSave.close();
     console.log('PASS ordinary posts, action-scoped completion, sequential page acknowledgement and revalidation');
 }
 
@@ -553,6 +587,26 @@ async function autosaveChecks(browser) {
     assert.equal(requests.length, 2, 'Do not blindly retry an ambiguous append');
     assert.equal(await note.inputValue(), 'Two');
     await close();
+    let acknowledge;
+    const wait = new Promise(resolve => {acknowledge = resolve;});
+    const stale = await mount(browser, data, {clock: true, xhr: async route => {
+        await wait;
+        return route.fulfill({json: {formId: 102, reopenRequired: true}});
+    }});
+    const pending = stale.page.locator('#item-note');
+    await pending.fill('Saved');
+    const post = stale.page.waitForRequest('**/form/formname');
+    await stale.page.clock.runFor(20001);
+    await post;
+    await pending.fill('Newer unsaved edit');
+    acknowledge();
+    await stale.page.getByText(/Autosaved revision 102.*Later edits.*unsaved/).waitFor();
+    assert.equal(await pending.inputValue(), 'Newer unsaved edit');
+    assert(await stale.page.locator('#native-form').evaluate(node => node.inert));
+    assert.equal(await stale.page.locator('[name="structuredEditor"]').inputValue(), '');
+    assert.equal(await stale.page.evaluate(() =>
+        window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), false);
+    await stale.close();
     console.log('PASS autosave in-flight edits, rotated receipt, no concurrent writes and visible ambiguous failure');
 }
 
@@ -649,14 +703,28 @@ async function measurementChecks(browser) {
     await trigger.click();
     await dialog.locator('#currentMeasurementValue').fill('5.2');
     const observed = dialog.locator('#currentMeasurementObservationDate');
+    const current = dialog.locator('#currentMeasurementValue');
+    await current.fill('unknown');
+    await dialog.getByRole('button', {name: 'Save'}).click();
+    assert.equal(await current.getAttribute('aria-invalid'), 'true');
+    assert.equal(await current.getAttribute('aria-describedby'), 'measurement-status');
+    assert(await current.evaluate(node => document.activeElement === node));
+    await current.fill('5.2');
+    assert.equal(await current.getAttribute('aria-invalid'), null);
+    assert.equal(await current.getAttribute('aria-describedby'), null);
     await observed.fill('2024-02-31');
     await dialog.getByRole('button', {name: 'Save'}).click();
     await dialog.getByText(/valid observation date/).waitFor();
+    assert.equal(await observed.getAttribute('aria-invalid'), 'true');
+    assert.equal(await observed.getAttribute('aria-describedby'), 'measurement-status');
+    assert(await observed.evaluate(node => document.activeElement === node));
     assert.equal(saves, 0);
     await dialog.getByRole('button', {name: 'Select observation date'}).click();
     await page.locator('#calendar-date').fill('2024-02-29');
     await page.locator('#calendar').getByRole('button', {name: 'Set date'}).click();
     assert.equal(await observed.inputValue(), '2024-02-29');
+    assert.equal(await observed.getAttribute('aria-invalid'), null);
+    assert.equal(await observed.getAttribute('aria-describedby'), null);
     await dialog.getByRole('button', {name: 'Save'}).click();
     await dialog.getByText(/Could not confirm/).waitFor();
     assert.equal(await weight.inputValue(), '4.2');
@@ -668,6 +736,78 @@ async function measurementChecks(browser) {
     assert.equal(await weight.inputValue(), '4.5');
     await close();
     console.log('PASS measured-value import without duplicate write, server calendar date, failed write recovery and conversion');
+}
+
+async function delayedChartChecks(browser) {
+    const data = synthetic();
+    data.definition.fields.weight.measurement = 'WT';
+    data.definition.pages[0].items.push({kind: 'caption', target: 'weight', items: ['Weight']},
+        {kind: 'label', target: 'note', items: ['Clinical history']});
+    Object.assign(data.context, {clinicTimeZone: 'America/Toronto', birthDateUnavailable: true,
+        measurementsUrl: '/measurement', demographicNo: 42, importUrl: '/import',
+        imports: {note: [{method: 'history', label: 'Import history'}]}});
+    let reads = 0, saves = 0;
+    const {page, close} = await mount(browser, data, {xhr: async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.pathname === '/import') {
+            await page.evaluate(() => { document.getElementById('native-form').inert = true; });
+            return route.fulfill({json: {note: 'Late history'}});
+        }
+        if (url.searchParams.get('action') === 'getMeasurementsByType') {
+            reads++;
+            if (reads === 1) return route.fulfill({json: {'-1': 'No Results Found'}});
+            if (reads === 2) return route.abort();
+            return route.fulfill({json: {17: {dataField: '5.2', measuringInstruction: 'in kg', dateObservedLocal: '2024-03-01'}}});
+        }
+        assert.equal(url.searchParams.get('action'), 'saveMeasurement');
+        const params = new URLSearchParams(request.postData());
+        assert.equal(params.get('dateObserved'), '2024-03-01');
+        saves++;
+        if (saves < 3) return route.abort();
+        await page.evaluate(() => { document.getElementById('native-form').inert = true; });
+        return route.fulfill({json: {success: true}});
+    }});
+    await page.getByText(/chart birth date is missing/).waitFor();
+    const note = page.getByRole('textbox', {name: 'Clinical history', exact: true});
+    assert.equal(await note.inputValue(), 'Initial');
+    await page.clock.setFixedTime(new Date('2024-03-01T04:59:59Z'));
+    await page.locator('#item-today').dblclick();
+    assert.equal(await page.locator('#item-today').inputValue(), '29/02/2024');
+    await page.locator('#item-today').dblclick();
+    await page.clock.setFixedTime(new Date('2024-03-01T05:00:01Z'));
+    await page.locator('#item-today').dblclick();
+    assert.equal(await page.locator('#item-today').inputValue(), '01/03/2024');
+    await page.locator('[data-import]').click();
+    await page.getByText(/no longer editable.*No changes/).waitFor();
+    assert.equal(await page.locator('#item-note').inputValue(), 'Initial');
+    await page.evaluate(() => { document.getElementById('native-form').inert = false; });
+    const trigger = page.getByRole('button', {name: 'Weight', exact: true});
+    const save = page.locator('#measurements').getByRole('button', {name: 'Save'});
+    const value = page.locator('#currentMeasurementValue');
+    const answer = page.locator('#item-weight');
+    await trigger.click();
+    await value.fill('5.2');
+    assert.equal(await page.locator('#currentMeasurementObservationDate').inputValue(), '2024-03-01');
+    await save.click();
+    await page.getByText(/Could not confirm/).waitFor();
+    await save.click();
+    await page.waitForFunction(() => !document.getElementById('measurements').inert);
+    assert.equal(saves, 1, 'A failed reconciliation read must not trigger a duplicate write');
+    await save.click();
+    await page.locator('#measurements').waitFor({state: 'detached'});
+    assert.equal(await answer.inputValue(), '5.2');
+    assert.equal(saves, 1, 'Reused the matching chart entry after a lost response');
+    await trigger.click();
+    await value.fill('6.5');
+    await save.click();
+    await page.getByText(/Could not confirm/).waitFor();
+    await save.click();
+    await page.getByText(/chart measurement was saved.*answer was not recorded/).waitFor();
+    assert.equal(saves, 3, 'A missing measurement can be retried after a successful reread and confirmation');
+    assert.equal(await answer.inputValue(), '5.2', 'A late chart save cannot edit a locked form');
+    await close();
+    console.log('PASS visible labels, chart warnings, clinic midnight, locked forms and lost measurement reply recovery');
 }
 
 async function calculationChecks(browser) {
@@ -802,6 +942,7 @@ async function nativeBrowserChecks(browser) {
     await rehabChecks(browser);
     await autosaveChecks(browser);
     await measurementChecks(browser);
+    await delayedChartChecks(browser);
     await calculationChecks(browser);
     await scoreChecks(browser);
     for (const bad of [{storageDateRange: {minYear: 1900, maxYear: 1600}},

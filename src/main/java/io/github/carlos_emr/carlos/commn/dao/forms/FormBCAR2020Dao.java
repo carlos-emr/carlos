@@ -62,7 +62,31 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
         if (count != 1) throw new IllegalStateException("Missing or ambiguous BC-AR answer");
     }
 
-    /** BC-AR stores one immutable header per version. Neither native schema has an active column. */
+    /**
+     * Serializes legacy appends on the same chart row as the native ledger. Both queries are
+     * locking reads so a transaction that waited for another save sees its committed header.
+     *
+     * @param demographicNo int patient identifier
+     * @return int newest revision identifier, or zero when this patient has none
+     * @throws SecurityException if the patient no longer exists
+     */
+    public int lockLatestRevision(int demographicNo) {
+        var patient = entityManager.createNativeQuery(
+                "SELECT demographic_no FROM demographic WHERE demographic_no = :patient FOR UPDATE")
+                .setParameter("patient", demographicNo).getResultList();
+        if (patient.size() != 1) throw new SecurityException("Unknown BC-AR patient");
+        var latest = entityManager.createNativeQuery("""
+                SELECT id FROM formBCAR2020 WHERE demographic_no = :patient ORDER BY id DESC LIMIT 1 FOR UPDATE
+                """).setParameter("patient", demographicNo).getResultList();
+        return latest.isEmpty() ? 0 : ((Number) latest.getFirst()).intValue();
+    }
+
+    /**
+     * Gets the latest immutable header for a patient. Neither native schema has an active column.
+     *
+     * @param demographicNo Integer patient identifier
+     * @return Integer highest revision ID, or {@code null} if the patient has no BC-AR revisions
+     */
     public Integer getLatestActiveFormIdByDemographic(Integer demographicNo) {
         return entityManager.createQuery(
                 "select max(frm.formId) from FormBCAR2020 frm where frm.demographicNo = ?1", Integer.class)

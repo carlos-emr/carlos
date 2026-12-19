@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8a2bcc62812029c35caa22f3e4f0d1d2534b99fadc01083e1e7b1a3b4f7cf643",
+ "migration_sha256": "e3def6d48d4a13e83d1afe42fcd971b47d1b7e3a1cc7e99bde9958a80e49bf84",
  "province": "bc",
  "schema": {
   "checks": [
@@ -170453,6 +170453,30 @@
    ],
    [
     "native_form_ledger",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    15
+   ],
+   [
+    "native_form_ledger",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    14
+   ],
+   [
+    "native_form_ledger",
     "manifest_sha256",
     "binary(32)",
     "NO",
@@ -170570,6 +170594,30 @@
     null,
     null,
     3
+   ],
+   [
+    "native_form_note",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "native_form_note",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
    ],
    [
     "native_form_note",

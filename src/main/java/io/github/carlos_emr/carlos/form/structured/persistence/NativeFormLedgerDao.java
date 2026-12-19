@@ -55,8 +55,9 @@ class NativeFormLedgerDao {
             """;
     private static final String INSERT = """
             INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key,
-              edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256,
+              lastUpdateUser)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -114,6 +115,23 @@ class NativeFormLedgerDao {
             try (var query = connection.prepareStatement(
                     "SELECT 1 FROM native_form_ledger WHERE native_table = ? LIMIT 1")) {
                 query.setString(1, table);
+                try (var rows = query.executeQuery()) {
+                    return rows.next();
+                }
+            }
+        });
+    }
+
+    /** Check an exact revision, or the chart when a legacy selector may open its latest revision. */
+    public boolean hasReferences(String table, int patient, int record) {
+        return transact(connection -> {
+            String statement = record > 0
+                    ? "SELECT 1 FROM native_form_ledger WHERE native_table = ? AND demographic_no = ? AND record_id = ?"
+                    : "SELECT 1 FROM native_form_ledger WHERE native_table = ? AND demographic_no = ? LIMIT 1";
+            try (var query = connection.prepareStatement(statement)) {
+                query.setString(1, table);
+                query.setInt(2, patient);
+                if (record > 0) query.setInt(3, record);
                 try (var rows = query.executeQuery()) {
                     return rows.next();
                 }
@@ -192,6 +210,7 @@ class NativeFormLedgerDao {
         statement.setString(7, origin);
         statement.setInt(8, actor.account());
         statement.setString(9, actor.provider());
+        statement.setString(13, actor.provider());
     }
 
     private static void requireInsert(PreparedStatement statement) throws SQLException {

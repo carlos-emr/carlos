@@ -109,8 +109,12 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
                 }
             }
         }
-        if (layout.bindings().containsKey(BcarLayout.COPY)) {
-            flags.put(BcarLayout.COPY, text.get("t_partnerName").equals(text.get("t_biologicalFatherName")));
+        for (var binding : layout.bindings().values()) {
+            if (!BcarLayout.COPY.equals(binding.name())) continue;
+            int page = binding.field().page();
+            String partner = text.get(layout.displayKey(page, "t_partnerName"));
+            String father = text.get(layout.displayKey(page, "t_biologicalFatherName"));
+            flags.put(binding.field().key(), partner != null && partner.equals(father));
         }
         for (var groups : layout.groups().values()) {
             for (var group : groups) {
@@ -171,7 +175,7 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
             if (HEADERS.contains(key)) continue;
             var binding = layout.bindings().get(key);
             if (binding == null || binding.field().page() != page || binding.field().readOnly()
-                    || key.equals(BcarLayout.COPY)) {
+                    || binding.name().equals(BcarLayout.COPY)) {
                 throw new IllegalArgumentException("Unexpected BC-AR field");
             }
             String value = entry.getValue();
@@ -215,8 +219,10 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
         if (candidate.containsKey(shortKey) && candidate.containsKey(longKey)) {
             throw new IllegalStateException("BC-AR field is stored twice");
         }
+        // Retain a lone historical row in its original table. A split coordinate stays flagged
+        // and read-only until reconciled, without preventing edits to unrelated fields.
         var key = candidate.containsKey(longKey) || !candidate.containsKey(shortKey)
-                && binding.name().startsWith("mt_") ? longKey : shortKey;
+                && binding.longText() ? longKey : shortKey;
         var prior = candidate.get(key);
         if (prior != null && prior.text().equals(value)) return;
         // Both native writers keep a cleared existing page-zero row as an

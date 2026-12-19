@@ -61,6 +61,19 @@ class RourkeAdapterTest {
         return new HashMap<>(Map.of("formCreated", "", "studyID", "", "confirmedIncomplete", ""));
     }
 
+    @Test void incompleteHeaderCannotBeAbsentOrNull() {
+        var before = prior();
+        var posted = submission();
+        posted.remove("confirmedIncomplete");
+        assertEquals("Invalid native headers", assertThrows(IllegalArgumentException.class,
+                () -> before.patch(BINDINGS, before.fingerprint(), posted)).getMessage());
+        posted.put("confirmedIncomplete", null);
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, before.fingerprint(), posted));
+        posted.put("confirmedIncomplete", "true");
+        posted.put("c_birthRemarks", "Current");
+        assertEquals("Current", before.patch(BINDINGS, before.fingerprint(), posted).values().columns().get("c_birthRemarks"));
+    }
+
     @Test void sparseEditsKeepHistoryAndAllFlagStates() {
         var before = prior();
         var post = submission();

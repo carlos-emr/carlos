@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
@@ -60,6 +61,27 @@ public class BCAR2020FormSaveService {
     @Transactional(rollbackFor = Exception.class)
     public FormBCAR2020 saveVersion(LoggedInInfo info, int formId, int demographicNo, int page,
             Map<String, String> values) {
+        return saveVersion(info, formId, demographicNo, page, values, false);
+    }
+
+    /**
+     * Saves an opened legacy page, checking for a newer revision under the native writer's chart lock.
+     * A new legacy form without a revision may start a separate pregnancy. After installation the old
+     * window can only submit that initial version if the chart still has no revision.
+     *
+     * @param info signed-in actor
+     * @param formId source revision, or zero for a new form
+     * @param demographicNo patient identifier
+     * @param page submitted page number
+     * @param values submitted legacy page fields
+     * @param installed whether the native package now owns this route
+     * @return committed form header when called through the transactional proxy
+     * @throws RehabSubmission.Stale if the opened version has been superseded
+     * @throws SecurityException if access or chart ownership cannot be verified
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public FormBCAR2020 saveVersion(LoggedInInfo info, int formId, int demographicNo, int page,
+            Map<String, String> values, boolean installed) {
         if (!securityInfoManager.hasPrivilege(info, "_form", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_form)");
         }
@@ -67,6 +89,9 @@ public class BCAR2020FormSaveService {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
+        if ((formId > 0 || installed) && bcar2020Dao.lockLatestRevision(demographicNo) != Math.max(0, formId)) {
+            throw new RehabSubmission.Stale();
+        }
         String providerNo = info.getLoggedInProviderNo();
 
         List<FormBCAR2020Data> currentRecords = bcar2020DataDao.findFields(formId);

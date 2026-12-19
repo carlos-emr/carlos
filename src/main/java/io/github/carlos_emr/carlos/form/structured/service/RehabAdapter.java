@@ -77,20 +77,27 @@ public final class RehabAdapter implements NativeFormAdapter {
 
     @Override public void verify(Definition d) throws IOException {
         verifyColumns(type(d), d.bindings());
-        verifyWorkflow(d);
+        verifyWorkflow(d, false);
+        NativeFormScore.verify(d);
+    }
+
+    @Override public void verifyHistorical(Definition d) throws IOException {
+        verifyColumns(type(d), d.bindings());
+        verifyWorkflow(d, true);
         NativeFormScore.verify(d);
     }
 
     /** Inventory hints cannot implicitly enable an unimplemented calculation or a new writer. */
-    private static void verifyWorkflow(Definition d) throws IOException {
+    private static void verifyWorkflow(Definition d, boolean historicalLayout) throws IOException {
         var workflow = d.asset("assets/workflow.json");
+        if (workflow == null && historicalLayout) throw new IOException("Missing history declaration");
         if (workflow == null) return; // Old definitions can predate the workflow asset.
         NativeFormRequirements.validateWorkflow(workflow);
         if (!workflow.propertyStream().allMatch(entry -> WORKFLOW_KEYS.contains(entry.getKey()))) {
             throw new IOException("Unknown rehabilitation workflow property");
         }
         RehabWorkflow.verify(d);
-        if ((workflow.has("form") || workflow.has("edition"))
+        if (!historicalLayout && (workflow.has("form") || workflow.has("edition"))
                 && (!d.bindings().id().equals(workflow.path("form").textValue())
                 || !d.bindings().edition().equals(workflow.path("edition").textValue()))) {
             throw new IOException("Rehabilitation workflow names another edition");
@@ -103,6 +110,12 @@ public final class RehabAdapter implements NativeFormAdapter {
         var history = workflow.get("sourceSpecificHistory");
         if (history != null || workflow.has("current") || workflow.has("selection")) {
             verifyHistory(d, workflow, history);
+        }
+        if (historicalLayout) {
+            var selected = FormBindingParser.parse(d.json().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (history == null || history.valueStream().noneMatch(asset -> selected.equals(d.asset(asset.textValue())))) {
+                throw new IOException("Unlisted rehabilitation history layout");
+            }
         }
         // The first approved walk release used this marker before verified-origin selection
         // was available. Its exact feature is implemented, including on the historical route.
@@ -143,8 +156,12 @@ public final class RehabAdapter implements NativeFormAdapter {
     private static Opening opening(RehabSnapshot source, Map<String, Object> context) {
         var issues = new HashMap<String, String>();
         source.nonstandard().keySet().forEach(key -> issues.put(key, Issue.UNRECOGNIZED.code()));
+        var display = new HashMap<>(context);
+        if (source.source() == 0 && "".equals(source.values().columns().get("dob"))) {
+            display.put("birthDateUnavailable", true);
+        }
         return new Opening(source.created(), source.studyId(), source.fingerprint(), source.values(),
-                Set.of(), context, issues, false);
+                Set.of(), display, issues, false);
     }
 
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint,

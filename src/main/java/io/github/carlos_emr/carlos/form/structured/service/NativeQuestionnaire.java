@@ -153,18 +153,15 @@ final class NativeQuestionnaire {
                 require("group".equals(group.path("type").textValue()) && items.isArray() && !items.isEmpty(),
                         "Invalid Questionnaire item group");
             }
-            int index = 0;
-            for (var entry : fields.properties()) {
-                var field = entry.getValue();
-                if (field.path("page").intValue() != number) continue;
-                String key = entry.getKey();
-                var item = items.path(index++);
-                require(field.isObject() && ids.add(key) && key.equals(item.path("linkId").textValue()),
+            // FHIR item order is explicit. JSON object property order carries no binding semantics.
+            for (var item : items) {
+                String key = item.path("linkId").textValue();
+                var field = key == null ? null : fields.get(key);
+                require(field != null && field.isObject() && field.path("page").intValue() == number && ids.add(key),
                         "Missing, duplicate or misplaced Questionnaire linkId");
                 String system = withSystems ? BASE + "CodeSystem/" + display.path("id").asText() + "/" + key : null;
                 bindItem((ObjectNode) field, item, names.get(key), system);
             }
-            require(items.size() == index, "Unbound Questionnaire items");
         }
         require(ids.size() == fields.size() + pages.size(), "Unbound layout controls");
     }

@@ -5,7 +5,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormType.Prefill;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
-import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyColumn;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormScore;
@@ -86,12 +85,13 @@ public class RehabStudyFormService {
                 String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
                 String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
                 String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
-                // A calendar must not silently roll an impossible date into a different copied birth date.
-                if (type.columns().stream().anyMatch(RehabStudyColumn.Day.class::isInstance)) {
+                // A malformed date must never roll into another day. Nullable DOB copies
+                // stay blank and the new-record adapter supplies a chart-correction warning.
+                try {
                     values.setProperty("dob", RehabSnapshot.birthDate(year, month, day));
-                } else {
-                    Date birth = UtilDateUtilities.calcDate(year, month, day);
-                    values.setProperty("dob", UtilDateUtilities.DateToString(birth, RehabStudyFormValues.DATE_FORMAT));
+                } catch (IllegalArgumentException _) {
+                    values.setProperty("dob", "");
+                    MiscUtils.getLogger().warn("Invalid chart birth date omitted from rehabilitation form prefill");
                 }
             }
             if (type.prefill().contains(Prefill.SEX)) {

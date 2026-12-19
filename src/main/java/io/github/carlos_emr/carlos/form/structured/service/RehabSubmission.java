@@ -26,7 +26,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** Strict, full-page native submission. Only unchecked checkboxes may be omitted. */
+/**
+ * Strict full submission. Only unchecked checkboxes may be omitted.
+ * @param fingerprint server-held opening fingerprint
+ * @param posted unique, scoped request parameters including form metadata
+ * @since 2026-12-19
+ */
 public record RehabSubmission(String fingerprint, Map<String, String> posted) {
     public RehabSubmission {
         posted = Map.copyOf(posted);
@@ -40,19 +45,53 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
         public Stale() { super("Reopen this form from the chart"); }
     }
 
+    /**
+     * Apply completion validation unless the exact submission was acknowledged.
+     * @param snapshot freshly loaded source
+     * @param bindings approved native fields
+     * @return complete answers ready for a new version
+     * @throws Stale if the opening no longer matches the source
+     * @throws IllegalArgumentException for invalid input or an unconfirmed incomplete form
+     */
     public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings) {
         return validate(snapshot, bindings, true);
     }
 
+    /**
+     * @param snapshot freshly loaded source
+     * @param bindings approved native fields
+     * @param checkCompletion true to require completion or an explicit acknowledgement
+     * @return validated complete answer map, retaining untouched nulls
+     * @throws Stale for an obsolete opening
+     * @throws IllegalArgumentException for invalid input or an unmet completion policy
+     */
     public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings, boolean checkCompletion) {
         return validate(snapshot, bindings, _ -> checkCompletion);
     }
 
+    /**
+     * @param snapshot freshly loaded source
+     * @param bindings approved native fields
+     * @param completion policy returning true to request a completion check. The validator
+     *        determines completeness and accepts an acknowledgement for an incomplete candidate.
+     * @return validated complete answers
+     * @throws Stale if the source changed after opening
+     * @throws IllegalArgumentException for invalid input or missing required confirmation
+     */
     public LegacyFormValues validate(RehabSnapshot snapshot, FormBindings bindings,
                                      java.util.function.Predicate<LegacyFormValues> completion) {
         return validate(snapshot, bindings, completion, null);
     }
 
+    /**
+     * Also verify the package's action policy, ranges and dependent calculations.
+     * @param snapshot source loaded under the write lock
+     * @param definition pinned package used at opening
+     * @return validated complete answers
+     * @throws Stale for an obsolete opening
+     * @throws IllegalArgumentException for inconsistent inputs, calculations or acknowledgements
+     * @throws IllegalStateException when the pinned workflow cannot be loaded
+     */
     public LegacyFormValues validate(RehabSnapshot snapshot, NativeFormRegistry.Definition definition) {
         try {
             return validate(snapshot, definition.bindings(),

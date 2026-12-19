@@ -86,7 +86,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         }
         if (!fingerprint().equals(expected)) throw new RehabSubmission.Stale();
         if (!created().equals(posted.get("formCreated")) || !"".equals(posted.get("studyID"))
-                || !Set.of("", "true").contains(posted.get("confirmedIncomplete"))) {
+                || !("".equals(posted.get("confirmedIncomplete")) || "true".equals(posted.get("confirmedIncomplete")))) {
             throw new IllegalArgumentException("Invalid native headers");
         }
         var pending = new HashSet<>(posted.keySet());
@@ -147,8 +147,17 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         String birth = result.getProperty("c_birthDate", "");
         String age = "";
         if (!start.isBlank() && !birth.isBlank()) {
-            int weeks = CompletedWeeksCalculator.calculate(parseDate(start), parseDate(birth)).orElseThrow();
-            age = weeks + " weeks";
+            // Retain both recorded values. A historical zero, malformed or reversed date
+            // cannot supply a valid derived age. Edits still pass strict validation in patch().
+            try {
+                var from = parseDate(start);
+                var to = parseDate(birth);
+                if (from.getYear() > 0 && !to.isBefore(from)) {
+                    age = CompletedWeeksCalculator.calculate(from, to).orElseThrow() + " weeks";
+                }
+            } catch (IllegalArgumentException | ArithmeticException invalidHistory) {
+                age = "";
+            }
         }
         result.setProperty("c_gestationalAge", age);
         result.setProperty("updated", "false");

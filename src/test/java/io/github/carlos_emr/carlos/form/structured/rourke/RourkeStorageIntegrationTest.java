@@ -88,6 +88,19 @@ class RourkeStorageIntegrationTest {
                 assertEquals(historical.values().flags(), saved.values().flags());
                 assertEquals(historical.unusual(), saved.unusual());
                 assertEquals(candidate.values().extensions(), saved.values().extensions());
+                try (var audit = connection.prepareStatement("""
+                        SELECT COUNT(*) FROM native_form_note
+                        WHERE form_class='Rourke2017' AND demographic_no=? AND form_id=?
+                          AND lastUpdateUser=? AND lastUpdateDate IS NOT NULL
+                        """)) {
+                    audit.setInt(1, patient);
+                    audit.setInt(2, id);
+                    audit.setString(3, "999998");
+                    try (var rows = audit.executeQuery()) {
+                        assertTrue(rows.next());
+                        assertEquals(2, rows.getInt(1));
+                    }
+                }
                 assertEquals(historical, store.read(patient, base, base, false));
                 var properties = saved.report(definition.bindings());
                 assertEquals("40 weeks", properties.getProperty("c_gestationalAge"));
@@ -180,9 +193,12 @@ class RourkeStorageIntegrationTest {
         assertFalse(omitted.toString().contains("Private test text"));
         assertFalse(omitted.toString().contains("11/04/2025"));
         var covered = new LegacyFormValues(Map.of("c_fsa", "T1T", "c_APGAR1min", "-1", "c_APGAR5min", "-1"),
-                Map.of("p2_formulaFeeding2mOkConcerns", true, "p2_breastFeeding2mNotDiscussed", true),
+                Map.of("p2_formulaFeeding2mOkConcerns", true),
                 Map.of("p3_immunization", "Recorded on paper"));
         assertTrue(RourkeReport.omissions(definition, covered).isEmpty());
+        var explicitlyRecorded = new LegacyFormValues(covered.columns(),
+                Map.of("p2_breastFeeding2mNotDiscussed", true), covered.extensions());
+        assertEquals(1, RourkeReport.omissions(definition, explicitlyRecorded).size());
     }
 
     @Test void formulaFeedingAtTwoMonthsHasItsOwnCorrectlyPositionedMark() throws Exception {

@@ -162,7 +162,7 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher(NativeFormController.VIEW)).thenReturn(mockDispatcher);
         when(forms.openStructured(mockLoggedInInfo, definition, 123, 456)).thenReturn(WalkFixture.display(123, 456));
         try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("form2minwalk")).thenReturn(java.util.Optional.of(definition));
+            registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 456)).thenReturn(java.util.Optional.of(definition));
             registry.when(() -> NativeFormRegistry.historical(definition, java.util.Optional.empty()))
                     .thenReturn(definition);
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);

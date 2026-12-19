@@ -42,6 +42,14 @@ import java.util.Properties;
 /**
  * A lossless read of one legacy questionnaire, before any HTML conversion. Never trim imported
  * strings, turn SQL NULL into false, or silently standardize an unexpected tinyint on re-save.
+ * @param patient authorized chart number
+ * @param source selected saved row, zero for an initial snapshot
+ * @param latest latest row seen at opening, zero if none exists
+ * @param created form creation day or an empty string for a missing date
+ * @param studyId original enrolment identifier or the new-form default
+ * @param values original nullable answers
+ * @param nonstandard unrecognized stored flag bytes to preserve until explicitly changed
+ * @since 2026-12-19
  */
 public record RehabSnapshot(int patient, int source, int latest, String created, String studyId,
                             LegacyFormValues values, Map<String, Byte> nonstandard) {
@@ -58,6 +66,18 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
 
     @Override public String toString() { return "RehabSnapshot[redacted]"; }
 
+    /**
+     * Build an opening with source ID zero without reading a saved version.
+     * @param <E> native assessment entity
+     * @param type approved column mapping
+     * @param patient authorized patient number
+     * @param latest latest persisted row number for the patient or zero
+     * @param defaults authoritative demographic and enrolment prefill
+     * @return unsaved snapshot with unchecked choices
+     * @throws SecurityException for missing or mismatched patient identity
+     * @throws IllegalArgumentException for a populated invalid date
+     * @throws NullPointerException for missing required headers
+     */
     public static <E extends RehabStudyAssessment> RehabSnapshot initial(RehabStudyFormType<E> type,
             int patient, int latest, Properties defaults) {
         if (!Integer.toString(patient).equals(defaults.getProperty("demographic_no"))) {
@@ -80,6 +100,18 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
                 defaults.getProperty("studyID"), new LegacyFormValues(text, flags, Map.of()), Map.of());
     }
 
+    /**
+     * Verify the identity of an already loaded revision and read its values without current defaults.
+     * @param <E> native assessment entity
+     * @param type approved column mapping
+     * @param patient authorized patient number
+     * @param source requested positive native record ID
+     * @param latest latest row number seen during this read
+     * @param form persisted row
+     * @return snapshot retaining nullable values and nonstandard flag bytes
+     * @throws SecurityException if either the patient or the record identity differs
+     * @throws NullPointerException if the stored study identifier is missing
+     */
     public static <E extends RehabStudyAssessment> RehabSnapshot saved(RehabStudyFormType<E> type,
             int patient, int source, int latest, E form) {
         if (!Integer.valueOf(patient).equals(form.getDemographicNo()) || !Integer.valueOf(source).equals(form.getId())) {
@@ -118,7 +150,13 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         };
     }
 
-    /** Assemble a new immutable copy only from a complete, valid calendar date. */
+    /**
+     * @param year numeric calendar year from the chart
+     * @param month numeric calendar month
+     * @param day numeric day of month
+     * @return yyyy/MM/dd or empty text if a component is absent
+     * @throws IllegalArgumentException if the supplied components do not form a real calendar day
+     */
     public static String birthDate(String year, String month, String day) {
         if (year.isEmpty() || month.isEmpty() || day.isEmpty()) return "";
         try {
@@ -145,7 +183,7 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         }
     }
 
-    /** The session holds only the fingerprint, never the raw answers or study identifier. */
+    /** @return server-side comparison token covering the stored answers, headers and latest revision */
     public String fingerprint() {
         var headers = new HashMap<String, String>();
         headers.put("created", created);
@@ -155,7 +193,15 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         return SubmissionFingerprint.snapshot(new LegacyFormValues(values.columns(), values.flags(), headers));
     }
 
-    /** Write an entirely new object. The JPA-managed source is never mutated. */
+    /**
+     * Build a new row without mutating the managed source. Preserve null answers, unchanged
+     * nonstandard flags, original creation date and chart copies. Empty numeric answers map to null.
+     * @param <E> native assessment entity
+     * @param type approved native mapping
+     * @param candidate complete validated proposed answers
+     * @return unsaved entity awaiting patient, provider and edit metadata
+     * @throws IllegalArgumentException for missing or changed immutable demographic copies or invalid dates
+     */
     public <E extends RehabStudyAssessment> E version(RehabStudyFormType<E> type, LegacyFormValues candidate) {
         E target = type.factory().get();
         target.setStudyId(studyId);

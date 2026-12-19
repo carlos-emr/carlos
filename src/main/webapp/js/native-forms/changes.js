@@ -34,11 +34,16 @@ class NativeChanges {
         this.revision = 0;
         this.exclusive = new Map();
         this.dependents = new Map(Object.entries(this.model.context.dependentFields ?? {}));
+        this.controllers = new Map();
         for (const [key, targets] of this.dependents) {
             const fields = this.model.fields;
             if (fields.get(key)?.type !== 'checkbox' || !Array.isArray(targets) ||
                     !targets.every(target => fields.has(target) && fields.get(target).page === fields.get(key).page))
                 throw new Error('Invalid dependent fields');
+            for (const target of targets) {
+                if (!this.controllers.has(target)) this.controllers.set(target, new Set());
+                this.controllers.get(target).add(key);
+            }
             this.updateDependents(key);
         }
         const {copyFields = {}, exclusiveGroups = []} = this.model.context;
@@ -71,7 +76,8 @@ class NativeChanges {
     updateDependents(key) {
         for (const target of this.dependents.get(key) ?? []) {
             // Never clear or hide an existing imported answer on load.
-            const disabled = this.view.readOnly || (!this.view.read(key) && !this.view.read(target));
+            const enabled = Array.from(this.controllers.get(target)).some(controller => this.view.read(controller));
+            const disabled = this.view.readOnly || (!enabled && !this.view.read(target));
             for (const input of this.view.controls(target)) input.disabled = disabled;
             for (const button of document.querySelectorAll('[data-import]')) {
                 if (button.dataset.import === target) button.disabled = disabled;
@@ -96,6 +102,7 @@ class NativeChanges {
         this.pending.set(key, ++this.revision);
         this.onChange(key);
         if (this.dependents.has(key)) this.updateDependents(key);
+        for (const controller of this.controllers.get(key) ?? []) this.updateDependents(controller);
         const score = this.view.scoring;
         if (score && (score.output === key || score.factors.has(key)))
             this.view.scoreWarning.textContent = this.scoreError(false)?.message ?? '';

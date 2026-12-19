@@ -147,10 +147,6 @@ public final class NativeFormRegistry {
         return count;
     }
 
-    public static Optional<Definition> legacy(FrmRecord record) throws IOException {
-        return resolve(previousView(record));
-    }
-
     public static String previousView(FrmRecord record) {
         for (var adapter : ADAPTERS) {
             var view = adapter.legacyRoute(record);
@@ -163,7 +159,23 @@ public final class NativeFormRegistry {
         return ADAPTERS.stream().anyMatch(adapter -> adapter.legacyView(view));
     }
 
+    /**
+     * Resolve a route outside a specific chart. An unknown or uninstalled optional view without
+     * ledger references returns empty. Missing required releases and invalid installations throw.
+     */
     public static Optional<Definition> resolve(String view) throws IOException {
+        return resolve(view, 0, 0);
+    }
+
+    /**
+     * Resolve a route after chart authorization. For an uninstalled optional route, allow fallback
+     * only when the specified record has no provenance. A nonpositive record may select the latest
+     * revision, so check the entire chart. Unknown chart selectors retain the table-wide safeguard.
+     *
+     * @return the verified current release or an empty result for a safe legacy route
+     * @throws IOException when required, referenced or previously installed data is unavailable
+     */
+    public static Optional<Definition> resolve(String view, int patient, int record) throws IOException {
         // An unavailable deployment must not take unrelated native handlers offline.
         if (view == null || !supportsLegacy(view)) return Optional.empty();
         var selected = INSTANCE.lookup(view, config("carlos.forms.root", "structured_forms_root"),
@@ -173,7 +185,8 @@ public final class NativeFormRegistry {
             var ledger = SpringUtils.getBean(NativeFormLedger.class);
             for (var adapter : ADAPTERS) {
                 String table = adapter.legacyTable(view);
-                if (table != null && ledger.hasReferences(table)) {
+                if (table != null && (patient > 0 ? ledger.hasReferences(table, patient, Math.max(0, record))
+                        : ledger.hasReferences(table))) {
                     throw new IOException("Referenced native form unavailable");
                 }
             }
@@ -181,6 +194,11 @@ public final class NativeFormRegistry {
         return selected;
     }
 
+    /**
+     * Select the recorded edition. A pin with a different digest requires the exact approved
+     * archived release. Missing archives or unknown editions fail without substituting the current one.
+     * An unmarked row uses the adapter's explicitly configured import policy.
+     */
     public static Definition historical(Definition current, Optional<Release> origin) throws IOException {
         if (origin.isPresent() && !current.digest().equals(origin.get().digest())) {
             return INSTANCE.lookup(current.view(), config("carlos.forms.root", "structured_forms_root"),
@@ -190,6 +208,7 @@ public final class NativeFormRegistry {
         return INSTANCE.select(current, origin.orElse(null));
     }
 
+    /** Recover the definition used to open this editor. An expired or evicted key requires reopening. */
     public static Definition pinned(String key) {
         synchronized (INSTANCE.pinned) {
             var d = INSTANCE.pinned.get(key);
@@ -231,7 +250,7 @@ public final class NativeFormRegistry {
             var current = new Definition(route.family(), view, route.formClass(), route.table(), form.bindings(),
                     verified.manifestDigest(), verified.definition().required("title").textValue(),
                     verified.definition().toString(), verified.assets(), route.unmarked(), route.views());
-            verify(current);
+            verify(current, false);
             NativeFormRequirements.verify(current, historical == null && route.active() != null);
             installed.add(view);
             return Optional.of(historical == null ? current : select(current, historical));
@@ -262,7 +281,7 @@ public final class NativeFormRegistry {
                 var candidate = new Definition(current.family(), current.view(), current.formClass(), current.table(),
                         bindings, current.digest(), data.required("title").textValue(), data.toString(), assets, null, current.views());
                 if (origin == null || candidate.release().equals(origin)) {
-                    verify(candidate);
+                    verify(candidate, true);
                     return candidate;
                 }
             }
@@ -270,13 +289,14 @@ public final class NativeFormRegistry {
         throw new IOException("Missing verified source or edition");
     }
 
-    private void verify(Definition d) throws IOException {
+    private void verify(Definition d, boolean historicalLayout) throws IOException {
         var adapter = d.adapter();
         if (d.views().size() != adapter.screenCount()) throw new IOException("Invalid number of routes");
         for (var view : d.views()) {
             if (!adapter.supports(view, d.formClass(), d.table())) throw new IOException("Unapproved page");
         }
-        d.adapter().verify(d);
+        if (historicalLayout) adapter.verifyHistorical(d);
+        else adapter.verify(d);
         d.completionActions();
         var rules = d.asset("assets/rules.json");
         if (rules != null) {

@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.form;
 import net.sf.jasperreports.engine.JRException;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -151,6 +152,25 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         return retval;
     }
 
+    private static final java.time.format.DateTimeFormatter PLOT_DATE =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu", java.util.Locale.ROOT)
+                    .withResolverStyle(java.time.format.ResolverStyle.STRICT);
+
+    /** Only the plotting projection may consult the authorized chart for a missing saved date. */
+    static LocalDate plotBirthDate(String recorded, java.util.function.Supplier<Demographic> chart, int patient) {
+        if (!recorded.isBlank()) return LocalDate.parse(recorded, PLOT_DATE);
+        var demo = chart.get();
+        if (demo == null || !Integer.valueOf(patient).equals(demo.getDemographicNo())) {
+            throw new SecurityException("Growth chart unavailable");
+        }
+        try {
+            return LocalDate.of(Integer.parseInt(demo.getYearOfBirth()), Integer.parseInt(demo.getMonthOfBirth()),
+                    Integer.parseInt(demo.getDateOfBirth()));
+        } catch (NumberFormatException | java.time.DateTimeException invalid) {
+            throw new IllegalStateException("A valid birth date is required to plot growth");
+        }
+    }
+
     public Properties getGraph(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
         String formClass = "Growth0_36";
         Properties props = new Properties();
@@ -167,12 +187,12 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                     props.setProperty(name, saved.getProperty(name));
                 }
             }
-            if (saved.getProperty("c_birthDate", "").isBlank()) {
-                throw new IllegalStateException("A stored birth date is required to plot growth");
+            String recorded = saved.getProperty("c_birthDate", "");
+            LocalDate birth = plotBirthDate(recorded, () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
+                    demographicNo);
+            if (recorded.isBlank()) {
+                props.setProperty("c_birthDate", birth.format(PLOT_DATE));
             }
-            LocalDate birth = LocalDate.parse(saved.getProperty("c_birthDate"),
-                    java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu", java.util.Locale.ROOT)
-                            .withResolverStyle(java.time.format.ResolverStyle.STRICT));
             props.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
 
             //now we add measurements from formGrowth0_36 form
@@ -208,7 +228,9 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                     }
                 } catch (SQLException e) {
 
-                    throw new IllegalStateException("Could not read growth history", e);
+                    // An optional history read cannot discard the revision or chart measurements.
+                    MiscUtils.getLogger().warn("Growth0_36 history unavailable for growth plot (SQL state {})",
+                            e.getSQLState());
                 }
             }
 

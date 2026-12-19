@@ -49,10 +49,15 @@ class NativeRehabWorkflowIntegrationTest {
         var routes = new ObjectMapper().readTree(Files.readString(root.resolve("assets/routes.json")));
         var type = RehabStudyForms.forFormClass(routes.required("formClass").textValue()).orElseThrow();
         try (var stream = Files.newInputStream(root.resolve("form.json"))) {
+            var assets = new HashMap<String, String>();
+            var workflow = Files.readString(root.resolve("assets/workflow.json"));
+            assets.put("assets/workflow.json", workflow);
+            for (var variant : new ObjectMapper().readTree(workflow).path("sourceSpecificHistory")) {
+                assets.put(variant.textValue(), Files.readString(root.resolve(variant.textValue())));
+            }
             var definition = new Definition("rehab", type.view(), type.formClass(), type.table(),
                     new FormBindingParser().load(stream), "test", name, Files.readString(root.resolve("form.json")),
-                    Map.of("assets/workflow.json", Files.readString(root.resolve("assets/workflow.json"))),
-                    null, List.of(type.view()));
+                    assets, null, List.of(type.view()));
             new RehabAdapter().verify(definition);
             return definition;
         }
@@ -113,6 +118,26 @@ class NativeRehabWorkflowIntegrationTest {
         assertThat(save(form, history, Map.of("nonDom1", "0")).columns())
                 .containsEntry("domAvg", "2.3").containsEntry("nonDomAvg", null);
         assertThat(save(form, history, Map.of("dom2", "", "domAvg", "")).columns()).containsEntry("domAvg", "");
+    }
+
+    @Test void matchesWorkflowIdentityAgainstTheContainingPackageAndChecksHistoricalStorage() throws Exception {
+        var current = definition("2minwalk");
+        var root = Path.of(System.getProperty("carlos.forms.test.root"), "2minwalk");
+        var history = Files.readString(root.resolve("assets/history-5036.json"));
+        var parser = new FormBindingParser();
+        var variant = parser.project(new ObjectMapper().readTree(history));
+        var workflow = (com.fasterxml.jackson.databind.node.ObjectNode) current.asset("assets/workflow.json");
+        workflow.put("form", current.bindings().id()).put("edition", current.bindings().edition());
+        var assets = Map.of("assets/workflow.json", workflow.toString(), "assets/history-5036.json", history);
+        var packageForm = new Definition(current.family(), current.view(), current.formClass(), current.table(),
+                current.bindings(), current.digest(), current.title(), current.json(), assets, null, current.views());
+        var historical = new Definition(current.family(), current.view(), current.formClass(), current.table(),
+                variant, current.digest(), current.title(), history, assets, null, current.views());
+        var adapter = new RehabAdapter();
+        adapter.verify(packageForm);
+        adapter.verifyHistorical(historical);
+        assertThatThrownBy(() -> adapter.verify(historical)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> adapter.verifyHistorical(packageForm)).isInstanceOf(IOException.class);
     }
 
     @Test void rejectsUnreachableGuideStepsAndMissingTemporaryScoreSlots() throws Exception {

@@ -38,15 +38,36 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
 
-/** Only trusted classpath templates are compiled. A failed page aborts the entire download. */
+/**
+ * Renders BC-AR 2020 pages from trusted classpath templates in the order selected by the clinician.
+ *
+ * @since 2026-12-19
+ */
 public final class BcarPdf {
     private BcarPdf() {}
 
+    /** Supplies one page of the authorized record for printing. */
     @FunctionalInterface
     public interface Page {
+        /**
+         * Loads the values for one selected page.
+         *
+         * @param number page number from 1 through 6, including attachments on page 6
+         * @return non-null properties for that page
+         * @throws SQLException if the values cannot be loaded
+         */
         Properties values(int number) throws SQLException;
     }
 
+    /**
+     * Produces one complete PDF. Any page load or rendering failure aborts the whole result.
+     *
+     * @param requested one to six distinct page numbers from 1 through 6, in output order
+     * @param source callback providing the properties for each selected page
+     * @return the complete PDF in the requested order
+     * @throws IllegalArgumentException if the selection is empty, duplicated or out of range
+     * @throws IllegalStateException if a database read, template or PDF export fails
+     */
     public static byte[] render(List<Integer> requested, Page source) {
         if (requested.isEmpty() || requested.size() > 6 || new HashSet<>(requested).size() != requested.size()
                 || requested.stream().anyMatch(n -> n == null || n < 1 || n > 6)) {

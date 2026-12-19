@@ -233,7 +233,8 @@ class NativeActions {
         const field = this.fields.get(key);
         if (!['text', 'textarea'].includes(field?.type) || field.readOnly || !label ||
                 !Array.isArray(options) || !options.length || new Set(options.map(o => o.value)).size !== options.length ||
-                !options.every(o => o.label && typeof o.value === 'string' && o.value && !o.value.includes(',')))
+                !options.every(o => o.label && typeof o.value === 'string' && o.value &&
+                    o.value === o.value.trim() && !o.value.includes(',')))
             throw new Error('Invalid multiple-choice field');
         const button = makeButton(label, null, () => {
             if (!this.changes.editable(key)) return;

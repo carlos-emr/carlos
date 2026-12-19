@@ -47,19 +47,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
 /** Bridge to the existing patient-authorized chart and CSRF-protected formname actions. */
 public final class NativeFormController {
     public static final String VIEW = "/WEB-INF/jsp/form/structured/native.jsp";
-    private static final Set<String> HEADERS = Set.of("form_class", "form_link", "demographic_no", "formId",
-            "formCreated", "studyID", "structuredEditor", "confirmedIncomplete", "submit");
+    private static final Set<String> HEADERS = FormBindingParser.SUBMISSION_HEADERS;
     private static final ObjectMapper JSON = new ObjectMapper();
     private NativeFormController() {}
 
     public static boolean open(HttpServletRequest request, HttpServletResponse response, LoggedInInfo actor,
             String view, String patient) throws IOException {
-        var installed = NativeFormRegistry.resolve(view);
         String id = request.getParameter("formId");
+        var installed = route(request, view, patient, id);
         if (installed.isEmpty()) {
             if (request.getParameter("nativeNotes") != null) throw new IOException("Missing reference");
             if (NativeFormRegistry.supportsLegacy(view)
@@ -144,13 +144,27 @@ public final class NativeFormController {
         return result;
     }
 
+    private static java.util.Optional<Definition> route(HttpServletRequest request, String view,
+                                                       String patient, String id) throws IOException {
+        if (view == null) return java.util.Optional.empty();
+        if (patient == null || !patient.matches("[0-9]{1,9}") || id == null || !id.matches("-?[0-9]{1,9}")
+                || request.getParameter("ID") != null) return NativeFormRegistry.resolve(view);
+        for (String key : List.of("demographic_no", "demographicNo", "formId")) {
+            var values = request.getParameterValues(key);
+            if (values != null && (values.length != 1 || !("formId".equals(key) ? id : patient).equals(values[0]))) {
+                return NativeFormRegistry.resolve(view);
+            }
+        }
+        return NativeFormRegistry.resolve(view, Integer.parseInt(patient), Integer.parseInt(id));
+    }
+
     /** A legacy window opened before installation may still complete its authorized request. */
     public static void checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord record) throws IOException {
-        var installed = NativeFormRegistry.legacy(record);
+        String previous = NativeFormRegistry.previousView(record);
+        String patient = request.getParameter("demographic_no");
+        String id = request.getParameter("formId");
+        var installed = route(request, previous, patient, id);
         if (installed.isEmpty()) {
-            String previous = NativeFormRegistry.previousView(record);
-            String patient = request.getParameter("demographic_no");
-            String id = request.getParameter("formId");
             if (previous != null && "POST".equals(request.getMethod())
                     && patient != null && patient.matches("[0-9]{1,9}") && id != null && id.matches("-?[0-9]{1,9}")) {
                 finishIfOpen(request, actor, previous, Integer.parseInt(patient), Integer.parseInt(id));
@@ -180,14 +194,33 @@ public final class NativeFormController {
         }
     }
 
-    /** Dedicated legacy actions use the same server-side window check as the shared action. */
-    public static void checkLegacyWindow(HttpServletRequest request, LoggedInInfo actor, String view,
-                                         int patient, int source) throws IOException {
-        var installed = NativeFormRegistry.resolve(view);
-        if (installed.isPresent()) {
-            if (!installed.get().adapter().canFinishLegacyWindow()) throw new RehabSubmission.Stale();
-            NativeEditors.forSession(request.getSession(false)).legacy(actor, view, patient, Math.max(0, source), true);
-        } else finishIfOpen(request, actor, view, patient, source);
+    /**
+     * Reserves a previously opened legacy screen until its transactional save returns successfully.
+     *
+     * @param request authenticated legacy form request
+     * @param actor signed-in provider who opened the screen
+     * @param view legacy route
+     * @param patient chart identifier
+     * @param source opened revision, or zero for a new form
+     * @param save proxied save callback receiving whether a native package now owns the route
+     * @param <T> saved record type
+     * @return the committed record
+     * @throws IOException if the applicable package is unavailable
+     * @throws RehabSubmission.Stale if the required opening is missing, consumed or in flight
+     */
+    public static <T> T saveLegacyWindow(HttpServletRequest request, LoggedInInfo actor, String view,
+                                         int patient, int source, Function<Boolean, T> save) throws IOException {
+        var installed = NativeFormRegistry.resolve(view, patient, source);
+        if (installed.isPresent() && !installed.get().adapter().canFinishLegacyWindow()) {
+            throw new RehabSubmission.Stale();
+        }
+        var session = request.getSession(false);
+        if (actor == null || actor.getLoggedInSecurity() == null || session == null) {
+            if (installed.isPresent()) throw new RehabSubmission.Stale();
+            return save.apply(false);
+        }
+        return NativeEditors.forSession(session).saveLegacy(actor, view, patient, Math.max(0, source),
+                installed.isPresent(), () -> save.apply(installed.isPresent()));
     }
 
     public record Saved(int id, int patient, String link, boolean exit, boolean appended, boolean autosave,
@@ -243,27 +276,56 @@ public final class NativeFormController {
             editors.committed(token);
         }
         String link = raw.get("form_link");
-        if (d == null && (autosave || raw.containsKey("nextPage"))) {
-            var current = NativeFormRegistry.resolve(link.substring(0, link.length() - 4))
-                    .orElseThrow(RehabSubmission.Stale::new);
-            d = NativeFormRegistry.historical(current, ledger.provenance(actor, current.table(), patient, result));
+        if (!autosave && raw.containsKey("nextPage")) {
+            if (d == null) d = replayDefinition(actor, ledger, link, patient, result);
+            link = d.pageLink(raw.get("nextPage"));
         }
-        if (raw.containsKey("nextPage")) link = d.pageLink(raw.get("nextPage"));
         if (autosave) {
-            if (!d.adapter().autosave()) throw new RehabSubmission.Stale();
-            var opened = d.adapter().resumeAutosave(actor, d, patient, result);
-            if (opened.readOnly()) throw new RehabSubmission.Stale();
-            var data = links(request, opened);
-            if (opened.context().containsKey("printOmissions")) {
-                data.put("printOmissions", opened.context().get("printOmissions"));
-            }
-            data.put("formId", result);
-            data.put("structuredEditor", editors.issue(actor, d, patient, result, opened.fingerprint(), appointment));
+            Definition saved = d;
+            var data = committedAutosave(result, () -> {
+                var current = saved != null ? saved
+                        : replayDefinition(actor, ledger, raw.get("form_link"), patient, result);
+                if (!current.adapter().autosave()) throw new RehabSubmission.Stale();
+                var opened = current.adapter().resumeAutosave(actor, current, patient, result);
+                if (opened.readOnly()) throw new RehabSubmission.Stale();
+                var next = links(request, opened);
+                if (opened.context().containsKey("printOmissions")) {
+                    next.put("printOmissions", opened.context().get("printOmissions"));
+                }
+                next.put("structuredEditor", editors.issue(actor, current, patient, result, opened.fingerprint(), appointment));
+                return next;
+            });
             response.setContentType("application/json");
             response.setCharacterEncoding("UTF-8");
             JSON.writeValue(response.getWriter(), data);
         }
         return new Saved(result, patient, link, "exit".equals(raw.get("submit")), appended.get(), autosave, appointment);
+    }
+
+    private static Definition replayDefinition(LoggedInInfo actor, NativeFormLedger ledger, String link,
+                                               int patient, int result) throws IOException {
+        var current = NativeFormRegistry.resolve(link.substring(0, link.length() - 4), patient, result)
+                .orElseThrow(RehabSubmission.Stale::new);
+        return NativeFormRegistry.historical(current, ledger.provenance(actor, current.table(), patient, result));
+    }
+
+    @FunctionalInterface
+    interface ResumeEditor {
+        Map<String, Object> open() throws IOException;
+    }
+
+    // Invoke only after an append or an exact authenticated replay has returned a durable revision.
+    static Map<String, Object> committedAutosave(int result, ResumeEditor resume) {
+        if (result <= 0) throw new IllegalArgumentException("Invalid saved revision");
+        try {
+            var data = new HashMap<>(resume.open());
+            data.put("formId", result);
+            return data;
+        } catch (IOException | RuntimeException failure) {
+            MiscUtils.getLogger().warn("Committed native autosave requires reopening ({})",
+                    failure.getClass().getSimpleName());
+            return Map.of("formId", result, "reopenRequired", true);
+        }
     }
 
     private static Map<String, String> posted(HttpServletRequest request) {
@@ -332,12 +394,17 @@ public final class NativeFormController {
 
     /** Never log submitted values, exception messages, identifiers or potentially sensitive paths. */
     public static void reject(HttpServletResponse response, Exception failure) {
-        int status = switch (failure) {
-            case RehabSubmission.Stale _, NativeFormLedger.Conflict _, java.util.ConcurrentModificationException _ -> HttpServletResponse.SC_CONFLICT;
-            case IllegalArgumentException _ -> HttpServletResponse.SC_BAD_REQUEST;
-            case IOException _ -> HttpServletResponse.SC_SERVICE_UNAVAILABLE;
-            default -> HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-        };
+        int status;
+        if (failure instanceof RehabSubmission.Stale || failure instanceof NativeFormLedger.Conflict
+                || failure instanceof java.util.ConcurrentModificationException) {
+            status = HttpServletResponse.SC_CONFLICT;
+        } else if (failure instanceof IllegalArgumentException) {
+            status = HttpServletResponse.SC_BAD_REQUEST;
+        } else if (failure instanceof IOException) {
+            status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+        } else {
+            status = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+        }
         MiscUtils.getLogger().warn("Native form request refused (HTTP {}, {})", status,
                 failure.getClass().getSimpleName());
         try {

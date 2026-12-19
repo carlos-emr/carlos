@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import java.io.IOException;
@@ -82,6 +83,11 @@ public interface CdsExportNativeSourceReader {
             Spool spool)
             throws IOException {
         return forCapture(patient, control);
+    }
+
+    /** Optional latest form revision for the protected print receipt, read in the source snapshot. */
+    default ReportRevision reportRevision(int patient) {
+        return null;
     }
 
     /** Exact note dependencies carried in the authenticated manifest, never saved permission grants. */

@@ -172,6 +172,16 @@ public class NativeFormLedger {
         return ledger.hasReferences(table);
     }
 
+    /**
+     * Fallback check for a known chart. The caller must independently authorize the chart and
+     * verify ownership before opening it. Zero selects the chart-wide check for latest selectors.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasReferences(String table, int patient, int record) {
+        checkKey(table, patient, record, true);
+        return ledger.hasReferences(table, patient, record);
+    }
+
     /** The caller still verifies ownership of the clinical row through its trusted adapter. */
     public Optional<Release> provenance(LoggedInInfo actor, String table, int patient, int record) {
         checkKey(table, patient, record, false);
@@ -242,7 +252,7 @@ public class NativeFormLedger {
     }
 
     private static void checkKey(String table, int patient, int record, boolean allowNew) {
-        if (!TABLE.matcher(table).matches() || patient <= 0 || record < (allowNew ? 0 : 1)) {
+        if (table == null || !TABLE.matcher(table).matches() || patient <= 0 || record < (allowNew ? 0 : 1)) {
             throw new IllegalArgumentException("Invalid native form reference");
         }
     }

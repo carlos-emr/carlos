@@ -55,11 +55,39 @@ public final class RourkeReport {
 
     private RourkeReport() {}
 
-    static void verify(Definition definition) throws IOException {
+    /** Validate bounds once using the same typed coordinates as the PDF drawing path. */
+    private record Placement(int x, int y, int width, int height) {
+        static Placement read(JsonNode item) throws IOException {
+            var box = new Placement(integer(item, "x"), integer(item, "y"),
+                    integer(item, "width"), integer(item, "height"));
+            if (box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0
+                    || box.x > WIDTH - box.width || box.y > HEIGHT - box.height) {
+                throw new IOException("Invalid report bounds");
+            }
+            return box;
+        }
+    }
+
+    private static int integer(JsonNode node, String key) throws IOException {
+        var value = node.path(key);
+        if (!value.isIntegralNumber() || !value.canConvertToInt()) throw new IOException("Invalid report integer");
+        return value.intValue();
+    }
+
+    private static int fontSize(JsonNode item) throws IOException {
+        var value = item.path("fontSize");
+        // Published editions encode font sizes such as 16.0 as JSON decimals.
+        if (!value.isNumber() || !value.canConvertToExactIntegral() || !value.canConvertToInt()
+                || value.intValue() < MINIMUM || value.intValue() > 72) throw new IOException("Invalid report font");
+        return value.intValue();
+    }
+
+    static JsonNode verify(Definition definition) throws IOException {
         var layout = definition.asset("assets/print.json");
-        if (layout == null || layout.path("format").asInt() != 1 || layout.path("pages").size() != 4
+        if (layout == null || integer(layout, "format") != 1 || !layout.path("pages").isArray()
+                || layout.path("pages").size() != 4
                 || !"DejaVu Sans".equals(layout.path("font").textValue())
-                || layout.path("minimumFontSize").asInt() != MINIMUM) {
+                || integer(layout, "minimumFontSize") != MINIMUM) {
             throw new IOException("Unrecognized report format");
         }
         var text = new HashSet<>(Set.of("c_male", "c_female", "c_gestationalAge"));
@@ -68,25 +96,19 @@ public final class RourkeReport {
         var notes = new HashSet<>(RourkeSchema.NOTES);
         int index = 0;
         for (var page : layout.path("pages")) {
-            if (page.path("page").asInt() != ++index || page.path("width").asInt() != WIDTH
-                    || page.path("height").asInt() != HEIGHT
+            if (integer(page, "page") != ++index || integer(page, "width") != WIDTH
+                    || integer(page, "height") != HEIGHT
                     || !("page" + index + ".png").equals(page.path("background").textValue())
                     || !page.path("placements").isArray() || page.path("placements").isEmpty()) {
                 throw new IOException("Invalid report page");
             }
             for (var item : page.path("placements")) {
-                int x = item.path("x").asInt(-1);
-                int y = item.path("y").asInt(-1);
-                int w = item.path("width").asInt();
-                int h = item.path("height").asInt();
-                if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > WIDTH - w || y > HEIGHT - h) {
-                    throw new IOException("Invalid report bounds");
-                }
+                Placement.read(item);
                 switch (item.path("kind").asText()) {
                     case "text" -> {
                         String name = item.path("field").textValue();
-                        if (!text.contains(name) || item.path("fontSize").asInt() < MINIMUM
-                                || item.path("fontSize").asInt() > 72) throw new IOException("Invalid report text");
+                        if (!text.contains(name)) throw new IOException("Invalid report text");
+                        fontSize(item);
                         if (("p" + index + "_immunization").equals(name)) notes.remove(name);
                     }
                     case "mark" -> {
@@ -112,6 +134,7 @@ public final class RourkeReport {
                 throw new IOException("Missing report asset");
             }
         }
+        return layout;
     }
 
     /** Supplemental note sheets belong to one clinical page, never to an unrelated visit. */
@@ -129,7 +152,7 @@ public final class RourkeReport {
         }
         var pages = new HashSet<Integer>();
         for (var sheet : sheets) {
-            int page = sheet.path("page").asInt();
+            int page = integer(sheet, "page");
             if (!pages.add(page) || page < 1 || page > 4 || !sheet.path("items").isArray()
                     || sheet.path("items").isEmpty() || !label(sheet.path("title"))) {
                 throw new IOException("Invalid supplemental report page");
@@ -148,13 +171,14 @@ public final class RourkeReport {
                 && node.textValue().chars().noneMatch(Character::isISOControl);
     }
 
-    private static Set<String> mapped(JsonNode layout) {
+    private static Set<String> mapped(JsonNode layout, java.util.function.Predicate<JsonNode> drawn) {
         var keys = new HashSet<String>();
         for (var page : layout.required("pages")) {
             for (var item : page.required("placements")) {
                 if (item.has("field")) keys.add(item.required("field").textValue());
                 for (String kind : List.of("check", "cross")) {
-                    for (var key : item.path(kind)) keys.add(key.textValue());
+                    var members = item.path(kind);
+                    if (drawn.test(members)) for (var key : members) keys.add(key.textValue());
                 }
             }
         }
@@ -166,7 +190,7 @@ public final class RourkeReport {
 
     private static void verifyOmissions(Definition definition, JsonNode layout) throws IOException {
         if (!layout.has("unplacedLabels")) return; // Archived guides predate explicit labels.
-        var coverage = mapped(layout);
+        var coverage = mapped(layout, members -> true);
         var labels = layout.required("unplacedLabels");
         if (!labels.isObject() || layout.path("demographicMetadata").size() != 1
                 || !"c_fsa".equals(layout.at("/demographicMetadata/0").asText())
@@ -190,27 +214,21 @@ public final class RourkeReport {
     /** Static labels only. Neither clinical values nor arbitrary imported field names enter the notice. */
     static List<String> omissions(Definition definition, LegacyFormValues values) {
         var layout = definition.asset("assets/print.json");
-        var mapped = mapped(layout);
-        // A composite symbol is printed only when all its answers agree. Alert
-        // clinicians to a selected component that cannot be represented alone.
-        for (var page : layout.path("pages")) {
-            for (var item : page.path("placements")) {
-                for (String kind : List.of("check", "cross")) {
-                    var keys = item.path(kind);
-                    if (keys.size() <= 1) continue;
-                    boolean complete = true;
-                    for (var node : keys) complete &= Boolean.TRUE.equals(values.flags().get(node.textValue()));
-                    if (!complete) for (var node : keys) mapped.remove(node.textValue());
-                }
-            }
-        }
+        // Union the symbols actually drawn. A partial composite cannot hide an omission,
+        // and an independent printed symbol still covers its answer.
+        var mapped = mapped(layout, members -> {
+            for (var key : members) if (!Boolean.TRUE.equals(values.flags().get(key.textValue()))) return false;
+            return true;
+        });
         var labels = layout.path("unplacedLabels");
         var remaining = new HashSet<>(values.flags().keySet());
         var result = new LinkedHashSet<String>();
         for (var field : definition.bindings().fields()) {
             String key = field.key();
             if (field.kind().flag()) remaining.remove(key);
-            if (mapped.contains(key) || field.semantics().emptyHint() || "c_fsa".equals(key)) continue;
+            // Visual suggestions are absent from values.flags(). An explicitly saved answer
+            // with the same key still needs disclosure if it has no visible mark.
+            if (mapped.contains(key) || "c_fsa".equals(key)) continue;
             if (field.kind().flag()) {
                 if (!Boolean.TRUE.equals(values.flags().get(key))) continue;
             } else {
@@ -238,7 +256,7 @@ public final class RourkeReport {
     /** Fully render all requested pages before sending any bytes to the clinician. */
     public static void write(OutputStream output, Definition definition, Properties values, List<Integer> pages)
             throws IOException {
-        verify(definition);
+        var specification = verify(definition);
         if (pages.isEmpty() || pages.size() > 4 || new HashSet<>(pages).size() != pages.size()
                 || !Set.of(1, 2, 3, 4).containsAll(pages)) throw new IOException("Invalid page selection");
         for (var group : definition.bindings().groups()) {
@@ -246,7 +264,6 @@ public final class RourkeReport {
                 throw new IOException("Conflicting report selections");
             }
         }
-        var specification = definition.asset("assets/print.json");
         var layout = specification.required("pages");
         var buffer = new ByteArrayOutputStream();
         try (var document = new PDDocument(); var stream = RourkeReport.class.getResourceAsStream(FONT)) {
@@ -264,10 +281,11 @@ public final class RourkeReport {
                             PDRectangle.LETTER.getWidth() / WIDTH, PDRectangle.LETTER.getHeight() / HEIGHT));
                     canvas.drawImage(image(document, definition, "page" + number + ".png"), 0, 0, WIDTH, HEIGHT);
                     for (var item : layout.get(number - 1).required("placements")) {
-                        int x = item.required("x").intValue();
-                        int w = item.required("width").intValue();
-                        int h = item.required("height").intValue();
-                        int y = HEIGHT - item.required("y").intValue() - h;
+                        var placement = Placement.read(item);
+                        int x = placement.x();
+                        int w = placement.width();
+                        int h = placement.height();
+                        int y = HEIGHT - placement.y() - h;
                         if ("mark".equals(item.required("kind").textValue())) {
                             boolean yes = allSelected(item.required("check"), values);
                             boolean no = allSelected(item.required("cross"), values);
@@ -275,7 +293,7 @@ public final class RourkeReport {
                             if (yes || no) canvas.drawImage(yes ? check : cross, x, y, w, h);
                         } else {
                             String value = values.getProperty(item.required("field").textValue(), "");
-                            if (!value.isEmpty()) draw(canvas, font, item.required("fontSize").asInt(),
+                            if (!value.isEmpty()) draw(canvas, font, fontSize(item),
                                     value, x, y, w, h);
                         }
                     }

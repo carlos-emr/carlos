@@ -28,6 +28,7 @@ class NativeTools {
         this.view = changes.view;
         this.context = this.view.model.context;
         this.message = message;
+        this.uncertainMeasurements = new Map();
         this.calendar = new NativeCalendar(this.context.today, message);
         const ctx = this.context;
         this.reportKeys = new Set(['printUrl']);
@@ -101,6 +102,16 @@ class NativeTools {
         const now = new Date();
         return new Date(now.valueOf() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
+    // Evaluate the current clinic day at entry, including when a form stays open overnight.
+    clinicDay() {
+        const {clinicTimeZone, today} = this.context;
+        if (!clinicTimeZone) return today || NativeTools.today();
+        const formatter = new Intl.DateTimeFormat('en-CA', {
+            timeZone: clinicTimeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+        const parts = Object.fromEntries(formatter.formatToParts(new Date()).map(part => [part.type, part.value]));
+        return [parts.year, parts.month, parts.day].join('-');
+    }
     static ageUnitIndex(unit = 'day') {
         const index = ['day', 'week', 'month', 'year'].indexOf(unit);
         if (index < 0) throw new Error('Invalid age unit');
@@ -131,7 +142,7 @@ class NativeTools {
         const field = this.view.model.fields.get(key);
         const current = this.view.read(key);
         if (action === 'clear' || action === 'toggle') {
-            const today = this.context.today || NativeTools.today();
+            const today = this.clinicDay();
             this.changes.setText(key, action === 'toggle' && !current ? Definition.formatDate(today, field) : '');
             return;
         }
@@ -280,7 +291,9 @@ class NativeTools {
                     try {
                         const text = method ? (await NativeTools.post(importUrl, {method, demographicNo})).note : note;
                         if (!box.open) return;
-                        if (!this.changes.editable(key) || typeof text !== 'string') throw new Error('Invalid note');
+                        if (this.form.inert || !this.changes.editable(key))
+                            return this.message('The form is no longer editable. No changes were made.', true);
+                        if (typeof text !== 'string') throw new Error('Invalid note');
                         if (!text.trim()) return this.message('No matching chart information was found.');
                         const prior = this.view.read(key);
                         const separator = prior && !prior.endsWith('\n') ? '\n' : '';
@@ -303,8 +316,36 @@ class NativeTools {
             else this.view.inputs.get(key).before(actions);
         }
     }
+    // The chart endpoint does not expose an idempotency token. Keep an uncertain
+    // write in this editor until a fresh chart read and explicit clinician review.
+    async saveMeasurement(query, type, appointmentNo, known, params, editable) {
+        const identity = JSON.stringify([type, appointmentNo, params.dateObserved, params.value, params.instruction]);
+        const pending = this.uncertainMeasurements.get(identity);
+        if (pending) {
+            const latest = await NativeTools.post(query('getMeasurementsByType', {measurementType: type}), {});
+            if (!editable()) return 'locked';
+            const rows = Object.entries(latest);
+            if (!rows.length || !rows.every(([id, row]) => id === '-1' ? row === 'No Results Found'
+                    : typeof row?.dataField === 'string')) throw new Error('Cannot verify measurements');
+            const found = rows.some(([id, row]) => !pending.has(id) && row.dataField === params.value
+                && row.dateObservedLocal === params.dateObserved && row.measuringInstruction === params.instruction);
+            if (found) {
+                if (!window.confirm('A matching measurement is now on the chart. Use it without adding another?'))
+                    return 'review';
+                return 'matched';
+            }
+            if (!window.confirm('The chart does not yet show this measurement. Verify the chart before retrying. Retry this save?'))
+                return 'review';
+        }
+        this.uncertainMeasurements.set(identity, pending ?? new Set(Object.keys(known)));
+        const result = await NativeTools.post(query('saveMeasurement', {appointmentNo, type}), params);
+        if (typeof result.success !== 'boolean') throw new Error('Unknown measurement result');
+        // A definite rejection did not insert a row and can be retried normally.
+        this.uncertainMeasurements.delete(identity);
+        return result.success ? 'saved' : 'rejected';
+    }
     async measure(key, type) {
-        const {measurementsUrl, demographicNo, appointmentNo = 0, birthDate, today} = this.context;
+        const {measurementsUrl, demographicNo, appointmentNo = 0, birthDate} = this.context;
         const kinds = {
             WT: ['Weight', 'in kg'], HT: ['Height', 'in cm'], HEAD: ['Head circumference', 'in cm'],
             BP: ['Blood pressure', ''], HR: ['Heart rate', 'in BPM']
@@ -315,6 +356,7 @@ class NativeTools {
         const box = makeDialog('measurements', name);
         const notice = element('p', 'text-body-secondary', 'Loading measurements…');
         notice.setAttribute('role', 'status');
+        notice.id = 'measurement-status';
         const cancel = makeButton('Cancel', 'xmark', () => box.close());
         box.append(notice, cancel);
         box.showModal();
@@ -334,17 +376,34 @@ class NativeTools {
             const observationRange = {minYear: 1000, maxYear: 9999};
             observed.required = true;
             observed.id = 'currentMeasurementObservationDate';
-            observed.value = today || NativeTools.today();
+            observed.value = this.clinicDay();
             const current = element('label', null, 'Current value ');
             current.append(value, ' ', instruction);
             const date = element('label', null, 'Observation date ');
             date.append(observed);
             let selected = false;
+            const clearError = input => {
+                if (!input.hasAttribute('aria-invalid')) return;
+                input.removeAttribute('aria-invalid');
+                input.removeAttribute('aria-describedby');
+                notice.textContent = '';
+            };
+            const invalid = (input, message) => {
+                clearError(input === value ? observed : value);
+                notice.textContent = message;
+                input.setAttribute('aria-invalid', 'true');
+                input.setAttribute('aria-describedby', notice.id);
+                input.focus();
+            };
             value.addEventListener('input', () => {
+                clearError(value);
                 instruction.textContent = units;
                 selected = false;
             });
-            observed.addEventListener('input', () => {selected = false;});
+            observed.addEventListener('input', () => {
+                clearError(observed);
+                selected = false;
+            });
             const chooseDate = makeButton('Select observation date', 'calendar-days', () => {
                 if (!this.changes.editable(key)) return;
                 this.calendar.open({
@@ -352,6 +411,7 @@ class NativeTools {
                     apply: iso => {
                         if (observed.value === iso) return;
                         observed.value = iso;
+                        clearError(observed);
                         selected = false;
                     }
                 });
@@ -369,6 +429,8 @@ class NativeTools {
                 observations.append(makeButton(label, null, () => {
                     value.value = row.dataField;
                     observed.value = when;
+                    clearError(value);
+                    clearError(observed);
                     instruction.textContent = row.measuringInstruction ?? units;
                     selected = true;
                 }, 'observation'));
@@ -381,26 +443,35 @@ class NativeTools {
             const accept = async save => {
                 if (!this.changes.editable(key) || this.form.inert) return;
                 if (value.value && type !== 'BP' && !NativeChanges.decimal(value.value, {})) {
-                    notice.textContent = 'Enter a numeric measurement.';
-                    return;
+                    return invalid(value, 'Enter a numeric measurement.');
                 }
                 if (save && !selected) {
-                    if (!value.value.trim() || !NativeCalendar.valid(observed.value, observationRange)) {
-                        notice.textContent = 'Enter a measurement and a valid observation date (YYYY-MM-DD).';
-                        return;
-                    }
+                    if (!value.value.trim()) return invalid(value, 'Enter a measurement.');
+                    if (!NativeCalendar.valid(observed.value, observationRange))
+                        return invalid(observed, 'Enter a valid observation date (YYYY-MM-DD).');
                     const lock = event => event.preventDefault();
+                    const canWrite = () => !this.form.inert && this.changes.editable(key) && box.open;
                     box.addEventListener('cancel', lock);
                     box.inert = true;
                     notice.textContent = 'Saving measurement…';
                     try {
-                        const response = await NativeTools.post(query('saveMeasurement', {appointmentNo, type}), {
+                        const outcome = await this.saveMeasurement(query, type, appointmentNo, data, {
                             value: value.value, instruction: instruction.textContent, dateObserved: observed.value
-                        });
-                        if (response.success !== true) throw new Error('Measurement rejected');
-                        this.message('Measurement saved. Save the form to record this answer.');
+                        }, canWrite);
+                        if (outcome === 'review' || outcome === 'rejected') {
+                            notice.textContent = 'Could not confirm that the measurement was saved. Check the chart before retrying.';
+                            return;
+                        }
+                        if (!canWrite() || outcome === 'locked') {
+                            box.close();
+                            return this.message(outcome === 'saved'
+                                ? 'The chart measurement was saved. The form is no longer editable and the answer was not recorded.'
+                                : 'The form is no longer editable. No changes were made.', true);
+                        }
+                        this.message(outcome === 'matched' ? 'Existing chart measurement selected. Save the form to record this answer.'
+                            : 'Measurement saved. Save the form to record this answer.');
                     } catch {
-                        notice.textContent = 'Could not confirm that the measurement was saved. Check the chart before retrying.';
+                        notice.textContent = 'Could not confirm that the measurement was saved. Save again to check the chart before retrying.';
                         return;
                     } finally {
                         box.inert = false;

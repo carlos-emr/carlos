@@ -45,9 +45,6 @@ class NativeGeometry {
     }
     verify(panels) {
         if (this.keys.size !== this.view.model.fields.size) throw new Error('Layout omitted an answer');
-        for (const key of this.view.model.context.dateKeys ?? []) {
-            if (!this.calendars.has(key)) throw new Error('Missing calendar');
-        }
         for (const button of panels.querySelectorAll('.date-tool[data-target]:has(> img)')) {
             const input = this.view.inputs.get(button.dataset.target);
             const name = input?.getAttribute('aria-label');
@@ -123,7 +120,9 @@ class NativeGeometry {
                     for (const option of n.suggestions) {
                         const label = typeof option === 'string' ? option : option.label;
                         const value = typeof option === 'string' ? option : option.value;
-                        if (!label || typeof value !== 'string') throw new Error('Invalid suggestion');
+                        const limit = view.model.fields.get(n.key).maxlength ?? 256;
+                        if (!label || typeof value !== 'string' || value.length > Math.min(256, limit))
+                            throw new Error('Invalid suggestion');
                         list.append(new Option(label, value));
                     }
                     el.setAttribute('list', list.id);

@@ -129,13 +129,32 @@ public final class FormLifecycleService {
      * instance. Unique receipts are scoped to securityId across all instances.
      */
     public interface Session {
+        /**
+         * @param operation Operation requested by the current actor
+         * @return boolean indicating permission in this locked context
+         */
         boolean allowed(Operation operation);
+        /** @return String identifying the demographic version used for the initial prefill */
         String demographicVersion();
+        /** @return long identifying the latest append of any status, or zero before the first append */
         long lastRevision();
+        /** @return long identifying the published chart revision, or zero when none is published */
         long chartRevision();
-        /** Scope by full Actor, including provider, site and nullable appointment. */
+        /**
+         * @return long identifying this actor's draft, or zero when absent. Scope includes
+         *         provider, site and nullable appointment.
+         */
         long draftRevision();
+        /**
+         * @param revision long positive revision number within this instance
+         * @return Revision for that exact number, or null if unavailable. Zero never denotes a row.
+         */
         Revision load(long revision);
+        /**
+         * @param requestId UUID of the submitted operation
+         * @return Optional&lt;Receipt&gt; for this security ID and request across all instances,
+         *         empty if unused. The caller must verify context and command before replay.
+         */
         Optional<Receipt> receipt(UUID requestId);
 
         /**
@@ -143,6 +162,8 @@ public final class FormLifecycleService {
          * chart only for PUBLISHED. Point only this owner's draft at DRAFT. Clear that
          * pointer on PUBLISHED or DISCARDED. HISTORICAL must never enter a native
          * latest-by-ID query. The adapter must provide a linked historical store.
+         * @param revision Revision appended under the current lock
+         * @param receipt Receipt persisted atomically for this append
          */
         void append(Revision revision, Receipt receipt);
     }

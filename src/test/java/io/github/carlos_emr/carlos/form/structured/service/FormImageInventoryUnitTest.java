@@ -72,7 +72,9 @@ class FormImageInventoryUnitTest {
         byte[] png = Base64.getDecoder().decode(PIXEL);
         var oversized = png.clone();
         ByteBuffer.wrap(oversized).putInt(16, 65536).putInt(20, 65536);
-        for (var bad : new byte[][] {new byte[80], oversized}) {
+        var damaged = png.clone();
+        damaged[42] ^= 1;
+        for (var bad : new byte[][] {new byte[80], oversized, damaged, java.util.Arrays.copyOf(png, png.length - 1)}) {
             hashes.put(ASSET, digest(Files.write(asset, bad)));
             json.writeValue(metadata, manifest);
             assertThatIOException().isThrownBy(() -> loader.discover(root));

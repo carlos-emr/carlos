@@ -81,10 +81,21 @@ public final class LegacyHistoryService {
 
     private final Reader reader;
 
+    /**
+     * @param reader exact-revision reader already scoped to the authorized clinic
+     * @throws NullPointerException if the reader is null
+     */
     public LegacyHistoryService(Reader reader) {
         this.reader = Objects.requireNonNull(reader);
     }
 
+    /**
+     * @param key authorized patient, form, edition and revision identity
+     * @return the matching stored values, preserving missing and null answers
+     * @throws NoSuchElementException if the reader returns no row or a different identity
+     * @throws NullPointerException if the key is null
+     * @throws RuntimeException if the reader fails. Query errors propagate unchanged.
+     */
     public LegacyFormValues load(Key key) {
         Objects.requireNonNull(key);
         return reader.find(key)

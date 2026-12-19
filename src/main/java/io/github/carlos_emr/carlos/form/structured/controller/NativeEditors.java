@@ -26,7 +26,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpSession;
 
 import java.io.Serializable;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.function.Supplier;
 import java.util.UUID;
 
 /**
@@ -101,21 +104,55 @@ final class NativeEditors implements Serializable {
 
     /** Original JSPs predate editor tokens. Retain their opening scope across a live installation. */
     private final LinkedHashMap<String, Integer> legacy = new LinkedHashMap<>();
+    // An in-flight save is local to this process. The database serializes writers on different nodes.
+    private transient Set<String> reservations;
+
+    private static String legacyKey(LoggedInInfo actor, String view, int patient, int source) {
+        return actor.getLoggedInSecurity().getSecurityNo() + "/" + actor.getLoggedInProviderNo()
+                + "/" + view + "/" + patient + "/" + source;
+    }
+
+    /** Hold one opening across the proxied save, without holding a session monitor during database work. */
+    <T> T saveLegacy(LoggedInInfo actor, String view, int patient, int source, boolean required, Supplier<T> save) {
+        String key = legacyKey(actor, view, patient, source);
+        boolean tracked;
+        synchronized (this) {
+            tracked = legacy.containsKey(key);
+            if (required && !tracked) throw new RehabSubmission.Stale();
+            if (reservations == null) reservations = new HashSet<>();
+            if (!reservations.add(key)) throw new RehabSubmission.Stale();
+        }
+        boolean committed = false;
+        try {
+            T result = save.get();
+            committed = true;
+            return result;
+        } finally {
+            synchronized (this) {
+                if (committed && tracked) consume(key, false);
+                reservations.remove(key);
+            }
+        }
+    }
+
+    private void consume(String key, boolean required) {
+        Integer count = legacy.remove(key);
+        if (count == null) {
+            if (required) throw new RehabSubmission.Stale();
+            return;
+        }
+        if (count > 1) legacy.put(key, count - 1);
+    }
 
     synchronized void legacy(LoggedInInfo actor, String view, int patient, int source, boolean consume) {
         legacy(actor, view, patient, source, consume, true);
     }
 
     synchronized void legacy(LoggedInInfo actor, String view, int patient, int source, boolean consume, boolean required) {
-        String key = actor.getLoggedInSecurity().getSecurityNo() + "/" + actor.getLoggedInProviderNo()
-                + "/" + view + "/" + patient + "/" + source;
+        String key = legacyKey(actor, view, patient, source);
         if (consume) {
-            Integer count = legacy.remove(key);
-            if (count == null) {
-                if (required) throw new RehabSubmission.Stale();
-                return;
-            }
-            if (count > 1) legacy.put(key, count - 1);
+            if (reservations != null && reservations.contains(key)) throw new RehabSubmission.Stale();
+            consume(key, required);
         } else {
             legacy.merge(key, 1, (a, b) -> Math.min(CAPACITY, a + b));
             while (legacy.size() > CAPACITY) legacy.pollFirstEntry();

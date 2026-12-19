@@ -80,6 +80,14 @@ class NativeFormQuestionnaireUnitTest {
     }
 
     @Test
+    void bindsItemsByLinkIdIndependentlyOfTemplatePropertyOrder() throws Exception {
+        var template = JSON.readTree(TEMPLATE);
+        var fields = (ObjectNode) template.at("/template/fields");
+        fields.set("a", fields.remove("a"));
+        assertThat(project(resource(template.toString()))).isEqualTo(JSON.readTree(LEGACY));
+    }
+
+    @Test
     void checksLocalAnswerCodeSystemAgainstTheFormAndItem() throws Exception {
         var form = resource(TEMPLATE);
         var coding = (ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding");

@@ -142,7 +142,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
         var snapshot = WalkFixture.display(123, 0);
         when(service.openStructured(mockLoggedInInfo, definition, 123, 0)).thenReturn(snapshot);
         try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("form2minwalk")).thenReturn(java.util.Optional.of(definition));
+            registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 0)).thenReturn(java.util.Optional.of(definition));
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         }
         var order = org.mockito.Mockito.inOrder(service, mockRequest, mockResponse, mockDispatcher);
@@ -169,7 +169,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
         var snapshot = WalkFixture.display(123, 0);
         when(service.openStructured(mockLoggedInInfo, definition, 123, 0)).thenReturn(snapshot);
         try (var registry = mockStatic(NativeFormRegistry.class)) {
-            registry.when(() -> NativeFormRegistry.resolve("form2minwalk")).thenReturn(java.util.Optional.of(definition));
+            registry.when(() -> NativeFormRegistry.resolve("form2minwalk", 123, 0)).thenReturn(java.util.Optional.of(definition));
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         }
         var order = org.mockito.Mockito.inOrder(service, mockRequest, mockResponse, mockDispatcher);

@@ -156,6 +156,8 @@ def main():
         for path in manifests:
             directory = path.parent
             manifest = read(path)
+            if 'form.json' not in manifest['sha256'] or not (directory / 'form.json').is_file():
+                raise ValueError(f'Missing or undeclared primary form in {directory}')
             for source, suffix in VARIANTS.items():
                 if not (directory / source).is_file():
                     continue

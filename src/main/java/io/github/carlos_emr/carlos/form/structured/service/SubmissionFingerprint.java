@@ -90,17 +90,17 @@ public final class SubmissionFingerprint {
             for (var edit : edits) {
                 text(out, edit.key());
                 switch (edit) {
-                    case LegacyPatchService.ColumnEdit(_, var value) -> {
+                    case LegacyPatchService.ColumnEdit change -> {
                         out.writeByte(1);
-                        text(out, value);
+                        text(out, change.value());
                     }
-                    case LegacyPatchService.FlagEdit(_, var value) -> {
+                    case LegacyPatchService.FlagEdit change -> {
                         out.writeByte(2);
-                        text(out, value.name());
+                        text(out, change.value().name());
                     }
-                    case LegacyPatchService.ExtensionEdit(_, var value) -> {
+                    case LegacyPatchService.ExtensionEdit change -> {
                         out.writeByte(3);
-                        text(out, value);
+                        text(out, change.value());
                     }
                 }
             }

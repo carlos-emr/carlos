@@ -46,6 +46,9 @@ record BcarLayout(Map<String, Binding> bindings, Map<Integer, List<List<String>>
     record Coordinate(int page, String name) {}
     record Binding(Field field, Coordinate coordinate) {
         String name() { return coordinate.name(); }
+
+        // The native field name determines storage even when two screens use different widgets.
+        boolean longText() { return name().startsWith("mt_"); }
     }
 
     static BcarLayout read(FormBindings fields, JsonNode workflow) throws IOException {
@@ -76,6 +79,9 @@ record BcarLayout(Map<String, Binding> bindings, Map<Integer, List<List<String>>
                 }
                 var coordinate = new Coordinate(FrmBCAR2020Record.isGlobalFieldName(name) ? 0 : page, name);
                 result.put(key, new Binding(field, coordinate));
+            }
+            if (names.contains(COPY) && !(names.contains("t_partnerName") && names.contains("t_biologicalFatherName"))) {
+                throw new IOException("Missing BC-AR copy fields on the same screen");
             }
             groups.put(page, exclusiveGroups(screen.path("exclusiveGroups"), result, page));
         }
@@ -113,6 +119,12 @@ record BcarLayout(Map<String, Binding> bindings, Map<Integer, List<List<String>>
             result.add(List.copyOf(keys));
         }
         return List.copyOf(result);
+    }
+
+    /** Writable names are unique per screen. The same name on another screen may have a different key. */
+    String displayKey(int page, String name) {
+        return bindings.values().stream().filter(b -> b.field().page() == page && b.name().equals(name))
+                .map(b -> b.field().key()).findFirst().orElseThrow();
     }
 
     Map<String, Object> context(int page) {

@@ -143,6 +143,70 @@ class BcarAdapterTest {
         assertThat(source.raw()).isEqualTo(raw);
     }
 
+    @Test void copyChoiceUsesSameScreenStorageNamesEvenWithSuffixedDisplayKeys() throws Exception {
+        var fields = new HashMap<String, BcarLayout.Binding>();
+        for (String name : List.of("t_partnerName", "t_biologicalFatherName", BcarLayout.COPY)) {
+            var kind = BcarLayout.COPY.equals(name) ? Kind.CHECKBOX : Kind.TEXT;
+            var field = new Field(name + "_2", kind, 1, false, null, List.of());
+            fields.put(field.key(), new BcarLayout.Binding(field, new Coordinate(1, name)));
+        }
+        var otherPage = new Field("t_partnerName", Kind.TEXT, 2, false, null, List.of());
+        fields.put(otherPage.key(), new BcarLayout.Binding(otherPage, new Coordinate(2, "t_partnerName")));
+        var mapper = new ObjectMapper();
+        var rules = mapper.readTree("""
+                {"pageLabels":["1","2","3","4","5","6"],
+                 "printDialog":{"title":"Print","reminder":"Choose","selectAll":"All"},
+                 "pages":[{"copyFields":{"biologicalFatherSameCheck_2":{"t_partnerName_2":"t_biologicalFatherName_2"}}}]}
+                """);
+        var layout = new BcarLayout(fields, Map.of(1, List.of()), BcarWorkflow.read(rules, fields));
+        var same = new Stored("888888", Instant.EPOCH, "Same");
+        var original = Map.of(
+                new Key(new Coordinate(1, "t_partnerName"), false), same,
+                new Key(new Coordinate(1, "t_biologicalFatherName"), false), same,
+                new Key(new Coordinate(2, "t_partnerName"), false), new Stored("888888", Instant.EPOCH, "Other page"));
+        var snapshot = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", original, chart());
+        assertThat(snapshot.values().flags()).containsEntry(BcarLayout.COPY + "_2", true);
+        var invalid = mapper.readTree(rules.toString().replace("t_biologicalFatherName_2", "t_partnerName_2"));
+        assertThatThrownBy(() -> BcarWorkflow.read(invalid, fields)).isInstanceOf(IOException.class);
+    }
+
+    @Test void globalWidgetKindsShareStorageAndAnImportedSplitRemainsFlagged() {
+        var at = new Coordinate(0, "t_patientAddress");
+        var first = new Field("t_patientAddress", Kind.TEXT, 1, false, null, List.of());
+        var next = new Field("t_patientAddress_2", Kind.TEXTAREA, 2, false, null, List.of());
+        var layout = new BcarLayout(Map.of(first.key(), new BcarLayout.Binding(first, at),
+                next.key(), new BcarLayout.Binding(next, at)), Map.of(1, List.of(), 2, List.of()),
+                new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(1, Map.of(), 2, Map.of()), Map.of()));
+        var absent = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", Map.of(), chart());
+        var shortKey = new Key(at, false);
+        var longKey = new Key(at, true);
+        assertThat(absent.apply(layout, 1, Map.of(first.key(), "A"), "999998")).containsOnlyKeys(shortKey);
+        assertThat(absent.apply(layout, 2, Map.of(next.key(), "B"), "999998")).containsOnlyKeys(shortKey);
+        var old = new Stored("888888", Instant.EPOCH, "Earlier");
+        var alternate = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", Map.of(longKey, old), chart());
+        assertThat(alternate.apply(layout, 1, Map.of(first.key(), "A"), "999998")).containsOnlyKeys(longKey);
+        var split = BcarSnapshot.project(layout, 9, 8, 8, "", "888888", Map.of(shortKey, old, longKey, old), chart());
+        assertThat(split.issues()).containsEntry(first.key(), "conflict").containsEntry(next.key(), "conflict");
+        assertThatThrownBy(() -> split.apply(layout, 2, Map.of(next.key(), "B"), "999998"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(split.apply(layout, 1, Map.of(), "999998")).isEqualTo(split.raw());
+    }
+
+    @Test void multiSelectRejectsTokensThatCannotRoundTrip() throws Exception {
+        var field = new Field("t_choice", Kind.TEXTAREA, 1, false, null, List.of());
+        var actions = new BcarInteractions(Map.of(field.key(),
+                new BcarLayout.Binding(field, new Coordinate(1, field.key()))), 1);
+        var mapper = new ObjectMapper();
+        var valid = """
+                {"multiSelect":{"key":"t_choice","label":"Choose","options":[{"value":"A B","label":"A","hint":""}]}}
+                """;
+        actions.project(mapper.readTree(valid), new HashMap<>());
+        for (String bad : List.of(" A", "A ", "A,B", "A ", "﻿A")) {
+            var screen = mapper.readTree(valid.replace("A B", bad));
+            assertThatThrownBy(() -> actions.project(screen, new HashMap<>())).isInstanceOf(IOException.class);
+        }
+    }
+
     @Test void ambiguousBirthDatesRemainVisibleWithoutAnAgeCalculation() {
         var field = new Field("t_patientDOB", Kind.TEXT, 1, true, null, List.of());
         var layout = new BcarLayout(Map.of(field.key(), new BcarLayout.Binding(field, new Coordinate(0, field.key()))),

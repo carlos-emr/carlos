@@ -46,6 +46,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -125,6 +127,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         when(formDao.find(OTHER_PATIENTS_FORM)).thenReturn(form(OTHER_PATIENT));
         when(dataDao.findFields(anyInt())).thenReturn(List.of());
         when(textDao.findFields(anyInt())).thenReturn(List.of());
+        when(request.getMethod()).thenReturn("POST");
+        when(formDao.lockLatestRevision(PATIENT)).thenReturn(OWN_FORM);
         when(request.getParameterMap()).thenReturn(Map.of());
         when(request.getParameter("demographicNo")).thenReturn(String.valueOf(PATIENT));
         when(request.getParameter("provNo")).thenReturn("999998");
@@ -144,6 +148,37 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
 
     private void grant(String object, String rights, boolean granted) {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq(object), eq(rights), eq(PATIENT))).thenReturn(granted);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndExit", "print"})
+    void rejectsGetBeforeSavingPrintingOrCheckingPatientAccess(String method) throws Exception {
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getParameter("method")).thenReturn(method);
+        assertThat(new FrmBCAR20202Action().execute()).isEqualTo("none");
+        verify(response).setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(response).setHeader("Allow", "POST");
+        verifyNoInteractions(formDao, dataDao, textDao, printLogDao, securityInfoManager);
+    }
+
+    @Test
+    void stillDispatchesTheReadOnlyPageOnGet() throws Exception {
+        when(request.getMethod()).thenReturn("GET");
+        assertThat(new FrmBCAR20202Action().execute()).isEqualTo("pg1");
+        verifyNoInteractions(formDao, dataDao, textDao, printLogDao, response);
+    }
+
+    @Test
+    void conflictsDoNotRedirectOrAppend() throws Exception {
+        grant("_form", "w", true);
+        grant("_demographic", "w", true);
+        when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
+        when(formDao.lockLatestRevision(PATIENT)).thenReturn(OWN_FORM + 1);
+        assertThat(new FrmBCAR20202Action().saveAndExit()).isEqualTo("none");
+        verify(response).sendError(HttpServletResponse.SC_CONFLICT);
+        verify(response, never()).sendRedirect(anyString());
+        verify(formDao, never()).persist(any(FormBCAR2020.class));
+        verifyNoInteractions(dataDao, textDao);
     }
 
     @Test

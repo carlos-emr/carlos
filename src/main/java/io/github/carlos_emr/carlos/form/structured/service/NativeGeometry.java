@@ -262,6 +262,8 @@ final class NativeGeometry {
                         value = option.path("value").textValue();
                         check(value != null && value.length() <= 256, "Invalid suggestion value");
                     }
+                    check(!field.has("maxlength") || value.length() <= field.path("maxlength").intValue(),
+                            "Suggestion exceeds field maxlength");
                     check(values.add(value), "Duplicate suggestion value");
                 }
             }

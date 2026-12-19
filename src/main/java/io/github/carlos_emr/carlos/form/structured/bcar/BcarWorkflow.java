@@ -102,7 +102,8 @@ record BcarWorkflow(List<String> labels, Map<String, String> dialog, Map<String,
                 var mapping = new HashMap<String, String>();
                 for (var pair : entry.getValue().properties()) {
                     var target = pair.getValue().asText();
-                    check(is(fields, pair.getKey(), page, Kind.TEXT) && is(fields, target, page, Kind.TEXT));
+                    check(!pair.getKey().equals(target) && is(fields, pair.getKey(), page, Kind.TEXT)
+                            && is(fields, target, page, Kind.TEXT));
                     mapping.put(pair.getKey(), target);
                 }
                 check(!mapping.isEmpty());

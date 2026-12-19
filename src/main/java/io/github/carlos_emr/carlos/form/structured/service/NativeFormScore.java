@@ -71,6 +71,11 @@ public final class NativeFormScore {
         return count;
     }
 
+    /**
+     * @param definition verified native layout and package assets
+     * @return the compiled score, or an empty optional if the package lacks a scoring asset
+     * @throws IllegalArgumentException for malformed rules or incompatible fields, groups or limits
+     */
     public static Optional<NativeFormScore> configured(Definition definition) {
         return Optional.ofNullable(definition.asset("assets/scoring.json")).map(node -> compile(node, definition.bindings()));
     }
@@ -128,7 +133,13 @@ public final class NativeFormScore {
         return total;
     }
 
-    /** The server independently derives and checks every submitted score before persistence. */
+    /**
+     * Compare a submitted total with the weighted selections. Skip null or empty totals and
+     * preserve a historical total when both the score and every contributing answer are unchanged.
+     * @param baseline snapshot loaded from the original version under the write lock
+     * @param candidate full set of proposed answers
+     * @throws IllegalArgumentException for missing inputs, conflicting selections or a mismatched total
+     */
     public void validate(RehabSnapshot baseline, LegacyFormValues candidate) {
         var source = baseline.values();
         var score = candidate.columns().get(output);

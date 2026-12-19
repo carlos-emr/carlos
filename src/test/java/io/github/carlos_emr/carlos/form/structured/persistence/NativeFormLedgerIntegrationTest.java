@@ -130,6 +130,18 @@ class NativeFormLedgerIntegrationTest {
     }
 
     @Test
+    void repeatingTheMigrationPreservesTheReceiptAndCompletesMissingNoteStorage() {
+        ledger.save(actor, command, () -> append(51));
+        jdbc.execute("DROP TABLE native_form_note");
+        var migration = new ResourceDatabasePopulator(new FileSystemResource(
+                "database/mysql/migration/common/V1.0.59.86__native_form_ledger.sql"));
+        migration.execute(dataSource);
+        migration.execute(dataSource);
+        assertThat(ledger.provenance(actor, TABLE, 11, 51)).contains(RELEASE);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM native_form_note", Integer.class)).isZero();
+    }
+
+    @Test
     void installationSafeguardIncludesPinnedTablesAfterRestartAndFailsClosedOnLookupFailure() {
         assertThat(ledger.hasReferences(TABLE)).isFalse();
         ledger.save(actor, command, () -> append(51));
@@ -137,6 +149,11 @@ class NativeFormLedgerIntegrationTest {
         openContext();
         assertThat(ledger.hasReferences(TABLE)).isTrue();
         assertThat(ledger.hasReferences("formOther")).isFalse();
+        assertThat(ledger.hasReferences(TABLE, 11, 51)).isTrue();
+        assertThat(ledger.hasReferences(TABLE, 11, 0)).isTrue();
+        assertThat(ledger.hasReferences(TABLE, 11, 50)).isFalse();
+        assertThat(ledger.hasReferences(TABLE, 12, 0)).isFalse();
+        assertThat(ledger.hasReferences(TABLE, 12, 51)).isFalse();
         assertThatThrownBy(() -> ledger.hasReferences(null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ledger.hasReferences("invalid table")).isInstanceOf(IllegalArgumentException.class);
         jdbc.execute("ALTER TABLE native_form_ledger RENAME TO unavailable_ledger");
@@ -230,6 +247,9 @@ class NativeFormLedgerIntegrationTest {
         assertThat(formCount()).isOne();
         var valid = new Command(UUID.randomUUID(), TABLE, 11, 51, RELEASE, POST);
         assertThat(ledger.save(actor, valid, () -> append(52))).isEqualTo(52);
+        assertThat(jdbc.queryForList("""
+                SELECT lastUpdateUser FROM native_form_ledger WHERE lastUpdateDate IS NOT NULL ORDER BY record_id
+                """, String.class)).containsExactly("124", "124");
         assertThat(ledger.provenance(actor, TABLE, 11, 52)).contains(RELEASE);
     }
 

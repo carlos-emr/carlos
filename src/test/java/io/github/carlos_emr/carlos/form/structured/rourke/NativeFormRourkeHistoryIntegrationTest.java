@@ -79,7 +79,8 @@ class NativeFormRourkeHistoryIntegrationTest {
                     """);
             sql.execute("""
                     CREATE TABLE native_form_note
-                    (form_class VARCHAR(64), demographic_no INT, form_id INT, note_key VARCHAR(64), note_text TEXT)
+                    (form_class VARCHAR(64), demographic_no INT, form_id INT, note_key VARCHAR(64), note_text TEXT,
+                     lastUpdateUser VARCHAR(100) NOT NULL, lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)
                     """);
             sql.execute("""
                     INSERT INTO formRourke2017
@@ -99,11 +100,11 @@ class NativeFormRourkeHistoryIntegrationTest {
                     ('formRourke2017', 5, 'p1_stoolUrine1wNotDiscussed', 1)
                     """);
             sql.execute("""
-                    INSERT INTO native_form_note VALUES
-                    ('Rourke2017', 17, 3, 'p3_immunization', 'First note'),
-                    ('Rourke2017', 17, 5, 'p4_immunization', 'Later note'),
-                    ('Rourke2017', 18, 3, 'p4_immunization', 'Other patient'),
-                    ('Rourke2020', 17, 3, 'p4_immunization', 'Other edition')
+                    INSERT INTO native_form_note(form_class, demographic_no, form_id, note_key, note_text, lastUpdateUser) VALUES
+                    ('Rourke2017', 17, 3, 'p3_immunization', 'First note', '999997'),
+                    ('Rourke2017', 17, 5, 'p4_immunization', 'Later note', '999997'),
+                    ('Rourke2017', 18, 3, 'p4_immunization', 'Other patient', '999997'),
+                    ('Rourke2020', 17, 3, 'p4_immunization', 'Other edition', '999997')
                     """);
         }
     }

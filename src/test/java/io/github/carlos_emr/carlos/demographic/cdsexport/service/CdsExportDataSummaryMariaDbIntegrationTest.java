@@ -455,10 +455,10 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                             + " values(?,?,'999998','2024-01-01',now())",
                     patient, patient);
             sql.update(
-                    "insert into native_form_note(form_class,demographic_no,form_id,note_key,note_text)"
-                            + " values('Rourke2017',?,?,'p3_immunization',?),"
-                            + "('Rourke2017',?,?,'p4_immunization','second note'),"
-                            + "('Rourke2017',?,?,'p3_immunization','other chart')",
+                    "insert into native_form_note(form_class,demographic_no,form_id,note_key,note_text,lastUpdateUser)"
+                            + " values('Rourke2017',?,?,'p3_immunization',?,'999998'),"
+                            + "('Rourke2017',?,?,'p4_immunization','second note','999998'),"
+                            + "('Rourke2017',?,?,'p3_immunization','other chart','999998')",
                     patient, patient, note, patient, patient, patient + 1, patient);
 
             var captured = capture();

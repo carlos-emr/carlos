@@ -36,10 +36,15 @@ import java.util.Set;
  * Validate an already authorized candidate after applying an explicit patch.
  * The adapter resolves native types and names, handles scope and ownership,
  * and must bind any incomplete-form acknowledgement to this exact submission.
+ * @since 2026-12-19
  */
 public final class FormSubmissionValidator {
     private FormSubmissionValidator() {}
 
+    /**
+     * Distinguishes unsupported historical writes, mismatched field sets, changed protected
+     * answers, invalid scalars, competing choices, inconsistent visits and missing confirmations.
+     */
     public enum Reason {
         HISTORICAL_ONLY, INVALID_BINDING, READ_ONLY, INVALID_VALUE, CONFLICT, INVALID_VISIT, INCOMPLETE
     }
@@ -64,11 +69,32 @@ public final class FormSubmissionValidator {
         public Optional<String> field() { return Optional.ofNullable(field); }
     }
 
+    /**
+     * Validate an authorized complete candidate after applying its patch. First saves check all
+     * scalar and choice constraints. Existing versions preserve untouched legacy values and check
+     * changes and their dependent visits. Completion always considers the whole candidate.
+     * @param bindings selected edition and storage mappings
+     * @param previous trusted opening values
+     * @param candidate proposed complete values
+     * @param firstSave true when the chart has no source revision for this submission
+     * @param confirmedIncomplete true only when completion is waived or this exact edit was acknowledged
+     * @throws Rejected on a binding, value, permission, consistency or completion failure
+     */
     public static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
                                 boolean firstSave, boolean confirmedIncomplete) {
         validate(bindings, previous, candidate, firstSave, confirmedIncomplete, Set.of());
     }
 
+    /**
+     * Apply the same revision and completion checks with a separate supplemental store.
+     * @param bindings authorized edition
+     * @param previous trusted opening values
+     * @param candidate complete values after applying the submitted patch
+     * @param firstSave true to validate all values, false to preserve unchanged history
+     * @param confirmedIncomplete true when waived or acknowledged for this exact submission
+     * @param extensionKeys keys that must bind to supplemental storage instead of native columns
+     * @throws Rejected on any validation failure, including an unused supplemental key
+     */
     public static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
                                 boolean firstSave, boolean confirmedIncomplete, Set<String> extensionKeys) {
         validate(bindings, previous, candidate, firstSave, confirmedIncomplete, extensionKeys, Set.of());

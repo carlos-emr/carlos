@@ -58,6 +58,10 @@ public final class NativeFormPageAssembler {
         labels.localize(display, presentation);
         var context = new HashMap<String, Object>(source.context());
         context.putAll(links);
+        // The measurement API interprets date-only values in the clinic server's zone.
+        if (context.containsKey("today") || context.containsKey("measurementsUrl")) {
+            context.put("clinicTimeZone", java.time.ZoneId.systemDefault().getId());
+        }
         context.putAll(NativeScreenSpecification.project(d.asset("assets/screen.json"), display));
         context.put("studyID", source.studyId());
         context.put("labels", labels.buttons(presentation));

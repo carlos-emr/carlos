@@ -27,7 +27,10 @@ import io.github.carlos_emr.carlos.form.structured.bcar.BcarSnapshot.Key;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarSnapshot.Stored;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.BCAR2020FormSaveService;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -49,6 +52,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** A failed receipt must roll back the header and both child groups, including batches already flushed by JPA. */
 @Tag("integration")
@@ -61,8 +66,36 @@ class BcarRepositoryIntegrationTest extends CarlosTestBase {
     @Autowired private FormBCAR2020TextDao text;
     @Autowired private SecurityInfoManager security;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private BCAR2020FormSaveService legacy;
 
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
+
+    @Test void legacySaveCannotReplaceANewerNativeRevision() {
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        var repository = new BcarRepository(versions, data, text, security);
+        var address = new Key(new Coordinate(0, "t_patientAddress"), false);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            int patient = 6125;
+            em.createNativeQuery("""
+                    INSERT INTO demographic (demographic_no, first_name, last_name, sex)
+                    VALUES (6125, 'BC-AR', 'Synthetic', 'F')
+                    """).executeUpdate();
+            int opened = repository.append(patient, "999997",
+                    Map.of(address, new Stored("999997", Instant.EPOCH, "Previous")));
+            int latest = repository.append(patient, "999998",
+                    Map.of(address, new Stored("999998", Instant.EPOCH, "Native edit")));
+            em.flush();
+            em.clear();
+            for (int source : List.of(opened, 0)) {
+                assertThatThrownBy(() -> legacy.saveVersion(actor, source, patient, 1,
+                        Map.of("t_patientAddress", "Stale edit"), true)).isInstanceOf(RehabSubmission.Stale.class);
+            }
+            assertThat(versions.getLatestActiveFormIdByDemographic(patient)).isEqualTo(latest);
+            assertThat(repository.rows(latest).get(address).text()).isEqualTo("Native edit");
+        });
+    }
 
     @Test void appendingAClearKeepsTheUndatedSourceAndBothKindsOfUnmappedChildren() {
         var repository = new BcarRepository(versions, data, text, security);

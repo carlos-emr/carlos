@@ -442,6 +442,12 @@ class FormView {
     panels.classList.toggle('simple',doc.profile==='simple');
     panels.classList.toggle('with-workflow',!!this.model.context?.rehab);
     panels.replaceChildren(...nodes);
+    // A translated visible label takes priority over a generated storage-key fallback.
+    for(const [key,input] of this.inputs) {
+      if(Object.hasOwn(this.model.context?.accessibleNames??{},key))continue;
+      const label=this.labelText(input);
+      if(label)for(const control of this.controls(key))control.setAttribute('aria-label',label);
+    }
     panels.classList.toggle('visit-grid',!!this.geometry && !paged);
     panels.classList.toggle('composed',!!this.geometry);
     if(this.geometry) {
@@ -518,14 +524,21 @@ class FormView {
     }
     for(const group of this.model.groups.keys())this.decorate(group,values);
   }
+  labelText(input) {
+    return Array.from(input.labels??[]).filter(label=>!label.hidden)
+      .map(label=>label.textContent.trim()).filter(Boolean).join(' ');
+  }
   warnings(issues,unlocked) {
     const summary=document.getElementById('warnings');
     if(!summary) {
       if(issues.length)throw new Error('Historical warnings unavailable');
       return;
     }
-    summary.hidden=issues.length===0;
+    const missingBirthDate=this.model.context?.birthDateUnavailable===true;
+    summary.hidden=issues.length===0 && !missingBirthDate;
     summary.replaceChildren();
+    if(missingBirthDate)summary.append(element('p',null,
+      'The chart birth date is missing or invalid. Correct the date in the chart and reopen this form to include it.'));
     const locked=new Set();
     if(issues.length) {
       const details=element('details');
@@ -536,7 +549,10 @@ class FormView {
         const entry=element('li');
         const [first]=issue.keys;
         entry.id='warning-'+first;
-        const fields=issue.keys.map(k=>this.inputs.get(k).getAttribute('aria-label')).join(', ');
+        const fields=issue.keys.map(k=>{
+          const node=this.inputs.get(k);
+          return node.getAttribute('aria-label')||this.labelText(node)||k;
+        }).join(', ');
         entry.append(document.createTextNode(fields+' — '+issue.reason+'. '));
         if(!unlocked.has(first)) {
           issue.keys.forEach(k=>locked.add(k));

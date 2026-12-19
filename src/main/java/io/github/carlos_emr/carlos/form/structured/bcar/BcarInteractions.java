@@ -27,9 +27,13 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Closed set of client actions. No source code, selectors, formulas or URLs come from the package. */
 record BcarInteractions(Map<String, Binding> fields, int page) {
+    // Match the browser's String.trim(), including non-breaking spaces and the byte order mark.
+    private static final Pattern EDGE_SPACE = Pattern.compile("^[\\s\\p{Z}\\uFEFF]|[\\s\\p{Z}\\uFEFF]$");
+
     void project(JsonNode screen, Map<String, Object> context) throws IOException {
         var targets = new HashSet<String>();
         for (var item : entries(screen, "calculations")) {
@@ -70,7 +74,8 @@ record BcarInteractions(Map<String, Binding> fields, int page) {
             var options = new HashSet<String>();
             for (var option : entries(select, "options")) {
                 var value = text(option, "value");
-                check(option.size() == 3 && !value.contains(",") && options.add(value)
+                check(option.size() == 3 && !EDGE_SPACE.matcher(value).find() && !value.contains(",")
+                        && options.add(value)
                         && option.path("hint").isTextual() && option.path("hint").textValue().length() <= 256);
                 text(option, "label");
             }

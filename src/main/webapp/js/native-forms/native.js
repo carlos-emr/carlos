@@ -124,7 +124,9 @@
         const tools = new NativeTools(form, changes, message);
         if (context.pageNumber) dirtyControls(false);
         for (const key of context.dateKeys ?? []) {
-            if (model.calendars.has(key) || view.geometry?.calendars.has(key)) continue;
+            if (!view.inputs.has(key) || model.fields.get(key)?.valueType !== 'date')
+                throw new Error('Unknown date control');
+            if ((view.geometry?.calendars ?? model.calendars).has(key)) continue;
             const button = makeButton('', 'calendar-days', () => tools.date(key, 'calendar'), 'date-tool');
             button.disabled = !changes.editable(key);
             button.dataset.target = key;
@@ -142,8 +144,8 @@
             }
         }
         const confirmIncomplete = () => window.confirm('You have not filled in all the question(s). Are you sure you want to continue?');
-        function checkPage(page) {
-            if (view.readOnly || accepted.has(page) || !changes.incomplete(undefined, page)) return true;
+        function checkPage(page, action) {
+            if (view.readOnly || accepted.has(page) || !changes.incomplete(action, page)) return true;
             view.select(page - 1);
             if (!confirmIncomplete()) return false;
             accepted.add(page);
@@ -199,7 +201,7 @@
             }
             if (incomplete && context.layout?.sequential) {
                 const original = view.index;
-                for (let page = 1; page <= view.panels.length; page++) if (!checkPage(page)) return false;
+                for (let page = 1; page <= view.panels.length; page++) if (!checkPage(page, action)) return false;
                 view.select(original);
                 if (changes.incomplete(action, 0) && !confirmIncomplete()) return false;
             } else if (incomplete && !confirmIncomplete()) return false;
@@ -250,8 +252,16 @@
             patch.value = JSON.stringify(snapshot.patch);
             try {
                 const result = await NativeTools.post(form.getAttribute('action'), new FormData(form), true);
-                if (!Number.isSafeInteger(result.formId) || result.formId <= 0 ||
-                        typeof result.structuredEditor !== 'string' || !result.structuredEditor.trim())
+                if (!Number.isSafeInteger(result.formId) || result.formId <= 0) throw new Error('Invalid saved revision');
+                if (result.reopenRequired === true) {
+                    header('formId').value = String(result.formId);
+                    header('structuredEditor').value = '';
+                    changes.acknowledge(snapshot);
+                    stop('Autosaved revision ' + result.formId + '. Reopen the chart to continue.' +
+                        (changes.pending.size ? ' Later edits on this screen are unsaved. Keep this window open for reference.' : ''));
+                    return;
+                }
+                if (typeof result.structuredEditor !== 'string' || !result.structuredEditor.trim())
                     throw new Error('Invalid autosave receipt');
                 for (const key of tools.reportKeys) {
                     if (result[key]) NativeTools.local(result[key]);

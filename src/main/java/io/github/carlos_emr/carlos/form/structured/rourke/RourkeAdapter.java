@@ -262,7 +262,7 @@ public final class RourkeAdapter implements NativeFormAdapter {
     private static java.util.Optional<Definition> selected(LoggedInInfo actor, int patient, int source,
                                                             RourkeEdition edition) {
         try {
-            var installed = NativeFormRegistry.resolve(edition.view);
+            var installed = NativeFormRegistry.resolve(edition.view, patient, source);
             if (installed.isEmpty() || source <= 0) return installed;
             var release = SpringUtils.getBean(NativeFormLedger.class).provenance(actor, edition.table, patient, source);
             return java.util.Optional.of(NativeFormRegistry.historical(installed.get(), release));

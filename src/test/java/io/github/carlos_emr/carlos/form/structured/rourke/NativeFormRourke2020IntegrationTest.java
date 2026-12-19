@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.structured.rourke;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
@@ -122,6 +123,75 @@ class NativeFormRourke2020IntegrationTest {
         bytes.reset();
         assertThrows(IOException.class, () -> RourkeReport.write(bytes, syntheticReport(2), values, List.of(2)));
         assertEquals(0, bytes.size());
+    }
+
+    @Test
+    void invalidHistoricalGestationIsUnavailableWithoutDamagingSavedDatesOrPermittingInvalidEdits() {
+        for (String start : List.of("02/03/2024", "0000-00-00", "not a date", "01/02/2024")) {
+            var values = new LegacyFormValues(Map.of("c_birthDate", "01/03/2024", "c_startOfGestation", start,
+                    "archived", "0"), Map.of(), Map.of());
+            var saved = new RourkeSnapshot(1, 1, 1, values, Map.of(), EDITION);
+            var report = saved.report(BINDINGS);
+            assertEquals("01/03/2024", report.getProperty("c_birthDate"));
+            assertEquals(start, report.getProperty("c_startOfGestation"));
+            assertEquals("01/02/2024".equals(start) ? "4 weeks" : "", report.getProperty("c_gestationalAge"));
+            var posted = Map.of("formCreated", "", "studyID", "", "confirmedIncomplete", "",
+                    "c_startOfGestation", "03/03/2024");
+            assertThrows(IllegalArgumentException.class, () -> saved.patch(BINDINGS, saved.fingerprint(), posted));
+        }
+    }
+
+    private static Definition customLayout(Definition base, FormBindings bindings, String layout) {
+        var assets = new HashMap<>(base.assets());
+        assets.put("assets/print.json", layout);
+        return new Definition(base.family(), base.view(), base.formClass(), base.table(), bindings,
+                base.digest(), base.title(), base.json(), assets, null, base.views());
+    }
+
+    @Test
+    void malformedPageContainersAndCoordinatesAreRejectedBeforeOutput() throws IOException {
+        var valid = syntheticReport(3);
+        var mapper = new ObjectMapper();
+        var layout = (com.fasterxml.jackson.databind.node.ObjectNode) valid.asset("assets/print.json");
+        var item = (com.fasterxml.jackson.databind.node.ObjectNode) layout.at("/pages/0/placements/0");
+        item.put("x", 600);
+        RourkeReport.verify(customLayout(valid, BINDINGS, layout.toString()));
+        for (String key : List.of("x", "y", "width", "height")) {
+            var original = item.get(key);
+            for (var invalid : List.of(mapper.getNodeFactory().textNode("600"),
+                    mapper.getNodeFactory().numberNode(3.5), mapper.getNodeFactory().numberNode(4294967896L))) {
+                item.set(key, invalid);
+                var report = customLayout(valid, BINDINGS, layout.toString());
+                var out = new ByteArrayOutputStream();
+                assertThrows(IOException.class, () -> RourkeReport.write(out, report, new Properties(), List.of(1)));
+                assertEquals(0, out.size());
+            }
+            item.set(key, original);
+        }
+        var keyed = mapper.createObjectNode();
+        for (var page : layout.get("pages")) keyed.set(page.get("page").asText(), page);
+        layout.set("pages", keyed);
+        assertThrows(IOException.class, () -> RourkeReport.verify(customLayout(valid, BINDINGS, layout.toString())));
+    }
+
+    @Test
+    void onlyDrawnSymbolsCoverSelectionsIncludingSeparateMarksInAPartialComposite() throws IOException {
+        var valid = syntheticReport(3);
+        var fields = List.of(new Field("first", Kind.CHECKBOX, 1, false, null, List.of()),
+                new Field("second", Kind.CHECKBOX, 1, false, null, List.of()));
+        var bindings = new FormBindings("rourke-2020", "2020", fields, List.of());
+        var partial = new LegacyFormValues(Map.of(), Map.of("first", true, "second", false), Map.of());
+        var complete = new LegacyFormValues(Map.of(), Map.of("first", true, "second", true), Map.of());
+        for (String mark : List.of("check", "cross")) {
+            var layout = new ObjectMapper().createObjectNode();
+            var placements = layout.putArray("pages").addObject().putArray("placements");
+            placements.addObject().putArray(mark).add("first").add("second");
+            var combined = customLayout(valid, bindings, layout.toString());
+            assertEquals(List.of("Page 1 – first"), RourkeReport.omissions(combined, partial));
+            assertTrue(RourkeReport.omissions(combined, complete).isEmpty());
+            placements.addObject().putArray(mark).add("first");
+            assertTrue(RourkeReport.omissions(customLayout(valid, bindings, layout.toString()), partial).isEmpty());
+        }
     }
 
     @Test void editionsDoNotShareTableNamesOrDiscriminators() {

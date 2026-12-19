@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
 
@@ -47,7 +48,8 @@ final class RourkeStore {
     private static final Map<String, String> FLAGS = Map.of("form_name", "varchar(50)", "form_id", "int",
             "field_name", "varchar(50)", "value", "tinyint(1)");
     private static final Map<String, String> EXTENSIONS = Map.of("form_class", "varchar(64)", "form_id", "int",
-            "demographic_no", "int", "note_key", "varchar(64)", "note_text", "mediumtext");
+            "demographic_no", "int", "note_key", "varchar(64)", "note_text", "mediumtext",
+            "lastUpdateUser", "varchar(100)", "lastUpdateDate", "timestamp");
 
     private final Connection connection;
 
@@ -86,7 +88,7 @@ final class RourkeStore {
                     boolean primary = switch (table) {
                         case TABLE, "formRourke2020" -> "ID".equals(name);
                         case "form_boolean_value" -> !"value".equals(name);
-                        case "native_form_note" -> !"note_text".equals(name);
+                        case "native_form_note" -> Set.of("form_class", "demographic_no", "form_id", "note_key").contains(name);
                         default -> false;
                     };
                     if (expected == null || !type.replaceFirst("^int[(][0-9]+[)]$", "int")
@@ -243,13 +245,14 @@ final class RourkeStore {
         }
         if (!edition.noteKeys.isEmpty()) {
             try (var statement = connection.prepareStatement("""
-                    INSERT INTO native_form_note(form_class,demographic_no,form_id,note_key,note_text)
-                    VALUES ('Rourke2017',?,?,?,?)""")) {
+                    INSERT INTO native_form_note(form_class,demographic_no,form_id,note_key,note_text,lastUpdateUser)
+                    VALUES ('Rourke2017',?,?,?,?,?)""")) {
                 for (var entry : candidate.extensions().entrySet()) {
                     statement.setInt(1, patient);
                     statement.setInt(2, id);
                     statement.setString(3, entry.getKey());
                     statement.setString(4, entry.getValue());
+                    statement.setString(5, provider);
                     statement.addBatch();
                 }
                 verifyBatch(statement, candidate.extensions().size());

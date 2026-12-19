@@ -20,7 +20,12 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import net.sf.jasperreports.engine.JRException;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -44,7 +49,29 @@ import static org.mockito.Mockito.mock;
 /** Exercise the record entry point used by Frm2Action with actual templates and a synthetic snapshot. */
 @Tag("unit")
 @Tag("report")
-class FrmRourkePdfDelegationUnitTest {
+class FrmRourkePdfDelegationUnitTest extends CarlosUnitTestBase {
+    @BeforeEach
+    void configureUninstalledReports() {
+        createAndRegisterMock(NativeFormLedger.class);
+    }
+
+    @Test
+    void growthDateFallsBackOnlyWhenMissingAndOnlyForTheSamePatient() {
+        assertThat(FrmRourke2017Record.plotBirthDate("10/04/2024",
+                () -> { throw new AssertionError("Chart should not be read"); }, 7)).isEqualTo("2024-04-10");
+        var chart = new Demographic();
+        chart.setDemographicNo(7);
+        chart.setYearOfBirth("2020");
+        chart.setMonthOfBirth("02");
+        chart.setDateOfBirth("29");
+        assertThat(FrmRourke2017Record.plotBirthDate("", () -> chart, 7)).isEqualTo("2020-02-29");
+        assertThatThrownBy(() -> FrmRourke2017Record.plotBirthDate("", () -> chart, 8))
+                .isInstanceOf(SecurityException.class);
+        chart.setYearOfBirth("2021");
+        assertThatThrownBy(() -> FrmRourke2017Record.plotBirthDate("", () -> chart, 7))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     private static JasperReportPdfPrint printer(int year, Properties values) throws SQLException {
         FrmRecord record = switch (year) {
             case 2017 -> mock(FrmRourke2017Record.class, CALLS_REAL_METHODS);
