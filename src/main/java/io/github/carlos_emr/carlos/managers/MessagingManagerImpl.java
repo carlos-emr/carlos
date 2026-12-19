@@ -677,7 +677,9 @@ public class MessagingManagerImpl implements MessagingManager {
         List<OscarCommLocations> oscarCommLocations = oscarCommLocationsDao.findByCurrent1(1);
         Integer oscarCommLocationsID = null;
 
-        if (oscarCommLocations != null) {
+        // A query returns an empty list, never null. With no location marked current this failed
+        // with an IndexOutOfBoundsException instead of returning 0.
+        if (oscarCommLocations != null && !oscarCommLocations.isEmpty()) {
             oscarCommLocationsID = oscarCommLocations.get(0).getId();
         }
 

@@ -145,6 +145,33 @@ class MsgMessageDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should record the location marked current as the one a message is sent from")
+    void shouldSendFromTheCurrentLocation_whenOneIsMarkedCurrent() {
+        sendMessageReview(null);
+
+        ArgumentCaptor<MessageTbl> stored = ArgumentCaptor.forClass(MessageTbl.class);
+        verify(messageTblDao).persist(stored.capture());
+        assertThat(stored.getValue().getSentByLocation()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should send from location 0, not fail, when no Messenger location is marked current")
+    void shouldSendFromLocationZero_whenNoLocationIsMarkedCurrent() {
+        OscarCommLocationsDao none = mock(OscarCommLocationsDao.class);
+        when(none.findByCurrent1(1)).thenReturn(List.of());
+        registerMock(OscarCommLocationsDao.class, none);
+        MsgMessageData messageData = new MsgMessageData();
+
+        assertThat(messageData.getCurrentLocationId()).isZero();
+        messageData.sendMessageReview("FAKE body", "FAKE subject", "FAKE sender", "FAKE recipient", "999998",
+                new ArrayList<>(), null, null, 1, null);
+
+        ArgumentCaptor<MessageTbl> stored = ArgumentCaptor.forClass(MessageTbl.class);
+        verify(messageTblDao).persist(stored.capture());
+        assertThat(stored.getValue().getSentByLocation()).isZero();
+    }
+
+    @Test
     @DisplayName("should leave out a deactivated recipient instead of adding an empty entry")
     void shouldLeaveOutDeactivatedRecipient_whenBuildingTheRecipientList() {
         MessengerGroupManager groups = mock(MessengerGroupManager.class);

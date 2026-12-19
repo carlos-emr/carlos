@@ -585,6 +585,17 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isZero();
         }
+
+        @Test
+        @DisplayName("should return 0, not fail, when the query finds no location marked current")
+        void shouldReturnZero_whenNoLocationIsMarkedCurrent() {
+            // What the DAO's query returns: an empty list, never null.
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of());
+
+            int result = manager.getCurrentLocationId();
+
+            assertThat(result).isZero();
+        }
     }
 
     // -----------------------------------------------------------------------
