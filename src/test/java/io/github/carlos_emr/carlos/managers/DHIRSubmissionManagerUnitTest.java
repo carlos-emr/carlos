@@ -114,6 +114,42 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAllowASeparateDoseReview_whenOneDoseInABundleHasAnImportedHold() {
+        var logs = mock(DHIRSubmissionLogDao.class);
+        var consents = mock(ConsentDao.class);
+        var vaccines = mock(CVCImmunizationDao.class);
+        var manager = new DHIRSubmissionManager(logs, consents, vaccines);
+        for (int id : List.of(36, 37)) {
+            var record = new Prevention();
+            record.setDemographicId(91);
+            record.setSnomedId("code");
+            when(logs.lockPrevention(id)).thenReturn(record);
+        }
+        when(vaccines.findBySnomedConceptId("code")).thenReturn(mock(CVCImmunization.class));
+        when(consents.findByDemographicAndConsentType(91, "dhir_non_ispa_consent")).thenReturn(new Consent());
+        var interrupted = new DHIRSubmissionLog();
+        interrupted.setPreventionId(37);
+        interrupted.setBundleId("oscar-bundle");
+        interrupted.setStatus("pending");
+        when(logs.findByPreventionId(37)).thenReturn(List.of(interrupted));
+        var eligible = new DHIRSubmissionLog();
+        eligible.setPreventionId(36);
+        eligible.setDemographicNo(91);
+        var held = new DHIRSubmissionLog();
+        held.setPreventionId(37);
+        held.setDemographicNo(91);
+
+        // No partial submission of the reviewed bundle, even when the eligible dose is checked first.
+        assertThat(manager.claim(List.of(eligible, held))).isFalse();
+        verify(logs, never()).persist(any());
+        assertThat(manager.claim(List.of(eligible))).isTrue();
+        verify(logs).persist(eligible);
+        assertThat(manager.claim(List.of(held))).isFalse();
+        verify(logs, never()).persist(held);
+        assertThat(interrupted.getStatus()).isEqualTo("pending");
+    }
+
+    @Test
     void shouldLetTheSameImmunizationBeSentAgain_afterReleasingAnUndeliveredClaim() {
         var dhirSubmissionDao = mock(DHIRSubmissionLogDao.class);
         var consents = mock(ConsentDao.class);

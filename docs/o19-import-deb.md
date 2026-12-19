@@ -896,9 +896,11 @@ On these new live tables Query by Example excludes all `import_archived_`
 columns, including additional fields from clinic-specific forks. It grants
 only named live columns on reportable tables, even before import. On a
 manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
-before import. Saved reports can continue to use a single-table `*` or a
-qualified wildcard such as `v.*` on the four tables with known preserved columns. For a join, qualify
-the wildcard or list the live columns. See the
+before import. Saved reports can still use `*` or a qualified wildcard
+such as `v.*` on all reportable tables copied by this mapping, including
+`CVCMapping` and `EFormDocs`. CARLOS preserves the order of the live
+columns. For joins that combine same-named columns or include a derived
+table, qualify the wildcard or list the live columns. See the
 [reporting grant rules](query-by-example-least-privilege.md) for details.
 
 CDS export accepts the nine reviewed preservation fields with their expected
@@ -1006,10 +1008,12 @@ SELECT
   bundle ID after HTTP 201 and stop before saving the client request ID.
   The importer treats that combination as pending and preserves the
   original status. Confirmed CARLOS rejections remain retryable.
-  CARLOS blocks a new submission for
-  that immunization, even if a later log entry exists. Leave the block in
-  place while delivery is uncertain. If accepted, reconcile the local
-  acknowledgement without resending. If the registry confirms non-delivery,
+  CARLOS blocks a new submission for that immunization, even if a later
+  log entry exists. Leave the block in place while delivery is uncertain.
+  Do not edit or re-enter the held dose to bypass it. An unrelated eligible
+  dose can proceed through its own **Save & Submit** review. CARLOS never
+  sends part of a reviewed bundle. If the registry accepted the held dose,
+  reconcile the local acknowledgement without resending. If it confirms non-delivery,
   arrange an audited correction with support before a new clinical review.
   The importer preserves the log. It cannot confirm delivery or release a
   pending request. Never delete log rows or reset statuses in bulk.
