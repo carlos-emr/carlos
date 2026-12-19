@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
 import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -70,10 +71,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -95,6 +98,13 @@ public class DemographicUpdate2Action extends ActionSupport {
     private static final Set<String> OPTIONAL_IDENTITY_FIELDS = Set.of(
             "aboriginal", "ethnicity", "statusNum", "fNationCom", "labelfNationCom",
             "fNationFamilyNumber", "fNationFamilyPosition");
+
+    /**
+     * Selects the form shows only when a property turns them on ({@code showPrimaryCarePhysicianCheck},
+     * {@code showEmploymentStatus}). A shown select always posts a choice, N/A included, so a missing
+     * one means the form did not show it, and the stored answer is kept rather than cleared (#6919).
+     */
+    private static final Set<String> CONFIGURED_SELECT_FIELDS = Set.of("HasPrimaryCarePhysician", "EmploymentStatus");
 
     private static final Logger logger = MiscUtils.getLogger();
     /** The form's waiting-list note field. */
@@ -217,7 +227,7 @@ public class DemographicUpdate2Action extends ActionSupport {
         List<String> fieldLengthValidationErrors = new ArrayList<>(demographic.validateFieldLengths());
         // The custom fields (alert, nurse, resident, midwife) and the waiting-list note are written
         // after the patient row, so they are checked here too, before anything is saved (#5869).
-        fieldLengthValidationErrors.addAll(postedCust(demographicNo).validateFieldLengths());
+        fieldLengthValidationErrors.addAll(postedCust(demographicNo, null).validateFieldLengths());
         if (waitingListChosen) {
             fieldLengthValidationErrors.addAll(
                     WaitingList.validateNoteLength(request.getParameter(WAITING_LIST_NOTE)));
@@ -236,12 +246,19 @@ public class DemographicUpdate2Action extends ActionSupport {
         Set<String> configuredSelects = DemographicCustomFieldSelect.configuredKeys(
                 properties.getProperty("demographicExt"), properties.getProperty("demographicExtForm"));
         List<DemographicExt> extensions = new ArrayList<>();
+        // Keys left as stored because their control was not on the form; their stored rows are
+        // archived with this save, as the other kept selects' are, so the history shows them unchanged.
+        Set<String> keptExtensionKeys = new HashSet<>();
         for (String key : DemographicEditVersion.editedExtensionKeys()) {
             if (DemographicPhoneForm.EXTRA_KEYS.contains(key)) {
                 continue;
             }
             String value = request.getParameter(key);
             if (value == null && OPTIONAL_IDENTITY_FIELDS.contains(key)) {
+                continue;
+            }
+            if (value == null && (CONFIGURED_SELECT_FIELDS.contains(key) || isLocked(key))) {
+                keptExtensionKeys.add(key);
                 continue;
             }
             // Browsers omit a select whose current choice is disabled. An empty submitted value
@@ -328,7 +345,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                                     currentExtensions.get(DemographicPhoneForm.PREFERENCE));
                             if (preferred != null) posted.put(DemographicPhoneForm.PREFERENCE, preferred);
                             return UpdateOutcome.whenStale(currentVersion, DemographicEditVersion.differences(
-                                    demographic, posted, postedCust(patientNo),
+                                    demographic, posted, postedCust(patientNo, currentCust),
                                     current, currentExtensions, currentCust));
                         }
                     }
@@ -357,7 +374,8 @@ public class DemographicUpdate2Action extends ActionSupport {
                             continue;
                         }
                         rowIds.putIfAbsent(row.getKey(), row.getId());
-                        if (configuredSelects.contains(row.getKey()) && request.getParameter(row.getKey()) == null) {
+                        if ((configuredSelects.contains(row.getKey()) && request.getParameter(row.getKey()) == null)
+                                || keptExtensionKeys.contains(row.getKey())) {
                             archivedExtensions.add(row);
                         }
                     }
@@ -383,7 +401,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                         applyPostedCust(demographicCust);
                         demographicCustDao.merge(demographicCust);
                     } else {
-                        demographicCustDao.persist(postedCust(patientNo));
+                        demographicCustDao.persist(postedCust(patientNo, null));
                     }
                     return UpdateOutcome.whenSaved();
                 });
@@ -459,21 +477,23 @@ public class DemographicUpdate2Action extends ActionSupport {
      * whatever the locked row holds.
      */
     private void applyForm(Demographic demographic, String proNo) {
-        demographic.setLastName(org.apache.commons.lang3.StringUtils.trimToEmpty(request.getParameter("last_name")));
-        demographic.setFirstName(org.apache.commons.lang3.StringUtils.trimToEmpty(request.getParameter("first_name")));
-        demographic.setMiddleNames(normalizeOptionalMiddleNames(request.getParameter("middleNames")));
-        demographic.setAlias(request.getParameter("nameUsed"));
-        // Name Used is kept whole in the alias; pref_name holds only what fits its column (#5128).
-        demographic.setPrefName(Demographic.prefNameForNameUsed(request.getParameter("nameUsed")));
-        demographic.setAddress(request.getParameter("address"));
-        demographic.setCity(request.getParameter("city"));
-        demographic.setProvince(request.getParameter("province"));
-        demographic.setPostal(request.getParameter("postal"));
-        demographic.setResidentialAddress(request.getParameter("residentialAddress"));
-        demographic.setResidentialCity(request.getParameter("residentialCity"));
-        demographic.setResidentialProvince(request.getParameter("residentialProvince"));
-        demographic.setResidentialPostal(request.getParameter("residentialPostal"));
-        demographic.setEmail(request.getParameter("email"));
+        applyControl("last_name", value -> demographic.setLastName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
+        applyControl("first_name", value -> demographic.setFirstName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
+        applyControl("middleNames", value -> demographic.setMiddleNames(normalizeOptionalMiddleNames(value)));
+        applyControl("nameUsed", value -> {
+            demographic.setAlias(value);
+            // Name Used is kept whole in the alias; pref_name holds only what fits its column (#5128).
+            demographic.setPrefName(Demographic.prefNameForNameUsed(value));
+        });
+        applyControl("address", demographic::setAddress);
+        applyControl("city", demographic::setCity);
+        applyControl("province", demographic::setProvince);
+        applyControl("postal", demographic::setPostal);
+        applyControl("residentialAddress", demographic::setResidentialAddress);
+        applyControl("residentialCity", demographic::setResidentialCity);
+        applyControl("residentialProvince", demographic::setResidentialProvince);
+        applyControl("residentialPostal", demographic::setResidentialPostal);
+        applyControl("email", demographic::setEmail);
 
         if ("yes".equals(request.getParameter("consentToUseEmailForCare"))) {
             demographic.setConsentToUseEmailForCare(Boolean.TRUE);
@@ -488,28 +508,23 @@ public class DemographicUpdate2Action extends ActionSupport {
         demographic.setMonthOfBirth(monthOfBirth != null && monthOfBirth.length() == 1 ? "0" + monthOfBirth : monthOfBirth);
         String dateOfBirth = request.getParameter("date_of_birth");
         demographic.setDateOfBirth(dateOfBirth != null && dateOfBirth.length() == 1 ? "0" + dateOfBirth : dateOfBirth);
-        demographic.setHin(request.getParameter("hin"));
-        demographic.setVer(request.getParameter("ver"));
-        demographic.setRosterStatus(request.getParameter("roster_status"));
-        demographic.setRosterEnrolledTo(request.getParameter("roster_enrolled_to"));
-        demographic.setPatientStatus(request.getParameter("patient_status"));
-        demographic.setChartNo(request.getParameter("chart_no"));
-        demographic.setProviderNo(request.getParameter("provider_no"));
+        applyControl("hin", demographic::setHin);
+        applyControl("ver", demographic::setVer);
+        applyControl("roster_status", demographic::setRosterStatus);
+        applyControl("roster_enrolled_to", demographic::setRosterEnrolledTo);
+        applyControl("patient_status", demographic::setPatientStatus);
+        applyControl("chart_no", demographic::setChartNo);
+        applyControl("provider_no", demographic::setProviderNo);
         demographic.setSex(request.getParameter("sex"));
         demographic.setPcnIndicator(request.getParameter("pcn_indicator"));
-        demographic.setHcType(request.getParameter("hc_type"));
-        demographic.setFamilyDoctor(
-                "<rdohip>" + request.getParameter("r_doctor_ohip") + "</rdohip>" +
-                "<rd>" + request.getParameter("r_doctor") + "</rd>" +
-                (request.getParameter("family_doc") != null
-                        ? "<family_doc>" + request.getParameter("family_doc") + "</family_doc>"
-                        : ""));
-        demographic.setCountryOfOrigin(request.getParameter("countryOfOrigin"));
-        demographic.setNewsletter(request.getParameter("newsletter"));
-        demographic.setSin(request.getParameter("sin"));
-        demographic.setTitle(request.getParameter("title"));
-        demographic.setOfficialLanguage(request.getParameter("official_lang"));
-        demographic.setSpokenLanguage(request.getParameter("spoken_lang"));
+        applyControl("hc_type", demographic::setHcType);
+        applyReferralDoctor(demographic);
+        applyControl("countryOfOrigin", demographic::setCountryOfOrigin);
+        applyControl("newsletter", demographic::setNewsletter);
+        applyControl("sin", demographic::setSin);
+        applyControl("title", demographic::setTitle);
+        applyControl("official_lang", demographic::setOfficialLanguage);
+        applyControl("spoken_lang", demographic::setSpokenLanguage);
         demographic.setRosterTerminationReason(request.getParameter("roster_termination_reason"));
         demographic.setLastUpdateUser(proNo);
         demographic.setLastUpdateDate(new Date());
@@ -534,22 +549,29 @@ public class DemographicUpdate2Action extends ActionSupport {
             demographic.setEndDate(null);
         }
 
-        yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_year"));
-        monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_month"));
-        dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_date"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setEffDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setEffDate(null);
+        // Each part of these two dates can be locked on its own; a date with a locked part is kept whole.
+        if (!isLockedAndOmitted("eff_date_year") && !isLockedAndOmitted("eff_date_month")
+                && !isLockedAndOmitted("eff_date_date")) {
+            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_year"));
+            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_month"));
+            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_date"));
+            if (yearTmp != null && monthTmp != null && dayTmp != null) {
+                demographic.setEffDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
+            } else {
+                demographic.setEffDate(null);
+            }
         }
 
-        yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_year"));
-        monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_month"));
-        dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_date"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setHcRenewDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setHcRenewDate(null);
+        if (!isLockedAndOmitted("hc_renew_date_year") && !isLockedAndOmitted("hc_renew_date_month")
+                && !isLockedAndOmitted("hc_renew_date_date")) {
+            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_year"));
+            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_month"));
+            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_date"));
+            if (yearTmp != null && monthTmp != null && dayTmp != null) {
+                demographic.setHcRenewDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
+            } else {
+                demographic.setHcRenewDate(null);
+            }
         }
 
         yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_year"));
@@ -580,6 +602,57 @@ public class DemographicUpdate2Action extends ActionSupport {
         }
     }
 
+    /**
+     * Whether the clinic locked control {@code name} on the Master Record with
+     * {@code demographic.edit.<name>=disabled} ({@link DemographicEditHelper#getDisabled}).
+     */
+    private static boolean isLocked(String name) {
+        return !DemographicEditHelper.getDisabled(name).isEmpty();
+    }
+
+    /**
+     * Whether control {@code name} is locked and so missing from the post: a browser never submits
+     * a disabled control. Its field then keeps the stored value. Reading the missing value as a
+     * cleared one blanked every locked field on each save, and OSCAR 19 did the same (a locked name
+     * failed the save outright) (#6919). A value that is posted is applied as before.
+     */
+    private boolean isLockedAndOmitted(String name) {
+        return request.getParameter(name) == null && isLocked(name);
+    }
+
+    /** Hands control {@code name}'s posted value to {@code field}, unless the control is locked and omitted. */
+    private void applyControl(String name, Consumer<String> field) {
+        if (!isLockedAndOmitted(name)) {
+            field.accept(request.getParameter(name));
+        }
+    }
+
+    /**
+     * Writes the referral doctor, which the family doctor column holds as {@code <rdohip>} (number)
+     * and {@code <rd>} (name). A part whose control is locked and omitted keeps its stored text; with
+     * both parts kept, the column is left as it is.
+     */
+    private void applyReferralDoctor(Demographic demographic) {
+        boolean keepNumber = isLockedAndOmitted("r_doctor_ohip");
+        boolean keepName = isLockedAndOmitted("r_doctor");
+        if (keepNumber && keepName) {
+            return;
+        }
+        String stored = demographic.getFamilyDoctor();
+        String number = keepNumber
+                ? org.apache.commons.lang3.StringUtils.defaultString(SxmlMisc.getXmlContent(stored, "rdohip"))
+                : request.getParameter("r_doctor_ohip");
+        String name = keepName
+                ? org.apache.commons.lang3.StringUtils.defaultString(SxmlMisc.getXmlContent(stored, "rd"))
+                : request.getParameter("r_doctor");
+        demographic.setFamilyDoctor(
+                "<rdohip>" + number + "</rdohip>" +
+                "<rd>" + name + "</rd>" +
+                (request.getParameter("family_doc") != null
+                        ? "<family_doc>" + request.getParameter("family_doc") + "</family_doc>"
+                        : ""));
+    }
+
     /** Records the consent choices the form posted (the new patient consent module). */
     private void writeConsents(LoggedInInfo loggedInInfo, Demographic demographic) {
         if (!CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
@@ -598,18 +671,31 @@ public class DemographicUpdate2Action extends ActionSupport {
         }
     }
 
-    /** The custom-row values the form posted, applied to {@code cust}. */
+    /**
+     * The custom-row values the form posted, applied to {@code cust}. A locked and omitted care-team
+     * select (resident, nurse, midwife) leaves its value as it is (#6919).
+     */
     private void applyPostedCust(DemographicCust cust) {
-        cust.setResident(request.getParameter("resident"));
-        cust.setNurse(request.getParameter("nurse"));
+        applyControl("resident", cust::setResident);
+        applyControl("nurse", cust::setNurse);
         cust.setAlert(request.getParameter("alert"));
-        cust.setMidwife(request.getParameter("midwife"));
+        applyControl("midwife", cust::setMidwife);
         cust.setNotes("<unotes>" + request.getParameter("notes") + "</unotes>");
     }
 
-    /** A new custom row for patient {@code patientNo} holding the values the form posted. */
-    private DemographicCust postedCust(int patientNo) {
+    /**
+     * A new custom row for patient {@code patientNo} holding the values the form posted.
+     *
+     * @param stored the patient's stored custom row, whose care-team values a locked control keeps,
+     *        or {@code null} for a row that holds only what was posted
+     */
+    private DemographicCust postedCust(int patientNo, DemographicCust stored) {
         DemographicCust cust = new DemographicCust();
+        if (stored != null) {
+            cust.setResident(stored.getResident());
+            cust.setNurse(stored.getNurse());
+            cust.setMidwife(stored.getMidwife());
+        }
         applyPostedCust(cust);
         cust.setId(patientNo);
         return cust;
