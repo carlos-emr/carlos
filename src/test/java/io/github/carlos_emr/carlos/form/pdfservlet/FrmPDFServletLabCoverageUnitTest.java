@@ -23,9 +23,11 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -37,9 +39,13 @@ import java.sql.SQLException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -50,13 +56,16 @@ class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createpdf");
 
     private MockHttpServletResponse print(String edition) throws Exception {
+        return print(edition, new MockHttpServletResponse());
+    }
+
+    private MockHttpServletResponse print(String edition, MockHttpServletResponse response) throws Exception {
         boolean old = "LabReq07".equals(edition);
         request.setParameter("__template", old ? "labReqForm07" : "labReqForm2010");
         request.setParameter("__cfgfile", old ? "labReqPrint07" : "labReqPrintEncounterForm2010");
         request.setParameter("form_class", edition);
         request.setParameter("demographic_no", "1");
         request.setParameter("formId", "7");
-        var response = new MockHttpServletResponse();
         var servlet = new FrmPDFServlet();
         servlet.init(new MockServletConfig());
         var security = createAndRegisterMock(SecurityInfoManager.class);
@@ -98,5 +107,20 @@ class FrmPDFServletLabCoverageUnitTest extends CarlosUnitTestBase {
         when(record.getFormRecord(actor, 1, 7)).thenThrow(new SQLException("Read failed"));
         request.setParameter("psa_uninsured", "on");
         assertThat(print(edition).getStatus()).isEqualTo(500);
+    }
+
+    @Test
+    void shouldKeepTheRefusalAndLogSafely_whenTheContainerCannotSendTheErrorPage() throws Exception {
+        var saved = new Properties();
+        saved.setProperty("psa_insured", "checked='checked'");
+        when(record.getFormRecord(actor, 1, 7)).thenReturn(saved);
+        request.setParameter("psa_uninsured", "on");
+        var response = spy(new MockHttpServletResponse());
+        doThrow(new java.io.IOException("sensitive fixture")).when(response).sendError(eq(422), anyString());
+        try (var logs = LogCapture.forLogger(FrmPDFServlet.class)) {
+            assertThat(print("LabReq10", response).getStatus()).isEqualTo(422);
+            assertThat(logs.messages()).anySatisfy(message ->
+                    assertThat(message).contains("Unable to send 422").doesNotContain("sensitive fixture"));
+        }
     }
 }

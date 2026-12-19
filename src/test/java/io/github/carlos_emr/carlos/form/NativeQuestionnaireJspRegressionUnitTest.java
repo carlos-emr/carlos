@@ -52,7 +52,7 @@ class NativeQuestionnaireJspRegressionUnitTest {
     private static List<Element> controls(String jsp) {
         String body = jsp.substring(jsp.indexOf("<body"))
                 .replaceAll("(?s)<%.*?%>", "")
-                .replaceAll("(?s)<(?:fmt:message|carlos:encode)\\s+.*?/>", "");
+                .replaceAll("(?s)<(?:fmt:message|carlos:encode)\\s++.*?/>", "");
         return Jsoup.parse(body).select("form input, form textarea, form select, form button");
     }
 

@@ -100,7 +100,7 @@ public class JDBCUtil {
         while (rs.next()) {
             Element row = doc.createElement("Row");
             results.appendChild(row);
-            var checksum = new FormXmlChecksum();
+            var checksum = FormXmlChecksum.startRow();
 
             for (int i = 1; i <= colCount; i++) {
                 String columnName = rsmd.getColumnName(i);
@@ -113,12 +113,12 @@ public class JDBCUtil {
                     node = doc.createElement(columnName);
                 }
                 String value = rs.getString(i);
-                checksum.field(columnName, value);
+                FormXmlChecksum.field(checksum, columnName, value);
                 if (value == null) node.setAttribute(NULL_ATTRIBUTE, "true");
                 else node.appendChild(doc.createTextNode(value));
                 row.appendChild(node);
             }
-            row.setAttribute(ROW_CHECKSUM, checksum.finish());
+            row.setAttribute(ROW_CHECKSUM, FormXmlChecksum.finish(checksum));
         }
         return doc;
     }
@@ -212,7 +212,7 @@ public class JDBCUtil {
         if (row.getAttributes().getLength() != (explicitNulls ? 1 : 0)) {
             throw new XmlImportException("Unexpected native XML row attributes");
         }
-        var checksum = new FormXmlChecksum();
+        var checksum = FormXmlChecksum.startRow();
         var seen = new java.util.HashSet<String>();
         for (Node child = row.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element field) {
@@ -222,12 +222,12 @@ public class JDBCUtil {
                     throw new XmlImportException("Missing native XML archive version");
                 }
                 String value = archiveValue(field);
-                if (explicitNulls) checksum.field(name, value);
+                if (explicitNulls) FormXmlChecksum.field(checksum, name, value);
                 if (!"id".equals(name.toLowerCase(java.util.Locale.ROOT)) && !isImportTargetManagedField(name)) values.put(name, value);
             } else requireWhitespace(child);
         }
         if (values.isEmpty()) throw new XmlImportException("Empty native form XML row");
-        if (explicitNulls && !checksum.finish().equals(row.getAttribute(ROW_CHECKSUM))) {
+        if (explicitNulls && !FormXmlChecksum.finish(checksum).equals(row.getAttribute(ROW_CHECKSUM))) {
             throw new XmlImportException("Incomplete or altered native XML row. Verify the original database.");
         }
     }

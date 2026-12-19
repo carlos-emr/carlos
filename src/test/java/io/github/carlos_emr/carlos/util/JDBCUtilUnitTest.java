@@ -87,6 +87,10 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
 
         Document document = JDBCUtil.toDocument(rs);
         assertThat(document.getElementsByTagName("notes").getLength()).isOne();
+        // Pin the existing ordered, length-prefixed UTF-8 archive format independently of the reader.
+        var row = (org.w3c.dom.Element) document.getElementsByTagName("Row").item(0);
+        assertThat(row.getAttribute("sourceSha256"))
+                .isEqualTo("3cd5be4eb8c7be2f2148b36242430976f03c0ccfb0ac9149017c038295db838a");
         var output = new ByteArrayOutputStream();
         XmlUtils.createSecureTransformerFactory().newTransformer()
                 .transform(new DOMSource(document), new StreamResult(output));

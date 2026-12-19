@@ -286,7 +286,13 @@ public class FrmPDFServlet extends HttpServlet {
             LogAction.addLogSynchronous(loggedInInfo, "FrmPDFServlet", "formID=" + req.getParameter("formId") + ",form_class=" + req.getParameter("form_class"));
 
         } catch (NativeReportIssue issue) {
-            res.sendError(422, "Review the payment choices for each test. The requisition could not be printed.");
+            // Establish the refusal status even if the container cannot render its error page.
+            res.setStatus(422);
+            try {
+                res.sendError(422, "Review the payment choices for each test. The requisition could not be printed.");
+            } catch (java.io.IOException | IllegalStateException unavailable) {
+                log.warn("Unable to send 422 for a refused requisition: {}", LogSafe.exceptionTrace(unavailable));
+            }
         } catch (DocumentException dex) {
             log.error("Document error generating form PDF: {}", LogSafe.exceptionTrace(dex));
             if (!res.isCommitted()) {

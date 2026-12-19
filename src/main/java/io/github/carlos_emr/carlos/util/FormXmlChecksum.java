@@ -32,21 +32,25 @@ import org.apache.commons.codec.digest.DigestUtils;
  * This is an integrity check for a trusted backup. It does not authenticate its origin.
  */
 final class FormXmlChecksum {
-    private final MessageDigest digest = DigestUtils.getSha256Digest();
+    private FormXmlChecksum() {}
 
-    void field(String name, String value) {
-        update(name);
-        update(value);
+    static MessageDigest startRow() {
+        return DigestUtils.getSha256Digest();
+    }
+
+    static void field(MessageDigest digest, String name, String value) {
+        update(digest, name);
+        update(digest, value);
     }
 
     // Big-endian byte lengths prevent concatenation ambiguities. SQL NULL is -1, empty text is 0.
-    private void update(String text) {
+    private static void update(MessageDigest digest, String text) {
         byte[] bytes = text == null ? null : text.getBytes(StandardCharsets.UTF_8);
         digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes == null ? -1 : bytes.length).array());
         if (bytes != null) digest.update(bytes);
     }
 
-    String finish() {
+    static String finish(MessageDigest digest) {
         return HexFormat.of().formatHex(digest.digest());
     }
 }
