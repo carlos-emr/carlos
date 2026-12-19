@@ -71,7 +71,7 @@
     </c:if>
     <c:if test="${frame.formClass() eq 'VTForm'}">
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-NyuzlBwBpMQj/XEYJ3gYEhNUm3GNDkZk4s+jtnYELgicuKjJ5lHSbBHAkHM3QEOg"></script>
-        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-WwEukIWpn2cH7A4Yh6r0kK89naLwGVnru4Yeb0J4x+DF++1z4jO8lBc9DWRDfz1B">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-DGEBHbhELYcKo8frdLfVKEuZeQEkGOmymlQvDJ6LrfvaS12gjnkuHAq6uOORGRbW">
     </c:if>
 </head>
 <body>
