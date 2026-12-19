@@ -630,7 +630,8 @@ public class DemographicUpdate2Action extends ActionSupport {
     /**
      * Writes the referral doctor, which the family doctor column holds as {@code <rdohip>} (number)
      * and {@code <rd>} (name). A part whose control is locked and omitted keeps its stored text; with
-     * both parts kept, the column is left as it is.
+     * both parts kept, the column is left as it is. The column's {@code <family_doc>} element is kept
+     * unless the request posts a new one (see {@link #familyDoctorElement}).
      */
     private void applyReferralDoctor(Demographic demographic) {
         boolean keepNumber = isLockedAndOmitted("r_doctor_ohip");
@@ -645,12 +646,37 @@ public class DemographicUpdate2Action extends ActionSupport {
         String name = keepName
                 ? org.apache.commons.lang3.StringUtils.defaultString(SxmlMisc.getXmlContent(stored, "rd"))
                 : request.getParameter("r_doctor");
-        demographic.setFamilyDoctor(
-                "<rdohip>" + number + "</rdohip>" +
-                "<rd>" + name + "</rd>" +
-                (request.getParameter("family_doc") != null
-                        ? "<family_doc>" + request.getParameter("family_doc") + "</family_doc>"
-                        : ""));
+        String referralDoctor = "<rdohip>" + number + "</rdohip>" + "<rd>" + name + "</rd>";
+        demographic.setFamilyDoctor(referralDoctor + familyDoctorElement(stored, referralDoctor));
+    }
+
+    /**
+     * The {@code <family_doc>} element to write back: the posted one, or else the stored one. No
+     * Master Record form has a control for it (nor had OSCAR 19's), so building the column from the
+     * post alone dropped a family doctor that the REST API, a CDS import or the old data had
+     * recorded on the next save of the patient, and the chart and the labels then showed none.
+     *
+     * <p>The column holds {@link Demographic#FAMILY_DOCTOR_MAX_LENGTH} characters. A stored element
+     * that no longer fits beside the referral doctor being saved is left out, as every save left it
+     * out before, rather than refusing the save over a value the form neither shows nor can change.
+     * A posted element is written as posted, and the length check refuses a column it overfills.
+     *
+     * @param stored the column as stored, or {@code null}
+     * @param referralDoctor the {@code <rdohip>} and {@code <rd>} elements being written
+     * @return the element, or {@code ""} when neither the request nor the column has one, or the
+     *         stored one does not fit
+     */
+    private String familyDoctorElement(String stored, String referralDoctor) {
+        String posted = request.getParameter("family_doc");
+        if (posted != null) {
+            return "<family_doc>" + posted + "</family_doc>";
+        }
+        if (stored == null || !stored.contains("<family_doc>")) {
+            return "";
+        }
+        String kept = "<family_doc>" + SxmlMisc.getXmlContent(stored, "family_doc") + "</family_doc>";
+        String column = referralDoctor + kept;
+        return column.codePointCount(0, column.length()) <= Demographic.FAMILY_DOCTOR_MAX_LENGTH ? kept : "";
     }
 
     /** Records the consent choices the form posted (the new patient consent module). */

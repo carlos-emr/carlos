@@ -839,6 +839,93 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE-REFERRER,Pat</rd>");
     }
 
+    /** The patient as stored, with a family doctor beside the referral doctor (an import wrote it): 73 characters. */
+    private static Demographic storedWithFamilyDoctor() {
+        Demographic patient = storedWithLockableValues();
+        patient.setFamilyDoctor("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,Doc</family_doc>");
+        return patient;
+    }
+
+    /** The row read before the lock and the locked row are both {@link #storedWithFamilyDoctor()}. */
+    private void storedFamilyDoctor() {
+        databaseAfterAnotherSave();
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> storedWithFamilyDoctor());
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithFamilyDoctor());
+    }
+
+    private String savedFamilyDoctor() {
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        return saved.getValue().getFamilyDoctor();
+    }
+
+    @Test
+    void shouldKeepTheStoredFamilyDoctor_whenTheColumnStillHoldsItBesideTheReferralDoctor() throws Exception {
+        storedFamilyDoctor();
+        // The Master Record form posts the referral doctor and has no family doctor control. With this
+        // name the column is exactly full.
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("r_doctor", "FAKE-REFER,Pats");
+
+        new DemographicUpdate2Action().execute();
+
+        String column = savedFamilyDoctor();
+        assertThat(column).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFER,Pats</rd><family_doc>FAKE,Doc</family_doc>");
+        assertThat(column).hasSize(Demographic.FAMILY_DOCTOR_MAX_LENGTH);
+    }
+
+    @Test
+    void shouldLeaveOutTheStoredFamilyDoctor_whenItNoLongerFitsBesideTheReferralDoctor() throws Exception {
+        storedFamilyDoctor();
+        // One character more than the column holds with the stored family doctor: the save goes
+        // ahead without it, as every save did before, rather than being refused as too long.
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("r_doctor", "FAKE-REFER,Patsy");
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isNotEqualTo("validationError");
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-REFER,Patsy</rd>");
+    }
+
+    @Test
+    void shouldKeepTheStoredFamilyDoctor_whenOneReferralDoctorControlIsLocked() throws Exception {
+        storedFamilyDoctor();
+        request.setParameter("r_doctor_ohip", "654321");
+        CarlosProperties configuration = lockingConfiguration("r_doctor");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,Doc</family_doc>");
+    }
+
+    @Test
+    void shouldWriteThePostedFamilyDoctor_whenTheRequestHasOne() throws Exception {
+        storedFamilyDoctor();
+        request.setParameter("r_doctor_ohip", "123456");
+        request.setParameter("r_doctor", "FAKE,Pat");
+        request.setParameter("family_doc", "FAKE,New");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE,Pat</rd><family_doc>FAKE,New</family_doc>");
+    }
+
+    @Test
+    void shouldWriteNoFamilyDoctor_whenNeitherTheRequestNorTheRecordHasOne() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        request.setParameter("r_doctor_ohip", "654321");
+        request.setParameter("r_doctor", "FAKE-OTHER,Ref");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>654321</rdohip><rd>FAKE-OTHER,Ref</rd>");
+    }
+
     @Test
     void shouldApplyAPostedValue_whenItsControlIsLocked() throws Exception {
         databaseAfterAnotherSave();
