@@ -43,12 +43,15 @@ function iconPath(request) {
 }
 
 async function loadStyles(page, geometry) {
+    assert(bootstrap, 'Missing Bootstrap stylesheet in global-head.jspf');
     if (geometry) {
-        assert(bootstrap && ['geometry', 'navigation'].every(part =>
+        assert(['geometry', 'navigation'].every(part =>
             styles.includes('css/native-forms/' + part + '.css') && scripts.includes('js/native-forms/' + part + '.js')),
             'Missing composed screen assets in JSP');
-        await page.addStyleTag({path: join(root, bootstrap)});
     }
+    // global-head.jspf loads Bootstrap on every form. Leaving out its visually-hidden rule
+    // puts a heading above the study forms and shifts every control.
+    await page.addStyleTag({path: join(root, bootstrap)});
     for (const file of styles) await page.addStyleTag({path: join(root, file)});
 }
 
@@ -158,18 +161,19 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     if (clock) await page.clock.install();
     await page.goto('http://fixture.invalid/form/launch');
     await loadStyles(page, payload.context.geometry);
-    await page.evaluate(data => {
+    await page.evaluate(({data, studyID}) => {
         document.getElementById('structured-data').dataset.payload = data;
         const form = document.getElementById('native-form');
         form.elements.namedItem('demographic_no').value = '42';
         form.elements.namedItem('formId').value = '99';
+        if (studyID !== undefined) form.elements.namedItem('studyID').value = studyID;
         form.elements.namedItem('structuredEditor').value = 'fixture';
         window.posts = [];
         form.addEventListener('submit', event => {
             event.preventDefault();
             window.posts.push(Object.fromEntries(new FormData(form)));
         });
-    }, JSON.stringify(payload));
+    }, {data: JSON.stringify(payload), studyID: payload.context.studyID});
     if (audit) await page.evaluate(() => {
         // Inspect registrations, not just button text. This is isolated to the offline test document.
         const events = new WeakMap();
@@ -241,7 +245,9 @@ async function observationChecks(browser) {
     const pounds = page.locator('[data-conversion=mass]');
     const change = async (control, value) => {
         await control.fill(value);
-        await control.dispatchEvent('change');
+        // Commit through the browser. Dispatching a synthetic change here also fires a second
+        // change on blur, whose modal validation alert can consume the subsequent save click.
+        await control.blur();
     };
     assert.equal(await input('estimate').inputValue(), '73');
     await picker.selectOption('3');

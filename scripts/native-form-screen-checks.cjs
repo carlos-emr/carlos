@@ -18,6 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 'use strict';
+const clinicalChecks = require('./lib/native-clinical-browser-checks.cjs');
 const {checkSpecialized} = require('./lib/native-specialized-browser-checks.cjs');
 
 // Pass one or more package directories. Exercise the installed browser scripts
@@ -702,6 +703,7 @@ async function run(dirs) {
                 } finally {
                     await close();
                 }
+                await clinicalChecks(browser, data);
                 for (const rule of data.context.rehab?.calculations ?? []) {
                     if (rule.transient) await guideHistoryChecks(browser, data, rule);
                 }
