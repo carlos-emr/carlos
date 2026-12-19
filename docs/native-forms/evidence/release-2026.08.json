@@ -623,7 +623,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 157,
+        "updatedControlsChecked": 157,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "nullsPreserved": 43,
+        "edits": 15
       },
       "qualificationDigest": "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad",
       "screens": [
@@ -641,10 +648,14 @@
           },
           "render": {
             "width": 1280,
-            "height": 960,
-            "sha256": "cbb5075617d614042bf832dbb5c2b77c14a623527521b4adf44b096e2570d06e"
+            "height": 1018,
+            "sha256": "72f03756d784dcce460eb3d5fc3a59d653f89a4b3036a01354f691f6fbfedeb4"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0,
+          "importedOscarPixels": 0
         }
       ]
     },
@@ -810,7 +821,8 @@
           "printPages": 1,
           "printReadOnlyTextMatched": true,
           "correctedReplayPixels": 0,
-          "testedTemplateWarning": true
+          "testedTemplateWarning": true,
+          "pdfWarningFixedAndRetested": true
         },
         {
           "view": "bc-newborn--p3",
@@ -835,7 +847,8 @@
           "printPages": 1,
           "printReadOnlyTextMatched": true,
           "correctedReplayPixels": 0,
-          "testedTemplateWarning": true
+          "testedTemplateWarning": true,
+          "pdfWarningFixedAndRetested": true
         }
       ]
     },
@@ -2591,7 +2604,19 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 81,
+        "updatedControlsChecked": 81,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3,
+        "aliases": 14,
+        "answerCounts": [
+          14,
+          12,
+          12
+        ],
+        "invalidChoiceRejections": 3
       },
       "qualificationDigest": "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0",
       "screens": [
@@ -2609,10 +2634,15 @@
           },
           "render": {
             "width": 1280,
-            "height": 960,
-            "sha256": "b8f3845f9474ea129c5fb1a4e449bd10a7ec52a1b06e4d0e9f2c956d2c601ae7"
+            "height": 1063,
+            "sha256": "69f7dc974eee1cf4c2600f90a6a6428e80c198083a4fcbf2dc4208d99c882d09"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 642,
+          "importedOscarPixels": 0,
+          "printPages": 1
         },
         {
           "view": "mental-health--p2",
@@ -2628,10 +2658,14 @@
           },
           "render": {
             "width": 1280,
-            "height": 960,
-            "sha256": "14e0c40ec22fe78ac58756365337e13b2952bb8545c0582d539e48b72085d708"
+            "height": 1108,
+            "sha256": "d2878ba934419f40d59a008005dab993234d4395b98324f820b3ebe426870104"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 981,
+          "printPages": 1
         },
         {
           "view": "mental-health--p3",
@@ -2648,9 +2682,13 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "3e42debcc8f73b12deacd2c338fac205644095560073d596b5d910a31a55a434"
+            "sha256": "6a2429956a0a04c81b259c8e14192f8fe568c6c15790f3d732cb9c3dbd2c5d15"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 628,
+          "printPages": 1
         }
       ]
     },
@@ -2928,7 +2966,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 89,
+        "updatedControlsChecked": 89,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 1,
+        "nullsPreserved": 2,
+        "edits": 9
       },
       "qualificationDigest": "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3",
       "screens": [
@@ -2946,10 +2991,15 @@
           },
           "render": {
             "width": 1280,
-            "height": 960,
-            "sha256": "4c02279c565cb1cb9da0dec229dee29816ad617960caee4319a60ba1954b168a"
+            "height": 1268,
+            "sha256": "b3da87f5ecd052df342b258c4b33be43619ffbb2eda2b5b38aaa79c123948f0a"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0,
+          "oscarPixels": 0,
+          "importedOscarPixels": 0,
+          "printPages": 2
         }
       ]
     },
@@ -3301,7 +3351,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalControlsChecked": 618,
+        "updatedControlsChecked": 618,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 4,
+        "stale": 409,
+        "reportChecks": 10
       },
       "qualificationDigest": "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127",
       "screens": [
@@ -3319,10 +3376,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1388,
-            "sha256": "ef6e85cefce69a50d26057864e634af762753376f4d1da29a930c3a91e9241ec"
+            "height": 1355,
+            "sha256": "b0e8bbef8627a751d1f28fb90ca6fcbb3dfc5108b069c470cf62562475244866"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
         },
         {
           "view": "rourke-2006--p2",
@@ -3338,10 +3397,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1506,
-            "sha256": "133f069a20113abd589aea7f2b32a7d8fbed5d499e205eb0a001bbf7e7dc4469"
+            "height": 1427,
+            "sha256": "cae590bc7de3d0ff4dea1b83b079991f2cb994671e23c92f0612995ba387b00b"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
         },
         {
           "view": "rourke-2006--p3",
@@ -3357,10 +3418,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1551,
-            "sha256": "4a3b3a9ea5b61f24e1e9eeb0debeb1a5854b2bcddc6ad2268161d118a1a9e8cf"
+            "height": 1460,
+            "sha256": "29fbfaf319a503b27c171e85f498522c17381b61e178adda10927702e58f524e"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
         },
         {
           "view": "rourke-2006--p4",
@@ -3376,10 +3439,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1554,
-            "sha256": "d12abc87a1a6b24a2a27b2936dab10ab4d8cccdc32bdbc2da9581f1cd9318132"
+            "height": 1432,
+            "sha256": "e4828e1e75ae9d7ea96b71b98bbdbc6544c97a35c79ce0e1632ea1db37598a3e"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "carlosViewportPixels": 0
         }
       ]
     },
