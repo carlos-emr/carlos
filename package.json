@@ -375,6 +375,7 @@
     "test:billing-bc-province-guard-playwright": "node scripts/billing-bc-province-guard-playwright-checks.js",
     "test:billing-bc-reprocess-bill-inactive-physician-playwright": "BC_REPROCESS_PIN=inactive node scripts/billing-bc-reprocess-bill-playwright-checks.js",
     "test:billing-bc-unbill-stored-status-playwright": "node scripts/billing-bc-unbill-stored-status-playwright-checks.js",
+    "test:billing-bc-correction-pages-playwright": "node scripts/billing-bc-correction-pages-playwright-checks.js",
     "test:billing-bc-adjust-bill-code-search-playwright": "node scripts/billing-bc-adjust-bill-code-search-playwright-checks.js",
     "test:billing-bc-bill-create-save-playwright": "node scripts/billing-bc-bill-create-save-playwright-checks.js",
     "test:billing-bc-bill-form-popups-playwright": "node scripts/billing-bc-bill-form-popups-playwright-checks.js",

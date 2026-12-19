@@ -34,7 +34,8 @@
 
 <% 
 
-Billing b = billingDao.find(Integer.parseInt(billNo));
+// The number billingCorrection.jsp read from its action; it includes this only when there is one.
+Billing b = billingDao.find(invoiceNo);
  
  if(b!=null){
  DemoNo = String.valueOf(b.getDemographicNo());
@@ -44,11 +45,12 @@ Billing b = billingDao.find(Integer.parseInt(billNo));
  location =b.getClinicRefCode();
  // DemoDOB = rslocation.getString("dob");
  BillDate = ConversionUtils.toDateString(b.getBillingDate());
- BillType = b.getStatus();
+ // The page compares these with its options; a bill saved without them shows none selected.
+ BillType = b.getStatus() == null ? "" : b.getStatus();
  Provider = b.getProviderNo();
   BillTotal = b.getTotal();
   visitdate =ConversionUtils.toDateString(b.getVisitDate());
-  visittype = b.getVisitType();
+  visittype = b.getVisitType() == null ? "" : b.getVisitType();
  r_status= SxmlMisc.getXmlContent(b.getContent(),"<xml_referral>","</xml_referral>")==null?"":SxmlMisc.getXmlContent(b.getContent(),"<xml_referral>","</xml_referral>");
 // HCTYPE= SxmlMisc.getXmlContent(b.getContent(),"<hctype>","</hctype>")==null?"":SxmlMisc.getXmlContent(b.getContent(),"<hctype>","</hctype>");
 // HCSex= SxmlMisc.getXmlContent(b.getContent(),"<demosex>","</demosex>")==null?"":SxmlMisc.getXmlContent(b.getContent(),"<demosex>","</demosex>");
@@ -65,15 +67,16 @@ specialty = SxmlMisc.getXmlContent(b.getContent(),"<specialty>","</specialty>")=
  DemoCity = d.getCity();
  DemoProvince = d.getProvince();
  DemoPostal = d.getPostal();
- DemoDOB = MyDateFormat.getStandardDate(Integer.parseInt(d.getYearOfBirth()),Integer.parseInt(d.getMonthOfBirth()),Integer.parseInt(d.getDateOfBirth()));
+ // A patient with no date of birth on record shows none; this failed with HTTP 500 before, as in OSCAR 19.
+ DemoDOB = MyDateFormat.getStandardDateOrEmpty(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
  hin = d.getHin() + d.getVer();
   if (d.getFamilyDoctor() == null){ r_doctor = "N/A"; r_doctor_ohip="000000";}else{
    r_doctor=SxmlMisc.getXmlContent(d.getFamilyDoctor(),"rd")==null?"":SxmlMisc.getXmlContent(d.getFamilyDoctor(),"rd");
    r_doctor_ohip=SxmlMisc.getXmlContent(d.getFamilyDoctor(),"rdohip")==null?"":SxmlMisc.getXmlContent(d.getFamilyDoctor(),"rdohip");
   }
   HCTYPE = d.getHcType()==null?"ON":d.getHcType();
-if (DemoSex.equals("M")) HCSex = "1";
-if (DemoSex.equals("F")) HCSex = "2";
+if ("M".equals(DemoSex)) HCSex = "1";
+if ("F".equals(DemoSex)) HCSex = "2";
  roster_status = d.getRosterStatus();
    }
    

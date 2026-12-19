@@ -197,10 +197,15 @@
 </table>
 <% int bFlag = 0;
     String billNo = request.getParameter("billing_no");
-    if (billNo.compareTo("") == 0 || billNo == null) {
+    // The invoice number as ViewBillingCorrection2Action read it (trimmed digits), never parsed here. With
+    // none (absent, empty as "Correct Another One" sends it, not digits, or too large) the page only asks
+    // for one; each of those failed with HTTP 500 before, as in OSCAR 19.
+    Integer invoiceNo = (Integer) request.getAttribute(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE);
+    if (invoiceNo == null) {
         bFlag = 0;
     } else {
-        bFlag = 1; %>
+        bFlag = 1;
+        billNo = String.valueOf(invoiceNo); %>
 <%@ include file="billingDataRetrieve.jspf" %>
 <% } %>
 <table width="100%" border="0" bgcolor="#FFFFFF">
@@ -404,7 +409,7 @@
            	 	BillLocationNo = clinicLocation.getClinicLocationNo();
  %>
                 <option value="<carlos:encode value='<%= BillLocationNo %>' context="htmlAttribute"/>"
-                        <%=location.equals(BillLocationNo) ? "selected" : ""%>><carlos:encode value='<%= BillLocationNo %>' context="html"/>
+                        <%=BillLocationNo.equals(location) ? "selected" : ""%>><carlos:encode value='<%= BillLocationNo %>' context="html"/>
                     | <carlos:encode value='<%= BillLocation %>' context="html"/>
                 </option>
 
@@ -427,7 +432,7 @@ String proFirst="", proLast="", proOHIP="", proNo="";
 
 %>
                 <option value="<carlos:encode value='<%= proOHIP %>' context="htmlAttribute"/>"
-                        <%=Provider.equals(proOHIP) ? "selected" : ""%>><carlos:encode value='<%= proOHIP %>' context="html"/> |
+                        <%=proOHIP.equals(Provider) ? "selected" : ""%>><carlos:encode value='<%= proOHIP %>' context="html"/> |
                     <carlos:encode value='<%= proLast %>' context="html"/>, <carlos:encode value='<%= proFirst %>' context="html"/>
                 </option>
                     <% } }
@@ -492,9 +497,10 @@ String proFirst="", proLast="", proOHIP="", proNo="";
             String diagCode = "";
             String billingunit = "";
 
-            List<BillingDetail> bds = billingDetailDao.findByBillingNo(Integer.parseInt(billNo));
+            List<BillingDetail> bds = invoiceNo == null
+                    ? Collections.<BillingDetail>emptyList() : billingDetailDao.findByBillingNo(invoiceNo);
             for (BillingDetail bd : bds) {
-                if (bd.getStatus().equals("D")) continue;
+                if ("D".equals(bd.getStatus())) continue;
 
                 serviceCode = bd.getServiceCode();
                 serviceDesc = bd.getServiceDesc();

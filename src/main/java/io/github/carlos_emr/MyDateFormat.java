@@ -199,6 +199,33 @@ public class MyDateFormat {
     }
 
     /**
+     * Creates a compact date string, as {@link #getStandardDate(int, int, int)} does, from the
+     * year, month and day a record stores as text, such as a patient's date of birth.
+     * For example: ("2001", "2", "02") becomes "20010202".
+     *
+     * <p>The parts are nullable text columns and a patient may have no date of birth on record, so a
+     * missing or non-numeric part gives the empty string rather than an exception: a page then shows
+     * no date instead of failing.</p>
+     *
+     * @param year the stored year, or null
+     * @param month the stored month, or null
+     * @param day the stored day of the month, or null
+     * @return the formatted date string in compact format, or "" when any part is missing or not
+     *         a number
+     */
+    public static String getStandardDateOrEmpty(String year, String month, String day) {
+        if (year == null || month == null || day == null) {
+            return "";
+        }
+        try {
+            return getStandardDate(Integer.parseInt(year.trim()), Integer.parseInt(month.trim()),
+                    Integer.parseInt(day.trim()));
+        } catch (NumberFormatException notADate) {
+            return "";
+        }
+    }
+
+    /**
      * Extracts the day component from a standard date string.
      * For example: "2001-02-02" returns 2.
      * 
