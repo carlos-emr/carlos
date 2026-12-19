@@ -65,7 +65,9 @@ The [Rourke report review](rourke-2017.md) covers the four Letter pages, both qu
 
 ### BC-AR 2020
 
-The [six-page journey](bc-ar-2020.md) opened four earlier versions, accessed the imported OSCAR fixture and appended six revisions. [SQL comparison](evidence/bc-revisions-c7.json) showed one intended change per revision and retained the remaining values, authors and timestamps. The shared BC fixture mapped parent ID 6 to 10 with corresponding children to avoid an existing test key. Printing produced six pages. Four further revisions exercised [calculations and bulk choices](evidence/bc-calculations-c7.json). All ten import controls handled the empty chart. Populated imports, denied access, actual measurement writes and long report overflow remain open.
+The [six-page journey](bc-ar-2020.md) opened four earlier versions, accessed the imported OSCAR fixture and appended six revisions. [SQL comparison](evidence/bc-revisions-c7.json) showed one intended change per revision and retained the remaining values, authors and timestamps. The shared BC fixture mapped parent ID 6 to 10 with corresponding children to avoid an existing test key. Printing produced six pages. Four further revisions exercised [calculations and bulk choices](evidence/bc-calculations-c7.json). All ten import controls handled the empty chart.
+
+A separate [populated-chart trial](evidence/bc-ar-2020-chart.json) verified seven original revisions, the 178 child rows, ten chart imports, four chart measurement writes, re-selection without duplicate writes and a five-sheet attachment. The initial all-pages print refused to clip a hospital name. The corrected template passed isolated single-page and six-page rendering checks. Denial and transport failures were exercised separately using Java and browser fixtures.
 
 ## C8 installed calendar and responsive screens
 
