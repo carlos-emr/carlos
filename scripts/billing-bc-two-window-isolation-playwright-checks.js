@@ -55,6 +55,8 @@ const { withProviderCleanup } = require('./billing-bc-simulation-encoding-playwr
 const TIMEOUT = 30000;
 const A_FIRST_NAME = 'PatientAlpha';
 const B_FIRST_NAME = 'PatientBravo';
+/** The label a bill window carries once its Save Bill has been clicked (see h.excuseAbandonedScriptLoads). */
+const CLOSING_BILL_WINDOW = 'billing-bc-two-window-closing-bill';
 const q = h.sqlString;
 
 function key(value, what) {
@@ -318,8 +320,12 @@ function names(text, own, other) {
  * Save Bill (or Save and Print Receipt) on a bill review. Save Bill's answer closes the bill window and
  * refreshes the day sheet that opened it; Save and Print Receipt turns the window into the receipt.
  */
-async function save(page, label, button, daySheet = null) {
-  const closed = button === 'Save Bill' ? page.waitForEvent('close', { timeout: TIMEOUT }) : null;
+async function save(recorder, page, label, button, daySheet = null) {
+  const closes = button === 'Save Bill';
+  // Labelled apart before the click, so only this closing window's own abandoned loads can be excused below.
+  if (closes) h.relabelStrictPage(page, CLOSING_BILL_WINDOW);
+  const since = recorder.requestFailures.length;
+  const closed = closes ? page.waitForEvent('close', { timeout: TIMEOUT }) : null;
   const refreshed = closed && daySheet ? daySheet.waitForEvent('load', { timeout: TIMEOUT }) : null;
   const [posted] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST'
@@ -335,6 +341,7 @@ async function save(page, label, button, daySheet = null) {
   }
   if (closed) {
     await closed;
+    h.excuseAbandonedScriptLoads(recorder, since, CLOSING_BILL_WINDOW);
     if (refreshed) {
       await refreshed;
       await settle(daySheet, `the day sheet ${label}'s save refreshed`);
@@ -428,8 +435,8 @@ async function billInTwoWindows(s, A, B, physician) {
     const reviewB = await reviewText(formB);
     h.assert(names(reviewB, B_FIRST_NAME, A_FIRST_NAME), `B's bill review does not name B alone: ${reviewB.slice(0, 300)}`);
 
-    await save(formA, 'A', 'Save Bill', sheets[0]);
-    await save(formB, 'B', 'Save Bill', sheets[1]);
+    await save(s.recorder, formA, 'A', 'Save Bill', sheets[0]);
+    await save(s.recorder, formB, 'B', 'Save Bill', sheets[1]);
     await expectValue(sql, `SELECT COUNT(*) FROM billing WHERE demographic_no IN (${A},${B})`, '2',
       'The two windows did not save one claim each');
     const claimA = claimOf('A1');
@@ -494,7 +501,7 @@ async function billInTwoWindows(s, A, B, physician) {
       'Another Bill did not save the first claim');
 
     await continueToReview(form, 'A\'s other bill', { physician: physician.providerNo, codes: ['00120'], dx: '780' });
-    await save(form, 'A\'s other bill', 'Save Bill', sheets[0]);
+    await save(s.recorder, form, 'A\'s other bill', 'Save Bill', sheets[0]);
     const claims = claimOf('A2');
     h.assert(JSON.stringify(claims) === JSON.stringify([[A, appointment.A2, '00100', '780'], [A, appointment.A2, '00120', '780']]),
       `The window's two claims were saved as ${JSON.stringify(claims)}, not both for A on A's appointment`);
@@ -507,7 +514,7 @@ async function billInTwoWindows(s, A, B, physician) {
       // Private turns the billing form to the private one, reloading the code table in place.
       await changeAndAwaitReloads(form, '#xml_billtype', 'Pri', 1, 'choosing a private bill');
       await continueToReview(form, label, { physician: physician.providerNo, codes, dx: '780' });
-      await save(form, label, 'Save and Print Receipt');
+      await save(s.recorder, form, label, 'Save and Print Receipt');
       await form.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingView'), { timeout: TIMEOUT });
       await settle(form, `${label}'s receipt`);
       return form;
@@ -615,7 +622,7 @@ async function billInTwoWindows(s, A, B, physician) {
     await chooseWcbBill(form, 'A, after the refused Continue,', wcb.A, wcb.B);
     await continueToReview(form, 'A\'s WCB bill', { physician: physician.providerNo, codes: ['00100'], dx: '780' });
     h.assert(names(await reviewText(form), A_FIRST_NAME, B_FIRST_NAME), 'A\'s WCB bill review does not name A alone');
-    await save(form, 'A\'s WCB bill', 'Save Bill', sheets[0]);
+    await save(s.recorder, form, 'A\'s WCB bill', 'Save Bill', sheets[0]);
     const claims = claimOf('A5');
     h.assert(JSON.stringify(claims) === JSON.stringify([[A, appointment.A5, '00100', '780']]),
       `A's WCB claim was saved as ${JSON.stringify(claims)}, not for A on A's appointment with A's codes`);

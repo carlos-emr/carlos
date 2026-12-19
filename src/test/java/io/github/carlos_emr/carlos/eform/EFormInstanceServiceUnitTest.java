@@ -451,14 +451,17 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         var messages = createAndRegisterMock(MessagingManager.class);
         var contacts = createAndRegisterMock(MessengerGroupManager.class);
         when(contacts.getMemberData(eq(loggedInInfo), any(ContactIdentifier.class))).thenReturn(new MsgProviderData());
+        when(messages.sendSystemMessageToEveryRecipient(eq(loggedInInfo), any(MessengerSystemMessage.class))).thenReturn(7);
         createAndRegisterMock(ProviderDao.class);
         useChartTemplate("<message><sendto>222, 333</sendto><subject>$te{eform.name} $te{eform.patient}</subject>"
                 + "<content>$te{eform.subject} $t{answer} $te{eform.link}</content></message>");
 
         service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, "Review <today>", Map.of("answer", "<b>result</b>"), CONTEXT);
 
+        // A form filed through this service needs every recipient: the send that may leave one out is never used.
         ArgumentCaptor<MessengerSystemMessage> message = ArgumentCaptor.captor();
-        verify(messages).sendSystemMessage(eq(loggedInInfo), message.capture());
+        verify(messages).sendSystemMessageToEveryRecipient(eq(loggedInInfo), message.capture());
+        verify(messages, never()).sendSystemMessage(any(), any());
         assertThat(message.getValue().getRecipients()).containsExactly("222", "333");
         assertThat(message.getValue().getSubject()).isEqualTo("Vitals 42");
         assertThat(message.getValue().getSentByNo()).isEqualTo("999998");
@@ -467,6 +470,29 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         assertThat(Jsoup.parse(body).text()).contains("Review <today> <b>result</b>");
         assertThat(Jsoup.parse(body).select("a").attr("href"))
                 .isEqualTo(CONTEXT + "/eform/efmshowform_data?fdid=" + SAVED_FDID);
+    }
+
+    /**
+     * The recipient check and the send read the providers separately, and a revision reads committed
+     * rows: a provider deactivated between them made the send leave that provider out while the form
+     * was filed. The send now writes nothing then, and the form is refused as the check refuses it.
+     */
+    @Test
+    void shouldRefuseTheForm_whenAMessageRecipientIsDeactivatedBeforeTheSend() {
+        var messages = createAndRegisterMock(MessagingManager.class);
+        var contacts = createAndRegisterMock(MessengerGroupManager.class);
+        when(contacts.getMemberData(eq(loggedInInfo), any(ContactIdentifier.class))).thenReturn(new MsgProviderData());
+        when(messages.sendSystemMessageToEveryRecipient(eq(loggedInInfo), any(MessengerSystemMessage.class)))
+                .thenReturn(null);
+        createAndRegisterMock(ProviderDao.class);
+        useChartTemplate("<message><sendto>222, 333</sendto><subject>Results</subject>"
+                + "<content>$t{answer}</content></message>");
+
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                Map.of("answer", "Review"), CONTEXT)).isInstanceOf(EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.CHART_WRITE_FAILED);
+        verify(messages).sendSystemMessageToEveryRecipient(eq(loggedInInfo), any(MessengerSystemMessage.class));
+        verify(messages, never()).sendSystemMessage(any(), any());
     }
 
     private void useDocumentTemplate() {

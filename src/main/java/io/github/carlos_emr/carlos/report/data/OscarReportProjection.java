@@ -93,13 +93,14 @@ final class OscarReportProjection {
     private OscarReportProjection() {}
 
     /** Replace only parsed select-list stars, preserving literals, parameters and every other byte. */
-    static String expand(String sql, Set<PlainSelect> blocks) throws QueryByExampleValidationException {
+    static String expand(String sql, Set<PlainSelect> blocks, Set<Table> physicalTables)
+            throws QueryByExampleValidationException {
         var replacements = new TreeMap<Integer, String>(Comparator.reverseOrder());
         // The validator already bounded the submitted SQL. Give generated column lists
         // their own allowance so a supported wildcard still works at the input limit.
         int remainingGrowth = QueryByExampleSqlValidator.MAX_SQL_CHARACTERS;
         for (var block : blocks) {
-            var sources = new Sources();
+            var sources = new Sources(physicalTables);
             sources.collect(block.getFromItem(), block.getJoins());
             if (sources.archived.isEmpty()) continue;
             for (var item : block.getSelectItems()) {
@@ -122,10 +123,19 @@ final class OscarReportProjection {
 
     /** Parentheses group joins within a SELECT. A subquery has its own independently validated block. */
     private static final class Sources {
+        private final Set<Table> physicalTables;
         private final List<FromItem> items = new ArrayList<>();
         private final List<Table> archived = new ArrayList<>();
         private boolean coalesces;
         private boolean aliasedGroup;
+
+        private Sources(Set<Table> physicalTables) {
+            this.physicalTables = physicalTables;
+        }
+
+        private boolean isImported(Table table) {
+            return physicalTables.contains(table) && NATIVE.containsKey(key(table));
+        }
 
         private void collect(FromItem first, List<Join> joins) {
             add(first);
@@ -143,7 +153,7 @@ final class OscarReportProjection {
                 collect(group.getFromItem(), group.getJoins());
             } else {
                 items.add(source);
-                if (source instanceof Table table && NATIVE.containsKey(key(table))) archived.add(table);
+                if (source instanceof Table table && isImported(table)) archived.add(table);
             }
         }
     }
@@ -201,7 +211,7 @@ final class OscarReportProjection {
             String name = table.getAlias() == null ? table.getUnquotedName() : table.getAlias().getUnquotedName();
             if (!references.add(name)) throw new QueryByExampleValidationException(guidance);
             String qualifier = "`" + name.replace("`", "``") + "`.";
-            String fields = NATIVE.containsKey(key(table)) ? String.join(", " + qualifier, names(table)) : "*";
+            String fields = sources.isImported(table) ? String.join(", " + qualifier, names(table)) : "*";
             projection.add(qualifier + fields);
         }
         return projection.toString();

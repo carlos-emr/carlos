@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/MessagingManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 19,
+    "sourceBlob": "8e77373548260e8a5f6f6578004d4d4fda2ce72f"
+  },
+  "evidenceSha256": "ac595a48c833b88e43b27bee584a2e29d3c392181747c5d65fe95e7d727324c2"
+}

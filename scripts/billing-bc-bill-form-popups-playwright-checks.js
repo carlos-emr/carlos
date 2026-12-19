@@ -51,6 +51,11 @@ const STEP = {
   addAddress: 'Add/Edit Address saves a new address, and the bill-to search then finds it',
 };
 
+/** The label the referral search popups carry (see h.excuseAbandonedScriptLoads). */
+const REFERRAL_SEARCH = 'billing-bc-referral-search';
+/** The label the bill form carries (see h.excuseAbandonedScriptLoads): Save Bill closes it. */
+const BILL_FORM = 'billing-bc-bill-form';
+
 async function settle(page, label) {
   await page.waitForLoadState('domcontentloaded', { timeout: TIMEOUT });
   await page.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
@@ -124,11 +129,12 @@ async function workflow(s) {
     day: String(Number(day)), view: '0', displaymode: 'day', dboperation: 'searchappointmentday', viewall: '1' })}`;
   const sheet = s.schedule;
 
-  /** Open the referral search for one box and return the popup it opens. */
+  /** Open the referral search for one box and return the popup it opens, labelled apart (see h.excuseAbandonedScriptLoads). */
   const referralSearch = async (form, box, text) => {
     await form.locator(`input[name="${box}"]`).fill(text);
     const [popup] = await Promise.all([context.waitForEvent('page', { timeout: TIMEOUT }),
       form.locator(`[onclick="ReferralScriptAttach('${box}')"]`).click()]);
+    h.relabelStrictPage(popup, REFERRAL_SEARCH);
     return popup;
   };
 
@@ -139,6 +145,7 @@ async function workflow(s) {
     const link = sheet.locator(`a[onclick*="/billing?billRegion="][onclick*="appointment_no=${appointment.id}&"]`).first();
     await link.waitFor({ state: 'visible', timeout: TIMEOUT });
     [form] = await Promise.all([context.waitForEvent('page', { timeout: TIMEOUT }), link.click()]);
+    h.relabelStrictPage(form, BILL_FORM);
     await settle(form, 'the bill form');
     h.assert(await form.locator('#bcBillingForm').count() === 1, 'B did not open the BC bill form');
     // The physician first: choosing one reloads the form, which would clear the boxes filled below.
@@ -156,14 +163,17 @@ async function workflow(s) {
   });
 
   await s.step(STEP.referOne, async () => {
+    const since = recorder.requestFailures.length;
     const popup = await referralSearch(form, 'xml_refer1', `${marker},Alpha`);
     // With one match the popup fills the box and closes itself.
     if (!popup.isClosed()) await popup.waitForEvent('close', { timeout: TIMEOUT });
+    h.excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
     const value = await form.locator('input[name="xml_refer1"]').inputValue();
     h.assert(value === owned.alpha, `The one-match referral search filled Referral 1 with ${JSON.stringify(value)}, not ${owned.alpha}`);
   });
 
   await s.step(STEP.referTwo, async () => {
+    const since = recorder.requestFailures.length;
     const popup = await referralSearch(form, 'xml_refer2', marker);
     await settle(popup, 'the referral search');
     const listed = await popup.locator('input[type="checkbox"][name^="code_"]').evaluateAll(boxes => boxes.map(b => b.name.slice(5)));
@@ -173,12 +183,14 @@ async function workflow(s) {
     const closed = popup.waitForEvent('close', { timeout: TIMEOUT });
     await popup.locator('input[type="submit"][name="update"][value="Confirm"]').click();
     await closed;
+    h.excuseAbandonedScriptLoads(recorder, since, REFERRAL_SEARCH);
     const value = await form.locator('input[name="xml_refer2"]').inputValue();
     h.assert(value === owned.beta, `Confirm filled Referral 2 with ${JSON.stringify(value)}, not ${owned.beta}`);
     h.assert(await form.locator('input[name="xml_refer1"]').inputValue() === owned.alpha, 'Confirm changed Referral 1');
   });
 
   await s.step(STEP.save, async () => {
+    const since = recorder.requestFailures.length;
     await form.locator('input[name="xml_other1"]').fill(CODE);
     await form.locator('input[name="xml_other1_unit"]').fill('1');
     await form.locator('#ignoreWarn').setChecked(true);
@@ -198,6 +210,7 @@ async function workflow(s) {
     ]);
     h.assert(saved.status() < 400, `Save Bill answered HTTP ${saved.status()}`);
     await closed;
+    h.excuseAbandonedScriptLoads(recorder, since, BILL_FORM);
     const claim = sql.value(`SELECT CONCAT_WS('|', bm.dx_code1, bm.referral_no1, bm.referral_no2, bm.billing_code) FROM billingmaster bm
       JOIN billing b ON b.billing_no=bm.billing_no WHERE b.appointment_no=${appointment.id} AND b.demographic_no=${patient}`);
     h.assert(claim === `${DX}|${owned.alpha}|${owned.beta}|${CODE}`,
@@ -211,8 +224,9 @@ async function workflow(s) {
       receipt.locator('a[onclick*="scriptAttach(\'billto\')"]').click()]);
     await settle(popup, 'the bill-to search');
     // The search form opens inside a table, so the browser lifts its controls out of the <form> element; they still
-    // belong to it, but a form-scoped selector finds none of them.
-    await popup.locator('input[name="keyword"]').fill(keyword);
+    // belong to it, but a form-scoped selector finds none of them. The paging form below the results carries the
+    // last search's keyword in a hidden field of the same name, so the box is picked by its type.
+    await popup.locator('input[type="text"][name="keyword"]').fill(keyword);
     await Promise.all([
       popup.waitForResponse(r => r.request().method() === 'POST'
         && new URL(r.url()).pathname.endsWith('/billing/CA/BC/ViewOnSearch3rdBillAddr'), { timeout: TIMEOUT }),
@@ -249,8 +263,10 @@ async function workflow(s) {
   });
 
   await s.step(STEP.addAddress, async () => {
+    // The telephone is a number the page's phone check accepts (a 555-01XX fictional number): Save refuses to post one
+    // it flags, and the row stores it in its canonical form (docs/phone-numbers.md).
     const added = { company: `${marker} New Payer`, attention: 'Accounts', street: '2 FAKE Added Street', city: 'Newtown',
-      province: 'BC', postcode: 'V1V1V1', telephone: '555-010-0002' };
+      province: 'BC', postcode: 'V1V1V1', telephone: '604-555-0102', storedTelephone: '+16045550102' };
     const search = await billToSearch(added.company);
     h.assert(await resultRow(search, added.company).count() === 0, `${added.company} is already in the address book`);
     await ui.clickAndAwaitReload(search, search.locator('form[action$="/billing/CA/BC/OnAddEdit3rdAddr"] button[type="submit"]'),
@@ -276,7 +292,7 @@ async function workflow(s) {
     h.assert((await search.locator('body').innerText()).includes(`${added.company} is added.`), `Save did not report ${added.company} added`);
     const row = sql.value(`SELECT CONCAT_WS('|', attention, address, city, province, postcode, telephone) FROM billing_on_3rdPartyAddress
       WHERE company_name=${q(added.company)}`);
-    h.assert(row === [added.attention, added.street, added.city, added.province, added.postcode, added.telephone].join('|'),
+    h.assert(row === [added.attention, added.street, added.city, added.province, added.postcode, added.storedTelephone].join('|'),
       `The saved address is ${JSON.stringify(row)}`);
     await search.close();
     const again = await billToSearch(added.company);

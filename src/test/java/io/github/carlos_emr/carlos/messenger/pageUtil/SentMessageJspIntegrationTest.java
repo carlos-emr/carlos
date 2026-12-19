@@ -31,20 +31,23 @@ import org.junit.jupiter.params.provider.MethodSource;
  * with the request attributes {@link MsgCreateMessage2Action} sets after a send. 68ee754c53 (#6153)
  * added three warnings for steps that fail after the message has gone (patient link, saved
  * attachment cleanup, archiving the message replied to); each must appear alone when the action
- * reports it, in the page's language, and none when every step succeeded. The recipient list in
- * the confirmation stays HTML-encoded. Before #6336 the action test stopped at the attributes and
- * the packaged check only saw the page without a warning.
+ * reports it, in the page's language, and none when every step succeeded. A fourth says that a
+ * ticked recipient who is no longer an active provider did not receive the message (#6934). The
+ * recipient list in the confirmation stays HTML-encoded. Before #6336 the action test stopped at
+ * the attributes and the packaged check only saw the page without a warning.
  */
 @Tag("integration")
 @Tag("messenger")
 class SentMessageJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/messenger/SentMessage.jsp";
     private static final String WARNINGS = "[data-carlos-patient-link-after-send-failed], "
-            + "[data-carlos-attachments-after-send-failed], [data-carlos-archive-after-send-failed]";
+            + "[data-carlos-attachments-after-send-failed], [data-carlos-archive-after-send-failed], "
+            + "[data-carlos-recipients-not-reached]";
     private static final List<String> AFTER_SEND_FAILURES = List.of(
             MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED,
             MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED,
-            MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED);
+            MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED,
+            MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED);
 
     @TempDir
     static Path directory;
@@ -72,7 +75,10 @@ class SentMessageJspIntegrationTest {
                 Arguments.of(language, MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED,
                         "data-carlos-attachments-after-send-failed", "messenger.SentMessage.attachmentCleanupFailed"),
                 Arguments.of(language, MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED,
-                        "data-carlos-archive-after-send-failed", "messenger.SentMessage.archiveFailed")));
+                        "data-carlos-archive-after-send-failed", "messenger.SentMessage.archiveFailed"),
+                // #6934: a ticked recipient who is no longer an active provider was left out.
+                Arguments.of(language, MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED,
+                        "data-carlos-recipients-not-reached", "messenger.SentMessage.recipientsNotReached")));
     }
 
     @ParameterizedTest

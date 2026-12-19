@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/BillingHistoryDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.47826086956522,
+    "instructions": 93.45454545454545,
+    "branches": 75.0,
+    "missedLines": [
+      207,
+      208,
+      209
+    ],
+    "missedBranchLines": [
+      183,
+      202,
+      204,
+      209,
+      214,
+      215
+    ],
+    "executableLines": 46,
+    "sourceBlob": "3aeb30e2a67378f48ea2ee478a781d2f9b6ae366"
+  },
+  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+}

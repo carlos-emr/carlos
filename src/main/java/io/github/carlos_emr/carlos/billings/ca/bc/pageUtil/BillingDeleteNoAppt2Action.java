@@ -27,15 +27,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -43,7 +41,18 @@ import org.apache.struts2.ServletActionContext;
 
 /**
  * Struts 2Action for BC billing deletion by billing number (no appointment).
- * Soft-deletes both the billing record and the associated Teleplan Billingmaster record.
+ * Soft-deletes both the billing record and the associated Teleplan Billingmaster records.
+ *
+ * <p>Whether a claim may still be deleted is decided from the statuses <em>stored</em> on the
+ * claim and on each of its Teleplan lines, never from the request: a claim that was sent to MSP
+ * or paid ({@link BcClaimStatus}: submitted, held, settled, paid with explanation, data centre
+ * changed, paid private) is refused with the {@code cannotDelete} result. The flu billing report
+ * posts the claim's status as {@code billCode}, and OSCAR 19 refused only when that posted value
+ * began with B, so a hand-built POST, or a stale page, could delete a submitted or settled claim
+ * (#6880). This action ignores {@code billCode}, as its Ontario twin does (#4538). A claim whose
+ * line still carries a payment received on it, as a part-paid private bill does, is refused too:
+ * the payment report leaves deleted lines out, so the money would drop out of it. The check and
+ * the delete run in one transaction under row locks ({@link BcClaimUnbillService}).</p>
  *
  * <p>Migrated from {@code billing/CA/BC/billingDeleteNoAppt.jsp}.
  *
@@ -51,15 +60,30 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class BillingDeleteNoAppt2Action extends ActionSupport {
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
+    private static final String CANNOT_DELETE = "cannotDelete";
+    /** Request attribute telling the cannot-delete JSP that a payment, not a submission, kept the bill. */
+    private static final String PAYMENT_RECORDED = "paymentRecorded";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
-    private BillingmasterDAO billingMasterDao = SpringUtils.getBean(BillingmasterDAO.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BcClaimUnbillService unbillService;
+
+    /**
+     * Creates the action with its collaborators.
+     *
+     * @param securityInfoManager the privilege check
+     * @param unbillService the locked, transactional unbill
+     */
+    public BillingDeleteNoAppt2Action(SecurityInfoManager securityInfoManager,
+                                      BcClaimUnbillService unbillService) {
+        this.securityInfoManager = securityInfoManager;
+        this.unbillService = unbillService;
+    }
 
     @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -69,34 +93,28 @@ public final class BillingDeleteNoAppt2Action extends ActionSupport {
             return NONE;
         }
 
-        String billCode = request.getParameter("billCode");
-        if (billCode == null || billCode.isEmpty()) {
-            MiscUtils.getLogger().error("billCode parameter is missing");
-            return ERROR;
-        }
-
-        if (billCode.substring(0, 1).compareTo("B") == 0) {
-            request.setAttribute("cannotDelete", Boolean.TRUE);
-            return "cannotDelete";
-        }
-
         String billingNoStr = request.getParameter("billing_no");
+        int billingNo;
         try {
-            Billing b = billingDao.find(Integer.parseInt(billingNoStr));
-            if (b != null) {
-                b.setStatus("D");
-                billingDao.merge(b);
-            }
-        } catch (NumberFormatException e) {
-            MiscUtils.getLogger().error("Invalid billing_no: {}", billingNoStr);
+            billingNo = Integer.parseInt(billingNoStr);
+        } catch (NumberFormatException _) {
+            // Not the exception: its message repeats the raw parameter, which LogSafe keeps out.
+            MiscUtils.getLogger().error("Invalid billing_no: {}", LogSafe.sanitize(billingNoStr));
             return ERROR;
         }
 
-        for (Billingmaster m : billingMasterDao.getBillingMasterByBillingNo(billingNoStr)) {
-            m.setBillingstatus("D");
-            billingMasterDao.update(m);
-        }
-
-        return SUCCESS;
+        return switch (unbillService.unbillInvoice(billingNo)) {
+            case DELETED -> SUCCESS;
+            case REFUSED_SUBMITTED_OR_SETTLED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                yield CANNOT_DELETE;
+            }
+            case REFUSED_PAYMENT_RECORDED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                request.setAttribute(PAYMENT_RECORDED, Boolean.TRUE);
+                yield CANNOT_DELETE;
+            }
+            case NOT_FOUND -> ERROR;
+        };
     }
 }
