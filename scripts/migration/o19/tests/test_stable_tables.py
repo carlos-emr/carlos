@@ -51,6 +51,8 @@ INSERT INTO ISO36612 VALUES (10, 'CA-ON', 'ON', 'CA');
 INSERT INTO PreventionReport (id, reportName, json) VALUES (11, 'Report', '{}');
 INSERT INTO consultationRequestsArchive (Id, requestId, serviceId, reason, lastUpdateDate)
     VALUES (12, 88, 33, 'Review', '2026-01-01');
+ALTER TABLE consultationRequestsArchive ADD COLUMN clinicField VARCHAR(32);
+UPDATE consultationRequestsArchive SET clinicField = 'preserve only' WHERE Id = 12;
 INSERT INTO consultationRequestExtArchive VALUES (13, 55, 88, 'note', 'Demo', '2026-01-01', 12);
 INSERT INTO erefer_attachment (id, demographic_no) VALUES (14, 999901);
 INSERT INTO erefer_attachment_data VALUES (14, 42, 'DOC');
@@ -97,14 +99,15 @@ class TestStableTableImport(unittest.TestCase):
                    "admin_user": "fixtureadmin", "dev_target": True}
             o19etl.run_etl(ctx, self.fail)
 
-    def check_grants(self, dst, user):
-        for table in ("CVCImmunization", "DHIRSubmissionLog"):
+    def check_grants(self, dst, user, stable):
+        for table in sorted(stable):
             where = f"User = '{user}' AND Db = '{dst}' AND Table_name = '{table}'"
             self.assertEqual(self.query(f"SELECT Table_priv FROM mysql.tables_priv WHERE {where} "
                                         "AND FIND_IN_SET('Select', Table_priv)"), [])
             readable = self.query(f"SELECT Column_name FROM mysql.columns_priv WHERE {where} "
                                   "AND FIND_IN_SET('Select', Column_priv)")
-            self.assertCountEqual([r[0] for r in readable], o19map_schema.CARLOS_COLUMNS[table])
+            expected = [] if table == "AppointmentSearch" else o19map_schema.CARLOS_COLUMNS[table]
+            self.assertCountEqual([r[0] for r in readable], expected, table)
 
     def test_live_rows_and_source_only_values_survive_the_copy(self):
         src = self.database("latin1", o19import.STAGING_SCHEMA)
@@ -136,9 +139,11 @@ class TestStableTableImport(unittest.TestCase):
                 grant = f"USE {dst}; SET @carlos_report_user = '{user}';\n" + GRANTS.read_text(encoding="utf-8")
                 self.query(grant)
                 self.copy(src, dst, archive, province)
-                self.check_grants(dst, user)
+                self.check_grants(dst, user, stable)
                 self.query(grant)
-                self.check_grants(dst, user)
+                self.check_grants(dst, user, stable)
+                self.assertEqual(self.query(f"SELECT import_archived_clinicField "
+                                            f"FROM {dst}.consultationRequestsArchive"), [["preserve only"]])
                 self.assertEqual(self.query(f"SELECT a.serviceId, e.value FROM {dst}.consultationRequestsArchive a "
                                             f"JOIN {dst}.consultationRequestExtArchive e "
                                             "ON e.consultationRequestArchiveId = a.Id"), [["99", "Demo"]])

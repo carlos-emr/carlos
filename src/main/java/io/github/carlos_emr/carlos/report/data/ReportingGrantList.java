@@ -59,12 +59,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 final class ReportingGrantList {
     /** Where the grant list sits on the application classpath (WEB-INF/classes in the WAR). */
     static final String RESOURCE = "/db/reporting/carlos_report_grants.sql";
+    private static final String ARCHIVE_PREFIX = "import_archived_";
+    static final String ARCHIVE_COLUMNS = ARCHIVE_PREFIX + "*";
 
     private static final String HEADER =
             "INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) VALUES";
     private static final Pattern ROW = Pattern.compile(
             "^\\('(?<table>\\w+)', '(?<access>reportable|restricted)', "
-                    + "(?:NULL|'(?<columns>[A-Za-z0-9_,]+)'), "
+                    + "(?:NULL|'(?<columns>" + Pattern.quote(ARCHIVE_COLUMNS) + "|[A-Za-z0-9_,]+)'), "
                     + "(?:NULL|'(?<reason>[^']+)')\\)(?<end>[,;])$");
 
     // Two tables whose names differ only in case. Under lower_case_table_names they would be one
@@ -88,6 +90,11 @@ final class ReportingGrantList {
         @SuppressFBWarnings(value = "IMPROPER_UNICODE",
                 justification = "MariaDB compares column names case-insensitively; the list holds ASCII identifiers")
         boolean hides(String column) {
+            // The importer can add preservation columns unknown at install time.
+            // This is the only prefix rule accepted in the grant list.
+            if (excludedColumns.contains(ARCHIVE_COLUMNS)) {
+                return column.regionMatches(true, 0, ARCHIVE_PREFIX, 0, ARCHIVE_PREFIX.length());
+            }
             // FindSecBugs IMPROPER_UNICODE: MariaDB column names compare case-insensitively; the list is ASCII.
             for (String excluded : excludedColumns) {
                 if (excluded.equalsIgnoreCase(column)) {

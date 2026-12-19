@@ -177,6 +177,10 @@ class QueryByExampleReportingClassificationUnitTest {
                 });
             }
             for (String excluded : entry.excludedColumns()) {
+                if (ReportingGrantList.ARCHIVE_COLUMNS.equals(excluded)) {
+                    assertThat(entry.hides("import_archived_clinicField")).as(entry.table()).isTrue();
+                    continue;
+                }
                 assertThat(columns)
                         .as("%s hides %s, which no migration or import creates: a typo would grant the real column",
                                 entry.table(), excluded)

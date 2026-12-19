@@ -31,6 +31,9 @@
 --   * `excluded_columns` hides one or more secret columns of an otherwise reportable table:
 --     every other column is granted. The database then refuses `SELECT *` on that table, so
 --     a report names the columns it needs.
+--   * The reserved import_archived_* rule excludes the entire OSCAR preservation
+--     prefix, including columns from a clinic-specific fork. Grant named columns
+--     even before the import, so later additions cannot inherit SELECT.
 --   * The account may hold at most 6 connections, and each statement may run for at most
 --     30 seconds. The application stops a query after 15 seconds; this limit is the fallback
 --     if that cancel fails.
@@ -42,6 +45,7 @@
 -- ROW FORMAT (tests and tooling parse it, so keep one row per line)
 --   ('<table>', 'reportable', NULL, NULL),
 --   ('<table>', 'reportable', '<column>[,<column>]', '<why the columns are hidden>'),
+--   ('<table>', 'reportable', 'import_archived_*', '<why the columns are hidden>'),
 --   ('<table>', 'restricted', NULL, '<why the table is never reportable>'),
 --   Names are written exactly as the schema spells them. Reasons are plain text with no quotes.
 
@@ -168,9 +172,9 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('Consent_migration_audit', 'reportable', NULL, NULL),
 ('consentType', 'reportable', NULL, NULL),
 ('consultationRequestExt', 'reportable', NULL, NULL),
-('consultationRequestExtArchive', 'reportable', NULL, NULL),
+('consultationRequestExtArchive', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('consultationRequests', 'reportable', NULL, NULL),
-('consultationRequestsArchive', 'reportable', NULL, NULL),
+('consultationRequestsArchive', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('consultationResponse', 'reportable', NULL, NULL),
 ('consultationServices', 'reportable', NULL, NULL),
 ('consultdocs', 'reportable', NULL, NULL),
@@ -199,11 +203,11 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('custom_filter', 'reportable', NULL, NULL),
 ('custom_filter_assignees', 'reportable', NULL, NULL),
 ('custom_filter_providers', 'reportable', NULL, NULL),
-('CVCImmunization', 'reportable', 'import_archived_typicalDose,import_archived_typicalDoseUofM,import_archived_route,import_archived_strength,import_archived_shelfStatus', 'OSCAR import preservation columns'),
-('CVCMapping', 'reportable', NULL, NULL),
-('CVCMedication', 'reportable', NULL, NULL),
-('CVCMedicationGTIN', 'reportable', NULL, NULL),
-('CVCMedicationLotNumber', 'reportable', NULL, NULL),
+('CVCImmunization', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('CVCMapping', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('CVCMedication', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('CVCMedicationGTIN', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('CVCMedicationLotNumber', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('dashboard', 'reportable', NULL, NULL),
 ('dataExport', 'reportable', NULL, NULL),
 ('default_issue', 'reportable', NULL, NULL),
@@ -224,7 +228,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('Department', 'reportable', NULL, NULL),
 ('desannualreviewplan', 'reportable', NULL, NULL),
 ('desaprisk', 'reportable', NULL, NULL),
-('DHIRSubmissionLog', 'reportable', 'import_archived_contentLocation', 'OSCAR import preservation columns'),
+('DHIRSubmissionLog', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('diagnosticcode', 'reportable', NULL, NULL),
 ('DigitalSignature', 'reportable', 'signatureImage', 'Handwritten signature images used to sign prescriptions and forms'),
 ('diseases', 'reportable', NULL, NULL),
@@ -232,7 +236,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('document_review', 'reportable', NULL, NULL),
 ('document_storage', 'reportable', NULL, NULL),
 ('documentDescriptionTemplate', 'reportable', NULL, NULL),
-('DocumentExtraReviewer', 'reportable', NULL, NULL),
+('DocumentExtraReviewer', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('DrugProduct', 'reportable', NULL, NULL),
 ('drugReason', 'reportable', NULL, NULL),
 ('drugs', 'reportable', NULL, NULL),
@@ -247,7 +251,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('eform_data', 'reportable', NULL, NULL),
 ('eform_groups', 'reportable', NULL, NULL),
 ('eform_values', 'reportable', NULL, NULL),
-('EFormDocs', 'reportable', NULL, NULL),
+('EFormDocs', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('EFormReportTool', 'reportable', NULL, NULL),
 ('emailAttachment', 'reportable', NULL, NULL),
 ('emailConfig', 'restricted', NULL, 'Outbound email account configuration, including provider credentials'),
@@ -257,8 +261,8 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('encountertemplate', 'reportable', NULL, NULL),
 ('encounterWindow', 'reportable', NULL, NULL),
 ('Episode', 'reportable', NULL, NULL),
-('erefer_attachment', 'reportable', NULL, NULL),
-('erefer_attachment_data', 'reportable', NULL, NULL),
+('erefer_attachment', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('erefer_attachment_data', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('Facility', 'reportable', NULL, NULL),
 ('facility_message', 'reportable', NULL, NULL),
 ('favorites', 'reportable', NULL, NULL),
@@ -274,7 +278,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('FlowSheetUserCreated', 'reportable', NULL, NULL),
 ('form', 'reportable', NULL, NULL),
 ('form2MinWalk', 'reportable', NULL, NULL),
-('form_boolean_value', 'reportable', NULL, NULL),
+('form_boolean_value', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('form_hsfo2_visit', 'reportable', NULL, NULL),
 ('formAdfV2', 'reportable', NULL, NULL),
 ('formAlpha', 'reportable', NULL, NULL),
@@ -283,9 +287,9 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('formBCAR', 'reportable', NULL, NULL),
 ('formBCAR2007', 'reportable', NULL, NULL),
 ('formBCAR2012', 'reportable', NULL, NULL),
-('formBCAR2020', 'reportable', NULL, NULL),
-('formBCAR2020Data', 'reportable', NULL, NULL),
-('formBCAR2020Text', 'reportable', NULL, NULL),
+('formBCAR2020', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('formBCAR2020Data', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
+('formBCAR2020Text', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('formBCBirthSumMo', 'reportable', NULL, NULL),
 ('formBCBirthSumMo2008', 'reportable', NULL, NULL),
 ('formBCClientChartChecklist', 'reportable', NULL, NULL),
@@ -329,7 +333,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('formRourke', 'reportable', NULL, NULL),
 ('formRourke2006', 'reportable', NULL, NULL),
 ('formRourke2009', 'reportable', NULL, NULL),
-('formRourke2017', 'reportable', NULL, NULL),
+('formRourke2017', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('formRourke2020', 'reportable', NULL, NULL),
 ('formSatisfactionScale', 'reportable', NULL, NULL),
 ('formSelfAdministered', 'reportable', NULL, NULL),
@@ -382,7 +386,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('indicatorTemplate', 'reportable', NULL, NULL),
 ('Institution', 'reportable', NULL, NULL),
 ('InstitutionDepartment', 'reportable', NULL, NULL),
-('ISO36612', 'reportable', NULL, NULL),
+('ISO36612', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('issue', 'reportable', NULL, NULL),
 ('IssueGroup', 'reportable', NULL, NULL),
 ('IssueGroupIssues', 'reportable', NULL, NULL),
@@ -450,7 +454,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('pmm_log', 'reportable', NULL, NULL),
 ('prescribe', 'reportable', NULL, NULL),
 ('prescription', 'reportable', NULL, NULL),
-('PreventionReport', 'reportable', NULL, NULL),
+('PreventionReport', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('preventions', 'reportable', NULL, NULL),
 ('preventionsExt', 'reportable', NULL, NULL),
 ('PreventionsLotNrs', 'reportable', NULL, NULL),
@@ -491,7 +495,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('quickListUser', 'reportable', NULL, NULL),
 ('radetail', 'reportable', NULL, NULL),
 ('raheader', 'reportable', NULL, NULL),
-('rbt_groups', 'reportable', NULL, NULL),
+('rbt_groups', 'reportable', 'import_archived_*', 'OSCAR import preservation columns'),
 ('recyclebin', 'reportable', NULL, NULL),
 ('rehabStudy2004', 'reportable', NULL, NULL),
 ('relationships', 'reportable', NULL, NULL),
@@ -653,6 +657,8 @@ BEGIN NOT ATOMIC
               FROM information_schema.COLUMNS c
              WHERE c.TABLE_SCHEMA = v_schema
                AND c.TABLE_NAME = reportable.table_name
+               AND (reportable.excluded_columns <> 'import_archived_*'
+                    OR LEFT(LOWER(c.COLUMN_NAME), CHAR_LENGTH('import_archived_')) <> 'import_archived_')
                AND FIND_IN_SET(LOWER(c.COLUMN_NAME),
                                LOWER(REPLACE(reportable.excluded_columns, ' ', ''))) = 0;
         END IF;

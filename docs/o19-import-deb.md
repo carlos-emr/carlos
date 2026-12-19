@@ -882,7 +882,9 @@ assessing the source. Check the adaptation ledger for the expected
 `copy` entries and spot-check linked records after import. The five
 additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
 have no native destination and remain available as archived columns.
-The packaged Query by Example grants exclude those six columns. On a
+On these new live tables Query by Example excludes all `import_archived_`
+columns, including additional fields from clinic-specific forks. It grants
+only named live columns on reportable tables, even before import. On a
 manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
 before import. Reports on those tables should list the live columns they use.
 
@@ -894,8 +896,10 @@ Before cutover, check two kinds of links.
   Count links needing confirmation with
   `SELECT COUNT(*) FROM EFormDocs WHERE doctype='L' AND deleted IS NULL AND lab_type IS NULL`.
   Review these in the eForm and reselect the correct lab before printing.
-- CVC mappings retain the original clinic names. The prevention screens check the current
-  and retired names together (for example, `Inf` and `Flu`). If the SNOMED
+- CVC mappings retain the original clinic names. The prevention screens
+  check current and retired names together (for example, `Inf` and `Flu`).
+  They keep the configured choice until a preferred replacement is
+  available in the generic vaccine list. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
   CDS import uses the configured name so a retired mapping cannot suppress
   the configured immunization type.

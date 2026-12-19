@@ -110,6 +110,9 @@ MariaDB block that rebuilds the account's privileges from that list:
 3. It grants `SELECT` on each reportable table that exists in the selected schema. Where columns
    are hidden it grants `SELECT (every other column)` instead, so `SELECT *` on that table is
    refused and a report names its columns.
+   The reserved rule `import_archived_*` on reportable OSCAR stable tables hides every
+   column whose name starts with `import_archived_`, including fields added by clinics.
+   These tables receive named grants before the import, so new columns cannot inherit access.
 4. It asserts that nothing outside the list survived, and fails loudly if anything did.
 
 It runs as a MariaDB administrator with the CARLOS schema as the default database, needs MariaDB

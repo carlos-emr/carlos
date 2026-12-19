@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
@@ -125,6 +126,7 @@ public class PreventionDisplayConfig {
             }
 
             List<String> addedSnomeds = new ArrayList<String>();
+            Map<String, String> preferred = new HashMap<>();
 
             SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
             Document doc = parser.build(is);
@@ -139,17 +141,14 @@ public class PreventionDisplayConfig {
                     h.put(att.getName(), att.getValue());
                 }
 
-                if (!includeConfiguredPrevention(h, addedSnomeds)) {
-                    continue;
-                }
-
                 if (h.get("name") != null) {
+                    mapConfiguredPrevention(h, addedSnomeds, preferred);
                     prevList.add(h);
                     prevHash.put(h.get("name"), h);
                 }
             }
 
-            addGenericPreventions(addedSnomeds);
+            addGenericPreventions(addedSnomeds, preferred);
 
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -162,14 +161,16 @@ public class PreventionDisplayConfig {
         }
     }
 
-    /** Enrich a configured item, or leave its preferred CVC replacement to the generic list. */
-    private boolean includeConfiguredPrevention(Map<String, String> prevention, List<String> addedSnomeds) {
+    /** Record a preference now, while retaining the configured item until we know the available choices. */
+    private void mapConfiguredPrevention(Map<String, String> prevention, List<String> addedSnomeds,
+                                         Map<String, String> preferred) {
         CVCMapping mapping = cvcMapping.findByPreventionType(prevention.get("name"));
         if (mapping == null) {
-            return true;
+            return;
         }
         if (Boolean.TRUE.equals(mapping.getPreferCVC())) {
-            return false;
+            preferred.put(prevention.get("name"), mapping.getCvcSnomedId());
+            return;
         }
         CVCImmunization immunization = cvcImmunizationDao.findBySnomedConceptId(mapping.getCvcSnomedId());
         if (immunization != null) {
@@ -178,11 +179,20 @@ public class PreventionDisplayConfig {
             prevention.put("ispa", String.valueOf(immunization.isIspa()));
             addedSnomeds.add(mapping.getCvcSnomedId());
         }
-        return true;
     }
 
-    private void addGenericPreventions(List<String> addedSnomeds) {
-        for (CVCImmunization imm : cvcManager.getGenericImmunizationList()) {
+    private void addGenericPreventions(List<String> addedSnomeds, Map<String, String> preferred) {
+        // Clinics may import a mapping without the matching catalogue row. An
+        // item also cannot replace a choice if another mapping suppresses it.
+        List<CVCImmunization> offered = cvcManager.getGenericImmunizationList().stream()
+                .filter(imm -> !addedSnomeds.contains(imm.getSnomedConceptId()))
+                .filter(imm -> StringUtils.isNotBlank(imm.getPicklistName()))
+                .toList();
+        preferred.values().retainAll(offered.stream().map(CVCImmunization::getSnomedConceptId)
+                .filter(StringUtils::isNotBlank).toList());
+        prevList.removeIf(item -> preferred.containsKey(item.get("name")));
+        prevHash.keySet().removeAll(preferred.keySet());
+        for (CVCImmunization imm : offered) {
             HashMap<String, String> h = new HashMap<String, String>();
             h.put("resultDesc", "");
             h.put("desc", imm.getDisplayName());
@@ -194,10 +204,8 @@ public class PreventionDisplayConfig {
             h.put("showIfMinRecordNum", "1");
             h.put("snomedConceptCode", imm.getSnomedConceptId());
             h.put("ispa", String.valueOf(imm.isIspa()));
-            if (!addedSnomeds.contains(imm.getSnomedConceptId()) && imm.getPicklistName() != null) {
-                prevList.add(h);
-                prevHash.put(h.get("name"), h);
-            }
+            prevList.add(h);
+            prevHash.put(h.get("name"), h);
         }
     }
 

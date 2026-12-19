@@ -486,6 +486,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCMapping mapped = new CVCMapping();
         mapped.setCvcSnomedId("FAKE-Td");
         CVCMapping preferred = new CVCMapping();
+        preferred.setCvcSnomedId("FAKE-MMR");
         preferred.setPreferCVC(true);
         CVCImmunization td = mock(CVCImmunization.class);
         when(td.getSnomedConceptId()).thenReturn("FAKE-Td");
@@ -511,6 +512,36 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         } finally {
             PreventionDisplayConfig.cvcMapping = savedMappings;
             PreventionDisplayConfig.cvcImmunizationDao = savedImmunizations;
+            PreventionDisplayConfig.cvcManager = savedCatalogue;
+        }
+    }
+
+    @Test
+    @DisplayName("should keep configured vaccines when the preferred catalogue item is unavailable")
+    void shouldKeepConfiguredChoices_whenImportedPreferencesHaveNoUsableReplacement() throws Exception {
+        PreventionDisplayConfig config = newDisplayConfig();
+        CVCMappingDao savedMappings = PreventionDisplayConfig.cvcMapping;
+        CanadianVaccineCatalogueManager savedCatalogue = PreventionDisplayConfig.cvcManager;
+        CVCMappingDao mappings = mock(CVCMappingDao.class);
+        CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
+        CVCMapping flu = new CVCMapping();
+        flu.setOscarName("Flu");
+        flu.setPreferCVC(true);
+        flu.setCvcSnomedId("FAKE-Flu");
+        when(mappings.findByPreventionType("Inf")).thenReturn(flu);
+        CVCImmunization unnamed = mock(CVCImmunization.class);
+        when(unnamed.getSnomedConceptId()).thenReturn("FAKE-Flu");
+        try {
+            PreventionDisplayConfig.cvcMapping = mappings;
+            PreventionDisplayConfig.cvcManager = catalogue;
+            for (List<CVCImmunization> offered : List.of(List.<CVCImmunization>of(), List.of(unnamed))) {
+                when(catalogue.getGenericImmunizationList()).thenReturn(offered);
+                config.loadPreventions();
+                assertThat(config.getPrevention("Inf")).isNotNull();
+                assertThat(config.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce("Inf");
+            }
+        } finally {
+            PreventionDisplayConfig.cvcMapping = savedMappings;
             PreventionDisplayConfig.cvcManager = savedCatalogue;
         }
     }
