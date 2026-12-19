@@ -165,7 +165,12 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "bindings": 184,
+        "aliases": 88,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3
       },
       "qualificationDigest": "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e",
       "screens": [
@@ -183,10 +188,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1021,
-            "sha256": "443676e0464df3ef55da1bc0199f347235f17833f8df33c2e3bfd94c1e34b7f4"
+            "height": 1870,
+            "sha256": "7d5c6d82531fdf01f5c87e2809c7f1c7705575ea400e7a24902857d746286c67"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
         },
         {
           "view": "annual--p2",
@@ -202,10 +209,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 964,
-            "sha256": "2776f5c854a255428f1d7a8dae7cc269ad9765992964f60d34cdfcca5cfcac9e"
+            "height": 1876,
+            "sha256": "c8b674d60e1820a1bb06d5329a69549df0c50e41d266935d790edbcd4fbe6f89"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 0
         }
       ]
     },
@@ -238,7 +247,12 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "bindings": 367,
+        "aliases": 174,
+        "ledgerVerified": true,
+        "originalPreserved": true,
+        "newRows": 3
       },
       "qualificationDigest": "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d",
       "screens": [
@@ -256,10 +270,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1924,
-            "sha256": "fe067306c193b8dde3d1855bb4fda99e6459cbcc6e1438b4695fc5d6d40f8d56"
+            "height": 2661,
+            "sha256": "7158fcc40a1818e5d67bb1f91b7523425cd14d768a6fc370679de162b83fdb18"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 40471
         },
         {
           "view": "annual-v2--p2",
@@ -275,10 +291,12 @@
           },
           "render": {
             "width": 1280,
-            "height": 1939,
-            "sha256": "660ddd25b207245f46e7441c22e1997cef28fb35ab636d68624061f4f28e33b7"
+            "height": 2671,
+            "sha256": "933479529164fe23cb637e699ef0510aa0c8f9615331b3ddee6c84448ef131d0"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0,
+          "oscarPixels": 26498
         }
       ]
     },
@@ -2382,7 +2400,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "additionalPresets": 0,
+        "invalidDateBlocked": true,
+        "readOnlyReport": true,
+        "explicitSaves": 1,
+        "additiveNulls": 0
       },
       "qualificationDigest": "d361c59ed5c96f4f9c3857ef198c87750a99041c1f7b1730af2cd362c9878fe0",
       "screens": [
@@ -2401,9 +2426,10 @@
           "render": {
             "width": 1280,
             "height": 960,
-            "sha256": "d6c1c0b54fcec0c8845028f6d7a8161e6299438ce6392cfd2d4d3c95423b01df"
+            "sha256": "90ab6b59bd03a2e28e58d1346a4d9914c77afbd1f8ad8d67b589a75254925645"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0
         }
       ]
     },
@@ -2436,7 +2462,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "additionalPresets": 28,
+        "invalidDateBlocked": true,
+        "readOnlyReport": true,
+        "explicitSaves": 29,
+        "additiveNulls": 10
       },
       "qualificationDigest": "82ad8ab80802d12945835e7701de4f8c121a5a0a4c352310a5ec03fd452ab6b0",
       "screens": [
@@ -2454,10 +2487,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 1095,
-            "sha256": "94dc652e6eab31c96acfefb6bbb2198b01e5d384f571eae1ebd635668a24452d"
+            "height": 1154,
+            "sha256": "6c706921aa80473a3720b9e4d4e717f2a80082af3e5240c56f6ef0de928508bc"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0
         }
       ]
     },
@@ -2490,7 +2524,14 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "candidate pending live verification"
+        "status": "update reopened",
+        "originalPreserved": true,
+        "ledgerVerified": true,
+        "additionalPresets": 27,
+        "invalidDateBlocked": true,
+        "readOnlyReport": true,
+        "explicitSaves": 28,
+        "additiveNulls": 0
       },
       "qualificationDigest": "357fc8b44b52dbe42513849a96ad436eb7ad04be936d2192b76cb4490048679a",
       "screens": [
@@ -2508,10 +2549,11 @@
           },
           "render": {
             "width": 1280,
-            "height": 1101,
-            "sha256": "c0d53ad15cdd8924b49695046db988a858a2b8e9161335bc8aa0def824724b80"
+            "height": 1199,
+            "sha256": "48f98d1d07f874649be27233554bc2c5e1613189363df91014c3e46ad2edf54f"
           },
-          "evidence": "layout-only"
+          "evidence": "application",
+          "carlosPixels": 0
         }
       ]
     },
