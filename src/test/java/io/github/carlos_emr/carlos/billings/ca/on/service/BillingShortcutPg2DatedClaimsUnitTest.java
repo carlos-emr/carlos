@@ -61,11 +61,15 @@ import static org.mockito.Mockito.when;
 /**
  * Hospital Billing saves one claim per chosen service date, at the fees in force that day. The
  * Confirmation shows each date's own charge (#7283); it names a date a requested code has no fee
- * on and offers no Save, and a save that arrives anyway writes no claim (#7300).
+ * on and offers no Save, and a save that arrives anyway writes no claim (#7300). A code ticked in
+ * page 1's grid is priced the same way, whatever fee page 1 posted beside it; a fee that has ended
+ * is refused as the main billing review refuses it; a code with two fee rows on one effective date
+ * is billed once; and a date listed twice is refused.
  *
  * <p>The fee lookup answers as {@code BillingServiceDao.findByServiceCodeAndLatestDate} does: the
  * fee whose first day is the latest on or before the day asked, and nothing before a code's first
- * fee. The synthetic codes and amounts are the ones #7283 and #7300 report.</p>
+ * fee. The in-force check ({@code findBillingCodesByCodeAndTerminationDate}) passes every fee
+ * unless a test ends one. The synthetic codes and amounts are the ones #7283 and #7300 report.</p>
  *
  * @since 2026-12-19
  */
@@ -101,6 +105,9 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                 submissionService);
         when(submissionService.addBillingRecord(any()))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
+        // No fee ends unless a test says so (endingFee).
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(any(), any()))
+                .thenAnswer(call -> List.of(call.<String>getArgument(0)));
 
         // #7283: one fee to 6 November, another from the 7th.
         fees("X729A", "2026-11-01", "12.34", "2026-11-07", "23.45");
@@ -409,6 +416,25 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             assertThat(model.isSaveRefused()).isFalse();
             assertThat(model.getCalculationHtml()).endsWith("<tr><td align='right' colspan='2'>Total: 30.00</td></tr>");
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-11-02 2026-11-08 2026-11-02", "2026-11-02 2026-11-02 2026-11-08 2026-11-02"})
+        void shouldRefuseTheBill_whenADateIsListedTwice(String days) throws Exception {
+            // The calendar takes a day off when it is picked again; only an edited or replayed
+            // request lists one twice, and it would bill that day twice.
+            MockHttpServletRequest request = bill(calendar(days), "X729A", "1");
+
+            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+
+            assertThat(model.getCombinedMsgs())
+                    .containsOnlyOnce("Error: service date 2026-11-02 is listed more than once. " + PICK_FROM_CALENDAR);
+            assertThat(model.getCalculationHtml()).containsOnlyOnce("Calculation for 2026-11-02")
+                    .endsWith("<b>Total for 2 claims: 35.79</b></td></tr>");
+            assertThat(model.isSaveRefused()).isTrue();
+            confirm(request);
+            assertRefusedUnpriced(request);
+            verifyNoClaimWritten();
+        }
     }
 
     @Nested
@@ -435,6 +461,324 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Nested
+    @DisplayName("codes ticked in page 1's grid")
+    class TickedCodes {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-11-02 2026-11-08", "2026-11-08 2026-11-02"})
+        void shouldSaveATickedCodeAtEachDatesFee_whenSeveralDatesAreChosen(String days) {
+            // Page 1 posts the grid's fee as it reads it today; the review prices each date itself.
+            MockHttpServletRequest request = tick(bill(calendar(days)), "X729A", "2");
+            BillingShortcutPg2ViewModel review = service.assemble(request, user);
+            assertThat(review.getCalculationHtml())
+                    .contains("Total for 2026-11-02: 24.68", "Total for 2026-11-08: 46.90")
+                    .doesNotContain("99.99");
+            assertThat(review.isSaveRefused()).isFalse();
+            confirm(request);
+
+            service.assemble(request, user);
+
+            String[] day = days.split(" ");
+            InOrder saves = inOrder(submissionService);
+            for (String each : day) {
+                saves.verify(submissionService).getHospitalSubmission(any(), eq(each),
+                        eq("2026-11-02".equals(each) ? "24.68" : "46.90"), any());
+            }
+            ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
+            verify(submissionService, times(2)).getHospitalSubmission(any(), any(), any(), lines.capture());
+            assertThat(lines.getAllValues()).extracting(List::getFirst)
+                    .extracting(BillingServiceLine::code, BillingServiceLine::description, BillingServiceLine::unit,
+                            BillingServiceLine::price)
+                    .containsExactly(
+                            tuple("X729A", "desc X729A", "2", "2026-11-02".equals(day[0]) ? "12.34" : "23.45"),
+                            tuple("X729A", "desc X729A", "2", "2026-11-02".equals(day[1]) ? "12.34" : "23.45"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-11-10 2026-11-04", "2026-11-04 2026-11-10"})
+        void shouldNameTheDate_whenATickedCodeHasNoFeeOnIt(String days) throws Exception {
+            MockHttpServletRequest request = tick(bill(calendar(days), "X731A", "1"), "X730A", "2");
+
+            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+
+            assertThat(model.getCombinedMsgs())
+                    .containsOnlyOnce("has no fee")
+                    .contains("<font color='red'>Error: service code X730A has no fee on 2026-11-04. Use Back to"
+                            + " Edit to change the date or the code; an administrator can add the fee.</font>");
+            assertThat(model.getCalculationHtml())
+                    .contains("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>X730A</td>"
+                            + "<td align='right'>No fee on 2026-11-04</td></tr>")
+                    .contains("Total for 2026-11-04: 11.11", "Total for 2026-11-10: 22.45")
+                    .doesNotContain("99.99");
+            assertThat(model.isSaveRefused()).isTrue();
+            confirm(request);
+            assertRefusedUnpriced(request);
+            verifyNoClaimWritten();
+        }
+
+        @Test
+        void shouldPriceATickedPercentageCodeAtItsOwnRate_whenThePagePostsAnother() {
+            MockHttpServletRequest request = tick(bill(calendar("2026-04-02"), "A007A", "1"), "E409A", "1");
+            request.setParameter("price_xml_E409A", "");
+            request.setParameter("perc_xml_E409A", "0.9");
+
+            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+
+            assertThat(model.getTotalAmount()).isEqualTo("45.00");
+            assertThat(model.getCalculationHtml()).contains("Percentage : 30.00 x 0.50 = 15.00");
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = "")
+        void shouldBillOneUnit_whenTheTickedCodeHasNoCount(String unit) {
+            MockHttpServletRequest request = tick(bill(calendar("2026-11-08")), "X731A", unit);
+            confirm(request);
+
+            service.assemble(request, user);
+
+            ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
+            verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("11.11"), lines.capture());
+            assertThat(lines.getValue()).extracting(BillingServiceLine::code, BillingServiceLine::unit)
+                    .containsExactly(tuple("X731A", "1"));
+        }
+
+        @Test
+        void shouldBillTheCodeInCapitals_whenTheGridNamesItInLowerCase() {
+            MockHttpServletRequest request = tick(bill(calendar("2026-11-08")), "x729a", "3");
+            confirm(request);
+
+            service.assemble(request, user);
+
+            ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
+            verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("70.35"), lines.capture());
+            assertThat(lines.getValue()).extracting(BillingServiceLine::code, BillingServiceLine::unit,
+                            BillingServiceLine::price)
+                    .containsExactly(tuple("X729A", "3", "23.45"));
+        }
+
+        @Test
+        void shouldIgnoreAParameter_whenItIsNotAGridCode() {
+            MockHttpServletRequest request = bill(calendar("2026-11-08"), "X731A", "1");
+            // Neither names a grid code: the old loop billed each as a code it made up.
+            request.setParameter("code_xml_", "checked");
+            request.setParameter("xcode_xml_X729A", "checked");
+
+            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+
+            assertThat(model.getCombinedMsgs()).isEmpty();
+            assertThat(model.getTotalAmount()).isEqualTo("11.11");
+            verify(billingServiceDao).findByServiceCodeAndLatestDate(eq("X731A"), any());
+            verify(billingServiceDao, never()).findByServiceCodeAndLatestDate(eq("X729A"), any());
+            verify(billingServiceDao, never()).findByServiceCodeAndLatestDate(eq(""), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("a fee that has ended")
+    class EndedFees {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-11-04 2026-11-05", "2026-11-05 2026-11-04"})
+        void shouldRefuseTheDateTheFeeHasEnded_whenItsTerminationDateIsReached(String days) {
+            endingFee("X733A", "2026-11-05");
+
+            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar(days), "X733A", "1"), user);
+
+            assertThat(model.getCombinedMsgs())
+                    .containsOnlyOnce("is not billable")
+                    .contains("<font color='red'>Error: service code X733A is not billable on 2026-11-05: its fee's"
+                            + " termination date is 2026-11-05. Use Back to Edit to change the date or the code.</font>");
+            assertThat(model.getCalculationHtml())
+                    .contains("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>X733A</td>"
+                            + "<td align='right'>Not billable on 2026-11-05</td></tr>")
+                    .contains("Total for 2026-11-04: 8.00", "Total for 2026-11-05: 0.00");
+            assertThat(model.isSaveRefused()).isTrue();
+        }
+
+        @Test
+        void shouldSayTheFeeHasNoTerminationDate_whenNoneIsStored() {
+            endingFee("X733A", null);
+
+            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar("2026-11-04"), "X733A", "1"), user);
+
+            assertThat(model.getCombinedMsgs()).contains("Error: service code X733A is not billable on 2026-11-04:"
+                    + " its fee has no termination date, which an administrator can set. Use Back to Edit to change"
+                    + " the date or the code.");
+            assertThat(model.isSaveRefused()).isTrue();
+        }
+
+        @ParameterizedTest(name = "ticked in the grid: {0}")
+        @ValueSource(booleans = {false, true})
+        void shouldWriteNoClaim_whenASaveArrivesForADateTheFeeHasEnded(boolean ticked) throws Exception {
+            endingFee("X733A", "2026-11-05");
+            MockHttpServletRequest request = ticked
+                    ? tick(bill(calendar("2026-11-04 2026-11-06"), "A007A", "1"), "X733A", "1")
+                    : bill(calendar("2026-11-04 2026-11-06"), "A007A", "1", "X733A", "1");
+            assertThat(service.assemble(request, user).getCombinedMsgs())
+                    .contains("service code X733A is not billable on 2026-11-06");
+            confirm(request);
+
+            assertRefusedUnpriced(request);
+            verifyNoClaimWritten();
+        }
+
+        @Test
+        void shouldAskWhetherTheCodeIsInForceOnEachDate_whenSeveralDatesAreChosen() {
+            service.assemble(bill(calendar("2026-11-02 2026-11-08"), "X729A", "1"), user);
+
+            verify(billingServiceDao).findBillingCodesByCodeAndTerminationDate("X729A",
+                    ConversionUtils.fromDateString("2026-11-02"));
+            verify(billingServiceDao).findBillingCodesByCodeAndTerminationDate("X729A",
+                    ConversionUtils.fromDateString("2026-11-08"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a fee row whose stored amount is not a number")
+    class StoredAmounts {
+
+        // The fee form stores what an administrator typed in a code's fee, a blank included; such a
+        // row failed the page without naming the code.
+        @ParameterizedTest(name = "fee \"{0}\", percentage \"{1}\"")
+        @CsvSource(nullValues = "NULL", value = {
+                "NULL, NULL",
+                "'', ''",
+                "'  ', NULL",
+                "abc, ''",
+        })
+        void shouldNameTheCode_whenItsStoredFeeIsNotANumber(String value, String percentage) {
+            storedFee("X734A", value, percentage);
+            MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
+
+            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+
+            assertThat(model.getCombinedMsgs()).contains("<font color='red'>Error: service code X734A has no fee on"
+                    + " 2026-11-04: its stored fee is not a number. Use Back to Edit to change the date or the code;"
+                    + " an administrator can correct the fee.</font>");
+            assertThat(model.getCalculationHtml())
+                    .contains("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>X734A</td>"
+                            + "<td align='right'>No fee on 2026-11-04</td></tr>")
+                    .endsWith("Total: 30.00</td></tr>");
+            assertThat(model.isSaveRefused()).isTrue();
+            confirm(request);
+
+            assertRefusedUnpriced(request);
+            verifyNoClaimWritten();
+        }
+
+        @ParameterizedTest(name = "percentage \"{0}\"")
+        @ValueSource(strings = {"x", "  "})
+        void shouldNameTheCode_whenItsStoredPercentageIsNotANumber(String percentage) {
+            storedFee("X734A", ".00", percentage);
+
+            BillingShortcutPg2ViewModel model = service.assemble(
+                    bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1"), user);
+
+            assertThat(model.getCombinedMsgs()).contains("Error: service code X734A has no fee on 2026-11-04: its"
+                    + " stored percentage is not a number. Use Back to Edit to change the date or the code; an"
+                    + " administrator can correct the percentage.");
+            assertThat(model.isSaveRefused()).isTrue();
+        }
+
+        @ParameterizedTest(name = "fee \"{0}\"")
+        @NullSource
+        @ValueSource(strings = {"", "abc", "0.00"})
+        void shouldBillThePercentage_whenAPercentageCodeHasNoFeeThatIsANumber(String value) {
+            storedFee("X734A", value, "0.50");
+            MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
+
+            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+
+            assertThat(model.getCombinedMsgs()).doesNotContain("Error");
+            assertThat(model.getCalculationHtml()).contains("Percentage : 30.00 x 0.50 = 15.00");
+            assertThat(model.getTotalAmount()).isEqualTo("45.00");
+        }
+
+        @Test
+        void shouldBillTheZeroFee_whenNoPercentageIsStored() {
+            storedFee("X734A", "0.00", null);
+            MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
+            assertThat(service.assemble(request, user).isSaveRefused()).isFalse();
+            confirm(request);
+
+            service.assemble(request, user);
+
+            ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
+            verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("30.00"), lines.capture());
+            assertThat(lines.getValue()).extracting(BillingServiceLine::code, BillingServiceLine::price)
+                    .containsExactly(tuple("A007A", "30.00"), tuple("X734A", "0.00"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a code with two fee rows on one effective date")
+    class TwoFeeRows {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                older row first       | 5:10.00 9:12.00
+                newer row first       | 9:12.00 5:10.00
+                unsaved row first     | -:10.00 5:12.00
+                unsaved row second    | 5:12.00 -:10.00
+                neither row is stored | -:12.00 -:10.00
+                """)
+        void shouldBillTheCodeOnceAtTheNewestRow_whenTwoRowsShareItsEffectiveDate(String scenario, String rows) {
+            List<BillingService> found = Arrays.stream(rows.split(" ")).map(row -> {
+                String[] idAndValue = row.split(":");
+                BillingService fee = code("X735A", idAndValue[1], "");
+                if (!"-".equals(idAndValue[0])) {
+                    fee.setBillingserviceNo(Integer.parseInt(idAndValue[0]));
+                }
+                return fee;
+            }).toList();
+            when(billingServiceDao.findByServiceCodeAndLatestDate(eq("X735A"), any())).thenReturn(found);
+            MockHttpServletRequest request = bill(calendar("2026-11-04"), "X735A", "1");
+            confirm(request);
+
+            service.assemble(request, user);
+
+            ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
+            verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("12.00"), lines.capture());
+            assertThat(lines.getValue()).as(scenario).extracting(BillingServiceLine::code, BillingServiceLine::price)
+                    .containsExactly(tuple("X735A", "12.00"));
+        }
+    }
+
+    /**
+     * Stubs a fee of 8.00 from 2026-01-01 that ends: the in-force check refuses it from
+     * {@code termination} on, as the DAO's {@code terminationDate > day} does, and on every day when
+     * no termination date is stored.
+     */
+    private void endingFee(String serviceCode, String termination) {
+        BillingService fee = code(serviceCode, "8.00", "");
+        fee.setTerminationDate(termination == null ? null : ConversionUtils.fromDateString(termination));
+        // doAnswer, so stubbing does not run setUp's answer for the in-force check with no arguments.
+        doAnswer(call -> ConversionUtils.fromDateString("2026-01-01").after(call.getArgument(1)) ? List.of() : List.of(fee))
+                .when(billingServiceDao).findByServiceCodeAndLatestDate(eq(serviceCode), any());
+        doAnswer(call -> fee.getTerminationDate() != null && fee.getTerminationDate().after(call.getArgument(1))
+                ? List.of(serviceCode) : List.of())
+                .when(billingServiceDao).findBillingCodesByCodeAndTerminationDate(eq(serviceCode), any());
+    }
+
+    /**
+     * Ticks {@code serviceCode} in page 1's grid with {@code unit} beside it (none posted when null),
+     * and posts page 1's hidden fields for it with a fee that is in force on none of the dates, so a
+     * test sees they are not read.
+     */
+    private static MockHttpServletRequest tick(MockHttpServletRequest request, String serviceCode, String unit) {
+        request.setParameter("code_xml_" + serviceCode, "checked");
+        if (unit != null) {
+            request.setParameter("unit_xml_" + serviceCode, unit);
+        }
+        request.setParameter("desc_xml_" + serviceCode, "FAKE description page 1 showed");
+        request.setParameter("price_xml_" + serviceCode, "99.99");
+        request.setParameter("perc_xml_" + serviceCode, "");
+        request.setParameter("sli_xml_" + serviceCode, "false");
+        return request;
+    }
+
     /**
      * Stubs the dated fee lookup as the DAO answers it.
      *
@@ -459,7 +803,14 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         fee.setDescription("desc " + serviceCode);
         fee.setValue(value);
         fee.setPercentage(percentage);
+        fee.setTerminationDate(ConversionUtils.fromDateString("9999-12-31"));
         return fee;
+    }
+
+    /** {@code serviceCode}'s one fee row, in force on every date, stored with this fee and percentage. */
+    private void storedFee(String serviceCode, String value, String percentage) {
+        when(billingServiceDao.findByServiceCodeAndLatestDate(eq(serviceCode), any()))
+                .thenReturn(List.of(code(serviceCode, value, percentage)));
     }
 
     /** The service dates as page 1's calendar writes them: one per line, in the order chosen. */

@@ -52,13 +52,14 @@ public class BillingValidationException extends RuntimeException {
                 + " registry prompt, or ask an administrator to check the code lists."),
         /**
          * A hospital bill reached Save with a service date it cannot be priced on: a code with no fee that
-         * day, or a date that is missing or is not a date. Its Confirmation page names the date and code
-         * and offers no Save, so only a stale or replayed save gets here.
+         * day or whose fee has ended, or a date that is missing, repeated or is not a date. Its
+         * Confirmation page names the date and code and offers no Save, so only a stale or replayed save
+         * gets here.
          */
-        HOSPITAL_DATE_NOT_PRICED("Nothing was saved: a service code on this hospital bill has no fee on one of"
-                + " its service dates, or a service date is missing or is not a date. Open Hospital Billing again"
-                + " and choose Next; the Confirmation page names the date and code to change. An administrator"
-                + " can add a missing fee.");
+        HOSPITAL_DATE_NOT_PRICED("Nothing was saved: a service code on this hospital bill cannot be billed on"
+                + " one of its service dates, or a service date is missing, repeated or is not a date. Open"
+                + " Hospital Billing again and choose Next; the Confirmation page names the date and code to"
+                + " change. An administrator can add a missing fee.");
 
         private final String publicMessage;
 

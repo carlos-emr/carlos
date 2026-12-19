@@ -30,8 +30,10 @@ import java.time.format.DateTimeParseException;
 import java.util.Calendar;
 import java.util.Enumeration;
 import java.util.GregorianCalendar;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Set;
@@ -105,7 +107,17 @@ public class BillingShortcutPg2Service {
     private static final Pattern SERVICE_DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final String UNIT_ERROR =
             errorLine("service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.");
+    /** Every other bill's unit count must be a number, as the main billing review requires. */
+    private static final String UNIT_NUMBER_ERROR =
+            errorLine("service units must be decimal numbers of at most four characters, such as 1 or 0.5.");
+    /** Refuses a stale or replayed Save of a bill that is not a Ministry claim and has such a count. */
+    static final String UNIT_NUMBER_SAVE_REJECTED =
+            "Save rejected: service units must be decimal numbers of at most four characters. Return to edit the bill.";
     private static final String PICK_FROM_CALENDAR = " Use Back to Edit and pick the service dates from the calendar.";
+    /** Page 1's grid checkbox for a service code: this prefix, then the code. */
+    private static final String FORM_CODE_PARAMETER = "code_xml_";
+    /** The unit count beside a grid code: this prefix, then the code as the checkbox names it. */
+    private static final String FORM_UNIT_PARAMETER = "unit_xml_";
 
     // The whole class runs read-write because the persist branch needs it.
     // The read-only no-save / calculate-only exits in {@link #assemble} get
@@ -185,7 +197,9 @@ public class BillingShortcutPg2Service {
         // The Confirmation offers no Save while it names an error, so these refuse a stale or
         // replayed save, before anything is written.
         if (review.unitRefused) {
-            throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
+            throw new BillingValidationException(
+                    BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))
+                            ? BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED : UNIT_NUMBER_SAVE_REJECTED);
         }
         if (!review.errors.isEmpty()) {
             throw new BillingValidationException(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
@@ -238,10 +252,18 @@ public class BillingShortcutPg2Service {
         if (serviceDates.isEmpty()) {
             review.errors.add(errorLine("no service date was chosen." + PICK_FROM_CALENDAR));
         }
+        Set<LocalDate> chosen = new HashSet<>();
         for (String text : serviceDates) {
             LocalDate day = serviceDay(text);
             if (day == null) {
                 review.errors.add(errorLine("\"" + SafeEncode.forHtml(text) + "\" is not a service date."
+                        + PICK_FROM_CALENDAR));
+                continue;
+            }
+            if (!chosen.add(day)) {
+                // The calendar takes a day off the list when it is picked again, so only an edited
+                // or replayed request names a day twice; it would bill that day twice.
+                review.errors.add(errorLine("service date " + day + " is listed more than once."
                         + PICK_FROM_CALENDAR));
                 continue;
             }
@@ -474,9 +496,9 @@ public class BillingShortcutPg2Service {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private CalcResult calculate(HttpServletRequest request, String serviceDate) {
-        // Resolve the per-row service codes pulled out of `serviceDate{i}` /
-        // `serviceUnit{i}` request params. Same loop unrolled the legacy JSP
-        // ran. Layered on top: form-based codes from `code_xml_*` etc.
+        // Prices the bill on one service date: first the typed rows (`serviceDate{i}` with
+        // `serviceUnit{i}`), then the codes ticked in page 1's grid (`code_xml_<code>`), each at the
+        // fee in force on that date.
         int NUMTYPEINFIELD = 5;
         CalcResult result = new CalcResult();
         List<BillingServiceLine> lines = new ArrayList<>();
@@ -503,53 +525,46 @@ public class BillingShortcutPg2Service {
 
         java.util.Date billDate = ConversionUtils.fromDateString(serviceDate);
         for (int i = 0; i < recordCount; i++) {
-            List<BillingService> fees = billingServiceDao.findByServiceCodeAndLatestDate(billrec[i], billDate);
-            if (fees.isEmpty()) {
-                // No fee in force on this date, as before a code's first fee: the claim cannot be
-                // priced, so refuse it rather than save it without the code (#7300). A stored fee
-                // of 0.00 is a fee, and is billed as one.
-                String code = SafeEncode.forHtml(billrec[i]);
-                result.errors.add(errorLine("service code " + code + " has no fee on " + serviceDate
-                        + ". Use Back to Edit to change the date or the code; an administrator can add the fee."));
-                unpricedRows.append("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>").append(code)
-                        .append("</td><td align='right'>No fee on ").append(serviceDate).append("</td></tr>");
+            BillingService fee = feeInForce(billrec[i], billDate, serviceDate, result, unpricedRows);
+            if (fee == null) {
                 continue;
             }
-            for (BillingService bs : fees) {
-                String desc = bs.getDescription();
-                String price = bs.getValue() == null ? "" : bs.getValue();
-                String perc = bs.getPercentage();
-                if ((!price.isEmpty() && BillingMoney.isPositive(price)) || perc == null || perc.isEmpty()) {
-                    lines.add(new BillingServiceLine(billrec[i], desc, billrecunit[i], price));
-                } else {
-                    if (!"allAboveCode".equals(rulePerc) && rulePercLabelNum == -1) {
-                        rulePercLabelNum = (i - 1 == -1) ? 0 : i - 1;
-                    }
-                    percentageRows.add(new PercentageCodeRow(billrec[i], perc, billrecunit[i], desc));
+            if (isFeeLine(fee)) {
+                lines.add(new BillingServiceLine(billrec[i], fee.getDescription(), billrecunit[i], fee.getValue()));
+            } else {
+                if (!"allAboveCode".equals(rulePerc) && rulePercLabelNum == -1) {
+                    rulePercLabelNum = (i - 1 == -1) ? 0 : i - 1;
                 }
+                percentageRows.add(new PercentageCodeRow(billrec[i], fee.getPercentage(), billrecunit[i],
+                        fee.getDescription()));
             }
         }
 
-        // Form-based service codes: parameter names matching `code_xml_*`
-        // are visible in the request param map; iterate and pair up each
-        // `code_xml_X` with its sibling `desc_xml_X`, `price_xml_X`,
-        // `perc_xml_X`, `unit_xml_X`. Form-side codes use `_` separator.
-        Enumeration<String> e = request.getParameterNames();
-        while (e.hasMoreElements()) {
-            String temp = e.nextElement();
-            if (!temp.contains("code_xml_")) continue;
-            temp = temp.substring("code_".length());
-            String desc = request.getParameter("desc_" + temp);
-            String fee = request.getParameter("price_" + temp);
-            String perc = request.getParameter("perc_" + temp);
-            String tempUnit = request.getParameter("unit_" + temp);
-            if (tempUnit == null || tempUnit.isEmpty()) tempUnit = "1";
-            String code = temp.substring("xml_".length()).toUpperCase();
-            if ((fee != null && !fee.isEmpty() && BillingMoney.isPositive(fee))
-                    || perc == null || perc.isEmpty()) {
-                lines.add(new BillingServiceLine(code, desc, tempUnit, fee == null ? "" : fee));
+        // Codes ticked in page 1's grid post as code_xml_<code>, with their count in
+        // unit_xml_<code>. Each is priced as a typed code is, at the fee in force on this date. The
+        // grid's hidden price, percentage and description are page 1's display of today's fee, so
+        // they are not read: a ticked code was billed at today's rate on an earlier date, and with
+        // no fee at all on a date before its first fee.
+        Enumeration<String> names = request.getParameterNames();
+        while (names.hasMoreElements()) {
+            String name = names.nextElement();
+            if (!name.startsWith(FORM_CODE_PARAMETER) || name.length() == FORM_CODE_PARAMETER.length()) {
+                continue;
+            }
+            String formCode = name.substring(FORM_CODE_PARAMETER.length());
+            String code = formCode.toUpperCase(Locale.ROOT);
+            String unit = request.getParameter(FORM_UNIT_PARAMETER + formCode);
+            if (unit == null || unit.isEmpty()) {
+                unit = "1";
+            }
+            BillingService fee = feeInForce(code, billDate, serviceDate, result, unpricedRows);
+            if (fee == null) {
+                continue;
+            }
+            if (isFeeLine(fee)) {
+                lines.add(new BillingServiceLine(code, fee.getDescription(), unit, fee.getValue()));
             } else {
-                percentageRows.add(new PercentageCodeRow(code, perc, tempUnit, desc));
+                percentageRows.add(new PercentageCodeRow(code, fee.getPercentage(), unit, fee.getDescription()));
             }
         }
 
@@ -564,14 +579,16 @@ public class BillingShortcutPg2Service {
             }
         }
 
-        // A bad count on a Ministry claim is an error, not a warning: the save is refused.
-        if (BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))) {
-            for (BillingServiceLine line : lines) {
-                if (!BillingReviewServiceParam.isMinistryServiceCount(line.unit())) {
-                    result.unitRefused = true;
-                    result.errors.add(UNIT_ERROR);
-                    return result;
-                }
+        // A bad count is an error, not a warning: the save is refused. A Ministry claim's count must be
+        // a whole number from 1 to 99; any other bill's must be a number, as the main billing review
+        // requires, where one that was not failed the page.
+        boolean ministryBill = BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER));
+        for (BillingServiceLine line : lines) {
+            String refusal = unitRefusal(ministryBill, line.unit());
+            if (refusal != null) {
+                result.unitRefused = true;
+                result.errors.add(refusal);
+                return result;
             }
         }
 
@@ -641,6 +658,103 @@ public class BillingShortcutPg2Service {
         result.bdPercs = bdPercs;
         result.size = size;
         return result;
+    }
+
+    /**
+     * The fee row {@code code} is billed at on {@code day}, judged as the main billing review judges
+     * a code: the newest row on the latest effective date on or before the day, which must not have
+     * terminated ({@link BillingServiceDao#findBillingCodesByCodeAndTerminationDate}). The row's
+     * amount, its fee or for a percentage code its percentage, is a number. When the code cannot be
+     * billed that day, adds the error that refuses the save and the review row that names the date,
+     * and returns {@code null}.
+     */
+    private BillingService feeInForce(String code, java.util.Date day, String serviceDate,
+                                      CalcResult result, StringBuilder unpricedRows) {
+        BillingService fee = null;
+        for (BillingService row : billingServiceDao.findByServiceCodeAndLatestDate(code, day)) {
+            // Two rows can share an effective date, such as an administrator's edit beside an
+            // imported fee. The code is billed once, at the newest, as page 1's grid shows it; it
+            // used to be billed once per row.
+            if (fee == null || isNewer(row, fee)) {
+                fee = row;
+            }
+        }
+        String shown = SafeEncode.forHtml(code);
+        if (fee == null) {
+            // No fee in force on this date, as before a code's first fee: the claim cannot be
+            // priced, so refuse it rather than save it without the code (#7300). A stored fee of
+            // 0.00 is a fee, and is billed as one.
+            result.errors.add(errorLine("service code " + shown + " has no fee on " + serviceDate
+                    + ". Use Back to Edit to change the date or the code; an administrator can add the fee."));
+            unpricedRows.append(unpricedRow(shown, "No fee on " + serviceDate));
+            return null;
+        }
+        if (billingServiceDao.findBillingCodesByCodeAndTerminationDate(code, day).isEmpty()) {
+            // The fee has ended, as the main billing review refuses it: the Ministry would reject
+            // the claim. The review counts a fee without a termination date as ended too.
+            String ended = fee.getTerminationDate() == null
+                    ? "its fee has no termination date, which an administrator can set"
+                    : "its fee's termination date is " + ConversionUtils.toDateString(fee.getTerminationDate());
+            result.errors.add(errorLine("service code " + shown + " is not billable on " + serviceDate + ": "
+                    + ended + ". Use Back to Edit to change the date or the code."));
+            unpricedRows.append(unpricedRow(shown, "Not billable on " + serviceDate));
+            return null;
+        }
+        boolean feeLine = isFeeLine(fee);
+        if (number(feeLine ? fee.getValue() : fee.getPercentage()) == null) {
+            // The fee form lets an administrator leave a code's fee blank, or type one that is not a
+            // number; such a code failed the page, without naming it.
+            String stored = feeLine ? "fee" : "percentage";
+            result.errors.add(errorLine("service code " + shown + " has no fee on " + serviceDate + ": its stored "
+                    + stored + " is not a number. Use Back to Edit to change the date or the code; an administrator"
+                    + " can correct the " + stored + "."));
+            unpricedRows.append(unpricedRow(shown, "No fee on " + serviceDate));
+            return null;
+        }
+        return fee;
+    }
+
+    /** True when {@code row} was stored after {@code than}; a row not yet stored has no id and is oldest. */
+    private static boolean isNewer(BillingService row, BillingService than) {
+        Integer id = row.getId();
+        Integer otherId = than.getId();
+        return id != null && (otherId == null || id > otherId);
+    }
+
+    /**
+     * True when {@code fee} bills as an amount: it has a positive value, or no percentage. Otherwise
+     * it is a percentage of the bill's other codes.
+     */
+    private static boolean isFeeLine(BillingService fee) {
+        BigDecimal price = number(fee.getValue());
+        String percentage = fee.getPercentage();
+        return (price != null && price.signum() > 0) || percentage == null || percentage.isEmpty();
+    }
+
+    /** {@code text} as a number, or {@code null} when it is blank or is not one. */
+    private static BigDecimal number(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(text.trim());
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
+    }
+
+    /** The error that refuses {@code unit} on a bill of this kind, or {@code null} when it can be priced. */
+    private static String unitRefusal(boolean ministryBill, String unit) {
+        if (ministryBill) {
+            return BillingReviewServiceParam.isMinistryServiceCount(unit) ? null : UNIT_ERROR;
+        }
+        return BillingReviewServiceParam.isValidMultiplier(unit) ? null : UNIT_NUMBER_ERROR;
+    }
+
+    /** A red review row for a code that cannot be billed; {@code code} must already be encoded. */
+    private static String unpricedRow(String code, String reason) {
+        return "<tr bgcolor='#FFDDDD'><td align='right' width='20%'>" + code + "</td><td align='right'>"
+                + reason + "</td></tr>";
     }
 
     /**
@@ -862,7 +976,10 @@ public class BillingShortcutPg2Service {
         List<String> warnings = new ArrayList<>();
         /** Encoded error lines; any one of them refuses the save. */
         List<String> errors = new ArrayList<>();
-        /** A Ministry claim's unit is not a whole number from 1 to 99, so nothing was priced. */
+        /**
+         * A unit count cannot be priced, so nothing was: a Ministry claim's is not a whole number from 1
+         * to 99, or another bill's is not a number.
+         */
         boolean unitRefused;
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();

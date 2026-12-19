@@ -27,21 +27,31 @@
  * from 5 December) is named with that day by the Confirmation, which then offers Back to Edit alone,
  * and a Save replayed past it is refused and writes nothing (#7300); with that day moved to 5 December
  * and a FAKE 0.00 code typed in lower case in row 4 below a blank row 3, Save stores every code on
- * each claim at its own day's fee, as the review charged it. Page 1 posts nothing for a future second
- * service date beside an admission date, a dx code that is not a number, or a referral number that
- * is not six digits, and posts once they are put right.
+ * each claim at its own day's fee, as the review charged it. Codes ticked in page 1's grid, which
+ * page 1 posts with today's fee, are charged each day's own fee too: on 7 then 4 December, the review
+ * names a ticked code with no fee on the 4th and one whose fee ends on the 6th on the 7th, offers
+ * Back to Edit alone, and once both are unticked Save stores the ticked code on each claim at that
+ * day's fee. A code stored with a blank fee, and a private bill's unit count that is not a number, are
+ * named by the review, which offers Back to Edit alone. Page 1 posts nothing for a future second
+ * service date beside an admission date, a dx code that is not a number, or a referral number that is
+ * not six digits, and posts once they are put right.
  * Before #5055 the Master Record had no Hospital Billing link (#654 removed it), so this check failed
  * at its first step; the service-date calendar then threw on open ("Maximum call stack size
  * exceeded"), Save reopened page 1 instead of closing, and a translated Next posted its label, which
  * the service never priced or saved. Before #7283 the review charged every day the first day's fees.
  * Before #7300 a code with no fee on a day was left off that day's claim without a word; until the
- * same change the service also stopped reading codes at the first blank row. As in OSCAR 19, page 1
- * read only rows 1 to 3 in capitals and checked only the first date it came to, the admission date
- * when there was one, so its later dates, dx and referral checks were never reached.
- * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP), and three FAKE fee codes
+ * same change the service also stopped reading codes at the first blank row. Until the grid's codes
+ * were priced by day, a ticked code was billed every day at the fee page 1 read today, even before its
+ * first fee or after its fee ended, and the blank fee and the unit that is not a number failed the
+ * review with an error page. As in OSCAR 19, page 1 read only rows 1 to 3 in capitals and checked only
+ * the first date it came to, the admission date when there was one, so its later dates, dx and
+ * referral checks were never reached.
+ * Fixtures: runWorkflow FAKE- patient (Ontario, the login's provider as MRP), and five FAKE fee codes
  * (unused Q###Q codes described by the run's marker: one with three dated rates, one whose only rate
- * starts on 5 December, one at 0.00). Every claim row written for that patient, and the codes' rates,
- * are removed and re-checked in cleanup. Implements coverage-plan billing-shortcut.
+ * starts on 5 December, one at 0.00, one whose fee ends on 6 December, one with a blank fee), three
+ * of them added to the grid of the billing form page 1 opens with. Every claim row written for that
+ * patient, the codes' rates and their grid rows are removed and re-checked in cleanup. Implements
+ * coverage-plan billing-shortcut.
  */
 
 const h = require('./lib/playwright-harness');
@@ -423,7 +433,7 @@ async function workflow(s) {
   // #7300's step adds one whose only rate starts on 5 December, so it has no fee on 4 December, and
   // one at 0.00, which is a fee and is billed.
   const fakeCodes = [];
-  const fakeCode = rates => {
+  const fakeCode = (rates, termination = '9999-12-31') => {
     for (let tries = 0; tries < 20; tries++) {
       const code = `Q${require('node:crypto').randomInt(1000).toString().padStart(3, '0')}Q`;
       if (fakeCodes.includes(code)
@@ -431,7 +441,7 @@ async function workflow(s) {
       fakeCodes.push(code);
       sql.execute(rates.map(([from, value]) => `INSERT INTO billingservice (service_compositecode, service_code,
         description, value, percentage, billingservice_date, specialty, region, anaesthesia, termination_date, sliFlag, gstFlag)
-        VALUES ('', ${q(code)}, ${q(marker)}, ${q(value)}, '', ${q(from)}, '', 'ON', '00', '9999-12-31', 0, 0)`).join(';\n'));
+        VALUES ('', ${q(code)}, ${q(marker)}, ${q(value)}, '', ${q(from)}, '', 'ON', '00', ${q(termination)}, 0, 0)`).join(';\n'));
       return code;
     }
     throw new Error('Every FAKE fee code tried is already in billingservice');
@@ -446,6 +456,29 @@ async function workflow(s) {
   const feeCode = fakeCode([['2010-01-01', '21.10'], ['2026-11-01', '32.40'], ['2026-12-05', '43.20']]);
   const unpricedCode = fakeCode([['2026-12-05', '5.67']]);
   const zeroCode = fakeCode([['2010-01-01', '0.00']]);
+  // The grid step's code whose fee ends on 6 December: billable on the 4th, not on the 7th.
+  const endedCode = fakeCode([['2010-01-01', '7.89']], '2026-12-06');
+  // A code whose fee an administrator left blank, which the fee form stores as it is.
+  const blankCode = fakeCode([['2010-01-01', '']]);
+  // Page 1's grid lists the active codes of the form its link names (billForm). The grid step adds
+  // the FAKE codes to it, after any of that form's own codes, and removes them by their row ids.
+  const gridRows = [];
+  const inGrid = (billForm, code) => {
+    h.assert(sql.value(`SELECT COUNT(*) FROM ctl_billingservice WHERE service_code=${q(code)}`) === '0',
+      `${code} is already on a billing form`);
+    const [typeName = 'FAKE', groupName = 'FAKE'] = sql.rows(`SELECT servicetype_name, service_group_name
+      FROM ctl_billingservice WHERE servicetype=${q(billForm)} AND service_group='Group1' LIMIT 1`)[0] || [];
+    sql.execute(`INSERT INTO ctl_billingservice (servicetype_name, servicetype, service_code, service_group_name,
+      service_group, status, service_order) VALUES (${q(typeName)}, ${q(billForm)}, ${q(code)}, ${q(groupName)},
+      'Group1', 'A', 999)`);
+    gridRows.push(...sql.rows(`SELECT id FROM ctl_billingservice WHERE service_code=${q(code)}`).map(([id]) => Number(id)));
+  };
+  s.cleanup(() => {
+    if (!gridRows.length) return;
+    sql.execute(`DELETE FROM ctl_billingservice WHERE id IN (${gridRows.join(',')})`);
+    h.assert(sql.value(`SELECT COUNT(*) FROM ctl_billingservice WHERE id IN (${gridRows.join(',')})`) === '0',
+      'The FAKE grid rows were not removed');
+  });
   const rateOn = (code, day) => sql.value(`SELECT value FROM billingservice WHERE service_code=${q(code)}
     AND billingservice_date<=${q(day)} ORDER BY billingservice_date DESC LIMIT 1`);
 
@@ -616,7 +649,7 @@ async function workflow(s) {
       });
       const answer = await replay.text();
       h.assert(replay.status() === 200
-        && answer.includes('Nothing was saved: a service code on this hospital bill has no fee on one of its service dates'),
+        && answer.includes('Nothing was saved: a service code on this hospital bill cannot be billed on one of its service dates'),
       `A replayed Save answered ${replay.status()} without saying that nothing was saved`);
       h.assert(claims().length === 0 && sql.value(`SELECT COUNT(*) FROM billing_on_item
         WHERE service_code IN (${q(unpricedCode)}, ${q(zeroCode)})`) === '0', 'A replayed Save wrote a claim');
@@ -682,6 +715,145 @@ async function workflow(s) {
         `The ${day} claim's items are ${JSON.stringify(items)}, not ${JSON.stringify(expectedItems(day))} (cents, units)`);
         h.assert(cents(total) === charges.days[day], `The ${day} claim totals ${total}, not the review's charge`);
       });
+    } finally {
+      await zone.close();
+    }
+  });
+
+  // Page 1's grid posts each ticked code with the fee page 1 read today, and the service billed that
+  // fee on every day, so a day before a rate change was charged the new rate, a day before a code's
+  // first fee was charged a fee it did not have, and a fee that had ended was still billed. Each
+  // ticked code is now priced as a typed one is, at the fee in force on each day.
+  await s.step('codes ticked in page 1\'s grid are charged each day\'s own fee, and one with no fee or an ended fee on a day is named (#7283, #7300)', async () => {
+    removeClaims();
+    const billForm = new URL(await master.locator('#hospitalBillingLink').getAttribute('href'), master.url())
+      .searchParams.get('billForm') || '';
+    [feeCode, unpricedCode, endedCode].forEach(code => inGrid(billForm, code));
+    const { zone, page } = await openInZone(s, 'America/Toronto', 'hospital-billing-grid');
+    try {
+      const tick = code => page.locator(`input[type="checkbox"][name="code_xml_${code}"]`);
+      for (const code of [feeCode, unpricedCode, endedCode]) {
+        h.assert(await tick(code).count() === 1, `Page 1's grid does not offer ${code} (billForm "${billForm}")`);
+      }
+      const today = isoDay(new Date());
+      const posted = await page.locator(`input[name="price_xml_${feeCode}"]`).inputValue();
+      h.assert(cents(posted) === cents(rateOn(feeCode, today)) && cents(posted) !== cents(rateOn(feeCode, '2026-12-04')),
+        `Page 1 posts ${feeCode} at ${posted}, not today's fee ${rateOn(feeCode, today)}, which differs from 4 December's`);
+
+      const days = ['2026-12-07', '2026-12-04'];
+      await selectServiceDays(page, days);
+      h.assert(JSON.stringify(await boxDays(page)) === JSON.stringify(days),
+        `The calendar recorded ${await boxDays(page)}, not ${days}`);
+      const filled = await fillBill(page, { admission: ADMITTED, provider });
+      if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
+      for (const code of [feeCode, unpricedCode, endedCode]) await tick(code).check();
+      await page.locator(`input[name="unit_xml_${feeCode}"]`).fill('2');
+      await next(page);
+      const body = await page.locator('body').innerText();
+      h.assert(body.includes(`service code ${unpricedCode} has no fee on 2026-12-04.`) && body.includes('No fee on 2026-12-04')
+        && !body.includes(`service code ${unpricedCode} has no fee on 2026-12-07`),
+      `The Confirmation does not name the ticked ${unpricedCode} on 4 December alone as a code with no fee`);
+      h.assert(body.includes(`service code ${endedCode} is not billable on 2026-12-07: its fee's termination date is 2026-12-06.`)
+        && body.includes('Not billable on 2026-12-07') && !body.includes(`service code ${endedCode} is not billable on 2026-12-04`),
+      `The Confirmation does not name the ticked ${endedCode} on 7 December alone as a code whose fee has ended`);
+      const buttons = await confirmationButtons(page);
+      h.assert(JSON.stringify(buttons) === JSON.stringify(['Back to Edit']),
+        `The Confirmation of a bill it cannot price offers ${JSON.stringify(buttons)}, not Back to Edit alone`);
+      h.assert(claims().length === 0, 'Next wrote a claim for a bill it cannot price');
+
+      // Untick the two the review named: the bill then saves each day at that day's fees.
+      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await h.assertNotErrorPage(page, 'shortcut page 1 after a review of ticked codes');
+      for (const code of [feeCode, unpricedCode, endedCode]) {
+        h.assert(await tick(code).isChecked(), `Back to Edit lost the tick on ${code}`);
+      }
+      h.assert(await page.locator(`input[name="unit_xml_${feeCode}"]`).inputValue() === '2',
+        `Back to Edit lost ${feeCode}'s count`);
+      await tick(unpricedCode).uncheck();
+      await tick(endedCode).uncheck();
+      await page.locator('input[name="xml_vdate"]').fill(ADMITTED);
+      await page.keyboard.press('Escape');
+      if (await page.locator('select[name="xml_provider"]').inputValue() !== physician) {
+        await page.locator('select[name="xml_provider"]').selectOption(physician);
+      }
+      await next(page);
+      const fixed = await page.locator('body').innerText();
+      h.assert(!fixed.includes('Error:'), `The ticked bill's review still shows ${fixed.match(/Error:[^\n]*/)}`);
+      const expectedItems = day => ({ [CODE]: [cents(rateOn(CODE, day)), 1], [feeCode]: [2 * cents(rateOn(feeCode, day)), 2] });
+      const dayCharge = day => Object.values(expectedItems(day)).reduce((sum, [amount]) => sum + amount, 0);
+      const charges = await reviewCharges(page);
+      h.assert(charges.claims === 2 && days.every(day => charges.days[day] === dayCharge(day))
+        && charges.total === dayCharge(days[0]) + dayCharge(days[1]),
+      `The ticked bill's review charges ${JSON.stringify(charges)}, not each day its own fees`);
+
+      const closed = page.waitForEvent('close', { timeout: 20000 });
+      closed.catch(() => {});
+      h.relabelStrictPage(page, CLOSING_WINDOW);
+      const since = s.recorder.requestFailures.length;
+      await h.withExpectedDialogs(page, async () => {
+        await page.locator('input[type="submit"][name="button"][value="Save"]').click({ noWaitAfter: true });
+        await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '2',
+          'Save did not write one claim for each day of the ticked bill');
+      });
+      await closed;
+      h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
+      const byCode = entries => JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)));
+      claims().forEach((id, index) => {
+        const day = days[index];
+        const [billed, total] = sql.rows(`SELECT billing_date, total FROM billing_on_cheader1 WHERE id=${Number(id)}`)[0];
+        const items = sql.rows(`SELECT service_code, fee, ser_num, service_date FROM billing_on_item
+          WHERE ch1_id=${Number(id)} ORDER BY id`);
+        h.assert(billed === day && items.every(([, , , served]) => served === day),
+          `Claim ${index + 1} is dated ${billed} with items dated ${items.map(item => item[3])}, not ${day}`);
+        h.assert(byCode(items.map(([code, fee, units]) => [code.trim(), [cents(fee), Number(units)]]))
+          === byCode(Object.entries(expectedItems(day))),
+        `The ${day} claim's items are ${JSON.stringify(items)}, not ${JSON.stringify(expectedItems(day))} (cents, units)`);
+        h.assert(cents(total) === charges.days[day], `The ${day} claim totals ${total}, not the review's charge`);
+      });
+    } finally {
+      await zone.close();
+    }
+  });
+
+  // A private bill's unit count that is not a number, and a code stored with a blank fee, failed the
+  // review with an error page that named neither; the review now names each and offers no Save.
+  await s.step('a private bill\'s unit count that is not a number, and a code stored with a blank fee, are named by the review, which offers no Save', async () => {
+    removeClaims();
+    const { zone, page } = await openInZone(s, 'America/Toronto', 'hospital-billing-unreadable');
+    try {
+      const day = '2026-12-04';
+      await selectServiceDays(page, [day]);
+      const filled = await fillBill(page, { admission: ADMITTED, provider });
+      if (filled.physician !== physician) await page.locator('select[name="xml_provider"]').selectOption(physician);
+      await page.locator('input[name="serviceDate1"]').fill(blankCode);
+      await page.locator('input[name="serviceUnit1"]').fill('1');
+      await next(page);
+      const body = await page.locator('body').innerText();
+      h.assert(body.includes(`service code ${blankCode} has no fee on ${day}: its stored fee is not a number.`)
+        && body.includes(`No fee on ${day}`),
+      `The Confirmation does not name ${blankCode}, whose stored fee is blank, on ${day}`);
+      h.assert(JSON.stringify(await confirmationButtons(page)) === JSON.stringify(['Back to Edit']),
+        'The Confirmation of a code with a blank fee offers a Save');
+      h.assert(claims().length === 0, 'Next wrote a claim for a code with a blank fee');
+
+      await confirmButton(page, 'Back to Edit', SAVE_ROUTE);
+      await h.assertNotErrorPage(page, 'shortcut page 1 after a review of a blank fee');
+      await page.locator('input[name="serviceDate1"]').fill('');
+      await page.locator('input[name="serviceUnit1"]').fill('');
+      await page.locator('select[name="xml_billtype"]').selectOption('PAT | Bill Patient');
+      await page.locator('input[name="serviceUnit0"]').fill('x');
+      await page.locator('input[name="xml_vdate"]').fill(ADMITTED);
+      await page.keyboard.press('Escape');
+      if (await page.locator('select[name="xml_provider"]').inputValue() !== physician) {
+        await page.locator('select[name="xml_provider"]').selectOption(physician);
+      }
+      await next(page);
+      const units = await page.locator('body').innerText();
+      h.assert(units.includes('service units must be decimal numbers of at most four characters'),
+        `The Confirmation of a private bill with unit "x" does not say the unit must be a number: ${units.match(/Error:[^\n]*/)}`);
+      h.assert(JSON.stringify(await confirmationButtons(page)) === JSON.stringify(['Back to Edit']),
+        'The Confirmation of a unit that is not a number offers a Save');
+      h.assert(claims().length === 0, 'Next wrote a claim for a unit that is not a number');
     } finally {
       await zone.close();
     }
