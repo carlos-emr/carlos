@@ -784,6 +784,31 @@ test('native PDF audit requires status, MIME and complete PDF bytes and disposes
   }
 });
 
+test('native PDF audit recognises a PDF viewer with no embed by its document type, and nothing else', async () => {
+  // Chromium 161, which the packages bundle, shows a PDF in a document with an empty body and neither
+  // marker the older viewer had; only the document's content type says it is a PDF.
+  const pdf = Buffer.from('%PDF-2.0\n' + 'x'.repeat(150) + '\n%%EOF\n');
+  for (const [contentType, valid] of [['application/pdf', true], ['text/html', false], [null, false]]) {
+    let fetched = false;
+    const page = {
+      locator: () => ({ innerText: async () => '', allTextContents: async () => [], count: async () => 0 }),
+      evaluate: async () => {
+        if (contentType === null) throw new Error('Execution context was destroyed');
+        return contentType;
+      },
+      url: () => 'https://127.0.0.1/carlos/demographic/printDemoLabelAction',
+      context: () => ({ request: { get: async () => {
+        fetched = true;
+        return { status: () => 200, headers: () => ({ 'content-type': 'application/pdf;charset=UTF-8' }), body: async () => pdf,
+          dispose: async () => {} };
+      } } }),
+    };
+    if (valid) assert.equal(await harness.assertNotErrorPage(page, 'document', {allowPdf: true}), 'Validated PDF document');
+    else await assert.rejects(harness.assertNotErrorPage(page, 'document', {allowPdf: true}), /blank page/);
+    assert.equal(fetched, valid, `${contentType} should ${valid ? '' : 'not '}be fetched as a PDF`);
+  }
+});
+
 test('a failed request knows whether the document that issued it went away', async () => {
   const recorder = createRecorder();
   const page = fakePage();
