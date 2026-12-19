@@ -394,11 +394,13 @@ public class MessagingManagerImpl implements MessagingManager {
      * <p>The id is returned whether or not the message links patients: the Bulk Patient Dashboard
      * reports from it whether its notice reached a provider.</p>
      */
+    @Override
     public Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
         return sendSystemMessage(loggedInInfo, systemMessage, false);
     }
 
     /** {@inheritDoc} */
+    @Override
     public Integer sendSystemMessageToEveryRecipient(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
         return sendSystemMessage(loggedInInfo, systemMessage, true);
     }
