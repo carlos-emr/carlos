@@ -172,6 +172,16 @@ class MsgMessageDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should send from location 0 when the location lookup answers null")
+    void shouldSendFromLocationZero_whenTheLocationLookupAnswersNull() {
+        OscarCommLocationsDao unanswered = mock(OscarCommLocationsDao.class);
+        when(unanswered.findByCurrent1(1)).thenReturn(null);
+        registerMock(OscarCommLocationsDao.class, unanswered);
+
+        assertThat(new MsgMessageData().getCurrentLocationId()).isZero();
+    }
+
+    @Test
     @DisplayName("should leave out a deactivated recipient instead of adding an empty entry")
     void shouldLeaveOutDeactivatedRecipient_whenBuildingTheRecipientList() {
         MessengerGroupManager groups = mock(MessengerGroupManager.class);
