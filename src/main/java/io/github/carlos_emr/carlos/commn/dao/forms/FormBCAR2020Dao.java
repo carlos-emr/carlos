@@ -41,6 +41,11 @@ public class FormBCAR2020Dao extends AbstractDaoImpl<FormBCAR2020> {
      * MariaDB exposes a zero timestamp to Hibernate as null. Passing it to the entity
      * constructor would cause @PrePersist to replace it with today's timestamp.
      * Keep the exact stored value in the database and require both headers on this chart.
+     * The caller must include this copy in the revision transaction and propagate any failure
+     * so that the insert and header are rolled back together.
+     *
+     * @throws IllegalArgumentException when chart or revision identifiers are invalid
+     * @throws IllegalStateException when the insert did not copy exactly one field
      */
     public void copyUndatedField(int patient, int source, int destination, int page, String field, boolean longText) {
         if (source <= 0 || destination <= source || patient <= 0) {

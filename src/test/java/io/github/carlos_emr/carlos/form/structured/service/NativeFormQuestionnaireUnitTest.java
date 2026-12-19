@@ -75,6 +75,16 @@ class NativeFormQuestionnaireUnitTest {
     }
 
     @Test
+    void alternateGeometryMustBePresentAndBoundToAVerifiedPrimaryLayout() {
+        var assets = new HashMap<>(Map.of("assets/numeric-pages.json", "{}"));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", JSON.readTree(LEGACY), assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("numeric");
+        assets.put("assets/geometry-numeric.json", "{}");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", JSON.readTree(LEGACY), assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("primary");
+    }
+
+    @Test
     void reconstructsNativeControlsFromItemsAndInlineLayout() throws Exception {
         assertThat(project(resource(TEMPLATE))).isEqualTo(JSON.readTree(LEGACY));
     }

@@ -209,6 +209,34 @@ class NativeRehabWorkflowIntegrationTest {
         assertThat(save(form, source, high).columns()).containsEntry("ActPaidWk", "60");
     }
 
+    @Test void uncheckingEducationAppliesTheFallbackEvenForAnUntouchedHistoricalString() throws Exception {
+        var form = definition("self-management");
+        var source = fresh(form);
+        var old = new HashMap<>(source.values().columns());
+        old.put("healthEducationHours", "n/a");
+        old.put("healthEducationScore", "3");
+        var flags = new HashMap<>(source.values().flags());
+        flags.put("healthEducationY", true);
+        var history = new RehabSnapshot(42, 7, 7, source.created(), source.studyId(),
+                new LegacyFormValues(old, flags, Map.of()), Map.of());
+        var values = new HashMap<String, String>();
+        old.forEach((key, value) -> values.put(key, value == null ? "" : value));
+        values.putAll(Map.of("formCreated", source.created(), "studyID", source.studyId(), "submit", "save",
+                "confirmedIncomplete", "", "healthEducationScore", "1"));
+        var saved = new RehabSubmission(history.fingerprint(), values).validate(history, form);
+        assertThat(saved.columns()).containsEntry("healthEducationHours", "n/a").containsEntry("healthEducationScore", "1");
+        assertThat(saved.flags()).containsEntry("healthEducationY", false);
+    }
+
+    @Test void onlyExplicitRehabilitationActionsCanTriggerCompletion() throws Exception {
+        var form = definition("self-management");
+        var source = fresh(form);
+        assertThatThrownBy(() -> save(form, source, Map.of("submit", "unknown")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("action");
+        assertThatThrownBy(() -> new RehabSubmission(source.fingerprint(), Map.of()).validate(source, form))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("action");
+    }
+
     @Test void missingMeansUseAnEmptyLegacyValueAndNeverAnOversizedMarker() throws Exception {
         var form = definition("self-efficacy");
         var source = fresh(form);

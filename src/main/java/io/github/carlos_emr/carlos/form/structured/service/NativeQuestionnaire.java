@@ -64,6 +64,12 @@ final class NativeQuestionnaire {
     /** Old pinned releases have neither a capability contract nor any Questionnaires. */
     static JsonNode project(String id, String release, JsonNode legacy, Map<String, String> assets,
                             Map<String, byte[]> resources) throws IOException {
+        if (assets.containsKey("assets/numeric-pages.json")) {
+            require(assets.containsKey("assets/geometry-numeric.json"), "Missing numeric page geometry");
+        }
+        if (assets.containsKey("assets/geometry-numeric.json") || assets.containsKey("assets/geometry-5036.json")) {
+            require(assets.containsKey(NativeGeometry.ASSET), "Alternate geometry requires primary geometry");
+        }
         if (resources.isEmpty() && !assets.containsKey(NativeFormRequirements.ASSET)) return legacy;
         require(assets.containsKey(NativeFormRequirements.ASSET), "Missing Questionnaire requirements");
         var expected = new HashSet<>(Set.of(PRIMARY));

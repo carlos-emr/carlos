@@ -39,6 +39,25 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 class NativeLegacyReservationUnitTest {
     @Test
+    void reservationSurvivesOpeningEvictionsAndCanBeRetriedAfterRollback() {
+        var account = new Security();
+        account.setSecurityNo(78);
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInSecurity()).thenReturn(account);
+        when(actor.getLoggedInProviderNo()).thenReturn("125");
+        var editors = NativeEditors.forSession(new MockHttpSession());
+        String view = "formBCAR2020pg1";
+        editors.legacy(actor, view, 11, 3, false);
+        assertThatThrownBy(() -> editors.saveLegacy(actor, view, 11, 3, true, () -> {
+            for (int source = 4; source < 100; source++) editors.legacy(actor, view, 11, source, false);
+            throw new IllegalStateException("rollback");
+        })).hasMessage("rollback");
+        assertThat(editors.saveLegacy(actor, view, 11, 3, true, () -> 100)).isEqualTo(100);
+        assertThatThrownBy(() -> editors.saveLegacy(actor, view, 11, 3, true, () -> 101))
+                .isInstanceOf(RehabSubmission.Stale.class);
+    }
+
+    @Test
     void failedWriteCanRetryButAnInFlightOrCommittedOpeningCannotBeUsedAgain() throws Exception {
         var account = new Security();
         account.setSecurityNo(78);

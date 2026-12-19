@@ -85,15 +85,24 @@ function checkLayout(resource) {
     check(algorithm && simpleValue(algorithm, 'valueCoding') && algorithm.valueCoding?.system === ALGORITHM_SYSTEM
         && algorithm.valueCoding.code === 'semver' && /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}$/.test(resource.version),
         'Expected a version algorithm (SDC sdc-2) using the CARLOS semver convention (SDC sdc-3)');
-    for (const page of resource.item) for (const item of page.item ?? []) {
-        const system = BASE + 'CodeSystem/' + layout.template.id + '/' + item.linkId;
+    check(Array.isArray(layout.template?.pages) && layout.template.pages.length > 0, 'Missing layout pages');
+    checkOptions(resource.item, layout.template.id);
+}
+
+function checkOptions(items, form) {
+    const pending = [...items];
+    while (pending.length) {
+        const item = pending.pop();
+        for (const child of item.item ?? []) pending.push(child);
+        const system = BASE + 'CodeSystem/' + form + '/' + item.linkId;
         for (const option of item.answerOption ?? []) {
+            const choices = Object.keys(option).filter(key => /^_?value[A-Z]/.test(key));
+            check(choices.length === 1 && choices[0] === 'valueCoding', 'Expected exactly one coded answer value');
             const coding = option.valueCoding;
             check(coding?.code && coding.system === system && coding.display,
                 'Expected a local coded option with system and display (SDC sdc-base-1, sdc-base-2)');
         }
     }
-    check(Array.isArray(layout.template?.pages) && layout.template.pages.length > 0, 'Missing layout pages');
 }
 
 function simpleValue(extension, valueKey) {
@@ -145,9 +154,12 @@ function main([schemaPath, forms, rourke, ...extra]) {
         + 'Checked CARLOS layout attachments and SDC markers. Full profile validation is separate.');
 }
 
-try {
-    main(process.argv.slice(2));
-} catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
+if (require.main === module) {
+    try {
+        main(process.argv.slice(2));
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+    }
 }
+module.exports = {checkOptions};

@@ -1006,6 +1006,12 @@ async function rehabCalculationChecks(browser) {
     assert.equal(await submit(), undefined);
     await input('trial1').fill('1');
     assert.equal(await input('average').inputValue(), '2.3', 'Reverting the edit must restore the original score');
+    for (const invalid of ['-0.4', '9999.4']) {
+        await input('cost').fill(invalid);
+        await next.click();
+        assert.match(dialogs.at(-1), /9999/);
+        assert.equal(await input('cost').inputValue(), invalid);
+    }
     await input('cost').fill('10000');
     await next.click();
     assert.match(dialogs.at(-1), /9999/);

@@ -207,6 +207,15 @@ class BcarAdapterTest {
         }
     }
 
+    @Test void ageUsesThePageOneDisplayKeyForTheStoredBirthDate() {
+        var field = new Field("t_patientDOB_2", Kind.TEXT, 1, true, null, List.of());
+        var binding = new BcarLayout.Binding(field, new Coordinate(0, "t_patientDOB"));
+        var layout = new BcarLayout(Map.of(field.key(), binding), Map.of(1, List.of()),
+                new BcarWorkflow(List.of(), Map.of(), Map.of(), Map.of(1, Map.of()), Map.of()));
+        var opened = BcarSnapshot.project(layout, 9, 42, 42, "", "888888", Map.of(), chart()).opening(layout, 1);
+        assertThat(opened.context()).containsEntry("birthDate", "1984-02-03");
+    }
+
     @Test void ambiguousBirthDatesRemainVisibleWithoutAnAgeCalculation() {
         var field = new Field("t_patientDOB", Kind.TEXT, 1, true, null, List.of());
         var layout = new BcarLayout(Map.of(field.key(), new BcarLayout.Binding(field, new Coordinate(0, field.key()))),

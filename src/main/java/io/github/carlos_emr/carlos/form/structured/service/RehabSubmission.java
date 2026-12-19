@@ -94,9 +94,13 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
      */
     public LegacyFormValues validate(RehabSnapshot snapshot, NativeFormRegistry.Definition definition) {
         try {
+            String action = switch (posted.get("submit")) {
+                case "save" -> "save";
+                case "exit" -> "saveExit";
+                case null, default -> throw new IllegalArgumentException("Unknown rehabilitation action");
+            };
             return validate(snapshot, definition.bindings(),
-                    values -> definition.requiresCompletion("exit".equals(posted.get("submit"))
-                            ? "saveExit" : "save", values), RehabWorkflow.read(definition));
+                    values -> definition.requiresCompletion(action, values), RehabWorkflow.read(definition));
         } catch (java.io.IOException ex) {
             throw new IllegalStateException("Cannot load questionnaire rules", ex);
         }

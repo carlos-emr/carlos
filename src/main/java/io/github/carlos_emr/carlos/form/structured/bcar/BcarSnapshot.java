@@ -159,8 +159,11 @@ record BcarSnapshot(int patient, int source, int latest, String created, String 
             context.put("demographicNo", patient);
             context.put("measurementsUrl", "/encounter/MeasurementData");
             context.put("today", LocalDate.now().toString());
-            var dob = birthDate(values.columns().getOrDefault("t_patientDOB", ""));
-            if (dob != null) context.put("birthDate", dob.toString());
+            layout.bindings().values().stream()
+                    .filter(b -> b.field().page() == 1 && "t_patientDOB".equals(b.name()))
+                    .map(b -> values.columns().getOrDefault(b.field().key(), ""))
+                    .findFirst().map(BcarSnapshot::birthDate)
+                    .ifPresent(dob -> context.put("birthDate", dob.toString()));
         }
         return new Opening(created, "", fingerprint(page), values, Set.of(), context, issues, false);
     }

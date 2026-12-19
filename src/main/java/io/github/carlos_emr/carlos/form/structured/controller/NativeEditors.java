@@ -154,8 +154,14 @@ final class NativeEditors implements Serializable {
             if (reservations != null && reservations.contains(key)) throw new RehabSubmission.Stale();
             consume(key, required);
         } else {
+            if (!legacy.containsKey(key) && legacy.size() >= CAPACITY) {
+                // Never evict an opening between the write and its commit or rollback.
+                String oldest = legacy.keySet().stream()
+                        .filter(open -> reservations == null || !reservations.contains(open))
+                        .findFirst().orElseThrow(RehabSubmission.Stale::new);
+                legacy.remove(oldest);
+            }
             legacy.merge(key, 1, (a, b) -> Math.min(CAPACITY, a + b));
-            while (legacy.size() > CAPACITY) legacy.pollFirstEntry();
         }
     }
 

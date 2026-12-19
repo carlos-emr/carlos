@@ -174,7 +174,20 @@ class NativeRehab {
     update({rule, triggers, output, placeholder}, key) {
         const changed = Array.from(triggers).some(input => this.changed(input));
         this.failed.delete(rule.output);
-        if (rule.operation === 'round' && !changed) return;
+        if (rule.operation === 'round') {
+            if (!changed) return;
+            // A fractional entry outside the allowed range must remain visible for correction.
+            const raw = this.view.read(rule.output);
+            const amount = Number(raw);
+            for (const limit of this.spec.ranges ?? []) {
+                if (limit.fields.includes(rule.output) && raw &&
+                    (amount < limit.minimum || (!limit.confirmation && amount > limit.maximum))) {
+                    this.failed.set(rule.output, {key: rule.output,
+                        message: 'Enter a value between ' + limit.minimum + ' and ' + limit.maximum + '.'});
+                    return;
+                }
+            }
+        }
         let result;
         const issue = changed && this.ambiguous(triggers);
         try {

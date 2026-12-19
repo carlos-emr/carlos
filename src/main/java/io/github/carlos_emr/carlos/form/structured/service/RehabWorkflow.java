@@ -329,6 +329,10 @@ final class RehabWorkflow {
     private static String calculate(JsonNode rule, LegacyFormValues candidate) {
         var inputs = rule.get("inputs");
         String operation = rule.get("operation").textValue();
+        if ("bands".equals(operation) && rule.has("whenChecked")
+                && !Boolean.TRUE.equals(candidate.flags().get(rule.get("whenChecked").textValue()))) {
+            return rule.get("otherwise").asText();
+        }
         if ("countChecked".equals(operation)) {
             return Long.toString(inputs.valueStream().filter(key -> Boolean.TRUE.equals(candidate.flags().get(key.textValue()))).count());
         }
@@ -358,8 +362,6 @@ final class RehabWorkflow {
             case "round" -> missing > 0 ? "" : sum.setScale(0, RoundingMode.HALF_UP).toPlainString();
             case "mappedSum" -> sum.toPlainString();
             case "bands" -> {
-                if (rule.has("whenChecked") && !Boolean.TRUE.equals(candidate.flags().get(rule.get("whenChecked").textValue())))
-                    yield rule.get("otherwise").asText();
                 require(sum.signum() >= 0);
                 int band = 0;
                 var minimums = rule.get("minimums");
