@@ -3,19 +3,16 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/FormBCAR2020Dao.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.0,
-    "instructions": 88.9908256880734,
-    "branches": 64.28571428571429,
-    "missedLines": [
-      58
-    ],
+    "lines": 100.0,
+    "instructions": 93.33333333333333,
+    "branches": 85.71428571428571,
+    "missedLines": [],
     "missedBranchLines": [
-      57,
       98,
       102
     ],
     "executableLines": 20,
     "sourceBlob": "10166f6bede86cdc0f239701c9cd54cbd37eaf14"
   },
-  "evidenceSha256": "f7e651a999192188affb69c5c66adf06afd65efa61c7fdc5252d4c0633cec0ec"
+  "evidenceSha256": "147fb0d791124ebd6821d080e12fe8be22a4391001c8fea8d0541b85c61d4777"
 }

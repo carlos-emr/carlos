@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeVisitRowAdapter.java",
   "kind": "floor",
   "floor": {
-    "lines": 51.06382978723404,
-    "instructions": 46.80327868852459,
-    "branches": 32.94117647058823,
+    "lines": 51.773049645390074,
+    "instructions": 52.897350993377486,
+    "branches": 33.734939759036145,
     "missedLines": [
-      70,
       112,
       113,
       145,
@@ -78,8 +77,6 @@
       370
     ],
     "missedBranchLines": [
-      69,
-      82,
       111,
       116,
       146,
@@ -130,5 +127,5 @@
     "executableLines": 141,
     "sourceBlob": "c87da6a04d3cd7c553319365264a32c69977fb47"
   },
-  "evidenceSha256": "f7e651a999192188affb69c5c66adf06afd65efa61c7fdc5252d4c0633cec0ec"
+  "evidenceSha256": "147fb0d791124ebd6821d080e12fe8be22a4391001c8fea8d0541b85c61d4777"
 }
