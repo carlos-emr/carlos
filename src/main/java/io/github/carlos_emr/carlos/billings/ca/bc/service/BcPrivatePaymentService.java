@@ -15,9 +15,12 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Records a payment or a refund on one line of a private BC bill (Receive Payment), and settles
- * the line when nothing is owed on it, in one commit.
+ * the line when nothing is owed on it, or makes it owed again when a refund leaves money owing on
+ * a line settled as paid, in one commit.
  *
  * <p>The invoice and then the line are locked first, in the order in which the unbill
  * ({@link BcClaimUnbillService}), the Adjust Bill save and the Teleplan writer lock them. A bill
@@ -69,13 +72,19 @@ public class BcPrivatePaymentService {
 
     /**
      * Records a payment, or a refund as a negative amount, on one line of an invoice, and settles
-     * the line as paid private when nothing is owed on it. Joins the caller's transaction when there
-     * is one, so that a caller can learn whether the payment committed.
+     * the line as paid private when nothing is owed on it. A refund that leaves money owing on a
+     * line settled as paid private (A) makes it owed again, as Bill Patient (P), the status a
+     * private bill is saved with. Joins the caller's transaction when there is one, so that a
+     * caller can learn whether the payment committed.
+     *
+     * <p>The amount and the payment type are written as given: the caller checks them first, as
+     * Receive Payment does (a finite amount within its limits, and a payment type it offers).</p>
      *
      * @param invoiceNo the invoice ({@code billing_no}) that the line must belong to
      * @param lineNo the line ({@code billingmaster_no})
-     * @param amount the amount received; negative for a refund
-     * @param paymentType the payment type id
+     * @param amount the amount received, already checked to be finite and within the caller's
+     *        limits; negative for a refund
+     * @param paymentType the id of a payment type the caller offers, already checked
      * @return {@link Outcome#RECORDED} when the payment is written; otherwise nothing was written
      */
     public Outcome receive(int invoiceNo, int lineNo, double amount, String paymentType) {
@@ -94,7 +103,20 @@ public class BcPrivatePaymentService {
         new BillingHistoryDAO().createBillingHistoryArchive(number, amount, paymentType);
         // The settle reads the history written above, in this transaction, and sets the status on
         // the locked line, so that the commit writes both.
-        new MSPReconcile().settleIfBalanced(number, line::setBillingstatus);
+        AtomicBoolean settled = new AtomicBoolean();
+        new MSPReconcile().settleIfBalanced(number, status -> {
+            settled.set(true);
+            line.setBillingstatus(status);
+        });
+        if (amount < 0 && !settled.get() && isPaidPrivate(line.getBillingstatus())) {
+            // The settle only ever marks a line paid. Without this, a line refunded in full read
+            // paid private with nothing paid on it, and so could no longer be unbilled.
+            line.setBillingstatus(MSPReconcile.BILLPATIENT);
+        }
         return Outcome.RECORDED;
+    }
+
+    private static boolean isPaidPrivate(String status) {
+        return status != null && MSPReconcile.PAIDPRIVATE.equals(status.trim());
     }
 }

@@ -44,7 +44,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -300,6 +299,22 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldCommitTheDeletion_whenAPrivateBillPaidInFullWasRefundedInFull() {
+        int invoice = privateInvoice(0);
+        int line = privateLine(invoice);
+        assertThat(payments.receive(invoice, line, 25.50, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(committedLineStatus(line)).isEqualTo("A");
+        // The refund makes the line owed again, so it no longer reads paid private.
+        assertThat(payments.receive(invoice, line, -25.50, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(committedLineStatus(line)).isEqualTo("P");
+
+        assertThat(service.unbillInvoice(invoice)).isEqualTo(Outcome.DELETED);
+
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("D");
+        assertThat(committedLineStatus(line)).isEqualTo("D");
+    }
+
+    @Test
     void shouldLeaveTheAppointmentBilled_whenItsPrivateBillIsPartPaid() {
         appointmentNo = appointment("B");
         int invoice = privateInvoice(appointmentNo);
@@ -336,7 +351,7 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
             }
 
             Future<Outcome> unbill = worker.submit(() -> service.unbillInvoice(invoice));
-            awaitBlockedBy(payment, unbill);
+            LockWaitObserver.awaitBlockedBy(payment, unbill, "The unbill did not wait for the payment's locks");
             payment.commit();
 
             assertThat(unbill.get(10, TimeUnit.SECONDS)).isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
@@ -405,6 +420,11 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
             row.setBillingMasterNo(line);
             row.setStatus("P");
             row.setCreationDate(new Date());
+            // NOT NULL in the BC schema; BillingHistoryDAO copies them from the line.
+            row.setPractitionerNo("FAKE01");
+            row.setBillingType(MSPReconcile.BILLTYPE_PRI);
+            row.setSeqNum("");
+            row.setAmount("25.50");
             row.setAmountReceived(amountReceived);
             row.setPaymentTypeId(paymentType);
             entityManager.persist(row);
@@ -460,27 +480,6 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
                 assertThat(rows.next()).isTrue();
             }
         }
-    }
-
-    /**
-     * Waits until another session waits for a lock {@code holder} holds, so the test proves that the
-     * unbill waited for the payment rather than merely ran after it.
-     */
-    private static void awaitBlockedBy(Connection holder, Future<?> waiter) throws SQLException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        try (PreparedStatement probe = holder.prepareStatement(
-                "select count(*) from information_schema.sessions where blocker_id = session_id()")) {
-            while (!waiter.isDone() && System.nanoTime() < deadline) {
-                try (ResultSet rows = probe.executeQuery()) {
-                    if (rows.next() && rows.getLong(1) > 0) {
-                        return;
-                    }
-                }
-                // H2 gives up a lock wait after a second, so look often.
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
-            }
-        }
-        throw new AssertionError("The unbill did not wait for the payment's locks");
     }
 
     private boolean otherConnectionCanLock(String table, String key, int id) {

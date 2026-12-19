@@ -28,7 +28,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +35,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -118,6 +116,45 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
         assertThat(committedPayments(line)).containsExactlyInAnyOrder("10.0", "15.5");
     }
 
+    @Test
+    void shouldMakeThePaidLineOwedAgain_whenARefundLeavesMoneyOwing() {
+        int invoice = invoice("P");
+        int line = line(invoice, "P");
+        assertThat(service.receive(invoice, line, 25.50, CASH)).isEqualTo(Outcome.RECORDED);
+        assertThat(committedLineStatus(line)).isEqualTo("A");
+
+        // Ten of the 25.50 paid goes back to the patient: ten is owed on the line again.
+        assertThat(service.receive(invoice, line, -10.00, CASH)).isEqualTo(Outcome.RECORDED);
+
+        assertThat(committedLineStatus(line)).isEqualTo("P");
+        assertThat(committedPayments(line)).containsExactlyInAnyOrder("25.5", "-10.0");
+    }
+
+    @Test
+    void shouldKeepTheLinePaid_whenARefundLeavesNothingOwing() {
+        int invoice = invoice("P");
+        int line = line(invoice, "P");
+        assertThat(service.receive(invoice, line, 30.00, CASH)).isEqualTo(Outcome.RECORDED);
+
+        // The 4.50 paid over the bill goes back: the line is still paid in full.
+        assertThat(service.receive(invoice, line, -4.50, CASH)).isEqualTo(Outcome.RECORDED);
+
+        assertThat(committedLineStatus(line)).isEqualTo("A");
+        assertThat(committedPayments(line)).containsExactlyInAnyOrder("30.0", "-4.5");
+    }
+
+    @Test
+    void shouldLeaveAnOwingLineAsItWas_whenARefundIsRecorded() {
+        int invoice = invoice("O");
+        int line = line(invoice, "O");
+        assertThat(service.receive(invoice, line, 10.00, CASH)).isEqualTo(Outcome.RECORDED);
+
+        // A line never settled keeps its status: only a line marked paid is made owed again.
+        assertThat(service.receive(invoice, line, -10.00, CASH)).isEqualTo(Outcome.RECORDED);
+
+        assertThat(committedLineStatus(line)).isEqualTo("O");
+    }
+
     @ParameterizedTest(name = "invoice {0}, line {1}")
     @CsvSource({"D,D", "O,D", "D,O"})
     void shouldWriteNothing_whenTheBillWasDeleted(String invoiceStatus, String lineStatus) {
@@ -154,7 +191,7 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
             execute(unbill, "update billingmaster set billingstatus='D' where billingmaster_no=?", line);
 
             Future<Outcome> payment = worker.submit(() -> service.receive(invoice, line, 25.50, CASH));
-            awaitBlockedBy(unbill, payment);
+            LockWaitObserver.awaitBlockedBy(unbill, payment, "The payment did not wait for the unbill's locks");
             unbill.commit();
 
             assertThat(payment.get(10, TimeUnit.SECONDS)).isEqualTo(Outcome.BILL_DELETED);
@@ -256,27 +293,6 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
             statement.setInt(1, id);
             assertThat(statement.executeUpdate()).isOne();
         }
-    }
-
-    /**
-     * Waits until another session waits for a lock {@code holder} holds, so the test proves that the
-     * payment waited for the unbill rather than merely ran after it.
-     */
-    private static void awaitBlockedBy(Connection holder, Future<?> waiter) throws SQLException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        try (PreparedStatement probe = holder.prepareStatement(
-                "select count(*) from information_schema.sessions where blocker_id = session_id()")) {
-            while (!waiter.isDone() && System.nanoTime() < deadline) {
-                try (ResultSet rows = probe.executeQuery()) {
-                    if (rows.next() && rows.getLong(1) > 0) {
-                        return;
-                    }
-                }
-                // H2 gives up a lock wait after a second, so look often.
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
-            }
-        }
-        throw new AssertionError("The payment did not wait for the unbill's locks");
     }
 
     private boolean otherConnectionCanLock(String table, String key, int id) {
