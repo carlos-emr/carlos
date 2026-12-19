@@ -791,6 +791,71 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should write nothing when a recipient of a message that must reach every recipient is deactivated")
+        void shouldSendNothing_whenARequiredRecipientIsDeactivated() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
+                    new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+            live.setId(new ContactIdentifier("999105"));
+            live.setFirstName("Sam");
+            live.setLastName("FAKE-LIVE");
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(
+                    invocation -> "999105".equals(invocation.<ContactIdentifier>getArgument(1).getContactId()) ? live : null);
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104", "999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessageToEveryRecipient(loggedInInfo, systemMessage)).isNull();
+
+                // Counted, never named, as for the ordinary send.
+                assertThat(logs.messages()).containsExactly(
+                        "System message not sent: 1 of its 2 recipients are not active providers, and it must reach all of them");
+            }
+            // The live recipient gets nothing either: no message and no recipient row is written.
+            verify(mockMessageTblDao, never()).persist(any());
+            verify(mockMessageListDao, never()).persist(any());
+        }
+
+        @Test
+        @DisplayName("should deliver a message that must reach every recipient when all of them are active")
+        void shouldDeliverToEveryRecipient_whenEachRequiredRecipientIsActive() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
+                io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
+                        new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
+                member.setId(invocation.<ContactIdentifier>getArgument(1));
+                member.setFirstName("Sam");
+                member.setLastName("FAKE-LIVE");
+                return member;
+            });
+            OscarCommLocations location = new OscarCommLocations();
+            location.setId(3);
+            when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(location));
+            doAnswer(invocation -> {
+                invocation.<MessageTbl>getArgument(0).setId(80);
+                return null;
+            }).when(mockMessageTblDao).persist(any(MessageTbl.class));
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104", "999105"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.sendSystemMessageToEveryRecipient(loggedInInfo, systemMessage)).isEqualTo(80);
+
+                assertThat(logs.messages()).isEmpty();
+            }
+            org.mockito.ArgumentCaptor<MessageList> recipients = org.mockito.ArgumentCaptor.forClass(MessageList.class);
+            verify(mockMessageListDao, times(2)).persist(recipients.capture());
+            assertThat(recipients.getAllValues()).extracting(MessageList::getProviderNo)
+                    .containsExactlyInAnyOrder("999104", "999105");
+        }
+
+        @Test
         @DisplayName("should send nothing when every system message recipient is deactivated")
         void shouldSendNothing_whenEveryRecipientIsDeactivated() {
             grantMsgWritePrivilege();

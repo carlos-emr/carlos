@@ -395,6 +395,16 @@ public class MessagingManagerImpl implements MessagingManager {
      * reports from it whether its notice reached a provider.</p>
      */
     public Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
+        return sendSystemMessage(loggedInInfo, systemMessage, false);
+    }
+
+    /** {@inheritDoc} */
+    public Integer sendSystemMessageToEveryRecipient(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
+        return sendSystemMessage(loggedInInfo, systemMessage, true);
+    }
+
+    private Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage,
+                                      boolean everyRecipient) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_msg)");
         }
@@ -409,12 +419,19 @@ public class MessagingManagerImpl implements MessagingManager {
         String[] recipients = removeDuplicates(systemMessage.getRecipients());
 
         ArrayList<MsgProviderData> providerListing = messageData.getProviderStructure(loggedInInfo, recipients);
-        // A deactivated or unknown provider cannot receive a message and is left out. The callers
-        // (eForm notices, the bulk patient dashboard) learn nothing of it, so the log says so; it
-        // names neither the recipients nor the subject, which can identify a patient.
+        // A deactivated or unknown provider cannot receive a message. The ordinary send leaves them
+        // out and still writes the message for the others; its callers (eForm notices, the bulk
+        // patient dashboard) learn nothing of the omission, so the log says so. A caller that needs
+        // every recipient gets null instead, and nothing is written. The log names neither the
+        // recipients nor the subject, which can identify a patient.
         int unavailable = recipients.length - providerListing.size();
         if (providerListing.isEmpty()) {
             logger.warn("System message not sent: none of its {} recipient(s) is an active provider", unavailable);
+            return null;
+        }
+        if (unavailable > 0 && everyRecipient) {
+            logger.warn("System message not sent: {} of its {} recipients are not active providers,"
+                    + " and it must reach all of them", unavailable, recipients.length);
             return null;
         }
         if (unavailable > 0) {
