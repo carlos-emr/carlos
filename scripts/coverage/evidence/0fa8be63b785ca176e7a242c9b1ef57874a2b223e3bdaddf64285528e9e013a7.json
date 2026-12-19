@@ -1,0 +1,140 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "526e4e417a5dc3e08b763080d6204a84eeab4dd1",
+  "comparisonSha256": "dd2945e9355177f3c99e607c0ed452b1351770c05e37d93c9306707f36137f68",
+  "schemaVersion": 1,
+  "baselineCommit": "c50d372a674f5498d520927161d4c7d329702662",
+  "baselineSourceTree": "526e4e417a5dc3e08b763080d6204a84eeab4dd1",
+  "baselineReportSha256": "8292c2f3614b2a63d6b62188c9fac88290e9554306710460bb054cd5b6d4e995",
+  "baselineLane": "Ubuntu 26.04, JDK 25, full Maven Surefire H2 suite, JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e21788cb6fa5b86c197747948d93ec7ceb39dc1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBilling2Action.java": {
+      "lines": 98.41269841269842,
+      "instructions": 97.74193548387096,
+      "branches": 86.36363636363636,
+      "sourceBlob": "f9f1973c7fb4ca1b07b2b9f15a455cf27d331660"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "67e6e5a68798d79f7f1b08cbfe5277edcab56ee4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnStatusViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "sourceBlob": "67ab1f8f879a26d9c7a7c9a91ee56034362563b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnThirdPartyInvoiceViewModelAssembler.java": {
+      "lines": 92.3076923076923,
+      "instructions": 80.26315789473684,
+      "branches": 66.66666666666667,
+      "sourceBlob": "f2a15451d01e5980e59fc534d06ede5f20d9b465"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRaService.java": {
+      "lines": 100.0,
+      "instructions": 99.24337957124843,
+      "branches": 97.45762711864407,
+      "sourceBlob": "92fb98c454c2cb3b4019ea26d9d63e2a5086fdf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7c92b01ea0c131eb7b85e9995f1421c3ee6a90be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "lines": 78.8961038961039,
+      "instructions": 77.50939345142244,
+      "branches": 67.61006289308176,
+      "sourceBlob": "f895c344bb7d5fd7214f37941e94892b86243a1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDaoImpl.java": {
+      "lines": 92.53731343283582,
+      "instructions": 91.06529209621993,
+      "branches": 84.375,
+      "sourceBlob": "f61422bb903d54ce7c478d78df0f676b1686216c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 73.44398340248962,
+      "instructions": 72.44094488188976,
+      "branches": 64.86486486486487,
+      "sourceBlob": "e1cae92fe3adddf0e5dff1bb128ac1a3d47e70a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "lines": 83.58208955223881,
+      "instructions": 85.48009367681499,
+      "branches": 84.21052631578948,
+      "sourceBlob": "c8bdf0d2af650b86afbae77585ea6b67c68848e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e29aa02d868fb463ac5afab57ab7b9db860f9202"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDaoImpl.java": {
+      "lines": 81.25,
+      "instructions": 92.3076923076923,
+      "branches": 71.42857142857143,
+      "sourceBlob": "f4d257b0ddf20b217b5766c346e8bab080d8b836"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DxresearchReport2Action.java": {
+      "lines": 97.01492537313433,
+      "instructions": 98.53479853479854,
+      "branches": 87.5,
+      "sourceBlob": "6e48a76c380d951eafc5bddedb2aaf8832e43e5e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "lines": 90.8108108108108,
+      "instructions": 89.12175648702595,
+      "branches": 86.88524590163935,
+      "sourceBlob": "82cf2d0d8c42745cd4eda9b718e899872ed25e3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 99.53314659197012,
+      "branches": 96.71052631578948,
+      "sourceBlob": "ab53977750bbeba274e1c17721fb1f57adb58778"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 88.1159420289855,
+      "instructions": 90.82914572864321,
+      "branches": 78.10218978102189,
+      "sourceBlob": "f4819579628ec718a1d4b7d1f2f74d47f65fe399"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java": {
+      "lines": 80.28169014084507,
+      "instructions": 84.70588235294117,
+      "branches": 70.83333333333333,
+      "sourceBlob": "973e37d14fa8a73329e3e34449394439890da663"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Action2Utils.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "0480fc26caa392dd54e66ffec70916c285b4fc6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java": {
+      "lines": 70.78651685393258,
+      "instructions": 61.60337552742616,
+      "branches": 53.333333333333336,
+      "sourceBlob": "fdcbf6a25854e13fd1dd9a3888dab6ef03a3ad6b"
+    }
+  },
+  "baselineTestCounts": {
+    "tests": 58380,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 619
+  },
+  "baselineTestReportsSha256": "fad1df96a72775550f083b79f9a06ca490e5c6bde6f55b68c92c1c26f6cfb617",
+  "baselineTestReportsHashFormat": "SHA-256 of the Surefire TEST-*.xml name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}
