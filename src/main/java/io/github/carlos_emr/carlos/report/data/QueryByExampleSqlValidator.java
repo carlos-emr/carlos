@@ -307,7 +307,8 @@ public final class QueryByExampleSqlValidator {
         if (visitor.disallowedFunction || PROHIBITED_FUNCTION.matcher(syntax).find()) {
             throw new QueryByExampleValidationException("The query uses a function outside the allowed set");
         }
-        if (visitor.pipedQuery || SELECT_KEYWORD.matcher(syntax).results().count() > visitor.queryBlocks.size()) {
+        if (visitor.pipedQuery || visitor.tableStatementInFrom
+                || SELECT_KEYWORD.matcher(syntax).results().count() > visitor.queryBlocks.size()) {
             throw new QueryByExampleValidationException("The query could not be fully analyzed");
         }
         Set<String> tables = new HashSet<>();
@@ -421,9 +422,21 @@ public final class QueryByExampleSqlValidator {
         private boolean nonSelectCommonTableExpression;
         /** A pipe-syntax query ({@code FROM t |> ...}), which neither MariaDB nor MySQL runs. */
         private boolean pipedQuery;
+        /**
+         * A {@code TABLE} statement in a FROM list, {@code (TABLE t) x}, which MySQL runs as a derived
+         * table. The parser reads it as a table named {@code TABLE} with the alias {@code t}, so the
+         * table it reads is never visited.
+         */
+        private boolean tableStatementInFrom;
 
         @Override
         public <S> Void visit(Table table, S context) {
+            // TABLE is a reserved word in MariaDB and MySQL: no table read without quotes or a schema
+            // can have that name, so this is the parser's reading of a TABLE statement.
+            if (table.getSchemaName() == null && table.getName() != null
+                    && "table".equals(canonicalIdentifier(table.getName()))) {
+                tableStatementInFrom = true;
+            }
             // The base finder removes names matching derived-table aliases globally.
             // Security checks must include physical references even when a name is reused.
             // A common table expression is not a table: its query is checked where it is defined.

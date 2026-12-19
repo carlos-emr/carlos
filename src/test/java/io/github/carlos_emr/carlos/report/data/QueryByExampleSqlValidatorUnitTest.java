@@ -283,6 +283,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "WITH patients AS (SELECT demographic_no FROM demographic), seen AS (SELECT p.demographic_no FROM patients p"
                     + " JOIN appointment a ON a.demographic_no = p.demographic_no) SELECT COUNT(*) FROM seen",
             "WITH `patients` AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM patients",
+            "WITH p AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM p",
             "WITH patients AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM demographic"
                     + " WHERE demographic_no IN (SELECT demographic_no FROM patients)",
             "WITH patients AS (SELECT demographic_no FROM demographic) SELECT demographic_no FROM patients"
@@ -396,6 +397,92 @@ class QueryByExampleSqlValidatorUnitTest {
                 .hasMessage("The query could not be fully analyzed");
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
                 .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (TABLE security) t",
+            "SELECT * FROM (TABLE demographic) AS t",
+            "SELECT d.demographic_no FROM demographic d JOIN (table security) s ON 1 = 1",
+            "SELECT * FROM ((TABLE security)) t"
+    })
+    @DisplayName("refuses a TABLE statement in a FROM list, which the parser reads as a table named TABLE")
+    void shouldRefuseTheQuery_whenAFromListHoldsATableStatement(String sql) {
+        // MySQL runs (TABLE security) t as a derived table that reads security. The parser reads a
+        // table named TABLE with the alias security, so no check would see the table it reads.
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query could not be fully analyzed");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query could not be fully analyzed");
+    }
+
+    @Test
+    @DisplayName("reads a quoted or qualified name table as a table, not as a TABLE statement")
+    void shouldCheckATableNamedTable_whenItsNameIsQuotedOrQualified() throws Exception {
+        for (String sql : new String[] {"SELECT * FROM `table`", "SELECT * FROM carlos.table"}) {
+            assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(sql);
+            assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                    .isInstanceOf(QueryByExampleValidationException.class)
+                    .hasMessage("Queries may only read tables the reporting account is granted");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "TABLE security",
+            "SELECT d.demographic_no FROM demographic d, LATERAL (SELECT COUNT(*) AS n FROM security) s"
+    })
+    @DisplayName("checks the table a TABLE statement or a LATERAL subquery reads")
+    void shouldRefuseTheQuery_whenATableStatementOrLateralSubqueryReadsARestrictedTable(String sql) {
+        for (boolean template : new boolean[] {true, false}) {
+            assertThatThrownBy(() -> {
+                if (template) {
+                    QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos"));
+                } else {
+                    QueryByExampleSqlValidator.validate(sql, properties("carlos"));
+                }
+            }).isInstanceOf(QueryByExampleValidationException.class)
+                    .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+        }
+    }
+
+    @Test
+    @DisplayName("checks a subquery in a GROUPING SETS list")
+    void shouldRefuseTheQuery_whenAGroupingSetReadsARestrictedTable() {
+        String sql = "SELECT sex FROM demographic GROUP BY GROUPING SETS ((sex), ((SELECT user_name FROM security LIMIT 1)))";
+
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+    }
+
+    @Test
+    @DisplayName("accepts a LATERAL subquery that reads a reportable table")
+    void shouldAcceptTheTemplate_whenALateralSubqueryReadsAReportableTable() throws Exception {
+        String sql = "SELECT d.demographic_no FROM demographic d, LATERAL (SELECT COUNT(*) AS n FROM appointment) s";
+
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "WITH gone AS (DELETE FROM demographic RETURNING demographic_no) SELECT demographic_no FROM gone",
+            "WITH changed AS (UPDATE demographic SET last_name = 'FAKE' RETURNING demographic_no)"
+                    + " SELECT demographic_no FROM changed"
+    })
+    @DisplayName("refuses a WITH clause whose expression changes rows instead of reading them")
+    void shouldRefuseTheTemplate_whenACommonTableExpressionIsNotASelect(String sql) {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("Only SELECT statements are allowed");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("Only SELECT statements are allowed");
     }
 
     @org.junit.jupiter.api.Test
