@@ -218,17 +218,29 @@ def geometry(payload, assets):
     elif nav['mode'] == 'pager':
         require(len(nav['labels']) == len(nav['trailingLines']) == count == len(actions)
                 and form['profile'] == 'simple', 'Incomplete record navigation')
-    elif nav['mode'] == 'links':
-        require(len(nav['labels']) == count and all(nav['trailingNodes'] <= len(p['items']) for p in pages),
-                'Incomplete guide navigation')
+    elif nav['mode'] in ('links', 'spread'):
+        spread = nav['mode'] == 'spread'
+        if spread:
+            require(count > 1 and form['profile'] == 'visit-grid' and 'pages' not in workflow
+                    and workflow.get('banner') == 'assets/banner.png' and 'assets/banner.png' in assets,
+                    'Invalid combined guide')
+        else:
+            require(len(nav['labels']) == count, 'Unbound guide labels')
+        require(all(nav['trailingNodes'] <= len(p['items']) for p in pages), 'Incomplete guide navigation')
         if nav.get('calendar') == 'text':
             require(all(not f.get('readOnly') for f in fields.values() if f.get('valueType') == 'date'),
                     'Manual dates must remain editable')
         if 'graphSides' in nav:
             require(len(nav['graphSides']) == count, 'Graph placement missing')
         labels = {'save': 'Save', 'saveExit': 'Save and Exit', 'exit': 'Exit', 'browserPrint': 'Print'}
+        if spread:
+            labels['about'] = 'About'
+        positions = set()
         for item in nav.get('actionLabels', []):
-            require(item['page'] <= count and labels[item['key']] == item['text'].strip(), 'Unexpected guide action')
+            position = item['page'], item['side'], item['key']
+            require(type(item['page']) is int and item['page'] <= count and position not in positions
+                    and labels[item['key']] == item['text'].strip(), 'Unexpected guide action')
+            positions.add(position)
     elif nav['mode'] == 'rows':
         links = [link for row in nav['rows'] for link in row]
         require(len(actions) == len(nav['labels']) == count, 'Unbound geometry navigation labels or workflow')

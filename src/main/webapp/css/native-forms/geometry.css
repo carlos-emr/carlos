@@ -691,3 +691,14 @@ body:has(#sheet.single-page[data-surface=straw]) {background: #ffc}
     & .gl-print-row .growth-print {all: revert; width: 100px}
     & .gl-print-row .growth-print:focus-visible {outline: 2px solid #0055ab}
 }
+
+/* Guides published as an uninterrupted side-by-side series use the native
+   minimum width of each page. Navigation and editing remain on one form. */
+#sheet.visit-grid.guide-links.guide-spread {
+    display: table;
+    border-spacing: 2px;
+    & .form-grid {display:table-cell;vertical-align:top;padding:1px}
+    & .form-grid > p:last-child {margin-bottom:0}
+    & .guide-banner {text-align:center}
+    & .guide-banner img {all:revert;vertical-align:bottom}
+}

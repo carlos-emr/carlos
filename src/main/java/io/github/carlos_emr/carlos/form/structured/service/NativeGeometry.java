@@ -108,6 +108,11 @@ final class NativeGeometry {
         validator.expectWorkflow(workflow, pager, pages.size());
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
+        if ("spread".equals(navigation.path("mode").textValue())) {
+            check("visit-grid".equals(definition.path("profile").textValue()) && !workflow.has("pages")
+                    && "assets/banner.png".equals(workflow.path("banner").textValue())
+                    && images.contains("assets/banner.png"), "Invalid combined guide");
+        }
         boolean catalogue = pager && "catalogue".equals(navigation.path("surface").textValue());
         check(catalogue == workflow.has("catalogues"), "Unexpected catalogue layout");
         boolean manualDates = (pager || variant || "links".equals(navigation.path("mode").textValue()))
@@ -347,6 +352,23 @@ final class NativeGeometry {
                     "Invalid tab configuration");
             return false;
         }
+        if ("spread".equals(nav.path("mode").textValue())) {
+            var tail = nav.path("trailingNodes");
+            var secondary = nav.path("secondary");
+            text(nav.path("bannerTitle"), 512);
+            check(count >= 2 && nav.isObject() && nav.size() == (nav.has("actionLabels") ? 9 : 8)
+                    && tail.isInt() && tail.intValue() >= 0 && tail.intValue() <= 64
+                    && secondary.isArray() && secondary.size() == 1
+                    && "about".equals(secondary.path(0).textValue()), "Invalid combined navigation");
+            for (String key : Set.of("bannerWidth", "bannerHeight")) {
+                String pixels = text(nav.path(key), 4);
+                check(pixels.matches("[1-9][0-9]{0,3}") && Integer.parseInt(pixels) <= 4096,
+                        "Invalid combined banner dimensions");
+            }
+            verifyGraphLinks(nav, count);
+            verifyGuideActions(nav, count, true);
+            return false;
+        }
         if ("links".equals(nav.path("mode").textValue())) {
             verifyLinks(nav, count);
             return false;
@@ -382,31 +404,40 @@ final class NativeGeometry {
                     && "printAll".equals(secondary.path(0).textValue()) && "about".equals(secondary.path(1).textValue()),
                     "Invalid guide command");
         }
-        if (nav.has("graphSides") || nav.has("graphLinks")) {
-            check(nav.path("graphLinks").isArray() && nav.get("graphLinks").size() == 2
-                    && nav.path("graphSides").isArray() && nav.get("graphSides").size() == count, "Invalid graph controls");
-            for (var label : nav.get("graphLinks")) text(label, 128);
-            for (var locations : nav.get("graphSides")) {
-                var sides = new HashSet<String>();
-                check(locations.isArray() && locations.size() <= 2, "Invalid graph placement");
-                for (var side : locations) {
-                    String position = text(side, 6);
-                    check(Set.of("top", "bottom").contains(position) && sides.add(position), "Repeated graph placement");
-                }
+        if (nav.has("graphSides") || nav.has("graphLinks")) verifyGraphLinks(nav, count);
+        verifyGuideActions(nav, count, false);
+    }
+
+    private static void verifyGraphLinks(JsonNode nav, int count) throws IOException {
+        check(nav.path("graphLinks").isArray() && nav.get("graphLinks").size() == 2
+                && nav.path("graphSides").isArray() && nav.get("graphSides").size() == count, "Invalid graph controls");
+        for (var label : nav.get("graphLinks")) text(label, 128);
+        for (var locations : nav.get("graphSides")) {
+            var sides = new HashSet<String>();
+            check(locations.isArray() && locations.size() <= 2, "Invalid graph placement");
+            for (var side : locations) {
+                String position = text(side, 6);
+                check(Set.of("top", "bottom").contains(position) && sides.add(position), "Repeated graph placement");
             }
         }
+    }
+
+    private static void verifyGuideActions(JsonNode nav, int count, boolean spread) throws IOException {
         if (nav.has("actionLabels")) {
             var labels = nav.get("actionLabels");
             var seen = new HashSet<String>();
             var actions = Map.of("save", "Save", "saveExit", "Save and Exit", "exit", "Exit", "browserPrint", "Print");
-            check(labels.isArray() && labels.size() <= count * 8, "Invalid action labels");
+            check(labels.isArray() && !labels.isEmpty() && labels.size() <= count * (spread ? 10 : 8),
+                    "Invalid action labels");
             for (var label : labels) {
                 int number = label.path("page").intValue();
                 String side = text(label.path("side"), 6);
                 String key = text(label.path("key"), 16);
                 String words = text(label.path("text"), 64);
-                check(label.size() == 4 && label.path("page").isInt() && number >= 1 && number <= count
-                        && Set.of("top", "bottom").contains(side) && words.trim().equals(actions.get(key))
+                boolean joined = spread && label.path("joined").isBoolean() && label.path("joined").booleanValue();
+                String approved = spread && "about".equals(key) ? "About" : actions.get(key);
+                check(label.size() == (joined ? 5 : 4) && label.path("page").isInt() && number >= 1 && number <= count
+                        && Set.of("top", "bottom").contains(side) && words.trim().equals(approved)
                         && words.matches("[A-Za-z ]+") && seen.add(number + ":" + side + ":" + key),
                         "Invalid action label");
             }

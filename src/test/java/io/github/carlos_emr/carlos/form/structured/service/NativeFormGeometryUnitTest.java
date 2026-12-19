@@ -101,6 +101,33 @@ class NativeFormGeometryUnitTest {
     }
 
     @Test
+    void verifiesACombinedGuideAndRejectsUnboundActionsOrImages() throws IOException {
+        definition.put("profile", "visit-grid");
+        workflow.removeAll().put("banner", "assets/banner.png");
+        first.remove(4);  // bulk action
+        second.remove(4); // imports
+        second.remove(2); // multi
+        var nav = JSON.readValue("""
+                {"mode":"spread","secondary":["about"],"trailingNodes":1,
+                 "bannerWidth":"838","bannerHeight":"53","bannerTitle":"Guide attribution",
+                 "graphLinks":["Length","Head circumference"],"graphSides":[["top"],["top","bottom"]],
+                 "actionLabels":[{"page":1,"side":"bottom","key":"about","text":"About","joined":true}]}
+                """, ObjectNode.class);
+        layout.set("navigation", nav);
+        var images = Set.of("assets/chart.png", "assets/banner.png");
+        NativeGeometry.verify(layout, definition, workflow, images);
+        rejects("Invalid combined guide");
+        nav.put("bannerWidth", "4097");
+        rejects("Invalid combined banner dimensions");
+        nav.put("bannerWidth", "838");
+        ((ObjectNode) nav.at("/actionLabels/0")).put("text", "Save");
+        rejects("Invalid action label");
+        nav.remove("actionLabels");
+        ((ArrayNode) nav.at("/graphSides/1")).set(1, JSON.getNodeFactory().textNode("top"));
+        rejects("Repeated graph placement");
+    }
+
+    @Test
     void enforcesFieldLengthForBothSuggestionRepresentations() throws IOException {
         var name = (ObjectNode) definition.at("/fields/name");
         name.put("maxlength", 4);

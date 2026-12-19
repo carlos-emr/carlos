@@ -34,6 +34,9 @@
         },
         {
           "$ref": "#/$defs/variant"
+        },
+        {
+          "$ref": "#/$defs/spread"
         }
       ]
     },
@@ -1582,6 +1585,117 @@
         },
         "consultationLabel": {
           "$ref": "#/$defs/label"
+        }
+      }
+    },
+    "spread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "graphLinks",
+        "graphSides",
+        "mode",
+        "trailingNodes",
+        "secondary",
+        "bannerWidth",
+        "bannerHeight",
+        "bannerTitle"
+      ],
+      "properties": {
+        "graphLinks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/label"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "graphSides": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "top",
+                "bottom"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "minItems": 2,
+          "maxItems": 64
+        },
+        "mode": {
+          "const": "spread"
+        },
+        "trailingNodes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "secondary": {
+          "const": [
+            "about"
+          ]
+        },
+        "bannerWidth": {
+          "type": "string",
+          "pattern": "^(?:[1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-6])$"
+        },
+        "bannerHeight": {
+          "type": "string",
+          "pattern": "^(?:[1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-6])$"
+        },
+        "bannerTitle": {
+          "$ref": "#/$defs/text",
+          "maxLength": 512
+        },
+        "actionLabels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "page",
+              "key",
+              "side",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              },
+              "side": {
+                "enum": [
+                  "top",
+                  "bottom"
+                ]
+              },
+              "key": {
+                "enum": [
+                  "save",
+                  "saveExit",
+                  "exit",
+                  "browserPrint",
+                  "about"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z ]+$"
+              },
+              "joined": {
+                "const": true
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 512
         }
       }
     }

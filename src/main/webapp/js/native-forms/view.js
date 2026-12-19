@@ -372,7 +372,7 @@ class FormView {
     });
     if(this.geometry) {
       NativeNavigation.select(this,index);
-      NativeRowHeights.align(this);
+      if(this.geometry.layout.navigation.mode!=='spread')NativeRowHeights.align(this);
     }
   }
   footer(actions) {
@@ -392,6 +392,7 @@ class FormView {
       footer.append(button);
     }
     const context=this.model.context??{};
+    if(context.geometry?.navigation.mode==='spread')return footer;
     if(context.aboutUrl)footer.append(makeButton(labels.about??'About',null,this.events.about,'about'));
     if(context.geometry?.navigation.mode==='links')return footer;
     const reports=element('div','reports');
@@ -507,14 +508,14 @@ class FormView {
     }
     const single=['single','pager','variant'].includes(this.geometry?.layout.navigation?.mode);
     panels.classList.toggle('single-page',single);
-    const linked=this.geometry?.layout.navigation?.mode==='links';
+    const linked=['links','spread'].includes(this.geometry?.layout.navigation?.mode);
     panels.classList.toggle('guide-links',linked);
     panels.classList.toggle('visit-grid',!!this.geometry && (!paged || linked) && !single);
     panels.classList.toggle('composed',!!this.geometry);
     if(this.geometry) {
       this.geometry.verify(panels);
       NativeNavigation.build(this,panels,tabs,this.model.context.geometry.navigation);
-      this.select((pageNumber??1)-1);
+      this.select(this.geometry.layout.navigation.mode==='spread'?-1:(pageNumber??1)-1);
       return;
     }
     if(sequential) {

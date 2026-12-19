@@ -225,6 +225,8 @@ class NativeGeometry {
                 el = view.control(n.key, n, page);
                 break;
             case 'display':
+                if (n.value === 'sex' && this.layout.navigation.mode === 'spread')
+                    return document.createTextNode(view.model.context.sex);
                 if (n.value !== 'age' && n.value !== 'sex') {
                     const details = view.model.context.rowDetails;
                     if (this.layout.navigation.mode !== 'single' || !details || !Object.hasOwn(details, n.value)
@@ -336,7 +338,7 @@ class NativeGeometry {
         }
         if (n.items) {
             el.append(...n.items.map(child => this.render(child, page)));
-            if (this.layout.navigation.mode === 'single' && n.items.some(child => child.kind === 'display'))
+            if (['single', 'spread'].includes(this.layout.navigation.mode) && n.items.some(child => child.kind === 'display'))
                 el.normalize();
         }
         return this.decorate(el, n);

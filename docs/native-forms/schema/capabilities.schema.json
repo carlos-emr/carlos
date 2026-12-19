@@ -85,7 +85,7 @@
         "repeating-rows", "report-generation", "resume-stage", "roster-warning",
         "round-decimal", "save-and-print", "sequential-pages", "shared-grid",
         "signature-text", "sparse-flags", "static-fields", "study-enrolment",
-        "supplemental-notes", "tab-navigation", "template-print", "time-entry",
+        "side-by-side-pages", "supplemental-notes", "tab-navigation", "template-print", "time-entry",
         "transient-result", "unit-conversion", "unsaved-navigation", "variant-storage",
         "visit-grid", "weighted-sum", "workflow-state"
       ]

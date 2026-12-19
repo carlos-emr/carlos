@@ -21,7 +21,7 @@
 
 // The host authorizes the route, definition digest, record, patient and operation.
 // These checks provide immediate feedback. The server validates again before append.
-(() => {
+(async () => {
     const form = document.getElementById('native-form');
     const status = document.getElementById('status');
     const header = name => form.elements.namedItem(name);
@@ -96,14 +96,18 @@
         const mode = context.geometry?.navigation?.mode;
         const variant = mode === 'variant';
         const confirmPage = mode === 'links' || mode === 'pager' || variant;
-        const extra = mode === 'links' ? context.geometry.navigation.secondary ?? [] : [];
-        const guideReport = extra.length > 0;
+        const spread = mode === 'spread';
+        const extra = mode === 'links' || spread ? context.geometry.navigation.secondary ?? [] : [];
+        const guideReport = !spread && extra.length > 0;
+        if (spread && (extra.length !== 1 || extra[0] !== 'about' || !context.aboutUrl ||
+                context.reportAction !== 'preview' || !actions.includes('browserPrint')))
+            throw new Error('Incomplete combined guide');
         if (!Array.isArray(extra) || guideReport !== Boolean(context.introduction) ||
                 guideReport && (extra.length !== 2 || extra[0] !== 'printAll' || extra[1] !== 'about' ||
                     !actions.includes('browserPrint') || context.reportAction !== 'preview' ||
                     !Array.isArray(context.introduction) || !context.introduction.length))
             throw new Error('Incomplete guide reports');
-        const documentReport = (mode === 'single' || mode === 'pager' || variant || guideReport) && actions.includes('browserPrint');
+        const documentReport = (mode === 'single' || mode === 'pager' || variant || guideReport || spread) && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
                 !['printall', 'preview', 'browser', 'catalogue'].includes(context.reportAction))) throw new Error('Invalid report action');
         if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
@@ -322,7 +326,7 @@
         }
         function dispatch(action, page) {
             if (sending || reporting || form.inert || !actions.includes(action) && !extra.includes(action)) return;
-            if (action === 'about') return tools.introduction();
+            if (action === 'about') return spread ? tools.popup(context.aboutUrl, true) : tools.introduction();
             if (action === 'printAll') return report ? printDocument(true) : tools.report('fullReportUrl');
             if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
             if (action === 'browserPrint') {
@@ -331,7 +335,7 @@
                     return;
                 }
                 if (growth) return;
-                if (report) return printDocument();
+                if (report) return printDocument(spread);
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
                 if (variant && !view.readOnly && !prepare(action)) return;
                 return view.printScreen();
@@ -421,6 +425,13 @@
         window.addEventListener('pageshow', event => {
             if (event.persisted) stop('This form was restored from history. Reopen it from the chart before editing.');
         });
+        if (spread) {
+            // Measure the unbroken row once all intrinsic sizes are available. Keep
+            // the form inert until the approved images have loaded successfully.
+            await document.fonts.ready;
+            await Promise.all(Array.from(form.querySelectorAll('img'), image => image.decode()));
+            NativeRowHeights.align(view);
+        }
         form.inert = false;
         if (!readOnly && context.initialFocus) {
             const initial = view.inputs.get(context.initialFocus);
