@@ -15357,6 +15357,21 @@
       "fixtures": "One message seeded by SQL the way a local send writes it (sender messenger contact 1; recipients the test login and contact 2; subject and lines carry the run marker). SKIP when the messenger contacts are not 1 and 2 plus the test login. Cleanup deletes every message whose subject carries the marker, with its delivery and patient-link rows, and asserts they are gone."
     },
     {
+      "name": "messenger-partial-delivery",
+      "script": "scripts/messenger-partial-delivery-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 180,
+      "env": [],
+      "notes": "Messenger Reply \u25b8 Send and Archive to a ticked colleague who stopped being an active provider while the compose page was open (#6934, review of #7415). One POST carries archiveAfterSend=1 and both recipients; the reply is stored once from the test login and delivered to the sender only, with nothing delivered to the colleague. The sent page names the sender only, carries the [data-carlos-recipients-not-reached] warning (role=alert, the English bundle text when src/ is present) and the archive-after-send warning, and the message replied to keeps its status for the test login rather than being archived after a partial send.",
+      "fixtures": "One throwaway login (lib/throwaway-login-fixture.js, never signs in) enrolled as a local messenger contact (groupMembers_tbl group 0) and deactivated by SQL during the run, and one SQL-seeded message from contact 1 to the test login with the run marker in its subject. SKIP unless messenger contact 1 and the test login are active local members. Cleanup removes every message whose subject carries the marker with its delivery and patient-link rows, the owned contact row, then the throwaway."
+    },
+    {
       "name": "prevention-partial-date",
       "script": "scripts/prevention-partial-date-playwright-checks.js",
       "tiers": [

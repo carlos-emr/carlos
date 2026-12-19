@@ -504,6 +504,7 @@
     "test:messenger-reply-conversation-playwright": "node scripts/messenger-reply-conversation-playwright-checks.js",
     "test:messenger-reply-all-forward-playwright": "node scripts/messenger-reply-all-forward-playwright-checks.js",
     "test:messenger-reply-send-archive-playwright": "node scripts/messenger-reply-send-archive-playwright-checks.js",
+    "test:messenger-partial-delivery-playwright": "node scripts/messenger-partial-delivery-playwright-checks.js",
     "test:prevention-admin-playwright": "node scripts/prevention-admin-playwright-checks.js",
     "test:prevention-partial-date-playwright": "node scripts/prevention-partial-date-playwright-checks.js",
     "test:prevention-print-selection-playwright": "node scripts/prevention-print-selection-playwright-checks.js",
