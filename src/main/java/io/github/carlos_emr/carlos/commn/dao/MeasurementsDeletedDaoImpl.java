@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import org.springframework.stereotype.Repository;

@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import ca.ontario.health.edt.*;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
