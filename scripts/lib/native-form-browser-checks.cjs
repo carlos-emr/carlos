@@ -1815,7 +1815,7 @@ module.exports.hostChoices = hostChoices;
 module.exports.projectGeometry = projectGeometry;
 module.exports.guideVariants = guideVariants;
 module.exports.guideContext = guideContext;
-module.exports.syntheticRowDetails = Object.freeze({
+const syntheticRowDetails = Object.freeze({
     clientAge: '25 years', clientSex: 'F', formDate: '2026/03/01',
     clientName: 'Synthetic client', clientAddress: 'Client address', clientDOB: '2010/01/31',
     providerName: 'Synthetic provider',
@@ -1826,5 +1826,39 @@ module.exports.syntheticRowDetails = Object.freeze({
     patientAddress: 'Patient address', patientCity: 'Patient city', patientPC: 'Patient postal',
     phoneNumber: '123', patientChartNo: '42'
 });
+// Reproduce the host projection in both package and page trials. The package
+// describes the bindings. The test host supplies the clinician and action URLs.
+function applySyntheticRow(context, workflow, navigation) {
+    context.rowDetails = syntheticRowDetails;
+    if (workflow.observations) {
+        context.observations = workflow.observations;
+        context.orderUrl = '/form/order';
+        context.referenceUrl = '/form/reference';
+    }
+    if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
+    if (navigation.actionField) {
+        assert.equal(workflow.order?.directory, true);
+        context.choiceLists = hostChoices(navigation.actionField);
+    }
+    if (workflow.catalogues) context.catalogues = workflow.catalogues;
+    if (workflow.timing) {
+        context.timing = workflow.timing;
+        context.clinicTimeZone = 'America/Vancouver';
+    }
+    if (workflow.labRows) context.labRows = workflow.labRows;
+    if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
+    if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
+    if (workflow.scores) context.scores = workflow.scores;
+    if (workflow.secondaryProvider) {
+        context.secondaryProvider = workflow.secondaryProvider;
+        context.secondaryProviderUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.secondaryProvider;
+    }
+    if (workflow.providerTarget) {
+        context.providerTarget = workflow.providerTarget;
+        context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
+    }
+    if (navigation.plannerLabel) context.plannerUrl = '/planner';
+}
+module.exports.applySyntheticRow = applySyntheticRow;
 module.exports.iconPath = iconPath;
 module.exports.loadStyles = loadStyles;

@@ -28,7 +28,7 @@ const {readFileSync, lstatSync} = require('node:fs');
 const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 const {launchBrowser} = require('./lib/playwright-harness');
-const {mount, guideVariants, guideContext, projectGeometry, hostChoices, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
+const {mount, guideVariants, guideContext, projectGeometry, applySyntheticRow} = require('./lib/native-form-browser-checks.cjs');
 const Definition = require('../src/main/webapp/js/native-forms/definition.js');
 
 // Mirror NativeScreenSpecification.project on the display supplied to this test.
@@ -157,32 +157,7 @@ function screensForLayout(manifest, assets) {
         ...(['links', 'spread'].includes(geometry?.navigation.mode) ? guideContext(geometry, assets) : {})
     };
     if (['single', 'pager', 'variant', 'routed'].includes(geometry?.navigation.mode)) {
-        context.rowDetails = syntheticRowDetails;
-        if (workflow.observations) Object.assign(context, {observations: workflow.observations,
-            orderUrl: '/form/order', referenceUrl: '/form/reference'});
-        if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
-        if (geometry.navigation.actionField) {
-            assert.equal(workflow.order?.directory, true);
-            context.choiceLists = hostChoices(geometry.navigation.actionField);
-        }
-        if (workflow.catalogues) context.catalogues = workflow.catalogues;
-        if (workflow.timing) {
-            context.timing = workflow.timing;
-            context.clinicTimeZone = 'America/Vancouver';
-        }
-        if (workflow.labRows) context.labRows = workflow.labRows;
-        if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
-        if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
-        if (workflow.scores) context.scores = workflow.scores;
-        if (workflow.secondaryProvider) {
-            context.secondaryProvider = workflow.secondaryProvider;
-            context.secondaryProviderUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.secondaryProvider;
-        }
-        if (workflow.providerTarget) {
-            context.providerTarget = workflow.providerTarget;
-            context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
-        }
-        if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
+        applySyntheticRow(context, workflow, geometry.navigation);
         if (geometry.pages.flatMap(components).some(node => node.referral)) context.referralUrl = '/referral';
         context.sparse = true;
         if (definition.actions.includes('browserPrint')) {

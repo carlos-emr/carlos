@@ -25,7 +25,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {projectGeometry, guideVariants, guideContext, iconPath, loadStyles, hostChoices, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
+const {projectGeometry, guideVariants, guideContext, iconPath, loadStyles, applySyntheticRow} = require('./lib/native-form-browser-checks.cjs');
 const runtime = path.resolve(__dirname, '../src/main/webapp/js/native-forms');
 
 function packages(roots) {
@@ -73,31 +73,7 @@ function packages(roots) {
                 context.geometry = geometry;
                 context.layout = assets.get('assets/presentation.json')?.layout;
                 if (['single', 'pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
-                    context.rowDetails = syntheticRowDetails;
-                    if (workflow.observations) Object.assign(context, {observations: workflow.observations,
-                        orderUrl: '/form/order', referenceUrl: '/form/reference'});
-                    if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
-                    if (geometry.navigation.actionField) {
-                        assert.equal(workflow.order?.directory, true);
-                        context.choiceLists = hostChoices(geometry.navigation.actionField);
-                    }
-                    if (workflow.catalogues) context.catalogues = workflow.catalogues;
-                    if (workflow.timing) {
-                        context.timing = workflow.timing;
-                        context.clinicTimeZone = 'America/Vancouver';
-                    }
-                    if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
-                    if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
-                    if (workflow.scores) context.scores = workflow.scores;
-                    if (workflow.secondaryProvider) {
-                        context.secondaryProvider = workflow.secondaryProvider;
-                        context.secondaryProviderUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.secondaryProvider;
-                    }
-                    if (workflow.providerTarget) {
-                        context.providerTarget = workflow.providerTarget;
-                        context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
-                    }
-                    if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
+                    applySyntheticRow(context, workflow, geometry.navigation);
                     if (geometry.navigation.mode === 'variant') {
                         context.pageNumber = 1;
                         if (workflow.savedDetails) context.savedDetails = Object.fromEntries(workflow.savedDetails.map(k => [k, '']));
