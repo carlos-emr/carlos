@@ -413,9 +413,22 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     private void makeWcbSource() {
         jdbc.update("UPDATE billing SET billingtype='WCB',status='W' WHERE billing_no=?",BILL);
         jdbc.update("INSERT INTO billingservice (service_code,description,value,billingservice_date,region) VALUES ('19950','FAKE-Wcb-6097','12.34','2026-01-01','BC')");
-        var request=new org.springframework.mock.web.MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
-        var response=new org.springframework.mock.web.MockHttpServletResponse();
-        request.getSession().setAttribute("user","BC60"); request.setParameter("saveAndClose","true");
+        var saved = postWcb("saveAndClose", "");
+        assertThat(saved.response().getStatus()).isEqualTo(200);
+        assertThat(saved.result()).isEqualTo("saveAndClose");
+        wcbId = ((Number) saved.request().getAttribute("WCBFormId")).intValue();
+        // BillingSaveBilling2Action stores the link on the claim, never on the clinical form.
+        jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
+        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
+    }
+
+    private record WcbPost(String result, MockHttpServletRequest request, MockHttpServletResponse response) {}
+
+    private WcbPost postWcb(String operation, String extraFee) {
+        var request = new MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
+        var response = new MockHttpServletResponse();
+        request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
         var login=org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var previous=org.apache.struts2.ActionContext.getContext();
@@ -437,15 +450,49 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.setW_icd9("250"); action.setW_wcbno("123"); action.setW_lname("FAKE"); action.setW_fname("Worker");
             action.setW_pracno("91234"); action.setW_payeeno("81234");
             action.setW_dob("1980-01-02"); action.setW_servicedate("2026-11-01"); action.setW_doi("2026-10-31");
-            assertThat(org.junit.jupiter.api.Assertions.assertDoesNotThrow(action::execute)).isEqualTo("saveAndClose");
-            wcbId=((Number)request.getAttribute("WCBFormId")).intValue();
+            action.setW_extrafeeitem(extraFee);
+            return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(action::execute), request, response);
         } finally {
             if(previous==null) org.apache.struts2.ActionContext.clear(); else previous.bind();
         }
-        // BillingSaveBilling2Action stores the link on the claim, never on the clinical form.
-        jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
-        assertThat(jdbc.queryForObject("SELECT billing_no FROM wcb WHERE id=?",Integer.class,wcbId)).isZero();
-        assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
+    }
+
+    @Test
+    void shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage() {
+        var saved = postWcb("saveandbill", "19951");
+        assertThat(saved.response().getStatus()).isEqualTo(200);
+        assertThat(saved.result()).isEqualTo("newbill");
+        var request = saved.request();
+        assertThat(request.getAttribute("icd9")).isEqualTo("250");
+        assertThat(request.getAttribute("serviceDate")).isEqualTo("2026-11-01");
+        assertThat(request.getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950", "19951"));
+        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='BC60' "
+                + "AND w_feeitem='19950' AND w_extrafeeitem='19951' AND billing_no=0 AND bill_amount IS NULL",
+                Integer.class)).isEqualTo(request.getAttribute("WCBFormId"));
+    }
+
+    @Test
+    void shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage() {
+        makeWcbSource();
+        jdbc.update("""
+                INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition,
+                    manifest_sha256, origin, security_no, provider_no, lastUpdateUser)
+                VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'CARLOS', 60, 'BC60', 'BC60')
+                """, wcbId, new byte[32]);
+        try {
+            var refused = postWcb("saveandbill", "19951");
+            assertThat(refused.result()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+            assertThat(refused.response().getStatus()).isEqualTo(503);
+            assertThat(refused.request().getAttribute("WCBFormId")).isNull();
+            assertThat(refused.request().getAttribute("billingcodes")).isNull();
+            assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560", Integer.class))
+                    .isEqualTo(wcbId);
+            assertThat(jdbc.queryForObject("SELECT wcb_id FROM billingmaster WHERE billingmaster_no=?",
+                    Integer.class, MASTER)).isEqualTo(wcbId);
+        } finally {
+            jdbc.update("DELETE FROM native_form_ledger WHERE native_table='wcb' AND demographic_no=985560 AND record_id=?",
+                    wcbId);
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest
