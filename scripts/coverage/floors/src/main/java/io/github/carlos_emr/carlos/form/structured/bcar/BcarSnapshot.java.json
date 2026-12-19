@@ -3,33 +3,21 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/bcar/BcarSnapshot.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.42857142857143,
-    "instructions": 96.54471544715447,
-    "branches": 88.43537414965986,
-    "missedLines": [
-      63,
-      72,
-      80,
-      85,
-      122
-    ],
+    "lines": 100.0,
+    "instructions": 99.71401334604386,
+    "branches": 93.08176100628931,
+    "missedLines": [],
     "missedBranchLines": [
-      62,
-      84,
-      117,
-      121,
-      122,
-      158,
-      163,
-      178,
-      181,
+      120,
+      176,
+      191,
       194,
-      212,
-      236,
-      238
+      207,
+      225,
+      253
     ],
-    "executableLines": 140,
-    "sourceBlob": "eb9ca5a8731d689c1a65cf3e6b612d82c8a133f4"
+    "executableLines": 149,
+    "sourceBlob": "f3afef2dd94082eaea9badec83e84a44cffa9f08"
   },
-  "evidenceSha256": "26cd273c65aad1bc7ccce59ab834ee9aac0acda29a4c99dbcabc0a508e677afb"
+  "evidenceSha256": "df5daabded1443c382d076a55499ceaa5fc1aac68ec85eb702b17a1d276a5b14"
 }

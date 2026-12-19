@@ -3,22 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.83720930232558,
-    "instructions": 98.8394584139265,
-    "branches": 93.85964912280701,
-    "missedLines": [
-      193
-    ],
-    "missedBranchLines": [
-      112,
-      138,
-      142,
-      144,
-      155,
-      162
-    ],
-    "executableLines": 86,
-    "sourceBlob": "5a183ccf8350025cfcb1cd51d3ba63cd486d8679"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 91,
+    "sourceBlob": "983b82f0a30cf9b6713a18225b00a212bbbdab52"
   },
-  "evidenceSha256": "e2a6d98bc89d1111a3f67e078085a219f28c07edb4d1bb388914071ceb7f6716"
+  "evidenceSha256": "df5daabded1443c382d076a55499ceaa5fc1aac68ec85eb702b17a1d276a5b14"
 }

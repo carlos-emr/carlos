@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/service/FormXmlImportService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 47,
+    "sourceBlob": "0caae1184a87060a67a54cfe777d023ce0f9dbb5"
+  },
+  "evidenceSha256": "df5daabded1443c382d076a55499ceaa5fc1aac68ec85eb702b17a1d276a5b14"
+}

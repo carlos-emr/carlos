@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009DAO.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.71428571428571,
+    "instructions": 73.75,
+    "branches": 87.5,
+    "missedLines": [
+      63,
+      64
+    ],
+    "missedBranchLines": [
+      95
+    ],
+    "executableLines": 14,
+    "sourceBlob": "8e324278b74edeed1585fe4bbe511d7e27c3facf"
+  },
+  "evidenceSha256": "df5daabded1443c382d076a55499ceaa5fc1aac68ec85eb702b17a1d276a5b14"
+}

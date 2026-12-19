@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.47619047619048,
+    "instructions": 90.14084507042253,
+    "branches": 100.0,
+    "missedLines": [
+      166,
+      167
+    ],
+    "missedBranchLines": [],
+    "executableLines": 21,
+    "sourceBlob": "d3af807dfcd15c3b647492b28012591bd4faecdb"
+  },
+  "evidenceSha256": "df5daabded1443c382d076a55499ceaa5fc1aac68ec85eb702b17a1d276a5b14"
+}

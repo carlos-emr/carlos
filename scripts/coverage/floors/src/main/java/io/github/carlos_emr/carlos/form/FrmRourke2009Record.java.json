@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2009Record.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 46.15384615384615,
+    "instructions": 45.38461538461539,
+    "branches": 33.333333333333336,
+    "missedLines": [
+      194,
+      197,
+      198,
+      200,
+      201,
+      202,
+      203,
+      205,
+      206,
+      207,
+      254,
+      342,
+      343,
+      344
+    ],
+    "missedBranchLines": [
+      197,
+      202
+    ],
+    "executableLines": 26,
+    "sourceBlob": "85debe6ffd5032b1242bb69e068a8569f98cff06"
+  },
+  "evidenceSha256": "df5daabded1443c382d076a55499ceaa5fc1aac68ec85eb702b17a1d276a5b14"
+}
