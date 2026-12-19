@@ -39,7 +39,9 @@ import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.util.JasperTextGuard;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.UncheckedIOException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -181,9 +183,23 @@ public class FrmBCAR20202Action extends ActionSupport {
             }
         }
 
-        var output = new ByteArrayOutputStream();
-        printPdf(output, loggedInInfo, demographicNo, formId, pagesToPrint);
         response.setHeader("Cache-Control", "private, no-store");
+        if (pagesToPrint.isEmpty()) {
+            return printFailure(HttpServletResponse.SC_BAD_REQUEST, "Choose at least one BC-AR page.");
+        }
+        var output = new ByteArrayOutputStream();
+        try {
+            printPdf(output, loggedInInfo, demographicNo, formId, pagesToPrint);
+        } catch (JasperTextGuard.RenderingFailure failure) {
+            return switch (failure.reason()) {
+                case FONT_UNAVAILABLE -> printFailure(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                        "The BC-AR report font is unavailable. Ask your administrator to restore the bundled fonts.");
+                case UNSUPPORTED_CHARACTER -> printFailure(422,
+                        "The BC-AR font cannot display all the selected text. Review the record before printing.");
+                case TEXT_OVERFLOW -> printFailure(422,
+                        "Text does not fit the selected BC-AR pages. Review the record and attachment options.");
+            };
+        }
         response.setContentType("application/pdf");
         response.setContentLength(output.size());
         response.setHeader("Content-Disposition", "attachment; filename=\"BCAR2020_" + formId + ".pdf\"");
@@ -195,6 +211,18 @@ public class FrmBCAR20202Action extends ActionSupport {
         }
 
         return null;
+    }
+
+    // A fixed message is visible in the print window even when the generic error JSP hides details.
+    private String printFailure(int status, String message) {
+        response.setStatus(status);
+        response.setContentType("text/plain;charset=UTF-8");
+        try {
+            response.getOutputStream().write((message + " No PDF was generated.").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException failure) {
+            throw new UncheckedIOException("BC-AR print warning could not be delivered", failure);
+        }
+        return NONE;
     }
 
     /**

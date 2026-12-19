@@ -19,9 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form.structured.bcar;
 
+import io.github.carlos_emr.carlos.form.util.JasperTextGuard;
 import io.github.carlos_emr.carlos.form.util.LanguageUtil;
+import net.sf.jasperreports.engine.DefaultJasperReportsContext;
 import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRTextElement;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
@@ -44,6 +47,9 @@ import java.util.Properties;
  * @since 2026-12-19
  */
 public final class BcarPdf {
+    // The BC antenatal sheets use fixed 6, 7 and 8 point fields. No automatic shrinking.
+    private static final float MIN_FONT_SIZE = 6f;
+
     private BcarPdf() {}
 
     /** Supplies one page of the authorized record for printing. */
@@ -73,6 +79,7 @@ public final class BcarPdf {
                 || requested.stream().anyMatch(n -> n == null || n < 1 || n > 6)) {
             throw new IllegalArgumentException("Invalid BC-AR print selection");
         }
+        var family = JasperTextGuard.fontFamily(DefaultJasperReportsContext.getInstance());
         var pages = new ArrayList<JasperPrint>();
         var pdf = new ByteArrayOutputStream();
         try {
@@ -88,8 +95,10 @@ public final class BcarPdf {
                     params.put("s_languagePreferred", LanguageUtil.getLanguage(
                             values.getProperty("s_languagePreferred", "")));
                     var report = JasperCompileManager.compileReport(xml);
+                    report.getPropertiesMap().setProperty(JRTextElement.PROPERTY_PRINT_KEEP_FULL_TEXT, "true");
                     var print = JasperFillManager.fillReport(report, params, new JREmptyDataSource());
                     if (print.getPages().isEmpty()) throw new IOException("Empty BC-AR page");
+                    JasperTextGuard.check(print, family, MIN_FONT_SIZE);
                     pages.add(print);
                 }
             }

@@ -75,13 +75,16 @@ public class FrmBCAR2020Record extends FrmRecord {
         setDemographic(actor, demographicNo);
         var props = new Properties();
         props.setProperty("demographic_no", demographic.getDemographicNo().toString());
+        populateChartValues(props, demographicNo, chartBirthDate());
+        return props;
+    }
+
+    private String chartBirthDate() {
         String day = StringUtils.trimToEmpty(demographic.getDateOfBirth());
         String month = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
         String year = StringUtils.trimToEmpty(demographic.getYearOfBirth());
-        String dob = day.isEmpty() && month.isEmpty() && year.isEmpty() ? ""
+        return day.isEmpty() && month.isEmpty() && year.isEmpty() ? ""
                 : datePart(day) + "/" + datePart(month) + "/" + year;
-        populateChartValues(props, demographicNo, dob);
-        return props;
     }
 
     private static String datePart(String part) {
@@ -136,21 +139,15 @@ public class FrmBCAR2020Record extends FrmRecord {
     }
 
     public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID, int pageNo) throws SQLException {
-        Properties props = new Properties();
+        Properties props;
         FormBCAR2020DataDao bcar2020DataDao = SpringUtils.getBean(FormBCAR2020DataDao.class);
         FormBCAR2020TextDao bcar2020TextDao = SpringUtils.getBean(FormBCAR2020TextDao.class);
         // Regular data elements are stored as FormBCAR2020Data
         // Large text blobs are stored as FormBCAR2020Text
         List<FormBCAR2020Data> records = new ArrayList<>();
         List<FormBCAR2020Text> textRecords = new ArrayList<>();
-        Date dob = null;
-
         if (existingID <= 0) {
-            //Set default prop values
-            this.setDemoProperties(loggedInInfo, demographicNo, props);
-
-            populateChartValues(props, demographicNo, UtilDateUtilities.DateToString(date, "dd/MM/yyyy"));
-
+            props = getChartProperties(loggedInInfo, demographicNo);
         } else {
             // The pages and print name the patient and the stored form separately.
             requireFormOfPatient(SpringUtils.getBean(FormBCAR2020Dao.class), existingID, demographicNo);
@@ -160,13 +157,13 @@ public class FrmBCAR2020Record extends FrmRecord {
 
             // Reset certain fields every time, specifically the Patient Surname/GivenName/HIN and DOB 
             // PHSA did not want these to be "editable" and should stay in sync with the master demographic
-            this.setDemoProperties(loggedInInfo, demographicNo, props);
-
+            // Avoid FrmRecord's lenient date/age conversion on incomplete OSCAR demographic dates.
+            setDemographic(loggedInInfo, demographicNo);
+            props.setProperty("demographic_no", demographic.getDemographicNo().toString());
             props.setProperty("t_patientSurname", StringUtils.trimToEmpty(demographic.getLastName()));
             props.setProperty("t_patientGivenName", StringUtils.trimToEmpty(demographic.getFirstName()));
             props.setProperty("t_patientHIN", StringUtils.defaultString(demographic.getHin()));
-            dob = UtilDateUtilities.calcDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth());
-            props.setProperty("t_patientDOB", UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
+            props.setProperty("t_patientDOB", chartBirthDate());
         }
 
         if (props.getProperty("pg" + pageNo + "_formDate") == null) {
