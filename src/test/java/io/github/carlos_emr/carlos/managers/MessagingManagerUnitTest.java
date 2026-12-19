@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
+import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -645,6 +646,40 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
             List<ContactIdentifier> result = MessagingManagerImpl.createContactIdentifierList(ids);
 
             assertThat(result).hasSize(2);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Deactivated or removed recipients (#6934, BUG-D14-07)
+    // -----------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("deactivated recipients")
+    class DeactivatedRecipients {
+
+        @Test
+        @DisplayName("should return an empty delegate name when the delegate's provider record is gone")
+        void shouldReturnEmptyDelegateName_whenDelegateRecordIsGone() {
+            ProviderDataDao providers = mock(ProviderDataDao.class);
+            registerMock(ProviderDataDao.class, providers);
+            when(providers.findByProviderNo("999103")).thenReturn(null);
+
+            assertThat(manager.getDelegateName("999103")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should send nothing when every system message recipient is deactivated")
+        void shouldSendNothing_whenEveryRecipientIsDeactivated() {
+            grantMsgWritePrivilege();
+            MessengerGroupManager groups = mock(MessengerGroupManager.class);
+            registerMock(MessengerGroupManager.class, groups);
+            when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenReturn(null);
+            MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104"});
+            systemMessage.setSubject("FAKE subject");
+            systemMessage.setMessage("FAKE body");
+
+            assertThat(manager.sendSystemMessage(loggedInInfo, systemMessage)).isNull();
+            verify(mockMessageTblDao, never()).persist(any());
         }
     }
 }

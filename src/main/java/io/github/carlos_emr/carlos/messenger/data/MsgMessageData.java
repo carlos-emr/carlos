@@ -443,7 +443,12 @@ public class MsgMessageData {
         for (String providerId : providerArray) {
             contactIdentifier = new ContactIdentifier(providerId);
             MsgProviderData msgProviderData = messengerGroupManager.getMemberData(loggedInInfo, contactIdentifier);
-            providerArrayList.add(msgProviderData);
+            // A deactivated or unknown provider has no member data and cannot receive the message.
+            // Leaving the null in the list made every send that named one (a group that still lists
+            // a departed colleague, a lab recall delegate) fail with HTTP 500 (#6934, BUG-D14-07).
+            if (msgProviderData != null) {
+                providerArrayList.add(msgProviderData);
+            }
         }
 
         return providerArrayList;

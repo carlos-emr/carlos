@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -141,5 +142,26 @@ class MsgMessageDataUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<MessageTbl> stored = ArgumentCaptor.forClass(MessageTbl.class);
         verify(messageTblDao).persist(stored.capture());
         assertThat(stored.getValue().getPdfAttachment()).isNull();
+    }
+
+    @Test
+    @DisplayName("should leave out a deactivated recipient instead of adding an empty entry")
+    void shouldLeaveOutDeactivatedRecipient_whenBuildingTheRecipientList() {
+        MessengerGroupManager groups = mock(MessengerGroupManager.class);
+        registerMock(MessengerGroupManager.class, groups);
+        MsgProviderData active = mock(MsgProviderData.class);
+        when(active.getFirstName()).thenReturn("FAKE");
+        when(active.getLastName()).thenReturn("Active");
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(call -> {
+            ContactIdentifier contact = call.getArgument(1);
+            return "999101".equals(contact.getContactId()) ? active : null;
+        });
+        MsgMessageData messageData = new MsgMessageData();
+
+        List<MsgProviderData> recipients = messageData.getProviderStructure(user, new String[] {"999101", "999102"});
+
+        assertThat(recipients).containsExactly(active);
+        assertThat(messageData.createSentToString(new ArrayList<>(recipients))).isEqualTo("FAKE Active.");
     }
 }
