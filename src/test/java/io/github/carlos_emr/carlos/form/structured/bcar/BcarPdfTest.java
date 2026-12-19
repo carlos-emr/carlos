@@ -19,14 +19,17 @@
  */
 package io.github.carlos_emr.carlos.form.structured.bcar;
 
+import io.github.carlos_emr.carlos.form.util.JasperTextGuard.RenderingFailure;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,8 +55,49 @@ class BcarPdfTest {
         }
     }
 
+    @Test void selectedPagesOnlyPrintInOrderAndAllAttachmentLinesFlowBeforePrivacyStatement() throws Exception {
+        var loaded = new ArrayList<Integer>();
+        var expected = new ArrayList<String>();
+        byte[] bytes = BcarPdf.render(List.of(3, 1, 6), page -> {
+            loaded.add(page);
+            var values = new Properties();
+            values.setProperty("t_patientSurname", "TestPage" + page);
+            if (page == 6) {
+                // Leave allergies unchecked. Its text must neither print nor block the selected sections.
+                values.setProperty("mt_attAllergies", "Hidden月");
+                for (String section : List.of("Medications", "AdditionalInfo")) {
+                    var lines = IntStream.rangeClosed(1, 150).mapToObj(i -> section + "-" + i + "-é").toList();
+                    expected.addAll(lines);
+                    values.setProperty("c_att" + section, "X");
+                    values.setProperty("mt_att" + section, String.join("\n", lines));
+                }
+            }
+            return values;
+        });
+        assertThat(loaded).containsExactly(3, 1, 6);
+        try (var document = Loader.loadPDF(bytes)) {
+            assertThat(document.getNumberOfPages()).isGreaterThan(3);
+            String text = new PDFTextStripper().getText(document);
+            assertThat(text).containsSubsequence("TestPage3", "TestPage1", "Medications-1-é",
+                    "AdditionalInfo-150-é", "Privacy Statement", "V5Z 3X7").doesNotContain("Hidden");
+            assertThat(text.lines().filter(line -> line.endsWith("-é")).toList()).containsExactlyElementsOf(expected);
+        }
+    }
+
+    @Test void unsupportedGlyphOrClippedFixedFieldAbortsEntireExportWithoutRepeatingClinicalText() {
+        for (String value : List.of("Subject 月", "lookback".repeat(24))) {
+            assertThatThrownBy(() -> BcarPdf.render(List.of(1, 3), page -> {
+                var values = new Properties();
+                if (page == 3) values.setProperty("t_prenatalVisitComments42", value);
+                return values;
+            })).isInstanceOf(RenderingFailure.class)
+                    .hasMessage(value.contains("月") ? "UNSUPPORTED_CHARACTER" : "TEXT_OVERFLOW");
+        }
+    }
+
     @Test void rejectsInvalidRequestsAndAbortsOnReadFailure() {
-        for (var pages : List.of(List.<Integer>of(), List.of(0), List.of(7), List.of(1, 1))) {
+        for (var pages : List.of(List.<Integer>of(), List.of(0), List.of(7), List.of(1, 1),
+                List.of(1, 2, 3, 4, 5, 6, 7), java.util.Arrays.asList(1, null))) {
             assertThatThrownBy(() -> BcarPdf.render(pages, page -> new Properties()))
                     .isInstanceOf(IllegalArgumentException.class);
         }

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
 
@@ -31,8 +33,11 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
+import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
+import io.github.carlos_emr.carlos.form.util.JasperTextGuard;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -47,7 +52,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -90,6 +97,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     private final FormBCAR2020Dao formDao = mock(FormBCAR2020Dao.class);
     private final FormBCAR2020DataDao dataDao = mock(FormBCAR2020DataDao.class);
     private final FormBCAR2020TextDao textDao = mock(FormBCAR2020TextDao.class);
+    private final DemographicManager demographics = mock(DemographicManager.class);
     private final PrintResourceLogDao printLogDao = mock(PrintResourceLogDao.class);
 
     private MockedStatic<ServletActionContext> servletActionContext;
@@ -107,7 +115,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
                 new BCAR2020FormSaveService(formDao, dataDao, textDao, securityInfoManager));
         registerMock(PrintResourceLogDao.class, printLogDao);
         // FrmBCAR2020Record's constructor (through FrmRecordFactory) looks these up.
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(DemographicManager.class, demographics);
         registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
 
         // The action reads the request and response in its field initialisers, so these come first.
@@ -179,6 +187,35 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         verify(response, never()).sendRedirect(anyString());
         verify(formDao, never()).persist(any(FormBCAR2020.class));
         verifyNoInteractions(dataDao, textDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,1", "7,1", "1,0", "1,7"})
+    void rejectsInvalidSourceOrNavigationPageBeforeWriting(String page, String next) {
+        when(request.getParameter("pageNo")).thenReturn(page);
+        when(request.getParameter("forwardTo")).thenReturn(next);
+        assertThatThrownBy(() -> new FrmBCAR20202Action().save()).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(formDao, dataDao, textDao, printLogDao);
+    }
+
+    @Test
+    void missingPatientAndPageOutsideTheFormCannotCreateARevision() {
+        when(request.getParameter("demographicNo")).thenReturn("");
+        when(request.getParameter("pageNo")).thenReturn("0");
+        assertThatThrownBy(() -> new FrmBCAR20202Action().save()).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(formDao, dataDao, textDao, printLogDao);
+    }
+
+    @Test
+    void shouldSaveAndExitWithoutRedirectingToAnAttachmentPage() throws Exception {
+        grant("_form", "w", true);
+        grant("_demographic", "w", true);
+        when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
+        when(request.getParameter("pageNo")).thenReturn("6");
+        when(request.getParameter("method")).thenReturn("saveAndExit");
+        assertThat(new FrmBCAR20202Action().execute()).isEqualTo("exit");
+        verify(formDao).persist(any(FormBCAR2020.class));
+        verify(response, never()).sendRedirect(anyString());
     }
 
     @Test
@@ -285,6 +322,99 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> new FrmBCAR20202Action().save()).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dataDao, textDao);
         verify(formDao, never()).persist(any());
+    }
+
+    private MockHttpServletResponse printableRecord() {
+        var target = new MockHttpServletResponse();
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(target);
+        grant("_form", "r", true);
+        grant("_demographic", "r", true);
+        when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
+        when(request.getParameter("method")).thenReturn("print");
+        return target;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FONT_UNAVAILABLE,503,font is unavailable",
+            "TEXT_OVERFLOW,422,does not fit", "UNSUPPORTED_CHARACTER,422,cannot display"})
+    void shouldShowAVisibleWarningWithoutAFileOrAuditEntry_whenTheReportWouldLoseText(
+            JasperTextGuard.Reason reason, int status, String message) throws Exception {
+        var target = printableRecord();
+        when(request.getParameter("printPg6")).thenReturn("true");
+        var failure = mock(JasperTextGuard.RenderingFailure.class);
+        when(failure.reason()).thenReturn(reason);
+        try (var reports = mockStatic(BcarPdf.class)) {
+            reports.when(() -> BcarPdf.render(eq(List.of(6)), any())).thenThrow(failure);
+            assertThat(new FrmBCAR20202Action().execute()).isEqualTo("none");
+        }
+        assertThat(target.getStatus()).isEqualTo(status);
+        assertThat(target.getHeader("Content-Disposition")).isNull();
+        assertThat(target.getHeader("Cache-Control")).contains("no-store");
+        assertThat(target.getContentType()).startsWith("text/plain");
+        assertThat(target.getContentAsString()).contains(message, "No PDF was generated.");
+        verifyNoInteractions(printLogDao);
+    }
+
+    @Test
+    void shouldRejectEmptyPrintSelectionBeforeRendering() throws Exception {
+        var target = printableRecord();
+        assertThat(new FrmBCAR20202Action().execute()).isEqualTo("none");
+        assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(target.getContentAsString()).contains("Choose at least one BC-AR page.");
+        verifyNoInteractions(printLogDao, dataDao, textDao);
+    }
+
+    @Test
+    void shouldPropagateFailureToWriteThePrintWarning() throws Exception {
+        printableRecord();
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        when(response.getOutputStream()).thenThrow(new IOException("unavailable"));
+        assertThatThrownBy(() -> new FrmBCAR20202Action().print()).isInstanceOf(UncheckedIOException.class);
+        verifyNoInteractions(printLogDao);
+    }
+
+    @Test
+    void shouldSendOnlyTheSelectedPages_whenTheReportSucceeds() throws Exception {
+        var target = printableRecord();
+        when(request.getParameter("printPg1")).thenReturn("true");
+        when(request.getParameter("printPg6")).thenReturn("true");
+        byte[] bytes = {37, 80, 68, 70};
+        try (var reports = mockStatic(BcarPdf.class)) {
+            var chart = new Demographic();
+            chart.setDemographicNo(PATIENT);
+            chart.setLastName("Identified");
+            when(demographics.getDemographic(loggedInInfo, PATIENT)).thenReturn(chart);
+            reports.when(() -> BcarPdf.render(eq(List.of(1, 6)), any())).thenAnswer(call -> {
+                BcarPdf.Page source = call.getArgument(1);
+                assertThat(source.values(1)).containsEntry("t_patientSurname", "Identified");
+                assertThat(source.values(6)).containsEntry("t_patientDOB", "");
+                return bytes;
+            });
+            assertThat(new FrmBCAR20202Action().execute()).isNull();
+        }
+        assertThat(target.getStatus()).isEqualTo(200);
+        assertThat(target.getContentType()).isEqualTo("application/pdf");
+        assertThat(target.getContentAsByteArray()).isEqualTo(bytes);
+        verify(printLogDao).persist(any());
+    }
+
+    @Test
+    void downloadAndExportFailuresAreNeverReportedAsSuccess() throws Exception {
+        printableRecord();
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        when(request.getParameter("printPg1")).thenReturn("true");
+        when(response.getOutputStream()).thenThrow(new IOException("closed"));
+        var action = new FrmBCAR20202Action();
+        var output = mock(java.io.OutputStream.class);
+        byte[] bytes = {37, 80, 68, 70};
+        org.mockito.Mockito.doThrow(new IOException("closed")).when(output).write(bytes);
+        try (var reports = mockStatic(BcarPdf.class)) {
+            reports.when(() -> BcarPdf.render(eq(List.of(1)), any())).thenReturn(bytes);
+            assertThatThrownBy(action::print).isInstanceOf(UncheckedIOException.class)
+                    .hasMessage("BC-AR download failed");
+            assertThatThrownBy(() -> action.printPdf(output, loggedInInfo, PATIENT, OWN_FORM, List.of(1)))
+                    .isInstanceOf(UncheckedIOException.class).hasMessage("BC-AR export failed");
+        }
     }
 
     @Test

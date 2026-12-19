@@ -116,6 +116,33 @@ class BcarAdapterTest {
         return chart;
     }
 
+    @Test void preservesUndatedImportedOriginsAndRejectsAmbiguousMetadata() {
+        var existing = Stored.imported(42, "999998", null, "Synthetic");
+        assertThat(existing.undatedSource()).isEqualTo(42);
+        assertThat(existing.toString()).isEqualTo("Stored[redacted]");
+        assertThat(Stored.imported(42, "999998", java.util.Date.from(Instant.EPOCH), "Synthetic").edited())
+                .isEqualTo(Instant.EPOCH);
+        assertThatThrownBy(() -> new Stored("999998", null, "Synthetic", -1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Stored("999998", Instant.EPOCH, "Synthetic", 42))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
+    void flagsBothConflictingImportedChoicesWithoutRepairingOrDiscardingEither() throws Exception {
+        var layout = load();
+        var positive = "c_pregnancyPlannedYes";
+        var negative = "c_pregnancyPlannedNo";
+        var old = Stored.imported(42, "888888", null, "X");
+        var raw = Map.of(new Key(layout.bindings().get(positive).coordinate(), false), old,
+                new Key(layout.bindings().get(negative).coordinate(), false), old);
+        var source = BcarSnapshot.project(layout, 9, 42, 42, "", "888888", raw, chart());
+        assertThat(source.issues()).containsEntry(positive, "conflict").containsEntry(negative, "conflict");
+        assertThat(source.apply(layout, 1, Map.of("t_comments", "unrelated"), "999998")).containsAllEntriesOf(raw);
+        assertThat(source.apply(layout, 1, Map.of(positive, ""), "999998")).hasSize(1).containsValue(old);
+        assertThat(source.raw()).isEqualTo(raw);
+    }
+
     @Test @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
     void everyPageAndBothChildTablesPreserveImportedValuesAndMetadata() throws Exception {
         var layout = load();
@@ -125,6 +152,9 @@ class BcarAdapterTest {
         var attachment = new Key(new Coordinate(6, "mt_attAdditionalInfo"), true);
         var raw = Map.of(unknown, original, address, original, attachment, original);
         var source = BcarSnapshot.project(layout, 9, 42, 45, "2020/01/01", "888888", raw, chart());
+        assertThat(source.toString()).isEqualTo("BcarSnapshot[redacted]");
+        assertThatThrownBy(() -> BcarSnapshot.project(layout, 99, 42, 45, "", "888888", raw, chart()))
+                .isInstanceOf(SecurityException.class);
         assertThat(layout.bindings()).hasSize(1144);
         assertThat(source.values().columns()).containsEntry("t_patientAddress_6", original.text())
                 .containsEntry("t_patientSurname_2", "Synthetic")
