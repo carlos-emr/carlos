@@ -35,9 +35,10 @@ import java.util.Map;
 final class NativeReferenceLinks {
     private NativeReferenceLinks() {}
 
-    private record Section(String directory, List<String> topics) {}
+    private record Section(String property, String directory, List<String> topics) {}
     private static final Map<NativeRowForm, Section> SECTIONS = Map.of(
-            NativeRowForm.PALLIATIVE_CARE, new Section("PalliativeCare",
+            NativeRowForm.BC_INR, new Section("native_forms_inr_guidance", "", List.of("overanticoag")),
+            NativeRowForm.PALLIATIVE_CARE, new Section("resource", "PalliativeCare",
                     List.of("pain", "gi", "gu", "skin", "psych", "resp", "other")));
 
     static void verify(NativeRowForm form, JsonNode geometry) throws IOException {
@@ -49,9 +50,10 @@ final class NativeReferenceLinks {
     }
 
     static Opening attach(NativeRowForm form, Opening opening) {
-        if (!SECTIONS.containsKey(form)) return opening;
+        var section = SECTIONS.get(form);
+        if (section == null) return opening;
         // Unlike the original JSP, never fall back to a hard-coded HTTP site.
-        var settings = SpringUtils.getBean(PropertyDao.class).findByName("resource");
+        var settings = SpringUtils.getBean(PropertyDao.class).findByName(section.property());
         var base = settings.size() == 1 ? settings.getFirst().getValue() : null;
         var context = new HashMap<>(opening.context());
         context.put("referenceLinks", resolve(form, base));
@@ -70,6 +72,7 @@ final class NativeReferenceLinks {
                     || uri.getPort() == 0 || !uri.getRawPath().matches("[a-zA-Z0-9/._~-]*")
                     || !uri.equals(uri.normalize())) return Map.of();
             String base = uri.toASCIIString();
+            if (section.directory().isEmpty()) return Map.of(section.topics().getFirst(), base);
             String path = base + (base.endsWith("/") ? "" : "/") + section.directory() + "/";
             var result = new HashMap<String, String>();
             for (String topic : section.topics()) result.put(topic, path + topic);

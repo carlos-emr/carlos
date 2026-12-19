@@ -100,7 +100,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `rourke-2009` | 5 | 5/29/1712/0 | global | counter, dates, setup, locale | hover | index, popup, dialog, calculate, print, timer | 1217, report, no action list | Restore populated extra columns and compare the OSCAR and CARLOS page III separately. |
 | `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, layout, report | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
 | `rourke-2020` | 5 | 7/32/1175/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1551, layout, report | Change one field after bulk selection and verify unrelated visits, saved units and date resets. |
-| `bc-inr` | 1 | 2/24/11/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 157, exit only, 6 pending | Try missing, duplicate and another patient's results. |
+| `bc-inr` | 1 | 2/24/11/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 157 | Try missing, duplicate and another patient's results. |
 | `bc-wcb` | 1 | 2/19/50/0 | global, Oscar | dates, setup, locale | – | index, popup, dialog, print | 59, exit only, 6 pending | Exercise each action under authorized and denied billing roles. |
 | `bpmh` | 1 | 1/4/0/3 | jQuery, compat | – | – | popup | 5, exit only, 6 pending | Add, edit and remove a reported medicine. |
 | `invoice` | 1 | 2/8/10/0 | global | dates, setup, locale | – | index, dialog, print | 16, exit only, 6 pending | Assert a visible unavailable result on the stock profiles. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 19 |
-| `locale-parity` | 19 |
-| `native-actions` | 19 |
-| `print` | 19 |
-| `validation` | 19 |
-| `value-bindings` | 19 |
+| `conditional-rendering` | 18 |
+| `locale-parity` | 18 |
+| `native-actions` | 18 |
+| `print` | 18 |
+| `validation` | 18 |
+| `value-bindings` | 18 |
 
 ## Reproduce
 

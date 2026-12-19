@@ -620,6 +620,20 @@
       ],
       "required": true,
       "active": "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3"
+    },
+    {
+      "id": "bc-inr",
+      "views": [
+        "formbcinr"
+      ],
+      "formClass": "BCINR",
+      "table": "formBCINR",
+      "family": "native-row",
+      "manifests": [
+        "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad"
+      ],
+      "required": true,
+      "active": "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad"
     }
   ]
 }

@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
 import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.form.FrmBCINRRecord;
 import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
@@ -52,6 +53,48 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    BC_INR("bc-inr", "BCINR", FrmBCINRRecord.class, "day-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated c_dateOfBirth"),
+            group("timestamp", true, null,
+                        "formEdited"),
+            group("varchar(80)", true, Kind.TEXT,
+                        "c_surname c_givenName"),
+            group("varchar(80)", true, null,
+                        "c_address c_city c_province"),
+            group("varchar(10)", true, null,
+                        "c_postal"),
+            group("varchar(40)", true, Kind.TEXT,
+                        "c_phone1 c_phone2"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "c_phone3 coumadin anticoagulant wason1 changeto1 bill1 wason2 changeto2 bill2 wason3"
+                        + " changeto3 bill3 wason4 changeto4 bill4 wason5 changeto5 bill5 wason6 changeto6 bill6"
+                        + " wason7 changeto7 bill7 wason8 changeto8 bill8 wason9 changeto9 bill9 wason10"
+                        + " changeto10 bill10 wason11 changeto11 bill11 wason12 changeto12 bill12 wason13"
+                        + " changeto13 bill13 wason14 changeto14 bill14 wason15 changeto15 bill15 wason16"
+                        + " changeto16 bill16 wason17 changeto17 bill17 wason18 changeto18 bill18 wason19"
+                        + " changeto19 bill19 wason20 changeto20 bill20"),
+            group("varchar(20)", true, null,
+                        "c_hin"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "indication targetINROther durationOther"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "targetINR1 targetINR2 targetINR3 duration1 duration2 duration3 notified1 notified2"
+                        + " notified3 notified4 notified5 notified6 notified7 notified8 notified9 notified10"
+                        + " notified11 notified12 notified13 notified14 notified15 notified16 notified17"
+                        + " notified18 notified19 notified20"),
+            group("date", true, Kind.TEXT,
+                        "dateStart date1 repeat1 date2 repeat2 date3 repeat3 date4 repeat4 date5 repeat5 date6"
+                        + " repeat6 date7 repeat7 date8 repeat8 date9 repeat9 date10 repeat10 date11 repeat11"
+                        + " date12 repeat12 date13 repeat13 date14 repeat14 date15 repeat15 date16 repeat16 date17"
+                        + " repeat17 date18 repeat18 date19 repeat19 date20 repeat20"),
+            group("varchar(6)", true, Kind.TEXT,
+                        "inr1 inr2 inr3 inr4 inr5 inr6 inr7 inr8 inr9 inr10 inr11 inr12 inr13 inr14 inr15 inr16"
+                        + " inr17 inr18 inr19 inr20")),
     NEWBORN("bc-newborn", "BCNewBorn", FrmBCNewBornRecord.class,
             "day-first", NativeNewbornColumns.original()),
     NEWBORN_2008("bc-newborn-2008", "BCNewBorn2008", FrmBCNewBorn2008Record.class,
@@ -808,18 +851,18 @@ enum NativeRowForm {
     boolean birth() { return this == BIRTH || this == BIRTH_2008; }
 
     boolean dayFirst() {
-        return newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
+        return this == BC_INR || newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
     }
 
     boolean browserPrint() {
         return switch (this) {
-            case ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST, LETTERHEAD -> true;
+            case ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD -> true;
             default -> false;
         };
     }
 
     int maxYear() {
-        return newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
+        return this == BC_INR || newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
     }
 
     boolean readOnly(String key) {
@@ -829,7 +872,7 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN ->
+            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case LETTERHEAD -> "formConsultant";
             default -> table;

@@ -54,9 +54,12 @@ final class NativeRowContract {
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
                         "Invalid consultation date");
             }
-            if ((form.newborn() || form.birth() || form == NativeRowForm.CHART_CHECKLIST) && form.dates.containsKey(field.key())) {
+            if ((form.newborn() || form.birth() || form == NativeRowForm.CHART_CHECKLIST
+                    || form == NativeRowForm.BC_INR) && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
-                var shortcut = form == NativeRowForm.CHART_CHECKLIST ? DoubleClick.SET_TODAY : DoubleClick.DEFAULT;
+                boolean today = form == NativeRowForm.CHART_CHECKLIST
+                        || form == NativeRowForm.BC_INR && field.key().matches("date[0-9]+");
+                var shortcut = today ? DoubleClick.SET_TODAY : DoubleClick.DEFAULT;
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear()
                         && policy.doubleClick() == shortcut && !policy.required(),
@@ -79,7 +82,7 @@ final class NativeRowContract {
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
         var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
-                "timing", "providerTarget", "syncTargets", "syncTargetsByPage");
+                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -90,6 +93,7 @@ final class NativeRowContract {
                         && page.path("label").isTextual() && !page.path("label").asText().isBlank())
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
+        NativeInrLabs.verify(workflow, form);
         if (form.newborn()) NativeNewbornWorkflow.verify(workflow, form);
         else {
             require(!workflow.has("syncTargetsByPage"), "Unexpected multi-page chart copy");
@@ -127,7 +131,7 @@ final class NativeRowContract {
         require(switch (single) {
             case null -> on.isTextual() && on.equals(bc);
             case POSITION_HAZARD -> on.isTextual() && bc.isNull();
-            case CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, NEWBORN_2008 -> on.isNull() && bc.isTextual();
+            case BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, NEWBORN_2008 -> on.isNull() && bc.isTextual();
             default -> on.isTextual() && on.equals(bc);
         }, "Unexpected provincial storage");
         var variant = spec.path("variants").path((on.isTextual() ? on : bc).textValue());

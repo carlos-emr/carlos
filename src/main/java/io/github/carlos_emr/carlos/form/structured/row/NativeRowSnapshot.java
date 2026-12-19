@@ -40,7 +40,14 @@ import java.util.Set;
 /** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
 record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                          Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
-                         Map<String, String> demographicSync, int page) {
+                         Map<String, String> demographicSync, int page, NativeInrLabs labs) {
+    NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
+                      Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
+                      Map<String, String> demographicSync, int page) {
+        this(form, patient, source, latest, raw, details, referralAccess, referralUnavailable, demographicSync,
+                page, NativeInrLabs.NONE);
+    }
+
     NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest, Map<String, String> raw,
                       Map<String, String> details, boolean referralAccess, boolean referralUnavailable,
                       Map<String, String> demographicSync) {
@@ -77,6 +84,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     String fingerprint() {
         var metadata = new HashMap<>(details);
         metadata.put("table", form.table);
+        if (form == NativeRowForm.BC_INR) labs.fingerprint(metadata);
         if (form.newborn()) metadata.put("page", Integer.toString(page));
         demographicSync.forEach((field, value) -> metadata.put("sync." + field, value));
         if (form == NativeRowForm.LETTERHEAD) {
@@ -138,6 +146,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         context.put("rowDetails", details);
+        if (form == NativeRowForm.BC_INR) labs.project(context);
         if (form.newborn() || form.birth()) {
             context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER + "&demographic_no=" + patient);
         }

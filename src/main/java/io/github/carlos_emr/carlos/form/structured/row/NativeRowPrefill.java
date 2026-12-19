@@ -85,6 +85,14 @@ final class NativeRowPrefill {
                     values.put("sex", text(chart.getSex()));
                 }
             }
+            case BC_INR -> {
+                values.put("c_surname", text(chart.getLastName()));
+                values.put("c_givenName", text(chart.getFirstName()));
+                values.put("c_phone1", text(chart.getPhone()));
+                values.put("c_phone2", text(chart.getPhone2()));
+                // The remaining demographics were never posted by the native INR editor.
+                // They stay null on new records, and historical snapshots carry them intact.
+            }
             case NEWBORN, NEWBORN_2008 -> {
                 values.putAll(NativeNewbornWorkflow.demographic(chart));
                 if (form == NativeRowForm.NEWBORN) {

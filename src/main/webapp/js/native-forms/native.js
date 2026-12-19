@@ -136,6 +136,9 @@
             if (context.pageNumber) dirtyControls(true);
         });
         const tools = new NativeTools(form, changes, message);
+        if (context.labRows || context.labSuggestions || context.labWarning) {
+            NativeLabRows.prepare(changes, header('formId').value !== '0');
+        }
         if (context.pageNumber) dirtyControls(false);
         for (const key of context.dateKeys ?? []) {
             if (!view.inputs.has(key) || model.fields.get(key)?.valueType !== 'date')
@@ -371,6 +374,7 @@
         });
         form.inert = false;
         status.hidden = true;
+        if (!view.readOnly && context.labWarning) message(context.labWarning, true);
     } catch {
         stop('This form could not be loaded. No changes were saved. Reopen it from the chart or contact support.');
     }

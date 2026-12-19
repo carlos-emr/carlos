@@ -254,3 +254,67 @@ class NativeChanges {
         return !Definition.complete(this.model, values, page);
     }
 }
+
+// The row mapping comes from the reviewed workflow. The host alone queries
+// clinical results, verifies their status and assigns vacant rows. These
+// candidate values are ordinary editable changes, committed on explicit Save.
+class NativeLabRows {
+    static prepare(changes, existing) {
+        const {view, model} = changes;
+        const {labRows, labSuggestions = [], labWarning, sparse, autosave} = model.context;
+        if (!sparse || autosave || model.context.geometry?.navigation.mode !== 'single' ||
+                !Array.isArray(labRows) || !labRows.length || labRows.length > 256 ||
+                !Array.isArray(labSuggestions) || labSuggestions.length > labRows.length ||
+                (labWarning !== undefined && (typeof labWarning !== 'string' || !labWarning.trim())))
+            throw new Error('Invalid laboratory workflow');
+        const occupied = new Set(), assigned = new Set(), dates = new Set();
+        for (const {date, value} of labRows) {
+            const stamp = model.fields.get(date), result = model.fields.get(value);
+            const control = view.inputs.get(date), row = control?.closest('tr');
+            if (!row || row !== view.inputs.get(value)?.closest('tr') || assigned.has(row) ||
+                    stamp?.valueType !== 'date' || stamp.readOnly || stamp.doubleClick !== 'set-today' ||
+                    !view.geometry.calendars.has(date) || result?.type !== 'text' || result.valueType ||
+                    result.readOnly || !result.maxlength) throw new Error('Invalid laboratory fields');
+            assigned.add(row);
+            control.readOnly = true;
+            if (!view.readOnly) {
+                control.title = 'Use the calendar, double-click for today, or press Delete to clear.';
+                control.addEventListener('keydown', event => {
+                    if (event.key === 'Delete' && changes.editable(date) && view.read(date)) {
+                        event.preventDefault();
+                        changes.setText(date, '');
+                    }
+                });
+            }
+            const day = Definition.calendarDate(view.read(date), stamp);
+            if (day) dates.add(day);
+        }
+        if (view.readOnly) return;
+        if (labSuggestions.length && !existing) throw new Error('Unexpected new-record laboratory results');
+        const updates = [];
+        for (const {row, date, value} of labSuggestions) {
+            if (!Number.isInteger(row) || row < 1 || row > labRows.length || occupied.has(row))
+                throw new Error('Invalid laboratory row');
+            const keys = labRows[row - 1], stamp = model.fields.get(keys.date);
+            const day = Definition.calendarDate(date, stamp);
+            const container = view.inputs.get(keys.date).closest('tr');
+            const claimed = Array.from(container.querySelectorAll('[data-binding]')).some(control => {
+                const key = control.dataset.binding;
+                return changes.record[key] || view.read(key) || !changes.editable(key);
+            });
+            if (claimed || !day || dates.has(day) || Definition.formatDate(day, stamp) !== date ||
+                    typeof value !== 'string' || !value.trim() || /[\0\r\n]/.test(value) ||
+                    value.length > model.fields.get(keys.value).maxlength)
+                throw new Error('Incompatible laboratory result');
+            dates.add(day);
+            occupied.add(row);
+            updates.push({keys, container, date, value});
+        }
+        for (const {keys, container, date, value} of updates) {
+            changes.setText(keys.date, date);
+            changes.setText(keys.value, value);
+            container.classList.add('lab-suggestion');
+            container.title = 'Laboratory result for review. Save to add it to the form.';
+        }
+    }
+}

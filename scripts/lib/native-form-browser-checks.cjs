@@ -143,6 +143,61 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     return {page, dialogs, submit, close};
 }
 
+async function labRowChecks(browser) {
+    const fields = {}, items = [], labRows = [], rows = [];
+    const cell = (...items) => ({kind: 'element', tag: 'td', items});
+    for (const i of [1, 2]) {
+        const date = 'stamp' + i, value = 'result' + i;
+        const dateField = {kind: 'field', key: date}, result = {kind: 'field', key: value};
+        const calendar = {kind: 'icon', icon: 'calendar', target: date};
+        labRows.push({date, value});
+        fields[date] = {page: 1, type: 'text', valueType: 'date', maxlength: 10, doubleClick: 'set-today'};
+        fields[value] = {page: 1, type: 'text', maxlength: 6};
+        items.push(dateField, calendar, result);
+        rows.push({kind: 'element', tag: 'tr', items: [cell(dateField, calendar), cell(result)]});
+    }
+    const table = {kind: 'element', tag: 'table', items: [{kind: 'element', tag: 'tbody', items: rows}]};
+    const offer = {row: 2, date: '18/01/2024', value: '2.40'};
+    const sample = {
+        definition: {schema: 2, id: 'single', edition: 'legacy', locale: 'en', profile: 'simple',
+            title: 'Lab results', license: 'LicenseRef-Clinical-Instrument-Review', fields,
+            pages: [{label: 'Results', items}], actions: ['save', 'saveExit', 'exit']},
+        context: {...context, labRows, labSuggestions: [offer], labWarning: 'Additional results require review.',
+            geometry: {format: 1, navigation: {mode: 'single', surface: 'lavender',
+                actionPosition: 'both', actionAlign: 'left'}, pages: [{items: [table]}]}},
+        record: {stamp1: '01/01/2024', result1: '2.10'}, images: {}, readOnly: false
+    };
+    const {page, submit, close} = await mount(browser, sample);
+    assert.equal(await page.evaluate(() => window.posts.length), 0);
+    assert.equal(await page.locator('#status').textContent(), sample.context.labWarning);
+    assert(await page.locator('#status').isVisible());
+    const date = page.locator('#item-stamp2');
+    assert(!await date.isEditable());
+    assert.equal(await date.inputValue(), offer.date);
+    assert.equal(await page.locator('tr.lab-suggestion #item-result2').inputValue(), offer.value);
+    assert.equal(await page.locator('#item-result1').inputValue(), '2.10');
+    await date.press('Delete');
+    assert.equal(await date.inputValue(), '');
+    await date.dblclick();
+    assert.equal(await date.inputValue(), '29/02/2024');
+    await page.locator('[data-target="stamp2"]').click();
+    await page.locator('#calendar-date').fill('2024-03-01');
+    await page.locator('#calendar').getByRole('button', {name: 'Set date'}).click();
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {stamp2: '01/03/2024', result2: '2.40'});
+    await close();
+    const readonly = await mount(browser, {...sample, readOnly: true});
+    assert.equal(await readonly.page.locator('.lab-suggestion').count(), 0);
+    assert.equal(await readonly.page.locator('#item-result2').inputValue(), '');
+    await readonly.close();
+    for (const invalid of [{...offer, value: '1234567'}, {...offer, row: 1}, {...offer, date: '31/02/2024'}]) {
+        const blocked = await mount(browser, {...sample, context: {...sample.context, labSuggestions: [invalid]}},
+            {invalid: true});
+        assert.equal(await blocked.page.locator('#item-result1').inputValue(), '2.10');
+        assert.equal(await blocked.page.evaluate(() => window.posts.length), 0);
+        await blocked.close();
+    }
+}
+
 async function timingChecks(browser) {
     const fields = Object.fromEntries(['start', 'end', 'hour', 'minute', 'total', 'full', 'time',
         'name', 'city', 'provider'].map(key => [key, {page: 1, type: 'text', maxlength: key === 'hour' ? 2 : 16}]));
@@ -208,6 +263,7 @@ async function timingChecks(browser) {
     await page.context().route('**/provider?**', route => route.fulfill({contentType: 'text/html', body: '<!doctype html>'}));
     const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('.provider').click()]);
     const choose = name => popup.evaluate(value => window.opener.receiveNativeProvider(window, value), name);
+    await popup.waitForURL(url => url.pathname === '/provider');
     const picker = new URL(popup.url());
     assert.equal(picker.searchParams.get('demographic_no'), '42');
     picker.searchParams.set('demographic_no', '43');
@@ -1197,6 +1253,7 @@ async function nativeBrowserChecks(browser) {
     await geometryChecks(browser);
     await documentReportChecks(browser);
     await timingChecks(browser);
+    await labRowChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
     await patchChecks(browser);

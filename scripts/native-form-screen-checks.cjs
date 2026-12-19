@@ -148,6 +148,7 @@ function load(dir) {
     if (['single', 'pager'].includes(geometry?.navigation.mode)) {
         context.rowDetails = syntheticRowDetails;
         if (workflow.timing) Object.assign(context, {timing: workflow.timing, clinicTimeZone: 'America/Vancouver'});
+        if (workflow.labRows) context.labRows = workflow.labRows;
         if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
         if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
         if (workflow.providerTarget) {

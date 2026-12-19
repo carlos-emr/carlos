@@ -51,7 +51,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "contextual-help", "date-normalization",
                 "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
                 "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
-                "historical-defaults", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
+                "historical-defaults", "lab-results", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
                 "save-and-print", "shared-grid", "signature-text", "static-fields", "template-print", "visit-grid");
     }
 
@@ -178,9 +178,11 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             var raw = initial == null ? store.read(patient, source, writing) : initial.values();
             var sync = (form.birth() || form.newborn()) && source > 0
                     ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
+            var labs = form == NativeRowForm.BC_INR
+                    ? NativeInrLabs.load(connection, security, actor, patient, source, latest, raw) : NativeInrLabs.NONE;
             var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
                     NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable(),
-                    sync, form.pages().indexOf(d.view()) + 1);
+                    sync, form.pages().indexOf(d.view()) + 1, labs);
             return operation.run(store, snapshot);
         });
     }

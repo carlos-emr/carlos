@@ -67,7 +67,7 @@ final class NativeRowPdf {
                     List.of("mentalHealthForm42Print", "mentalHealthForm42Print_2"));
             case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
                     List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
-            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST, LETTERHEAD -> null;
+            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD -> null;
         };
     }
 

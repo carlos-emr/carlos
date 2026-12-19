@@ -37,6 +37,17 @@ import java.util.Map;
 public final class NativeFormPageAssembler {
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    static Map<String, Object> projectContext(Opening source, Map<String, Object> links, String editor) {
+        var context = new HashMap<String, Object>(source.context());
+        context.putAll(links);
+        if (editor.isEmpty() || source.readOnly()) {
+            // Read-only chart or historical views display only the recorded answers.
+            context.remove("labSuggestions");
+            context.remove("labWarning");
+        }
+        return context;
+    }
+
     public NativeFormPage assemble(Definition definition, RehabSnapshot source, String editor, Locale locale)
             throws IOException {
         return assemble(definition, RehabAdapter.opening(source), source.patient(), source.source(),
@@ -56,8 +67,7 @@ public final class NativeFormPageAssembler {
         var display = (ObjectNode) JSON.readTree(d.json());
         var presentation = d.asset("assets/presentation.json");
         labels.localize(display, presentation);
-        var context = new HashMap<String, Object>(source.context());
-        context.putAll(links);
+        var context = projectContext(source, links, editor);
         // The measurement API interprets date-only values in the clinic server's zone.
         if (context.containsKey("today") || context.containsKey("measurementsUrl")) {
             context.put("clinicTimeZone", java.time.ZoneId.systemDefault().getId());
