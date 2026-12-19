@@ -1394,6 +1394,7 @@
         "test_installed_front_door.InstalledFrontDoorTest.test_redirect_may_not_follow_another_host_or_downgrade_tls",
         "test_installed_front_door.InstalledFrontDoorTest.test_two_complete_responses_are_required_and_certificate_errors_fail",
         "test_installed_front_door.InstalledFrontDoorTest.test_wall_clock_deadline_interrupts_a_slow_response_and_releases_the_timer",
+        "test_installed_o19_manifests.InstalledO19ManifestTest.test_build_rejects_an_extra_manifest_even_with_a_valid_header",
         "test_installed_o19_manifests.InstalledO19ManifestTest.test_current_packaged_headers_pass_the_real_command",
         "test_installed_o19_manifests.InstalledO19ManifestTest.test_missing_corrupt_or_legacy_headers_cannot_qualify",
         "test_installed_o19_manifests.InstalledO19ManifestTest.test_missing_manifests_return_failure_instead_of_silent_success",
@@ -1411,7 +1412,7 @@
         "test_installed_smoke_signals.InstalledSignalEvidenceTest.test_row_counts_alone_cannot_hide_changed_credentials_or_leftover_files",
         "test_installed_smoke_signals.InstalledSignalEvidenceTest.test_timeout_records_failure_and_stops_before_another_installed_audit",
         "test_lifecycle_baselines.LifecycleBaselineTest.test_a_second_tag_on_the_same_commit_cannot_replace_historical_qualification",
-        "test_lifecycle_baselines.LifecycleBaselineTest.test_candidate_cli_upgrade_keeps_both_published_predecessors_unchanged",
+        "test_lifecycle_baselines.LifecycleBaselineTest.test_candidate_cli_upgrade_keeps_all_published_predecessors_unchanged",
         "test_lifecycle_baselines.LifecycleBaselineTest.test_distinct_historical_migration_and_cli_predecessor_is_required",
         "test_lifecycle_baselines.LifecycleBaselineTest.test_incomplete_package_province_or_published_identity_cannot_qualify",
         "test_lifecycle_baselines.LifecycleBaselineTest.test_missing_stale_or_malformed_candidate_cli_cannot_qualify",
@@ -1455,7 +1456,7 @@
         "test_node_case_inventory.NodeCaseInventoryTest.test_duplicate_invalid_or_missing_reviewed_cases_are_not_an_inventory",
         "test_node_case_inventory.NodeCaseInventoryTest.test_equal_counts_and_names_cannot_replace_a_required_generated_invocation",
         "test_node_case_inventory.NodeCaseInventoryTest.test_old_case_metadata_cannot_qualify_changed_test_source",
-        "test_package_lifecycle.PackageLifecycleTest.test_candidate_cli_pin_does_not_replace_either_predecessor_package",
+        "test_package_lifecycle.PackageLifecycleTest.test_candidate_cli_pin_does_not_replace_any_predecessor_package",
         "test_package_lifecycle.PackageLifecycleTest.test_clean_cell_must_match_configured_package_even_with_identical_war_binding",
         "test_package_lifecycle.PackageLifecycleTest.test_failed_container_is_stopped_and_retained_and_uncertain_shutdown_cannot_pass",
         "test_package_lifecycle.PackageLifecycleTest.test_failed_result_retains_diagnosis_without_reading_unreconciled_private_files",
@@ -1495,6 +1496,7 @@
         "test_release_adapters.ScopeInventoryTest.test_reviewed_ownership_does_not_waive_rewritten_shared_migration_bytes",
         "test_release_adapters.ScopeInventoryTest.test_scope_command_retains_real_unowned_paths_and_cannot_qualify_inventory_only",
         "test_release_adapters.ScopeInventoryTest.test_scope_requires_baseline_workstreams_and_hash_bound_migration_dispositions",
+        "test_release_adapters.ScopeInventoryTest.test_scripts_named_by_debian_rules_are_production_inputs",
         "test_release_base_image.ReleaseBaseImageTest.test_different_digest_pins_fail",
         "test_release_base_image.ReleaseBaseImageTest.test_matching_digest_pins_pass",
         "test_release_base_image.ReleaseBaseImageTest.test_missing_digest_pins_fail_with_clear_diagnostic",
@@ -1602,8 +1604,8 @@
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_boolean_string_float_and_missing_formats_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_current_shipped_manifests_match_the_installed_cli_contract",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_nonobject_malformed_and_missing_files_cannot_qualify",
+        "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_schema_format_eight_does_not_change_other_envelopes",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_schema_format_one_cannot_qualify_the_billing_helper_manifest",
-        "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_schema_format_two_does_not_change_other_envelopes",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_unknown_formats_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_unknown_manifest_name_cannot_qualify",
         "test_upgrade_manifest_contract.UpgradeManifestContractTest.test_wrong_or_missing_kind_cannot_substitute_another_manifest",
@@ -7673,6 +7675,13 @@
         "{run}/python.json"
       ],
       "minimumCases": 277,
+      "requiredCases": [
+        "scripts.migration.o19.tests.test_manifest_integrity.TestGalaxyNativeFormProfiles.test_generator_rejects_an_overlapping_source_with_different_columns",
+        "scripts.migration.o19.tests.test_manifest_integrity.TestGalaxyNativeFormProfiles.test_generator_rejects_missing_destination_columns_instead_of_copying_a_subset",
+        "scripts.migration.o19.tests.test_manifest_integrity.TestGalaxyNativeFormProfiles.test_matching_importer_accepts_absent_or_complete_families_but_rejects_partial_history",
+        "scripts.migration.o19.tests.test_manifest_integrity.TestGalaxyNativeFormProfiles.test_optional_galaxy_tables_copy_every_column_verbatim_on_supported_profiles",
+        "scripts.migration.o19.tests.test_manifest_integrity.TestGalaxyNativeFormProfiles.test_physical_destination_keeps_galaxy_types_widths_and_nullability"
+      ],
       "requiresEnvironment": [
         "CARLOS_CTL_SRC",
         "CARLOS_TEST_MARIADB_SOCKET",
@@ -10219,6 +10228,43 @@
   "knownOutcomeLedger": "docs/testing/release-2026.08-known-outcomes.json",
   "requireManualBrowserCoverage": true,
   "pathBindings": {
+    "database/mysql/migration/common/V1.0.59.88__preserve_optional_invoice_history.sql": {
+      "reason": "Both provincial Flyway lanes install the optional Invoice table. The importer checks all 21 source columns and the CDS export test verifies ownership, NULL, blank and formatted amount values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_manifest_integrity.py",
+        "scripts/test-native-form-history-migrations.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-native-bc-flyway",
+        "java-cds-transfer-export",
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T04",
+        "T20",
+        "T25"
+      ]
+    },
+    "database/mysql/migration/on/V1.0.59.89__preserve_antenatal_2020_history.sql": {
+      "reason": "Ontario Flyway creates the BC-AR 2020 destinations. The importer checks the complete header, data and text family and the CDS export test verifies that only the owning chart receives the linked values.",
+      "tests": [
+        "scripts/migration/o19/tests/test_manifest_integrity.py",
+        "scripts/test-native-form-history-migrations.py",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-native-flyway",
+        "java-cds-transfer-export",
+        "o19-generator-python"
+      ],
+      "workstreams": [
+        "T04",
+        "T20",
+        "T25"
+      ]
+    },
     "database/mysql/migration/common/V1.0.59.56__preserve_medication_archive_history.sql": {
       "reason": "Both provincial Flyway lanes install the archive history and ingredients columns. The export capture test reads the installed drugs table and compares its current and earlier receipt layouts.",
       "tests": [
@@ -15177,15 +15223,34 @@
         "T26"
       ]
     },
-    "debian/rules": {
-      "reason": "Rules build the configuration-preflight jar and install the 0755 wrapper and 0644 jar to the paths the service unit uses (#6133).",
+    "scripts/ci/installed_o19_manifests.py": {
+      "reason": "The package build and installed upgrade checks require OSCAR 19 schema format 8 with the pinned CLI. The recipe also refuses unregistered package manifests.",
       "tests": [
+        "scripts/ci/test_installed_o19_manifests.py",
+        "scripts/ci/test_upgrade_manifest_contract.py",
+        "scripts/ci/test_release_adapters.py",
+        "scripts/debian-build.test.js"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "node-all"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "debian/rules": {
+      "reason": "Rules build the configuration-preflight jar and install the 0755 wrapper and 0644 jar to the paths the service unit uses (#6133). The build recipe verifies the complete OSCAR 19 manifest inventory before packaging.",
+      "tests": [
+        "scripts/debian-build.test.js",
         "debian/assets/tests/test_packaging.py",
         "debian/assets/tests/test_modern_chart_cutover.py",
         "scripts/ci/run-package-lifecycle-cell.py",
         "scripts/ci/test_package_lifecycle.py"
       ],
       "checks": [
+        "node-all",
         "debian-python",
         "package-clean-reinstall",
         "package-beta8-upgrade",
