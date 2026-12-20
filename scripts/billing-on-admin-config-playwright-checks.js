@@ -551,7 +551,7 @@ async function workflow(s) {
       const response = posted(route);
       await click();
       const popup = await opened;
-      let closedItself = popup.isClosed();
+      let closedItself;
       try {
         const answer = await response;
         h.assert(answer.status() === 200, `${route.split('/').pop()} answered HTTP ${answer.status()}`);
