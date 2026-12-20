@@ -34,6 +34,7 @@ import java.sql.SQLException;
 import java.time.ZoneId;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
@@ -45,6 +46,7 @@ import java.util.Properties;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -58,91 +60,61 @@ public class FrmRourke2009Record extends FrmRecord {
 
     private String graphType;
 
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID)
-            throws SQLException {
-        Properties props = new Properties();
+    private static final String DISPLAY_DATE = "dd/MM/yyyy";
+    private static final String BIRTH_DATE = "c_birthDate";
+    private static final DateTimeFormatter GRAPH_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
 
-        Demographic demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
-        String updated = "false";
-        java.util.Date dob = null;
+    @Override
+    public Properties getFormRecord(LoggedInInfo actor, int patient, int source) throws SQLException {
+        return loadRecord(actor, patient, source, false);
+    }
 
-        if (existingID <= 0) {
+    /** Only the writable editor for the current revision may suggest changed chart information. */
+    public Properties getEditorRecord(LoggedInInfo actor, int patient, int source) throws SQLException {
+        return loadRecord(actor, patient, source, source > 0 && RourkeDemographics.canEdit(actor, patient));
+    }
 
-            if (demo != null) {
-                props.setProperty("demographic_no", String.valueOf(demographicNo));
-                props.setProperty("c_pName", demo.getFormattedName());
-                //props.setProperty("formDate", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), "dd/MM/yyyy"));
-                //props.setProperty("formEdited", UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
-                //props.setProperty("age", String.valueOf(UtilDateUtilities.calcAge(dob)));
-                String postal = demo.getPostal();
-                if (postal != null && postal.length() >= 6) {
-                    postal = postal.replaceAll("\\s+", "");
-                    postal = postal.substring(0, 3);
-                } else {
-                    postal = "";
-                }
-
-                props.setProperty("c_fsa", postal);
-            }
-
+    private Properties loadRecord(LoggedInInfo actor, int patient, int source, boolean editing) throws SQLException {
+        Demographic chart = demographicManager.getDemographic(actor, patient);
+        Properties props;
+        boolean updated = false;
+        if (source <= 0) {
+            props = newVisit(chart, patient);
         } else {
-
-            String sql = "SELECT * FROM formRourke2009 WHERE demographic_no = ? AND ID = ?";
-            FrmRecordHelp frmRec = new FrmRecordHelp();
-            frmRec.setDateFormat("dd/MM/yyyy");
-            props = frmRec.getFormRecord(sql, demographicNo, existingID);
-            sql = "SELECT demographic_no, CONCAT(last_name, ', ', first_name) AS pName, "
-                    + "year_of_birth, month_of_birth, date_of_birth, sex, postal "
-                    + "FROM demographic WHERE demographic_no = ?";
-            demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
-
-            if (demo != null) {
-                String rourkeVal = props.getProperty("c_pName", "");
-                String demoVal = demo.getFormattedName();
-
-                if (!rourkeVal.equals(demoVal)) {
-                    props.setProperty("c_pName", demoVal);
-                    updated = "true";
-                }
-
-                rourkeVal = props.getProperty("c_birthDate", "");
-                dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                demoVal = UtilDateUtilities.DateToString(dob, "dd/MM/yyyy");
-
-                if (!rourkeVal.equals(demoVal)) {
-                    props.setProperty("c_birthDate", demoVal);
-                    updated = "true";
-                }
-
-                demoVal = demo.getPostal();
-                if (demoVal != null && demoVal.length() >= 6) {
-                    demoVal = demoVal.replaceAll("\\s+", "");
-                    demoVal = demoVal.substring(0, 3);
-                    rourkeVal = props.getProperty("c_fsa", "");
-                    if (!rourkeVal.equals(demoVal)) {
-                        props.setProperty("c_fsa", demoVal);
-                        updated = "true";
-                    }
-                }
+            var reader = new FrmRecordHelp();
+            reader.setDateFormat(DISPLAY_DATE);
+            props = reader.getFormRecord("SELECT * FROM formRourke2009 WHERE demographic_no = ? AND ID = ?",
+                    patient, source);
+            if (props.isEmpty()) throw new SecurityException("Exact form revision unavailable");
+            if (editing && chart != null && Integer.valueOf(patient).equals(chart.getDemographicNo())
+                    && Integer.valueOf(source).equals(SpringUtils.getBean(Rourke2009DAO.class).latestRevision(patient))) {
+                var changes = RourkeDemographics.changes(chart, props::getProperty);
+                props.putAll(changes);
+                updated = !changes.isEmpty();
             }
         }
-        props.setProperty("updated", updated);
-
-        if (dob != null) {
-            //set startdate for second page as defined in config file
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(dob);
-            cal.add(Calendar.YEAR, 2);
-            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), "dd/MM/yyyy"));
+        props.setProperty("updated", Boolean.toString(updated));
+        String birth = props.getProperty(BIRTH_DATE);
+        if (!RourkeGrowthHistory.missingPlotDate(birth)) {
+            props.setProperty("__startDate", LocalDate.parse(birth, GRAPH_DATE).plusYears(2).format(GRAPH_DATE));
         }
-
-        //don't forget to set the xAxis scale for the 2 pages
         props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));
         props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
+        return props;
+    }
 
+    private static Properties newVisit(Demographic chart, int patient) {
+        var props = new Properties();
+        if (chart == null) return props;
+        props.setProperty("demographic_no", Integer.toString(patient));
+        props.setProperty("c_pName", chart.getFormattedName());
+        props.setProperty("formCreated", LocalDate.now().format(GRAPH_DATE));
+        var birth = UtilDateUtilities.calcDate(chart.getYearOfBirth(), chart.getMonthOfBirth(), chart.getDateOfBirth());
+        props.setProperty(BIRTH_DATE, UtilDateUtilities.DateToString(birth, DISPLAY_DATE));
+        String postal = chart.getPostal();
+        String compact = postal != null && postal.length() >= 6 ? postal.replaceAll("\\s+", "") : "";
+        props.setProperty("c_fsa", compact.length() >= 3 ? compact.substring(0, 3) : "");
         return props;
     }
 
@@ -150,7 +122,7 @@ public class FrmRourke2009Record extends FrmRecord {
         String demographic_no = props.getProperty("demographic_no");
         String sql = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
         FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat("dd/MM/yyyy");
+        frmRec.setDateFormat(DISPLAY_DATE);
 
         return frmRec.saveFormRecord(props, sql, demographic_no);
     }
@@ -168,8 +140,6 @@ public class FrmRourke2009Record extends FrmRecord {
         return retval;
     }
 
-    private static final DateTimeFormatter GRAPH_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
-
     /** Use the recorded birth date for both axes. Only consult the current chart if it is absent. */
     static Properties growthProperties(Map<String, String> saved, LocalDate birth) {
         var values = new Properties();
@@ -180,7 +150,7 @@ public class FrmRourke2009Record extends FrmRecord {
             }
             values.setProperty(key, value);
         });
-        values.setProperty("c_birthDate", birth.format(GRAPH_DATE));
+        values.setProperty(BIRTH_DATE, birth.format(GRAPH_DATE));
         values.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
         values.setProperty("__startDate", birth.plusYears(2).format(GRAPH_DATE));
         return values;
@@ -196,7 +166,7 @@ public class FrmRourke2009Record extends FrmRecord {
                     throw new IllegalArgumentException("Unknown growth graph");
                 }
                 var saved = SpringUtils.getBean(Rourke2009DAO.class).findGrowthMeasurements(demographicNo, existingID);
-                String recorded = saved.get("c_birthDate");
+                String recorded = saved.get(BIRTH_DATE);
                 LocalDate birth = RourkeGrowthHistory.missingPlotDate(recorded)
                         ? RourkeGrowthHistory.plotBirthDate("", () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
                                 demographicNo)
@@ -248,7 +218,7 @@ public class FrmRourke2009Record extends FrmRecord {
                             }
                         }
                     } else if (graphType.equals(FrmRourke2009Record.LENGTH_GRAPH)) {
-                        date = UtilDateUtilities.DateToString(mDateHt, "dd/MM/yyyy");
+                        date = UtilDateUtilities.DateToString(mDateHt, DISPLAY_DATE);
 
                         //name = elementName_num_section_page
                         props.setProperty("xVal_" + idx + "_1_" + graphicPage, date);
@@ -271,7 +241,7 @@ public class FrmRourke2009Record extends FrmRecord {
                         if (page.isEmpty()) continue;
                         int graphicPage = page.getAsInt();
 
-                        date = UtilDateUtilities.DateToString(mDateWt, "dd/MM/yyyy");
+                        date = UtilDateUtilities.DateToString(mDateWt, DISPLAY_DATE);
 
 
                         props.setProperty("xVal_" + idx + "_0_" + graphicPage, date);

@@ -59,10 +59,23 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
         return query.getResultList();
     }
 
+    /** The legacy entity omits archived. Archiving the newest row must not reactivate an older revision. */
+    public boolean isLatestActiveRevision(int patient, int revision) {
+        return !entityManager.createNativeQuery("""
+                SELECT ID FROM formRourke2020
+                 WHERE demographic_no = :patient AND ID = :revision AND archived = 0
+                   AND ID = (SELECT MAX(ID) FROM formRourke2020 WHERE demographic_no = :patient)
+                """)
+                .setParameter("patient", patient)
+                .setParameter("revision", revision)
+                .getResultList().isEmpty();
+    }
+
     @Override
     public FormRourke2020 find(int id) {
         // get form
         FormRourke2020 form = super.find(id);
+        if (form == null) return null;
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);

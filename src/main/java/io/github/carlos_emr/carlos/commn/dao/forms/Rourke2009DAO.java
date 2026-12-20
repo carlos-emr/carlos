@@ -55,6 +55,14 @@ public class Rourke2009DAO extends AbstractDaoImpl<FormRourke2009> {
         super(FormRourke2009.class);
     }
 
+    /** Resolve the latest revision on this chart without hydrating nullable historical flags. */
+    public Integer latestRevision(int patient) {
+        return entityManager.createQuery(
+                        "select max(r.id) from FormRourke2009 r where r.demographicNo = :patient", Integer.class)
+                .setParameter("patient", patient)
+                .getSingleResult();
+    }
+
     /**
      * Read only the columns plotted by the growth templates. A historical visit can have
      * nullable flags that cannot be loaded into the legacy entity's primitive fields.

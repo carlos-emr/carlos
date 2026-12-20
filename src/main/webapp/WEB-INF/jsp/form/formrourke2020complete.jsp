@@ -67,7 +67,10 @@
     int formId = Integer.parseInt(request.getParameter("formId"));
     int provNo = Integer.parseInt((String) session.getAttribute("user"));
     FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
+    LoggedInInfo editorActor = LoggedInInfo.getLoggedInInfoFromSession(request);
+    java.util.Properties props = rec instanceof FrmRourke2020Record editor && !"1".equals(request.getParameter("view"))
+            ? editor.getEditorRecord(editorActor, demoNo, formId)
+            : rec.getFormRecord(editorActor, demoNo, formId);
     request.setAttribute("frmProperties", props);
     request.setAttribute("frmRecord", rec);
 %>

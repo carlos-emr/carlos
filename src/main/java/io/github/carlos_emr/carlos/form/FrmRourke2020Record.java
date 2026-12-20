@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -59,87 +60,82 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
     private static final String LENGTH_GRAPH = "LENGTH";
 
+    private static final String DISPLAY_DATE = "dd/MM/yyyy";
+    private static final String BIRTH_DATE = "c_birthDate";
+
     private String graphType;
 
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
-        if (existingID > 0) {
-            var installed = RourkeAdapter.selected2020(loggedInInfo, demographicNo, existingID);
+    /** A saved report or read-only view must use the identity recorded with that revision. */
+    @Override
+    public Properties getFormRecord(LoggedInInfo actor, int patient, int source) {
+        return loadRecord(actor, patient, source, false);
+    }
+
+    /** Only the legacy editor may offer current chart data for an existing form. */
+    public Properties getEditorRecord(LoggedInInfo actor, int patient, int source) {
+        return loadRecord(actor, patient, source, source > 0 && RourkeDemographics.canEdit(actor, patient));
+    }
+
+    private Properties loadRecord(LoggedInInfo actor, int patient, int source, boolean editing) {
+        if (source > 0) {
+            var installed = RourkeAdapter.selected2020(actor, patient, source);
             if (installed.isPresent()) {
-                return RourkeAdapter.report(loggedInInfo, installed.get(), demographicNo, existingID);
+                return RourkeAdapter.report(actor, installed.get(), patient, source);
             }
         }
-        Properties props = new Properties();
+        // Keep the demographic read authorization for both historical and editable records.
+        Demographic chart = demographicManager.getDemographic(actor, patient);
+        if (source <= 0) return newRecord(chart, patient);
+        if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
+            throw new SecurityException("Selected chart unavailable");
+        }
 
-        Demographic demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
-        String updated = "false";
+        var dao = SpringUtils.getBean(Rourke2020Dao.class);
+        var form = stored(dao, patient, source);
+        var props = form.toProperties();
+        Date dob = form.getC_birthDate();
+        boolean updated = false;
+        if (editing && dao.isLatestActiveRevision(patient, source)) {
+            var changes = RourkeDemographics.changes(chart, props::getProperty);
+            props.putAll(changes);
+            updated = !changes.isEmpty();
+            if (changes.containsKey(BIRTH_DATE)) dob = chartBirthDate(chart);
+        }
+
+        Date start = form.getStartOfGestation();
+        props.setProperty("c_gestationalAge", start == null || dob == null ? ""
+                : calculateGestationalAgeInWeeks(start, dob) + " weeks");
+        return withDisplaySettings(props, dob, updated);
+    }
+
+    private static Properties newRecord(Demographic chart, int patient) {
+        var props = new Properties();
         Date dob = null;
-
-        if (demo != null) {
-            if (existingID <= 0) {
-                // Set form defaults
-                props.setProperty("demographic_no", String.valueOf(demographicNo));
-                props.setProperty("c_pName", demo.getFormattedName());
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), "dd/MM/yyyy"));
-                dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
-                String postal = demo.getPostal();
-                if (postal != null && postal.length() >= 6) {
-                    postal = postal.replaceAll("\\s+", "");
-                    postal = postal.substring(0, 3);
-                } else {
-                    postal = "";
-                }
-
-                props.setProperty("c_fsa", postal);
-
-            } else {
-
-                Rourke2020Dao rourke2020Dao = SpringUtils.getBean(Rourke2020Dao.class);
-                FormRourke2020 form = rourke2020Dao.find(existingID);
-                props = form.toProperties();
-                String rourkeVal = props.getProperty("c_pName", "");
-                String demoVal = demo.getFormattedName();
-
-                if (!rourkeVal.equals(demoVal)) {
-                    props.setProperty("c_pName", demoVal);
-                    updated = "true";
-                }
-
-                rourkeVal = props.getProperty("c_birthDate", "");
-                dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                demoVal = UtilDateUtilities.DateToString(dob, "dd/MM/yyyy");
-
-                if (!rourkeVal.equals(demoVal)) {
-                    props.setProperty("c_birthDate", demoVal);
-                    updated = "true";
-                }
-
-                String gestationalAge = "";
-                if (form.getStartOfGestation() != null) {
-                    gestationalAge = calculateGestationalAgeInWeeks(form.getStartOfGestation(), dob) + " weeks";
-                }
-                props.setProperty("c_gestationalAge", gestationalAge);
-
-                demoVal = demo.getPostal();
-                if (demoVal != null && demoVal.length() >= 6) {
-                    demoVal = demoVal.replaceAll("\\s+", "");
-                    demoVal = demoVal.substring(0, 3);
-                    rourkeVal = props.getProperty("c_fsa", "");
-                    if (!rourkeVal.equals(demoVal)) {
-                        props.setProperty("c_fsa", demoVal);
-                        updated = "true";
-                    }
-                }
-            }
+        if (chart != null) {
+            props.setProperty("demographic_no", Integer.toString(patient));
+            props.setProperty("c_pName", chart.getFormattedName());
+            props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), DISPLAY_DATE));
+            dob = chartBirthDate(chart);
+            props.setProperty(BIRTH_DATE, UtilDateUtilities.DateToString(dob, DISPLAY_DATE));
+            String postal = chart.getPostal();
+            if (postal != null) postal = postal.replaceAll("\\s+", "");
+            props.setProperty("c_fsa", postal != null && postal.length() >= 6 ? postal.substring(0, 3) : "");
         }
-        props.setProperty("updated", updated);
+        return withDisplaySettings(props, dob, false);
+    }
 
+    private static Date chartBirthDate(Demographic chart) {
+        return UtilDateUtilities.calcDate(chart.getYearOfBirth(), chart.getMonthOfBirth(), chart.getDateOfBirth());
+    }
+
+    private static Properties withDisplaySettings(Properties props, Date dob, boolean updated) {
+        props.setProperty("updated", Boolean.toString(updated));
         if (dob != null) {
             //set startdate for second page as defined in config file
             Calendar cal = Calendar.getInstance();
             cal.setTime(dob);
             cal.add(Calendar.YEAR, 2);
-            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), "dd/MM/yyyy"));
+            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), DISPLAY_DATE));
         }
 
         //don't forget to set the xAxis scale for the 2 pages
@@ -151,7 +147,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
 
     public int saveFormRecord(Properties props) throws SQLException {
         FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat("dd/MM/yyyy");
+        frmRec.setDateFormat(DISPLAY_DATE);
 
         FormRourke2020 newForm = new FormRourke2020(props);
         newForm.createBooleanValueMapFromFormProperties(props);
@@ -177,11 +173,15 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     private Properties savedGrowthRecord(LoggedInInfo actor, int patient, int revision) {
         var release = RourkeAdapter.selected2020(actor, patient, revision);
         if (release.isPresent()) return RourkeAdapter.report(actor, release.get(), patient, revision);
-        var row = SpringUtils.getBean(Rourke2020Dao.class).find(revision);
+        return stored(SpringUtils.getBean(Rourke2020Dao.class), patient, revision).toProperties();
+    }
+
+    private static FormRourke2020 stored(Rourke2020Dao dao, int patient, int revision) {
+        var row = dao.find(revision);
         if (row == null || !Integer.valueOf(patient).equals(row.getDemographicNo())) {
             throw new SecurityException("Exact form revision unavailable");
         }
-        return row.toProperties();
+        return row;
     }
 
     @Override

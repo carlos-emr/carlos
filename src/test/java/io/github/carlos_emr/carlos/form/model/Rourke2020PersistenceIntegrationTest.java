@@ -69,9 +69,40 @@ class Rourke2020PersistenceIntegrationTest {
             dao.saveEntity(rolledBack);
             session.getTransaction().rollback();
             session.clear();
-            assertThat(session.find(FormRourke2020.class, rolledBack.getId())).isNull();
+            assertThat(dao.find(rolledBack.getId().intValue())).isNull();
             assertThat(session.createQuery("select count(v) from FormBooleanValue v where v.id.formId = :id", Long.class)
                     .setParameter("id", rolledBack.getId()).getSingleResult()).isZero();
+        }
+    }
+
+    @Test
+    void shouldOnlyRefreshTheLatestUnarchivedPatientRevision() {
+        var configuration = new Configuration()
+                .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
+                .setProperty("hibernate.connection.url", "jdbc:h2:mem:rourke2020revisions");
+        try (var factory = configuration.buildSessionFactory(); var session = factory.openSession()) {
+            // The legacy entity does not map the archive column in the installed schema.
+            session.doWork(connection -> {
+                try (var sql = connection.createStatement()) {
+                    sql.executeUpdate("""
+                            CREATE TABLE formRourke2020 (
+                                ID INT PRIMARY KEY, demographic_no INT NOT NULL, archived TINYINT NOT NULL DEFAULT 0
+                            )
+                            """);
+                    sql.executeUpdate("""
+                            INSERT INTO formRourke2020 (ID, demographic_no, archived)
+                            VALUES (41, 7, 0), (42, 7, 0), (43, 8, 0), (44, 9, 0), (45, 9, 1)
+                            """);
+                }
+            });
+            var dao = new Rourke2020Dao();
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+            assertThat(dao.isLatestActiveRevision(7, 42)).isTrue();
+            assertThat(dao.isLatestActiveRevision(7, 41)).isFalse();
+            assertThat(dao.isLatestActiveRevision(7, 43)).isFalse();
+            assertThat(dao.isLatestActiveRevision(8, 43)).isTrue();
+            assertThat(dao.isLatestActiveRevision(9, 44)).isFalse();
+            assertThat(dao.isLatestActiveRevision(9, 45)).isFalse();
         }
     }
 }
