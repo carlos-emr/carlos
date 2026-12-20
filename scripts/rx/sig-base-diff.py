@@ -357,7 +357,7 @@ WORD_VALUES = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, '
                'nine': 9, 'ten': 10, 'half': 0.5, 'a half': 0.5}
 VULGAR_VALUES = {'\u00bc': 0.25, '\u00bd': 0.5, '\u00be': 0.75}
 PER_DAY = {'OD': 1, 'QD': 1, 'DAILY': 1, 'QAM': 1, 'QPM': 1, 'QHS': 1, 'BID': 2, 'TID': 3, 'QID': 4}
-COURSE_LENGTH = words(r'(?:\bx|\bfor)\s*(\d+)\s*(days?|weeks?|wks?|months?)\b')
+COURSE_LENGTH = words(r'(?:\bx|\bfor)\s*(\d+)\s*(days?|weeks?|wks?|mo|months?)\b')
 DAYS_ON_OFF = words(r'\b(\d+)\s*(days?|weeks?|wks?)\s+on\b[,\s]*(\d+)\s*(days?|weeks?|wks?)\s+off\b')
 WEEKS_ALTERNATE = words(r'\b(?:every\s+other|alternate)\s+weeks?\b|\b1\s*weeks?\s+on\b[,\s]*1\s*weeks?\s+off\b')
 
@@ -397,8 +397,23 @@ def count_value(text):
     return total
 
 
+def no_course(row):
+    """No course at all: a zero length with no unit, as a schedule that is not read is saved. "0D",
+    "0W" and "0M" are a schedule read with no course length, which ``course_written`` tests."""
+    return bool(re.fullmatch(r'0+(?:\.0+)?', row.now['dur']))
+
+
+def course_withheld(row):
+    """A schedule that is not read keeps a written course, so it has no course at all only where the
+    base parser read no course length either, or in a taper of two or more dosing steps, which no
+    longer add up to one course; ``durSpec`` is then false."""
+    return no_course(row) and row.now['durSpec'] == 'false' and (
+        not duration_days(row.base['dur']) or len(taper_steps(row)) > 1)
+
+
 def gone(name):
-    return lambda row: blank(row.now[name])
+    """The answer is absent; for the course, absent altogether (``no_course``), never "0D"."""
+    return no_course if name == 'dur' else lambda row: blank(row.now[name])
 
 
 def read(name):
@@ -435,16 +450,22 @@ def written_counts(row):
     return values
 
 
-# Numbers that are never the dose: a course ("x 7 days", "for 2 weeks", "5/7"), a frequency
-# ("4 times", "every 8 hrs", "q4h", "up to 3 times"), a total or other parenthesis ("(40 drops)"), a
-# time or a date ("30 seconds", "8 AM", "2026-12-01") and a measurement condition ("BG < 4").
+# A period after a count of times, as both parsers read it: "/day", " a week", " wkly", " monthly".
+PERIOD_JOIN = r'\s*(?:(?:/|per|a|each|every|-)\s*)?'
+PERIOD_WORD = r'(?:daily|day|weekly|wkly|week|wk|monthly|month)(?![a-z])'
+# Numbers that are never the dose: a course ("x 7 days", "for 2 weeks", "x 3 mo", "5/7"), a frequency
+# ("4 times", "2 x daily", "3x/day", "every 8 hrs", "q4h", "up to 3 times"), a total or other
+# parenthesis ("(40 drops)"), a time or a date ("30 seconds", "8 AM", "2026-12-01") and a
+# measurement condition ("BG < 4"). "N x" is a frequency only before a period ("2 x daily", "2x or
+# 3x/day"): in "2 x tablets", "2 x 500 mg" and "1 x 7 days" the number before the "x" is the dose.
 NOT_A_DOSE = words(
-    r'(?:\bx|\bfor|\bover)\s*' + COUNT + r'\s*(?:d|days?|w|wks?|weeks?|m|months?|h|hrs?|hours?|min(?:ute)?s?'
+    r'(?:\bx|\bfor|\bover)\s*' + COUNT + r'\s*(?:d|days?|w|wks?|weeks?|m|mos?|months?|h|hrs?|hours?|min(?:ute)?s?'
     r'|s|secs?|seconds?|doses?)\b'
     r'|(?<![\w.])\d+/(?:52|7|12)\b'
-    r'|' + COUNT + r'\s*(?:x|times)\b'
+    r'|' + COUNT + r'\s*times\b'
+    r'|' + COUNT + r'\s*x(?=(?:\s*(?:-|to|or)\s*' + COUNT + r'\s*x)?' + PERIOD_JOIN + PERIOD_WORD + r')'
     r'|\b(?:every|each|q\.?)\s*' + COUNT + r'(?:\s*(?:-|to)\s*' + COUNT + r')?\s*(?:h|hrs?|hours?|d|days?|w|wks?|weeks?'
-    r'|m|months?|min(?:ute)?s?)\b'
+    r'|m|mos?|months?|min(?:ute)?s?)\b'
     r'|\bq\.?\s*\d+(?:-\d+)?\s*h\w*'
     r'|\([^)]*\)'
     r'|' + COUNT + r'\s*(?:s|secs?|seconds?|min(?:ute)?s?|hrs?|hours?)\b'
@@ -527,7 +548,9 @@ def prn_implied(row):
     return row.now['prn'] == ('true' if PRN_WORDS.search(row.sig) else 'false')
 
 
-WRITTEN_COURSE = words(r'(?:\bx|\bfor)\s*(\d+(?:\.\d+)?)\s*(d|days?|w|wks?|weeks?|m|months?)\b|(\d+)/(52|7|12)\b')
+# A course as written. Both parsers read the units days?, weeks?, months?, mo, d, w and m ("x 3 mo"
+# is saved as 3M); neither reads wk, wks or mos, which leave the course length at zero.
+WRITTEN_COURSE = words(r'(?:\bx|\bfor)\s*(\d+(?:\.\d+)?)\s*(d|days?|w|wks?|weeks?|m|mos?|months?)\b|(\d+)/(52|7|12)\b')
 
 
 def written_courses(row):
@@ -542,7 +565,7 @@ def written_courses(row):
     return set(lengths) | ({sum(lengths)} if lengths else set())
 
 
-UNREAD_COURSE_UNIT = words(r'wks?')
+UNREAD_COURSE_UNIT = words(r'wks?|mos')
 
 
 def course_written(row):
@@ -551,7 +574,7 @@ def course_written(row):
         return False
     if days == 0:
         # "0D": a schedule read with no course length, when none is written, or when every course
-        # written is in a unit neither parser reads ("x 2 wks").
+        # written is in a unit neither parser reads ("x 2 wks"); never for "x 3 mo", which both read.
         return all(UNREAD_COURSE_UNIT.fullmatch(found.group(2) or '')
                    for found in WRITTEN_COURSE.finditer(row.sig))
     return any(abs(days - length) < 0.51 for length in written_courses(row))
@@ -568,11 +591,12 @@ def sites_consistent(row):
     return row.now['sites'] == ('2' if both else '1')
 
 
-PER_DAY_WORDS = r'\s*(?:a\s+|per\s+|each\s+)?(?:day|daily)\b'
-PER_WEEK_WORDS = r'\s*(?:a\s+|per\s+|each\s+)?week(?:ly)?\b'
-PER_MONTH_WORDS = r'\s*(?:a\s+|per\s+|each\s+)?month(?:ly)?\b'
+PER_DAY_WORDS = PERIOD_JOIN + r'(?:daily|day)(?![a-z])'
+PER_WEEK_WORDS = PERIOD_JOIN + r'(?:weekly|wkly|week|wk)(?![a-z])'
+PER_MONTH_WORDS = PERIOD_JOIN + r'(?:monthly|month)(?![a-z])'
 # Whole frequency phrases with the code each one means. A code's own words found inside a longer
-# phrase of another code ("daily" in "twice daily", "twice" in "twice weekly") do not write it.
+# phrase of another code ("daily" in "twice daily", "twice" in "twice weekly", "2x" in "2x/week"
+# and "2x wkly") do not write it.
 FREQUENCY_PHRASES = [(code, words(pattern)) for code, pattern in (
     ('OD', r'\b(?:once|1\s*(?:x|times?))' + PER_DAY_WORDS),
     ('BID', r'\b(?:twice|two\s+times|2\s*(?:x|times))' + PER_DAY_WORDS),
@@ -761,7 +785,7 @@ def findDur_follows(row):
     return supply is not None and value == math.floor(round(supply / unit, 6))
 
 
-FIELD_COURSE_UNIT = words(r'(?:\bx|\bfor)\s*0\s*(?:d|days?|w|wks?|weeks?|m|months?)\b')
+FIELD_COURSE_UNIT = words(r'(?:\bx|\bfor)\s*0\s*(?:d|days?|w|wks?|weeks?|m|mo|months?)\b')
 
 
 def supply_days(row):
@@ -832,7 +856,8 @@ DOSE_READ = each(DOSE, read)
 NO_COUNT = each(('qty', 'whole', 'findDur'), gone)
 # A count is computed again: ``whole`` and ``findDur`` may be 0 (less than a day's supply).
 COUNT_READ = merge({'qty': read('qty')}, each(('whole', 'findDur'), read))
-NO_SCHEDULE = merge(each(('freq', 'sites', 'dur', 'durSpec'), gone), NO_COUNT)
+# No schedule: no frequency, sites or count. A written course stays (see ``course_withheld``).
+NO_SCHEDULE = merge(each(('freq', 'sites'), gone), {'dur': course_withheld, 'durSpec': course_withheld}, NO_COUNT)
 SCHEDULE_READ = merge(each(('freq', 'sites'), read), each(('dur', 'durSpec'), read), COUNT_READ)
 # Another eye counted: a second site, a larger quantity and fewer days from it.
 MORE_SITES = {'sites': lambda row: row.now['sites'] == '2' and row.base['sites'] != '2',
@@ -902,9 +927,16 @@ def duration_days(value):
 
 
 def course_shortened(row):
-    """The course is now absent, or a shorter length written in the directions (the first step's)."""
+    """The course is now absent altogether, or a shorter length written in the directions (the first
+    step's). "0D" is neither, unless no course is written in a unit the parsers read or the first
+    course written is itself zero ("x 0 days, then ...")."""
+    if no_course(row):
+        return True
     base_days, now_days = duration_days(row.base['dur']), duration_days(row.now['dur'])
-    return blank(row.now['dur']) or (None not in (base_days, now_days) and now_days < base_days and course_written(row))
+    if now_days == 0:
+        first = WRITTEN_COURSE.search(row.sig)
+        return course_written(row) or bool(first and first.group(1) and float(first.group(1)) == 0)
+    return None not in (base_days, now_days) and now_days < base_days and course_written(row)
 
 
 def findDur_follows_course(row):
@@ -1177,7 +1209,7 @@ rule('N10', 'Defect: a mass amount in digits (mg or mcg) after `Inhale`, `Inject
      'product with no strength in mass saves a dose of 1, or 1 to 2 for a range ("Use 0.25 mcg p.o.", '
      '"Inhale 5-10mg" on a tablet)',
      'Not intended; to be fixed. Without a strength the amount cannot be counted (B26), so no dose '
-     'should be read; 1 is not written.',
+     'should be read. A mass is not a count: "1 mg" is a mass of 1 mg, not a count of 1.',
      '#7327 (to be scheduled)',
      lambda row: bool(STRENGTH_AMOUNT.search(row.sig)) and not PRODUCT_STRENGTH.match(row.input['dosage'])
      and bool(COUNTED_METHOD.search(row.sig)),
@@ -1296,7 +1328,8 @@ rule('B04', 'Days per week, on/off cycles, alternate or every other week: no sit
      merge(NO_SCHEDULE, messages(adds=(STEP_MESSAGE,), removes=(STEP_MESSAGE, DISPENSING_MESSAGE)),
            {'freq': lambda row: read('freq')(row) and (now_equals('qty', cycle_quantity)(row)
                                                          or ('qty' not in row.changed and blank(row.now['qty']))),
-            'dur': cycle_course_read, 'durSpec': cycle_course_read,
+            'dur': cycle_course_read,
+            'durSpec': lambda row: cycle_course_read(row) and row.now['durSpec'] == 'true',
             'qty': now_equals('qty', cycle_quantity),
             'findDur': lambda row: cycle_course_read(row) and row.now['findDur'] == row.now['dur'][:-1]}))
 

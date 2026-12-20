@@ -128,6 +128,62 @@ class SigBaseDiffTest(unittest.TestCase):
         dropped = dict(now, dur='0D', durSpec='false', qty='0', findDur='30')
         self.assertEqual(self.classify_one(sig, base, dropped), ({}, 1))
 
+    def test_read_course_in_months_is_read_and_cannot_be_dropped(self):
+        sig = 'Take 1 tab daily x 3 mo then stop!'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='3M',
+                   durSpec='true', qty='90', sites='1', findDur='3', whole='30')
+        # Both parsers save "x 3 mo" as 3M, so it is a written course.
+        self.assertEqual(self.classify_one(sig, base, now), ({'B16': 1}, 0))
+        # And a schedule read with no course length ("0D") drops it.
+        dropped = dict(now, dur='0D', durSpec='false', qty='0', findDur='30')
+        self.assertEqual(self.classify_one(sig, base, dropped), ({}, 1))
+
+    def test_withheld_schedule_keeps_a_written_month_course(self):
+        sig = 'Take 1 tab daily x 3 mo. Hold if BG < 4.'
+        base = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='3M',
+                    durSpec='true', qty='90', sites='1', findDur='3', whole='30')
+        now = dict(base, freq='', qty='0', sites='0', whole='<null>')
+        self.assertEqual(self.classify_one(sig, base, now), ({'B07': 1}, 0))
+        # The hold withholds the frequency and the count; the written course is still 3M. "0D" is a
+        # schedule read with no course length, not a schedule withheld.
+        self.assertEqual(self.classify_one(sig, base, dict(now, dur='0D', durSpec='false')), ({}, 1))
+        # Nor does a withheld schedule drop a written course altogether, or unmark it as written.
+        self.assertEqual(self.classify_one(sig, base, dict(now, dur='0', durSpec='false')), ({}, 1))
+        self.assertEqual(self.classify_one(sig, base, dict(now, durSpec='false')), ({}, 1))
+
+    def test_withheld_schedule_has_no_course_where_none_was_read(self):
+        sig = 'Take 1 tab daily. Hold if BG < 4.'
+        base = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='0D',
+                    sites='1', findDur='30', whole='30')
+        now = dict(base, freq='', dur='0', sites='0', findDur='<null>', whole='<null>')
+        # No course is written: the base parser saved "0D" and the withheld schedule saves no course.
+        self.assertEqual(self.classify_one(sig, base, now), ({'B07': 1}, 0))
+
+    def test_read_dose_before_x_and_a_unit_is_the_dose(self):
+        sig = 'Take 2 x tablets daily for 7 days then stop! Check INR in 3 days'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='2.0', max='2.0', ex='2/1', exmin='2/1', meth='Take', freq='OD', dur='7D',
+                   durSpec='true', qty='14', sites='1', findDur='7', whole='15')
+        # "2 x tablets" is a dose of 2; only "2 x daily" would be a frequency.
+        self.assertEqual(self.classify_one(sig, base, now), ({'B16': 1}, 0))
+        # So the next number, the 3 of "in 3 days", is not the dose, whatever follows from it.
+        three = dict(now, min='3.0', max='3.0', ex='3/1', exmin='3/1', qty='21', whole='10')
+        self.assertEqual(self.classify_one(sig, base, three), ({}, 1))
+
+    def test_read_frequency_of_times_a_week_is_not_twice_daily(self):
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='twice weekly',
+                   dur='4W', durSpec='true', qty='8', sites='1', findDur='4', whole='105')
+        twice_daily = dict(now, freq='BID', qty='56', whole='15')
+        # "2x/week" is also a days-per-week cycle, so B04 comes first to explain that row's frequency.
+        for sig, claimant in (('Take 1 tab 2x/week for 4 weeks then stop!', 'B04'),
+                              ('Take 1 tab 2x wkly for 4 weeks then stop!', 'B16')):
+            with self.subTest(sig=sig):
+                self.assertEqual(self.classify_one(sig, base, now), ({claimant: 1}, 0))
+                # "2x" inside "2x/week" or "2x wkly" does not write BID.
+                self.assertEqual(self.classify_one(sig, base, twice_daily), ({}, 1))
+
     def test_quantity_must_equal_the_scaled_base_quantity_exactly(self):
         sig = 'Take 1 tab. p.o. b.i.d. x 14 days'
         base = dict(PLAIN, route='')
