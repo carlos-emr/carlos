@@ -57,18 +57,20 @@ class SigParserUnitTest {
     /**
      * Reads {@code text} as one step the way {@code SigParser} does: its eye sites as the lexer reads
      * them in {@code context}, its dosing clause, the eye-dose clause of its first taper segment, its
-     * end marker and its later-sentence doses.
+     * end marker and where its first sentence ends when a later sentence adds a dose.
      */
     private static SigStep step(String text, LexContext context) {
         SigClauseSplitter splitter = SigClauseSplitter.DEFAULT;
-        List<SigToken> eyeSites = SigLexer.DEFAULT.tokenize(text, context).stream()
+        List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text, context);
+        List<SigToken> eyeSites = tokens.stream()
                 .filter(token -> token.kind() == SigToken.Kind.EYE_SITE).toList();
         String dosing = splitter.dosingClause(text);
         List<String> segments = splitter.splitTaperSteps(text);
         EyeSiteResolver.EyeDoseClause eyeDose = EyeSiteResolver.DEFAULT.eyeDoseClause(
                 segments.size() == 1 ? dosing : splitter.dosingClause(segments.get(0)), eyeSites);
         return new SigStep(1, text, dosing, eyeDose, splitter.isTaperEndMarker(text),
-                splitter.hasLaterSentenceDose(dosing), splitter.hasLaterSentenceDose(eyeDose.text()), eyeSites);
+                splitter.laterDoseSentenceBreak(dosing, tokens),
+                splitter.laterDoseSentenceBreak(eyeDose.text(), tokens), eyeSites);
     }
 
     @Test
@@ -629,9 +631,7 @@ class SigParserUnitTest {
     void shouldKeepTheWrittenDose_whenAHoldWithholdsTheSchedule() {
         String sig = "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60";
         SigStep step = step(sig, new LexContext(true, true, false));
-        String dosing = step.scheduleDosing(true);
-        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step, true,
-                SigClauseSplitter.DEFAULT.firstSentenceBreak(dosing, 0, dosing.length()));
+        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step, true);
         ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
 
         assertThat(schedule.route()).isEmpty();

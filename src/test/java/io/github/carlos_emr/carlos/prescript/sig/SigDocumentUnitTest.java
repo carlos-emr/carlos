@@ -53,7 +53,14 @@ class SigDocumentUnitTest {
     private SigStep step(int index, String text) {
         String dosing = splitter.dosingClause(text);
         return new SigStep(index, text, dosing, new EyeDoseClause(dosing, null), splitter.isTaperEndMarker(text),
-                false, false, List.of());
+                -1, -1, List.of());
+    }
+
+    /** A document with no tokens and no clauses, read as no eye direction. */
+    private static SigDocument documentOf(SigText source, String administration, List<SigToken> tokens,
+            boolean eyeContext, List<SigStep> steps, SigStep written, SigStep reading) {
+        return new SigDocument(source, administration, tokens, eyeContext, steps, written, reading,
+                LexContext.NONE, List.of());
     }
 
     private SigDocument document(String administration) {
@@ -62,7 +69,7 @@ class SigDocumentUnitTest {
             steps.add(step(steps.size() + 1, segment));
         }
         SigStep whole = step(0, administration);
-        return new SigDocument(SigText.of(administration), administration, List.of(), false, steps, whole, whole);
+        return documentOf(SigText.of(administration), administration, List.of(), false, steps, whole, whole);
     }
 
     @ParameterizedTest
@@ -101,21 +108,22 @@ class SigDocumentUnitTest {
         SigStep reading = step(0, "Take 1 1/2 tabs OD");
         SigText source = SigText.of("Take one and a half tabs OD");
 
-        assertThat(new SigDocument(source, "Take 1 1/2 tabs OD", List.of(), false, List.of(written), written, reading)
+        assertThat(documentOf(source, "Take 1 1/2 tabs OD", List.of(), false, List.of(written), written, reading)
                 .administration()).isEqualTo(reading.text());
-        assertThatIllegalArgumentException().isThrownBy(() -> new SigDocument(
+        assertThatIllegalArgumentException().isThrownBy(() -> documentOf(
                 source, "Take one and a half tabs OD", List.of(), false, List.of(written), written, reading));
         assertThatIllegalArgumentException().isThrownBy(
-                () -> new SigDocument(source, "Take 1 1/2 tabs OD", List.of(), false, List.of(), written, reading));
+                () -> documentOf(source, "Take 1 1/2 tabs OD", List.of(), false, List.of(), written, reading));
         assertThatNullPointerException().isThrownBy(
-                () -> new SigDocument(source, "Take 1 1/2 tabs OD", List.of(), false, List.of(written), null, reading));
+                () -> documentOf(source, "Take 1 1/2 tabs OD", List.of(), false, List.of(written), null, reading));
     }
 
     @Test
     void shouldCopyTheSteps_whenTheCallerChangesItsList() {
         List<SigStep> steps = new ArrayList<>(List.of(step(1, "Take 1 tab OD")));
         SigStep whole = step(0, "Take 1 tab OD");
-        SigDocument doc = new SigDocument(SigText.of("Take 1 tab OD"), "Take 1 tab OD", List.of(), false, steps, whole, whole);
+        SigDocument doc = documentOf(SigText.of("Take 1 tab OD"), "Take 1 tab OD", List.of(), false, steps, whole,
+                whole);
 
         steps.add(step(2, "stop"));
 

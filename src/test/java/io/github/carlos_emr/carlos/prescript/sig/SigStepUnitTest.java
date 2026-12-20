@@ -44,15 +44,15 @@ class SigStepUnitTest {
 
     private static final EyeDoseClause EYE_DOSE = new EyeDoseClause("Instill 1 drop OD BID x 7 days", "14");
 
-    private static SigStep step(boolean laterSentenceDose, boolean eyeLaterSentenceDose) {
+    private static SigStep step(int doseSentenceBreak, int eyeDoseSentenceBreak) {
         return new SigStep(1, "Instill 1 drop OD BID x 7 days (14 drops). FAKE note",
                 "Instill 1 drop OD BID x 7 days (14 drops). FAKE note", EYE_DOSE,
-                false, laterSentenceDose, eyeLaterSentenceDose, List.of());
+                false, doseSentenceBreak, eyeDoseSentenceBreak, List.of());
     }
 
     @Test
     void shouldReadTheEyeDoseClause_inAnEyeContext() {
-        SigStep step = step(false, false);
+        SigStep step = step(-1, -1);
 
         assertThat(step.scheduleDosing(true)).isEqualTo(EYE_DOSE.text());
         assertThat(step.scheduleDosing(false)).isEqualTo(step.dosing());
@@ -60,21 +60,24 @@ class SigStepUnitTest {
 
     @Test
     void shouldAnswerTheLaterSentenceDoseOfTheClauseItReads_forEachContext() {
-        SigStep plainOnly = step(true, false);
-        SigStep eyeOnly = step(false, true);
+        SigStep plainOnly = step(41, -1);
+        SigStep eyeOnly = step(-1, 30);
 
         assertThat(plainOnly.scheduleHasLaterSentenceDose(false)).isTrue();
         assertThat(plainOnly.scheduleHasLaterSentenceDose(true)).isFalse();
         assertThat(eyeOnly.scheduleHasLaterSentenceDose(false)).isFalse();
         assertThat(eyeOnly.scheduleHasLaterSentenceDose(true)).isTrue();
+        assertThat(plainOnly.scheduleSentenceBreak(false)).isEqualTo(41);
+        assertThat(plainOnly.scheduleSentenceBreak(true)).isEqualTo(-1);
+        assertThat(eyeOnly.scheduleSentenceBreak(true)).isEqualTo(30);
     }
 
     @Test
     void shouldRefuseAMissingText_forEveryTextComponent() {
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, null, "", EYE_DOSE, false, false, false, List.of()));
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", null, EYE_DOSE, false, false, false, List.of()));
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", null, false, false, false, List.of()));
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", EYE_DOSE, false, false, false, null));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, null, "", EYE_DOSE, false, -1, -1, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", null, EYE_DOSE, false, -1, -1, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", null, false, -1, -1, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", EYE_DOSE, false, -1, -1, null));
     }
 
     @Test
@@ -82,7 +85,7 @@ class SigStepUnitTest {
         String text = "Instill 1 drop OU BID x 7 days. FAKE note OS";
         List<SigToken> sites = SigLexer.DEFAULT.tokenize(text, new LexContext(true, true, false)).stream()
                 .filter(token -> token.kind() == SigToken.Kind.EYE_SITE).toList();
-        SigStep step = new SigStep(1, text, "Instill 1 drop OU BID x 7 days", EYE_DOSE, false, false, false, sites);
+        SigStep step = new SigStep(1, text, "Instill 1 drop OU BID x 7 days", EYE_DOSE, false, -1, -1, sites);
 
         assertThat(step.eyeSites()).extracting(SigToken::normalized).containsExactly("OU", "OS");
         assertThat(step.eyeSitesIn(step.dosing())).extracting(SigToken::normalized).containsExactly("OU");

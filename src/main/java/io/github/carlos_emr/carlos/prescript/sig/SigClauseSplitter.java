@@ -46,7 +46,7 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 public final class SigClauseSplitter {
 
     /** Shared stateless default clause splitter instance. */
-    public static final SigClauseSplitter DEFAULT = new SigClauseSplitter(SigLexer.DEFAULT, DoseConditionParser.DEFAULT);
+    public static final SigClauseSplitter DEFAULT = new SigClauseSplitter(DoseConditionParser.DEFAULT);
 
     private static final String MEASUREMENT_CHECK =
             "(?:checks?|readings?|measurements?|monitoring|testing|in\\h++[0-9]++"
@@ -64,7 +64,12 @@ public final class SigClauseSplitter {
 
     private static final Pattern LAB_ORDER_MEASUREMENT = Pattern.compile(
             "\\bblood\\h++(?:work|tests?)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SENTENCE_PUNCTUATION = Pattern.compile("[;!?\\r\\n]|\\.(?=\\s|\\z)");
+    /**
+     * Sentence punctuation: {@code ;}, {@code !}, {@code ?}, a line break, or a full stop before
+     * whitespace ({@link Character#isWhitespace}) or the end of the text scanned. Which whitespace
+     * after a full stop ends a sentence is narrowed by {@link #sentenceBreak}.
+     */
+    private static final Pattern SENTENCE_PUNCTUATION = Pattern.compile("[;!?\\r\\n]|\\.(?=\\p{javaWhitespace}|\\z)");
     /**
      * Abbreviations whose dot never ends a sentence: the dosing abbreviations ({@code p.o.},
      * {@code tab.}) and {@code max.}, which opens a daily ceiling ({@code Max. 2 tablets per day}).
@@ -157,79 +162,77 @@ public final class SigClauseSplitter {
 
     private static final Set<String> TAPER_END_MARKERS = Set.of("stop", "discontinue", "d/c", "dc");
 
-    private final SigLexer lexer;
     private final DoseConditionParser doseConditions;
 
     /**
-     * Creates a clause splitter backed by the given lexer and dose-condition parser.
+     * Creates a clause splitter backed by the given dose-condition parser. The splitter reads no
+     * word itself: every clause takes its tokens from the one lexer pass its caller made over the
+     * text ({@link #splitClauses(String, List)}).
      *
-     * @param lexer          SigLexer lexical scanner for tokenizing segmented clauses
      * @param doseConditions DoseConditionParser the holds, dose changes and thresholds a clause kind depends on
-     * @throws NullPointerException when {@code lexer} is {@code null}
+     * @throws NullPointerException when {@code doseConditions} is {@code null}
      */
-    public SigClauseSplitter(SigLexer lexer, DoseConditionParser doseConditions) {
-        this.lexer = Objects.requireNonNull(lexer, "lexer");
+    public SigClauseSplitter(DoseConditionParser doseConditions) {
         this.doseConditions = Objects.requireNonNull(doseConditions, "doseConditions");
     }
 
     /**
-     * Segments {@code written} into ordered, classified {@link SigClause}s covering sentence
-     * segments, balanced parenthetical asides, and taper step joins.
+     * Segments {@code text} into ordered, classified {@link SigClause}s covering sentence segments,
+     * balanced parenthetical asides, and taper step joins. A sentence ends where
+     * {@link #firstSentenceBreak} says it does: this splitter has one sentence-boundary rule.
      *
-     * @param written String raw prescription directions, possibly {@code null}
-     * @return List&lt;SigClause&gt; immutable list of classified clauses
-     */
-    public List<SigClause> splitClauses(String written) {
-        return splitClauses(written, LexContext.NONE);
-    }
-
-    /**
-     * {@link #splitClauses(String)}, reading the words of each clause in {@code context}: the lexing
-     * context of the document the clauses belong to, so a clause reads each {@code ou}, {@code os},
-     * {@code o.u.} and {@code o.s.} as the document does.
+     * <p>No word is read again: each clause takes the tokens of {@code tokens} that lie in it, with
+     * their spans counted from the clause's start, as {@link SigClause#tokens()} has always held them.
+     * A dotted token whose closing full stop ends the clause ({@code O.U.} before a new sentence)
+     * stands in it without that full stop.
      *
-     * @param written String raw prescription directions, possibly {@code null}
-     * @param context LexContext the lexing context of the document being split
+     * @param text   String the text to segment, possibly {@code null}
+     * @param tokens List&lt;SigToken&gt; the tokens of {@code text} from one lexer pass, their spans
+     *               indexing {@code text}
      * @return List&lt;SigClause&gt; immutable list of classified clauses
-     * @throws NullPointerException when {@code context} is {@code null}
+     * @throws NullPointerException when {@code tokens} is {@code null}
      */
-    public List<SigClause> splitClauses(String written, LexContext context) {
-        Objects.requireNonNull(context, "context");
-        if (written == null || written.isBlank()) {
+    public List<SigClause> splitClauses(String text, List<SigToken> tokens) {
+        Objects.requireNonNull(tokens, "tokens");
+        if (text == null || text.isBlank()) {
             return List.of();
         }
         List<SigClause> clauses = new ArrayList<>();
-        int length = written.length();
+        int length = text.length();
         int segStart = 0;
         int i = 0;
+        int sentenceBreak = sentenceBreak(text, 0, length, true);
         while (i < length) {
-            char ch = written.charAt(i);
-            if (ch == '(') {
-                addSubClauses(written, segStart, i, false, clauses, context);
-                int close = findBalancedClose(written, i);
+            int open = text.indexOf('(', i);
+            if (sentenceBreak >= 0 && sentenceBreak < i) {
+                sentenceBreak = sentenceBreak(text, i, length, true);
+            }
+            if (open >= 0 && (sentenceBreak < 0 || open < sentenceBreak)) {
+                addSubClauses(text, segStart, open, false, clauses, tokens);
+                int close = findBalancedClose(text, open);
                 if (close < 0) {
-                    segStart = i;
+                    segStart = open;
                     break;
                 }
-                addSubClauses(written, i + 1, close, true, clauses, context);
+                addSubClauses(text, open + 1, close, true, clauses, tokens);
                 i = close + 1;
                 segStart = i;
-            } else if (isSentenceBreakAt(written, i)) {
-                addSubClauses(written, segStart, i, false, clauses, context);
-                i++;
+            } else if (sentenceBreak >= 0) {
+                addSubClauses(text, segStart, sentenceBreak, false, clauses, tokens);
+                i = sentenceBreak + 1;
                 segStart = i;
             } else {
-                i++;
+                i = length;
             }
         }
         if (segStart < length) {
-            addSubClauses(written, segStart, length, false, clauses, context);
+            addSubClauses(text, segStart, length, false, clauses, tokens);
         }
         return List.copyOf(clauses);
     }
 
     private void addSubClauses(String source, int start, int end, boolean parenthesized, List<SigClause> out,
-            LexContext context) {
+            List<SigToken> tokens) {
         if (start >= end) {
             return;
         }
@@ -237,15 +240,15 @@ public final class SigClauseSplitter {
         int cursor = start;
         boolean afterStepJoin = false;
         while (stepJoin.find()) {
-            emitClause(source, cursor, stepJoin.start(), parenthesized, afterStepJoin, out, context);
+            emitClause(source, cursor, stepJoin.start(), parenthesized, afterStepJoin, out, tokens);
             cursor = stepJoin.end();
             afterStepJoin = true;
         }
-        emitClause(source, cursor, end, parenthesized, afterStepJoin, out, context);
+        emitClause(source, cursor, end, parenthesized, afterStepJoin, out, tokens);
     }
 
     private void emitClause(String source, int rawStart, int rawEnd, boolean parenthesized, boolean afterStepJoin,
-            List<SigClause> out, LexContext context) {
+            List<SigClause> out, List<SigToken> sourceTokens) {
         int start = rawStart;
         int end = rawEnd;
         while (start < end && (source.charAt(start) <= ' ' || source.charAt(start) == ',')) {
@@ -258,13 +261,54 @@ public final class SigClauseSplitter {
             return;
         }
         String slice = source.substring(start, end);
-        List<SigToken> tokens = lexer.tokenize(slice, context);
+        List<SigToken> tokens = tokensIn(sourceTokens, source, start, end);
         if (tokens.isEmpty()) {
             return;
         }
         ClauseKind kind = classifyClause(slice, tokens, afterStepJoin);
         boolean negated = kind == ClauseKind.COUNSELING && doseConditions.hasNegatedHoldOrModification(slice);
         out.add(new SigClause(kind, slice, tokens, start, end, parenthesized, negated));
+    }
+
+    /**
+     * The tokens of {@code tokens}, read from {@code text}, that lie in {@code [start, end)} and are
+     * still written there, with their spans counted from {@code start}: the tokens a clause of
+     * {@code text} holds. A token whose closing full stop is the character at {@code end}
+     * ({@code O.U.} or {@code TOP.} in a clause that ends at that full stop) is held as the lexer
+     * reads it without that stop ({@link SigLexer#withoutClosingStop}). {@code text} may have
+     * regions set aside as spaces; a token there is no longer written and is not held.
+     */
+    private static List<SigToken> tokensIn(List<SigToken> tokens, String text, int start, int end) {
+        int low = 0;
+        int high = tokens.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (tokens.get(mid).start() < start) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        List<SigToken> within = new ArrayList<>();
+        for (int i = low; i < tokens.size() && tokens.get(i).start() < end; i++) {
+            SigToken token = tokens.get(i);
+            if (token.end() <= end) {
+                addWritten(token, text, start, within);
+            } else if (token.end() - 1 == end && token.length() > 1 && token.text().endsWith(".")) {
+                for (SigToken shortened : SigLexer.withoutClosingStop(token)) {
+                    addWritten(shortened, text, start, within);
+                }
+            }
+        }
+        return within;
+    }
+
+    /** Adds {@code token} to {@code within}, its span counted from {@code start}, when {@code text} still writes it. */
+    private static void addWritten(SigToken token, String text, int start, List<SigToken> within) {
+        if (text.startsWith(token.text(), token.start())) {
+            within.add(new SigToken(token.kind(), token.text(), token.normalized(),
+                    token.start() - start, token.end() - start));
+        }
     }
 
     private ClauseKind classifyClause(String slice, List<SigToken> tokens, boolean afterStepJoin) {
@@ -351,22 +395,6 @@ public final class SigClauseSplitter {
             end++;
         }
         return -1;
-    }
-
-    private static boolean isSentenceBreakAt(String text, int pos) {
-        char ch = text.charAt(pos);
-        if (ch == ';' || ch == '!' || ch == '?' || ch == '\r' || ch == '\n') {
-            return true;
-        }
-        if (ch != '.') {
-            return false;
-        }
-        if (pos + 1 < text.length() && !Character.isWhitespace(text.charAt(pos + 1))) {
-            return false;
-        }
-        return !isAbbreviationDot(text, pos, text.length(),
-                DOSING_ABBREVIATION.matcher(text).useTransparentBounds(true),
-                SCHEDULE_ABBREVIATION.matcher(text).useTransparentBounds(true));
     }
 
     /**
@@ -546,34 +574,29 @@ public final class SigClauseSplitter {
     }
 
     /**
-     * Returns {@code true} when a second sentence inside {@code dosing} introduces an additional dose.
-     * A later sentence counts only when it is itself a dose, a hold or a dose change; a note with a
+     * Returns where the first sentence of {@code dosing} ends when a later sentence of it adds a
+     * dose, or {@code -1} when none does. A later sentence counts only when it is itself a dose, a
+     * hold or a dose change, and only after a first sentence that states a schedule; a note with a
      * number and a unit ({@code Max. 8 tablets/day}, {@code Total: 14 tablets},
      * {@code Strength: 500 mg}) limits or describes the course and is not a second dose.
      *
-     * @param dosing String dosing clause text
-     * @return boolean {@code true} when a later sentence adds a dose
-     */
-    public boolean hasLaterSentenceDose(String dosing) {
-        return hasLaterSentenceDose(dosing, LexContext.NONE);
-    }
-
-    /**
-     * {@link #hasLaterSentenceDose(String)}, reading the words of each later sentence in
-     * {@code context}, the lexing context of the document {@code dosing} belongs to.
+     * <p>Each sentence is read with the words {@code tokens} holds for it; no word is read again.
      *
-     * @param dosing  String dosing clause text
-     * @param context LexContext the lexing context of the document
-     * @return boolean {@code true} when a later sentence adds a dose
-     * @throws NullPointerException when {@code context} is {@code null}
+     * @param dosing String dosing clause text
+     * @param tokens List&lt;SigToken&gt; the tokens of the text {@code dosing} was taken from, from one
+     *               lexer pass: their spans index {@code dosing}, which starts where that text starts
+     *               and may end before it or hold regions set aside as spaces
+     * @return int the offset of the first sentence break of {@code dosing} when a later sentence adds
+     *         a dose, else {@code -1}
+     * @throws NullPointerException when {@code tokens} is {@code null}
      */
-    public boolean hasLaterSentenceDose(String dosing, LexContext context) {
-        Objects.requireNonNull(context, "context");
+    public int laterDoseSentenceBreak(String dosing, List<SigToken> tokens) {
+        Objects.requireNonNull(tokens, "tokens");
         int sentenceBreak = firstSentenceBreak(dosing, 0, dosing.length());
         if (sentenceBreak < 0 || !hasSchedule(dosing.substring(0, sentenceBreak))) {
-            return false;
+            return -1;
         }
-        return hasDoseSentence(dosing, sentenceBreak + 1, context);
+        return hasDoseSentence(dosing, sentenceBreak + 1, tokens) ? sentenceBreak : -1;
     }
 
     /**
@@ -581,7 +604,7 @@ public final class SigClauseSplitter {
      * or a dose change ({@link DoseConditionParser#findAdditionalDose}) in a sentence that is itself a dose, a hold or
      * a dose change. A dose-like number in a note sentence ({@code Max. 8 tablets/day}) is not one.
      */
-    private boolean hasDoseSentence(String text, int from, LexContext context) {
+    private boolean hasDoseSentence(String text, int from, List<SigToken> tokens) {
         int length = text.length();
         int searchFrom = from;
         int sentenceStart = from;
@@ -594,7 +617,7 @@ public final class SigClauseSplitter {
                 sentenceStart = sentenceEnd + 1;
                 sentenceEnd = sentenceEnd(text, sentenceStart);
             }
-            if (isDoseSentence(text, sentenceStart, sentenceEnd, context)) {
+            if (isDoseSentence(text, sentenceStart, sentenceEnd, tokens)) {
                 return true;
             }
             if (sentenceEnd >= length) {
@@ -612,8 +635,16 @@ public final class SigClauseSplitter {
         return next < 0 ? text.length() : next;
     }
 
-    private boolean isDoseSentence(String text, int start, int end, LexContext context) {
-        String sentence = text.substring(start, end).strip();
+    private boolean isDoseSentence(String text, int start, int end, List<SigToken> tokens) {
+        int from = start;
+        int to = end;
+        while (from < to && Character.isWhitespace(text.charAt(from))) {
+            from++;
+        }
+        while (to > from && Character.isWhitespace(text.charAt(to - 1))) {
+            to--;
+        }
+        String sentence = text.substring(from, to);
         Matcher label = LABELLED_NOTE.matcher(sentence);
         if (label.lookingAt()) {
             // A labelled note runs on after a comma or semicolon ("Max. 4 tabs/day, 1 tab at a time")
@@ -635,9 +666,10 @@ public final class SigClauseSplitter {
                 return false;
             }
             sentence = sentence.substring(doseStart);
+            from += doseStart;
         }
-        List<SigToken> tokens = lexer.tokenize(sentence, context);
-        return !tokens.isEmpty() && DOSE_KINDS.contains(classifyClause(sentence, tokens, false));
+        List<SigToken> words = tokensIn(tokens, text, from, to);
+        return !words.isEmpty() && DOSE_KINDS.contains(classifyClause(sentence, words, false));
     }
 
     /**
@@ -645,21 +677,52 @@ public final class SigClauseSplitter {
      * such as {@code p.o.}, {@code tab.}, or {@code cap.}, and the dot of a schedule abbreviation
      * such as {@code b.i.d.} when the instruction continues after it ({@code b.i.d. for 7 days}).
      *
+     * <p>This is the package's one sentence-boundary rule ({@link #sentenceBreak}): no token or
+     * other class answers where a sentence ends. A break is {@code ;}, {@code !}, {@code ?}, a line
+     * break, or a full stop before ASCII whitespace or the end of {@code [start, end)} that
+     * {@code isAbbreviationDot} does not keep inside an abbreviation.
+     *
      * @param text  String text to scan
      * @param start int inclusive start offset
      * @param end   int exclusive end offset
      * @return int index of first sentence punctuation, or {@code -1} when none exists
      */
     public int firstSentenceBreak(String text, int start, int end) {
+        return sentenceBreak(text, start, end, false);
+    }
+
+    /**
+     * The one sentence-boundary rule, for {@link #firstSentenceBreak} and {@link #splitClauses}:
+     * the first {@link #SENTENCE_PUNCTUATION} in {@code [start, end)} whose full stop, if it is one,
+     * {@code isAbbreviationDot} does not keep inside an abbreviation.
+     *
+     * <p>They differ in one thing, which whitespace after a full stop ends a sentence. Every reading
+     * of a dose asks for ASCII whitespace ({@code \s}); the classified clauses
+     * ({@code clauseWhitespace}) also end at a full stop before any other whitespace
+     * ({@link Character#isWhitespace}: a line or paragraph separator, an em or ideographic space), as
+     * they always have. The difference changes only which numbers the residual audit reports, so it
+     * is kept rather than changing that output (#7327).
+     */
+    private static int sentenceBreak(String text, int start, int end, boolean clauseWhitespace) {
         Matcher punct = SENTENCE_PUNCTUATION.matcher(text).region(start, end);
         Matcher dosing = DOSING_ABBREVIATION.matcher(text).useTransparentBounds(true);
         Matcher schedule = SCHEDULE_ABBREVIATION.matcher(text).useTransparentBounds(true);
         while (punct.find()) {
-            if (text.charAt(punct.start()) != '.' || !isAbbreviationDot(text, punct.start(), end, dosing, schedule)) {
-                return punct.start();
+            int at = punct.start();
+            if (text.charAt(at) != '.') {
+                return at;
+            }
+            if ((clauseWhitespace || at + 1 == end || isAsciiWhitespace(text.charAt(at + 1)))
+                    && !isAbbreviationDot(text, at, end, dosing, schedule)) {
+                return at;
             }
         }
         return -1;
+    }
+
+    /** Whether {@code c} is what {@code \s} matches: space, tab, line feed, vertical tab, form feed, carriage return. */
+    private static boolean isAsciiWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 
     private String withoutMonitoringAsides(String text) {

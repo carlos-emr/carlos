@@ -313,12 +313,12 @@ public final class EyeSiteResolver {
      * dose, {@code 1} for unilateral or allocated-total doses, or {@code 0} when amounts conflict
      * or a non-eye pair ({@code each ear}, {@code each nostril}) is written.
      *
-     * @param step       SigStep the step whose eye-dose clause ({@link SigStep#eyeDose()}) is read
+     * @param eyeDose    EyeDoseClause the eye-dose clause of the step ({@link SigStep#eyeDose()})
      * @param eyeContext boolean {@code true} when ophthalmic rules apply
      * @return int {@code 0}, {@code 1}, or {@code 2}
      */
-    public int dispensingSites(SigStep step, boolean eyeContext) {
-        String dosing = step.eyeDose().text();
+    public int dispensingSites(EyeDoseClause eyeDose, boolean eyeContext) {
+        String dosing = eyeDose.text();
         if (NON_EYE_PAIR.matcher(dosing).find()) {
             return 0;
         }
@@ -366,16 +366,18 @@ public final class EyeSiteResolver {
      * that segment omits them, returning {@code null} when an eye-site taper introduces an
      * unspecified eye ({@code one eye}) or ambiguous shortened side.
      *
-     * @param step   SigStep taper step, whose text has its trailing commas set aside
-     * @param method String method from the first step
-     * @param route  String route or {@code "each eye"} from the previous step
+     * @param segment       String the taper step's text, its surrounding blanks and trailing commas set aside
+     * @param segmentDosing String the dosing clause of {@code segment}
+     * @param eyeSites      List&lt;SigToken&gt; the lexer's eye sites of {@code segment}, their spans indexing it
+     * @param method        String method from the first step
+     * @param route         String route or {@code "each eye"} from the previous step
      * @return String context-enriched step text, or {@code null} when inheritance is unsafe
      */
-    public String inheritTaperContext(SigStep step, String method, String route) {
-        String segment = step.text();
+    public String inheritTaperContext(String segment, String segmentDosing, List<SigToken> eyeSites,
+            String method, String route) {
         boolean eyeSite = isEyeSite(route);
-        String dosing = eyeSite ? step.dosing() : segment;
-        if (routeResolver.namesRoute(dosing, step.eyeSitesIn(dosing))) {
+        String dosing = eyeSite ? segmentDosing : segment;
+        if (routeResolver.namesRoute(dosing, SigToken.standingIn(eyeSites, dosing))) {
             return segment;
         }
         if (eyeSite) {

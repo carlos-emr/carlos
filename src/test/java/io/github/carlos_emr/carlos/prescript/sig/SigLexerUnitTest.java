@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -246,7 +247,9 @@ class SigLexerUnitTest {
         @Test
         void shouldKeepDottedAbbreviationsIntactWithoutSentenceBreaks() {
             List<SigToken> tokens = lexer.tokenize("Take 1 tab. p.o. b.i.d. p.r.n.");
-            assertThat(tokens).noneMatch(SigToken::isSentenceBreak);
+            // Every dot stays inside its abbreviation: no full stop, or other sentence punctuation, is a token of its own.
+            assertThat(tokens).noneMatch(t -> t.kind() == SigToken.Kind.PUNCTUATION
+                    && Set.of(";", "!", "?", "\n", ".").contains(t.normalized()));
             assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
                     .contains(
                             org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "tab"),
@@ -284,7 +287,7 @@ class SigLexerUnitTest {
         void shouldTokenizeSpecialClinicalTokensNewlinesAndMixedVulgarFractions() {
             List<SigToken> tokens = lexer.tokenize(
                     "Check SpO2 and O2 sat or O2 sats\r\nHold if heart rate < 50; f/u 2 weeks then d/c. Take 1 and \u00bd tabs, 1000 international units, 1 Q2Week, 1 Q3Month.");
-            assertThat(tokens).anyMatch(SigToken::isSentenceBreak);
+            assertThat(tokens).anyMatch(t -> t.kind() == SigToken.Kind.PUNCTUATION && t.normalized().equals("\n"));
             assertThat(tokens).allSatisfy(t -> assertThat(t.length()).isGreaterThan(0));
             assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
                     .contains(

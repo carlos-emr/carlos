@@ -45,6 +45,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -78,8 +80,16 @@ class SigArchitectureUnitTest {
             "java.util.regex.Pattern", "java.util.regex.Matcher", "java.util.regex.MatchResult");
     private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
     /** The segmentation questions a document answers once: a call of any of them, by name. */
-    private static final Pattern SEGMENTATION_CALL = Pattern.compile(
-            "\\b(administrationText|splitTaperSteps|isTaperEndMarker|hasLaterSentenceDose|dosingClause)\\s*+\\(");
+    private static final Pattern SEGMENTATION_CALL = Pattern.compile("\\b(administrationText|splitTaperSteps"
+            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|firstSentenceBreak)\\s*+\\(");
+    /** A call of the lexer, by name. */
+    private static final Pattern TOKENIZE_CALL = Pattern.compile("\\btokenize\\s*+\\(");
+    /** The one sentence-boundary rule's own names. */
+    private static final Pattern SENTENCE_RULE_NAME = Pattern.compile("\\b(SENTENCE_PUNCTUATION|isAbbreviationDot)\\b");
+    /** A method, constructor or nested record declared one level inside a top-level class, by name. */
+    private static final Pattern MEMBER_DECLARATION = Pattern.compile(
+            "(?m)^    (?:(?:public|private|protected|static|final)\\s++)*+(?:<[^>]++>\\s++)?"
+                    + "(?:[\\w.<>\\[\\]?]++(?:,\\s*+[\\w.<>\\[\\]?]++)*+\\s++)?(\\w++)\\s*+\\(");
 
     private static List<Path> packageSources() throws IOException {
         try (Stream<Path> list = Files.list(SIG_PACKAGE)) {
@@ -198,24 +208,44 @@ class SigArchitectureUnitTest {
     }
 
     /**
-     * Where the administration text, the taper steps, a step's dosing clause, its end marker and
-     * its later-sentence dose are derived is decided once per document, in {@code SigParser}
-     * ({@code SigDocument}); a component that splits the text again could split it differently.
+     * The segmentation questions {@code SigParser} asks, by the method that asks them. Where the
+     * administration text, the taper steps, a step's dosing clause, its end marker, its first
+     * sentence break and the clauses of the directions are derived is decided once per document,
+     * in {@code document} and the step readings it calls ({@code SigDocument}). The other entries
+     * are the questions a parse still asks of a text no document holds: a taper step with its
+     * blanks set aside or with an inherited route ({@code inheritTaperContext}, {@code readTaper},
+     * {@code eyeSitesOf}), the dosing clause after the frequency a parse read
+     * ({@code parseSingleStep}), and the public audit of any text. A new caller, in any class or any
+     * method, fails here until it is reviewed and listed.
+     */
+    private static final Map<String, Set<String>> SIG_PARSER_SEGMENTATION = Map.of(
+            "document", Set.of("administrationText", "splitTaperSteps", "dosingClause", "splitClauses"),
+            "step", Set.of("dosingClause", "isTaperEndMarker", "laterDoseSentenceBreak"),
+            "firstSegmentDosing", Set.of("splitTaperSteps", "dosingClause"),
+            "eyeSitesOf", Set.of("administrationText"),
+            "inheritTaperContext", Set.of("dosingClause"),
+            "readTaper", Set.of("dosingClause"),
+            "parseSingleStep", Set.of("dosingClause"),
+            "auditResidualNumericTokens", Set.of("splitClauses"));
+
+    /**
      * Comments and string literals are blanked first, so a Javadoc link that names a method is not a call.
      */
     @Test
     void shouldSegmentOncePerDocument_inSigParserOnly() throws IOException {
         List<String> found = new ArrayList<>();
-        Set<String> calledBySigParser = new LinkedHashSet<>();
+        Map<String, Set<String>> calledBySigParser = new TreeMap<>();
         for (Path file : packageSources()) {
             String name = file.getFileName().toString();
             if (name.equals("SigClauseSplitter.java")) {
                 continue;
             }
-            Matcher call = SEGMENTATION_CALL.matcher(codeOnly(Files.readString(file, StandardCharsets.UTF_8)));
+            String code = codeOnly(Files.readString(file, StandardCharsets.UTF_8));
+            Matcher call = SEGMENTATION_CALL.matcher(code);
             while (call.find()) {
                 if (name.equals("SigParser.java")) {
-                    calledBySigParser.add(call.group(1));
+                    calledBySigParser.computeIfAbsent(enclosingMember(code, call.start()), key -> new TreeSet<>())
+                            .add(call.group(1));
                 } else {
                     found.add(name + " calls " + call.group(1));
                 }
@@ -223,8 +253,66 @@ class SigArchitectureUnitTest {
         }
 
         assertThat(found).as("segmentation calls outside SigParser and SigClauseSplitter").isEmpty();
-        assertThat(calledBySigParser).as("segmentation calls found in SigParser.java").containsExactlyInAnyOrder(
-                "administrationText", "splitTaperSteps", "isTaperEndMarker", "hasLaterSentenceDose", "dosingClause");
+        assertThat(calledBySigParser).as("segmentation calls in SigParser.java, by method")
+                .isEqualTo(SIG_PARSER_SEGMENTATION);
+    }
+
+    /**
+     * What each word is, is read by one lexer pass per text a document holds ({@code SigParser.lexed})
+     * and handed to the clause splitter, which reads no word itself; where a sentence ends is one
+     * rule whose names only {@code SigClauseSplitter} holds. Besides {@code SigLexer}, which declares
+     * {@code tokenize}, only {@code SigParser} calls it: {@code eyeSitesOf} reads a taper step text a
+     * parse composed, and the public audit reads any text it is given.
+     */
+    @Test
+    void shouldTokenizeOncePerDocument_inSigParserOnly() throws IOException {
+        List<String> found = new ArrayList<>();
+        Set<String> tokenizingMembers = new TreeSet<>();
+        for (Path file : packageSources()) {
+            String name = file.getFileName().toString();
+            String code = codeOnly(Files.readString(file, StandardCharsets.UTF_8));
+            // SigLexer declares tokenize, and its one-argument overload calls the other.
+            Matcher call = TOKENIZE_CALL.matcher(name.equals("SigLexer.java") ? "" : code);
+            while (call.find()) {
+                String member = enclosingMember(code, call.start());
+                if (name.equals("SigParser.java")) {
+                    tokenizingMembers.add(member);
+                } else {
+                    found.add(name + " calls tokenize in " + member);
+                }
+            }
+            Matcher rule = SENTENCE_RULE_NAME.matcher(code);
+            while (rule.find()) {
+                if (!name.equals("SigClauseSplitter.java")) {
+                    found.add(name + " names " + rule.group(1));
+                }
+            }
+        }
+
+        assertThat(found).as("tokenize calls outside SigParser, and sentence-rule names outside SigClauseSplitter")
+                .isEmpty();
+        assertThat(tokenizingMembers).as("SigParser methods that call the lexer")
+                .containsExactlyInAnyOrder("lexed", "eyeSitesOf", "auditResidualNumericTokens");
+    }
+
+    /** The name of the member of {@code code} declared last before {@code offset}. */
+    private static String enclosingMember(String code, int offset) {
+        Matcher declaration = MEMBER_DECLARATION.matcher(code).region(0, offset);
+        String name = "";
+        while (declaration.find()) {
+            name = declaration.group(1);
+        }
+        return name;
+    }
+
+    @Test
+    void shouldFindTheEnclosingMember_forTheSourceScan() {
+        String code = "class A {\n    private static final Pattern P = Pattern.compile(\"x\");\n"
+                + "    private List<SigStep> step(int index, Map<String, List<SigToken>> words) {\n        f(1);\n    }\n"
+                + "    public static int other() {\n        g(2);\n    }\n}\n";
+
+        assertThat(enclosingMember(code, code.indexOf("f(1)"))).isEqualTo("step");
+        assertThat(enclosingMember(code, code.indexOf("g(2)"))).isEqualTo("other");
     }
 
     /**
@@ -236,7 +324,7 @@ class SigArchitectureUnitTest {
     private static final Map<String, Set<String>> ALLOWED_COLLABORATORS = Map.ofEntries(
             Map.entry("ScheduleParser", Set.of("DoseConditionParser", "RouteResolver", "EyeSiteResolver")),
             Map.entry("EyeSiteResolver", Set.of("RouteResolver")),
-            Map.entry("SigClauseSplitter", Set.of("SigLexer", "DoseConditionParser", "DailyLimitParser")));
+            Map.entry("SigClauseSplitter", Set.of("DoseConditionParser", "DailyLimitParser")));
     private static final Set<String> COMPONENTS = Set.of(
             "SigParser", "SigLexer", "SigClauseSplitter", "ScheduleParser", "DoseParser", "RouteResolver",
             "EyeSiteResolver", "DoseConditionParser", "DailyLimitParser", "DispenseCountParser", "DispenseCalculator");

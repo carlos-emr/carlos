@@ -32,7 +32,9 @@ import io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.FractionText;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -138,10 +140,10 @@ public final class SigParser {
 
     /**
      * Derives the text views of one parse once: the administration text, its tokens, its taper
-     * steps with their dosing clauses, end markers, later-sentence doses and eye sites, and the eye
-     * context. This is the only place the clause splitter is asked where a step or clause ends, and
-     * the only place the lexer reads the document; every later stage reads the document. A taper
-     * step is parsed as its own document.
+     * steps with their dosing clauses, end markers, later-sentence doses and eye sites, the eye
+     * context, and the classified clauses of the directions. This is the only place the clause
+     * splitter is asked where a step, sentence or clause ends, and the only place the lexer reads
+     * the document; every later stage reads the document. A taper step is parsed as its own document.
      *
      * <p>The lexer reads the administration text once, with written fractions as numbers, and
      * decides what each {@code ou}, {@code os}, {@code o.u.} and {@code o.s.} is. A French {@code ou}
@@ -150,6 +152,14 @@ public final class SigParser {
      * one answer. A taper step is read with what the whole direction ({@code direction}) says of its
      * abbreviations: a step of an ophthalmic direction is read as on an eye product, and a step of a
      * direction that has eye wording or writes a site spelling is read as having it.
+     *
+     * <p>The sentences of each step and the clauses of the directions take their words from one
+     * lexer pass over the whole text they belong to ({@link #lexed}), never from a pass over a piece
+     * of it. Those texts are not always the one the lexer read first: the steps' sentences are read
+     * in the administration text as written (a French {@code ou} written {@code or}, fractions as
+     * written), the single-step reading's in {@link SigDocument#administration()}, and the clauses
+     * in the directions with their notes; each in the clause context. A text is read again only when
+     * it or its context differs from a pass already made, so most directions are read once.
      *
      * @param text      SigText the directions, or a taper step handed on as it was derived
      * @param product   ProductContext the product, whose form decides the eye context
@@ -161,7 +171,8 @@ public final class SigParser {
         String admin = splitter.administrationText(text.text());
         FractionText fractions = normalizeFractions(admin);
         LexContext lex = lexContext(admin, text.text(), product.drugForm(), direction);
-        List<SigToken> tokens = lexer.tokenize(fractions.text(), lex);
+        Map<Lexing, List<SigToken>> lexings = new HashMap<>();
+        List<SigToken> tokens = lexed(lexings, fractions.text(), lex);
         LexContext clauses = clauseContext(lex, tokens);
         // Both views carry the lexer's one answer: a French "ou" is written "or", and the eye sites
         // are the lexer's, at their offsets in each view.
@@ -181,30 +192,47 @@ public final class SigParser {
             }
         }
         String writtenText = written.toString();
+        List<SigToken> writtenWords = lexed(lexings, writtenText, clauses);
         List<String> segments = splitter.splitTaperSteps(writtenText);
         List<SigStep> steps = new ArrayList<>(segments.size());
         int segmentStart = 0;
         for (String segment : segments) {
             int segmentEnd = segmentStart + segment.length();
-            steps.add(step(clauses, steps.size() + 1, segment, sitesOf(writtenSites, segmentStart, segmentEnd)));
+            steps.add(step(steps.size() + 1, segment, tokensWithin(writtenSites, segmentStart, segmentEnd),
+                    tokensWithin(writtenWords, segmentStart, segmentEnd)));
             segmentStart = segmentEnd + taperJoinLength(writtenText, segmentEnd);
         }
         SigStep first = steps.get(0);
         SigStep writtenStep = segments.size() == 1
                 ? withIndex(first, 0)
-                : step(clauses, 0, writtenText, splitter.dosingClause(writtenText), first.dosing(), writtenSites);
+                : step(0, writtenText, splitter.dosingClause(writtenText), first.dosing(), writtenSites,
+                        writtenWords);
         // Fractions are rewritten for the single-step reading only: the eye context, the schedule
         // questions and the taper reading have always read the text as written (see SigDocument).
         String administrationText = administration.toString();
-        SigStep reading = administrationText.equals(writtenText)
-                ? writtenStep : step(clauses, 0, administrationText, readingSites);
+        SigStep reading = administrationText.equals(writtenText) ? writtenStep
+                : step(0, administrationText, readingSites, lexed(lexings, administrationText, clauses));
         boolean eyeContext = (direction != null && direction.eyeContext())
                 || eyeResolver.isEyeDirection(writtenStep, steps, product.drugForm());
         // The clauses of a document read as an eye direction are read with eye evidence; decided here,
         // once, so a taper step never rebuilds the context from the whole text again.
         LexContext documentClauses = eyeContext ? lex.withEyeEvidence() : clauses;
+        List<SigClause> sourceClauses = splitter.splitClauses(text.text(),
+                lexed(lexings, text.text(), documentClauses));
         return new SigDocument(text, administrationText, tokens, eyeContext, steps, writtenStep, reading,
-                documentClauses);
+                documentClauses, sourceClauses);
+    }
+
+    /** One lexer pass a document asks for: a text it holds, read in a context. */
+    private record Lexing(String text, LexContext context) {}
+
+    /**
+     * The tokens of {@code text} read in {@code context}, read by the lexer only the first time
+     * {@code lexings}, the passes of one document, is asked for that text in that context.
+     */
+    private List<SigToken> lexed(Map<Lexing, List<SigToken>> lexings, String text, LexContext context) {
+        return lexings.computeIfAbsent(new Lexing(text, context),
+                pass -> lexer.tokenize(pass.text(), pass.context()));
     }
 
     /**
@@ -228,7 +256,7 @@ public final class SigParser {
      */
     private LexContext lexContext(String administration, String whole, String drugForm, SigDocument direction) {
         boolean blankForm = drugForm == null || drugForm.isBlank();
-        LexContext inherited = direction == null ? LexContext.NONE : direction.clauses();
+        LexContext inherited = direction == null ? LexContext.NONE : direction.clauseContext();
         boolean eyeWording = eyeResolver.hasEyeWording(administration);
         return new LexContext((direction != null && direction.eyeContext()) || eyeResolver.isEyeProduct(drugForm),
                 eyeWording, blankForm,
@@ -282,25 +310,31 @@ public final class SigParser {
         return text.regionMatches(true, offset, "then", 0, 4) ? 4 : "followed by".length();
     }
 
-    /** The sites of {@code sites} inside {@code [start, end)}, with their spans counted from {@code start}. */
-    private static List<SigToken> sitesOf(List<SigToken> sites, int start, int end) {
+    /** The tokens of {@code tokens} inside {@code [start, end)}, with their spans counted from {@code start}. */
+    private static List<SigToken> tokensWithin(List<SigToken> tokens, int start, int end) {
         List<SigToken> within = new ArrayList<>();
-        for (SigToken site : sites) {
-            if (site.start() >= start && site.end() <= end) {
-                within.add(new SigToken(site.kind(), site.text(), site.normalized(),
-                        site.start() - start, site.end() - start));
+        for (SigToken token : tokens) {
+            if (token.start() >= start && token.end() <= end) {
+                within.add(new SigToken(token.kind(), token.text(), token.normalized(),
+                        token.start() - start, token.end() - start));
             }
         }
         return within;
     }
 
     /**
-     * The eye sites of {@code segment}, the text of {@code docStep} with its surrounding blanks and
-     * trailing commas set aside, counted from where {@code segment} starts.
+     * The text a taper step after the first is parsed as: {@code segment}, the text of
+     * {@code docStep} with its surrounding blanks and trailing commas set aside, with the method and
+     * route it inherits ({@link EyeSiteResolver#inheritTaperContext}), or {@code null} when it cannot
+     * inherit them. The step's dosing clause is the document's unless setting the blanks and commas
+     * aside left a different text; its eye sites are the document's, counted from where
+     * {@code segment} starts.
      */
-    private static List<SigToken> sitesOf(SigStep docStep, String segment) {
+    private String inheritTaperContext(SigStep docStep, String segment, String method, String route) {
+        String dosing = segment.equals(docStep.text()) ? docStep.dosing() : splitter.dosingClause(segment);
         int start = docStep.text().indexOf(segment);
-        return sitesOf(docStep.eyeSites(), start, start + segment.length());
+        return eyeResolver.inheritTaperContext(segment, dosing,
+                tokensWithin(docStep.eyeSites(), start, start + segment.length()), method, route);
     }
 
     /**
@@ -322,26 +356,31 @@ public final class SigParser {
     /**
      * Reads {@code text} as one step: its dosing clause, the eye-dose clause of its first taper
      * segment (the whole text when it holds no taper join), whether it only closes a course, and
-     * whether a later sentence adds a dose. {@code eyeSites} are the lexer's eye sites of {@code text}.
+     * where its first sentence ends when a later sentence adds a dose. {@code eyeSites} are the
+     * lexer's eye sites of {@code text}; {@code words} are the tokens its sentences are read with.
      */
-    private SigStep step(LexContext clauses, int index, String text, List<SigToken> eyeSites) {
+    private SigStep step(int index, String text, List<SigToken> eyeSites, List<SigToken> words) {
         String dosing = splitter.dosingClause(text);
-        List<String> segments = splitter.splitTaperSteps(text);
-        return step(clauses, index, text, dosing,
-                segments.size() == 1 ? dosing : splitter.dosingClause(segments.get(0)), eyeSites);
+        return step(index, text, dosing, firstSegmentDosing(text, dosing), eyeSites, words);
     }
 
-    private SigStep step(LexContext clauses, int index, String text, String dosing, String firstSegmentDosing,
-            List<SigToken> eyeSites) {
+    private SigStep step(int index, String text, String dosing, String firstSegmentDosing,
+            List<SigToken> eyeSites, List<SigToken> words) {
         EyeDoseClause eyeDose = eyeResolver.eyeDoseClause(firstSegmentDosing, eyeSites);
         return new SigStep(index, text, dosing, eyeDose, splitter.isTaperEndMarker(text),
-                splitter.hasLaterSentenceDose(dosing, clauses), splitter.hasLaterSentenceDose(eyeDose.text(), clauses),
+                splitter.laterDoseSentenceBreak(dosing, words), splitter.laterDoseSentenceBreak(eyeDose.text(), words),
                 eyeSites);
+    }
+
+    /** The dosing clause of the first taper segment of {@code text}, whose own dosing clause is {@code dosing}. */
+    private String firstSegmentDosing(String text, String dosing) {
+        List<String> segments = splitter.splitTaperSteps(text);
+        return segments.size() == 1 ? dosing : splitter.dosingClause(segments.get(0));
     }
 
     private static SigStep withIndex(SigStep step, int index) {
         return new SigStep(index, step.text(), step.dosing(), step.eyeDose(), step.endMarker(),
-                step.laterSentenceDose(), step.eyeLaterSentenceDose(), step.eyeSites());
+                step.doseSentenceBreak(), step.eyeDoseSentenceBreak(), step.eyeSites());
     }
 
     /**
@@ -437,16 +476,14 @@ public final class SigParser {
      * @return List&lt;SigToken&gt; diagnostic list of residual numeric tokens in non-dosing contexts
      */
     public List<SigToken> auditResidualNumericTokens(String rawText) {
-        return auditResidualNumericTokens(rawText, LexContext.NONE);
+        return auditResidualNumericTokens(splitter.splitClauses(rawText,
+                lexer.tokenize(rawText, LexContext.NONE)));
     }
 
-    /** {@link #auditResidualNumericTokens(String)}, with each clause read in {@code clauses}. */
-    private List<SigToken> auditResidualNumericTokens(String rawText, LexContext clauses) {
-        if (rawText == null || rawText.isBlank()) {
-            return List.of();
-        }
+    /** {@link #auditResidualNumericTokens(String)}, over {@code clauses}, the clauses of a document. */
+    private static List<SigToken> auditResidualNumericTokens(List<SigClause> clauses) {
         List<SigToken> flagged = new ArrayList<>();
-        for (SigClause clause : splitter.splitClauses(rawText, clauses)) {
+        for (SigClause clause : clauses) {
             if (clause.kind() != SigClause.ClauseKind.ADMINISTRATION) {
                 continue;
             }
@@ -547,8 +584,7 @@ public final class SigParser {
             SigStep docStep = segments.get(i);
             String segment = stripTrailingCommas(docStep.text());
             String stepText = i == 0 || segment.isEmpty()
-                    ? segment : eyeResolver.inheritTaperContext(
-                            step(doc.clauses(), i + 1, segment, sitesOf(docStep, segment)), firstMethod, firstRoute);
+                    ? segment : inheritTaperContext(docStep, segment, firstMethod, firstRoute);
             if (stepText == null || stepText.isEmpty()) {
                 // An empty step, or one whose eye site cannot be inherited, stays refused.
                 return null;
@@ -633,7 +669,7 @@ public final class SigParser {
         String instructions = reading.text();
         boolean prn = AS_NEEDED.matcher(reading.dosing()).find();
 
-        ScheduleResult schedule = readSchedule(reading, eyeContext);
+        ScheduleResult schedule = scheduleParser.readSchedule(reading, eyeContext);
         List<SigClarification> clarifications = new ArrayList<>();
         if (schedule.clarification() != null) {
             clarifications.add(schedule.clarification());
@@ -652,7 +688,7 @@ public final class SigParser {
                 doseFrequency == null ? -1 : doseFrequency.start(), doseFrequency == null ? -1 : doseFrequency.end(),
                 separateDose, ctx);
 
-        int sites = eyeResolver.dispensingSites(reading, eyeContext);
+        int sites = eyeResolver.dispensingSites(reading.eyeDose(), eyeContext);
         // The step's schedule reading withholds a suggestion when it needs clarification, when a
         // schedule is written but none was read, or when a separate dose is written in parentheses.
         // An eye direction is answered by its save blocker instead (see saveBlocker).
@@ -734,7 +770,7 @@ public final class SigParser {
                 .suggestedQuantity(suggestedQuantity)
                 .eligibility(eligibility)
                 .clarifications(clarifications)
-                .residualNumericTokens(auditResidualNumericTokens(written, doc.clauses()))
+                .residualNumericTokens(auditResidualNumericTokens(doc.clauses()))
                 .suggestionSites(suggestionSites)
                 .build();
     }
@@ -769,9 +805,7 @@ public final class SigParser {
             if (segment.isEmpty()) {
                 return null;
             }
-            String stepText = i == 0
-                    ? segment : eyeResolver.inheritTaperContext(
-                            step(doc.clauses(), i + 1, segment, sitesOf(docStep, segment)), firstMethod, inheritedRoute);
+            String stepText = i == 0 ? segment : inheritTaperContext(docStep, segment, firstMethod, inheritedRoute);
             if (stepText == null) {
                 return null;
             }
@@ -791,8 +825,10 @@ public final class SigParser {
                 firstRoute = stepParsed.route();
             }
             if (i == 0 || eyeResolver.isEyeSite(inheritedRoute) || eyeResolver.isEyeSite(stepParsed.route())) {
-                SigStep sitesStep = step(doc.clauses(), i + 1, stepText, eyeSitesOf(stepText, stepCtx, doc));
-                inheritedRoute = eyeResolver.dispensingSites(sitesStep, eyeContext) == 2
+                String stepDosing = splitter.dosingClause(stepText);
+                EyeDoseClause stepEyeDose = eyeResolver.eyeDoseClause(firstSegmentDosing(stepText, stepDosing),
+                        eyeSitesOf(stepText, stepCtx, doc));
+                inheritedRoute = eyeResolver.dispensingSites(stepEyeDose, eyeContext) == 2
                         ? "each eye" : stepParsed.route();
             }
             DosingStep base = stepParsed.steps().get(0);
@@ -824,22 +860,10 @@ public final class SigParser {
                 .build();
     }
 
-    /**
-     * Reads the schedule of {@code step}. Where the first sentence of the clause the schedule reads
-     * ends is the clause splitter's answer, asked only when a later sentence of that clause adds a
-     * dose: the schedule parser then reads the route of the first sentence alone.
-     */
-    private ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
-        String dosing = step.scheduleDosing(eyeContext);
-        int firstSentenceBreak = step.scheduleHasLaterSentenceDose(eyeContext)
-                ? splitter.firstSentenceBreak(dosing, 0, dosing.length()) : -1;
-        return scheduleParser.readSchedule(step, eyeContext, firstSentenceBreak);
-    }
-
     /** Returns the first schedule question a step of {@code doc} asks, or {@code null}. */
     private SigClarification scheduleClarification(SigDocument doc) {
         for (SigStep step : doc.steps()) {
-            SigClarification clarification = readSchedule(step, doc.eyeContext()).clarification();
+            SigClarification clarification = scheduleParser.readSchedule(step, doc.eyeContext()).clarification();
             if (clarification != null) {
                 return clarification;
             }

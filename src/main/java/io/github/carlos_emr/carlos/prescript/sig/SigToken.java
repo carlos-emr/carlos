@@ -87,22 +87,6 @@ public record SigToken(Kind kind, String text, String normalized, int start, int
     }
 
     /**
-     * Returns {@code true} when this token represents a sentence-level boundary ({@code ;}, {@code !},
-     * {@code ?}, newline, or a sentence-terminating period).
-     *
-     * @return boolean {@code true} when the token terminates a sentence
-     */
-    public boolean isSentenceBreak() {
-        if (kind != Kind.PUNCTUATION) {
-            return false;
-        }
-        return switch (normalized) {
-            case ";", "!", "?", "\n", "." -> true;
-            default -> false;
-        };
-    }
-
-    /**
      * Returns the lower-cased verbatim text using {@link Locale#ROOT}.
      *
      * @return String root-locale lower-case token text

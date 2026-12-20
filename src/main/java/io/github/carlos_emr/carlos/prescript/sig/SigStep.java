@@ -48,15 +48,17 @@ import java.util.Objects;
  *                              count set aside
  * @param endMarker             boolean {@code true} when the step only closes a course ({@code stop},
  *                              {@code d/c})
- * @param laterSentenceDose     boolean {@code true} when a later sentence of {@code dosing} adds a dose
- * @param eyeLaterSentenceDose  boolean {@code true} when a later sentence of the eye-dose clause adds a
- *                              dose: the question an eye direction's schedule asks of the clause it reads
+ * @param doseSentenceBreak     int where the first sentence of {@code dosing} ends when a later sentence
+ *                              of it adds a dose, else {@code -1}
+ * @param eyeDoseSentenceBreak  int where the first sentence of the eye-dose clause ends when a later
+ *                              sentence of it adds a dose, else {@code -1}: the question an eye
+ *                              direction's schedule asks of the clause it reads
  * @param eyeSites              List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens the lexer
  *                              read in {@code text}, in reading order, their spans indexing {@code text}
  * @since 2026-12-20
  */
 public record SigStep(int index, String text, String dosing, EyeDoseClause eyeDose,
-        boolean endMarker, boolean laterSentenceDose, boolean eyeLaterSentenceDose, List<SigToken> eyeSites) {
+        boolean endMarker, int doseSentenceBreak, int eyeDoseSentenceBreak, List<SigToken> eyeSites) {
 
     /**
      * Ensures no text is {@code null}, and copies {@code eyeSites}.
@@ -98,9 +100,21 @@ public record SigStep(int index, String text, String dosing, EyeDoseClause eyeDo
      * adds a dose, so no single frequency can be read.
      *
      * @param eyeContext boolean {@code true} when ophthalmic rules apply
-     * @return boolean {@link #eyeLaterSentenceDose()} for an eye direction, else {@link #laterSentenceDose()}
+     * @return boolean {@code true} when {@link #scheduleSentenceBreak(boolean)} is a break
      */
     public boolean scheduleHasLaterSentenceDose(boolean eyeContext) {
-        return eyeContext ? eyeLaterSentenceDose : laterSentenceDose;
+        return scheduleSentenceBreak(eyeContext) >= 0;
+    }
+
+    /**
+     * Where the first sentence of the clause the schedule reads ({@link #scheduleDosing(boolean)})
+     * ends, when a later sentence of that clause adds a dose.
+     *
+     * @param eyeContext boolean {@code true} when ophthalmic rules apply
+     * @return int {@link #eyeDoseSentenceBreak()} for an eye direction, else {@link #doseSentenceBreak()};
+     *         {@code -1} when no later sentence adds a dose
+     */
+    public int scheduleSentenceBreak(boolean eyeContext) {
+        return eyeContext ? eyeDoseSentenceBreak : doseSentenceBreak;
     }
 }

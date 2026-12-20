@@ -665,6 +665,31 @@ public final class SigLexer {
     }
 
     /**
+     * The tokens the lexer reads for {@code token}'s spelling without its closing full stop, where a
+     * clause or sentence ends at that full stop ({@code Apply 1 TOP.} before a new sentence). A
+     * dotted abbreviation the lexer also knows without the stop ({@code O.U}, {@code b.i.d}) keeps
+     * what this pass read it as; any other spelling ({@code TOP}, {@code a.m}) is read again alone,
+     * as the words of a clause that ends there are, with no context: every dotted eye abbreviation,
+     * the only spelling the context decides, is known without its stop, so none is read again.
+     *
+     * @param token SigToken a token whose text ends with a full stop, and has a character before it
+     * @return List&lt;SigToken&gt; the tokens of the shortened spelling, their spans in the text
+     *         {@code token} was read from
+     */
+    public static List<SigToken> withoutClosingStop(SigToken token) {
+        String spelling = token.text().substring(0, token.length() - 1);
+        if (DOTTED_ABBREVS.containsKey(spelling.toLowerCase(Locale.ROOT))) {
+            return List.of(new SigToken(token.kind(), spelling, token.normalized(), token.start(), token.end() - 1));
+        }
+        List<SigToken> read = new ArrayList<>();
+        for (SigToken part : DEFAULT.tokenize(spelling, LexContext.NONE)) {
+            read.add(new SigToken(part.kind(), part.text(), part.normalized(),
+                    token.start() + part.start(), token.start() + part.end()));
+        }
+        return List.copyOf(read);
+    }
+
+    /**
      * Returns {@code true} when {@code text} writes {@code ou} or {@code os} other than as a plain
      * lower-case word: dotted in any case ({@code o.s.}, {@code O.U}), or with a capital letter
      * ({@code OS}, {@code Ou}, {@code oU}); {@code per os} is the oral route, not an abbreviation.

@@ -213,16 +213,14 @@ public final class ScheduleParser {
      * Reads route, frequency, intermittent cycle, and any clarification for {@code step}, from the
      * clause its schedule is read from ({@link SigStep#scheduleDosing(boolean)}).
      *
-     * @param step               SigStep the step, with the dosing clauses its document derived
-     * @param eyeContext         boolean {@code true} when ophthalmic rules apply
-     * @param firstSentenceBreak int where the first sentence of {@code step.scheduleDosing(eyeContext)}
-     *                           ends, as {@link SigClauseSplitter#firstSentenceBreak} finds it; read
-     *                           only when a later sentence of that clause adds a dose
-     *                           ({@link SigStep#scheduleHasLaterSentenceDose(boolean)}), so any value
-     *                           serves otherwise
+     * <p>Where the first sentence of that clause ends is the document's answer, carried on the step
+     * ({@link SigStep#scheduleSentenceBreak(boolean)}): this parser asks no boundary again.
+     *
+     * @param step       SigStep the step, with the dosing clauses and sentence breaks its document derived
+     * @param eyeContext boolean {@code true} when ophthalmic rules apply
      * @return ScheduleResult resolved schedule; its spans index {@code step.scheduleDosing(eyeContext)}
      */
-    public ScheduleResult readSchedule(SigStep step, boolean eyeContext, int firstSentenceBreak) {
+    public ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
         String instructions = step.text();
         String dosing = step.scheduleDosing(eyeContext);
         if (doseConditions.hasDoseHold(instructions, 0, instructions.length())
@@ -241,7 +239,7 @@ public final class ScheduleParser {
         if (step.scheduleHasLaterSentenceDose(eyeContext)) {
             // Two sentences, two schedules: no single frequency can be multiplied. The route the
             // first sentence names still applies to the course, as the base parser saved it.
-            String firstSentence = dosing.substring(0, firstSentenceBreak);
+            String firstSentence = dosing.substring(0, step.scheduleSentenceBreak(eyeContext));
             String route = readAdministration(step, firstSentence, eyeContext).route();
             return new ScheduleResult(route, null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
@@ -546,7 +544,7 @@ public final class ScheduleParser {
         }
         if (pair == EyePair.EQUAL) {
             route = "OU";
-        } else if (eyeContext && eyeResolver.dispensingSites(step, true) == 0) {
+        } else if (eyeContext && eyeResolver.dispensingSites(step.eyeDose(), true) == 0) {
             return new ScheduleResult(route, null, "", SigClarification.ALLOCATION);
         }
         boolean eyeOrOd = hasOd || eyeContext || eyeResolver.isEyeSite(route);
