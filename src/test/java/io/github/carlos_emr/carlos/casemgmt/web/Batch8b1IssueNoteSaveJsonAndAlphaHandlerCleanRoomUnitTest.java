@@ -190,6 +190,13 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         appt.setStatus("t");
         when(appointmentDao.find(42)).thenReturn(appt);
 
+        List<String> statusAtArchive = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            Appointment archived = inv.getArgument(0);
+            statusAtArchive.add(archived.getStatus());
+            return null;
+        }).when(archiveDao).archiveAppointment(appt);
+
         CaseManagementNote persisted = existingNote.copyForRevision();
         persisted.setId(612L);
         when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any()))
@@ -213,8 +220,10 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         assertThat(submitted.getReporter_caisi_role()).isEqualTo("9");
         assertThat(submitted.getReporter_program_team()).isEqualTo("0");
 
-        verify(archiveDao).archiveAppointment(appt);
-        verify(appointmentDao).merge(appt);
+        org.mockito.InOrder apptOrder = org.mockito.Mockito.inOrder(archiveDao, appointmentDao);
+        apptOrder.verify(archiveDao).archiveAppointment(appt);
+        apptOrder.verify(appointmentDao).merge(appt);
+        assertThat(statusAtArchive).containsExactly("t");
         assertThat(appt.getStatus()).isEqualTo("tS");
 
         assertThat(response.getStatus()).isEqualTo(200);

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -67,7 +68,7 @@ public class CaseManagementNoteProgramResolver {
     public CaseManagementNoteProgramResolver(
             AdmissionDao admissionDao,
             ProgramProviderDAO programProviderDao,
-            ProviderDefaultProgramDao providerDefaultProgramDao) {
+            @Qualifier("providerDefaultProgramDao") ProviderDefaultProgramDao providerDefaultProgramDao) {
         this.admissionDao = admissionDao;
         this.programProviderDao = programProviderDao;
         this.providerDefaultProgramDao = providerDefaultProgramDao;

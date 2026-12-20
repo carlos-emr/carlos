@@ -64,6 +64,7 @@ class FormsTimedAutosave {
         this.saving = false;
         this.changeVersion = 0;
         this.lastSavedTime = '';
+        this.lastsavedDateString = '';
 
         this.intervalId = setInterval(() => this.timerIncrement(), autosaveInterval);
 
@@ -188,6 +189,7 @@ class FormsTimedAutosave {
             }
 
             this.lastSavedTime = data.formAutosaveDate;
+            this.lastsavedDateString = data.formAutosaveDate;
             this.changed = this.changeVersion !== sentVersion;
             this.saving = false;
 

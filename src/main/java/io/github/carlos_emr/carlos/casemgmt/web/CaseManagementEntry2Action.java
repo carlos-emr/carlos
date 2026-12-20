@@ -24,6 +24,8 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  * Modifications by CARLOS Contributors, 2026.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 package io.github.carlos_emr.carlos.casemgmt.web;
@@ -1422,9 +1424,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                     Appointment appointment = appointmentDao.find(apptId);
                     if (appointment != null
                             && Objects.equals(String.valueOf(appointment.getDemographicNo()), demographicNo)) {
-                        SpringUtils.getBean(AppointmentArchiveDao.class).archiveAppointment(appointment);
                         ApptStatusData statusData = new ApptStatusData();
                         statusData.setApptStatus(appointment.getStatus());
+                        SpringUtils.getBean(AppointmentArchiveDao.class).archiveAppointment(appointment);
                         appointment.setStatus(statusData.signStatus());
                         appointmentDao.merge(appointment);
                     }

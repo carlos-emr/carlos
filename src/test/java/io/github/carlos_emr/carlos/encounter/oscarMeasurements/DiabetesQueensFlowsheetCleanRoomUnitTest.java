@@ -95,6 +95,64 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
                 "Psychosocial",
                 "Lifestyle");
 
+        // Verify exact 39 clinical items across the 9 headers including DTYP under Glycemic Control
+        Map<String, List<String>> expectedRoster = new LinkedHashMap<>();
+        expectedRoster.put("Glycemic Control", List.of("A1C", "AHGM", "INSL", "SMBG", "HYPE", "HYPM", "DTYP"));
+        expectedRoster.put("Cardiovascular", List.of("BP", "WT", "HT", "BMI", "WAIS", "LDL", "TCHD", "LMED"));
+        expectedRoster.put("Renal", List.of("AORA", "ACR", "EGFR"));
+        expectedRoster.put("Eyes", List.of("EYEE", "RETI"));
+        expectedRoster.put("Dental", List.of("DESM"));
+        expectedRoster.put("Neuropathy", List.of("EDGI", "PANE", "EDF"));
+        expectedRoster.put("Feet", List.of("FTE", "FTLS", "NRTF"));
+        expectedRoster.put("Psychosocial", List.of("DEPR", "FICO", "DRCO", "OTCO"));
+        expectedRoster.put("Lifestyle", List.of("EDND", "EDDD", "EXE", "SKST", "POSK", "MCCS", "SUAB", "CGSD"));
+
+        Map<String, Element> measurementsByType = new LinkedHashMap<>();
+        for (Element m : root.getChildren("measurement")) {
+            measurementsByType.put(m.getAttributeValue("type"), m);
+        }
+        assertThat(measurementsByType.size()).isGreaterThanOrEqualTo(60);
+
+        int totalItems = 0;
+        for (Element header : root.getChildren("header")) {
+            String hName = header.getAttributeValue("display_name");
+            List<String> actualTypes = header.getChildren("item").stream()
+                    .map(i -> i.getAttributeValue("measurement_type"))
+                    .toList();
+            assertThat(actualTypes).as("Header %s", hName).containsExactlyElementsOf(expectedRoster.get(hName));
+            totalItems += actualTypes.size();
+            for (String type : actualTypes) {
+                Element meas = measurementsByType.get(type);
+                assertThat(meas).as("Measurement for %s", type).isNotNull();
+                assertThat(meas.getChild("validationRule")).as("validationRule for %s", type).isNotNull();
+            }
+        }
+        assertThat(totalItems).isEqualTo(39);
+
+        // Verify OMD DE16.066 neurological exam items (FTLS & NRTF) and NRTF measurement
+        Element feet = root.getChildren("header").stream()
+                .filter(h -> "Feet".equals(h.getAttributeValue("display_name")))
+                .findFirst()
+                .orElseThrow();
+        Element ftlsItem = feet.getChildren("item").stream()
+                .filter(i -> "FTLS".equals(i.getAttributeValue("measurement_type")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(ftlsItem.getAttributeValue("display_name")).isEqualTo("Neurological exam: 10g monofilament");
+        assertThat(ftlsItem.getAttributeValue("value_name")).isEqualTo("Normal");
+
+        Element nrtfItem = feet.getChildren("item").stream()
+                .filter(i -> "NRTF".equals(i.getAttributeValue("measurement_type")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(nrtfItem.getAttributeValue("display_name")).isEqualTo("Neurological exam: 128Hz tuning fork D1");
+        assertThat(nrtfItem.getAttributeValue("value_name")).isEqualTo("Normal");
+
+        Element nrtfMeasurement = measurementsByType.get("NRTF");
+        assertThat(nrtfMeasurement.getAttributeValue("typeDisplayName"))
+                .isEqualTo("Neurological exam: 128Hz tuning fork D1");
+        assertThat(nrtfMeasurement.getChild("validationRule")).isNotNull();
+
         // Verify DRCO item in Psychosocial and matching measurement definition
         Element psychosocial = root.getChildren("header").stream()
                 .filter(h -> "Psychosocial".equals(h.getAttributeValue("display_name")))
@@ -106,16 +164,14 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
                 .orElseThrow();
         assertThat(drcoItem.getAttributeValue("display_name")).isEqualTo("Drug Coverage");
 
-        Element drcoMeasurement = root.getChildren("measurement").stream()
-                .filter(m -> "DRCO".equals(m.getAttributeValue("type")))
-                .findFirst()
-                .orElseThrow();
+        Element drcoMeasurement = measurementsByType.get("DRCO");
         assertThat(drcoMeasurement.getAttributeValue("typeDisplayName")).isEqualTo("Drug Coverage");
         assertThat(drcoMeasurement.getAttributeValue("typeDesc")).isEqualTo("Drug Coverage");
 
-        // Verify exact ruleset order: A1C, HYPE, BMI, LDL, TCHD, ACR
+        // Verify exact ruleset order (A1C, HYPE, BMI, LDL, TCHD, ACR) and exact 9 total rules
         List<String> rulesetOrder = new ArrayList<>();
         Map<String, List<TargetColour>> rulesetsByType = new LinkedHashMap<>();
+        int totalRules = 0;
         for (Element item : root.getDescendants(Filters.element("item"))) {
             Element ruleset = item.getChild("ruleset");
             if (ruleset != null) {
@@ -124,18 +180,27 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
                 List<TargetColour> targetColours = new ArrayList<>();
                 for (Element rule : ruleset.getChildren("rule")) {
                     targetColours.add(new TargetColour(rule));
+                    totalRules++;
                 }
                 rulesetsByType.put(type, targetColours);
             }
         }
         assertThat(rulesetOrder).containsExactly("A1C", "HYPE", "BMI", "LDL", "TCHD", "ACR");
+        assertThat(totalRules).isEqualTo(9);
+        assertThat(rulesetsByType.get("A1C")).hasSize(2);
+        assertThat(rulesetsByType.get("HYPE")).hasSize(1);
+        assertThat(rulesetsByType.get("BMI")).hasSize(2);
+        assertThat(rulesetsByType.get("LDL")).hasSize(1);
+        assertThat(rulesetsByType.get("TCHD")).hasSize(1);
+        assertThat(rulesetsByType.get("ACR")).hasSize(2);
 
-        // Compile and evaluate every ruleset through Drools
+        // Compile and evaluate every ruleset through Drools with strict boundary assertions
         RuleBaseFactory.flushAllCached();
         KieBase a1cBase = compileRuleset("diab3_A1C", rulesetsByType.get("A1C"));
         assertThat(fire(a1cBase, "A1C", "0.085", "M")).isEqualTo("HIGH");
-        assertThat(fire(a1cBase, "A1C", "7.5", "M")).isEqualTo("HIGH");
+        assertThat(fire(a1cBase, "A1C", "1.5", "M")).isEqualTo("HIGH");
         assertThat(fire(a1cBase, "A1C", "7.0", "M")).isNull();
+        assertThat(fire(a1cBase, "A1C", "7.5", "M")).isEqualTo("HIGH");
 
         KieBase hypeBase = compileRuleset("diab3_HYPE", rulesetsByType.get("HYPE"));
         assertThat(fire(hypeBase, "HYPE", "1", "M")).isEqualTo("HIGH");
@@ -151,14 +216,14 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         assertThat(fire(ldlBase, "LDL", "1.9", "M")).isNull();
 
         KieBase tchdBase = compileRuleset("diab3_TCHD", rulesetsByType.get("TCHD"));
-        assertThat(fire(tchdBase, "TCHD", "4.0", "M")).isEqualTo("HIGH");
-        assertThat(fire(tchdBase, "TCHD", "3.9", "M")).isNull();
+        assertThat(fire(tchdBase, "TCHD", "4.0", "M")).isNull();
+        assertThat(fire(tchdBase, "TCHD", "4.1", "M")).isEqualTo("HIGH");
 
         KieBase acrBase = compileRuleset("diab3_ACR", rulesetsByType.get("ACR"));
-        assertThat(fire(acrBase, "ACR", "2.0", "M")).isEqualTo("HIGH");
-        assertThat(fire(acrBase, "ACR", "1.9", "M")).isNull();
-        assertThat(fire(acrBase, "ACR", "2.5", "F")).isNull();
-        assertThat(fire(acrBase, "ACR", "2.8", "F")).isEqualTo("HIGH");
+        assertThat(fire(acrBase, "ACR", "2.0", "M")).isNull();
+        assertThat(fire(acrBase, "ACR", "2.1", "M")).isEqualTo("HIGH");
+        assertThat(fire(acrBase, "ACR", "2.8", "F")).isNull();
+        assertThat(fire(acrBase, "ACR", "2.9", "F")).isEqualTo("HIGH");
     }
 
     private static KieBase compileRuleset(String name, List<TargetColour> targetColours) throws Exception {

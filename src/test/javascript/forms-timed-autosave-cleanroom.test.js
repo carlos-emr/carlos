@@ -183,6 +183,7 @@ test('works cleanly in a minimal VM context without window using bare setInterva
 
     assert.equal(h.intervals.length, 1);
     assert.equal(h.intervals[0].ms, 10000);
+    assert.equal(saver.lastsavedDateString, '');
 
     h.formElement.dispatch('input');
     h.intervals[0].fn(); // idleTime -> 1
@@ -217,6 +218,7 @@ test('works cleanly in a minimal VM context without window using bare setInterva
 
     assert.equal(saver.saving, false);
     assert.equal(saver.changed, false);
+    assert.equal(saver.lastsavedDateString, '2026-12-19 14:00:00');
     assert.equal(h.messageDivs[0].innerText, 'Autosaved at 2026-12-19 14:00:00');
     assert.equal(h.messageDivs[0].innerHTML, '');
 });

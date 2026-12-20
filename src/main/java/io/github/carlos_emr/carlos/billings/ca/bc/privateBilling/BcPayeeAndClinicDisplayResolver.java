@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.privateBilling;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.StringTokenizer;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -162,7 +163,7 @@ public class BcPayeeAndClinicDisplayResolver {
     public ClinicDisplayBlock resolveClinicDisplay(ClinicData clinicData) {
         SystemPreferences useCustomPref = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info);
-        if (useCustomPref != null && Boolean.TRUE.equals(useCustomPref.getValueAsBoolean())) {
+        if (isEnabledFlag(useCustomPref)) {
             SystemPreferences customInfoPref = systemPreferencesDao.findPreferenceByName(
                     SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info);
             String customText = customInfoPref != null ? nonNull(customInfoPref.getValue()) : "";
@@ -197,6 +198,14 @@ public class BcPayeeAndClinicDisplayResolver {
             }
         }
         return nonNull(fallback);
+    }
+
+    private static boolean isEnabledFlag(SystemPreferences pref) {
+        if (pref == null || pref.getValue() == null) {
+            return false;
+        }
+        String normalized = pref.getValue().trim().toLowerCase(Locale.ROOT);
+        return "on".equals(normalized) || "true".equals(normalized);
     }
 
     private static String formatAddressLine(String address, String city, String province, String postal) {

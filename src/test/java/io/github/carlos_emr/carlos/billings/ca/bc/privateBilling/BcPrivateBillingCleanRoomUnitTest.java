@@ -336,4 +336,75 @@ class BcPrivateBillingCleanRoomUnitTest {
                     .doesNotContain("Dr. FAKE <Payee>");
         }
     }
+
+    @Test
+    void shouldDeclareExplicitSpringQualifiersAndCaseInsensitivePriQueries() throws Exception {
+        var actionCtor = BcPrivateBillingStatement2Action.class.getDeclaredConstructors()[0];
+        var actionParams = actionCtor.getParameters();
+        var demoQualifier = actionParams[3].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
+        var prefQualifier = actionParams[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
+        assertThat(demoQualifier).isNotNull();
+        assertThat(demoQualifier.value()).isEqualTo("demographicManager");
+        assertThat(prefQualifier).isNotNull();
+        assertThat(prefQualifier.value()).isEqualTo("BillingPreferencesDAO");
+
+        var resolverCtor = io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver.class
+                .getDeclaredConstructors()[0];
+        var defaultProgQualifier = resolverCtor.getParameters()[2]
+                .getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
+        assertThat(defaultProgQualifier).isNotNull();
+        assertThat(defaultProgQualifier.value()).isEqualTo("providerDefaultProgramDao");
+
+        for (String fieldName : List.of(
+                "SQL_UNPAID_SUMMARIES_ALL",
+                "SQL_UNPAID_SUMMARIES_BY_PROVIDER",
+                "SQL_LINE_ITEMS_NO_RECIPIENT",
+                "SQL_LINE_ITEMS_BY_RECIPIENT")) {
+            var field = BcPrivateBillingStatementRepository.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            String sql = (String) field.get(null);
+            assertThat(sql).as(fieldName).contains("UPPER(b.billingtype) = 'PRI'");
+        }
+    }
+
+    @Test
+    void shouldRecognizeOnAndTrueForCustomClinicInfoPreference() {
+        PropertyDao propertyDao = mock(PropertyDao.class);
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao sysPrefDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        ProviderDao providerDao = mock(ProviderDao.class);
+
+        var customInfoPref = new io.github.carlos_emr.carlos.commn.model.SystemPreferences();
+        customInfoPref.setValue("FAKE Custom Clinic Line 1\nFAKE Custom Clinic Line 2");
+        when(sysPrefDao.findPreferenceByName(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info))
+                .thenReturn(customInfoPref);
+
+        BcPayeeAndClinicDisplayResolver resolver =
+                new BcPayeeAndClinicDisplayResolver(propertyDao, sysPrefDao, providerDao);
+
+        for (String enabledValue : List.of("on", "ON", " on ", "true", "TRUE")) {
+            var flag = new io.github.carlos_emr.carlos.commn.model.SystemPreferences();
+            flag.setValue(enabledValue);
+            when(sysPrefDao.findPreferenceByName(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info))
+                    .thenReturn(flag);
+            var block = resolver.resolveClinicDisplay(mock(ClinicData.class));
+            assertThat(block.custom()).as("value=%s", enabledValue).isTrue();
+            assertThat(block.customText()).isEqualTo("FAKE Custom Clinic Line 1\nFAKE Custom Clinic Line 2");
+        }
+
+        for (String disabledValue : List.of("false", "off", "")) {
+            var flag = new io.github.carlos_emr.carlos.commn.model.SystemPreferences();
+            flag.setValue(disabledValue);
+            when(sysPrefDao.findPreferenceByName(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info))
+                    .thenReturn(flag);
+            ClinicData clinicData = mock(ClinicData.class);
+            when(clinicData.getClinicName()).thenReturn("FAKE Default Clinic");
+            var block = resolver.resolveClinicDisplay(clinicData);
+            assertThat(block.custom()).as("value=%s", disabledValue).isFalse();
+            assertThat(block.clinicName()).isEqualTo("FAKE Default Clinic");
+        }
+    }
 }

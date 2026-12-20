@@ -40,6 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -95,8 +96,8 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
     public BcPrivateBillingStatement2Action(SecurityInfoManager securityInfoManager,
                                             BcPrivateBillingStatementRepository statementRepository,
                                             ProviderDao providerDao,
-                                            DemographicManager demographicManager,
-                                            BillingPreferencesDAO billingPreferencesDao,
+                                            @Qualifier("demographicManager") DemographicManager demographicManager,
+                                            @Qualifier("BillingPreferencesDAO") BillingPreferencesDAO billingPreferencesDao,
                                             BcPayeeAndClinicDisplayResolver payeeAndClinicResolver) {
         this.securityInfoManager = securityInfoManager;
         this.statementRepository = statementRepository;

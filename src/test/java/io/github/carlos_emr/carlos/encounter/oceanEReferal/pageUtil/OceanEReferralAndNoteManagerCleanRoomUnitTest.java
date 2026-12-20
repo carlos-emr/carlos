@@ -139,6 +139,50 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldDeduplicateRepeatedAttachmentTokensPreservingFirstSeenOrder_onAttach() throws Exception {
+            SecurityInfoManager sec = mock(SecurityInfoManager.class);
+            DocumentAttachmentManager docMgr = mock(DocumentAttachmentManager.class);
+            EReferAttachmentDao dao = mock(EReferAttachmentDao.class);
+            AttachmentOwnershipService ownership = mock(AttachmentOwnershipService.class);
+
+            LoggedInInfo actor = mock(LoggedInInfo.class);
+            when(actor.getLoggedInProviderNo()).thenReturn("999998");
+            when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
+            when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), eq(1001))).thenReturn(true);
+            when(sec.isAllowedAccessToPatientRecord(eq(actor), eq(1001))).thenReturn(true);
+            when(ownership.allBelongToDemographic(anyMap(), eq(1001))).thenReturn(true);
+            when(dao.saveEntity(any(EReferAttachment.class))).thenAnswer(inv -> {
+                EReferAttachment entity = inv.getArgument(0);
+                entity.setId(902);
+                return entity;
+            });
+
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/encounter/eRefer");
+            req.setParameter("method", "attachOceanEReferralConsult");
+            req.setParameter("demographicNo", "1001");
+            req.setParameter("documents", "D10|D10|L20|D11|L20");
+            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+
+            OceanEReferralAttachment2Action action =
+                    new OceanEReferralAttachment2Action(sec, docMgr, dao, ownership);
+
+            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
+                struts.when(ServletActionContext::getRequest).thenReturn(req);
+                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            }
+
+            assertThat(resp.getStatus()).isEqualTo(200);
+            ArgumentCaptor<EReferAttachment> savedCaptor = ArgumentCaptor.forClass(EReferAttachment.class);
+            verify(dao).saveEntity(savedCaptor.capture());
+            assertThat(savedCaptor.getValue().getAttachments()).hasSize(3);
+            assertThat(savedCaptor.getValue().getAttachments())
+                    .extracting(io.github.carlos_emr.carlos.commn.model.EReferAttachmentData::getLabId)
+                    .containsExactly(10, 20, 11);
+        }
+
+        @Test
         void shouldRejectMalformedAndOverflowingFormTokensWithBare400_onAttach() throws Exception {
             SecurityInfoManager sec = mock(SecurityInfoManager.class);
             DocumentAttachmentManager docMgr = mock(DocumentAttachmentManager.class);
@@ -475,6 +519,18 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
                 assertThat(extDto.getResolutionDate()).isEqualTo("2026-06-30");
                 assertThat(extDto.getStartDate()).isEqualTo("2025-03-01");
                 assertThat(extDto.getTreatment()).isEqualTo("FAKE therapy");
+
+                CaseManagementNote noIssueNote = new CaseManagementNote();
+                noIssueNote.setId(502L);
+                noIssueNote.setNote("FAKE Note without issues");
+                noIssueNote.setIssues(null);
+                when(cmMgr.getExtByNote(502L)).thenReturn(List.of());
+                NoteTo1 noIssueDto = manager.convertNote(actor, noIssueNote);
+                assertThat(noIssueDto.getSummaryCode()).isEqualTo("");
+
+                noIssueNote.setIssues(Set.of());
+                NoteTo1 emptyIssueDto = manager.convertNote(actor, noIssueNote);
+                assertThat(emptyIssueDto.getSummaryCode()).isEqualTo("");
             }
         }
 

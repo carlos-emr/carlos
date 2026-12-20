@@ -259,6 +259,7 @@ public class NoteManager {
     private void populateIssues(LoggedInInfo loggedInInfo, CaseManagementNote note, NoteTo1 target) {
         Set<CaseManagementIssue> issues = note.getIssues();
         if (issues == null || issues.isEmpty()) {
+            target.setSummaryCode("");
             return;
         }
 

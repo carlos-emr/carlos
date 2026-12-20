@@ -26,9 +26,11 @@ package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -275,7 +277,7 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
     private static ParsedAttachmentBatch parseAttachmentTokens(String rawDocuments) {
         String[] tokenSegments = rawDocuments.split("\\|", -1);
         List<ParsedAttachmentEntry> entries = new ArrayList<>();
-        Map<DocumentType, List<Integer>> idsByType = new EnumMap<>(DocumentType.class);
+        Map<DocumentType, Set<Integer>> seenIdsByType = new EnumMap<>(DocumentType.class);
 
         for (String segment : tokenSegments) {
             if (segment.isEmpty()) {
@@ -296,8 +298,14 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
             if (type == DocumentType.FORM) {
                 continue;
             }
-            entries.add(new ParsedAttachmentEntry(type, parsedId));
-            idsByType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(parsedId);
+            if (seenIdsByType.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(parsedId)) {
+                entries.add(new ParsedAttachmentEntry(type, parsedId));
+            }
+        }
+
+        Map<DocumentType, List<Integer>> idsByType = new EnumMap<>(DocumentType.class);
+        for (Map.Entry<DocumentType, Set<Integer>> entry : seenIdsByType.entrySet()) {
+            idsByType.put(entry.getKey(), new ArrayList<>(entry.getValue()));
         }
 
         return new ParsedAttachmentBatch(entries, idsByType);
