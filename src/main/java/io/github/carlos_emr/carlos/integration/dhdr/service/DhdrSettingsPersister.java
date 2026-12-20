@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrConfig;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +71,7 @@ public class DhdrSettingsPersister {
     /**
      * @param configDao DhdrConfigDao reads and writes the settings row
      */
+    @Autowired
     public DhdrSettingsPersister(DhdrConfigDao configDao) {
         this(configDao, Clock.systemUTC());
     }

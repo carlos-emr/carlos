@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dao.DhdrTransactionLogDao;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAuditPage;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrTransactionLogPages;
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrTransactionLog;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,6 +73,7 @@ public class DhdrTransactionLogLoader {
      * @param cmsLogLoader CmsContextLogLoader the Context Management interactions
      * @param providerDao  ProviderDao the users' names
      */
+    @Autowired
     public DhdrTransactionLogLoader(DhdrTransactionLogDao logDao, CmsContextLogLoader cmsLogLoader,
             ProviderDao providerDao) {
         this(logDao, cmsLogLoader, providerDao, ZoneId.systemDefault());

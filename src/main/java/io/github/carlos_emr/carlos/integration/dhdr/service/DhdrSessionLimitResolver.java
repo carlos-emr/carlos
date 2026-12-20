@@ -36,6 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -87,6 +88,7 @@ public class DhdrSessionLimitResolver {
      * @param grantDao      OneIdBrowserGrantDao the ONE ID grants
      * @param profileLoader OneIdProfileRuntimeLoader the active ONE ID profile
      */
+    @Autowired
     public DhdrSessionLimitResolver(OneIdBrowserGrantDao grantDao, OneIdProfileRuntimeLoader profileLoader) {
         this(grantDao, profileLoader,
                 () -> CarlosProperties.getInstance().getProperty("INACTIVITY_LIMIT_MINS"));

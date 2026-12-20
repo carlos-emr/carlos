@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.EmrMedicationRecord;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,6 +70,7 @@ public class DhdrEmrMedicationLoader {
      * @param drugDao     DrugDao reads the prescriptions
      * @param providerDao ProviderDao reads the prescribers' names
      */
+    @Autowired
     public DhdrEmrMedicationLoader(DrugDao drugDao, ProviderDao providerDao) {
         this(drugDao, providerDao, ZoneId.systemDefault());
     }
