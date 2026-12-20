@@ -30,6 +30,12 @@ The paper guide prints completed gestational weeks calculated from the stored da
 
 The form’s Print action lists the affected labels before opening a saved report. Autosave refreshes the list. The notice contains no entered values. Earlier pinned releases retain their own verified layouts and use fallback labels when the release lacks a label list. Automated exports carry the source data summary alongside the guide. An exported guide by itself is incomplete for those entries.
 
+## Comparison with the original paper guide
+
+The four original CARLOS and [Stable 2026](release-2026.08.md#stable-2026-reference-server) Jasper templates use the same 565 text and mark placements. The installed guide retains 562 unchanged. Three concern marks on Guide IV used `OkkConcerns` in both original templates. The actual controls submit `OkConcerns`. The package uses those control names at the original positions for breastfeeding at 18 and 24 months and the 24-month food guide. Preserve any historical key with unexpected spelling for review.
+
+The remaining three positions on the installed guide are the two-month formula-feeding mark and the two immunization notes. This brings the total to 568. The comparison covers template positions and recognized answers. Check the rendered report separately, including individual “No” answers, note overflow and values without an assigned symbol.
+
 ## Exact clinical keys without paper fields
 
 The package’s `assets/print.json` supplies `unplacedLabels`. The host verifies its coverage against the form definition. The classifications below apply to release 2.0.4.

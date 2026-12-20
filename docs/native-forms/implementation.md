@@ -25,6 +25,8 @@ The shared editor sends the usual form fields to `/form/formname` with `X-Native
 
 After a commit or exact replay, the action returns a JSON receipt for the chart, revision and command. Save uses the existing local forward and reloads the saved revision. Save and Exit uses the shared encounter completion handler. A blocked close leaves the saved revision number and a close button. Only a matching receipt allows the editor to complete the operation.
 
+If an answer changes after the manual request starts, the installed editor keeps the later entries visible in a warning outside the submitted form. It refreshes the originating chart for the same patient and keeps the window open, including after Save and Exit. The editor identity has been used. Open the saved revision from the chart and reconcile the later entries there. In the original 2017 and 2020 Rourke editors, a later entry remains editable against the confirmed revision. In either case, the chart link opens the confirmed answers.
+
 If the connection fails or the response is unexpected, the open tab retains the entries and warns the clinician to check the chart. Automatic saving pauses. The editor never retries automatically. Retrying the same operation with the same editor can recover a committed revision through the ledger. A changed operation cannot reuse its receipt. Test both a request that never arrived and a committed request whose reply never reached the browser. Verify that the second case creates one revision and no duplicate child records.
 
 The draft lives in the open form. Closing, reloading or losing the tab can discard unconfirmed entries. There is no cross-chart draft cache.
