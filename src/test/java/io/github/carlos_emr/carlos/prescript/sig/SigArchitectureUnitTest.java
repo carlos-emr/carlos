@@ -81,9 +81,10 @@ class SigArchitectureUnitTest {
     private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
     /** The segmentation questions a document answers once: a call of any of them, by name. */
     private static final Pattern SEGMENTATION_CALL = Pattern.compile("\\b(administrationText|splitTaperSteps"
-            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|firstSentenceBreak)\\s*+\\(");
-    /** A call of the lexer, by name. */
-    private static final Pattern TOKENIZE_CALL = Pattern.compile("\\btokenize\\s*+\\(");
+            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak)\\s*+\\(");
+    /** A call that lexes a text: the lexer itself, or a method that lexes for its caller, by name. */
+    private static final Pattern LEXING_CALL =
+            Pattern.compile("\\b(tokenize|lexed|clauseTokens|withoutClosingStop)\\s*+\\(");
     /** The one sentence-boundary rule's own names. */
     private static final Pattern SENTENCE_RULE_NAME = Pattern.compile("\\b(SENTENCE_PUNCTUATION|isAbbreviationDot)\\b");
     /** A method, constructor or nested record declared one level inside a top-level class, by name. */
@@ -211,7 +212,9 @@ class SigArchitectureUnitTest {
      * The segmentation questions {@code SigParser} asks, by the method that asks them. Where the
      * administration text, the taper steps, a step's dosing clause, its end marker, its first
      * sentence break and the clauses of the directions are derived is decided once per document,
-     * in {@code document} and the step readings it calls ({@code SigDocument}). The other entries
+     * in {@code document} and the step readings it calls ({@code SigDocument}), and the clause spans
+     * the directions are lexed by in {@code clauseTokens}, which both the document and the audit
+     * use. The other entries
      * are the questions a parse still asks of a text no document holds: a taper step with its
      * blanks set aside or with an inherited route ({@code inheritTaperContext}, {@code readTaper},
      * {@code eyeSitesOf}), the dosing clause after the frequency a parse read
@@ -226,6 +229,7 @@ class SigArchitectureUnitTest {
             "inheritTaperContext", Set.of("dosingClause"),
             "readTaper", Set.of("dosingClause"),
             "parseSingleStep", Set.of("dosingClause"),
+            "clauseTokens", Set.of("clauseSpans"),
             "auditResidualNumericTokens", Set.of("splitClauses"));
 
     /**
@@ -258,30 +262,71 @@ class SigArchitectureUnitTest {
     }
 
     /**
-     * What each word is, is read by one lexer pass per text a document holds ({@code SigParser.lexed})
-     * and handed to the clause splitter, which reads no word itself; where a sentence ends is one
-     * rule whose names only {@code SigClauseSplitter} holds. Besides {@code SigLexer}, which declares
-     * {@code tokenize}, only {@code SigParser} calls it: {@code eyeSitesOf} reads a taper step text a
-     * parse composed, and the public audit reads any text it is given.
+     * Every place a text is lexed, as {@code file#method calls callee}, with how many times, and the
+     * text it lexes and why the tokens a document already holds cannot serve it. A new lexing call
+     * anywhere in the package, or another call at a pinned place, fails here until it is reviewed
+     * and listed.
+     */
+    private static final Map<String, String> LEXING_SITES = Map.ofEntries(
+            Map.entry("SigParser.java#document calls lexed x3", "the administration text with fractions as"
+                    + " numbers (the document's tokens), then, in the clause context, the text as written and the"
+                    + " single-step reading's text: other texts than the first, each lexed once per document"),
+            Map.entry("SigParser.java#document calls clauseTokens x1", "the directions with their notes, clause"
+                    + " by clause: the first pass never read the notes, and a clause is read alone"),
+            Map.entry("SigParser.java#lexed calls tokenize x1", "a text a document asks for, once per text and"
+                    + " context"),
+            Map.entry("SigParser.java#clauseTokens calls tokenize x1", "each clause span alone: the blank-form"
+                    + " site rule reads its whole input, so a pass over all clauses would let one decide another"),
+            Map.entry("SigParser.java#eyeSitesOf calls tokenize x1", "a taper step text with an inherited route"
+                    + " that this parse composed; no document holds it"),
+            Map.entry("SigParser.java#auditResidualNumericTokens calls clauseTokens x1", "the public audit of"
+                    + " any text it is given; no document holds it"),
+            Map.entry("SigLexer.java#tokenize calls tokenize x1", "the one-argument overload, which hands its"
+                    + " input to the two-argument one with no context"),
+            Map.entry("SigLexer.java#withoutClosingStop calls tokenize x1", "a dotted spelling without the full"
+                    + " stop that ends its clause (TOP. before a new sentence), as the clause alone reads it"),
+            Map.entry("SigClauseSplitter.java#tokensIn calls withoutClosingStop x1", "a token of the document"
+                    + " whose closing full stop ends the clause or sentence that holds it"));
+
+    /**
+     * Lexing happens only at the pinned places, each with the number of calls listed. Comments,
+     * string literals and the names in method declarations are not calls.
      */
     @Test
-    void shouldTokenizeOncePerDocument_inSigParserOnly() throws IOException {
-        List<String> found = new ArrayList<>();
-        Set<String> tokenizingMembers = new TreeSet<>();
+    void shouldLexOnlyAtThePinnedSites_forEveryPackageSource() throws IOException {
+        Map<String, Integer> calls = new TreeMap<>();
         for (Path file : packageSources()) {
             String name = file.getFileName().toString();
             String code = codeOnly(Files.readString(file, StandardCharsets.UTF_8));
-            // SigLexer declares tokenize, and its one-argument overload calls the other.
-            Matcher call = TOKENIZE_CALL.matcher(name.equals("SigLexer.java") ? "" : code);
+            Set<Integer> declared = new TreeSet<>();
+            Matcher declaration = MEMBER_DECLARATION.matcher(code);
+            while (declaration.find()) {
+                declared.add(declaration.start(1));
+            }
+            Matcher call = LEXING_CALL.matcher(code);
             while (call.find()) {
-                String member = enclosingMember(code, call.start());
-                if (name.equals("SigParser.java")) {
-                    tokenizingMembers.add(member);
-                } else {
-                    found.add(name + " calls tokenize in " + member);
+                if (!declared.contains(call.start(1))) {
+                    calls.merge(name + "#" + enclosingMember(code, call.start()) + " calls " + call.group(1),
+                            1, Integer::sum);
                 }
             }
-            Matcher rule = SENTENCE_RULE_NAME.matcher(code);
+        }
+        Map<String, Integer> pinned = new TreeMap<>();
+        for (String site : LEXING_SITES.keySet()) {
+            int times = site.lastIndexOf(" x");
+            pinned.put(site.substring(0, times), Integer.parseInt(site.substring(times + 2)));
+        }
+
+        assertThat(calls).as("lexing calls in the package, by file, method and callee").isEqualTo(pinned);
+    }
+
+    /** Where a sentence ends is one rule, whose names only {@code SigClauseSplitter} holds. */
+    @Test
+    void shouldNameTheSentenceRule_inSigClauseSplitterOnly() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path file : packageSources()) {
+            String name = file.getFileName().toString();
+            Matcher rule = SENTENCE_RULE_NAME.matcher(codeOnly(Files.readString(file, StandardCharsets.UTF_8)));
             while (rule.find()) {
                 if (!name.equals("SigClauseSplitter.java")) {
                     found.add(name + " names " + rule.group(1));
@@ -289,10 +334,7 @@ class SigArchitectureUnitTest {
             }
         }
 
-        assertThat(found).as("tokenize calls outside SigParser, and sentence-rule names outside SigClauseSplitter")
-                .isEmpty();
-        assertThat(tokenizingMembers).as("SigParser methods that call the lexer")
-                .containsExactlyInAnyOrder("lexed", "eyeSitesOf", "auditResidualNumericTokens");
+        assertThat(found).as("sentence-rule names outside SigClauseSplitter").isEmpty();
     }
 
     /** The name of the member of {@code code} declared last before {@code offset}. */

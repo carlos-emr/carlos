@@ -419,6 +419,24 @@ class SigLexerUnitTest {
     }
 
     /**
+     * The blank-form site rule reads a whole input: an eye site anywhere in it ({@code per O.S.},
+     * which the direction does not count as a site spelling) makes a plain {@code ou} elsewhere in
+     * it a site, while the same words read alone stay a word. A reader that must not let one clause
+     * decide another's words lexes each clause alone.
+     */
+    @Test
+    void shouldReadAPlainOuAsASite_onlyWhenItsOwnInputHoldsASite() {
+        LexContext blank = new LexContext(false, false, true);
+        String whole = "Check BP per O.S. Take 1 tab daily. HR ou one";
+
+        assertThat(SigLexer.hasSiteSpelling(whole)).isFalse();
+        assertThat(lexer.tokenize(whole, blank)).filteredOn(token -> token.text().equals("ou"))
+                .singleElement().extracting(SigToken::kind).isEqualTo(SigToken.Kind.EYE_SITE);
+        assertThat(lexer.tokenize("HR ou one", blank)).filteredOn(token -> token.text().equals("ou"))
+                .singleElement().extracting(SigToken::kind).isEqualTo(SigToken.Kind.WORD);
+    }
+
+    /**
      * The two decisions ask different eye evidence. Whether a capital {@code OU} between two amounts
      * is the French "or" asks the text being read: eye wording that stands only outside it (a supply
      * note, a label) leaves the "or". Whether a spelling is a site or a word asks the whole

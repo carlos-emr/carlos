@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -96,6 +97,31 @@ class SigClauseSplitterUnitTest {
         assertThat(second.tokens()).allSatisfy(token -> assertThat(second.text().substring(token.start(), token.end()))
                 .isEqualTo(token.text()));
         assertThat(splitter.splitClauses(text, List.of())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should lay out the clause spans it splits, so each clause can be lexed alone")
+    void shouldHoldEachClauseExactlyAsLexedAlone_whenGivenTheTokensOfItsSpans() {
+        String text = "Check BP per O.S. Take 1 tab daily (2 drops), then stop. HR ou one";
+        LexContext blank = new LexContext(false, false, true);
+        List<SigToken> perSpan = new ArrayList<>();
+        for (SigClauseSplitter.ClauseSpan span : splitter.clauseSpans(text)) {
+            for (SigToken token : SigLexer.DEFAULT.tokenize(text.substring(span.start(), span.end()), blank)) {
+                perSpan.add(new SigToken(token.kind(), token.text(), token.normalized(),
+                        span.start() + token.start(), span.start() + token.end()));
+            }
+        }
+
+        List<SigClause> clauses = splitter.splitClauses(text, perSpan);
+
+        assertThat(splitter.clauseSpans(text)).extracting(SigClauseSplitter.ClauseSpan::start)
+                .containsExactlyElementsOf(clauses.stream().map(SigClause::start).toList());
+        assertThat(clauses).extracting(SigClause::parenthesized).containsExactly(false, false, true, false, false);
+        assertThat(clauses).allSatisfy(clause -> assertThat(clause.tokens())
+                .isEqualTo(SigLexer.DEFAULT.tokenize(clause.text(), blank)));
+        assertThat(clauses.get(4).tokens()).filteredOn(token -> token.text().equals("ou"))
+                .singleElement().extracting(SigToken::kind).isEqualTo(SigToken.Kind.WORD);
+        assertThat(splitter.clauseSpans(" \n ")).isEmpty();
     }
 
     @Test

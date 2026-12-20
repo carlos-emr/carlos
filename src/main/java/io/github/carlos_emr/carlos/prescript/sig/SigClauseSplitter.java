@@ -166,8 +166,8 @@ public final class SigClauseSplitter {
 
     /**
      * Creates a clause splitter backed by the given dose-condition parser. The splitter reads no
-     * word itself: every clause takes its tokens from the one lexer pass its caller made over the
-     * text ({@link #splitClauses(String, List)}).
+     * word itself: every clause takes its tokens from what its caller lexed
+     * ({@link #splitClauses(String, List)}).
      *
      * @param doseConditions DoseConditionParser the holds, dose changes and thresholds a clause kind depends on
      * @throws NullPointerException when {@code doseConditions} is {@code null}
@@ -181,23 +181,61 @@ public final class SigClauseSplitter {
      * balanced parenthetical asides, and taper step joins. A sentence ends where
      * {@link #firstSentenceBreak} says it does: this splitter has one sentence-boundary rule.
      *
-     * <p>No word is read again: each clause takes the tokens of {@code tokens} that lie in it, with
-     * their spans counted from the clause's start, as {@link SigClause#tokens()} has always held them.
-     * A dotted token whose closing full stop ends the clause ({@code O.U.} before a new sentence)
-     * stands in it without that full stop.
+     * <p>No word is read again: each clause, at a span of {@link #clauseSpans(String)}, takes the
+     * tokens of {@code tokens} that lie in it, with their spans counted from the clause's start, as
+     * {@link SigClause#tokens()} has always held them. A dotted token whose closing full stop ends
+     * the clause ({@code O.U.} before a new sentence) stands in it without that full stop. Tokens
+     * lexed from each span alone are held exactly as read; tokens of one pass over the whole text
+     * are held as that pass read them, which can differ where the lexer reads a word by what else
+     * stands in its input.
      *
      * @param text   String the text to segment, possibly {@code null}
-     * @param tokens List&lt;SigToken&gt; the tokens of {@code text} from one lexer pass, their spans
-     *               indexing {@code text}
+     * @param tokens List&lt;SigToken&gt; the tokens of {@code text}, their spans indexing {@code text}
      * @return List&lt;SigClause&gt; immutable list of classified clauses
      * @throws NullPointerException when {@code tokens} is {@code null}
      */
     public List<SigClause> splitClauses(String text, List<SigToken> tokens) {
         Objects.requireNonNull(tokens, "tokens");
+        List<SigClause> clauses = new ArrayList<>();
+        for (ClauseSpan span : clauseSpans(text)) {
+            List<SigToken> held = tokensIn(tokens, text, span.start(), span.end());
+            if (held.isEmpty()) {
+                continue;
+            }
+            String slice = text.substring(span.start(), span.end());
+            ClauseKind kind = classifyClause(slice, held, span.afterStepJoin());
+            boolean negated = kind == ClauseKind.COUNSELING && doseConditions.hasNegatedHoldOrModification(slice);
+            clauses.add(new SigClause(kind, slice, held, span.start(), span.end(), span.parenthesized(), negated));
+        }
+        return List.copyOf(clauses);
+    }
+
+    /**
+     * Where a clause of a text lies, without its surrounding blanks and commas.
+     *
+     * @param start         int the offset in the text where the clause starts
+     * @param end           int the offset in the text where the clause ends, exclusive
+     * @param parenthesized boolean whether the clause is a balanced parenthetical aside
+     * @param afterStepJoin boolean whether the clause follows a taper step join
+     */
+    public record ClauseSpan(int start, int end, boolean parenthesized, boolean afterStepJoin) {}
+
+    /**
+     * Where the clauses of {@code text} lie: the spans {@link #splitClauses(String, List)} reads, in
+     * order, each one non-blank. A caller that must read each clause alone (the lexer reads some
+     * words by what else stands in the text it is given, see {@link SigLexer#tokenize(String,
+     * LexContext)}) lexes each span and hands the tokens of all of them to
+     * {@link #splitClauses(String, List)}, which then holds in each clause exactly what lexing it
+     * alone gave.
+     *
+     * @param text String the text to segment, possibly {@code null}
+     * @return List&lt;ClauseSpan&gt; immutable list of the clause spans of {@code text}
+     */
+    public List<ClauseSpan> clauseSpans(String text) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
-        List<SigClause> clauses = new ArrayList<>();
+        List<ClauseSpan> clauses = new ArrayList<>();
         int length = text.length();
         int segStart = 0;
         int i = 0;
@@ -208,17 +246,17 @@ public final class SigClauseSplitter {
                 sentenceBreak = sentenceBreak(text, i, length, true);
             }
             if (open >= 0 && (sentenceBreak < 0 || open < sentenceBreak)) {
-                addSubClauses(text, segStart, open, false, clauses, tokens);
+                addSubClauses(text, segStart, open, false, clauses);
                 int close = findBalancedClose(text, open);
                 if (close < 0) {
                     segStart = open;
                     break;
                 }
-                addSubClauses(text, open + 1, close, true, clauses, tokens);
+                addSubClauses(text, open + 1, close, true, clauses);
                 i = close + 1;
                 segStart = i;
             } else if (sentenceBreak >= 0) {
-                addSubClauses(text, segStart, sentenceBreak, false, clauses, tokens);
+                addSubClauses(text, segStart, sentenceBreak, false, clauses);
                 i = sentenceBreak + 1;
                 segStart = i;
             } else {
@@ -226,13 +264,12 @@ public final class SigClauseSplitter {
             }
         }
         if (segStart < length) {
-            addSubClauses(text, segStart, length, false, clauses, tokens);
+            addSubClauses(text, segStart, length, false, clauses);
         }
         return List.copyOf(clauses);
     }
 
-    private void addSubClauses(String source, int start, int end, boolean parenthesized, List<SigClause> out,
-            List<SigToken> tokens) {
+    private static void addSubClauses(String source, int start, int end, boolean parenthesized, List<ClauseSpan> out) {
         if (start >= end) {
             return;
         }
@@ -240,15 +277,15 @@ public final class SigClauseSplitter {
         int cursor = start;
         boolean afterStepJoin = false;
         while (stepJoin.find()) {
-            emitClause(source, cursor, stepJoin.start(), parenthesized, afterStepJoin, out, tokens);
+            addClause(source, cursor, stepJoin.start(), parenthesized, afterStepJoin, out);
             cursor = stepJoin.end();
             afterStepJoin = true;
         }
-        emitClause(source, cursor, end, parenthesized, afterStepJoin, out, tokens);
+        addClause(source, cursor, end, parenthesized, afterStepJoin, out);
     }
 
-    private void emitClause(String source, int rawStart, int rawEnd, boolean parenthesized, boolean afterStepJoin,
-            List<SigClause> out, List<SigToken> sourceTokens) {
+    private static void addClause(String source, int rawStart, int rawEnd, boolean parenthesized,
+            boolean afterStepJoin, List<ClauseSpan> out) {
         int start = rawStart;
         int end = rawEnd;
         while (start < end && (source.charAt(start) <= ' ' || source.charAt(start) == ',')) {
@@ -257,17 +294,9 @@ public final class SigClauseSplitter {
         while (end > start && (source.charAt(end - 1) <= ' ' || source.charAt(end - 1) == ',')) {
             end--;
         }
-        if (start >= end) {
-            return;
+        if (start < end) {
+            out.add(new ClauseSpan(start, end, parenthesized, afterStepJoin));
         }
-        String slice = source.substring(start, end);
-        List<SigToken> tokens = tokensIn(sourceTokens, source, start, end);
-        if (tokens.isEmpty()) {
-            return;
-        }
-        ClauseKind kind = classifyClause(slice, tokens, afterStepJoin);
-        boolean negated = kind == ClauseKind.COUNSELING && doseConditions.hasNegatedHoldOrModification(slice);
-        out.add(new SigClause(kind, slice, tokens, start, end, parenthesized, negated));
     }
 
     /**

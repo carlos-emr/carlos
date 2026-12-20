@@ -153,6 +153,20 @@ class SigParserUnitTest {
         assertThat(diabetes.suggestedQuantity()).isEqualTo(60);
     }
 
+    /**
+     * On a blank form the lexer reads every plain {@code ou} as a site once its input holds one
+     * ({@code per O.S.}, which is not counted as a site spelling of the direction). The audit reads
+     * each clause alone, so a site in one clause leaves the {@code ou} of another a word.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Check BP per O.S. Take 1 tab daily. HR ou one", "per O.S., check rate. one. HR ou ou one\n2"})
+    void shouldAuditEachClauseAlone_whenASiteInAnotherClauseWouldMakeAnOuASite(String sig) {
+        assertThat(parser.parse(sig, ProductContext.EMPTY).residualNumericTokens()).isEmpty();
+        assertThat(parser.parse(sig, new ProductContext("", "", "", "", "", "", true)).residualNumericTokens())
+                .isEmpty();
+        assertThat(parser.auditResidualNumericTokens(sig)).isEmpty();
+    }
+
     @Test
     @DisplayName("should read OU between two amounts as the French alternative, whatever its capitalization")
     void shouldReadOuAsAlternative_whenItJoinsTwoDoseAmounts() {

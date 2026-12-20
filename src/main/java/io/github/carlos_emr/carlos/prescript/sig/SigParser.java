@@ -153,13 +153,20 @@ public final class SigParser {
      * abbreviations: a step of an ophthalmic direction is read as on an eye product, and a step of a
      * direction that has eye wording or writes a site spelling is read as having it.
      *
-     * <p>The sentences of each step and the clauses of the directions take their words from one
-     * lexer pass over the whole text they belong to ({@link #lexed}), never from a pass over a piece
-     * of it. Those texts are not always the one the lexer read first: the steps' sentences are read
-     * in the administration text as written (a French {@code ou} written {@code or}, fractions as
-     * written), the single-step reading's in {@link SigDocument#administration()}, and the clauses
-     * in the directions with their notes; each in the clause context. A text is read again only when
-     * it or its context differs from a pass already made, so most directions are read once.
+     * <p>The sentences of each step take their words from one lexer pass over the whole text they
+     * belong to ({@link #lexed}), never from a pass over a piece of it. Those texts are not always
+     * the one the lexer read first: the steps' sentences are read in the administration text as
+     * written (a French {@code ou} written {@code or}, fractions as written) and the single-step
+     * reading's in {@link SigDocument#administration()}, each in the clause context. A text is read
+     * again only when it or its context differs from a pass already made. In these texts a sentence
+     * holds what reading it alone gives: a word the lexer reads by the rest of its input (an
+     * {@code ou} or {@code os} beside an eye site on a blank form, an {@code ou} after a written
+     * number on the line before) reads the same: the blank-form eye rule runs in the clause context
+     * only when the first pass found no eye site and no capital "or" in the same words, so it turns
+     * on the direction's site spelling alone, the same for a sentence as for the whole text; and
+     * every French {@code ou} the first pass read is already written {@code or}. The clauses of the
+     * directions, whose notes the first pass never read, are lexed clause by clause instead
+     * ({@link #clauseTokens}).
      *
      * @param text      SigText the directions, or a taper step handed on as it was derived
      * @param product   ProductContext the product, whose form decides the eye context
@@ -217,10 +224,31 @@ public final class SigParser {
         // The clauses of a document read as an eye direction are read with eye evidence; decided here,
         // once, so a taper step never rebuilds the context from the whole text again.
         LexContext documentClauses = eyeContext ? lex.withEyeEvidence() : clauses;
-        List<SigClause> sourceClauses = splitter.splitClauses(text.text(),
-                lexed(lexings, text.text(), documentClauses));
+        List<SigClause> sourceClauses = splitter.splitClauses(text.text(), clauseTokens(text.text(), documentClauses));
         return new SigDocument(text, administrationText, tokens, eyeContext, steps, writtenStep, reading,
                 documentClauses, sourceClauses);
+    }
+
+    /**
+     * The tokens of {@code text} read clause by clause: each span of
+     * {@link SigClauseSplitter#clauseSpans(String)} lexed alone in {@code context}, its tokens' spans
+     * counted from the start of {@code text}. The clauses of the directions are read this way, as
+     * the base parser read them, because the lexer reads some words by what else stands in its input
+     * (on a blank form an eye site anywhere makes every plain {@code ou} and {@code os} a site; a
+     * written number on the line before can make a lower-case {@code ou} "or"), so a pass over the
+     * whole directions would read a clause's words by what other clauses say. Each character is
+     * read once, so this is one pass over the text, not one per step.
+     */
+    private List<SigToken> clauseTokens(String text, LexContext context) {
+        List<SigToken> tokens = new ArrayList<>();
+        for (SigClauseSplitter.ClauseSpan span : splitter.clauseSpans(text)) {
+            int start = span.start();
+            for (SigToken token : lexer.tokenize(text.substring(start, span.end()), context)) {
+                tokens.add(new SigToken(token.kind(), token.text(), token.normalized(),
+                        start + token.start(), start + token.end()));
+            }
+        }
+        return tokens;
     }
 
     /** One lexer pass a document asks for: a text it holds, read in a context. */
@@ -476,8 +504,7 @@ public final class SigParser {
      * @return List&lt;SigToken&gt; diagnostic list of residual numeric tokens in non-dosing contexts
      */
     public List<SigToken> auditResidualNumericTokens(String rawText) {
-        return auditResidualNumericTokens(splitter.splitClauses(rawText,
-                lexer.tokenize(rawText, LexContext.NONE)));
+        return auditResidualNumericTokens(splitter.splitClauses(rawText, clauseTokens(rawText, LexContext.NONE)));
     }
 
     /** {@link #auditResidualNumericTokens(String)}, over {@code clauses}, the clauses of a document. */
