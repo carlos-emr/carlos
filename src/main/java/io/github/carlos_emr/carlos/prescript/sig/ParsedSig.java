@@ -62,10 +62,11 @@ import java.util.List;
  *                                are saved, or {@code null} when saving is not blocked; read from this parse
  *                                (its eye context, schedule reading, taper reading and course check), so a
  *                                caller that asks whether to save and a caller that asks for a quantity are
- *                                answered by the same reading. It answers whether the directions may be saved
- *                                for the drug form: it depends only on the directions and the drug form, never
- *                                on the typed dispense unit, the quantity or another field of the product
- *                                context, so every context with the same drug form gives the same blocker
+ *                                answered by the same reading. It depends on the directions, the drug form and
+ *                                the strength (the parse reads a mass dose by the strength), never on the typed
+ *                                dispense unit, the quantity or another field of the product context: every
+ *                                context with the same form and strength gives the same blocker.
+ *                                {@code RxUtil.eyeDirectionClarification} asks with the drug form alone
  * @param suggestionSites         int site multiplier for converting between a structured dose and a supply
  *                                quantity on the prescription card ({@code 2} bilateral per-eye, {@code 1}
  *                                standard or total, {@code 0} to withhold a suggestion); always {@code 0}

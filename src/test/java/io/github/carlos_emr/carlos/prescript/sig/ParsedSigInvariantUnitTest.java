@@ -130,16 +130,58 @@ class ParsedSigInvariantUnitTest {
         assertThat(found).as("inputs with a suggested quantity that lacks a dose, frequency or course").isEmpty();
     }
 
+    /**
+     * The save blocker depends on the directions, the drug form and the strength, and on nothing
+     * else in the product context: for every pinned input it is the same under the full product
+     * and prescription context (typed dispense unit, quantity, route, custom note) as under the
+     * drug form and the dosage alone.
+     */
+    @Test
+    @DisplayName("should read the same save blocker under the full context as under the form and strength alone")
+    void shouldReadTheSameSaveBlocker_forTheFullContextAndTheFormAndStrengthAlone() {
+        List<String> found = new ArrayList<>();
+        for (SigOutputFormat.Case c : SigPinnedInputs.all()) {
+            SigClarification full = parser.parse(c.sig(), productContext(c)).saveBlocker();
+            ProductContext formAndStrength = new ProductContext(
+                    nullToEmpty(c.form()), nullToEmpty(c.dosage()), "", "", "", "", false);
+            SigClarification expected = parser.parse(c.sig(), formAndStrength).saveBlocker();
+            if (full != expected) {
+                found.add(c.sig() + " | " + c.form() + " | " + c.dosage() + " | " + c.unitName()
+                        + " -> full " + full + ", form and strength " + expected);
+            }
+        }
+
+        assertThat(found).as("inputs whose save blocker depends on more than the form and strength").isEmpty();
+    }
+
+    /**
+     * Documented contract, not an accident: the parse reads a mass dose by the product strength, so
+     * the save blocker read from it depends on the strength. With a 500 mg strength a 1 mcg step is
+     * no dose a tablet can give, the steps are not a taper and saving is blocked; with the form
+     * alone ({@code RxUtil.eyeDirectionClarification} asks that way) the amount is read as written
+     * and nothing blocks the save.
+     */
+    @Test
+    @DisplayName("should depend on the strength by contract for a mass dose in a taper step")
+    void shouldBlockByTheStrengthContract_forAMassDoseTheStrengthCannotGive() {
+        String sig = "1 mcg in the affected eye weekly x 10 days then 1 tab daily x 7 days";
+
+        assertThat(parser.parse(sig, new ProductContext("TABLET", "500.0mg", "", "", "", "", false)).saveBlocker())
+                .isEqualTo(SigClarification.TAPER);
+        assertThat(parser.parse(sig, ProductContext.ofForm("TABLET")).saveBlocker()).isNull();
+    }
+
     @Test
     @DisplayName("should not block an agreeing course drop count beside a typed dispense unit")
     void shouldNotBlockAnAgreeingCourseCount_withATypedDispenseUnit() {
         String sig = "Instill 1 drop OU BID x 7 days (28 drops)";
         ParsedSig typed = parser.parse(sig, TYPED_BOTTLE);
-        ParsedSig formOnly = parser.parse(sig, ProductContext.ofForm(EYE_FORM));
+        // TYPED_BOTTLE carries no strength, so the same context without the unit is the form alone.
+        ParsedSig withoutUnit = parser.parse(sig, ProductContext.ofForm(EYE_FORM));
 
-        assertThat(formOnly.saveBlocker()).isNull();
+        assertThat(withoutUnit.saveBlocker()).isNull();
         assertThat(typed.saveBlocker()).isNull();
-        assertThat(typed.suggestionSites()).isEqualTo(formOnly.suggestionSites()).isEqualTo(2);
+        assertThat(typed.suggestionSites()).isEqualTo(withoutUnit.suggestionSites()).isEqualTo(2);
     }
 
     @Test
@@ -147,11 +189,12 @@ class ParsedSigInvariantUnitTest {
     void shouldNotBlockAReadableEyeTaper_withATypedDispenseUnit() {
         String sig = "Instill 1 drop OU BID x 7 days, then 1 drop OU daily x 7 days";
         ParsedSig typed = parser.parse(sig, TYPED_BOTTLE);
-        ParsedSig formOnly = parser.parse(sig, ProductContext.ofForm(EYE_FORM));
+        // TYPED_BOTTLE carries no strength, so the same context without the unit is the form alone.
+        ParsedSig withoutUnit = parser.parse(sig, ProductContext.ofForm(EYE_FORM));
 
-        assertThat(formOnly.saveBlocker()).isNull();
+        assertThat(withoutUnit.saveBlocker()).isNull();
         assertThat(typed.saveBlocker()).isNull();
-        assertThat(typed.suggestionSites()).isEqualTo(formOnly.suggestionSites());
+        assertThat(typed.suggestionSites()).isEqualTo(withoutUnit.suggestionSites());
     }
 
     @Test
