@@ -475,6 +475,34 @@ class Rourke2009ChoiceHistoryIntegrationTest {
         assertRejected(post);
     }
 
+    @Test
+    void shouldRefuseHistoryReadsWithoutTheWritableTransactionNeededForTheAppend() throws SQLException {
+        var post = submitted();
+        assertThat(keeper.getAutoCommit()).isTrue();
+        // An unrelated open transaction does not make this independent connection safe to use.
+        assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, post))
+                .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction");
+        new TransactionTemplate(transactions).executeWithoutResult(status ->
+                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, post))
+                        .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction"));
+        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void shouldRejectAVisitForAnExistingChartThatHasNoRourkeHistory() {
+        assertThat(jdbc.update("INSERT INTO demographic VALUES (9)")).isOne();
+        var post = submitted();
+        post.setProperty(PATIENT, "9");
+        assertRejected(post);
+    }
+
+    @Test
+    void shouldNeverUseANewVisitSentinelAsThePatientIdentifier() {
+        var post = submitted();
+        post.setProperty(PATIENT, "0");
+        assertRejected(post);
+    }
+
     private void lockPatientOnKeeper() throws SQLException {
         try (var query = keeper.prepareStatement(
                 "SELECT demographic_no FROM demographic WHERE demographic_no = 7 FOR UPDATE");

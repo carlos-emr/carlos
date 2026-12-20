@@ -130,18 +130,10 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         }
     }
 
-    @ParameterizedTest
-    @CsvSource({"Rourke2017,save,false", "Rourke2020,save,false", "Rourke2017,exit,false",
-            "Rourke2020,exit,false", "Rourke2017,save,true"})
-    void shouldReturnTheCommittedRevisionWithoutReplacingTheEditor_whenManualReceiptRequested(
-            String formClass, String submit, boolean update) throws Exception {
-        prepare("POST", submit);
-        mockRequest.setContextPath("/carlos");
+    private String executeLegacyManual(String formClass, String submit) throws Exception {
         mockRequest.addHeader("X-Native-Manual", "1");
         addRequestParameter("form_class", formClass);
-        addRequestParameter("form_link", "form" + formClass + "complete.jsp");
-        addRequestParameter("appointmentNo", "21");
-        if (update) addRequestParameter("update", "true");
+        addRequestParameter("form_link", "form" + formClass.toLowerCase(java.util.Locale.ROOT) + "complete.jsp");
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         var record = mock(FrmRecord.class);
         when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
@@ -151,9 +143,38 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         try (var _ = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
                      (factory, _) -> when(factory.factory(formClass)).thenReturn(record))) {
-            assertThat(new Frm2Action().execute()).isEqualTo("none");
+            String result = new Frm2Action().execute();
             verify(record).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
+            return result;
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "exit"})
+    void shouldPreserveDocumentNavigationForOtherLegacyForms_whenSentTheManualHeader(String submit)
+            throws Exception {
+        prepare("POST", submit);
+        String result = executeLegacyManual("Rourke2009", submit);
+        if ("exit".equals(submit)) {
+            assertThat(result).isEqualTo("exit");
+            assertThat(mockRequest.getAttribute("saveSuccess")).isEqualTo(Boolean.TRUE);
+        } else {
+            assertThat(result).isNull();
+            assertThat(mockResponse.getRedirectedUrl()).contains("/form/forwardname?", "formId=99");
+        }
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Rourke2017,save,false", "Rourke2020,save,false", "Rourke2017,exit,false",
+            "Rourke2020,exit,false", "Rourke2017,save,true"})
+    void shouldReturnTheCommittedRevisionWithoutReplacingTheEditor_whenManualReceiptRequested(
+            String formClass, String submit, boolean update) throws Exception {
+        prepare("POST", submit);
+        mockRequest.setContextPath("/carlos");
+        addRequestParameter("appointmentNo", "21");
+        if (update) addRequestParameter("update", "true");
+        assertThat(executeLegacyManual(formClass, submit)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(mockResponse.getRedirectedUrl()).isNull();
         assertThat(mockResponse.getContentType()).startsWith("application/json");
@@ -165,7 +186,7 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
             assertThat(receipt.has("redirect")).isFalse();
         } else {
             assertThat(receipt.path("redirect").asText()).isEqualTo("/carlos/form/forwardname?form_link=form"
-                    + formClass + "complete.jsp&demographic_no=123&formId=99&saved=true");
+                    + formClass.toLowerCase(java.util.Locale.ROOT) + "complete.jsp&demographic_no=123&formId=99&saved=true");
         }
     }
 
