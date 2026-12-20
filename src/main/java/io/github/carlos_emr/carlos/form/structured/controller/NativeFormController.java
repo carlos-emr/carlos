@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.report.ReportPdfResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -651,6 +652,14 @@ public final class NativeFormController {
         } else if (failure instanceof StorageUnavailable) {
             request.setAttribute("nativeFormStorageUnavailable", Boolean.TRUE);
             status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+        } else if (failure instanceof NativeReportIssue issue) {
+            response.setHeader("X-Native-Report-Issue", issue.reason().name());
+            request.setAttribute(RefusalNotice.KEY_ATTRIBUTE, switch (issue.reason()) {
+                case CONTENT_TOO_LONG -> "error.nativeForm.report.contentTooLong";
+                case AMBIGUOUS_ORDER -> "error.nativeForm.report.ambiguousOrder";
+                case HISTORICAL_FIELDS -> "error.nativeForm.report.historicalFields";
+            });
+            status = 422;
         } else if (failure instanceof IOException) {
             status = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
         } else {

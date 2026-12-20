@@ -29,12 +29,15 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import java.util.Map;
 import java.util.List;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
@@ -42,6 +45,19 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("unit")
 @Tag("form")
 class NativeFormControllerUnitTest {
+    @ParameterizedTest
+    @CsvSource({"CONTENT_TOO_LONG,contentTooLong", "AMBIGUOUS_ORDER,ambiguousOrder", "HISTORICAL_FIELDS,historicalFields"})
+    void savedReportRefusalExplainsTheIssueWithoutClaimingASave(NativeReportIssue.Reason reason, String key) {
+        var request = new MockHttpServletRequest("GET", "/form");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reject(request, response, new NativeReportIssue(reason));
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getHeader("X-Native-Report-Issue")).isEqualTo(reason.name());
+        assertThat(response.containsHeader("X-Native-Form-Id")).isFalse();
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.report." + key);
+        assertThat(request.getAttribute("nativeFormStorageUnavailable")).isNull();
+    }
+
     @Test
     void onlyStorageContractFailuresOfferAnInstallationNotice() {
         var request = new MockHttpServletRequest();
