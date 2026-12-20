@@ -103,6 +103,20 @@
         "pr4-r23"
       ],
       "retiredAt": "2026-12-20T01:18:29Z"
+    },
+    "track2-hrm-roleb-pubkey.pem": {
+      "sha256": "174fe699f9f40077bd1bdf3bfa4145b11d8f38739040fee228aa2b6511ab157e",
+      "status": "active",
+      "enrolledAt": "2026-12-20T19:35:40Z",
+      "allowedPackageDirs": [
+        "track2-hrm"
+      ],
+      "allowedStems": [
+        "batch-9a",
+        "batch-9b",
+        "batch-9c",
+        "batch-9d"
+      ]
     }
   }
 }
