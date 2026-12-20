@@ -117,6 +117,7 @@
 				<value>io.github.carlos_emr.carlos.integration.oneid.model</value>
 				<value>io.github.carlos_emr.carlos.integration.cms.model</value>
 				<value>io.github.carlos_emr.carlos.integration.dhdr.model</value>
+				<value>io.github.carlos_emr.carlos.integration.hrm.model</value>
 			</list>
 		</property>
 		<property name="jpaVendorAdapter">

@@ -182,14 +182,29 @@ public class HrmRoutingService {
 
     /**
      * Matches an HRM report against patient demographic records using HIN and non-empty DOB,
-     * honoring {@code omd_hrm_demo_matching_criteria} (4-way HIN + gender + DOB + legal last
-     * name when enabled, else 2-way HIN + DOB). Returns {@code null} when HIN or DOB is blank
-     * or when no unique match exists.
+     * honoring {@code hrm_sftp_config.demo_matching_mode} ({@code FOUR_WAY} vs {@code TWO_WAY})
+     * when available in Ontario deployments with fallback to {@code omd_hrm_demo_matching_criteria}
+     * (4-way HIN + gender + DOB + legal last name when enabled, else 2-way HIN + DOB). Returns
+     * {@code null} when HIN or DOB is blank, when no candidate matches, or when multiple candidates
+     * match ambiguously.
      *
      * @param report HRMReport parsed HRM report
-     * @return Demographic matched patient record, or {@code null}
+     * @return Demographic uniquely matched patient record, or {@code null}
      */
     public Demographic matchDemographic(HRMReport report) {
+        return matchDemographic(report, resolveConfiguredDemoMatchingMode());
+    }
+
+    /**
+     * Matches an HRM report against patient demographic records using an explicit matching mode
+     * ({@code "FOUR_WAY"} or {@code "TWO_WAY"}, or {@code null}/blank to fall back to
+     * {@code omd_hrm_demo_matching_criteria}).
+     *
+     * @param report             HRMReport parsed HRM report
+     * @param configuredMode     String optional matching mode ({@code "FOUR_WAY"} or {@code "TWO_WAY"})
+     * @return Demographic uniquely matched patient record, or {@code null} when unmatched or ambiguous
+     */
+    public Demographic matchDemographic(HRMReport report, String configuredMode) {
         if (report == null) {
             return null;
         }
@@ -204,11 +219,11 @@ public class HrmRoutingService {
             return null;
         }
 
-        boolean strictFourWay = CarlosProperties.getInstance()
-                .getBooleanProperty("omd_hrm_demo_matching_criteria", "true");
+        boolean strictFourWay = isStrictFourWayMatching(configuredMode);
         String reportGender = report.getGender();
         String reportLastName = report.getLegalLastName();
 
+        Demographic uniqueMatch = null;
         for (Demographic candidate : candidates) {
             if (candidate == null) {
                 continue;
@@ -229,7 +244,51 @@ public class HrmRoutingService {
                     continue;
                 }
             }
-            return candidate;
+            if (uniqueMatch != null
+                    && !Objects.equals(uniqueMatch.getDemographicNo(), candidate.getDemographicNo())) {
+                // Ambiguous match across distinct patient charts: queue as unmatched rather than misattach.
+                return null;
+            }
+            uniqueMatch = candidate;
+        }
+        return uniqueMatch;
+    }
+
+    /**
+     * Resolves whether strict 4-way demographic matching applies for the given configured mode.
+     *
+     * @param configuredMode String optional {@code hrm_sftp_config.demo_matching_mode} value
+     * @return boolean {@code true} for 4-way (HIN + DOB + Gender + Last Name), {@code false} for 2-way (HIN + DOB)
+     */
+    static boolean isStrictFourWayMatching(String configuredMode) {
+        if (configuredMode != null && !configuredMode.isBlank()) {
+            String normalized = configuredMode.trim().toUpperCase(java.util.Locale.ROOT);
+            if ("TWO_WAY".equals(normalized)) {
+                return false;
+            }
+            if ("FOUR_WAY".equals(normalized)) {
+                return true;
+            }
+        }
+        return CarlosProperties.getInstance()
+                .getBooleanProperty("omd_hrm_demo_matching_criteria", "true");
+    }
+
+    private String resolveConfiguredDemoMatchingMode() {
+        if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
+            return null;
+        }
+        try {
+            io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao configDao =
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao.class);
+            if (configDao != null) {
+                return configDao.findSingleton()
+                        .map(io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig::getDemoMatchingMode)
+                        .orElse(null);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to carlos.properties when transport config DAO is unavailable or uninitialized.
         }
         return null;
     }
@@ -237,14 +296,11 @@ public class HrmRoutingService {
     private Set<String> resolveTargetProviders(HRMReport report) {
         Set<String> targets = new LinkedHashSet<>();
 
-        String deliverToUserId = report.getDeliverToUserId();
-        if (deliverToUserId != null && deliverToUserId.length() >= 2) {
-            String practitionerNo = deliverToUserId.substring(1).trim();
-            if (!practitionerNo.isEmpty()) {
-                Provider recipient = providerDao.getProviderByPractitionerNo(practitionerNo);
-                if (recipient != null && recipient.getProviderNo() != null && !recipient.getProviderNo().isBlank()) {
-                    targets.add(recipient.getProviderNo());
-                }
+        String rawDeliverTo = report.getDeliverToUserId();
+        if (rawDeliverTo != null) {
+            String deliverTo = rawDeliverTo.trim();
+            if (deliverTo.length() >= 2 && deliverTo.length() <= 9) {
+                resolveDeliverToProvider(deliverTo, targets);
             }
         }
 
@@ -252,6 +308,86 @@ public class HrmRoutingService {
             addQueensResidentTaggingProviders(report, targets);
         }
         return targets;
+    }
+
+    private void resolveDeliverToProvider(String deliverTo, Set<String> targets) {
+        char firstChar = deliverTo.charAt(0);
+        boolean hasAuthorityPrefix = Character.isLetter(firstChar);
+        String identifier = hasAuthorityPrefix ? deliverTo.substring(1).trim() : deliverTo;
+        if (identifier.isEmpty()) {
+            return;
+        }
+
+        boolean useOlisIdentifierType = CarlosProperties.getInstance()
+                .isPropertyActive("OMD_match_using_OLIS_identifier_type");
+
+        if (useOlisIdentifierType && hasAuthorityPrefix) {
+            String[] olisTypes = olisIdentifierTypesForPrefix(Character.toUpperCase(firstChar));
+            if (olisTypes.length > 0) {
+                Provider typedRecipient = providerDao.getProviderByPractitionerNo(olisTypes, identifier);
+                if (isValidProviderWithAllowedType(typedRecipient, olisTypes)) {
+                    targets.add(typedRecipient.getProviderNo().trim());
+                    return;
+                }
+                // For MD prefix ('D'), allow unambiguous OHIP billing number match if no typed practitionerNo matched.
+                if (Character.toUpperCase(firstChar) == 'D') {
+                    addUnambiguousOhipProvider(identifier, targets);
+                }
+                return;
+            }
+        }
+
+        Provider recipient = providerDao.getProviderByPractitionerNo(identifier);
+        if (recipient != null && recipient.getProviderNo() != null && !recipient.getProviderNo().isBlank()) {
+            targets.add(recipient.getProviderNo().trim());
+            return;
+        }
+
+        addUnambiguousOhipProvider(identifier, targets);
+    }
+
+    private void addUnambiguousOhipProvider(String ohipOrBillingNo, Set<String> targets) {
+        List<Provider> ohipMatches = providerDao.getBillableProvidersByOHIPNo(ohipOrBillingNo);
+        if (ohipMatches == null || ohipMatches.isEmpty()) {
+            return;
+        }
+        Set<String> distinctProviderNos = new LinkedHashSet<>();
+        for (Provider candidate : ohipMatches) {
+            if (candidate != null && candidate.getProviderNo() != null && !candidate.getProviderNo().isBlank()) {
+                distinctProviderNos.add(candidate.getProviderNo().trim());
+            }
+        }
+        // Only route when exactly one provider matches; ambiguous matches fall back to unmatchedProviders.
+        if (distinctProviderNos.size() == 1) {
+            targets.add(distinctProviderNos.iterator().next());
+        }
+    }
+
+    private static String[] olisIdentifierTypesForPrefix(char upperPrefix) {
+        return switch (upperPrefix) {
+            case 'D' -> new String[] {"CPSO", "MDL"};
+            case 'N' -> new String[] {"CNO", "NPL"};
+            case 'C', 'M' -> new String[] {"CMO", "ML"};
+            case 'P' -> new String[] {"OCP", "PHL"};
+            default -> new String[0];
+        };
+    }
+
+    private static boolean isValidProviderWithAllowedType(Provider provider, String[] allowedTypes) {
+        if (provider == null || provider.getProviderNo() == null || provider.getProviderNo().isBlank()) {
+            return false;
+        }
+        String storedType = provider.getPractitionerNoType();
+        if (storedType == null || storedType.isBlank()) {
+            // DAO already matched by practitionerNoType when storedType is omitted in mocks.
+            return true;
+        }
+        for (String allowed : allowedTypes) {
+            if (allowed.equalsIgnoreCase(storedType.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void addQueensResidentTaggingProviders(HRMReport report, Set<String> targets) {

@@ -10292,7 +10292,7 @@
   "knownOutcomeLedger": "docs/testing/release-2026.08-known-outcomes.json",
   "requireManualBrowserCoverage": true,
   "pathBindings": {
-    "database/mysql/migration/common/V1.0.59.90__preserve_optional_invoice_history.sql": {
+    "database/mysql/migration/common/V1.0.59.91__preserve_optional_invoice_history.sql": {
       "reason": "Both provincial Flyway lanes install the optional Invoice table. The importer checks all 21 source columns and the CDS export test verifies ownership, NULL, blank and formatted amount values.",
       "tests": [
         "scripts/migration/o19/tests/test_manifest_integrity.py",
@@ -10311,7 +10311,7 @@
         "T25"
       ]
     },
-    "database/mysql/migration/on/V1.0.59.91__preserve_antenatal_2020_history.sql": {
+    "database/mysql/migration/on/V1.0.59.92__preserve_antenatal_2020_history.sql": {
       "reason": "Ontario Flyway creates the BC-AR 2020 destinations. The importer checks the complete header, data and text family and the CDS export test verifies that only the owning chart receives the linked values.",
       "tests": [
         "scripts/migration/o19/tests/test_manifest_integrity.py",

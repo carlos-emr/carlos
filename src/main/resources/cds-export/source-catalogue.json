@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "69e4bf9503560a8e814bf8f553a1553205aaf120a2e9278ed054f564f3e0f23b"
+      "physicalContractSha256": "dcfb9b0d26695ac6d8ef3b9dac96ed20f3a3f84c3318f39bebe4d88ae6a1d9b7"
     },
     "bc": {
-      "physicalContractSha256": "6ce7bdc67452d49213e5dbbc7c1b245080f67e7d0549592eba7174e7e4211651"
+      "physicalContractSha256": "8f52f421dcce5b323a590e906dc0b21b9fa94970a1446352c9666d4d8ccf5311"
     }
   },
   "tables": {
@@ -329,6 +329,11 @@
     "HRMDocumentToProvider": "MAPPED_SOURCE",
     "HRMProviderConfidentialityStatement": "OPERATIONAL",
     "HRMSubClass": "REFERENCE",
+    "hrm_alert_event": "OPERATIONAL",
+    "hrm_poll_item": "OPERATIONAL",
+    "hrm_poll_lock": "OPERATIONAL",
+    "hrm_poll_run": "OPERATIONAL",
+    "hrm_sftp_config": "OPERATIONAL",
     "hsfo2_patient": "LISTED",
     "hsfo2_system": "LISTED",
     "hsfo_recommit_schedule": "LISTED",
@@ -1244,6 +1249,11 @@
     "HRMDocumentToProvider": "Provider routes of a selected patient's HRM reports: a sign-off (signedOff 1) by a provider the public lookup names, with a sign-off time, is a ReportReviewed (date on the wire) and every sign-off travels whole in the report's Notes with its exact time; an unsigned route (0 or NULL) is inbox workflow; any other signedOff value holds the patient. An HRM report with no patient link at all is an unmatched inbox item in no chart: it holds no patient and is counted per job, never read. A report whose only links name charts that do not exist, or a row of a missing report, holds every patient.",
     "HRMProviderConfidentialityStatement": "Provider/system configuration, access/resource scheduling, secret or concurrency metadata; not a patient clinical occurrence.",
     "HRMSubClass": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
+    "hrm_alert_event": "Ontario HRM SFTP outage, host-key mismatch, and ingestion failure operational alert log; contains no PHI or clinical occurrences.",
+    "hrm_poll_item": "Ontario HRM SFTP per-file poll audit record storing hashed filenames and outcomes; contains no PHI or clinical occurrences.",
+    "hrm_poll_lock": "Ontario HRM SFTP cluster-safe distributed polling lease lock; operational concurrency metadata.",
+    "hrm_poll_run": "Ontario HRM SFTP scheduled and manual poll execution audit summary; operational telemetry with no PHI.",
+    "hrm_sftp_config": "Ontario HRM SFTP transport configuration and encrypted credential vault; operational configuration with no PHI.",
     "ISO36612": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "Institution": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "InstitutionDepartment": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
