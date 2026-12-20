@@ -19,6 +19,13 @@
  */
 'use strict';
 
+function wcbHasSavedAnswer(row) {
+    return [...row.querySelectorAll('input, textarea, select')].some(control => {
+        if (control.type === 'radio' || control.type === 'checkbox') return control.checked;
+        return control.value !== '';
+    });
+}
+
 /** BC billing owns all lookup destinations, calendar editing and disposition of new reports. */
 SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sheet, status}) => {
     const {layout, claims, employers, locations, provider, user, today, fromBilling, serviceLocation, hideToBill} = context.wcb;
@@ -289,18 +296,12 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
         const parent = field(key);
         node.hidden = !(needed.checked || billingReport) || (parent !== needed && !parent.checked);
     });
-    function hasSavedAnswer(row) {
-        return [...row.querySelectorAll('input, textarea, select')].some(control => {
-            if (control.type === 'radio' || control.type === 'checkbox') return control.checked;
-            return control.value !== '';
-        });
-    }
     // History can contain answers behind a cleared parent. Keep the recorded flags locked and
     // the default print unchanged. Reveal those answers in context without running billing logic.
     function offerSavedDetails() {
         const hidden = [];
         bind('.wc-condition', layout.conditions, (row, key) => {
-            if (row.hidden) hidden.push({row, parent: field(key), saved: hasSavedAnswer(row)});
+            if (row.hidden) hidden.push({row, parent: field(key), saved: wcbHasSavedAnswer(row)});
         });
         if (!hidden.some(item => item.saved)) return;
         const details = hidden.filter(item => item.parent === needed || item.parent.checked || item.saved);
