@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingPreview.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 3,
+    "lines": 100.0,
+    "instructions": 97.96,
+    "branches": 50.0,
+    "sourceBlob": "93935bd04f342814e8587b9e2334d0d410649ad7"
+  },
+  "evidenceSha256": "369c8818a7338fb26154e63ced6fb955cafc6d6365b3ce6ed5494a48276da601"
+}

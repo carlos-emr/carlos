@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EReferAttachmentData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 64.71,
+    "instructions": 73.91,
+    "branches": 100.0,
+    "sourceBlob": "f55edbab828389d4b4871546313081fe0dfab9a9"
+  },
+  "evidenceSha256": "369c8818a7338fb26154e63ced6fb955cafc6d6365b3ce6ed5494a48276da601"
+}

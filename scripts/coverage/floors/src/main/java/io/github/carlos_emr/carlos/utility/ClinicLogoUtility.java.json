@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 87,
+    "lines": 93.1,
+    "instructions": 95.02,
+    "branches": 88.33,
+    "sourceBlob": "b9580eb398139f496af44d37c4aa38a0fbc3c12b"
+  },
+  "evidenceSha256": "369c8818a7338fb26154e63ced6fb955cafc6d6365b3ce6ed5494a48276da601"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/GstReport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 4.26,
+    "instructions": 1.5,
+    "branches": 0.0,
+    "sourceBlob": "d2668947cfba55a6907974751c0ad44285ea4671"
+  },
+  "evidenceSha256": "369c8818a7338fb26154e63ced6fb955cafc6d6365b3ce6ed5494a48276da601"
+}
