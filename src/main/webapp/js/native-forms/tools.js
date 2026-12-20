@@ -1243,7 +1243,7 @@ class NativeRecordCommands {
 // Approved visit helpers have no form names. Only their explicit, reviewable
 // changes to existing answers enter a sparse write. Mounting never recalculates.
 class NativeObservations {
-    #pendingDoses = new Map();
+    #doseReviews = new Map();
     #doseNotice;
 
     constructor(tools) {
@@ -1367,27 +1367,27 @@ class NativeObservations {
     }
     // Keep unresolved choices separate from chart answers and the shared save/error status.
     // Only the immediate dialog may present the two conflicting alternatives.
-    #reviewDose(key, target) {
-        this.#pendingDoses.set(key, target.value.trim());
+    #refreshDoseNotice() {
+        if (![...this.#doseReviews.values()].some(review => review.pending)) {
+            this.#doseNotice?.remove();
+            this.#doseNotice = null;
+            return;
+        }
         if (this.#doseNotice) return;
         this.#doseNotice = element('p', 'alert alert-danger dose-review',
             'A dose selection remains unresolved. Verify the intended dose manually.');
         this.#doseNotice.setAttribute('role', 'alert');
         this.tools.form.before(this.#doseNotice);
     }
-    #resolveDose(key) {
-        if (!this.#pendingDoses.delete(key) || this.#pendingDoses.size) return;
-        this.#doseNotice.remove();
-        this.#doseNotice = null;
-    }
     #watchDose(key, target) {
         target.addEventListener('input', event => {
-            if (!this.#pendingDoses.has(key) || event.isComposing || this.tools.form.inert || !this.changes.editable(key)) return;
+            const review = this.#doseReviews.get(key);
+            if (!review || event.isComposing || this.tools.form.inert || !this.changes.editable(key)) return;
             const value = target.value;
-            if (!value.trim() || value.trim() === this.#pendingDoses.get(key)) return;
-            if (target.validity.valid && value.length <= target.maxLength && !this.changes.exceedsTextLimit(key, value)) {
-                this.#resolveDose(key);
-            }
+            // Retain the value present at the conflict so undo and clear restore the warning.
+            review.pending = !value.trim() || value.trim() === review.original || !target.validity.valid
+                || value.length > target.maxLength || this.changes.exceedsTextLimit(key, value);
+            this.#refreshDoseNotice();
         });
     }
     picker({key, yes, no}, menu) {
@@ -1411,7 +1411,8 @@ class NativeObservations {
             if (choice.conflict) {
                 const message = 'The previous form showed “' + choice.label + '” but encoded “' +
                     choice.conflict + '”. Verify the intended dose and enter it manually. No selection was applied.';
-                this.#reviewDose(key, target);
+                this.#doseReviews.set(key, {original: target.value.trim(), pending: true});
+                this.#refreshDoseNotice();
                 window.alert(message);
                 target.focus();
                 return;
@@ -1419,7 +1420,7 @@ class NativeObservations {
             this.changes.setText(key, choice.label);
             this.flag(yes, choice.target);
             this.flag(no, !choice.target);
-            this.#resolveDose(key);
+            if (this.#doseReviews.delete(key)) this.#refreshDoseNotice();
         });
         this.view.geometry.slot('picker', key, picker);
     }

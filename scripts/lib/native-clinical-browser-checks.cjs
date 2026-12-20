@@ -54,6 +54,19 @@ async function doseReviewChecks(browser, data) {
         assert.doesNotMatch(await notice.innerText(), /6\.125|6\.25/);
         await page.emulateMedia({media: 'screen'});
 
+        await dose.press('End');
+        await dose.press('x');
+        assert.equal(await notice.count(), 0);
+        await dose.press('Backspace');
+        assert.equal(await dose.inputValue(), record.bb2);
+        await page.emulateMedia({media: 'print'});
+        assert(await notice.isVisible(), 'Restoring the original dose restores the unresolved warning on paper');
+        assert.doesNotMatch(await notice.innerText(), /6\.125|6\.25/);
+        await page.emulateMedia({media: 'screen'});
+        await change(dose, 'Temporary edit');
+        assert.equal(await notice.count(), 0);
+        await change(dose, '');
+        assert(await notice.isVisible(), 'Blanking a temporary dose does not resolve the choice');
         await change(item(page, 'bb1'), 'Another entry');
         await dose.dispatchEvent('input');
         await change(dose, '   ');
@@ -72,6 +85,8 @@ async function doseReviewChecks(browser, data) {
         assert.equal(await notice.count(), 0);
         assert.equal(await dose.inputValue(), choices[replacement].label);
         assert(await item(page, 'bbtargetY2').isChecked());
+        await change(dose, 'Manual entry');
+        assert.equal(await notice.count(), 0, 'An explicit replacement ends the earlier conflict');
         assert.equal(await status.innerText(), cancellation);
     } finally {
         await close();
