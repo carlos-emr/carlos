@@ -126,6 +126,8 @@ class WcbInstalledReportIntegrationTest {
         form.setW_doi("2024-02-29");
         form.setW_servicedate("2024-03-01");
         form.setW_empname("Synthetic Employer");
+        form.setFormNeeded("0");
+        form.setW_clinicinfo("Historical clinical information");
         form.setW_side("L");
         try (var registry = mockStatic(NativeFormRegistry.class, CALLS_REAL_METHODS);
              var spring = mockStatic(SpringUtils.class)) {
@@ -141,6 +143,15 @@ class WcbInstalledReportIntegrationTest {
             assertThat(payload.at("/context/wcb/locations/0/code").textValue()).isEqualTo("L");
             assertThat(payload.at("/record/w_doi").textValue()).isEqualTo("2024/02/29");
             assertThat(payload.at("/record/w_empname").textValue()).isEqualTo("Synthetic Employer");
+            assertThat(payload.at("/context/wcb/showReport").isMissingNode()).isTrue();
+            var options = new WcbProjection.ViewOptions(false, true, true);
+            var expanded = json.readTree(WcbProjection.project(opening, form, "001", options, Locale.CANADA).scriptData());
+            assertThat(expanded.at("/context/wcb/showReport").booleanValue()).isTrue();
+            assertThat(expanded.path("readOnly").booleanValue()).isTrue();
+            assertThat(expanded.path("record")).isEqualTo(payload.path("record"));
+            assertThat(expanded.at("/record/formNeeded")).isEqualTo(json.getNodeFactory().booleanNode(false));
+            assertThat(expanded.at("/record/w_clinicinfo").textValue()).isEqualTo("Historical clinical information");
+            assertThat(form.getFormNeeded()).isEqualTo("0");
             request.setParameter("structuredEditor", page.editor());
             request.setMethod("POST");
             assertThatThrownBy(() -> SpecializedForms.select(request, actor, "viewformwcb", 42, 101, "save"))

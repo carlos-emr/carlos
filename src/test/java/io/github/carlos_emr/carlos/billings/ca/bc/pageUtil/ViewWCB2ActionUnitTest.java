@@ -24,12 +24,14 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.util.Date;
+import java.util.Optional;
 
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +46,10 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
+import io.github.carlos_emr.carlos.form.structured.specialized.WcbProjection;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -191,6 +196,41 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(form.getW_payeeno()).isNullOrEmpty();
             assertThat(logs.messages()).containsExactly("Unable to retrieve WCB provider billing details");
             assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+        }
+    }
+
+    @Test
+    @DisplayName("billing controls the initial report view without replacing a saved Form Needed flag")
+    void shouldExpandStoredReportOnlyForConfiguredBillingCodes() {
+        WCB saved = new WCB();
+        saved.setDemographic_no(Integer.parseInt(PATIENT));
+        saved.setFormCreated(new Date());
+        saved.setFormEdited(new Date());
+        saved.setFormNeeded(0);
+        when(billingmasterDao.getWCBForm("7")).thenReturn(saved);
+        request.setParameter("demographic_no", PATIENT);
+        request.setParameter("provNo", PROVIDER);
+        request.setParameter("formId", "7");
+        request.setParameter("hideToBill", "true");
+        var binding = mock(SpecializedForms.Binding.class);
+        when(binding.source()).thenReturn(7);
+        var codes = mock(WCBCodes.class);
+        when(codes.isFormNeeded("19937")).thenReturn(true);
+        try (var policy = mockStatic(WCBCodes.class);
+             var forms = mockStatic(SpecializedForms.class);
+             var views = mockStatic(WcbProjection.class)) {
+            policy.when(WCBCodes::getInstance).thenReturn(codes);
+            forms.when(() -> SpecializedForms.select(eq(request), any(), eq("viewformwcb"), eq(42), eq(7), eq("open")))
+                    .thenReturn(Optional.of(binding));
+            for (String code : new String[]{null, "00000", "19937"}) {
+                if (code != null) request.setParameter("billingcode", code);
+                assertThat(new ViewWCB2Action().execute()).isEqualTo("specialized");
+                var options = new WcbProjection.ViewOptions(false, true, "19937".equals(code));
+                views.verify(() -> WcbProjection.project(eq(binding), argThat(form -> "false".equals(form.getFormNeeded())),
+                        any(), eq(options), eq(request.getLocale())));
+                views.clearInvocations();
+                assertThat(saved.getFormNeeded()).isZero();
+            }
         }
     }
 

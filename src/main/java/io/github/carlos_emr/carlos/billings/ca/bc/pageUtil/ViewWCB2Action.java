@@ -38,6 +38,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -180,8 +181,13 @@ public class ViewWCB2Action extends ActionSupport {
         }
         if (selected.isPresent()) {
             try {
-                var page = WcbProjection.project(selected.get(), form, actor.getLoggedInProviderNo(),
+                // The legacy billing link opened report sections for configured services. Keep
+                // the stored Form Needed answer intact and pass only the display decision.
+                String billingCode = request.getParameter("billingcode");
+                var options = new WcbProjection.ViewOptions(
                         "true".equals(request.getParameter("fromBilling")), request.getParameter("hideToBill") != null,
+                        selected.get().source() > 0 && billingCode != null && WCBCodes.getInstance().isFormNeeded(billingCode));
+                var page = WcbProjection.project(selected.get(), form, actor.getLoggedInProviderNo(), options,
                         request.getLocale());
                 request.setAttribute("nativePage", page);
                 return "specialized";

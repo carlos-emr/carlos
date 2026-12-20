@@ -52,8 +52,16 @@ public final class WcbProjection {
 
     private WcbProjection() {}
 
+    /** The billing link can request a report view independently of the permission to write one. */
+    public record ViewOptions(boolean fromBilling, boolean hideToBill, boolean showReport) {}
+
     public static NativeFormPage project(Binding binding, WCBForm form, String user, boolean fromBilling,
                                          boolean hideToBill, Locale locale) throws IOException {
+        return project(binding, form, user, new ViewOptions(fromBilling, hideToBill, false), locale);
+    }
+
+    public static NativeFormPage project(Binding binding, WCBForm form, String user, ViewOptions options,
+                                         Locale locale) throws IOException {
         boolean history = binding.source() > 0;
         if (!Integer.toString(binding.patient()).equals(form.getDemographic_no())
                 || !Integer.toString(binding.source()).equals(form.getWcbFormId())) {
@@ -65,8 +73,9 @@ public final class WcbProjection {
         metadata.put("user", user);
         metadata.put("today", LocalDate.now().toString());
         metadata.put("serviceLocation", text(form.getW_servicelocation()));
-        metadata.put("fromBilling", fromBilling);
-        metadata.put("hideToBill", hideToBill);
+        metadata.put("fromBilling", options.fromBilling());
+        metadata.put("hideToBill", options.hideToBill());
+        if (history && options.showReport()) metadata.put("showReport", true);
         metadata.put("locations", new BillingFormData().getInjuryLocationList().stream()
                 .map(item -> Map.of("code", item.getSidetype(), "label", item.getSidedesc())).toList());
         var previous = history ? List.<Wcb>of() : SpringUtils.getBean(WcbDao.class).findByDemographic(binding.patient());
