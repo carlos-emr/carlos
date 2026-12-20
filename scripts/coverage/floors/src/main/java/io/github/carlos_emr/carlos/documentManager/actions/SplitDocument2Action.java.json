@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 184,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "8271e59e9fc70598102bdaaafdbaa397166b748f"
+    "sourceBlob": "8213d0b70ba9b3914681250c84ab2a5ac4963792"
   },
-  "evidenceSha256": "5a7782737f09c640638830e78c4ffbe57e29df71914253363c2fe376b6a98ee6"
+  "evidenceSha256": "8c620f0bc63f7fb980e18fa1c75fb313f0e5de6ea1e95f4d30b11f0b4adc2448"
 }
