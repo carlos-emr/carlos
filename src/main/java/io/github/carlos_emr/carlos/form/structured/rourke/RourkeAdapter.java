@@ -43,6 +43,7 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -67,6 +68,7 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
     private static final String BULK_CHOICES = "bulkChoices";
     private static final String BIRTH_DATE = "c_birthDate";
     private static final String GRAPHS = "graphs";
+    private static final String WORKFLOW_ASSET = "assets/workflow.json";
 
     private final RourkeEdition edition;
 
@@ -99,10 +101,10 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         return edition.noteKeys.isEmpty() ? java.util.Set.of("form_boolean_value")
                 : java.util.Set.of("form_boolean_value", "native_form_note");
     }
-    @Override public String legacyRoute(FrmRecord record) {
+    @Override public String legacyRoute(FrmRecord legacyForm) {
         boolean matches = switch (edition) {
-            case GUIDE_2017 -> record instanceof FrmRourke2017Record;
-            case GUIDE_2020 -> record instanceof FrmRourke2020Record;
+            case GUIDE_2017 -> legacyForm instanceof FrmRourke2017Record;
+            case GUIDE_2020 -> legacyForm instanceof FrmRourke2020Record;
         };
         return matches ? edition.view : null;
     }
@@ -123,7 +125,7 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         }
         verifyBindings(definition.bindings(), edition);
         RourkeReport.verify(definition);
-        var workflow = definition.asset("assets/workflow.json");
+        var workflow = definition.asset(WORKFLOW_ASSET);
         if (workflow == null || !"start_of_gestation".equals(workflow.at("/columnAliases/c_startOfGestation").asText())
                 || !(edition.noteKeys.isEmpty() ? edition.table : "native_form_note")
                         .equals(workflow.at("/noteStorage/storage").asText())
@@ -277,8 +279,8 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
             if (changes.isEmpty()) return mismatch ? Map.of("identityMismatch", true) : Map.of();
             var display = new HashMap<String, Object>();
             if (changes.containsKey(BIRTH_DATE)) {
-                var workflow = definition.asset("assets/workflow.json");
-                projectAge(display, workflow, parseDate(changes.get(BIRTH_DATE)), LocalDate.now());
+                var workflow = definition.asset(WORKFLOW_ASSET);
+                projectAge(display, workflow, parseDate(changes.get(BIRTH_DATE)), LocalDate.now(ZoneId.systemDefault()));
             }
             var labels = Map.of(RourkeDemographics.NAME, "Name", BIRTH_DATE, "Date of birth",
                     RourkeDemographics.FSA, "FSA");
@@ -381,7 +383,7 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         for (String name : edition.types.keySet()) columns.put(binding(name), null);
         if (edition.types.containsKey("archived")) columns.put("archived", "0");
         columns.put("demographic_no", Integer.toString(patient));
-        columns.put("formCreated", DISPLAY_DATE.format(LocalDate.now()));
+        columns.put("formCreated", DISPLAY_DATE.format(LocalDate.now(ZoneId.systemDefault())));
         columns.put("c_pName", chart.getFormattedName());
         columns.put("c_male", "M".equalsIgnoreCase(chart.getSex()) ? "x" : "");
         columns.put("c_female", "F".equalsIgnoreCase(chart.getSex()) ? "x" : "");
@@ -408,14 +410,14 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         var labels = resources(locale, english);
         java.util.function.UnaryOperator<String> label = key ->
                 (labels.containsKey(key) ? labels : english).getString(key);
-        var workflow = definition.asset("assets/workflow.json");
+        var workflow = definition.asset(WORKFLOW_ASSET);
         var result = new HashMap<String, Object>();
         result.put("storageDateRange", Map.of("minYear", 1000, "maxYear", 9999));
         result.put("autosave", true);
         result.put("measurementsUrl", "/encounter/MeasurementData");
         result.put("printOmissions", RourkeReport.omissions(definition, snapshot.values()));
         result.put("demographicNo", snapshot.patient());
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZoneId.systemDefault());
         result.put("today", today.toString());
         result.put("aboutUrl", workflow.required("about").textValue());
         result.put(TO_CENTIMETRES, workflow.required(TO_CENTIMETRES));

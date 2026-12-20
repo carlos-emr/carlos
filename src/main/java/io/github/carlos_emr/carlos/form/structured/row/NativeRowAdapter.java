@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ConcurrentModificationException;
 import java.util.Map;
 import java.util.Set;
@@ -92,9 +93,9 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return NativeOrderWorkflow.initialize(d, base, preset, handoff, draft);
     }
 
-    @Override public String legacyRoute(FrmRecord record) {
+    @Override public String legacyRoute(FrmRecord formRecord) {
         for (var form : NativeRowForm.values()) {
-            if (form.navigation() == navigation && form.legacy.isInstance(record)) return form.view();
+            if (form.navigation() == navigation && form.legacy.isInstance(formRecord)) return form.view();
         }
         return null;
     }
@@ -261,7 +262,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     }
 
     private <T> T read(LoggedInInfo actor, Definition d, int patient, int source, Operation<T> operation) {
-        return transact(actor, d, patient, source, false, LocalDate.now(), operation);
+        return transact(actor, d, patient, source, false, LocalDate.now(ZoneId.systemDefault()), operation);
     }
 
     /** Rebuild the defaults shown by this editor, but re-read all chart and revision data under authorization. */

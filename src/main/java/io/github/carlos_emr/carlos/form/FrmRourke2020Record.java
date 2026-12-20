@@ -56,13 +56,13 @@ import java.util.List;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import static io.github.carlos_emr.carlos.form.RourkeLegacyDisplay.BIRTH_DATE;
+import static io.github.carlos_emr.carlos.form.RourkeLegacyDisplay.DISPLAY_DATE;
+
 public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPrint {
 
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
     private static final String LENGTH_GRAPH = "LENGTH";
-
-    private static final String DISPLAY_DATE = "dd/MM/yyyy";
-    private static final String BIRTH_DATE = "c_birthDate";
 
     private String graphType;
 
@@ -86,7 +86,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         }
         // Keep the demographic read authorization for both historical and editable records.
         Demographic chart = demographicManager.getDemographic(actor, patient);
-        if (source <= 0) return newRecord(chart, patient);
+        if (source <= 0) return RourkeLegacyDisplay.newRecord(chart, patient);
         if (chart == null || !Integer.valueOf(patient).equals(chart.getDemographicNo())) {
             throw new SecurityException("Selected chart unavailable");
         }
@@ -100,55 +100,18 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             var changes = RourkeDemographics.changes(chart, props::getProperty);
             props.putAll(changes);
             updated = !changes.isEmpty();
-            if (changes.containsKey(BIRTH_DATE)) dob = chartBirthDate(chart);
+            if (changes.containsKey(BIRTH_DATE)) dob = RourkeLegacyDisplay.chartBirthDate(chart);
         }
 
         Date start = form.getStartOfGestation();
         props.setProperty("c_gestationalAge", start == null || dob == null ? ""
                 : calculateGestationalAgeInWeeks(start, dob) + " weeks");
-        return withDisplaySettings(props, dob, updated);
-    }
-
-    private static Properties newRecord(Demographic chart, int patient) {
-        var props = new Properties();
-        Date dob = null;
-        if (chart != null) {
-            props.setProperty("demographic_no", Integer.toString(patient));
-            props.setProperty("c_pName", chart.getFormattedName());
-            props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), DISPLAY_DATE));
-            dob = chartBirthDate(chart);
-            props.setProperty(BIRTH_DATE, UtilDateUtilities.DateToString(dob, DISPLAY_DATE));
-            String postal = chart.getPostal();
-            if (postal != null) postal = postal.replaceAll("\\s+", "");
-            props.setProperty("c_fsa", postal != null && postal.length() >= 6 ? postal.substring(0, 3) : "");
-        }
-        return withDisplaySettings(props, dob, false);
-    }
-
-    private static Date chartBirthDate(Demographic chart) {
-        return UtilDateUtilities.calcDate(chart.getYearOfBirth(), chart.getMonthOfBirth(), chart.getDateOfBirth());
-    }
-
-    private static Properties withDisplaySettings(Properties props, Date dob, boolean updated) {
-        props.setProperty("updated", Boolean.toString(updated));
-        if (dob != null) {
-            //set startdate for second page as defined in config file
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(dob);
-            cal.add(Calendar.YEAR, 2);
-            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), DISPLAY_DATE));
-        }
-
-        //don't forget to set the xAxis scale for the 2 pages
-        props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));
-        props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
-
-        return props;
+        return RourkeLegacyDisplay.withDisplaySettings(props, dob, updated);
     }
 
     public int saveFormRecord(Properties props) throws SQLException {
         FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat("dd/MM/yyyy");
+        frmRec.setDateFormat(DISPLAY_DATE);
 
         FormRourke2020 newForm = new FormRourke2020(props);
         newForm.createBooleanValueMapFromFormProperties(props);
@@ -236,7 +199,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
                     }
                 }
             } else {
-                date = UtilDateUtilities.DateToString(mDateHt, "dd/MM/yyyy");
+                date = UtilDateUtilities.DateToString(mDateHt, DISPLAY_DATE);
 
                 //name = elementName_num_section_page
                 props.setProperty("xVal_" + idx + "_1_" + graphicPage, date);
@@ -258,7 +221,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
                 if (page.isEmpty()) continue;
                 int graphicPage = page.getAsInt();
 
-                date = UtilDateUtilities.DateToString(mDateWt, "dd/MM/yyyy");
+                date = UtilDateUtilities.DateToString(mDateWt, DISPLAY_DATE);
 
 
                 props.setProperty("xVal_" + idx + "_0_" + graphicPage, date);

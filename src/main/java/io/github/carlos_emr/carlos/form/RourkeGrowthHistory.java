@@ -89,7 +89,7 @@ final class RourkeGrowthHistory {
     private static void copyPlotField(Properties graph, String name, String value) {
         if (name.contains("_date")) {
             if (missingPlotDate(value)) return;
-            LocalDate.parse(value, PLOT_DATE);
+            value = LocalDate.parse(value, PLOT_DATE).format(PLOT_DATE);
         }
         graph.setProperty(name, value);
     }

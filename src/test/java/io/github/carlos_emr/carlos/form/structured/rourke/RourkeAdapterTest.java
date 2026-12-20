@@ -115,8 +115,8 @@ class RourkeAdapterTest {
         var result = before.patch(BINDINGS, fingerprint, posted);
         assertEquals("RourkeSnapshot[redacted]", before.toString());
         assertEquals("Revision[redacted]", result.toString());
-        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, posted,
-                Map.of("c_birthRemarks", "Not a chart field")));
+        var invalidChart = Map.of("c_birthRemarks", "Not a chart field");
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, posted, invalidChart));
         posted.put("a", "7");
         assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, posted));
     }

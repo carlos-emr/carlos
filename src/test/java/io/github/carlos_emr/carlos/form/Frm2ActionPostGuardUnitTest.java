@@ -93,13 +93,13 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
             throws Exception {
         prepare("POST", submit);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        var record = mock(FrmRecord.class);
-        when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenThrow(new RehabSubmission.Stale());
+        var formRecord = mock(FrmRecord.class);
+        when(formRecord.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenThrow(new RehabSubmission.Stale());
         try (var audit = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
-                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(record))) {
+                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(formRecord))) {
             assertThat(new Frm2Action().execute()).isEqualTo("none");
-            verify(record).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
+            verify(formRecord).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -113,11 +113,11 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         prepare("POST", "autosaveAjax");
         addRequestParameter("appointmentNo", "21");
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        var record = mock(FrmRecord.class);
-        when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
+        var formRecord = mock(FrmRecord.class);
+        when(formRecord.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
         try (var _ = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
-                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(record))) {
+                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(formRecord))) {
             assertThat(new Frm2Action().execute()).isNull();
             assertThat(mockResponse.getContentAsString()).contains(
                     "\"newNewUrl\":\"?formname=Rourke2017&demographic_no=123&appointmentNo=21&formId=99\"");

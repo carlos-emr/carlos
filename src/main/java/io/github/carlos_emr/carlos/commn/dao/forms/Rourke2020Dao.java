@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 
 import jakarta.persistence.Query;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 
 @Repository
@@ -85,8 +84,7 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
-        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findRourkeChoices(form);
-        form.setBooleanValueMap(booleanValueMap);
+        form.setBooleanValueMap(formBooleanValueDao.findRourkeChoices(form));
 
         return form;
     }

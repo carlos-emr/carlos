@@ -119,8 +119,8 @@ class NativeFormRourke2020IntegrationTest {
         try (var selection = mockStatic(RourkeAdapter.class)) {
             selection.when(() -> RourkeAdapter.selected2020(actor, 7, 42)).thenReturn(Optional.of(definition));
             selection.when(() -> RourkeAdapter.report(actor, definition, 7, 42)).thenReturn(historical);
-            var record = mock(FrmRourke2020Record.class, CALLS_REAL_METHODS);
-            record.PrintJasperPdf(output, actor, 7, 42, List.of(3));
+            var formRecord = mock(FrmRourke2020Record.class, CALLS_REAL_METHODS);
+            formRecord.PrintJasperPdf(output, actor, 7, 42, List.of(3));
         }
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
             assertEquals(2, pdf.getNumberOfPages());

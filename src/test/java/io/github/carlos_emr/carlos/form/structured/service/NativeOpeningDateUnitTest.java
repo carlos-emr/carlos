@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.ConcurrentModificationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("form")
 class NativeOpeningDateUnitTest {
     private static final String DIGEST = "c0".repeat(32);
-    private static final LocalDate DAY = LocalDate.of(2024, 2, 29);
+    private static final LocalDate DAY = LocalDate.of(2024, Month.FEBRUARY, 29);
 
     @Test
     void comparesTheWholeSnapshotIncludingTheDayWhenPresent() {
@@ -59,7 +60,7 @@ class NativeOpeningDateUnitTest {
 
     @Test
     void rejectsInvalidDatesAndNonstandardDigestsAtIssue() {
-        var unsupported = LocalDate.of(10000, 1, 1);
+        var unsupported = LocalDate.of(10000, Month.JANUARY, 1);
         assertThatThrownBy(() -> NativeOpeningDate.bind(unsupported, DIGEST))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> NativeOpeningDate.bind(DAY, "invalid"))

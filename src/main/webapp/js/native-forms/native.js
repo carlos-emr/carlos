@@ -309,6 +309,16 @@
             }
             return printDocument(false, selection);
         }
+        function reportGuidance(result) {
+            const issue = result.getResponseHeader('X-Native-Report-Issue');
+            if (!issue || result.status !== 422) return '';
+            const guidance = {
+                CONTENT_TOO_LONG: 'A field exceeds the available space on the PDF. Review long entries, including Other Tests. Use another approved requisition if all tests cannot fit.',
+                AMBIGUOUS_ORDER: 'Check each selection and its test name, including the additional Hematology and Immunology lines. Confirm any historical values before printing.',
+                HISTORICAL_FIELDS: 'This edition cannot print all historical orders. Review the original and use an approved requisition that includes every required test.'
+            };
+            return Object.hasOwn(guidance, issue) ? guidance[issue] : '';
+        }
         async function printDocument(all = false, selection) {
             if (NativeChartRefresh.blocksReport(context)) return;
             const command = all ? 'previewall' : context.reportAction;
@@ -358,18 +368,11 @@
                     unconfirmed = false;
                     reloadWarning = NativeTools.updateSavedLocation(form);
                 }
-                const issue=result.getResponseHeader('X-Native-Report-Issue');
-                if (issue && result.status === 422) {
-                    const guidance = {
-                        CONTENT_TOO_LONG: 'A field exceeds the available space on the PDF. Review long entries, including Other Tests. Use another approved requisition if all tests cannot fit.',
-                        AMBIGUOUS_ORDER: 'Check each selection and its test name, including the additional Hematology and Immunology lines. Confirm any historical values before printing.',
-                        HISTORICAL_FIELDS: 'This edition cannot print all historical orders. Review the original and use an approved requisition that includes every required test.'
-                    };
-                    if (Object.hasOwn(guidance,issue)) {
-                        report.close();
-                        notify('No PDF was generated. ' + guidance[issue], true);
-                        return;
-                    }
+                const guidance = reportGuidance(result);
+                if (guidance) {
+                    report.close();
+                    notify('No PDF was generated. ' + guidance, true);
+                    return;
                 }
                 const blob = await NativeReport.pdf(result);
                 notify('PDF ready.', false);

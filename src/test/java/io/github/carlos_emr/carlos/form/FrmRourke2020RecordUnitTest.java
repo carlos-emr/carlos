@@ -140,10 +140,10 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         var actor = mock(LoggedInInfo.class);
         createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
-        var record = new FrmRourke2020Record();
+        var formRecord = new FrmRourke2020Record();
         var output = new ByteArrayOutputStream();
         var pages = List.of(1);
-        assertThatThrownBy(() -> record.PrintJasperPdf(output, actor, patient, revision, pages))
+        assertThatThrownBy(() -> formRecord.PrintJasperPdf(output, actor, patient, revision, pages))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(output.size()).isZero();
     }
@@ -155,7 +155,7 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
             example.editorAccess(true, true);
             assertThat(example.editor()).containsEntry(UPDATED, "true");
             var output = new ByteArrayOutputStream();
-            example.record.PrintJasperPdf(output, example.actor, PATIENT, SOURCE, List.of(1));
+            example.formRecord.PrintJasperPdf(output, example.actor, PATIENT, SOURCE, List.of(1));
             try (var pdf = Loader.loadPDF(output.toByteArray())) {
                 assertThat(new PDFTextStripper().getText(pdf))
                         .contains("Recorded", "01/01/2020", "40 weeks")
@@ -208,12 +208,12 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         var actor = mock(LoggedInInfo.class);
         createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
-        var record = new FrmRourke2020Record();
+        var formRecord = new FrmRourke2020Record();
         try (var selection = mockStatic(RourkeAdapter.class)) {
             selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> record.getFormRecord(actor, PATIENT, SOURCE))
+            assertThatThrownBy(() -> formRecord.getFormRecord(actor, PATIENT, SOURCE))
                     .isInstanceOf(SecurityException.class).hasMessage("Selected chart unavailable");
-            assertThat(record.getFormRecord(actor, PATIENT, 0)).doesNotContainKeys(NAME, BIRTH, START);
+            assertThat(formRecord.getFormRecord(actor, PATIENT, 0)).doesNotContainKeys(NAME, BIRTH, START);
         }
     }
 
@@ -221,16 +221,16 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
     void shouldInitializeAFirstRecordFromTheChart() {
         var actor = mock(LoggedInInfo.class);
         var chart = registerChart(actor);
-        var record = new FrmRourke2020Record();
-        assertThat(record.getGraph(actor, PATIENT, 0)).isEmpty();
-        assertThat(record.getEditorRecord(actor, PATIENT, 0)).containsEntry(NAME, "Example, Sam")
+        var formRecord = new FrmRourke2020Record();
+        assertThat(formRecord.getGraph(actor, PATIENT, 0)).isEmpty();
+        assertThat(formRecord.getEditorRecord(actor, PATIENT, 0)).containsEntry(NAME, "Example, Sam")
                 .containsEntry(BIRTH, "08/01/2020").containsEntry(FSA, "K1A")
                 .containsEntry(START, "08/01/2022").containsEntry(UPDATED, "false")
                 .containsEntry("demographic_no", "7").containsKey("formCreated");
         chart.setPostal("  K 1  ");
-        assertThat(record.getEditorRecord(actor, PATIENT, 0)).containsEntry(FSA, "");
+        assertThat(formRecord.getEditorRecord(actor, PATIENT, 0)).containsEntry(FSA, "");
         chart.setPostal(null);
-        assertThat(record.getEditorRecord(actor, PATIENT, 0)).containsEntry(FSA, "");
+        assertThat(formRecord.getEditorRecord(actor, PATIENT, 0)).containsEntry(FSA, "");
     }
 
     private static void assertRecorded(Properties props) {
@@ -256,7 +256,7 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         private final Demographic chart = registerChart(actor);
         private final Rourke2020Dao dao = createAndRegisterMock(Rourke2020Dao.class);
         private final FormRourke2020 row = new FormRourke2020();
-        private final FrmRourke2020Record record = new FrmRourke2020Record();
+        private final FrmRourke2020Record formRecord = new FrmRourke2020Record();
 
         Legacy(MockedStatic<RourkeAdapter> selection) {
             selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
@@ -278,11 +278,11 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         }
 
         Properties editor() {
-            return record.getEditorRecord(actor, PATIENT, SOURCE);
+            return formRecord.getEditorRecord(actor, PATIENT, SOURCE);
         }
 
         Properties history() {
-            return record.getFormRecord(actor, PATIENT, SOURCE);
+            return formRecord.getFormRecord(actor, PATIENT, SOURCE);
         }
     }
 }

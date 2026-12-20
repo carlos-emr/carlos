@@ -300,12 +300,12 @@ public final class NativeFormController {
     }
 
     /** Validate before reading the form. Reserve the opening only around the actual write. */
-    public static LegacyWriter checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord record)
+    public static LegacyWriter checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord legacyRecord)
             throws IOException {
-        String previous = NativeFormRegistry.previousView(record);
+        String previous = NativeFormRegistry.previousView(legacyRecord);
         NativeFormRegistry.authorizeLegacy(actor, previous);
         LegacyWriter writer = properties -> {
-            int saved = record.saveFormRecord(actor, properties);
+            int saved = legacyRecord.saveFormRecord(actor, properties);
             if (saved <= 0) throw new SQLException("Form writer returned no saved record ID");
             return saved;
         };

@@ -38,6 +38,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.Query;
 import java.util.HashMap;
+import java.util.Map;
 
 @Repository
 public class FormBooleanValueDao extends AbstractDaoImpl<FormBooleanValue> {
@@ -62,7 +63,7 @@ public class FormBooleanValueDao extends AbstractDaoImpl<FormBooleanValue> {
     }
 
     /** Detached values for the two legacy Rourke editors. Never coerce an unusual code to checked. */
-    public HashMap<String, FormBooleanValue> findRourkeChoices(BooleanValueForm form) {
+    public Map<String, FormBooleanValue> findRourkeChoices(BooleanValueForm form) {
         // A JDBC Boolean read can coerce every nonzero value to true. Read the actual legacy code.
         var query = entityManager.createNativeQuery("""
                 SELECT field_name, CAST(value AS DECIMAL(4,0)) FROM form_boolean_value

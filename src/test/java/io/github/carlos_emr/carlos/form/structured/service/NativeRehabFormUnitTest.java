@@ -49,6 +49,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -119,7 +120,7 @@ class NativeRehabFormUnitTest {
     @Test
     void keepsTheOriginalDayOfANewQuestionnaireAfterMidnight() {
         when(demographics.getDemographic(actor, 12)).thenReturn(new Demographic());
-        var day = LocalDate.of(2024, 2, 29);
+        var day = LocalDate.of(2024, Month.FEBRUARY, 29);
         var form = definition();
         var opening = service.openStructured(actor, form, 12, 0).openedOn(day);
         var fields = post(opening);
@@ -138,7 +139,7 @@ class NativeRehabFormUnitTest {
     void crossingMidnightDoesNotAcceptAChangedHeaderStudyOrConcurrentRevision() {
         when(demographics.getDemographic(actor, 12)).thenReturn(new Demographic());
         var form = definition();
-        var opening = service.openStructured(actor, form, 12, 0).openedOn(LocalDate.of(2024, 2, 29));
+        var opening = service.openStructured(actor, form, 12, 0).openedOn(LocalDate.of(2024, Month.FEBRUARY, 29));
         var fields = post(opening);
         fields.put("distance", "55.0");
         var original = new RehabSubmission(opening.fingerprint(), fields);
@@ -165,7 +166,7 @@ class NativeRehabFormUnitTest {
         var original = new RehabSubmission(token.substring(token.indexOf(':') + 1), fields);
         var sameDay = original.atOpening(snapshot);
         assertThat(original.validate(sameDay, definition().bindings()).columns()).containsEntry("distance", "55.0");
-        var tomorrow = original.atOpening(snapshot.openedOn(LocalDate.of(2026, 3, 2)));
+        var tomorrow = original.atOpening(snapshot.openedOn(LocalDate.of(2026, Month.MARCH, 2)));
         var bindings = definition().bindings();
         assertThatThrownBy(() -> original.validate(tomorrow, bindings)).isInstanceOf(RehabSubmission.Stale.class);
         var malformed = new RehabSubmission("invalid", fields);

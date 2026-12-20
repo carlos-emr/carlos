@@ -190,17 +190,17 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         try (var forms = mockStatic(EctFormData.class)) {
             forms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", "formGrowth0_36"))
                     .thenReturn(new EctFormData.PatientForm[0]);
-            var record = recordFor(edition);
-            record.setGraphType("HEAD_CIRC");
-            assertThat(record.getGraph(null, 7, 42))
+            var formRecord = recordFor(edition);
+            formRecord.setGraphType("HEAD_CIRC");
+            assertThat(formRecord.getGraph(null, 7, 42))
                     .containsEntry("xVal_0_1_0", "73").containsEntry("yVal_0_1_0", "9")
                     .doesNotContainKeys("xVal_1_1_0", "yVal_1_1_0");
-            record.setGraphType("LENGTH");
-            assertThat(record.getGraph(null, 7, 42))
+            formRecord.setGraphType("LENGTH");
+            assertThat(formRecord.getGraph(null, 7, 42))
                     .containsEntry("xVal_0_1_0", "02/02/2021").containsEntry("xVal_3_0_0", "02/02/2021")
                     .containsEntry("yVal_3_0_0", "9");
-            record.setGraphType("INVALID");
-            assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(IllegalArgumentException.class);
+            formRecord.setGraphType("INVALID");
+            assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

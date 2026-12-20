@@ -29,10 +29,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /** Compares recorded identity with usable values on the selected chart. Never mutates either source. */
 public final class RourkeDemographics {
@@ -55,7 +56,7 @@ public final class RourkeDemographics {
      * @param previous stored field lookup for the exact revision
      * @return just the nonempty chart changes that fit the legacy schema
      */
-    public static Map<String, String> changes(Demographic chart, Function<String, String> previous) {
+    public static Map<String, String> changes(Demographic chart, UnaryOperator<String> previous) {
         var updates = new HashMap<String, String>();
         if (hasName(chart)) {
             String name = chart.getFormattedName();
@@ -106,7 +107,7 @@ public final class RourkeDemographics {
                 || day == null || !day.matches("\\d{1,2}")) return null;
         try {
             var date = LocalDate.of(Integer.parseInt(year), Integer.parseInt(month), Integer.parseInt(day));
-            return date.isAfter(LocalDate.now()) ? null : date;
+            return date.isAfter(LocalDate.now(ZoneId.systemDefault())) ? null : date;
         } catch (DateTimeException _) {
             // A partially populated chart cannot replace the saved date.
             return null;
@@ -129,7 +130,7 @@ public final class RourkeDemographics {
      * @return only the authorized, still-current values for the new revision
      * @throws RehabSubmission.Stale if the source, current identity or proposal changed
      */
-    public static Map<String, String> verified(int patient, int source, int latest, Function<String, String> previous,
+    public static Map<String, String> verified(int patient, int source, int latest, UnaryOperator<String> previous,
                                                Demographic chart, String accepted) {
         var changes = changes(chart, previous);
         if (source <= 0 || latest != source || changes.isEmpty()
