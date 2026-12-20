@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,6 +41,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +55,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -175,6 +178,87 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verify(record, never()).findActionValue("graph");
+    }
+
+    @Test
+    void shouldRejectAPatchWithoutItsEditor_beforeEnteringTheLegacyWriter() {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        request.setParameter("form_link", "formrourke2017p1.jsp");
+        request.setParameter("formCreated", "");
+        request.setParameter("studyID", "");
+        request.setParameter("confirmedIncomplete", "");
+        request.setParameter("nativePatch", "{}");
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(factories.constructed()).isEmpty();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldPropagateDenial_whenLegacyAccessIsRefused() {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        var denied = new SecurityException("Legacy access denied");
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.previousView(record)).thenReturn("formrourke2017p1.jsp");
+            registry.when(() -> NativeFormRegistry.authorizeLegacy(actor, "formrourke2017p1.jsp")).thenThrow(denied);
+
+            assertThatThrownBy(new Frm2Action()::execute).isSameAs(denied);
+        }
+        assertThat(response.isCommitted()).isFalse();
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldStopBeforeSaving_whenLegacyRouteLookupFails() {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.previousView(record)).thenReturn("formrourke2017p1.jsp");
+            registry.when(() -> NativeFormRegistry.resolve("formrourke2017p1.jsp", 1373, 0))
+                    .thenThrow(new IOException("Package unavailable"));
+
+            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        }
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(request.getAttribute("saveSuccess")).isNull();
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRejectTheRetiredLetterCommand_withoutAuditingAnUpdate() {
+        request.setMethod("POST");
+        request.setParameter("submit", "saveFormLetter");
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+
+        verifyNoInteractions(record);
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"save,-1", "save,0", "update,-1", "update,0", "autosaveAjax,-1", "autosaveAjax,0"})
+    void shouldNotAcknowledgeOrAuditASave_whenThereIsNoSavedId(String operation, int result) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", operation.equals("update") ? "save" : operation);
+        if (operation.equals("update")) request.setParameter("update", "true");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
+
+        assertThat(new Frm2Action().execute()).isEqualTo("failure");
+
+        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verify(record).saveFormRecord(any(LoggedInInfo.class), any(Properties.class));
+        verify(record, never()).findActionValue(any());
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

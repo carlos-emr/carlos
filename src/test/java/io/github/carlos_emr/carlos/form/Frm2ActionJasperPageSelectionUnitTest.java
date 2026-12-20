@@ -26,12 +26,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,9 +52,12 @@ import static org.mockito.Mockito.withSettings;
 @Tag("unit")
 @Tag("form")
 class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-
     private void print(String action, String edition, List<Integer> expected, String... pages) {
+        print(new MockHttpServletResponse(), action, edition, expected, pages);
+    }
+
+    private void print(MockHttpServletResponse response, String action, String edition,
+                       List<Integer> expected, String... pages) {
         var request = new MockHttpServletRequest("POST", "/form/formname");
         request.setParameter("form_class", edition);
         request.setParameter("demographic_no", "1");
@@ -123,5 +128,26 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"Rourke2017", "Rourke2020"})
     void shouldRejectMissingSelectionBeforeRendering(String edition) {
         print("printAllJasperReport", edition, List.of());
+    }
+
+    @Test
+    void shouldRejectUnsupportedEditions_evenWhenThePagePrefixMatches() {
+        print("printAllJasperReport", "Other", List.of(), "OtherprintCfgPg1");
+    }
+
+    @Test
+    void shouldStopWithoutRendering_whenSendingTheRejectionFails() {
+        var disconnected = new MockHttpServletResponse() {
+            @Override
+            public void sendError(int status, String message) throws IOException {
+                super.sendError(status, message);
+                throw new IOException("Disconnected while sending error");
+            }
+        };
+
+        print(disconnected, "printAllJasperReport", "Rourke2020", List.of(), "Rourke2020printCfgPg5");
+
+        assertThat(disconnected.getErrorMessage()).isEqualTo("Invalid report page selection");
+        assertThat(disconnected.getContentAsByteArray()).isEmpty();
     }
 }

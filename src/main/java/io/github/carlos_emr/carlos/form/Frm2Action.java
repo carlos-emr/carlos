@@ -163,6 +163,11 @@ public final class Frm2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, isReadOnlySubmit(submitType) ? "r" : "w");
+        // The retired letter command has no writer. Never claim an update or consume an editor.
+        if ("saveFormLetter".equals(submitType)) {
+            request.setAttribute(SAVE_SUCCESS, false);
+            return "failure";
+        }
         try {
             // Validate before checkLegacy, which consumes the open editor on a successful check.
             var warning = LabCoverage.warning(formClassName, request::getParameter);
@@ -274,24 +279,11 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(loggedInInfo, props);
+                newID = requireSavedId(rec.saveFormRecord(loggedInInfo, props));
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
                         .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
             } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
                 quickSaveForm(rec, request, response);
-                return null;
-            } else if ("saveFormLetter".equals(request.getParameter("submit"))) {
-                if (rec instanceof FrmBCAR2020Record) {
-                    throw new SQLException(FrmBCAR2020Record.RETIRED_SAVE_MESSAGE);
-                }
-                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
-                    String name = (String) varEnum.nextElement();
-                    props.setProperty(name, request.getParameter(name));
-                }
-                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
-                        .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
-
                 return null;
             } else {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
@@ -328,14 +320,9 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(loggedInInfo, props);
-
-                if (newID > 0) {
-                    log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    saveSuccess = Boolean.TRUE;
-                } else {
-                    log.info("{} form ID {} failed to save.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(formId))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                }
+                newID = requireSavedId(rec.saveFormRecord(loggedInInfo, props));
+                log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                saveSuccess = Boolean.TRUE;
 
                 String ip = request.getRemoteAddr();
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
@@ -505,6 +492,12 @@ public final class Frm2Action extends ActionSupport {
         response.sendRedirect(redirectUrl);
     }
 
+    /** Only a persisted record can be audited, reopened or acknowledged as saved. */
+    private static int requireSavedId(int id) throws SQLException {
+        if (id <= 0) throw new SQLException("Form writer returned no saved record ID");
+        return id;
+    }
+
     private void quickSaveForm(FrmRecord formRecord, HttpServletRequest request, HttpServletResponse response) {
         Properties props = new Properties();
         for (Enumeration<String> varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
@@ -513,7 +506,8 @@ public final class Frm2Action extends ActionSupport {
         }
         props.setProperty("provider_no", LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
         try {
-            int newFormId = formRecord.saveFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), props);
+            int newFormId = requireSavedId(formRecord.saveFormRecord(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), props));
             LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
                     LogConst.ADD, request.getParameter(FORM_CLASS_PARAMETER), String.valueOf(newFormId),
                     request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));

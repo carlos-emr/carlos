@@ -33,6 +33,8 @@ After a confirmed autosave or Save and Print, Reload opens the saved revision. T
 
 A confirmed Save and Print clears the warning from a previous interrupted Save, even when PDF generation fails. Edits made while printing stay on the screen and still trigger the unsaved changes warning.
 
+In the original CARLOS writer, Save, Update and autosave must return a positive record ID before the action records an add or update, returns a success receipt, or redirects to the saved form. The retired `saveFormLetter` command has no writer. It returns the existing failure result without recording a change. These checks leave read-only graph and print requests unchanged.
+
 ## Vascular Tracker examination details
 
 On Vascular Tracker, the examination dates and comments describe the group. Opening an examination section makes these four shared fields available on an editable worksheet, even with diabetes and peripheral vascular disease clear. The results still depend on their diagnoses. Changing a shared date updates that group's date columns. Changing only a comment preserves the dates. An unrelated edit must preserve any differences between the original member values. Saving an inactive group must never create a measurement for it.
