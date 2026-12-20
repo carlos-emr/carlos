@@ -184,7 +184,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"042,0", "42,07", "42,invalid", "invalid,0"})
-    void shouldRejectInvalidIdentifiersBeforeSelectingOrLoadingAForm(String patientNumber, String formId) {
+    void shouldRejectInvalidIdentifiers_beforeSelectingOrLoadingAForm(String patientNumber, String formId) {
         prepareRequest(formId);
         request.setParameter("demographic_no", patientNumber);
         try (var forms = mockStatic(SpecializedForms.class)) {
@@ -195,7 +195,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPropagateSelectionDenialWithoutLoadingTheChart() {
+    void shouldPropagateSelectionDenial_withoutLoadingTheChart() {
         prepareRequest("0");
         var denied = new SecurityException("Denied by form policy");
         try (var forms = mockStatic(SpecializedForms.class)) {
@@ -209,7 +209,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAnUnavailablePackageWithoutFallingBackToTheLegacyPage() {
+    void shouldRejectUnavailablePackage_withoutFallingBackToTheLegacyPage() {
         prepareRequest("0");
         try (var forms = mockStatic(SpecializedForms.class)) {
             forms.when(() -> SpecializedForms.select(request, login, WcbFormAdapter.VIEW, 42, 0, "open"))
@@ -220,7 +220,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseAnInstalledFormWhenTheChartIsUnavailable() {
+    void shouldRefuseInstalledForm_whenTheChartIsUnavailable() {
         prepareRequest("0");
         try (var forms = mockStatic(SpecializedForms.class);
              var views = mockStatic(WcbProjection.class)) {
@@ -236,7 +236,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseAnotherPatientsHistoryBeforeProjectingSavedAnswers() {
+    void shouldRefuseAnotherPatientsHistory_beforeProjectingSavedAnswers() {
         prepareRequest("7");
         var otherPatient = new WCB();
         otherPatient.setDemographic_no(43);
@@ -259,7 +259,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = "  ")
-    void shouldUseTheSessionProviderAndIgnoreTheHistoryOverrideForANewBillingForm(String provider) {
+    void shouldUseSessionProviderAndIgnoreHistoryOverride_forNewBillingForm(String provider) {
         patient(null);
         prepareRequest("0");
         request.removeParameter("provNo");
@@ -286,7 +286,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAnUnavailableProviderForAnInstalledFormBeforeProjection() {
+    void shouldRejectUnavailableProvider_beforeProjectingAnInstalledForm() {
         patient(null);
         prepareRequest("0");
         when(providerDao.getProvider(PROVIDER)).thenThrow(new DataAccessResourceFailureException("Provider unavailable"));
@@ -301,7 +301,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPropagatePatientMismatchFromTheProjectionWithoutRenderingEitherPage() {
+    void shouldPropagatePatientMismatch_withoutRenderingEitherPage() {
         patient(null);
         prepareRequest("0");
         try (var forms = mockStatic(SpecializedForms.class)) {
@@ -315,7 +315,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectProjectionFailureWithoutRenderingTheLegacyPage() {
+    void shouldRejectProjectionFailure_withoutRenderingTheLegacyPage() {
         patient(null);
         prepareRequest("0");
         try (var forms = mockStatic(SpecializedForms.class);
@@ -389,7 +389,7 @@ class ViewWCB2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("billing controls the initial report view without replacing a saved Form Needed flag")
-    void shouldExpandStoredReportOnlyForConfiguredBillingCodes() {
+    void shouldExpandStoredReport_onlyForConfiguredBillingCodes() {
         WCB saved = new WCB();
         saved.setDemographic_no(Integer.parseInt(PATIENT));
         saved.setFormCreated(new Date());
