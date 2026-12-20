@@ -196,6 +196,23 @@ public record ParsedSig(
     }
 
     /**
+     * Returns the result for directions that were not parsed because they are longer than
+     * {@link SigText#MAX_LENGTH}: no dose, method, route, frequency or duration, no suggested quantity
+     * ({@code null}), {@link QuantityEligibility#MANUAL_ONLY} and no clarification. The directions are
+     * saved as written and the prescriber enters the structured fields.
+     *
+     * @param rawText    String original prescription text
+     * @param customNote boolean {@code true} when the product is a custom note
+     * @return ParsedSig unparsed result
+     */
+    public static ParsedSig unparsed(String rawText, boolean customNote) {
+        return new ParsedSig(
+                rawText, List.of(), ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "",
+                false, false, 0, null, null, QuantityEligibility.MANUAL_ONLY,
+                List.of(), List.of(), false, customNote, false);
+    }
+
+    /**
      * Returns a refused/clarification-required parse result that clears all calculated fields
      * while preserving the raw instruction text and clarification message. Its
      * {@code suggestedQuantity} is the withheld sentinel {@code 0}, not {@code null}, and its

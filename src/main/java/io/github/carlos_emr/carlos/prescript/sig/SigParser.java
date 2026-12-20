@@ -40,8 +40,9 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 /**
  * Stateless top-level orchestrator for CARLOS prescription SIG parsing.
  *
- * <p>Coordinates {@link SigLexer}, {@link SigClauseSplitter}, {@link ScheduleParser},
- * {@link DoseParser}, {@link RouteResolver}, {@link EyeSiteResolver}, and {@link DispenseCalculator} to transform
+ * <p>Reads the {@link SigText} normal form of the directions and coordinates {@link SigLexer},
+ * {@link SigClauseSplitter}, {@link ScheduleParser}, {@link DoseParser}, {@link RouteResolver},
+ * {@link EyeSiteResolver}, and {@link DispenseCalculator} to transform
  * free-text directions and an immutable {@link ProductContext} into an immutable {@link ParsedSig}
  * AST with zero mutation of prescription beans.
  *
@@ -90,13 +91,24 @@ public final class SigParser {
     /**
      * Parses free-text prescription directions against {@code product} into an immutable {@link ParsedSig}.
      *
+     * <p>Every stage reads the {@link SigText} normal form of the directions; the result's
+     * {@code rawText} is the text as written. Directions above {@link SigText#MAX_LENGTH} are not
+     * parsed: the result is {@link ParsedSig#unparsed}.
+     *
      * @param rawText String raw prescription directions, possibly {@code null}
      * @param product ProductContext immutable product metadata, possibly {@code null}
      * @return ParsedSig immutable parse result
      */
     public ParsedSig parse(String rawText, ProductContext product) {
         ProductContext ctx = product == null ? ProductContext.EMPTY : product;
-        String written = rawText == null ? "" : rawText;
+        SigText sigText = SigText.of(rawText);
+        if (sigText.tooLong()) {
+            return ParsedSig.unparsed(sigText.raw(), ctx.customNote());
+        }
+        return withRawText(parseNormalised(sigText.text(), ctx), sigText.raw());
+    }
+
+    private ParsedSig parseNormalised(String written, ProductContext ctx) {
         ParsedSig parsed = parseInternal(written, ctx, false);
 
         // A custom note keeps no quantity, so a count written in it has nothing to disagree with.
@@ -118,9 +130,26 @@ public final class SigParser {
         return parsed;
     }
 
+    /** Returns {@code parsed} with {@code rawText} as its raw text, so the result keeps the directions as written. */
+    private static ParsedSig withRawText(ParsedSig parsed, String rawText) {
+        if (parsed.rawText().equals(rawText)) {
+            return parsed;
+        }
+        return new ParsedSig(
+                rawText, parsed.steps(), parsed.minDose(), parsed.maxDose(),
+                parsed.method(), parsed.route(), parsed.frequencyCode(),
+                parsed.duration(), parsed.durationUnit(), parsed.durationSpecifiedByUser(),
+                parsed.prn(), parsed.dispensingSites(), parsed.courseTotal(), parsed.suggestedQuantity(),
+                parsed.eligibility(), parsed.clarifications(), parsed.residualNumericTokens(),
+                parsed.reversedBounds(), parsed.customNote(), parsed.tapered());
+    }
+
     /**
      * Checks proposed written directions (including every taper step) for ophthalmic or schedule
      * ambiguities requiring prescriber clarification before save.
+     *
+     * <p>Reads the {@link SigText} normal form; directions above {@link SigText#MAX_LENGTH} are not
+     * read and need no clarification.
      *
      * @param instructions String proposed written directions, possibly {@code null}
      * @param drugForm     String product dosage form, possibly {@code null}
@@ -130,7 +159,11 @@ public final class SigParser {
         if (instructions == null) {
             return null;
         }
-        String admin = administrationText(instructions, drugForm, false);
+        SigText sigText = SigText.of(instructions);
+        if (sigText.tooLong()) {
+            return null;
+        }
+        String admin = administrationText(sigText.text(), drugForm, false);
         boolean eyeContext = eyeResolver.isEyeDirection(admin, drugForm);
         String clarification = scheduleClarification(admin, eyeContext);
         if (clarification != null) {
@@ -162,12 +195,19 @@ public final class SigParser {
      * quantity on the prescription card ({@code 2} bilateral per-eye, {@code 1} standard/total,
      * {@code 0} to withhold automatic suggestion).
      *
+     * <p>Reads the {@link SigText} normal form; directions above {@link SigText#MAX_LENGTH} are not
+     * read, so no quantity is suggested from them ({@code 0}).
+     *
      * @param trimmedWritten String directions trimmed of product heading and dispensing footer
      * @param drugForm       String product dosage form, possibly {@code null}
      * @return int {@code 0}, {@code 1}, or {@code 2}
      */
     public int quantitySuggestionSites(String trimmedWritten, String drugForm) {
-        String written = trimmedWritten == null ? "" : trimmedWritten;
+        SigText sigText = SigText.of(trimmedWritten);
+        if (sigText.tooLong()) {
+            return 0;
+        }
+        String written = sigText.text();
         String directions = administrationText(written, drugForm, false);
         String dosing = splitter.dosingClause(directions);
         if (splitter.hasMultipleDosingSteps(directions)

@@ -42,6 +42,22 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         return parse(directions, null, null);
     }
 
+    /** A prescription for the given directions, product form and strength, with no quantity, route or unit name. */
+    private static Prescription prescription(String sig, String form, String dosage) {
+        var rx = new Prescription(0, null, 0);
+        rx.setSpecial(sig);
+        rx.setDrugForm(form);
+        rx.setDosage(dosage);
+        rx.setQuantity("0");
+        rx.setRoute("");
+        return rx;
+    }
+
+    /** A pinned-output case for the given directions on a 500 mg tablet. */
+    private static SigOutputFormat.Case tablet(String sig) {
+        return new SigOutputFormat.Case(sig, "TABLET", "500.0mg", "", "", "", "", false);
+    }
+
     private static Prescription parse(String directions, String dosage, String drugForm) {
         var rx = new Prescription(0, "999998", 0);
         rx.setDosage(dosage);
@@ -65,6 +81,12 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             parse("Take 1 tablet PO BID x 7 days");
         }
 
+        /**
+         * Long adversarial directions return within the budget. The inputs longer than
+         * {@code SigText.MAX_LENGTH} are no longer parsed, so they now exercise only the length bound,
+         * and the runs of spaces are collapsed before any scan; the scan tests are the families
+         * repeated up to the bound in {@link WhitespaceRunsAndLengthBound}.
+         */
         @ParameterizedTest(name = "adversarial case #{index}")
         @ValueSource(strings = {
                 "describesDose_ifBpDaily",
@@ -120,6 +142,48 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 return list;
             });
             assertThat(errors).isEmpty();
+        }
+    }
+
+    /**
+     * Whitespace normalisation and the length bound ({@code SigText}): a run of whitespace reads like
+     * one separator, and directions longer than the bound are saved as written with nothing parsed.
+     * The families repeated up to the bound are the scan tests; the longer inputs elsewhere in this
+     * class exercise only the bound.
+     */
+    @Nested
+    @DisplayName("whitespace runs and the length bound")
+    class WhitespaceRunsAndLengthBound {
+
+        @org.junit.jupiter.api.BeforeEach
+        void warmUpParser() {
+            SigOutputFormat.describe(tablet("Take 1 tab PO BID x 7 days with food"));
+        }
+
+        @ParameterizedTest(name = "separator #{index}")
+        @ValueSource(strings = {"\n", "\r\n", "\t", " ", " \n"})
+        void shouldParseARunLikeOneSeparator_withinTheBudget(String separator) {
+            String tidy = "Take 1 tab PO BID x 7 days" + separator + "with food";
+            String padded = "Take 1 tab PO BID x 7 days" + separator.repeat(64_000) + "with food";
+            String expected = SigOutputFormat.describe(tablet(tidy));
+            String actual = assertTimeoutPreemptively(Duration.ofMillis(500), () -> SigOutputFormat.describe(tablet(padded)));
+            assertThat(actual).isEqualTo(expected);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"1 tab. ", "a.b.", "on ", "if SBP 100-110 or ", "(", "1,", "Take 1 tab BID. ", "then ", "hold ", "x 7 days "})
+        void shouldParseWithinTheBudget_forEachFamilyAtTheLengthBound(String unit) {
+            String sig = unit.repeat(8_000 / unit.length());
+            assertTimeoutPreemptively(Duration.ofMillis(500), () -> SigOutputFormat.describe(tablet(sig)));
+        }
+
+        @Test
+        void shouldLeaveEverythingUnread_whenDirectionsExceedTheBound() {
+            Prescription rx = prescription("Take 1 tab PO BID x 7 days. " + "Counsel. ".repeat(1_000), "TABLET", "500.0mg");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getRoute()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
         }
     }
 

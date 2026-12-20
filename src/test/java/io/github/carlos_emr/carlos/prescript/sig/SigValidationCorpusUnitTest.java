@@ -197,6 +197,9 @@ class SigValidationCorpusUnitTest {
         });
     }
 
+    /**
+     * A batch of long adversarial directions returns within the budget. Above {@code SigText.MAX_LENGTH} these directions are no longer parsed, so this test now exercises only the length bound; the scan tests are the families repeated up to the bound in {@code RxUtilComprehensiveParserUnitTest.WhitespaceRunsAndLengthBound}.
+     */
     @Test
     @DisplayName("should parse one batch of 60k-character adversarial inputs within the time budget")
     void shouldParseWithinTimeBudget_whenInputsAreLongAndAdversarial() {

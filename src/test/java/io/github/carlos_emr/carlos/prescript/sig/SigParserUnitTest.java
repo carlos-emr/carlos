@@ -461,6 +461,9 @@ class SigParserUnitTest {
         }
     }
 
+    /**
+     * Many measurement ranges sharing one condition return within the budget. Above {@code SigText.MAX_LENGTH} these directions are no longer parsed, so this test now exercises only the length bound; the scan tests are the families repeated up to the bound in {@code RxUtilComprehensiveParserUnitTest.WhitespaceRunsAndLengthBound}.
+     */
     @Test
     @DisplayName("should parse measurement ranges that share one conditional clause within the time budget")
     void shouldParseWithinTimeBudget_whenManyMeasurementRangesShareOneCondition() {
@@ -533,6 +536,9 @@ class SigParserUnitTest {
         }
     }
 
+    /**
+     * Long runs of on-phrases and counselling sentences return within the budget. Above {@code SigText.MAX_LENGTH} these directions are no longer parsed, so this test now exercises only the length bound; the scan tests are the families repeated up to the bound in {@code RxUtilComprehensiveParserUnitTest.WhitespaceRunsAndLengthBound}.
+     */
     @Test
     @DisplayName("should parse a long run of on-phrases and counselling sentences within the time budget")
     void shouldParseWithinTimeBudget_whenOnPhrasesAndCounsellingRepeat() {

@@ -1676,7 +1676,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          * The duration scan reads every unit word with a pattern that starts at a run of spaces. A
          * pattern that could also start inside the run backtracked over the rest of it at every
          * position, so 60,000 spaces typed into the directions held the request for half a minute
-         * (CodeQL "polynomial regular expression used on uncontrolled data").
+         * (CodeQL "polynomial regular expression used on uncontrolled data"). The run is now collapsed
+         * to one space before any scan ({@code SigText}), so this test exercises the normal form; the
+         * scan tests are the families repeated up to the length bound in
+         * {@code RxUtilComprehensiveParserUnitTest}.
          */
         @Test
         @DisplayName("should parse directions holding a long run of spaces in linear time")
