@@ -179,6 +179,39 @@ class RourkeDemographicsUnitTest {
     }
 
     @Test
+    void onlySkippedConflictsWarnAndOversizedNamesRemainPrivate() {
+        var current = chart();
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, CHANGES, Map.of())).isFalse();
+        var other = Map.of(NAME, "Original", BIRTH, "01/01/2020");
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, other, CHANGES)).isFalse();
+        current.setAlias("x".repeat(61));
+        var changes = RourkeDemographics.changes(current, other::get);
+        assertThat(changes).containsExactlyInAnyOrderEntriesOf(Map.of(BIRTH, BIRTH_DAY, FSA, "K1A"));
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, other, changes)).isTrue();
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, Map.of(), changes)).isFalse();
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, CHANGES, Map.of())).isTrue();
+        current.setFirstName(" ");
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, other, changes)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "0", "00"})
+    void incompleteBirthDateOnlyWarnsWhenAKnownPartDiffers(String day) {
+        var current = chart();
+        current.setDateOfBirth(day);
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, CHANGES, Map.of())).isFalse();
+        current.setMonthOfBirth("03");
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, CHANGES, Map.of())).isTrue();
+        current.setMonthOfBirth("02");
+        current.setYearOfBirth("2021");
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, CHANGES, Map.of())).isTrue();
+        current.setYearOfBirth(null);
+        current.setDateOfBirth("30");
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, CHANGES, Map.of())).isTrue();
+        assertThat(RourkeDemographics.skippedIdentityDiffers(current, Map.of(BIRTH, ""), Map.of())).isFalse();
+    }
+
+    @Test
     void invalidCivilDatesAreNeverRolledOverAndNamesAreNeverTruncated() {
         var current = chart();
         current.setYearOfBirth("2021");

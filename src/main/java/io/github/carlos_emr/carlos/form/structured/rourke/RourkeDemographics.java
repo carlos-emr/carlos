@@ -23,6 +23,9 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -39,6 +42,14 @@ public final class RourkeDemographics {
 
     private RourkeDemographics() {}
 
+    /** The legacy editor also verifies the selected revision is the latest one for this patient. */
+    public static boolean canEdit(LoggedInInfo actor, int patient) {
+        var security = SpringUtils.getBean(SecurityInfoManager.class);
+        String chart = Integer.toString(patient);
+        return security.hasPrivilege(actor, "_form", "w", chart)
+                && security.hasPrivilege(actor, "_demographic", "r", chart);
+    }
+
     /**
      * @param chart authorized demographic for the selected patient
      * @param previous stored field lookup for the exact revision
@@ -46,7 +57,7 @@ public final class RourkeDemographics {
      */
     public static Map<String, String> changes(Demographic chart, Function<String, String> previous) {
         var updates = new HashMap<String, String>();
-        if (hasText(chart.getFirstName()) && hasText(chart.getLastName())) {
+        if (hasName(chart)) {
             String name = chart.getFormattedName();
             if (name.length() <= 60 && name.chars().noneMatch(Character::isISOControl)) updates.put(NAME, name);
         }
@@ -62,6 +73,28 @@ public final class RourkeDemographics {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static boolean hasName(Demographic chart) {
+        return hasText(chart.getFirstName()) && hasText(chart.getLastName());
+    }
+
+    /** Flag only known differences that cannot be offered as an update. Missing parts are not evidence. */
+    static boolean skippedIdentityDiffers(Demographic chart, Map<String, String> stored, Map<String, String> changes) {
+        String name = stored.get(NAME);
+        if (!changes.containsKey(NAME) && hasText(name) && hasName(chart) && !name.equals(chart.getFormattedName())) {
+            return true;
+        }
+        String birth = stored.get(BIRTH);
+        if (changes.containsKey(BIRTH) || birth == null || !birth.matches("\\d{2}/\\d{2}/\\d{4}")) return false;
+        return differs(chart.getDateOfBirth(), birth.substring(0, 2))
+                || differs(chart.getMonthOfBirth(), birth.substring(3, 5))
+                || differs(chart.getYearOfBirth(), birth.substring(6));
+    }
+
+    private static boolean differs(String value, String recorded) {
+        if (!hasText(value) || value.matches("0+")) return false;
+        return !recorded.equals(value) && !recorded.equals("0" + value);
     }
 
     /** Preserve missing or invalid dates. A lenient Calendar could fabricate a different birthday. */

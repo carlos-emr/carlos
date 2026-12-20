@@ -1533,8 +1533,13 @@ class NativeChartRefresh {
         const {context, fields} = model;
         const proposal = context.chartRefresh;
         if (proposal === undefined) return null;
+        if (readOnly || !context.sparse) throw new Error('Invalid chart refresh');
+        if (proposal.identityMismatch === true) {
+            context.identityMismatch = true;
+            if (Object.keys(proposal).length === 1) return null;
+        }
         const {changes, display, labels, version} = proposal;
-        if (readOnly || !context.sparse || !/^[0-9a-f]{64}$/.test(version) || !Object.keys(changes).length)
+        if (!/^[0-9a-f]{64}$/.test(version) || !Object.keys(changes).length)
             throw new Error('Invalid chart refresh');
         const affected = Object.entries(changes).map(([key, value]) => {
             if (fields.get(key)?.type !== 'text' || typeof value !== 'string' || !value.trim() ||

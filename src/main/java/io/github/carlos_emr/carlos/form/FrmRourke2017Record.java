@@ -53,7 +53,6 @@ import java.time.temporal.ChronoUnit;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -71,11 +70,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
     /** Only the legacy editor can request synchronization. Reports always use getFormRecord. */
     public Properties getEditorRecord(LoggedInInfo actor, int patient, int source) {
         if (source <= 0) return getFormRecord(actor, patient, source);
-        var security = SpringUtils.getBean(SecurityInfoManager.class);
-        String chart = Integer.toString(patient);
-        boolean writable = security.hasPrivilege(actor, "_form", "w", chart)
-                && security.hasPrivilege(actor, "_demographic", "r", chart);
-        return loadRecord(actor, patient, source, writable);
+        return loadRecord(actor, patient, source, RourkeDemographics.canEdit(actor, patient));
     }
 
     private Properties loadRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID, boolean editing) {

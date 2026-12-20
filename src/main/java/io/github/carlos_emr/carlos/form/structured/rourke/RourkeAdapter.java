@@ -270,8 +270,11 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         if (source <= 0 || opening.readOnly()) return Map.of();
         return transaction(edition, actor, patient, source, false, store -> {
             if (store.latest(patient, false) != source) return Map.of();
-            var changes = RourkeDemographics.changes(store.chartIdentity(patient, false), opening.values().columns()::get);
-            if (changes.isEmpty()) return Map.of();
+            var chart = store.chartIdentity(patient, false);
+            var stored = opening.values().columns();
+            var changes = RourkeDemographics.changes(chart, stored::get);
+            boolean mismatch = RourkeDemographics.skippedIdentityDiffers(chart, stored, changes);
+            if (changes.isEmpty()) return mismatch ? Map.of("identityMismatch", true) : Map.of();
             var display = new HashMap<String, Object>();
             if (changes.containsKey(BIRTH_DATE)) {
                 var workflow = definition.asset("assets/workflow.json");
@@ -279,7 +282,7 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
             }
             var labels = Map.of(RourkeDemographics.NAME, "Name", BIRTH_DATE, "Date of birth",
                     RourkeDemographics.FSA, "FSA");
-            return Map.of("changes", changes, "display", display, "labels", labels,
+            return Map.of("changes", changes, "display", display, "labels", labels, "identityMismatch", mismatch,
                     "version", RourkeDemographics.version(patient, source, changes));
         });
     }

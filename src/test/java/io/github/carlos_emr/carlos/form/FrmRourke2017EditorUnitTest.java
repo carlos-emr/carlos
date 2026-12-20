@@ -60,7 +60,7 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         String jpql = "select max(r.id) from FormRourke2017 r where r.demographicNo = :patient";
         when(manager.createQuery(jpql, Integer.class)).thenReturn(query);
         when(query.setParameter("patient", PATIENT)).thenReturn(query);
-        when(query.getSingleResult()).thenReturn(43, null);
+        when(query.getSingleResult()).thenReturn(43, (Integer) null);
         var dao = new Rourke2017Dao() {
             { entityManager = manager; }
         };
@@ -69,12 +69,13 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"42,true,true", "43,true,false", "42,false,false"})
-    void synchronizationOnlyAppliesToAnEditableLatestRevision(int latest, boolean writable, boolean refresh) {
+    @CsvSource({"42,true,true,true", "43,true,true,false", "42,false,true,false", "42,true,false,false"})
+    void synchronizationOnlyAppliesToAnEditableLatestRevision(int latest, boolean writable, boolean chartReadable,
+                                                              boolean refresh) {
         var actor = mock(LoggedInInfo.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_form", "w", "7")).thenReturn(writable);
-        if (writable) when(security.hasPrivilege(actor, "_demographic", "r", "7")).thenReturn(true);
+        if (writable) when(security.hasPrivilege(actor, "_demographic", "r", "7")).thenReturn(chartReadable);
         var charts = createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
         var patient = new Demographic(PATIENT, "Sam", "Example");
@@ -86,7 +87,7 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(Rourke2017Dao.class);
         var form = mock(FormRourke2017.class);
         when(dao.find(SOURCE)).thenReturn(form);
-        if (writable) when(dao.latestRevision(PATIENT)).thenReturn(latest);
+        if (writable && chartReadable) when(dao.latestRevision(PATIENT)).thenReturn(latest);
         when(form.getDemographicNo()).thenReturn(PATIENT);
         when(form.toProperties()).thenAnswer(_ -> {
             var fields = new Properties();

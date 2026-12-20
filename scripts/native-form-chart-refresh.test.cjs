@@ -74,6 +74,30 @@ test('acceptance stages the displayed date, requires manual saving and blocks a 
     assert.equal(messages.length, 2);
 });
 
+test('an unusable identity difference alone warns without offering to change the record', t => {
+    const {model, prompts} = setup(t, true);
+    model.context.chartRefresh = {identityMismatch: true};
+    assert.throws(() => NativeChartRefresh.review(model, true), /Invalid chart/);
+    assert.equal(model.context.identityMismatch, undefined);
+    assert.equal(NativeChartRefresh.review(model, false), null);
+    assert.equal(model.context.identityMismatch, true);
+    assert.equal(model.context.pendingChartRefresh, undefined);
+    assert.deepEqual(prompts, []);
+});
+
+for (const decision of [true, false]) {
+    test('an unusable identity difference remains visible after a partial proposal, accepted=' + decision, t => {
+        const {model, prompts} = setup(t, decision);
+        model.context.chartRefresh.identityMismatch = true;
+        delete model.context.chartRefresh.changes.name;
+        const draft = NativeChartRefresh.review(model, false);
+        assert.equal(model.context.identityMismatch, true);
+        assert.deepEqual(draft?.changes, decision ? {dob: '29/02/2020'} : undefined);
+        assert.equal(prompts.length, 1);
+        assert.doesNotMatch(prompts[0], /Name/);
+    });
+}
+
 test('unavailable, read-only and malformed proposals cannot stage anything', t => {
     const {model, prompts} = setup(t, true);
     assert.throws(() => NativeChartRefresh.review(model, true), /Invalid chart/);
