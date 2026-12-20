@@ -434,7 +434,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // a method=cancel body param). Registered explicitly — the encounter package is not
                 // scanned.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action",
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
                         "_con",
                         "r"),
                 // Ocean eReferral attach/edit queues patient records for an external service;
@@ -1455,11 +1455,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only
                     // (unconditional mutator, #4515).
                     "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
-                    // encounter slice: EctConsultationFormFax2Action queues PHI faxes; the
+                    // encounter slice: ConsultationFaxSubmit2Action queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
                     // explicitly.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action",
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
                     // encounter slice: ERefer2Action queues attachments for Ocean eReferral (issue
                     // #3867).
                     "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",

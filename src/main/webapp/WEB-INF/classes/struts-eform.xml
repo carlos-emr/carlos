@@ -43,7 +43,9 @@
         <action name="eform/displayAttachedFiles" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
         <action name="eform/efmformadd_data" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormAddData2Action"/>
         <action name="eform/efmshowform_data" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormShowData2Action"/>
-        <action name="eform/efmformapconfig_lookup" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
+        <action name="eform/efmformapconfig_lookup" class="io.github.carlos_emr.carlos.eform.web.ApConfigLookup2Action">
+            <result name="success">/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp</result>
+        </action>
         <action name="eform/efmformrtl_templates" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
         <action name="eform/efmformrtl_templates.jsp" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
         <action name="eform/efmformmanager" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>

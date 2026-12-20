@@ -665,7 +665,7 @@
 
 	<servlet>
 		<servlet-name>EFormSignatureViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormSignatureViewForPdfGenerationServlet</servlet-class>
+		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormRenderSignatureServlet</servlet-class>
 	</servlet>
 
 	<servlet-mapping>
@@ -675,7 +675,7 @@
 
 	<servlet>
 		<servlet-name>EFormImageViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormImageViewForPdfGenerationServlet</servlet-class>
+		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormRenderAssetServlet</servlet-class>
 	</servlet>
 
 	<servlet-mapping>

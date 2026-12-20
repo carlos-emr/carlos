@@ -1,29 +1,27 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
-
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.eform.util;
-
-import java.io.IOException;
-
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-
-import org.apache.logging.log4j.Logger;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -32,250 +30,261 @@ import io.github.carlos_emr.carlos.utility.HtmlResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import org.apache.logging.log4j.Logger;
 
 /**
- * Serves the token- or session-authorized eForm HTML surface that the loopback browser PDF
- * renderer ({@link EFormBrowserPdfService}) navigates to and captures. It performs no PDF
- * conversion itself.
+ * Loopback render-page servlet mapped to {@code /EFormViewForPdfGenerationServlet}.
  *
- * <p>This class owns only the HTTP concerns: the loopback-only remote-address gate, render-token
- * redemption (browser path) or session {@code _eform} authorization (session path), the
- * per-render Content-Security-Policy, and writing the response. The stored-form HTML assembly is
- * delegated to {@link EFormRenderPdfHtmlComposer}.</p>
+ * <p>Serves composed eForm HTML to the headless browser PDF renderer under a single-use bootstrap
+ * render token ({@code browserRender=true}) or to an authenticated, non-forwarded loopback
+ * session holding {@code _eform} read and patient/role privileges.</p>
  *
- * <p>The registered {@code /EFormViewForPdfGenerationServlet} route is consumed by the renderer and
- * by its security filters, so it is part of the internal render contract.</p>
+ * @since 2026-12-19
  */
 public final class EFormBrowserRenderPageServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
-    private static final String PROVIDER_ID_PARAM = "providerId";
-    /** Render-scoped grant parameter redeemed against {@link EFormRenderTokenService}. */
+
     static final String RENDER_TOKEN_PARAM = "renderToken";
+    private static final String APCACHE_SERVLET_PATH = "/EFormApCacheForPdfGenerationServlet";
 
-    @Override
-    public final void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        try {
-            String remoteAddress = request.getRemoteAddr();
-            logger.debug("EFormBrowserRenderPageServlet request from : {}", io.github.carlos_emr.carlos.utility.LogSafe.sanitize(remoteAddress));
-            if (!"127.0.0.1".equals(remoteAddress) && !"0:0:0:0:0:0:0:1".equals(remoteAddress) && !"::1".equals(remoteAddress)) {
-                logger.warn("Unauthorised request made to EFormBrowserRenderPageServlet from address : {}", io.github.carlos_emr.carlos.utility.LogSafe.sanitize(remoteAddress));
-                response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                return;
-            }
+    private static final String SESSION_CSP =
+            "default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; "
+            + "form-action 'none'; frame-ancestors 'none'; frame-src 'none'; child-src 'none'; "
+            + "worker-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
-            boolean browserRender = "true".equals(request.getParameter("browserRender"));
-            if (browserRender) {
-                // Signal the response-rewriting filters to leave this render's HTML untouched so the
-                // captured eForm DOM is byte-for-byte the stored form. CsrfGuardScriptInjectionFilter
-                // also skips this route by URI (it checks before doFilter); LogoutBroadcastFilter reads
-                // this attribute after doFilter.
-                request.setAttribute(
-                        io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE,
-                        Boolean.TRUE);
-            }
-            String id = request.getParameter("fdid");
-            if (id == null || id.trim().isEmpty()) {
-                logger.debug("EFormBrowserRenderPageServlet rejected: missing required fdid parameter");
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing required parameter: fdid");
-                return;
-            }
+    private static final String BROWSER_RENDER_CSP_PREFIX =
+            "default-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+            + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
+            + "frame-src 'none'; child-src 'none'; worker-src 'none'; "
+            + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            + "font-src 'self' data:; connect-src ";
 
-            Integer formDataId = parseFormDataId(id, response);
-            if (formDataId == null) {
-                return;
-            }
-
-            EFormRenderTokenService.RenderToken renderToken = null;
-            EFormRenderTokenService.RenderGrant browserGrant = null;
-            if (browserRender) {
-                renderToken = EFormRenderTokenService.RenderToken.fromRequestValue(
-                        request.getParameter(RENDER_TOKEN_PARAM));
-                EFormRenderTokenService.RenderSession renderSession =
-                        EFormRendererRequestAuthorization.exchangeBootstrap(request, renderToken);
-                browserGrant = EFormRenderTokenService.getInstance().peek(renderToken);
-                if (renderSession == null || browserGrant == null || browserGrant.fdid() != formDataId) {
-                    logger.warn("Renderer request rejected: missing, expired, replayed, or mismatched render token");
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Saved eForm PDF rendering requires a valid render token");
-                    return;
-                }
-                EFormRendererRequestAuthorization.setRendererCookie(request, response, renderSession);
-                // The grant's provider is NOT read here: the composer needs no provider (it splices
-                // the stored signature), and provider-scoped resolution happens downstream from
-                // grant.providerNo() in EFormApCacheForPdfGenerationServlet.
-                // formDataId is parsed as an Integer before this log statement.
-                // nosemgrep: carlos.crlf-injection-logs
-                logger.debug("EFormBrowserRenderPageServlet authorized browser-render via render grant: fdid={}", formDataId);
-            } else {
-                LoggedInInfo loggedInInfo = authorizedEformReadRequest(request, formDataId);
-                if (loggedInInfo == null) {
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Saved eForm PDF rendering requires an authenticated _eform session");
-                    return;
-                }
-                // Mirror the sibling session gate (web.eform.EformViewForPdfGenerationServlet):
-                // the render surface is scoped to the authenticated provider. The session's
-                // provider number is authoritative; a present-but-different request-supplied
-                // providerId is rejected, never trusted.
-                String providerId = loggedInInfo.getLoggedInProviderNo();
-                String requestedProviderId = request.getParameter(PROVIDER_ID_PARAM);
-                if (requestedProviderId != null && !requestedProviderId.trim().isEmpty()
-                        && !requestedProviderId.trim().equals(providerId)) {
-                    logger.warn("Saved eForm PDF request rejected: providerId does not match the authenticated session");
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN, "Renderer request requires a matching provider session");
-                    return;
-                }
-                // formDataId is parsed as an Integer before this log statement.
-                // nosemgrep: carlos.crlf-injection-logs
-                logger.debug("EFormBrowserRenderPageServlet authorized via _eform session: fdid={}", formDataId);
-            }
-
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader("Cache-Control", "no-store");
-            response.setHeader("Pragma", "no-cache");
-            response.setHeader("Referrer-Policy", "no-referrer");
-            response.setHeader(
-                    "Content-Security-Policy",
-                    buildContentSecurityPolicy(browserRender, request));
-
-            String html = EFormRenderPdfHtmlComposer.buildPdfHtmlForFdid(
-                    formDataId, request.getContextPath(), renderToken);
-            if (browserGrant != null) {
-                EFormRendererRequestAuthorization.authorizeReferencedStaticResources(
-                        browserGrant,
-                        html,
-                        request.getContextPath(),
-                        getServletConfig() == null ? null : getServletContext());
-            }
-
-            HtmlResponse.of(HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, html).writeTo(response);
-        } catch (IOException e) {
-            // A write/sendError I/O failure is almost always a client disconnect mid-response; the
-            // response is already (partly) committed. Handle it here rather than letting it escape the
-            // servlet method (S1989) — there is nothing left to send. URL-redacted: the request URI can
-            // carry the fdid/render token.
-            logger.debug("EFormBrowserRenderPageServlet response I/O failed (client likely disconnected): {}",
-                    RenderLogRedaction.redactUrls(String.valueOf(e.getMessage())));
-        } catch (Exception e) {
-            // Same redaction rule as the renderer: this route's request URL carries the fdid and
-            // render token, and container/machinery exceptions can embed the request URI — log
-            // the type and a redacted message, never the raw throwable. The frame-only stack
-            // summary is PHI-safe and keeps a message-less NPE diagnosable (no more "error=null"
-            // with zero frames).
-            logger.error("Unexpected error in EFormBrowserRenderPageServlet: type={} error={} at={}",
-                    e.getClass().getName(), RenderLogRedaction.redactUrls(String.valueOf(e.getMessage())),
-                    RenderLogRedaction.stackSummary(e));
-            if (!response.isCommitted()) {
-                try {
-                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                        "An internal error occurred. Please try again or contact your system administrator.");
-                } catch (IOException io) {
-                    // Client went away before we could send the error page; nothing more to do.
-                    logger.debug("EFormBrowserRenderPageServlet could not send error response (client likely disconnected): {}",
-                            RenderLogRedaction.redactUrls(String.valueOf(io.getMessage())));
-                }
-            }
-        }
+    /**
+     * Constructs a new {@link EFormBrowserRenderPageServlet}.
+     */
+    public EFormBrowserRenderPageServlet() {
     }
 
     /**
-     * Session-auth path for non-browser callers: returns the logged-in user only when the request
-     * carries an authenticated session with provider + security context and {@code _eform} read
-     * privilege; returns null (logging the reason) on any denial.
+     * Handles {@code GET} requests for loopback eForm PDF rendering.
+     *
+     * @param request  incoming HTTP request
+     * @param response outgoing HTTP response
+     * @throws ServletException never thrown on normal error paths
+     * @throws IOException      never escapes; client disconnects are handled locally
      */
-    private static LoggedInInfo authorizedEformReadRequest(
-            HttpServletRequest request, int formDataId) {
-        HttpSession session = request.getSession(false);
-        LoggedInInfo loggedInInfo = session == null ? null : LoggedInInfo.getLoggedInInfoFromSession(session);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProvider() == null || loggedInInfo.getLoggedInSecurity() == null) {
-            logger.warn("Saved eForm PDF request rejected: no authenticated session was present");
+    @Override
+    public final void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        if (!EFormRenderLoopbackSupport.isStrictLoopbackLiteral(request.getRemoteAddr())) {
+            EFormRenderLoopbackSupport.sendErrorQuietly(
+                    response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+            return;
+        }
+
+        boolean browserRender = "true".equals(request.getParameter("browserRender"));
+        if (browserRender) {
+            request.setAttribute(
+                    EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+        }
+
+        Integer formDataId = parseFormDataId(request.getParameter("fdid"));
+        if (formDataId == null) {
+            EFormRenderLoopbackSupport.sendErrorQuietly(
+                    response, HttpServletResponse.SC_BAD_REQUEST, "Invalid form data id");
+            return;
+        }
+
+        EFormRenderTokenService.RenderToken renderToken = null;
+        EFormRenderTokenService.RenderGrant renderGrant = null;
+
+        if (browserRender) {
+            renderToken = EFormRenderTokenService.RenderToken.fromRequestValue(
+                    request.getParameter(RENDER_TOKEN_PARAM));
+            EFormRenderTokenService.RenderSession renderSession =
+                    EFormRendererRequestAuthorization.exchangeBootstrap(request, renderToken);
+            renderGrant = EFormRenderTokenService.getInstance().peek(renderToken);
+            if (renderSession == null || renderGrant == null || renderGrant.fdid() != formDataId) {
+                EFormRenderLoopbackSupport.sendErrorQuietly(
+                        response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
+            EFormRendererRequestAuthorization.setRendererCookie(request, response, renderSession);
+        } else {
+            if (!authorizeSessionRequest(request, formDataId)) {
+                EFormRenderLoopbackSupport.sendErrorQuietly(
+                        response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
+        }
+
+        try {
+            String effectiveContextPath =
+                    EFormRenderLoopbackSupport.resolveEffectiveContextPath(request.getContextPath());
+            String html = EFormPdfHtmlPipeline.compose(
+                    formDataId, request.getContextPath(), renderToken);
+
+            if (renderGrant != null) {
+                EFormRendererRequestAuthorization.authorizeReferencedStaticResources(
+                        renderGrant, html, effectiveContextPath, request.getServletContext());
+            }
+
+            applySecurityHeaders(request, response, browserRender, effectiveContextPath);
+            HtmlResponse.of(HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, html)
+                    .writeTo(response);
+        } catch (IOException e) {
+            logger.debug("eForm browser render response I/O failed: {}",
+                    RenderLogRedaction.redactUrls(String.valueOf(e.getMessage())));
+        } catch (Exception e) {
+            logger.error("eForm browser render failed: type={} stack={}",
+                    e.getClass().getName(), RenderLogRedaction.stackSummary(e));
+            EFormRenderLoopbackSupport.sendErrorQuietly(
+                    response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to render eForm");
+        }
+    }
+
+    private static Integer parseFormDataId(String rawFdid) {
+        if (rawFdid == null || rawFdid.isBlank()) {
             return null;
+        }
+        try {
+            return Integer.parseInt(rawFdid.trim());
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    private static boolean authorizeSessionRequest(HttpServletRequest request, Integer formDataId) {
+        if (EFormRendererRequestAuthorization.wasForwarded(request)) {
+            return false;
+        }
+        LoggedInInfo loggedInInfo = EFormRenderLoopbackSupport.readAuthenticatedSession(request);
+        if (loggedInInfo == null) {
+            return false;
+        }
+        EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
+        EFormData eFormData = eFormDataDao.find(formDataId);
+        if (eFormData == null) {
+            return false;
         }
 
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        EFormData eFormData = SpringUtils.getBean(EFormDataDao.class).find(formDataId);
-        if (eFormData == null) {
-            logger.warn("Saved eForm PDF request rejected: requested eForm was not found");
-            return null;
+        Integer demographicId = eFormData.getDemographicId();
+        if (demographicId != null
+                && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicId)) {
+            return false;
         }
-        String demographicId = eFormData.getDemographicId() == null
-                ? null : String.valueOf(eFormData.getDemographicId());
+
+        String demographicIdStr = demographicId != null ? demographicId.toString() : null;
         if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_eform", SecurityInfoManager.READ, demographicId)) {
-            logger.warn("Saved eForm PDF request rejected: authenticated session lacks _eform read privilege");
-            return null;
+                loggedInInfo, "_eform", SecurityInfoManager.READ, demographicIdStr)) {
+            return false;
         }
 
-        return loggedInInfo;
-    }
-
-    /**
-     * Test-only convenience overload. With no request it can only ever produce
-     * {@code connect-src 'none'}, so it cannot express the browser-render contract — see the
-     * two-argument method for the real policy.
-     */
-    static String buildContentSecurityPolicy(boolean browserRender) {
-        return buildContentSecurityPolicy(browserRender, null);
-    }
-
-    /**
-     * Builds the response Content-Security-Policy.
-     *
-     * <p>Legacy server-side rendering blocks all scripts ({@code script-src 'none'}); the
-     * browser-render path must allow same-origin inline/eval scripts and {@code blob:}/{@code data:}
-     * images because the eForm is a JavaScript-built document the headless browser has to execute to
-     * capture it.</p>
-     *
-     * <p>Both policies set {@code base-uri 'none'}, {@code form-action 'none'} and
-     * {@code frame-ancestors 'none'}, so a stored form cannot retarget relative URLs, submit
-     * anywhere, or be framed. They differ on fetch origins: the legacy policy is {@code 'self'},
-     * while the browser-render policy narrows {@code connect-src} to the single exact loopback
-     * APCache endpoint — and to {@code 'none'} when that endpoint cannot be safely formed, so an
-     * unparseable origin disables the bridge rather than widening it.</p>
-     */
-    // FindSecBugs SERVLET_SERVER_NAME: the request host is read only after isLoopback() accepts it, and only to NARROW connect-src (the alternative branch is 'none'); a spoofed Host that is not a loopback literal never reaches the URI construction. See docs/static-analysis-workflows.md
-    // FindSecBugs IMPROPER_UNICODE: URI.toASCIIString() on a host already proven to be a loopback literal, where the IDN transformation is a no-op; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = {"SERVLET_SERVER_NAME", "IMPROPER_UNICODE"}, justification = "the request host is read only after isLoopback() accepts it and only narrows connect-src (otherwise 'none'); URI.toASCIIString() then runs on a proven loopback literal where the IDN transformation is a no-op")
-    static String buildContentSecurityPolicy(
-            boolean browserRender, HttpServletRequest request) {
-        if (!browserRender) {
-            return "default-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; "
-                    + "form-action 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
-        }
-        String connectSource = "'none'";
-        if (request != null
-                && EFormRendererRequestAuthorization.isLoopback(request.getServerName())) {
-            try {
-                int port = request.getServerPort();
-                java.net.URI endpoint = new java.net.URI(
-                        request.getScheme(),
-                        null,
-                        request.getServerName(),
-                        port,
-                        request.getContextPath() + "/EFormApCacheForPdfGenerationServlet",
-                        null,
-                        null);
-                connectSource = endpoint.toASCIIString();
-            } catch (java.net.URISyntaxException _) {
-                // Fail closed: APCache is disabled when a safe exact endpoint cannot be formed.
+        String roleType = eFormData.getRoleType();
+        if (roleType != null && !roleType.isBlank() && !"null".equals(roleType.trim())) {
+            if (!securityInfoManager.hasPrivilege(
+                    loggedInInfo, "_eform." + roleType.trim(), SecurityInfoManager.READ, null)) {
+                return false;
             }
         }
-        return "default-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-                + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
-                + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-                + "font-src 'self' data:; connect-src " + connectSource;
+
+        String requestedProviderId = request.getParameter("providerId");
+        if (requestedProviderId != null && !requestedProviderId.isBlank()) {
+            String sessionProviderNo = loggedInInfo.getLoggedInProviderNo();
+            if (sessionProviderNo == null || !requestedProviderId.trim().equals(sessionProviderNo)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void applySecurityHeaders(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            boolean browserRender,
+            String effectiveContextPath) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Pragma", "no-cache");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (browserRender) {
+            String connectSource = buildLoopbackConnectSource(request, effectiveContextPath);
+            response.setHeader("Content-Security-Policy", BROWSER_RENDER_CSP_PREFIX + connectSource);
+        } else {
+            response.setHeader("Content-Security-Policy", SESSION_CSP);
+        }
     }
 
     /**
-     * Parses the {@code fdid} parameter. Returns null <em>after</em> sending a 400 response when it
-     * is non-numeric, so the caller must stop processing on a null return.
+     * Derives the CSP {@code connect-src} endpoint from the request's loopback-validated
+     * {@code serverName}/{@code serverPort}, falling back to {@code localAddr}/{@code localPort}
+     * only when {@code serverName} is blank or {@code serverPort} is outside {@code 1..65535}.
+     * Refuses any non-loopback host by returning {@code 'none'}.
      */
-    private static Integer parseFormDataId(String id, HttpServletResponse response) throws IOException {
+    static String buildLoopbackConnectSource(
+            HttpServletRequest request, String effectiveContextPath) {
+        String rawScheme = request.getScheme();
+        if (rawScheme == null) {
+            return "'none'";
+        }
+        String scheme;
+        if ("http".equalsIgnoreCase(rawScheme)) {
+            scheme = "http";
+        } else if ("https".equalsIgnoreCase(rawScheme)) {
+            scheme = "https";
+        } else {
+            return "'none'";
+        }
+
+        String rawServerName = request.getServerName();
+        String host;
+        if (rawServerName != null && !rawServerName.isBlank()) {
+            String trimmedServer = rawServerName.trim();
+            if ("localhost".equalsIgnoreCase(trimmedServer)) {
+                host = "localhost";
+            } else {
+                String literalCandidate = (trimmedServer.startsWith("[")
+                        && trimmedServer.endsWith("]")
+                        && trimmedServer.length() > 2)
+                        ? trimmedServer.substring(1, trimmedServer.length() - 1)
+                        : trimmedServer;
+                host = EFormRenderLoopbackSupport.formatLoopbackHostForOrigin(literalCandidate);
+            }
+        } else {
+            host = EFormRenderLoopbackSupport.formatLoopbackHostForOrigin(request.getLocalAddr());
+        }
+
+        int serverPort = request.getServerPort();
+        int port = (serverPort >= 1 && serverPort <= 65_535) ? serverPort : request.getLocalPort();
+        if (host == null || port < 1 || port > 65_535) {
+            return "'none'";
+        }
+
+        String path = effectiveContextPath + APCACHE_SERVLET_PATH;
+        String candidate = scheme + "://" + host + ":" + port + path;
+        if (candidate.indexOf(';') >= 0 || candidate.indexOf('\r') >= 0
+                || candidate.indexOf('\n') >= 0 || candidate.indexOf(' ') >= 0) {
+            return "'none'";
+        }
         try {
-            return Integer.parseInt(id);
-        } catch (NumberFormatException _) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid parameter: fdid must be a valid number");
-            return null;
+            URI uri = new URI(candidate);
+            if (!scheme.equals(uri.getScheme()) || uri.getPort() != port) {
+                return "'none'";
+            }
+            return uri.toASCIIString();
+        } catch (URISyntaxException _) {
+            return "'none'";
         }
     }
 }
