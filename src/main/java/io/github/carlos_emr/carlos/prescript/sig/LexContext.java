@@ -31,9 +31,23 @@ package io.github.carlos_emr.carlos.prescript.sig;
  * @param eyeWording boolean {@code true} when the whole direction has eye wording ({@code eye},
  *                   {@code ophthalmic}, {@code ocular}, {@code drops}, {@code gtts}, {@code instill})
  * @param blankForm  boolean {@code true} when no drug form is known, so nothing says what the product is
+ * @param siteSpelling boolean {@code true} when the whole direction writes an abbreviation that is not
+ *                   a plain lower-case {@code ou} or {@code os} ({@code O.S.}, {@code Ou}, {@code o.u.}),
+ *                   also outside the text being read ({@link SigLexer#hasSiteSpelling(String)})
  * @since 2026-12-20
  */
-public record LexContext(boolean eyeForm, boolean eyeWording, boolean blankForm) {
+public record LexContext(boolean eyeForm, boolean eyeWording, boolean blankForm, boolean siteSpelling) {
+
+    /**
+     * A context whose direction writes no abbreviation other than a plain lower-case one.
+     *
+     * @param eyeForm    boolean see the record
+     * @param eyeWording boolean see the record
+     * @param blankForm  boolean see the record
+     */
+    public LexContext(boolean eyeForm, boolean eyeWording, boolean blankForm) {
+        this(eyeForm, eyeWording, blankForm, false);
+    }
 
     /** No product and no eye wording: an abbreviation is an eye site only when nothing else can say so. */
     public static final LexContext NONE = new LexContext(false, false, false);
@@ -55,6 +69,6 @@ public record LexContext(boolean eyeForm, boolean eyeWording, boolean blankForm)
      * @return LexContext this context with {@code eyeForm} set
      */
     public LexContext withEyeEvidence() {
-        return eyeForm ? this : new LexContext(true, eyeWording, blankForm);
+        return eyeForm ? this : new LexContext(true, eyeWording, blankForm, siteSpelling);
     }
 }

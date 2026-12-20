@@ -200,7 +200,11 @@ public final class SigParser {
                 ? writtenStep : step(clauses, 0, administrationText, readingSites);
         boolean eyeContext = inheritedEyeContext
                 || eyeResolver.isEyeDirection(writtenStep, steps, product.drugForm());
-        return new SigDocument(text, administrationText, tokens, eyeContext, steps, writtenStep, reading);
+        // The clauses of a document read as an eye direction are read with eye evidence; decided here,
+        // once, so a taper step never rebuilds the context from the whole text again.
+        LexContext documentClauses = eyeContext ? lex.withEyeEvidence() : clauses;
+        return new SigDocument(text, administrationText, tokens, eyeContext, steps, writtenStep, reading,
+                documentClauses);
     }
 
     /**
@@ -208,8 +212,9 @@ public final class SigParser {
      * belongs to, is an eye product; whether the text has eye wording; whether the form is blank.
      */
     private LexContext lexContext(String text, String drugForm, boolean inheritedEyeContext) {
+        boolean blankForm = drugForm == null || drugForm.isBlank();
         return new LexContext(inheritedEyeContext || eyeResolver.isEyeProduct(drugForm),
-                eyeResolver.hasEyeWording(text), drugForm == null || drugForm.isBlank());
+                eyeResolver.hasEyeWording(text), blankForm, blankForm && SigLexer.hasSiteSpelling(text));
     }
 
     /**
@@ -229,17 +234,6 @@ public final class SigParser {
             }
         }
         return lex;
-    }
-
-    /**
-     * The lexing context the clause splitter reads the clauses of {@code doc} in (see
-     * {@link #clauseContext}). A document read as an eye direction is read with eye evidence, which
-     * its own context already holds (an eye form, eye wording, or a site on a blank form).
-     */
-    private LexContext clausesOf(SigDocument doc, ProductContext ctx) {
-        return clauseContext(
-                lexContext(doc.administration() + "\n" + doc.source().text(), ctx.drugForm(), doc.eyeContext()),
-                doc.tokens());
     }
 
     /** Whether the lexer read {@code token}, an {@code ou} or {@code os}, as the French "or". */
@@ -528,7 +522,7 @@ public final class SigParser {
             String segment = stripTrailingCommas(docStep.text());
             String stepText = i == 0 || segment.isEmpty()
                     ? segment : eyeResolver.inheritTaperContext(
-                            step(clausesOf(doc, ctx), i + 1, segment, sitesOf(docStep, segment)), firstMethod, firstRoute);
+                            step(doc.clauses(), i + 1, segment, sitesOf(docStep, segment)), firstMethod, firstRoute);
             if (stepText == null || stepText.isEmpty()) {
                 // An empty step, or one whose eye site cannot be inherited, stays refused.
                 return null;
@@ -714,7 +708,7 @@ public final class SigParser {
                 .suggestedQuantity(suggestedQuantity)
                 .eligibility(eligibility)
                 .clarifications(clarifications)
-                .residualNumericTokens(auditResidualNumericTokens(written, clausesOf(doc, ctx)))
+                .residualNumericTokens(auditResidualNumericTokens(written, doc.clauses()))
                 .suggestionSites(suggestionSites)
                 .build();
     }
@@ -751,7 +745,7 @@ public final class SigParser {
             }
             String stepText = i == 0
                     ? segment : eyeResolver.inheritTaperContext(
-                            step(clausesOf(doc, ctx), i + 1, segment, sitesOf(docStep, segment)), firstMethod, inheritedRoute);
+                            step(doc.clauses(), i + 1, segment, sitesOf(docStep, segment)), firstMethod, inheritedRoute);
             if (stepText == null) {
                 return null;
             }
@@ -771,7 +765,7 @@ public final class SigParser {
                 firstRoute = stepParsed.route();
             }
             if (i == 0 || eyeResolver.isEyeSite(inheritedRoute) || eyeResolver.isEyeSite(stepParsed.route())) {
-                SigStep sitesStep = step(clausesOf(doc, ctx), i + 1, stepText, eyeSitesOf(stepText, stepCtx, eyeContext));
+                SigStep sitesStep = step(doc.clauses(), i + 1, stepText, eyeSitesOf(stepText, stepCtx, eyeContext));
                 inheritedRoute = eyeResolver.dispensingSites(sitesStep, eyeContext) == 2
                         ? "each eye" : stepParsed.route();
             }

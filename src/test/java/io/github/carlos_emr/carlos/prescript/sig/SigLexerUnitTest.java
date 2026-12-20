@@ -382,4 +382,50 @@ class SigLexerUnitTest {
             assertThat(liquid.unitsPerDose("250", "250", "mg")).containsExactly("0", "0");
         }
     }
+
+    /**
+     * A dotted or capital {@code ou}/{@code os} anywhere in the directions says, on a blank form, that
+     * the abbreviations are not plain words, also where it stands outside the text being read; a plain
+     * lower-case one, a spelling inside a word, and {@code per os} say nothing.
+     */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Qty: 30 then O.S. 2 times os | true",
+        "Qty: 30 daily o.S. 2 1/2 ou  | true",
+        "1 Ou BID                     | true",
+        "1 tab os daily x 7 days      | false",
+        "1 tab ou 2 tabs              | false",
+        "Take 1 tab PER OS daily      | false",
+        "Take 1 tab per os daily      | false",
+        "COUS and OUST                | false"
+    })
+    void shouldFindASiteSpelling_onlyWhenDottedOrCapital(String text, boolean expected) {
+        assertThat(SigLexer.hasSiteSpelling(text)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldReadALowerCaseOsAsASite_whenTheDirectionWritesACapitalCodeElsewhere() {
+        LexContext elsewhere = new LexContext(false, false, true, true);
+
+        assertThat(lexer.tokenize("2 times os", elsewhere)).anySatisfy(token -> {
+            assertThat(token.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
+            assertThat(token.text()).isEqualTo("os");
+        });
+        assertThat(lexer.tokenize("2 times os", new LexContext(false, false, true)))
+                .noneMatch(token -> token.kind() == SigToken.Kind.EYE_SITE);
+    }
+
+    /** The route reading takes a lower-case {@code ou} between two amounts as "or" once brackets are blanked. */
+    @Test
+    void shouldReadOuAsOrForTheRoute_whenTheBlankedBracketLeavesItBetweenAmounts() {
+        String dosing = "Instill 1 drop os QID x 7 days 1/2 ou (28)";
+        LexContext eye = new LexContext(true, true, false);
+        SigToken ou = lexer.tokenize(dosing, eye).stream().filter(token -> token.text().equals("ou")).findFirst()
+                .orElseThrow();
+        String blanked = dosing.replace('(', ' ').replace(')', ' ');
+
+        assertThat(ou.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
+        assertThat(SigLexer.isFrenchOrInRouteText(blanked, ou, true)).isTrue();
+        assertThat(SigLexer.isFrenchOrInRouteText(dosing, ou, true)).isFalse();
+    }
 }

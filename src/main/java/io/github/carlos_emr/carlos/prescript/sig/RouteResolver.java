@@ -82,7 +82,7 @@ public final class RouteResolver {
             return endCandidate.group(1);
         }
         for (SigToken site : eyeSites) {
-            if (site.end() == routeText.length() && isSiteCode(site, routeText)) {
+            if (endsText(site, routeText) && isSiteCode(site, routeText)) {
                 return site.text();
             }
         }
@@ -108,6 +108,23 @@ public final class RouteResolver {
     private static boolean isSiteCode(SigToken site, String routeText) {
         return site.start() > 0 && isPatternSpace(routeText.charAt(site.start() - 1))
                 && EYE_SITE_PRIORITY.contains(site.lower());
+    }
+
+    /**
+     * Whether {@code site} ends {@code routeText} as the end pattern's {@code $} reads an end: at the
+     * very end, or before one final line terminator ({@code "1 drop BID OS\n"}).
+     */
+    private static boolean endsText(SigToken site, String routeText) {
+        int end = site.end();
+        int length = routeText.length();
+        if (end == length) {
+            return true;
+        }
+        char next = routeText.charAt(end);
+        if (end + 1 == length) {
+            return next == '\n' || next == '\r' || next == 0x85 || next == 0x2028 || next == 0x2029;
+        }
+        return end + 2 == length && next == '\r' && routeText.charAt(end + 1) == '\n';
     }
 
     /** Whether {@code c} is whitespace as the route patterns' {@code \\s} reads it. */

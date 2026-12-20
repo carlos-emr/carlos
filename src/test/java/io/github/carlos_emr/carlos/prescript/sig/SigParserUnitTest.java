@@ -753,4 +753,83 @@ class SigParserUnitTest {
         assertThat(repeated.saveBlocker()).isEqualTo(SigClarification.OD);
         assertThat(repeated.suggestedQuantity()).isNull();
     }
+
+    // Fix round 2 of #7327: the base parser blanked the round brackets of the dosing text before it
+    // read a lower-case "ou" between two amounts as "or" for the route, and only there; every other
+    // reading (the sites counted, the save blocker) kept the eye site.
+    @ParameterizedTest(name = "{0} on {1} saves route {2}, blocker {3}, {4} sites")
+    @CsvSource(delimiter = '|', nullValues = "null", value = {
+        "Instill 1 ou (2 drops) BID x 7 days                         | OPHTHALMIC SOLUTION | ''  | ALLOCATION | 0",
+        "Instill 1 drop os QID x 7 days 1/2 ou (28)                  | OPHTHALMIC SOLUTION | os  | null       | 2",
+        "Instill 1 drop OS BID x 7 days, 1 ou (2 drops) at bedtime   | OPHTHALMIC SOLUTION | OS  | ALLOCATION | 0",
+        "(1) ou 2 drops BID                                          | OPHTHALMIC SOLUTION | ''  | null       | 2",
+        "0.5 ou (28 drops)                                           | ''                  | ''  | ALLOCATION | 0",
+        "0.5 ou (28 drops)                                           | CAPSULE             | ''  | ALLOCATION | 0"
+    })
+    void shouldReadOuAsOrForTheRouteOnly_whenABracketStandsBesideIt(String sig, String form, String route,
+            SigClarification blocker, int sites) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm(form));
+
+        assertThat(parsed.route()).isEqualTo(route);
+        assertThat(parsed.saveBlocker()).isEqualTo(blocker);
+        assertThat(parsed.suggestionSites()).isEqualTo(sites);
+    }
+
+    @Test
+    void shouldSaveTheBaseQuantity_whenABracketedOuFollowsTheSchedule() {
+        ParsedSig parsed = parser.parse("Instill 1 drop os QID x 7 days 1/2 ou (28)",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(parsed.frequencyCode()).isEqualTo("QID");
+        assertThat(parsed.suggestedQuantity()).isEqualTo(56);
+    }
+
+    /**
+     * A taper's clauses are read in one context decided per document: a step never rebuilds it from
+     * the whole text, so the parse grows in proportion to the length. Four times the steps take about
+     * four times as long (about 3.8 measured); rebuilding the context per step took about 10.5. Each
+     * time is the best of several runs after a warm-up, so a slow run does not fail the test.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"'1 OS daily x 1 day, then '", "'1 tab x1d, then '"})
+    void shouldGrowInProportionToTheLength_whenATaperRepeatsItsStep(String step) {
+        int steps = 7_800 / step.length();
+        String quarter = step.repeat(steps / 4);
+        String whole = step.repeat(steps);
+        for (int warmUp = 0; warmUp < 3; warmUp++) {
+            parser.parse(quarter, ProductContext.EMPTY);
+            parser.parse(whole, ProductContext.EMPTY);
+        }
+
+        double ratio = (double) bestParseNanos(whole) / bestParseNanos(quarter);
+
+        assertThat(ratio).as("time for four times the steps, as a multiple of one quarter").isLessThan(7.0);
+    }
+
+    private long bestParseNanos(String sig) {
+        long best = Long.MAX_VALUE;
+        for (int run = 0; run < 7; run++) {
+            long start = System.nanoTime();
+            parser.parse(sig, ProductContext.EMPTY);
+            best = Math.min(best, System.nanoTime() - start);
+        }
+        return best;
+    }
+
+    // A capital or dotted code outside the administration text (after a supply label), and an eye
+    // code before one final line break, give the routes the base parser saved.
+    @ParameterizedTest(name = "{0} saves route {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Qty: 30 then O.S. 2 times os         | os",
+        "Qty: 30 daily o.S. 2 1/2 ou mg Apply | ou"
+    })
+    void shouldReadTheSiteAsBefore_whenACodeStandsBeforeTheAdministrationText(String sig, String route) {
+        assertThat(parser.parse(sig, ProductContext.EMPTY).route()).isEqualTo(route);
+    }
+
+    @Test
+    void shouldSaveTheEndEyeCode_whenOneLineBreakEndsTheDirections() {
+        assertThat(parser.parse("two INH o.S. \n", ProductContext.EMPTY).route()).isEqualTo("o.S.");
+        assertThat(parser.parse("Chew .5 x 7 days o.S. ½ per os oS \n", ProductContext.EMPTY).route()).isEqualTo("oS");
+    }
 }

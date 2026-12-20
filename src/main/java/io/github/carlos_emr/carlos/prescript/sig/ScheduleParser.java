@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.IntermittentCourse;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -507,6 +508,20 @@ public final class ScheduleParser {
         return clarifyIntermittent(dosing, schedule.route(), eyeContext);
     }
 
+    /**
+     * The eye sites the route reading sees: {@code sites} without those the lexer reads as the French
+     * "or" in the bracket-blanked {@code routeText} ({@link SigLexer#isFrenchOrInRouteText}).
+     */
+    private static List<SigToken> routeSites(List<SigToken> sites, String routeText, boolean eyeContext) {
+        List<SigToken> kept = new ArrayList<>(sites.size());
+        for (SigToken site : sites) {
+            if (!SigLexer.isFrenchOrInRouteText(routeText, site, eyeContext)) {
+                kept.add(site);
+            }
+        }
+        return kept.size() == sites.size() ? sites : kept;
+    }
+
     private ScheduleResult readAdministration(SigStep step, String dosing, boolean eyeContext) {
         EyePair pair = eyeContext ? eyeResolver.separateEyeDoses(dosing) : EyePair.NONE;
         if (pair == EyePair.UNSUPPORTED) {
@@ -519,7 +534,7 @@ public final class ScheduleParser {
         // the offsets of dosing, which the lexer's eye sites index.
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing)
                 .replaceAll(oral -> " PO" + " ".repeat(Math.max(1, oral.group().length() - 3)));
-        List<SigToken> eyeSites = step.eyeSitesIn(dosing);
+        List<SigToken> eyeSites = routeSites(step.eyeSitesIn(dosing), routeText, eyeContext);
         String route = routeResolver.resolve(routeText, eyeSites);
         if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair, eyeSites)) {
             return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);

@@ -166,7 +166,7 @@ public final class SigLexer {
             }
         }
         if (context.blankForm() && !context.eyeEvidence()) {
-            readWordsAsSitesBesideASite(tokens);
+            readWordsAsSitesBesideASite(tokens, context.siteSpelling());
         }
         return List.copyOf(tokens);
     }
@@ -176,8 +176,8 @@ public final class SigLexer {
      * ({@code 1 OU 2 sprays}) says the abbreviations of the text are not plain words, so one the
      * lexer read as a word before or after it is an eye site ({@code 1 OS BID x 7 days ou as directed}).
      */
-    private static void readWordsAsSitesBesideASite(List<SigToken> tokens) {
-        boolean site = false;
+    private static void readWordsAsSitesBesideASite(List<SigToken> tokens, boolean siteSpelling) {
+        boolean site = siteSpelling;
         for (SigToken token : tokens) {
             if (token.kind() == SigToken.Kind.EYE_SITE || isCapitalOr(token)) {
                 site = true;
@@ -657,6 +657,79 @@ public final class SigLexer {
             return new SigToken(SigToken.Kind.EYE_SITE, raw, site, start, end);
         }
         return new SigToken(SigToken.Kind.WORD, raw, raw.toLowerCase(Locale.ROOT), start, end);
+    }
+
+    /**
+     * Returns {@code true} when {@code text} writes {@code ou} or {@code os} other than as a plain
+     * lower-case word: dotted in any case ({@code o.s.}, {@code O.U}), or with a capital letter
+     * ({@code OS}, {@code Ou}, {@code oU}); {@code per os} is the oral route, not an abbreviation.
+     * On a blank form such a spelling is an eye site or a capital "or" wherever the lexer reads it,
+     * so it says the abbreviations of the direction are not plain words even where it stands outside
+     * the text being read (a supply line before the administration text).
+     *
+     * @param text String the whole direction, possibly {@code null}
+     * @return boolean {@code true} when such a spelling is written
+     */
+    public static boolean hasSiteSpelling(String text) {
+        if (text == null) {
+            return false;
+        }
+        int length = text.length();
+        for (int i = 0; i + 1 < length; i++) {
+            char o = text.charAt(i);
+            if ((o != 'o' && o != 'O') || (i > 0 && isWordCharOrDot(text.charAt(i - 1))) || followsPer(text, i)) {
+                continue;
+            }
+            boolean dotted = text.charAt(i + 1) == '.';
+            int letter = dotted ? i + 2 : i + 1;
+            if (letter >= length || "uUsS".indexOf(text.charAt(letter)) < 0) {
+                continue;
+            }
+            int after = letter + 1;
+            boolean standing = after >= length || !isWordChar(text.charAt(after));
+            boolean capital = o == 'O' || Character.isUpperCase(text.charAt(letter));
+            if (standing && (dotted || capital)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code per} and one space come just before {@code at} ({@code per os} is the oral route). */
+    private static boolean followsPer(String text, int at) {
+        return at >= 4 && Character.isWhitespace(text.charAt(at - 1))
+                && text.regionMatches(true, at - 4, "per", 0, 3)
+                && (at == 4 || !isWordChar(text.charAt(at - 5)));
+    }
+
+    private static boolean isWordCharOrDot(char c) {
+        return c == '.' || isWordChar(c);
+    }
+
+    /**
+     * Returns {@code true} when the route reading of {@code routeText} takes {@code site}, an eye site
+     * this lexer read in the dosing text, as the French "or". The schedule reads the route from the
+     * dosing text with its round brackets blanked ({@code 1/2 ou (28)} becomes {@code 1/2 ou  28 }),
+     * as the base parser did before rewriting the alternatives for the route, so a spelling that
+     * stands between two amounts only once the brackets are gone is "or" for the route and stays an
+     * eye site for every other reading (the sites counted, the eye context). The rule is the one of
+     * {@link #tokenize(String, LexContext)}: an undotted {@code ou} between two amounts, always when
+     * lower case, otherwise only with no eye context and not before an administration count.
+     *
+     * @param routeText  String the dosing text with brackets blanked, at the offsets of {@code site}
+     * @param site       SigToken an eye site this lexer read, indexing {@code routeText}
+     * @param eyeContext boolean whether the directions are read as eye directions
+     * @return boolean {@code true} when the route reading takes {@code site} as "or"
+     */
+    public static boolean isFrenchOrInRouteText(String routeText, SigToken site, boolean eyeContext) {
+        String raw = site.text();
+        if (site.kind() != SigToken.Kind.EYE_SITE || raw.length() != 2 || !raw.equalsIgnoreCase("ou")
+                || site.end() > routeText.length()) {
+            return false;
+        }
+        boolean lowerCase = raw.equals(raw.toLowerCase(Locale.ROOT));
+        return isBetweenAmounts(routeText, site.start(), site.end(), lowerCase)
+                && (lowerCase || (!eyeContext && !isAdministrationCountAt(routeText, site.end())));
     }
 
     /**

@@ -56,10 +56,12 @@ import java.util.Objects;
  *                       numbered from {@code 1}; one step when the text holds no taper join
  * @param written        SigStep the administration text as written, read as one step
  * @param reading        SigStep {@code administration}, read as one step
+ * @param clauses        LexContext the context the clause splitter reads this document's clauses and
+ *                       taper steps in, decided once per document so no step rebuilds it
  * @since 2026-12-20
  */
 public record SigDocument(SigText source, String administration, List<SigToken> tokens, boolean eyeContext,
-        List<SigStep> steps, SigStep written, SigStep reading) {
+        List<SigStep> steps, SigStep written, SigStep reading, LexContext clauses) {
 
     /**
      * Copies {@code tokens} and {@code steps}, and checks that {@code reading} reads {@code administration}.
@@ -71,6 +73,7 @@ public record SigDocument(SigText source, String administration, List<SigToken> 
     public SigDocument {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(administration, "administration");
+        Objects.requireNonNull(clauses, "clauses");
         Objects.requireNonNull(written, "written");
         Objects.requireNonNull(reading, "reading");
         tokens = List.copyOf(tokens);
@@ -81,6 +84,17 @@ public record SigDocument(SigText source, String administration, List<SigToken> 
         if (!administration.equals(reading.text())) {
             throw new IllegalArgumentException("the reading must read the administration text");
         }
+    }
+
+    /**
+     * A document whose clauses are read with no lexing context ({@link LexContext#NONE}).
+     *
+     * @throws NullPointerException     when any component is {@code null}
+     * @throws IllegalArgumentException as the canonical constructor
+     */
+    public SigDocument(SigText source, String administration, List<SigToken> tokens, boolean eyeContext,
+            List<SigStep> steps, SigStep written, SigStep reading) {
+        this(source, administration, tokens, eyeContext, steps, written, reading, LexContext.NONE);
     }
 
     /**
