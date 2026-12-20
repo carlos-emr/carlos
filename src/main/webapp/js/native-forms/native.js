@@ -310,6 +310,7 @@
             return printDocument(false, selection);
         }
         async function printDocument(all = false, selection) {
+            if (NativeChartRefresh.blocksReport(context)) return;
             const command = all ? 'previewall' : context.reportAction;
             const save = command === 'printall';
             if (!prepare('save') || (save && !confirmDoses('save'))) return;

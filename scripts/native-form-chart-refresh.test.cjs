@@ -69,6 +69,9 @@ test('acceptance stages the displayed date, requires manual saving and blocks a 
     global.window.alert = text => messages.push(text);
     tools.report('printUrl');
     assert.match(messages[0], /Save your changes/);
+    assert.equal(NativeChartRefresh.blocksReport(model.context), true);
+    assert.equal(NativeChartRefresh.blocksReport({}), false);
+    assert.equal(messages.length, 2);
 });
 
 test('unavailable, read-only and malformed proposals cannot stage anything', t => {

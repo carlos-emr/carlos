@@ -290,8 +290,7 @@ class NativeTools {
             throw new Error('Invalid print coverage');
     }
     report(key) {
-        if (this.changes.pending.size || this.context.pendingChartRefresh)
-            return window.alert('Save your changes before opening a report for this record.');
+        if (NativeChartRefresh.blocksReport(this.context, this.changes.pending.size)) return;
         if (!this.reportKeys.has(key)) return window.alert('Report unavailable.');
         const url = this.context[key];
         if (!url) return window.alert('Save and reopen this record to view the report.');
@@ -1524,6 +1523,12 @@ class NativeObservations {
 
 // The host supplies editor-only proposals. Keep the stored record separate from the displayed draft.
 class NativeChartRefresh {
+    static blocksReport(context, unsaved = false) {
+        if (!context.pendingChartRefresh && !unsaved) return false;
+        window.alert('Save your changes before opening a report for this record.');
+        return true;
+    }
+
     static review(model, readOnly) {
         const {context, fields} = model;
         const proposal = context.chartRefresh;

@@ -118,7 +118,8 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                 }
                 props = form.toProperties();
                 dob = form.getC_birthDate();
-                if (editing && Integer.valueOf(demographicNo).equals(demo.getDemographicNo())) {
+                if (editing && Integer.valueOf(demographicNo).equals(demo.getDemographicNo())
+                        && Integer.valueOf(existingID).equals(rourke2017Dao.latestRevision(demographicNo))) {
                     var changes = RourkeDemographics.changes(demo, props::getProperty);
                     props.putAll(changes);
                     updated = !changes.isEmpty();

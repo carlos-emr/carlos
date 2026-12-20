@@ -49,6 +49,14 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
         super(FormRourke2017.class);
     }
 
+    /** Select only the most recent revision for this chart, including records without a creation date. */
+    public Integer latestRevision(int patient) {
+        return entityManager.createQuery(
+                        "select max(r.id) from FormRourke2017 r where r.demographicNo = :patient", Integer.class)
+                .setParameter("patient", patient)
+                .getSingleResult();
+    }
+
     @SuppressWarnings("unchecked")
     public List<FormRourke2017> findAllDistinctForms(Integer demographicNo) {
         String sql = "select frm from FormRourke2017 frm where frm.demographicNo = ?1 and frm.id = (select max(frm2.id) from FormRourke2017 frm2 where frm2.formCreated = frm.formCreated and frm2.demographicNo = frm.demographicNo)";
