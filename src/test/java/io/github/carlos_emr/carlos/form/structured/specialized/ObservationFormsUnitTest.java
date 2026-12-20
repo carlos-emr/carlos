@@ -103,9 +103,78 @@ class ObservationFormsUnitTest {
     }
 
     @Test
+    void sharedExamDetailsDoNotActivateResultsOrReplaceRetainedHistory() {
+        row.setProperty("FTNeValue", "yes");
+        row.setProperty("iHypValue", "no");
+        row.setProperty("iExComments", "  previous eye exam  ");
+        amend("""
+                {"FTDate":"2026-03-01","FTComments":"foot review","iDate":"2026-03-02","iComments":"eye review"}
+                """);
+        assertThat(errors).isEmpty();
+        assertThat(changed).isEmpty();
+        for (String type : List.of("FTEx", "FTNe", "FTIs", "FTUl", "FTIn", "FTOt", "FTRe")) {
+            assertThat(row).containsEntry(type + "Date", "2026-03-01").containsEntry(type + "Comments", "foot review");
+        }
+        for (String type : List.of("iDia", "iHyp", "iOth", "iRef")) {
+            assertThat(row).containsEntry(type + "Date", "2026-03-02").containsEntry(type + "Comments", "eye review");
+        }
+        assertThat(row).containsEntry("FTNeValue", "yes").containsEntry("iHypValue", "no")
+                .containsEntry("iExComments", "  previous eye exam  ").doesNotContainKeys("DMValue", "PVDValue");
+    }
+
+    @Test
+    void onlyTheFinalDiagnosisStateDeterminesWhichMeasurementsNeedValidation() {
+        amend("""
+                {"iDate":"2026-03-01","FTComments":"foot","value_PVDValue_":true}
+                """);
+        assertThat(changed).contains("PVD", "FTNe").doesNotContain("iDia");
+        amend("""
+                {"iComments":"eye","value_DMValue_":true,"value_PVDValue_":false}
+                """);
+        assertThat(changed).contains("iDia", "iRef");
+        amend("""
+                {"iComments":"new eye","value_DMValue_":false,"FTComments":"new foot"}
+                """);
+        assertThat(changed).containsExactly("DM");
+        assertThat(row).doesNotContainKey("FTNeDate").containsEntry("iHypDate", "2026-03-01");
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void changingDiagnosesAndPlanPreservesDifferentMemberDatesAndComments() {
+        row.setProperty("FTExComments", "  foot one  ");
+        row.setProperty("FTNeComments", "foot two");
+        row.setProperty("FTNeDate", "2026-02-01");
+        row.setProperty("FTIsDate", "2026-02-03");
+        row.setProperty("iDiaComments", "eye one");
+        row.setProperty("iHypComments", "eye two");
+        row.setProperty("iExComments", "legacy");
+        var expected = new Properties();
+        expected.putAll(row);
+        expected.setProperty("Plan", "unrelated");
+        amend("{\"value_DMValue_\":true,\"value_PVDValue_\":true}");
+        amend("{\"value_DMValue_\":false,\"value_PVDValue_\":false,\"value_plan_\":\"unrelated\"}");
+        assertThat(row).isEqualTo(expected);
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void inactiveResultsRemainForbiddenEvenAlongsideValidSupportFields() {
+        for (String invalid : List.of(
+                "{\"iComments\":\"eye\",\"value_iDiaValue_\":true,\"value_iDiaValue__2\":false}",
+                "{\"value_FTNeValue_\":false,\"value_FTNeValue__2\":true,\"FTComments\":\"foot\"}",
+                "{\"iDate\":\"2026-02-01\",\"value_HbA1Date_\":\"2026-02-01\"}",
+                "{\"value_DiaCValue_\":true,\"iComments\":\"eye\"}")) {
+            assertThatThrownBy(() -> amend(invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        amend("{\"FTDate\":\"2025-02-29\",\"iComments\":\"" + "a".repeat(256) + "\"}");
+        assertThat(errors).hasSize(2);
+    }
+
+    @Test
     void rejectMalformedHiddenAndInactiveAnswers() {
         for (String invalid : List.of("{\"value_FTNeValue_\":true}", "{\"value_iExValue_\":true}",
-                "{\"value_WHRValue_\":\"1\"}", "{\"iComments\":\"inactive\"}", "{\"value_DMValue_\":\"yes\"}",
+                "{\"value_WHRValue_\":\"1\"}", "{\"value_HbA1Comments_\":\"inactive\"}", "{\"value_DMValue_\":\"yes\"}",
                 "{\"value_DpScValue_\":true,\"value_DpScValue__2\":true}", "{\"value_HTValue_\":\"x\\ny\"}",
                 "{\"provider_no\":\"123\"}", "{\"value_DMValue_\":true,\"value_DMValue_\":false}")) {
             assertThatThrownBy(() -> amend(invalid)).isInstanceOf(IllegalArgumentException.class);

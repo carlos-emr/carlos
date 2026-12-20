@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -128,7 +129,10 @@ class FrmVtSaveIntegrityIntegrationTest {
                 + "provider_no VARCHAR(10), visitCod VARCHAR(10), "
                 + "BPValue VARCHAR(10), BPDate VARCHAR(10), BPComments VARCHAR(255), "
                 + "WTValue VARCHAR(10), WTDate VARCHAR(10), WTComments VARCHAR(255), "
-                + "HTValue VARCHAR(10), HTDate VARCHAR(10), HTComments VARCHAR(255))");
+                + "HTValue VARCHAR(10), HTDate VARCHAR(10), HTComments VARCHAR(255), "
+                + "FTNeValue VARCHAR(10), FTNeDate VARCHAR(10), FTNeComments VARCHAR(255), FTExComments VARCHAR(255), "
+                + "iHypValue VARCHAR(10), iHypDate VARCHAR(10), iDiaDate VARCHAR(10), iDiaComments VARCHAR(255), "
+                + "iHypComments VARCHAR(255), iExComments VARCHAR(255))");
         jdbc.execute("CREATE TABLE measurements (id INT AUTO_INCREMENT PRIMARY KEY, demographicNo INT, "
                 + "type VARCHAR(10), dataField VARCHAR(30))");
 
@@ -241,6 +245,51 @@ class FrmVtSaveIntegrityIntegrationTest {
 
     private int measurementRows() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM measurements", Integer.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "exit"})
+    void inactiveExamDetailsAppendWithoutPostingRetainedResults(String mode) throws Exception {
+        jdbc.update("""
+                INSERT INTO formVTForm(ID, demographic_no, visitCod, FTNeValue, FTNeComments, FTExComments,
+                                       iHypValue, iDiaComments, iExComments)
+                VALUES (88, 101, '2026-03-05', 'yes', 'separate', 'old foot', 'no', 'old eye', 'retained')
+                """);
+        var original = jdbc.queryForMap("SELECT * FROM formVTForm WHERE ID=88");
+        var stored = new HashMap<String, String>();
+        original.forEach((key, value) -> stored.put(key, value == null ? null : value.toString()));
+        var forms = SpringUtils.getBean(EncounterFormDao.class);
+        when(forms.findPatientRecord("formVTForm", 88, 101)).thenReturn(stored);
+        when(forms.findNewestPatientHistory("formVTForm", "101"))
+                .thenReturn(new EncounterFormDao.HistoryRow(88, 101, null, null));
+        var binding = mock(SpecializedForms.Binding.class);
+        when(binding.patient()).thenReturn(101);
+        when(binding.source()).thenReturn(88);
+        when(binding.save(any(), any())).thenAnswer(call -> call.getArgument(1, IntSupplier.class).getAsInt());
+        request.setParameter("value(formId)", "88");
+        request.setParameter("structuredEditor", UUID.randomUUID().toString());
+        request.setParameter("nativeRevision", "88");
+        request.setParameter("nativePatch", """
+                {"FTDate":"2026-03-01","FTComments":"new foot","iComments":"new eye"}
+                """);
+        try (var host = mockStatic(SpecializedForms.class)) {
+            host.when(() -> SpecializedForms.select(eq(request), any(), eq("formVTForm"), eq(101), eq(88),
+                    eq(mode), anyString())).thenReturn(Optional.of(binding));
+            submit(mode);
+        }
+        verify(binding).save(any(), any());
+        assertThat(formRows()).isEqualTo(2);
+        assertThat(jdbc.queryForMap("SELECT * FROM formVTForm WHERE ID=88")).isEqualTo(original);
+        var appended = jdbc.queryForMap("SELECT * FROM formVTForm WHERE ID<>88");
+        assertThat(appended).containsEntry("FTNeDate", "2026-03-01")
+                .containsEntry("FTExComments", "new foot").containsEntry("FTNeComments", "new foot")
+                .containsEntry("iDiaComments", "new eye").containsEntry("iHypComments", "new eye")
+                .containsEntry("iExComments", "retained").containsEntry("FTNeValue", "yes").containsEntry("iHypValue", "no");
+        assertThat(appended.get("iDiaDate")).isNull();
+        assertThat(appended.get("iHypDate")).isNull();
+        assertThat(measurementRows()).isZero();
+        if ("save".equals(mode)) assertThat(response.getRedirectedUrl()).contains("SetupForm?formName=VTForm");
+        else assertThat(response.getForwardedUrl()).endsWith("formSaveAndExit.jsp");
     }
 
     @ParameterizedTest

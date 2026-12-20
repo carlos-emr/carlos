@@ -21,6 +21,8 @@ The [FHIR Questionnaire contract](standards.md) defines the input identities, ty
 
 ## Package ownership and expression language
 
+On Vascular Tracker, the examination dates and comments describe the group. Opening an examination section makes these four shared fields available on an editable worksheet, even with diabetes and peripheral vascular disease clear. The results still depend on their diagnoses. Changing a shared date updates that group's date columns. Changing only a comment preserves the dates. An unrelated edit must preserve any differences between the original member values. Saving an inactive group must never create a measurement for it.
+
 Each directory has one manifest and one primary definition. A release includes the complete inventory of approved JSON, PNG, PDF and rights files. Change the release identifier and manifest when any clinical rule, label, layout, help document or calculation changes. Retain the old bytes before deploying. Never infer a new historical interpretation from current HTML, free text, timestamps or a matching table name.
 
 | Package material | Shared runtime |

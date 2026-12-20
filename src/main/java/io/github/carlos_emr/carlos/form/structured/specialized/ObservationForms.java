@@ -98,6 +98,8 @@ public final class ObservationForms {
     /** Date/comments can fan out only to a single approved set of measurements. */
     private record Column(Kind kind, String display, List<String> writes, String type) {
         Column(Kind kind, String name, String type) { this(kind, name, List.of(name), type); }
+
+        boolean shared() { return writes.size() > 1; }
     }
 
     private static Map<String, Column> fields() {
@@ -278,21 +280,25 @@ public final class ObservationForms {
 
     /** Decode an explicit answer patch, preserving untouched blanks, whitespace and SQL NULLs. */
     static void apply(Properties row, JsonNode patch, Set<String> touched, List<String> errors) {
+        var support = new HashSet<String>();
         for (var entry : patch.properties()) {
             String key = entry.getKey();
             var field = FIELDS.get(key);
             var input = entry.getValue();
             checkInput(field, input);
-            if (!field.type.isEmpty()) touched.add(field.type);
+            if (!field.shared() && !field.type.isEmpty()) touched.add(field.type);
             if (field.kind == Kind.RADIO) {
                 applyRadio(row, patch, field);
             } else if (field.kind == Kind.CHECKBOX) {
                 if (input.booleanValue()) row.setProperty(field.display, "yes");
                 else row.remove(field.display);
             } else {
-                applyText(row, key, field, input.textValue(), touched, errors);
+                applyText(row, key, field, input.textValue(), support, errors);
             }
         }
+        // Shared dates and comments belong on the worksheet even without a diagnosis.
+        // Evaluate the final flags, so patch order cannot activate a result or stamp an inactive date.
+        support.stream().filter(type -> enabled(type, row)).forEach(touched::add);
         validateGroups(row, touched, errors);
     }
 
@@ -403,7 +409,7 @@ public final class ObservationForms {
     }
 
     private static void applyText(Properties row, String key, Column field, String value,
-                                  Set<String> touched, List<String> errors) {
+                                  Set<String> support, List<String> errors) {
         if (value.indexOf('\0') >= 0 || field.kind == Kind.TEXT && (value.contains("\r") || value.contains("\n"))) {
             throw new IllegalArgumentException("Invalid observation text");
         }
@@ -414,7 +420,7 @@ public final class ObservationForms {
             errors.add("Enter a valid date (yyyy-MM-dd) for " + field.display + ".");
         }
         for (String column : field.writes) row.setProperty(column, value);
-        if (field.writes.size() > 1) touched.addAll(GROUPS.get(editedGroup(key)));
+        if (field.shared()) support.addAll(GROUPS.get(editedGroup(key)));
     }
 
     private static String editedGroup(String key) {

@@ -28,16 +28,26 @@ const vm = require('node:vm');
 const runtime = join(__dirname, '../src/main/webapp/js/native-forms');
 const scripts = ['changes.js', 'observations.js'].map(file => readFileSync(join(runtime, file), 'utf8'));
 
-function worksheet({readOnly = false, validationErrors = []} = {}) {
+function worksheet({readOnly = false, validationErrors = [], initialPatchKeys = []} = {}) {
     const context = {
-        patient: 12, source: 44, revision: 48, validationErrors, sparse: true,
+        patient: 12, source: 44, revision: 48, validationErrors, initialPatchKeys, sparse: true,
         controller: {operations: ['save', 'exit']},
         worksheet: {
-            regions: ['eye'], conditional: [{region: 'eye', any: ['enabled'], keys: []}],
+            shared: {i: ['iDia', 'iHyp'], FT: ['FTEx', 'FTNe']},
+            regions: ['eye', 'foot'], conditional: [
+                {region: 'eye', any: ['dm'], keys: ['iDate', 'iComments', 'lab']},
+                {region: 'foot', any: ['dm', 'pvd'], keys: ['FTDate', 'FTComments', 'finding']}
+            ],
             captions: {}, negative: {when: 'negative'}, expanded: [], collapsed: []
         }
     };
-    const model = {context, fields: new Map([['plan', {type: 'textarea'}]]), groups: new Map()};
+    const record = {
+        plan: 'original', dm: false, pvd: false, iDate: '2025-03-01', iComments: 'eye',
+        FTDate: '2025-04-01', FTComments: 'foot', lab: '', finding: ''
+    };
+    const fields = new Map(Object.keys(record).map(key =>
+        [key, {type: typeof record[key] === 'boolean' ? 'checkbox' : 'text'}]));
+    const model = {context, fields, groups: new Map()};
     const status = {classList: {replace() {}}};
     const form = new EventTarget();
     const window = new EventTarget();
@@ -47,36 +57,39 @@ function worksheet({readOnly = false, validationErrors = []} = {}) {
         node.remove = () => controls.delete(node);
     };
     form.requestSubmit = () => form.dispatchEvent(new Event('submit', {cancelable: true}));
-    const sheet = {querySelectorAll: () => [{dataset: {region: 'eye'}}]};
+    const regions = context.worksheet.regions.map(region => ({dataset: {region}}));
+    const sheet = {querySelectorAll: () => regions};
     let handlers;
-    const input = {value: '', removeAttribute() {}};
+    const inputs = new Map([...fields.keys()].map(key => [key, {removeAttribute() {}}]));
     class FormView {
         constructor(data, callbacks) {
             this.model = data;
             handlers = callbacks;
-            this.inputs = new Map([['plan', input]]);
+            this.inputs = inputs;
         }
         build(locked) { this.readOnly = locked; }
-        refresh(record) { input.value = record.plan; }
+        refresh(values) { for (const [key, field] of inputs) field.value = values[key]; }
         controls(key) { return [this.inputs.get(key)]; }
         read(key) { return this.inputs.get(key)?.value; }
     }
     const SpecializedViews = {register(name, render) {
         assert.equal(name, 'vascular-tracker');
-        render({form, context, model, status, sheet, readOnly, record: {plan: 'original'}});
+        render({form, context, model, status, sheet, readOnly, record});
     }};
     const realm = vm.createContext({window, SpecializedViews, FormView, document: {createElement: () => ({})}});
     for (const script of scripts) vm.runInContext(script, realm);
-    const edit = value => {
-        input.value = value;
-        handlers.change('plan');
+    const edit = (value, key = 'plan') => {
+        assert.equal(inputs.get(key).disabled, false);
+        inputs.get(key).value = value;
+        handlers.change(key);
     };
     const dirty = () => {
         const event = new Event('beforeunload', {cancelable: true});
         Object.defineProperty(event, 'returnValue', {writable: true});
         return !window.dispatchEvent(event);
     };
-    return {form, window, status, controls, edit, dirty, action: handlers.action};
+    const posted = () => JSON.parse([...controls].find(node => node.name === 'nativePatch').value);
+    return {form, window, status, controls, edit, dirty, inputs, posted, ...handlers};
 }
 
 for (const reason of ['cancelled', 'invalid', 'exception']) {
@@ -135,4 +148,57 @@ test('Vascular Tracker rejects direct and programmatic saves from history', () =
     action('saveExit');
     assert.equal(controls.size, 0);
     assert.equal(form.requestSubmit(), false);
+});
+
+for (const mode of ['save', 'saveExit']) {
+    test('Vascular Tracker permits shared examination details without activating a result on ' + mode, () => {
+        const {edit, inputs, action, posted, toggle, window} = worksheet();
+        window.confirm = () => true;
+        toggle(['foot', 'eye']);
+        for (const key of ['finding', 'lab']) assert.equal(inputs.get(key).disabled, true);
+        const changes = {FTDate: '2025-03-12', FTComments: 'foot review', iDate: '2025-03-14', iComments: 'eye review'};
+        for (const [key, value] of Object.entries(changes)) edit(value, key);
+        action(mode);
+        assert.deepEqual(posted(), changes);
+    });
+}
+
+test('Switching diagnoses and reverting a shared answer do not rewrite stored examination details', () => {
+    const {edit, inputs, action, posted} = worksheet();
+    edit(true, 'pvd');
+    assert.equal(inputs.get('lab').disabled, true);
+    assert.equal(inputs.get('finding').disabled, false);
+    edit('temporary', 'FTComments');
+    edit('foot', 'FTComments');
+    edit(false, 'pvd');
+    edit(true, 'dm');
+    edit(false, 'dm');
+    edit('unrelated');
+    action('save');
+    assert.deepEqual(posted(), {plan: 'unrelated'});
+});
+
+test('A rejected shared answer survives retry while edited inactive results still block saving', () => {
+    const {edit, controls, action, posted, window} = worksheet({initialPatchKeys: ['iComments']});
+    let alerts = 0;
+    window.alert = () => alerts++;
+    edit(true, 'dm');
+    edit('7', 'lab');
+    edit(false, 'dm');
+    action('save');
+    assert.equal(alerts, 1);
+    assert.equal(controls.size, 0);
+    edit(true, 'dm');
+    edit('', 'lab');
+    edit(false, 'dm');
+    action('save');
+    assert.deepEqual(posted(), {iComments: 'eye'});
+});
+
+test('Examination details stay locked on a read-only worksheet', () => {
+    const {toggle, inputs, controls, action} = worksheet({readOnly: true});
+    toggle(['foot', 'eye']);
+    for (const key of ['iDate', 'iComments', 'FTDate', 'FTComments']) assert.equal(inputs.get(key).disabled, true);
+    action('save');
+    assert.equal(controls.size, 0);
 });

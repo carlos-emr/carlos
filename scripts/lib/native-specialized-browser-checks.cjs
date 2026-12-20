@@ -109,6 +109,45 @@ function medicationFixture(workflow) {
             chartQuantity: '10', writtenRepeats: '1', repeat: '2'}]};
 }
 
+async function checkVascularExamDetails(browser, path, open, readOnly) {
+    const original = {FTDate: '2024-06-01', FTComments: 'Foot note', iDate: '2024-06-02', iComments: 'Eye note'};
+    const record = {...open.record, ...original, value_DMValue_: false, value_PVDValue_: false};
+    const {page, close} = await mountSpecialized(browser, 'VTForm', path, {...open, readOnly, record});
+    try {
+        const field = key => page.locator('#item-' + key);
+        const examination = page.getByRole('button', {name: 'Examination >>', exact: true});
+        await page.locator('[data-region=showDetailTitle] button').click();
+        assert.equal(await field('FTComments').isVisible(), false);
+        await examination.click();
+        for (const [key, value] of Object.entries(original)) {
+            assert.equal(await field(key).isVisible(), true);
+            assert.equal(await field(key).inputValue(), value);
+            assert.equal(await field(key).isEditable(), !readOnly);
+        }
+        for (const key of ['value_FTNeValue_', 'value_iDiaValue_', 'value_HbA1Value_', 'value_DiaCValue_']) {
+            assert.equal(await field(key).isDisabled(), true);
+        }
+        if (readOnly) {
+            assert.deepEqual(await page.evaluate(() => window.posts), []);
+            return;
+        }
+        const edited = {FTDate: '2025-03-03', FTComments: 'Revised foot', iDate: '2025-03-04', iComments: 'Revised eye'};
+        for (const [key, value] of Object.entries(edited)) await field(key).fill(value);
+        await field('value_DMValue_').check();
+        await field('value_DMValue_').uncheck();
+        await examination.click();
+        for (const [key, value] of Object.entries(edited)) assert.equal(await field(key).inputValue(), value);
+        await page.locator('button[data-action=save]:visible').first().click();
+        const posts = await page.evaluate(() => window.posts);
+        assert.equal(posts.length, 1);
+        const entries = new URLSearchParams(posts[0]);
+        assert.deepEqual(entries.getAll('submit'), ['save']);
+        assert.deepEqual(JSON.parse(entries.get('nativePatch')), edited);
+    } finally {
+        await close();
+    }
+}
+
 async function checkVascularSubmission(page) {
     const form = page.locator('#native-form');
     const plan = page.locator('#item-value_plan_');
@@ -446,7 +485,11 @@ async function checkSpecialized(browser, data, workflow, {preview, artifact} = {
                 assert.equal(type, definition.fields[key].type, 'Missing or incorrect clinical field ' + key);
                 assert(labelled, 'Missing clinical label ' + key);
             }
-            if (formClass === 'VTForm') await checkVascularSubmission(page);
+            if (formClass === 'VTForm') {
+                await checkVascularExamDetails(browser, path, open, false);
+                await checkVascularExamDetails(browser, path, open, true);
+                await checkVascularSubmission(page);
+            }
             if (formClass === 'RhImmuneGlobulin' && index !== 2) await checkRhHistory(browser, path, open);
             if (formClass === 'BPMH') {
                 await page.locator('[data-remove-reported-medication]').click();

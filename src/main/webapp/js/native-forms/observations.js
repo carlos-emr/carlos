@@ -22,7 +22,7 @@
 /** Render the signed observation worksheet and submit explicit edits to its established controller. */
 SpecializedViews.register('vascular-tracker', ({form, model, context, record, readOnly, sheet, status}) => {
     const plan = context.worksheet;
-    if (!plan || !context.sparse || !plan.conditional?.length || !plan.regions?.length ||
+    if (!plan?.shared || !context.sparse || !plan.conditional?.length || !plan.regions?.length ||
             !context.controller.operations.includes('save') || !context.controller.operations.includes('exit')) {
         throw new Error('Missing observation contract');
     }
@@ -31,6 +31,19 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
     view.build(readOnly);
     view.refresh(record);
     const changes = new NativeChanges(view, record, () => {});
+    // Examination dates and notes describe a whole group. They remain editable when the
+    // clinician opens an inactive section, while its result controls still require a diagnosis.
+    const shared = new Set(Object.keys(plan.shared).flatMap(name => [name + 'Date', name + 'Comments']));
+    const initialValues = new Map();
+    const conditions = plan.conditional.map(({any, keys, region}) => {
+        for (const key of any) initialValues.set(key, view.read(key));
+        const results = [];
+        for (const key of keys) {
+            if (shared.has(key)) initialValues.set(key, view.read(key));
+            else results.push(key);
+        }
+        return {any, keys: results, region};
+    });
     const regions = new Map([...sheet.querySelectorAll('[data-region]')].map(node => [node.dataset.region, node]));
     if (regions.size !== plan.regions.length || !plan.regions.every(name => regions.has(name))) {
         throw new Error('Unbound observation regions');
@@ -62,7 +75,7 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
     }
     function dependencies() {
         const disabled = new Set();
-        for (const {any, keys, region} of plan.conditional) {
+        for (const {any, keys, region} of conditions) {
             const enabled = any.some(key => view.read(key));
             regions.get(region).hidden = !enabled;
             if (!enabled) for (const key of keys) disabled.add(key);
@@ -123,7 +136,12 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
         }
     }
     function activeObservations(patch) {
-        for (const {any, keys} of plan.conditional) {
+        // Restoring the displayed value must preserve historical flag spellings and differing
+        // member values. A rejected submission still carries the clinician's pending edits.
+        for (const [key, initial] of initialValues) {
+            if (!changes.initialPatchKeys.has(key) && patch[key] === initial) delete patch[key];
+        }
+        for (const {any, keys} of conditions) {
             if (any.some(key => view.read(key))) continue;
             for (const key of keys) {
                 if (Object.hasOwn(patch, key) && patch[key] === (record[key] ?? '')) delete patch[key];

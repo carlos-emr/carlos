@@ -71,7 +71,7 @@
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/wcb.css" integrity="sha384-cWEnOypPNxIg23FusSD862lSHZMwfB03QmgJIO4dVRZYECOzuwWdRfkImh10hNki">
     </c:if>
     <c:if test="${frame.formClass() eq 'VTForm'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-YSCqANKGgN2fTt5RxKg3MsuWmLoqa7MxS/7MXhSYotOt+NpVRajvDU+AvB1mgiNg"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-nAE4yuG77P/9+f4DrxIjiNry5IWqYLviGhR/N0xb+gMOwIbR86SD1i5iDhr0wxXW"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-DGEBHbhELYcKo8frdLfVKEuZeQEkGOmymlQvDJ6LrfvaS12gjnkuHAq6uOORGRbW">
     </c:if>
 </head>
