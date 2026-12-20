@@ -194,7 +194,7 @@ public class OnMohFileTransferService {
         List<String> infos = new ArrayList<>();
         List<String> errors = new ArrayList<>();
 
-        if (sourceFolder == null) {
+        if (sourceFolder != OnEdtFolder.INBOX) {
             errors.add(formatLocalized(locale, "billing.moveMohFiles.error.invalidFolder"));
             return new ArchiveOutcome(infos, errors);
         }

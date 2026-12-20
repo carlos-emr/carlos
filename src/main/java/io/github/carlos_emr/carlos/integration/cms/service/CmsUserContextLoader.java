@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.cms.dto.CmsRealIdentity;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsUserContext;
 import io.github.carlos_emr.carlos.integration.cms.support.CmsIdentifierSystems;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,6 +88,7 @@ public class CmsUserContextLoader {
      * @param clinicDao          ClinicDAO the clinic record
      * @param realIdentityParser CmsRealIdentityParser reads the token's {@code rid}
      */
+    @Autowired
     public CmsUserContextLoader(ProviderDao providerDao, SiteDao siteDao, ClinicDAO clinicDao,
                                 CmsRealIdentityParser realIdentityParser) {
         this(providerDao, siteDao, clinicDao, realIdentityParser, IsPropertiesOn::isMultisitesEnable);

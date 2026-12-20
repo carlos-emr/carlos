@@ -179,7 +179,14 @@ public class OnMohFiles2Action extends ActionSupport {
                             }
                         }
                         if (hasUnzipIntent) {
-                            performUnzip = true;
+                            if (displayFolder.directAccessPermitted()) {
+                                performUnzip = true;
+                            } else {
+                                WebUtils.addErrorMessage(
+                                        session,
+                                        OnMohFileTransferService.formatLocalized(
+                                                locale, "billing.moveMohFiles.error.invalidFolder"));
+                            }
                         }
                     }
                 }

@@ -302,6 +302,8 @@ def longest_common_contiguous(a: list[str], b: list[str], seed: int = 5) -> int:
     for i in range(len(a) - seed + 1):
         key = tuple(a[i:i + seed])
         for j in positions.get(key, ()):
+            if i > 0 and j > 0 and a[i - 1] == b[j - 1]:
+                continue
             length = seed
             while i + length < len(a) and j + length < len(b) and a[i + length] == b[j + length]:
                 length += 1
@@ -413,7 +415,7 @@ def audit_originality(
         if closest_ref is None:
             closest_ref = best_raw_contig_ref or best_norm_contig_ref
 
-        if n_tokens < 40 and (peak > 15.0 or best_raw_contig >= 20 or best_norm_contig >= 45):
+        if n_tokens < 40:
             verdict = "HUMAN_REVIEW"
             review += 1
         elif peak >= 30.0:
@@ -446,9 +448,10 @@ def audit_originality(
     return {
         "schemaVersion": 2,
         "checkedStreams": len(results),
+        "referenceStreams": len(ref_streams),
         "rejected": rejected,
         "humanReview": review,
-        "ok": len(results) > 0 and rejected == 0,
+        "ok": len(results) > 0 and len(ref_streams) > 0 and rejected == 0,
         "results": results,
     }
 
@@ -463,6 +466,8 @@ def main(argv: list[str] | None = None) -> int:
     def expand(items: list[Path]) -> list[Path]:
         out: list[Path] = []
         for it in items:
+            if not it.exists():
+                raise FileNotFoundError(f"Audit path does not exist: {it}")
             if it.is_dir():
                 out.extend(p for p in it.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS)
             elif it.is_file():

@@ -604,6 +604,9 @@ def verify_package_dir(
     expected_cb_sha = manifest.get("cleanBaseSha")
 
     for seal in seals:
+        if not isinstance(seal, dict):
+            errors.append(f"Malformed seal entry (expected object): {seal!r}")
+            continue
         stem = seal.get("stem", "")
         if not isinstance(stem, str) or not SAFE_STEM_RE.fullmatch(stem) or ".." in stem:
             errors.append(f"Invalid seal stem: {stem!r}")
@@ -1053,7 +1056,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--package-dir", type=Path, help="Provenance package directory to verify")
     mode.add_argument("--verify-backport-manifest", type=Path, help="Batch 9.0b 3-bucket backport manifest JSON")
-    parser.add_argument("--trust-roots", type=Path, default=DEFAULT_TRUST_ROOTS)
+    parser.add_argument("--trust-roots", type=Path, default=None)
     parser.add_argument("--repo", "--repo-root", dest="repo", type=Path, default=None)
     parser.add_argument("--pr-base-sha", default=None)
     parser.add_argument("--head-ref", default="HEAD")
@@ -1062,21 +1065,41 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", dest="as_json", action="store_true")
     args = parser.parse_args(argv)
 
-    if args.package_dir is not None:
-        errors = verify_package_dir(
-            args.package_dir,
-            args.trust_roots,
-            repo_root=args.repo,
-            pr_base_sha=args.pr_base_sha,
-            head_ref=args.head_ref,
-            historical_at_introducing_commit=args.historical_at_introducing_commit,
-        )
-    else:
+    def _run(resolved_trust_roots: Path) -> list[str]:
+        if args.package_dir is not None:
+            return verify_package_dir(
+                args.package_dir,
+                resolved_trust_roots,
+                repo_root=args.repo,
+                pr_base_sha=args.pr_base_sha,
+                head_ref=args.head_ref,
+                historical_at_introducing_commit=args.historical_at_introducing_commit,
+            )
         if args.repo is None or args.pr_base_sha is None:
             parser.error("--verify-backport-manifest requires --repo and --pr-base-sha")
-        errors = verify_backport_manifest(
-            args.verify_backport_manifest, args.repo, args.trust_roots, args.pr_base_sha, args.head_ref,
+        return verify_backport_manifest(
+            args.verify_backport_manifest, args.repo, resolved_trust_roots, args.pr_base_sha, args.head_ref,
         )
+
+    if args.trust_roots is not None:
+        errors = _run(args.trust_roots)
+    elif args.repo is not None and args.pr_base_sha is not None:
+        with tempfile.TemporaryDirectory() as td:
+            tr_root = Path(td)
+            arch = subprocess.Popen(
+                ["git", "-C", str(args.repo), "archive", "--format=tar", args.pr_base_sha, "scripts/ci/cleanroom/trust-roots"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=clean_git_env(),
+            )
+            tar_proc = subprocess.run(["tar", "-xf", "-", "-C", str(tr_root)], stdin=arch.stdout, capture_output=True)
+            _, arch_err = arch.communicate()
+            if arch.returncode != 0 or tar_proc.returncode != 0:
+                errors = [f"Failed to load trust roots from pr_base_sha {args.pr_base_sha}: {(arch_err or tar_proc.stderr).decode('utf-8', 'replace').strip()}"]
+            else:
+                errors = _run(tr_root / "scripts/ci/cleanroom/trust-roots")
+    else:
+        errors = _run(DEFAULT_TRUST_ROOTS)
 
     if args.as_json:
         print(json.dumps({"ok": not errors, "errors": errors}, indent=2))

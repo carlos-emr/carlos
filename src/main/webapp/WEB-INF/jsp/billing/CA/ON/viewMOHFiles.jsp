@@ -103,6 +103,13 @@
                value="${carlos:forHtmlAttribute(mohFilesViewModel.selectedFolder)}">
     </form>
 
+    <form id="mohUnzipForm" method="post"
+          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles">
+        <input type="hidden" id="unzipFilename" name="unzipfile" value="">
+        <input type="hidden" id="unzipFolder" name="folder"
+               value="${carlos:forHtmlAttribute(mohFilesViewModel.selectedFolder)}">
+    </form>
+
     <c:choose>
         <c:when test="${mohFilesViewModel.inboxSelected}">
             <form id="mohArchiveForm" method="post"
