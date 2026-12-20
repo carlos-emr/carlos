@@ -62,7 +62,10 @@ import java.util.List;
  *                                are saved, or {@code null} when saving is not blocked; read from this parse
  *                                (its eye context, schedule reading, taper reading and course check), so a
  *                                caller that asks whether to save and a caller that asks for a quantity are
- *                                answered by the same reading
+ *                                answered by the same reading. It answers whether the directions may be saved
+ *                                for the drug form: it depends only on the directions and the drug form, never
+ *                                on the typed dispense unit, the quantity or another field of the product
+ *                                context, so every context with the same drug form gives the same blocker
  * @param suggestionSites         int site multiplier for converting between a structured dose and a supply
  *                                quantity on the prescription card ({@code 2} bilateral per-eye, {@code 1}
  *                                standard or total, {@code 0} to withhold a suggestion); always {@code 0}
@@ -179,9 +182,12 @@ public record ParsedSig(
      * @param durationSpecified boolean {@code true} when step stated an explicit duration
      * @param prn               boolean {@code true} when step is as-needed
      * @param dispensingSites   int site multiplier ({@code 1}, {@code 2}, or {@code 0})
-     * @param courseTotal       ExactAmount exact unit total for this step, or {@code null}
+     * @param courseTotal       ExactAmount exact unit total for this step offered as a quantity, or {@code null}
      * @param intermittent      IntermittentCourse intermittent cycle if applicable, otherwise {@code null}
      * @param courseDropCount   String trailing parenthesized course drop total if present, otherwise {@code null}
+     * @param writtenCourseTotal ExactAmount exact unit total of the course as written, calculated whether or
+     *                          not it is offered as a quantity ({@code courseTotal} is {@code null} beside a
+     *                          typed dispense unit); {@code null} when no course total was calculated
      * @since 2026-12-15
      */
     public record DosingStep(
@@ -198,7 +204,8 @@ public record ParsedSig(
             int dispensingSites,
             ExactAmount courseTotal,
             IntermittentCourse intermittent,
-            String courseDropCount) {
+            String courseDropCount,
+            ExactAmount writtenCourseTotal) {
 
         /**
          * Normalizes nullable fields to safe defaults.

@@ -47,6 +47,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("ParsedSig invariants over the pinned inputs")
 class ParsedSigInvariantUnitTest {
 
+    private static final String EYE_FORM = "OPHTHALMIC SOLUTION";
+    /** An eye product whose quantity is typed in bottles: the prescriber's own quantity is kept. */
+    private static final ProductContext TYPED_BOTTLE = new ProductContext(EYE_FORM, "", "", "bottle", "1", "", false);
+
     private final SigParser parser = SigParser.DEFAULT;
 
     /**
@@ -124,6 +128,45 @@ class ParsedSigInvariantUnitTest {
         }
 
         assertThat(found).as("inputs with a suggested quantity that lacks a dose, frequency or course").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should not block an agreeing course drop count beside a typed dispense unit")
+    void shouldNotBlockAnAgreeingCourseCount_withATypedDispenseUnit() {
+        String sig = "Instill 1 drop OU BID x 7 days (28 drops)";
+        ParsedSig typed = parser.parse(sig, TYPED_BOTTLE);
+        ParsedSig formOnly = parser.parse(sig, ProductContext.ofForm(EYE_FORM));
+
+        assertThat(formOnly.saveBlocker()).isNull();
+        assertThat(typed.saveBlocker()).isNull();
+        assertThat(typed.suggestionSites()).isEqualTo(formOnly.suggestionSites()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("should not block a readable eye taper beside a typed dispense unit")
+    void shouldNotBlockAReadableEyeTaper_withATypedDispenseUnit() {
+        String sig = "Instill 1 drop OU BID x 7 days, then 1 drop OU daily x 7 days";
+        ParsedSig typed = parser.parse(sig, TYPED_BOTTLE);
+        ParsedSig formOnly = parser.parse(sig, ProductContext.ofForm(EYE_FORM));
+
+        assertThat(formOnly.saveBlocker()).isNull();
+        assertThat(typed.saveBlocker()).isNull();
+        assertThat(typed.suggestionSites()).isEqualTo(formOnly.suggestionSites());
+    }
+
+    @Test
+    @DisplayName("should keep blocking beside a typed dispense unit what the drug form alone blocks")
+    void shouldKeepTheSaveBlocked_withATypedDispenseUnit() {
+        String disagreeingCount = "Instill 1 drop OU BID x 7 days (20 drops)";
+        String unreadableTaper = "Instill 1 drop OU BID x 7 days, then 1 drop OU daily";
+
+        assertThat(parser.parse(disagreeingCount, ProductContext.ofForm(EYE_FORM)).saveBlocker())
+                .isEqualTo(SigClarification.COURSE);
+        assertThat(parser.parse(disagreeingCount, TYPED_BOTTLE).saveBlocker()).isEqualTo(SigClarification.COURSE);
+        assertThat(parser.parse(unreadableTaper, ProductContext.ofForm(EYE_FORM)).saveBlocker())
+                .isEqualTo(SigClarification.TAPER);
+        assertThat(parser.parse(unreadableTaper, TYPED_BOTTLE).saveBlocker()).isEqualTo(SigClarification.TAPER);
+        assertThat(parser.parse(unreadableTaper, TYPED_BOTTLE).suggestionSites()).isZero();
     }
 
     /** The product and prescription fields of a pinned input, as {@code SigOutputFormat} records them. */

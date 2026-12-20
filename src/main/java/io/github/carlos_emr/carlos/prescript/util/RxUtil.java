@@ -782,9 +782,11 @@ public class RxUtil {
      * <p>Zero is an answer, not an absence: the directions were read and a quantity must not be
      * suggested from them (a taper, a schedule that needs clarification, a separate dose in
      * parentheses, a daily limit, a written dispense count). {@link #eyeDirectionClarification}
-     * may still return {@code null} for the same directions; this method returns {@code 0} whenever
-     * that one returns a question for them, because both answers come from the one parse of the directions
-     * ({@link ParsedSig#suggestionSites()} and {@link ParsedSig#saveBlocker()}).
+     * may still return {@code null} for the same directions. For the same text (this method reads
+     * {@link #trimSpecial}), this method returns {@code 0} whenever that one returns a question,
+     * because both answers come from the one parse of that text ({@link ParsedSig#suggestionSites()}
+     * and {@link ParsedSig#saveBlocker()}); a caller that passes other text, such as the untrimmed
+     * directions, can get answers from two parses.
      *
      * @param rx RxPrescriptionData.Prescription staged prescription, possibly with a product heading
      *           and dispensing footer; must not be {@code null}

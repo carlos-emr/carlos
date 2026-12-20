@@ -114,9 +114,10 @@ public final class SigParser {
         String instructions = administrationText(written, ctx.drugForm(), false);
         boolean eyeContext = eyeResolver.isEyeDirection(instructions, ctx.drugForm());
         SigClarification scheduleClarification = scheduleClarification(instructions, eyeContext);
-        ParsedSig parsed = parseInstructions(written, instructions, ctx, eyeContext, scheduleClarification);
+        Reading reading = readInstructions(written, instructions, ctx, eyeContext, scheduleClarification);
+        ParsedSig parsed = reading.parsed();
 
-        SigClarification blocker = saveBlocker(instructions, eyeContext, scheduleClarification, parsed);
+        SigClarification blocker = saveBlocker(instructions, eyeContext, scheduleClarification, reading);
         int sites = blocker != null || withholdsSuggestion(written, instructions) ? 0 : parsed.suggestionSites();
         ParsedSig.Builder answered = parsed.toBuilder().saveBlocker(blocker).suggestionSites(sites);
 
@@ -138,17 +139,21 @@ public final class SigParser {
     /**
      * Returns the question that must be answered before the directions are saved, read from the
      * parse of the whole directions: a schedule that needs clarification in any step; for an eye
-     * direction, a course of two or more steps that was not read as a taper, or a written course
-     * drop count with no course total to agree with it.
+     * direction, a course of two or more steps whose steps could not be read as a taper, or a
+     * written course drop count with no written course total to agree with it.
+     *
+     * <p>Whether the directions may be saved depends on the directions and the drug form, not on
+     * whether a quantity is offered: the taper reading and the written course total are kept
+     * whether or not a typed dispense unit keeps the prescriber's own quantity.
      *
      * @param instructions          String administration text of the whole directions
      * @param eyeContext            boolean {@code true} when the directions are read as eye directions
      * @param scheduleClarification SigClarification the first schedule question a dosing step asks, or {@code null}
-     * @param parsed                ParsedSig the parse of {@code instructions}
+     * @param reading               Reading the parse of {@code instructions}
      * @return SigClarification the blocking question, or {@code null} when saving is not blocked
      */
     private SigClarification saveBlocker(String instructions, boolean eyeContext,
-            SigClarification scheduleClarification, ParsedSig parsed) {
+            SigClarification scheduleClarification, Reading reading) {
         if (scheduleClarification != null) {
             return scheduleClarification;
         }
@@ -156,10 +161,11 @@ public final class SigParser {
             return null;
         }
         if (splitter.hasMultipleDosingSteps(instructions)) {
-            // Two or more steps were read as one course only when the parse read them as a taper.
-            return parsed.tapered() ? null : SigClarification.TAPER;
+            // Two or more steps are one course only when every step was readable as a taper step.
+            return reading.taperRead() ? null : SigClarification.TAPER;
         }
-        if (eyeResolver.eyeDoseClause(instructions).courseCount() != null && parsed.courseTotal() == null) {
+        if (eyeResolver.eyeDoseClause(instructions).courseCount() != null
+                && writtenCourseTotal(reading.parsed()) == null) {
             return SigClarification.COURSE;
         }
         return null;
@@ -224,30 +230,49 @@ public final class SigParser {
         boolean eyeContext = inheritedEyeContext || eyeResolver.isEyeDirection(instructions, ctx.drugForm());
         SigClarification clarification = splitter.hasTaperSeparator(instructions)
                 ? scheduleClarification(instructions, eyeContext) : null;
-        return parseInstructions(written, instructions, ctx, eyeContext, clarification);
+        return readInstructions(written, instructions, ctx, eyeContext, clarification).parsed();
     }
+
+    /**
+     * The parse of one administration text, and whether its steps were readable as a taper
+     * ({@code taperRead}) whether or not the taper was the result: a typed dispense unit keeps the
+     * prescriber's own quantity, so a readable taper is not offered as one then.
+     */
+    private record Reading(ParsedSig parsed, boolean taperRead) {}
 
     /**
      * Parses the administration text {@code instructions} of {@code written}: refused when a step's
      * schedule needs clarification ({@code scheduleClarification}, read only for directions with a
-     * taper separator), else as a taper, a sequence of unit doses or a single step.
+     * taper separator), else as a taper (only without a typed dispense unit), a sequence of unit
+     * doses or a single step.
      */
-    private ParsedSig parseInstructions(String written, String instructions, ProductContext ctx,
+    private Reading readInstructions(String written, String instructions, ProductContext ctx,
             boolean eyeContext, SigClarification scheduleClarification) {
+        boolean taperRead = false;
         if (splitter.hasTaperSeparator(instructions)) {
             if (scheduleClarification != null) {
-                return ParsedSig.refused(written, scheduleClarification, ctx.customNote());
+                return new Reading(ParsedSig.refused(written, scheduleClarification, ctx.customNote()), false);
             }
-            ParsedSig taper = parseTaper(written, instructions, ctx, eyeContext);
-            if (taper != null) {
-                return taper;
+            ParsedSig taper = readTaper(written, instructions, ctx, eyeContext);
+            taperRead = taper != null;
+            if (taperRead && !ctx.hasQuantityUnit()) {
+                return new Reading(taper, true);
             }
             if (!ctx.hasQuantityUnit() && splitter.hasMultipleDosingSteps(instructions)) {
                 ParsedSig unitDoses = parseUnitDoseSequence(written, instructions, ctx, eyeContext);
-                return unitDoses != null ? unitDoses : ParsedSig.refused(written, SigClarification.TAPER, ctx.customNote());
+                return new Reading(unitDoses != null
+                        ? unitDoses : ParsedSig.refused(written, SigClarification.TAPER, ctx.customNote()), false);
             }
         }
-        return parseSingleStep(written, instructions, ctx, eyeContext);
+        return new Reading(parseSingleStep(written, instructions, ctx, eyeContext), taperRead);
+    }
+
+    /**
+     * The total of the course a single-step parse read as written, whether or not it is offered as
+     * a quantity: {@code null} when no course total was calculated or the step was refused.
+     */
+    private static ExactAmount writtenCourseTotal(ParsedSig step) {
+        return step.steps().size() == 1 ? step.steps().get(0).writtenCourseTotal() : null;
     }
 
     /**
@@ -455,7 +480,7 @@ public final class SigParser {
         DosingStep step = new DosingStep(
                 1, dose.minDose(), dose.maxDose(), dose.method(), finalRoute, frequencyCode,
                 finalDuration, dur.durationUnit(), durationSpecified, prn, sites,
-                courseTotal, intermittent, courseDropCount);
+                courseTotal, intermittent, courseDropCount, writtenCourseTotal);
 
         return ParsedSig.builder(written, ctx.customNote())
                 .steps(List.of(step))
@@ -478,10 +503,14 @@ public final class SigParser {
                 .build();
     }
 
-    private ParsedSig parseTaper(String written, String instructions, ProductContext ctx, boolean eyeContext) {
-        if (ctx.hasQuantityUnit()) {
-            return null;
-        }
+    /**
+     * Reads {@code instructions} as a taper: every step states a dose, a frequency and a course
+     * whose total was calculated. The reading does not depend on a typed dispense unit (each step's
+     * written course total is summed); the caller offers it as the result only without one.
+     *
+     * @return ParsedSig the taper, or {@code null} when a step cannot be read as a taper step
+     */
+    private ParsedSig readTaper(String written, String instructions, ProductContext ctx, boolean eyeContext) {
         List<String> segments = splitter.splitTaperSteps(instructions);
         int segmentCount = segments.size();
         if (segmentCount > 1 && splitter.isTaperEndMarker(segments.get(segmentCount - 1))) {
@@ -509,11 +538,12 @@ public final class SigParser {
                 return null;
             }
             ParsedSig stepParsed = parseInternal(stepText, stepCtx, eyeContext);
-            if (stepParsed.courseTotal() == null || !stepParsed.durationSpecifiedByUser()
+            ExactAmount stepTotal = writtenCourseTotal(stepParsed);
+            if (stepTotal == null || !stepParsed.durationSpecifiedByUser()
                     || stepParsed.frequencyCode().isEmpty() || stepParsed.maxDose().isZero()) {
                 return null;
             }
-            courseTotal = courseTotal.plus(stepParsed.courseTotal());
+            courseTotal = courseTotal.plus(stepTotal);
             BigDecimal stepDays = new BigDecimal(stepParsed.duration())
                     .multiply(BigDecimal.valueOf(DispenseCalculator.findNDays(stepParsed.durationUnit())));
             totalDays = totalDays.add(stepDays).min(BigDecimal.valueOf(Integer.MAX_VALUE));
@@ -529,7 +559,8 @@ public final class SigParser {
             steps.add(new DosingStep(
                     i + 1, base.minDose(), base.maxDose(), base.method(), base.route(),
                     base.frequencyCode(), base.duration(), base.durationUnit(), true,
-                    base.prn(), base.dispensingSites(), base.courseTotal(), base.intermittent(), base.courseDropCount()));
+                    base.prn(), base.dispensingSites(), base.courseTotal(), base.intermittent(), base.courseDropCount(),
+                    base.writtenCourseTotal()));
         }
 
         DosingStep first = steps.get(0);
