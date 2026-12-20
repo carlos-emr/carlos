@@ -478,7 +478,12 @@
             }
             if (Object.hasOwn(result, 'error')) return saveUnconfirmed(result.error);
             const edits = laterAnswers();
-            if (edits.length) return retainDraft(result.formId, edits);
+            if (edits.length) {
+                retainDraft(result.formId, edits);
+                // Staying on the draft bypasses the normal Save and Exit completion pages.
+                window.refreshEncounterForms(window, String(result.patient));
+                return;
+            }
             clearInterval(timer);
             leaving = true;
             showReceipt(result);

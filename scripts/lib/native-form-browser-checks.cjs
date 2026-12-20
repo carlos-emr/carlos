@@ -22,6 +22,7 @@
 // Exercise the actual inert JSP body, pinned scripts and native POST contract
 // without patient records, a database, clinical packages or external traffic.
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {layoutSources, checkIdentity} = require('../native-form-fhir-schema.cjs');
@@ -29,11 +30,30 @@ const root = join(__dirname, '../../src/main/webapp');
 const jsp = readFileSync(join(root, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
 const fixture = require('../../src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features.json');
 const body = jsp.slice(jsp.indexOf('<body>'), jsp.indexOf('</body>')).replace(/\$\{[^}]+}/g, '');
-const scripts = [...jsp.matchAll(/src="[^"]*?\}\/([^"]+)"/g)].map(m => m[1]);
-const styles = [...jsp.matchAll(/href="[^"]*?\}\/([^"]+\.css)"/g)].map(m => m[1]);
+const pinned = pinnedAssets(jsp);
+const scripts = [...pinned.keys()].filter(file => pinned.get(file).script);
+const styles = [...pinned.keys()].filter(file => !pinned.get(file).script);
 const hostStyles = readFileSync(join(root, 'WEB-INF/jsp/includes/global-head.jspf'), 'utf8');
 const bootstrap = hostStyles.match(/href="[^"]*?\}\/(library\/bootstrap\/[^"]+\/bootstrap\.min\.css)"/)?.[1];
 const icons = new Set(['/images/clear.png', '/images/cal.gif', '/form/graphics/Checkmark_L.gif', '/form/graphics/Checkmark_Lwhite.gif']);
+
+// Keep the JSP's entire cache-keyed URL for browser matching. Only the local
+// filesystem lookup excludes the version, and every loaded file must match SRI.
+function pinnedAssets(source) {
+    const assets = new Map();
+    const tags = /<(?:script\b[^>]*?\bsrc|link\b[^>]*?\bhref)="[^"]*?\}\/([^"]+)"([^>]*)>/g;
+    for (const [tag, url, attributes] of source.matchAll(tags)) {
+        const script = tag.startsWith('<script');
+        if (!script && url === 'images/favicon.ico') continue;
+        const parts = /^((?:[\w-]+\/)+[\w.-]+\.(js|css))(?:\?v=[1-9]\d*)?$/.exec(url);
+        assert(parts && (parts[2] === 'js') === script && !assets.has(url), 'Invalid clinical asset ' + url);
+        const path = join(root, parts[1]);
+        const integrity = 'sha384-' + createHash('sha384').update(readFileSync(path)).digest('base64');
+        assert.equal(attributes.match(/\sintegrity="([^"]+)"/)?.[1], integrity, 'Stale clinical asset ' + url);
+        assets.set(url, {script, path, integrity});
+    }
+    return assets;
+}
 
 // Only the host's fixed pictograms can use a relative URL. Clinical images
 // must come from the digest-verified package, never an external HTTP request.
@@ -53,7 +73,7 @@ async function loadStyles(page, geometry) {
     // global-head.jspf loads Bootstrap on every form. Leaving out its visually-hidden rule
     // puts a heading above the study forms and shifts every control.
     await page.addStyleTag({path: join(root, bootstrap)});
-    for (const file of styles) await page.addStyleTag({path: join(root, file)});
+    for (const file of styles) await page.addStyleTag({path: pinned.get(file).path});
 }
 
 // Mirror the server's equality check before using the FHIR attachment.
@@ -213,7 +233,7 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
         };
         window.listens = (node, event) => events.get(node)?.has(event);
     });
-    for (const file of scripts) await page.addScriptTag({path: join(root, file)});
+    for (const file of scripts) await page.addScriptTag({path: pinned.get(file).path});
     assert.equal(await page.locator('#native-form').evaluate(node => node.inert), invalid,
         'Unexpected startup result: ' + await page.locator('#status').textContent());
     const submit = async (selector = '[data-action="save"]') => {
@@ -2172,6 +2192,7 @@ async function nativeBrowserChecks(browser) {
     console.log('PASS invalid layout sizes, unknown metrics, page bounds and unsafe links fail closed');
 }
 module.exports = nativeBrowserChecks;
+module.exports.pinnedAssets = pinnedAssets;
 module.exports.mount = mount;
 module.exports.hostChoices = hostChoices;
 module.exports.projectGeometry = projectGeometry;

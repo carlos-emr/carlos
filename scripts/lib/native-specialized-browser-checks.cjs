@@ -22,10 +22,9 @@
 // Render the same inert frame and integrity-pinned assets as the specialized clinical controllers.
 // All records, permissions and browser postbacks are synthetic. No database or external traffic.
 const assert = require('node:assert/strict');
-const {createHash} = require('node:crypto');
 const {readFileSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
-const {iconPath} = require('./native-form-browser-checks.cjs');
+const {iconPath, pinnedAssets} = require('./native-form-browser-checks.cjs');
 const root = join(__dirname, '../../src/main/webapp');
 
 function frame(formClass, action) {
@@ -37,19 +36,15 @@ function frame(formClass, action) {
     assert(body.includes('structuredEditor') && body.includes('id="native-form"'));
     const shared = readFileSync(join(root, 'WEB-INF/jsp/includes/global-head.jspf'), 'utf8');
     const sharedStyles = [...shared.matchAll(/href="[^"]*?\}\/([^"]+\.css)"/g)].map(m => m[1]);
-    const headers = [...code.matchAll(/(href|src)="[^"]*?\}\/([^"]+)" integrity="([^"]+)"/g)];
     const assets = new Map();
     const lines = sharedStyles.map(file => {
         assets.set('/' + file, join(root, file));
         return '<link rel="stylesheet" href="/' + file + '">';
     });
-    for (const [, attribute, file, expected] of headers) {
-        const path = join(root, file);
-        const actual = 'sha384-' + createHash('sha384').update(readFileSync(path)).digest('base64');
-        assert.equal(actual, expected, 'Stale clinical asset ' + file);
-        assets.set('/' + file, path);
-        lines.push(attribute === 'href' ? '<link rel="stylesheet" href="/' + file + '">' :
-            '<script defer src="/' + file + '"></script>');
+    for (const [url, {script, path, integrity}] of pinnedAssets(code)) {
+        assets.set('/' + url, path);
+        lines.push(script ? '<script defer src="/' + url + '" integrity="' + integrity + '"></script>' :
+            '<link rel="stylesheet" href="/' + url + '" integrity="' + integrity + '">');
     }
     assert(assets.has('/js/native-forms/specialized.js'));
     return {assets, html: '<!doctype html><html lang="en"><head><meta charset="UTF-8">' +
@@ -81,7 +76,7 @@ async function mountSpecialized(browser, formClass, action, payload, {capturePos
         const url = new URL(request.url());
         if (request.method() === 'GET' && url.origin === 'http://fixture.invalid') {
             if (url.pathname === '/form/launch') return route.fulfill({contentType: 'text/html', body: html});
-            const file = assets.get(url.pathname) ?? iconPath(request);
+            const file = assets.get(url.pathname + url.search) ?? iconPath(request);
             if (file) return route.fulfill({path: file});
         }
         errors.push('Unapproved clinical request ' + request.resourceType());

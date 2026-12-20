@@ -117,7 +117,7 @@
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js?v=2" integrity="sha384-aTaN+WbtXztUnuZGkdl6tM0V0fdn4PlS/4hKFIGNMRQraPoPX0hDCgJqLpT4tNwN"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=5" integrity="sha384-cG7+wjV7FVSme034/TkBUDdVsW93qr4mVM+BVLmEHtn35epp+wngIH5/JCBuL3o7"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=2" integrity="sha384-cE//aEgyBktIrUQ7UbMZWuJto6qWp9Rmuax9xkpBNqKCFWUqJi/a7D8asxVqLSx9"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=3" integrity="sha384-6IvtXEKaRftS1GvUccH3XntmiESLXF9jXr/7r6JWxzs0cIdD1owU4wNePAiIZ6Tc"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->

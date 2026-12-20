@@ -59,7 +59,7 @@ function packages(roots) {
             for (const layout of layouts) {
                 const variant = variants.get(layout.name);
                 assert(variant, 'Missing layout declaration');
-                Object.assign(layout, layoutContext(variant, pictures, layout.name));
+                Object.assign(layout, layoutContext(variant, pictures));
             }
             result.set(entry.name, {layouts, pictures});
         }
@@ -68,13 +68,10 @@ function packages(roots) {
     return result;
 }
 
-function layoutContext(assets, pictures, name) {
+function layoutContext(assets, pictures) {
     const geometry = projectGeometry(assets);
     const scoring = assets.get('assets/scoring.json');
-    const context = {scoring};
-    // Keep the existing primary preview fixture. Alternate layouts must never
-    // receive the presentation or geometry of another release by accident.
-    if (geometry || name !== 'form.json') context.layout = assets.get('assets/presentation.json')?.layout;
+    const context = {scoring, layout: assets.get('assets/presentation.json')?.layout};
     let banner;
     if (geometry) {
         const workflow = assets.get('assets/workflow.json');
@@ -146,7 +143,7 @@ async function run() {
                         continue;
                     }
                     composed = Boolean(context.geometry);
-                    const result = await page.evaluate(async ({definition, images, context, banner}) => {
+                    const exercise = settings => page.evaluate(async ({definition, images, context, banner}) => {
                         // A paged renderer moves the navigation into its own toolbar.
                         // Restore the outer host before loading another installed form.
                         const sheet = document.getElementById('sheet');
@@ -160,11 +157,37 @@ async function run() {
                         const view = new FormView(model, {
                             action(name) { actions.push(name); },
                             navigate(number) { routes.push(number); },
+                            step(delta) { view.select(view.index + delta); },
                             reset(keys) {
                                 if (!model.resets.has(keys)) throw new Error('Unknown reset');
                                 for (const key of keys) view.inputs.get(key).checked = false;
                             }
                         });
+                        // The full host screen test covers clinical validation. Here exercise the
+                        // actual navigation controls and the single moving action bar in both modes.
+                        function verifySteps() {
+                            if (!tabs.hidden || !view.previous || !view.next) throw new Error('Missing step controls');
+                            const last = view.panels.length - 1;
+                            function check(index) {
+                                if (view.index !== index || view.panels.some((p, i) => p.hidden !== (i !== index)) ||
+                                    view.previous.hidden !== (index === 0) || view.next.hidden !== (index === last)) {
+                                    throw new Error('Incorrect step navigation');
+                                }
+                                if (context.layout.stepTable && !view.panels[index].contains(view.next)) {
+                                    throw new Error('Step controls on another sheet');
+                                }
+                            }
+                            view.select(0);
+                            check(0);
+                            for (let i = 1; i <= last; i++) {
+                                view.next.click();
+                                check(i);
+                            }
+                            for (let i = last - 1; i >= 0; i--) {
+                                view.previous.click();
+                                check(i);
+                            }
+                        }
                         const values = Object.create(null);
                         const chosen = new Set();
                         for (const [key, field] of model.fields) {
@@ -253,7 +276,8 @@ async function run() {
                                         throw new Error('Wrong tab');
                                 }
                             }
-                            view.select(-1);
+                            if (context.layout?.sequential) verifySteps();
+                            else view.select(-1);
                             await Promise.all([...document.images].map(image => image.decode()));
                             if (!view.readOnly) {
                                 for (const [button, keys] of view.resets) {
@@ -267,8 +291,10 @@ async function run() {
                         }
                         window.previewForm = view;
                         return {pages: view.panels.length, fields: view.inputs.size, readOnly: view.readOnly};
-                    }, {definition: doc, images: pictures, banner: composed ? banner : undefined,
-                        context});
+                    }, {definition: doc, images: pictures, banner: composed ? banner : undefined, context: settings});
+                    // Retain the plain fallback round trip as well as the installed presentation.
+                    if (!composed && context.layout) await exercise({scoring: context.scoring});
+                    const result = await exercise(context);
                     if (preview && name === 'form.json') {
                         // Separate empty review screens from round-trip assertions and clinical evidence.
                         // These are layout previews with no chart endpoints or write access.

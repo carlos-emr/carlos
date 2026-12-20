@@ -205,7 +205,7 @@ function legacyVisit(year, id) {
     section('let validationFailedMessage =', 'let limitRowsTextAreas =')).replaceAll(/<fmt:message [^>]*\/>/g, 'Confirm')
     .replaceAll('<%=request.getContextPath()%>', '/carlos').replaceAll('<%=project_home%>', 'carlos');
   const handlers = {};
-  const requests = [], history = [], manual = [], graphs = [], popups = [], redirects = [], exits = [];
+  const requests = [], history = [], manual = [], graphs = [], popups = [], redirects = [], exits = [], refreshes = [];
   const status = {getClientRects: () => [{}], setAttribute(key, value) { this[key] = value; }};
   const note = {name: 'note', type: 'text', value: 'First'};
   const prompts = [], changes = [];
@@ -301,6 +301,7 @@ function legacyVisit(year, id) {
     setDefaultValues() {}, calcAge() {}, calcDefaultCurUnit() {}, adjustSizes() {},
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
+      refreshEncounterForms: (source, ...args) => { refreshes.push([source === ctx.window, ...args]); },
       open: (...args) => { popups.push(args); }, history: browserHistory},
     confirm: () => true, popPage: url => graphs.push(new URL(url)),
     setInterval(callback) { intervals.add(callback); return callback; },
@@ -316,7 +317,7 @@ function legacyVisit(year, id) {
   };
   const graph = () => ctx.onGraph('/form?formId=' + id + '&__cfgfile=a&__cfgfile=b', 'growth');
   return {form, prior, no, hint, note, handlers, saver, requests, history, manual, graphs, popups, status, ctx, intervals,
-    redirects, exits, graph, links, spaces, date, changes, prompts, warns, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
+    redirects, exits, refreshes, graph, links, spaces, date, changes, prompts, warns, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -349,8 +350,10 @@ test('manual Save and Save and Exit reload the confirmed visit when a newer meas
       if (exit) f.ctx.onSaveExit();
       else f.ctx.onSave();
       height.value = '53';
+      assert.deepEqual(f.refreshes, []);
       f.manual[0].respond(exit ? {action: 'exit', patient: 555005, formId: 18} : saved(year, 18));
       await settle();
+      assert.deepEqual(f.refreshes, [[true, '555005']]);
       assert.equal(f.manual[0].body.get(height.name), '52');
       assert.equal(height.value, '53');
       assert.deepEqual([...f.exits, ...f.redirects], []);
@@ -408,6 +411,7 @@ test('Save carries only a valid submitted appointment into the confirmed visit',
       f.manual[0].respond(receipt);
       await settle();
       assert.deepEqual(f.redirects, [receipt.redirect + suffix]);
+      assert.deepEqual(f.refreshes, [], 'The normal completion page refreshes the chart');
       assert.equal(f.warns(), false);
       assert.deepEqual(f.history, []);
     }
@@ -514,6 +518,7 @@ for (const year of [2017, 2020]) {
     f.manual[0].respond({action: 'exit', patient: 555005, formId: 20});
     await settle();
     assert.deepEqual(f.exits, [[true, '555005', '']]);
+    assert.deepEqual(f.refreshes, [], 'The normal exit refreshes the chart');
     assert.deepEqual(f.redirects, []);
     assert.equal(f.saver.changed, false);
   });
@@ -656,7 +661,7 @@ function assertRetained(f, message) {
   assert.equal(f.ctx.onPrint(), true);
   f.graph();
   assert.equal(f.graphs[0].searchParams.get('formId'), '12');
-  assert.deepEqual([...f.history, ...f.redirects, ...f.exits], []);
+  assert.deepEqual([...f.history, ...f.redirects, ...f.exits, ...f.refreshes], []);
 }
 
 function dirtyVisit(year = 2020) {
@@ -751,7 +756,7 @@ test('both legacy editors load the pinned revision component after the shared ti
     ['form/form-completion.js', ''],
     ['js/native-forms/tools.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=5'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=2'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=3'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {

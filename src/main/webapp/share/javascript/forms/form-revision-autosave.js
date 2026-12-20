@@ -307,6 +307,8 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         if (!snapshot.acknowledge(result.formId)) {
             this.changed = true;
             this.announce(messages.newerEdits + this.updateLocation(result.formId));
+            // The acknowledged visit belongs in the chart even while the draft stays open.
+            window.refreshEncounterForms(window, String(result.patient));
             return;
         }
         this.changed = false;
