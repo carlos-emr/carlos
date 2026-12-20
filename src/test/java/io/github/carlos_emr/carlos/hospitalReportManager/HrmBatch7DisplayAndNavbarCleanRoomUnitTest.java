@@ -115,9 +115,14 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             assertThat(html.select("#hrmReportContent iframe[src*='disposition=inline']")).hasSize(1);
             assertThat(html.select("#hrmReportContent object, #hrmReportContent embed")).isEmpty();
 
-            // Version history table with Unknown date fallback and unavailable alert
-            assertThat(html.select("#duplicatesMessage tbody tr td:first-child a")).hasSize(2);
-            assertThat(html.getElementById("duplicatesMessage").text()).contains("Unknown date");
+            // Version history table with exact ver.id() link text, Unknown date fallback, and unavailable alert
+            var versionLinks = html.select("#duplicatesMessage tbody tr td:first-child a");
+            assertThat(versionLinks).hasSize(2);
+            assertThat(versionLinks.get(0).wholeText()).isEqualTo("88");
+            assertThat(versionLinks.get(1).wholeText()).isEqualTo("87");
+            var versionRows = html.select("#duplicatesMessage tbody tr");
+            assertThat(versionRows.get(0).select("td").get(1).text()).isEqualTo("2026-10-14");
+            assertThat(versionRows.get(1).select("td").get(1).text()).isEqualTo("Unknown date");
             assertThat(html.select("#duplicatesMessage [role=alert]")).isNotEmpty();
 
             // Singular comment header
@@ -130,6 +135,57 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                     .doesNotContain("window.popupPatientTickler")
                     .doesNotContain("window.popupPage");
         }
+    }
+
+    @Test
+    void shouldFormatAssignedProviderNamesAsFirstLast_whenAssemblingDisplayViewModel() {
+        var hrmDocDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class);
+        var toDemoDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class);
+        var toProvDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class);
+        var commentDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao.class);
+        var catDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao.class);
+        var subClassRepo = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository.class);
+        var ruleRepo = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository.class);
+        var demoDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        var provDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+        var verSvc = org.mockito.Mockito.mock(HrmVersionService.class);
+        var secMgr = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        var info = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        org.mockito.Mockito.when(info.getLoggedInProviderNo()).thenReturn("999998");
+
+        var assignment = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider();
+        assignment.setId(301);
+        assignment.setProviderNo("999998");
+        assignment.setSignedOff(0);
+        org.mockito.Mockito.when(toProvDao.findByHrmDocumentId(88)).thenReturn(List.of(assignment));
+        org.mockito.Mockito.when(commentDao.getCommentsForDocument(88)).thenReturn(List.of());
+        org.mockito.Mockito.when(subClassRepo.findByDocumentId(88)).thenReturn(List.of());
+        org.mockito.Mockito.when(hrmDocDao.findChildrenOfParent(88)).thenReturn(List.of());
+        org.mockito.Mockito.when(verSvc.history(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new HrmVersionService.History(List.of(), false));
+
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        provider.setFirstName("FAKE-Jane");
+        provider.setLastName("FAKE-Clinician");
+        org.mockito.Mockito.when(provDao.getProvider("999998")).thenReturn(provider);
+
+        var doc = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument();
+        doc.setId(88);
+        var report = org.mockito.Mockito.mock(HRMReport.class);
+        org.mockito.Mockito.when(report.isBinary()).thenReturn(false);
+        org.mockito.Mockito.when(report.getFirstReportTextContent()).thenReturn("FAKE body");
+
+        var assembler = new io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModelAssembler(
+                hrmDocDao, toDemoDao, toProvDao, commentDao, catDao, subClassRepo, ruleRepo,
+                demoDao, provDao, verSvc, secMgr);
+        var req = new io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest(
+                88, null, null, false, true, "999998", "N");
+
+        HrmReportDisplayViewModel vm = assembler.assemble(info, req, doc, report, List.of(), java.util.Locale.ENGLISH);
+        assertThat(vm.assignedProviders()).hasSize(1);
+        assertThat(vm.assignedProviders().get(0).providerName()).isEqualTo("FAKE-Jane FAKE-Clinician");
     }
 
     @Test

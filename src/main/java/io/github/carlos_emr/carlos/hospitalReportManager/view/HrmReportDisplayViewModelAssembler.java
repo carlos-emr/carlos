@@ -487,9 +487,9 @@ public class HrmReportDisplayViewModelAssembler {
         if (providerDao != null) {
             Provider provider = providerDao.getProvider(providerNo);
             if (provider != null) {
-                String formatted = provider.getFormattedName();
-                if (formatted != null && !formatted.isBlank()) {
-                    return formatted;
+                String fullName = provider.getFullName();
+                if (fullName != null && !fullName.isBlank()) {
+                    return fullName.trim();
                 }
             }
         }

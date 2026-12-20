@@ -210,8 +210,13 @@ public final class HRMUtil {
                         HrmVersionOrdering.VersionKey.of(b.docId(), b.report())));
 
                 LoadedEntry winner = groupEntries.get(0);
-                List<HRMDocument> allGroupDocs = groupEntries.stream().map(LoadedEntry::document).toList();
-                List<HrmVersionService.Version> versions = HrmVersionService.format(allGroupDocs, locale);
+                List<HRMDocument> earlierGroupDocs = groupEntries.stream()
+                        .skip(1)
+                        .map(LoadedEntry::document)
+                        .toList();
+                List<HrmVersionService.Version> versions = earlierGroupDocs.isEmpty()
+                        ? List.of()
+                        : HrmVersionService.format(earlierGroupDocs, locale);
                 String earlierVersionIds = groupEntries.stream()
                         .skip(1)
                         .map(LoadedEntry::docId)

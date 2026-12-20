@@ -97,7 +97,8 @@
                             <c:param name="providerNo" value="${vm.providerNo()}"/>
                             <c:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
                             <c:param name="status" value="${vm.ackStatus()}"/>
-                            <c:param name="inPreview" value="true"/>
+                            <c:param name="inWindow" value="true"/>
+                            <c:param name="demoName" value="${row.patientName()}"/>
                         </c:url>
                     </c:when>
                     <c:when test="${row.itemKind().name() eq 'HRM'}">
@@ -107,6 +108,8 @@
                             <c:param name="providerNo" value="${vm.providerNo()}"/>
                             <c:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
                             <c:param name="status" value="${vm.ackStatus()}"/>
+                            <c:param name="inWindow" value="true"/>
+                            <c:param name="duplicateLabIds" value="${row.duplicateLabIdsCsv()}"/>
                             <c:param name="demoName" value="${row.patientName()}"/>
                         </c:url>
                     </c:when>
@@ -129,7 +132,7 @@
                     <c:when test="${row.itemKind().name() eq 'HL7_REF_I12'}">
                         <c:url var="rowUrl" value="/encounter/ViewRequest">
                             <c:param name="requestId" value="${row.segmentId()}"/>
-                            <c:param name="segmentID" value="${row.segmentId()}"/>
+                            <c:param name="segmentId" value="${row.segmentId()}"/>
                         </c:url>
                     </c:when>
                     <c:when test="${row.itemKind().name() eq 'HL7_TEXT'}">
@@ -239,6 +242,7 @@
                                     <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
                                     <jsp:param name="status" value="${vm.ackStatus()}"/>
                                     <jsp:param name="inboxInline" value="true"/>
+                                    <jsp:param name="duplicateLabIds" value="${row.duplicateLabIdsCsv()}"/>
                                     <jsp:param name="demoName" value="${row.patientName()}"/>
                                 </jsp:include>
                             </div>
@@ -275,7 +279,7 @@
                                  data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
                                 <jsp:include page="/encounter/ViewRequest" flush="true">
                                     <jsp:param name="requestId" value="${row.segmentId()}"/>
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
+                                    <jsp:param name="segmentId" value="${row.segmentId()}"/>
                                 </jsp:include>
                             </div>
                         </c:when>

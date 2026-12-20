@@ -120,7 +120,7 @@ public class InboxViewModelAssembler {
         String baseHref = contextPath + "/documentManager/inboxManage";
 
         CarlosProperties props = CarlosProperties.getInstance();
-        boolean legacyUpload = props.isPropertyActive("enable_legacy_document_upload");
+        boolean legacyUpload = props.getBooleanProperty("legacy_document_upload_enabled", "true");
         boolean bcRegion = "BC".equalsIgnoreCase(props.getProperty("billregion", ""));
 
         int totalNumDocs = 0;

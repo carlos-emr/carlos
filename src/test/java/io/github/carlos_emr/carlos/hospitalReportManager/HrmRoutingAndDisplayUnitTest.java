@@ -39,25 +39,43 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.util.Calendar;
+import java.util.Collection;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
- * Unit tests for {@link HrmRoutingService} and {@link HrmDisplayNameResolver}.
+ * Unit tests for {@link HrmRoutingService}, {@link HrmDisplayNameResolver},
+ * {@link HRMUtil}, and {@link HRMResultsData}.
  *
  * @since 2026-12-19
  */
@@ -212,5 +230,201 @@ class HrmRoutingAndDisplayUnitTest {
                 .isEqualTo("Discharge Summary");
         assertThat(HrmDisplayNameResolver.parseCaretOrPlainSubClass("DS^ "))
                 .isEqualTo("DS");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldExcludeWinnerFromVersionsList_inHrmUtilListDocuments() {
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        HRMDocumentToDemographicDao toDemoDao = mock(HRMDocumentToDemographicDao.class);
+        HRMDocumentDao docDao = mock(HRMDocumentDao.class);
+        HRMCategoryDao catDao = mock(HRMCategoryDao.class);
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        when(info.getLocale()).thenReturn(Locale.ENGLISH);
+        when(sec.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(sec.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(info, 4242)).thenReturn(true);
+
+        HRMDocumentToDemographic linkOlder = new HRMDocumentToDemographic();
+        linkOlder.setHrmDocumentId(101);
+        linkOlder.setDemographicNo(4242);
+        HRMDocumentToDemographic linkNewer = new HRMDocumentToDemographic();
+        linkNewer.setHrmDocumentId(102);
+        linkNewer.setDemographicNo(4242);
+        HRMDocumentToDemographic linkSingleton = new HRMDocumentToDemographic();
+        linkSingleton.setHrmDocumentId(103);
+        linkSingleton.setDemographicNo(4242);
+        when(toDemoDao.findByDemographicNo("4242")).thenReturn(List.of(linkOlder, linkNewer, linkSingleton));
+        when(toDemoDao.findByHrmDocumentId(101)).thenReturn(List.of(linkOlder));
+        when(toDemoDao.findByHrmDocumentId(102)).thenReturn(List.of(linkNewer));
+        when(toDemoDao.findByHrmDocumentId(103)).thenReturn(List.of(linkSingleton));
+
+        HRMDocument docOlder = new HRMDocument();
+        docOlder.setId(101);
+        docOlder.setReportFile("older.xml");
+        docOlder.setReportDate(new GregorianCalendar(2026, Calendar.OCTOBER, 10).getTime());
+        docOlder.setTimeReceived(new GregorianCalendar(2026, Calendar.OCTOBER, 10, 9, 0).getTime());
+        HRMDocument docNewer = new HRMDocument();
+        docNewer.setId(102);
+        docNewer.setReportFile("newer.xml");
+        docNewer.setReportDate(new GregorianCalendar(2026, Calendar.OCTOBER, 12).getTime());
+        docNewer.setTimeReceived(new GregorianCalendar(2026, Calendar.OCTOBER, 12, 9, 0).getTime());
+        HRMDocument docSingleton = new HRMDocument();
+        docSingleton.setId(103);
+        docSingleton.setReportFile("single.xml");
+        docSingleton.setReportDate(new GregorianCalendar(2026, Calendar.OCTOBER, 15).getTime());
+        docSingleton.setTimeReceived(new GregorianCalendar(2026, Calendar.OCTOBER, 15, 9, 0).getTime());
+        when(docDao.find(101)).thenReturn(docOlder);
+        when(docDao.find(102)).thenReturn(docNewer);
+        when(docDao.find(103)).thenReturn(docSingleton);
+
+        HRMReport repOlder = mock(HRMReport.class);
+        when(repOlder.getSendingFacilityId()).thenReturn("FAC-1");
+        when(repOlder.getSendingFacilityReportNo()).thenReturn("RPT-GRP");
+        when(repOlder.getDeliverToUserId()).thenReturn("999998");
+        when(repOlder.getFirstReportEventTime()).thenReturn(new GregorianCalendar(2026, Calendar.OCTOBER, 10));
+
+        HRMReport repNewer = mock(HRMReport.class);
+        when(repNewer.getSendingFacilityId()).thenReturn("FAC-1");
+        when(repNewer.getSendingFacilityReportNo()).thenReturn("RPT-GRP");
+        when(repNewer.getDeliverToUserId()).thenReturn("999998");
+        when(repNewer.getFirstReportEventTime()).thenReturn(new GregorianCalendar(2026, Calendar.OCTOBER, 12));
+
+        HRMReport repSingleton = mock(HRMReport.class);
+        when(repSingleton.getSendingFacilityId()).thenReturn("FAC-1");
+        when(repSingleton.getSendingFacilityReportNo()).thenReturn("RPT-SOLO");
+        when(repSingleton.getDeliverToUserId()).thenReturn("999998");
+        when(repSingleton.getFirstReportEventTime()).thenReturn(new GregorianCalendar(2026, Calendar.OCTOBER, 15));
+
+        String previousRegion = CarlosProperties.getInstance().getProperty("billregion");
+        CarlosProperties.getInstance().setProperty("billregion", "ON");
+        try (MockedStatic<SpringUtils> springMock = Mockito.mockStatic(SpringUtils.class);
+             MockedStatic<HRMReportParser> parserMock = Mockito.mockStatic(HRMReportParser.class)) {
+            springMock.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(sec);
+            springMock.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(toDemoDao);
+            springMock.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(docDao);
+            springMock.when(() -> SpringUtils.getBean(HRMCategoryDao.class)).thenReturn(catDao);
+            parserMock.when(() -> HRMReportParser.parseReport(info, "older.xml")).thenReturn(repOlder);
+            parserMock.when(() -> HRMReportParser.parseReport(info, "newer.xml")).thenReturn(repNewer);
+            parserMock.when(() -> HRMReportParser.parseReport(info, "single.xml")).thenReturn(repSingleton);
+
+            List<HashMap<String, ? extends Object>> rows = HRMUtil.listHRMDocuments(
+                    info, "report_date", false, "4242", true);
+            assertThat(rows).hasSize(2);
+
+            HashMap<String, ? extends Object> soloRow = rows.stream()
+                    .filter(r -> Integer.valueOf(103).equals(r.get("id")))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat((List<HrmVersionService.Version>) soloRow.get("versions")).isEmpty();
+            assertThat(soloRow.get("duplicateLabIds")).isEqualTo("");
+
+            HashMap<String, ? extends Object> groupedRow = rows.stream()
+                    .filter(r -> Integer.valueOf(102).equals(r.get("id")))
+                    .findFirst()
+                    .orElseThrow();
+            List<HrmVersionService.Version> versions =
+                    (List<HrmVersionService.Version>) groupedRow.get("versions");
+            assertThat(versions).extracting(HrmVersionService.Version::id).containsExactly(101);
+            assertThat(groupedRow.get("duplicateLabIds")).isEqualTo("101");
+        } finally {
+            if (previousRegion == null) {
+                CarlosProperties.getInstance().remove("billregion");
+            } else {
+                CarlosProperties.getInstance().setProperty("billregion", previousRegion);
+            }
+        }
+    }
+
+    @Test
+    void shouldPopulatePatientBindingFlagsAndPreserveNullAccession_inHrmResultsData() {
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        DemographicManager demoMgr = mock(DemographicManager.class);
+        HRMDocumentToProviderDao toProvDao = mock(HRMDocumentToProviderDao.class);
+        HRMDocumentToDemographicDao toDemoDao = mock(HRMDocumentToDemographicDao.class);
+        HRMDocumentDao docDao = mock(HRMDocumentDao.class);
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        when(sec.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(info, 4242)).thenReturn(true);
+
+        HRMDocumentToProvider matchedRoute = new HRMDocumentToProvider();
+        matchedRoute.setHrmDocumentId(201);
+        matchedRoute.setProviderNo("999998");
+        matchedRoute.setSignedOff(0);
+        HRMDocumentToProvider unmatchedRoute = new HRMDocumentToProvider();
+        unmatchedRoute.setHrmDocumentId(202);
+        unmatchedRoute.setProviderNo("999998");
+        unmatchedRoute.setSignedOff(0);
+        when(toProvDao.findForInbox(any(), any(), any(), any(), any(), any(), any(),
+                Mockito.anyBoolean(), any(), any(), any()))
+                .thenReturn(List.of(matchedRoute, unmatchedRoute));
+
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setHrmDocumentId(201);
+        link.setDemographicNo(4242);
+        when(toDemoDao.findByHrmDocumentId(201)).thenReturn(List.of(link));
+        when(toDemoDao.findByHrmDocumentId(202)).thenReturn(List.of());
+
+        HRMDocument matchedDoc = new HRMDocument();
+        matchedDoc.setId(201);
+        matchedDoc.setReportFile("matched.xml");
+        matchedDoc.setTimeReceived(new Date());
+        HRMDocument unmatchedDoc = new HRMDocument();
+        unmatchedDoc.setId(202);
+        unmatchedDoc.setReportFile("unmatched.xml");
+        unmatchedDoc.setTimeReceived(new Date());
+        when(docDao.find(201)).thenReturn(matchedDoc);
+        when(docDao.find(202)).thenReturn(unmatchedDoc);
+
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(4242);
+        patient.setFirstName("FAKE-Alice");
+        patient.setLastName("FAKE-Patient");
+        patient.setSex("F");
+        patient.setHin("1234567890");
+        when(demoMgr.getDemographic(info, 4242)).thenReturn(patient);
+
+        HRMReport matchedReport = mock(HRMReport.class);
+        when(matchedReport.getResultStatus()).thenReturn("S");
+        HRMReport unmatchedReport = mock(HRMReport.class);
+        when(unmatchedReport.getResultStatus()).thenReturn("S");
+        when(unmatchedReport.getLegalName()).thenReturn("FAKE-Unmatched");
+
+        try (MockedStatic<SpringUtils> springMock = Mockito.mockStatic(SpringUtils.class);
+             MockedStatic<HRMReportParser> parserMock = Mockito.mockStatic(HRMReportParser.class)) {
+            springMock.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demoMgr);
+            springMock.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(toProvDao);
+            springMock.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(toDemoDao);
+            springMock.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(docDao);
+            springMock.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(sec);
+            parserMock.when(() -> HRMReportParser.parseReport(info, "matched.xml")).thenReturn(matchedReport);
+            parserMock.when(() -> HRMReportParser.parseReport(info, "unmatched.xml")).thenReturn(unmatchedReport);
+
+            Collection<LabResultData> rows = new HRMResultsData().populateHRMdocumentsResultsData(
+                    info, "999998", "N", null, null, false, 0, 20);
+            assertThat(rows).hasSize(2);
+
+            LabResultData matchedRow = rows.stream()
+                    .filter(r -> "201".equals(r.segmentID))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(matchedRow.isMatchedToPatient()).isTrue();
+            assertThat(matchedRow.getLabPatientId()).isEqualTo("4242");
+            assertThat(matchedRow.accessionNumber).isNull();
+
+            LabResultData unmatchedRow = rows.stream()
+                    .filter(r -> "202".equals(r.segmentID))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(unmatchedRow.isMatchedToPatient()).isFalse();
+            assertThat(unmatchedRow.getLabPatientId()).isEqualTo("-1");
+            assertThat(unmatchedRow.accessionNumber).isNull();
+        }
     }
 }

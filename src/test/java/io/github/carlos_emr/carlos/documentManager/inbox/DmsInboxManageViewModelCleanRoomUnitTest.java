@@ -291,4 +291,141 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
             assertThat(vm.emptyFirstPage()).isFalse();
         }
     }
+
+    @Test
+    void shouldResolveLegacyDocumentUploadEnabledProperty() {
+        io.github.carlos_emr.CarlosProperties props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String previous = props.getProperty("legacy_document_upload_enabled");
+        try {
+            props.remove("legacy_document_upload_enabled");
+            InboxViewModelAssembler assembler = new InboxViewModelAssembler();
+            InboxIndexViewModel unsetVm = assembler.buildIndexViewModel(
+                    request, null, "999998", "999998", "N", "all", "", "", "", "", "");
+            assertThat(unsetVm.legacyDocumentUploadEnabled()).isFalse();
+
+            props.setProperty("legacy_document_upload_enabled", "false");
+            InboxIndexViewModel disabledVm = assembler.buildIndexViewModel(
+                    request, null, "999998", "999998", "N", "all", "", "", "", "", "");
+            assertThat(disabledVm.legacyDocumentUploadEnabled()).isFalse();
+
+            props.setProperty("legacy_document_upload_enabled", "true");
+            InboxIndexViewModel enabledVm = assembler.buildIndexViewModel(
+                    request, null, "999998", "999998", "N", "all", "", "", "", "", "");
+            assertThat(enabledVm.legacyDocumentUploadEnabled()).isTrue();
+        } finally {
+            if (previous == null) {
+                props.remove("legacy_document_upload_enabled");
+            } else {
+                props.setProperty("legacy_document_upload_enabled", previous);
+            }
+        }
+    }
+
+    @Test
+    void shouldRenderIndexUploaderRouteAndPageQueryParamsCorrectly(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir)
+            throws Exception {
+        String indexJsp = "/WEB-INF/jsp/oscarMDS/Index.jsp";
+        String pageJsp = "/WEB-INF/jsp/oscarMDS/Page.jsp";
+        String mutationScripts = "/WEB-INF/jsp/documentManager/documentMutationScripts.jspf";
+
+        InboxViewModelAssembler assembler = new InboxViewModelAssembler(mock(OscarLogDao.class), mock(SystemPreferencesDao.class));
+
+        io.github.carlos_emr.CarlosProperties props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String previous = props.getProperty("legacy_document_upload_enabled");
+        try (io.github.carlos_emr.carlos.test.web.JspRenderServer server =
+                     io.github.carlos_emr.carlos.test.web.JspRenderServer.builder(tempDir)
+                             .jsp(indexJsp)
+                             .jsp(pageJsp)
+                             .jsp(mutationScripts)
+                             .grantRole("doctor", "x")
+                             .start()) {
+            props.setProperty("legacy_document_upload_enabled", "true");
+            InboxIndexViewModel legacyTrueVm = assembler.buildIndexViewModel(
+                    request, null, "999998", "999998", "N", "all", "", "", "", "", "");
+            String htmlTrue = server.render(indexJsp, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("inboxIndexViewModel", legacyTrueVm);
+            }).assertOk().body();
+            assertThat(htmlTrue).contains("/documentManager/ViewHtml5AddDocuments");
+            assertThat(htmlTrue).doesNotContain("/documentManager/ViewDocumentUploader");
+
+            props.setProperty("legacy_document_upload_enabled", "false");
+            InboxIndexViewModel legacyFalseVm = assembler.buildIndexViewModel(
+                    request, null, "999998", "999998", "N", "all", "", "", "", "", "");
+            String htmlFalse = server.render(indexJsp, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("inboxIndexViewModel", legacyFalseVm);
+            }).assertOk().body();
+            assertThat(htmlFalse).contains("/documentManager/ViewDocumentUploader");
+            assertThat(htmlFalse).doesNotContain("/documentManager/ViewHtml5AddDocuments");
+
+            LabResultData docRow = new LabResultData(LabResultData.DOCUMENT);
+            docRow.labType = LabResultData.DOCUMENT;
+            docRow.setSegmentID("202");
+            docRow.patientName = "FAKE-Doc, FAKE-One";
+            docRow.isMatchedToPatient = Boolean.TRUE;
+            docRow.setAckCount(0);
+            docRow.setMultipleAckCount(-1);
+
+            LabResultData hrmRow = new LabResultData(LabResultData.HRM);
+            hrmRow.labType = LabResultData.HRM;
+            hrmRow.setSegmentID("303");
+            hrmRow.patientName = "FAKE-Hrm, FAKE-Two";
+            hrmRow.isMatchedToPatient = Boolean.TRUE;
+            hrmRow.setAckCount(0);
+            hrmRow.setMultipleAckCount(-1);
+            hrmRow.getDuplicateLabIds().add(301);
+            hrmRow.getDuplicateLabIds().add(302);
+
+            LabResultData refRow = new LabResultData(LabResultData.HL7TEXT);
+            refRow.setSegmentID("404");
+            refRow.discipline = "REF_I12";
+            refRow.patientName = "FAKE-Ref, FAKE-Three";
+            refRow.isMatchedToPatient = Boolean.TRUE;
+            refRow.setAckCount(0);
+            refRow.setMultipleAckCount(-1);
+
+            InboxPageViewModel listVm = assembler.buildPageViewModel(
+                    request, List.of(docRow, hrmRow, refRow), 0, 20, "999998", "999998", "N", false, false);
+            org.jsoup.nodes.Document listHtml = server.render(pageJsp, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("inboxPageViewModel", listVm);
+            }).assertOk().document();
+
+            String docHref = listHtml.selectFirst("tr#labdoc_202 a").attr("href");
+            assertThat(docHref)
+                    .contains("/documentManager/ViewShowDocument")
+                    .contains("inWindow=true")
+                    .contains("demoName=FAKE-Doc")
+                    .doesNotContain("inPreview=true");
+
+            String hrmHref = listHtml.selectFirst("tr#labdoc_303 a").attr("href");
+            assertThat(hrmHref)
+                    .contains("/hospitalReportManager/Display")
+                    .contains("inWindow=true")
+                    .containsIgnoringCase("duplicateLabIds=301%2C302");
+
+            String refHref = listHtml.selectFirst("tr#labdoc_404 a").attr("href");
+            assertThat(refHref)
+                    .contains("/encounter/ViewRequest")
+                    .contains("requestId=404")
+                    .contains("segmentId=404")
+                    .doesNotContain("segmentID=404");
+
+            String pageSource = java.nio.file.Files.readString(
+                    java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp"));
+            assertThat(pageSource)
+                    .contains("<jsp:param name=\"duplicateLabIds\" value=\"${row.duplicateLabIdsCsv()}\"/>")
+                    .contains("<jsp:param name=\"segmentId\" value=\"${row.segmentId()}\"/>");
+        } finally {
+            if (previous == null) {
+                props.remove("legacy_document_upload_enabled");
+            } else {
+                props.setProperty("legacy_document_upload_enabled", previous);
+            }
+        }
+    }
 }

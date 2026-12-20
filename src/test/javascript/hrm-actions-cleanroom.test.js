@@ -269,7 +269,11 @@ test('doSignOff broadcasts clearedCount=0 vs undefined, closes inbox-window with
             ['signoffstatus88', status]
         ],
         opener: {
-            removeInboxhubItem() {
+            dropAcknowledgedInboxhubItem() {
+                inboxhubCalls += 1;
+                return true;
+            },
+            fetchInboxhubData() {
                 inboxhubCalls += 1;
             },
             refreshInboxhubAfterHrmRevoke() {
@@ -298,6 +302,91 @@ test('doSignOff broadcasts clearedCount=0 vs undefined, closes inbox-window with
     // Closes inbox window even when opener is null / regardless of COOP
     assert.equal(h.wasClosed(), true);
 
+    // Without BroadcastChannel: dropAcknowledgedInboxhubItem returning true skips fetchInboxhubData and breaks before parent
+    const dropArgs = [];
+    let fetchCalls = 0;
+    let parentRefreshCalls = 0;
+    const hDropOk = createHarness({
+        disableBroadcastChannel: true,
+        elements: [
+            ['hrmdoc_88', createElement('div', 'hrmdoc_88', { 'data-inbox-window': 'false' })],
+            ['signoff88', createElement('input', 'signoff88', { value: 'Sign-Off' })],
+            ['signoffstatus88', createElement('div', 'signoffstatus88')]
+        ],
+        opener: {
+            dropAcknowledgedInboxhubItem(id, labType, cleared) {
+                dropArgs.push([id, labType, cleared]);
+                return true;
+            },
+            fetchInboxhubData() {
+                fetchCalls += 1;
+            }
+        },
+        parent: {
+            refreshCategoryList() {
+                parentRefreshCalls += 1;
+            }
+        },
+        onAjax(cfg) {
+            cfg.success({ success: true, message: 'Signed off', clearedCount: 2 });
+        }
+    });
+    hDropOk.sb.doSignOff(88, true);
+    assert.deepEqual(dropArgs, [['88', 'HRM', 2]]);
+    assert.equal(fetchCalls, 0);
+    assert.equal(parentRefreshCalls, 0);
+
+    // Without BroadcastChannel: dropAcknowledgedInboxhubItem returning false falls back to fetchInboxhubData
+    let fallbackFetchCalls = 0;
+    const hDropFalse = createHarness({
+        disableBroadcastChannel: true,
+        elements: [
+            ['hrmdoc_88', createElement('div', 'hrmdoc_88', { 'data-inbox-window': 'false' })],
+            ['signoff88', createElement('input', 'signoff88', { value: 'Sign-Off' })],
+            ['signoffstatus88', createElement('div', 'signoffstatus88')]
+        ],
+        opener: {
+            dropAcknowledgedInboxhubItem() {
+                return false;
+            },
+            fetchInboxhubData() {
+                fallbackFetchCalls += 1;
+            }
+        },
+        parent: {
+            fetchInboxhubData() {
+                parentRefreshCalls += 1;
+            }
+        },
+        onAjax(cfg) {
+            cfg.success({ success: true, message: 'Signed off', clearedCount: 1 });
+        }
+    });
+    hDropFalse.sb.doSignOff(88, true);
+    assert.equal(fallbackFetchCalls, 1);
+    assert.equal(parentRefreshCalls, 0);
+
+    // Without BroadcastChannel and without dropAcknowledgedInboxhubItem: calls fetchInboxhubData directly
+    let absentDropFetchCalls = 0;
+    const hDropAbsent = createHarness({
+        disableBroadcastChannel: true,
+        elements: [
+            ['hrmdoc_88', createElement('div', 'hrmdoc_88', { 'data-inbox-window': 'false' })],
+            ['signoff88', createElement('input', 'signoff88', { value: 'Sign-Off' })],
+            ['signoffstatus88', createElement('div', 'signoffstatus88')]
+        ],
+        opener: {
+            fetchInboxhubData() {
+                absentDropFetchCalls += 1;
+            }
+        },
+        onAjax(cfg) {
+            cfg.success({ success: true, message: 'Signed off' });
+        }
+    });
+    hDropAbsent.sb.doSignOff(88, true);
+    assert.equal(absentDropFetchCalls, 1);
+
     // Revoke on an older Inboxhub lacking refreshInboxhubAfterHrmRevoke triggers opener reload and never closes
     let olderReloaded = false;
     const hRevoke = createHarness({
@@ -307,7 +396,7 @@ test('doSignOff broadcasts clearedCount=0 vs undefined, closes inbox-window with
             ['signoffstatus88', createElement('div', 'signoffstatus88')]
         ],
         opener: {
-            removeInboxhubItem() {},
+            dropAcknowledgedInboxhubItem() { return true; },
             location: { reload() { olderReloaded = true; } }
         },
         onAjax(cfg) {
@@ -327,6 +416,7 @@ test('doSignOff broadcasts clearedCount=0 vs undefined, closes inbox-window with
 
 test('doSignOff calls refreshCategoryList on legacy oscarMDS and hides inline card or framed card; parsererror 2xx warns without closing', () => {
     let categoryRefreshes = 0;
+    let parentCategoryRefreshes = 0;
     let bareRemoveCalled = false;
     const inlineRoot = createElement('div', 'hrmdoc_88', {
         'data-inbox-inline': 'true',
@@ -343,12 +433,16 @@ test('doSignOff calls refreshCategoryList on legacy oscarMDS and hides inline ca
             refreshCategoryList() { categoryRefreshes += 1; },
             removeReport() { bareRemoveCalled = true; }
         },
+        parent: {
+            refreshCategoryList() { parentCategoryRefreshes += 1; }
+        },
         onAjax(cfg) {
             cfg.success({ success: true, message: 'OK' });
         }
     });
     hInline.sb.doSignOff(88, true);
     assert.equal(categoryRefreshes, 1);
+    assert.equal(parentCategoryRefreshes, 0);
     assert.equal(bareRemoveCalled, false);
     assert.equal(inlineRoot.style.display, 'none');
     assert.equal(hInline.wasClosed(), false);
@@ -472,8 +566,8 @@ test('category picker, detach, subclass reload guard, print URL, and live demofi
         options: [{ text: 'Cardiology', value: '2' }]
     });
     const msgBtn = createElement('input', 'msgBtn_88', { disabled: false });
-    const similarNotice = createElement('div', 'carlos-hrm-similar-notice88');
-    similarNotice.appendChild(createElement('span'));
+    const relatedNotice = createElement('div', 'carlos-hrm-similar-notice88');
+    relatedNotice.appendChild(createElement('span'));
     const similarStatus = createElement('div', 'similarstatus88');
     const subStatus = createElement('div', 'carlos-hrm-subclass-status88');
     const demoFind = createElement('input', 'demofind88hrm', { value: '-1' });
@@ -489,7 +583,7 @@ test('category picker, detach, subclass reload guard, print URL, and live demofi
             ['categorystatus88', catStatus],
             ['selectedCategory_88', select],
             ['msgBtn_88', msgBtn],
-            ['carlos-hrm-similar-notice88', similarNotice],
+            ['carlos-hrm-similar-notice88', relatedNotice],
             ['similarstatus88', similarStatus],
             ['carlos-hrm-subclass-status88', subStatus],
             ['demofind88hrm', demoFind]
@@ -516,12 +610,12 @@ test('category picker, detach, subclass reload guard, print URL, and live demofi
     ajaxOutcome = { success: false, message: 'Cannot detach' };
     h.sb.carlosHrmDetachReport(88);
     assert.equal(similarStatus.textContent, 'Cannot detach');
-    assert.equal(similarNotice.children.length, 1);
+    assert.equal(relatedNotice.children.length, 1);
 
     ajaxOutcome = { success: true, message: 'Detached' };
     h.sb.carlosHrmDetachReport(88);
     assert.equal(similarStatus.textContent, '');
-    assert.equal(similarNotice.children.length, 0);
+    assert.equal(relatedNotice.children.length, 0);
 
     // Activate subclass reloads ONLY on success === true
     ajaxOutcome = { success: false, message: 'Failed' };

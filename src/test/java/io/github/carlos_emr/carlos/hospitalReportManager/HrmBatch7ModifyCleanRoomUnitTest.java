@@ -275,7 +275,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(assignBody.get("mrpRouted").asBoolean()).isTrue();
         assertThat(assignBody.get("providers")).hasSize(1);
         assertThat(assignBody.get("providers").get(0).get("id").asInt()).isEqualTo(2);
-        assertThat(assignBody.get("providers").get(0).get("name").asText()).contains("Doctor");
+        assertThat(assignBody.get("providers").get(0).get("name").asText()).isEqualTo("FAKE Doctor");
         verify(hrmDocumentToDemographicDao).deleteByHrmDocumentId(77);
         verify(hrmDocumentToDemographicDao).merge(any(HRMDocumentToDemographic.class));
 

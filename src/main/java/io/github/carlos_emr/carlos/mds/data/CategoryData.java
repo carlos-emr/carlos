@@ -218,41 +218,18 @@ public class CategoryData {
             Counts documentPatients = patientFilter != null
                     ? dao.count(filter, Operation.DOCUMENT_PATIENT, null, patientFilter::prepareDocuments)
                     : dao.count(filter, Operation.DOCUMENT_PATIENT, null);
-            int matchedDocs = documentPatients.total();
-            for (PatientCount pc : documentPatients.patients()) {
-                PatientInfo info = assembledPatients.computeIfAbsent(
-                        pc.id(), id -> new PatientInfo(pc.id(), pc.firstName(), pc.lastName()));
-                info.addDocCount(pc.documents());
-            }
+            int matchedDocs = mergePatientCounts(assembledPatients, documentPatients, Operation.DOCUMENT_PATIENT);
 
             Counts labPatients = patientFilter != null
                     ? dao.count(filter, Operation.LAB_PATIENT, null, patientFilter::prepareLabs)
                     : dao.count(filter, Operation.LAB_PATIENT, null);
-            int matchedLabs = labPatients.total();
-            for (PatientCount pc : labPatients.patients()) {
-                PatientInfo info = assembledPatients.computeIfAbsent(
-                        pc.id(), id -> new PatientInfo(pc.id(), pc.firstName(), pc.lastName()));
-                info.addLabCount(pc.labs());
-            }
+            int matchedLabs = mergePatientCounts(assembledPatients, labPatients, Operation.LAB_PATIENT);
 
             boolean skipHrm = ABNORMAL_ONLY.equals(abnormalStatus);
             int matchedHrm = 0;
             if (!skipHrm) {
                 Counts hrmPatients = dao.count(filter, Operation.HRM_PATIENT, null);
-                matchedHrm = hrmPatients.total();
-                for (PatientCount pc : hrmPatients.patients()) {
-                    if (hrmPatientReadable != null && !hrmPatientReadable.test(pc.id())) {
-                        matchedHrm -= pc.hrm();
-                        continue;
-                    }
-                    PatientInfo info = assembledPatients.computeIfAbsent(
-                            pc.id(), id -> new PatientInfo(pc.id(), pc.firstName(), pc.lastName()));
-                    info.addHrmCount(pc.hrm());
-                    info.addDocCount(pc.hrm());
-                }
-                if (matchedHrm < 0) {
-                    matchedHrm = 0;
-                }
+                matchedHrm = mergePatientCounts(assembledPatients, hrmPatients, Operation.HRM_PATIENT);
             }
 
             int nextUnmatchedDocs = 0;
@@ -506,18 +483,7 @@ public class CategoryData {
         try {
             Filter filter = buildFilter(resolveOrReuseDateSearchType());
             Counts counts = resolveCategoryDao().count(filter, Operation.HRM_PATIENT, null);
-            int total = counts.total();
-            if (hrmPatientReadable != null) {
-                for (PatientCount pc : counts.patients()) {
-                    if (!hrmPatientReadable.test(pc.id())) {
-                        total -= pc.hrm();
-                    }
-                }
-                if (total < 0) {
-                    total = 0;
-                }
-            }
-            return total;
+            return mergePatientCounts(this.patients, counts, Operation.HRM_PATIENT);
         } catch (DataAccessException | PersistenceException | TransactionException failure) {
             throw new SQLException("Failed to execute inbox category count", failure);
         }
@@ -538,16 +504,58 @@ public class CategoryData {
         try {
             Filter filter = buildFilter(resolveOrReuseDateSearchType());
             InboxCategoryDao dao = resolveCategoryDao();
+            Counts counts;
             if (operation == Operation.DOCUMENT_PATIENT && patientFilter != null) {
-                return dao.count(filter, operation, demographicNo, patientFilter::prepareDocuments).total();
+                counts = dao.count(filter, operation, demographicNo, patientFilter::prepareDocuments);
+            } else if (operation == Operation.LAB_PATIENT && patientFilter != null) {
+                counts = dao.count(filter, operation, demographicNo, patientFilter::prepareLabs);
+            } else {
+                counts = dao.count(filter, operation, demographicNo);
             }
-            if (operation == Operation.LAB_PATIENT && patientFilter != null) {
-                return dao.count(filter, operation, demographicNo, patientFilter::prepareLabs).total();
-            }
-            return dao.count(filter, operation, demographicNo).total();
+            return mergePatientCounts(this.patients, counts, operation);
         } catch (DataAccessException | PersistenceException | TransactionException failure) {
             throw new SQLException("Failed to execute inbox category count", failure);
         }
+    }
+
+    private int mergePatientCounts(
+            Map<Integer, PatientInfo> target,
+            Counts counts,
+            Operation operation) {
+        int total = counts.total();
+        if (counts.patients().isEmpty()) {
+            return total;
+        }
+        for (PatientCount pc : counts.patients()) {
+            if (operation == Operation.HRM_PATIENT
+                    && hrmPatientReadable != null
+                    && !hrmPatientReadable.test(pc.id())) {
+                total -= pc.hrm();
+                continue;
+            }
+            PatientInfo info = target.computeIfAbsent(
+                    pc.id(), id -> new PatientInfo(pc.id(), pc.firstName(), pc.lastName()));
+            if (operation == Operation.DOCUMENT_PATIENT) {
+                info.addDocCount(pc.documents());
+            } else if (operation == Operation.LAB_PATIENT || operation == Operation.LAB_DEMOGRAPHIC) {
+                info.addLabCount(pc.labs());
+            } else if (operation == Operation.HRM_PATIENT) {
+                info.addHrmCount(pc.hrm());
+                info.addDocCount(pc.hrm());
+            } else {
+                if (pc.documents() != 0) {
+                    info.addDocCount(pc.documents());
+                }
+                if (pc.labs() != 0) {
+                    info.addLabCount(pc.labs());
+                }
+                if (pc.hrm() != 0) {
+                    info.addHrmCount(pc.hrm());
+                    info.addDocCount(pc.hrm());
+                }
+            }
+        }
+        return Math.max(0, total);
     }
 
     private void validateDateBounds() {

@@ -123,13 +123,13 @@
         <c:choose>
             <c:when test="${vm != null && vm.legacyDocumentUploadEnabled()}">
                 <button type="button" class="btn btn-sm btn-light"
-                        onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewDocumentUploader', 'docUpload'); return false;">
+                        onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewHtml5AddDocuments', 'docUpload'); return false;">
                     <fmt:message key="dms.documentBrowser.title"/>
                 </button>
             </c:when>
             <c:otherwise>
                 <button type="button" class="btn btn-sm btn-light"
-                        onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewHtml5AddDocuments', 'docUpload'); return false;">
+                        onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewDocumentUploader', 'docUpload'); return false;">
                     <fmt:message key="dms.documentBrowser.title"/>
                 </button>
             </c:otherwise>

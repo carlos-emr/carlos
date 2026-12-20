@@ -62,7 +62,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,7 +95,6 @@ public class StoredDocumentMutationPersistenceService {
     private static final String PDF_CONTENT_TYPE = "application/pdf";
     private static final String BACKUP_PDF_NAME = "original-backup.pdf";
     private static final String RECOVERY_MARKER_NAME = "RECOVERY-REQUIRED.txt";
-    private static final DateTimeFormatter SPLIT_NAME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final Set<PosixFilePermission> OWNER_FILE_PERMISSIONS =
             PosixFilePermissions.fromString("rw-------");
 
@@ -588,9 +586,7 @@ public class StoredDocumentMutationPersistenceService {
     }
 
     private String generateSplitFileName() {
-        String timestamp = SPLIT_NAME_FORMAT.format(Instant.now().atZone(ZoneId.systemDefault()));
-        String token = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        return timestamp + "-" + token + "-split.pdf";
+        return "split-" + UUID.randomUUID() + ".pdf";
     }
 
     private String formatObservationDate(Date observationDate) {

@@ -449,6 +449,7 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
 
         EDoc created = createdDocRef.get();
         assertThat(created).isNotNull();
+        assertThat(created.getFileName()).matches("^split-[0-9a-f-]{36}\\.pdf$");
         assertThat(created.getDescription()).isEqualTo(created.getFileName());
         assertThat(created.getDescription()).doesNotContain("Original Source Description");
         assertThat(created.getType()).isEmpty();

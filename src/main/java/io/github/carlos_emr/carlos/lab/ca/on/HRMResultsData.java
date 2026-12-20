@@ -324,11 +324,16 @@ public class HRMResultsData {
         row.acknowledgedStatus = signedOff ? "A" : "N";
 
         if (patient != null) {
+            row.isMatchedToPatient = Boolean.TRUE;
+            row.setLabPatientId(
+                    patient.getDemographicNo() != null ? String.valueOf(patient.getDemographicNo()) : "-1");
             row.patientName = formatPatientName(patient);
             row.sex = patient.getSex();
             // Null-safe: preserves null when the linked patient has no HIN.
             row.healthNumber = patient.getHin();
         } else {
+            row.isMatchedToPatient = Boolean.FALSE;
+            row.setLabPatientId("-1");
             row.patientName = report.getLegalName();
             row.sex = report.getGender();
             String reportHcn = report.getHCN();

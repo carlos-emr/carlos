@@ -491,8 +491,8 @@ public class HrmReportMutationService {
         }
         if (providerDao != null) {
             Provider provider = providerDao.getProvider(providerNo);
-            if (provider != null && provider.getFormattedName() != null && !provider.getFormattedName().isBlank()) {
-                return provider.getFormattedName();
+            if (provider != null && provider.getFullName() != null && !provider.getFullName().isBlank()) {
+                return provider.getFullName().trim();
             }
         }
         return providerNo;

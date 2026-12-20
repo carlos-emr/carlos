@@ -122,6 +122,9 @@
         </div>
 
         <div class="fileupload-buttonbar d-flex gap-2 mb-3">
+            <button type="button" id="btnAddFiles" class="btn btn-outline-primary">
+                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add Files
+            </button>
             <button type="button" id="btnUpload" class="btn btn-primary">
                 <i class="fa-solid fa-upload me-1" aria-hidden="true"></i>Upload
             </button>
@@ -137,7 +140,7 @@
         <div id="msg" class="text-danger mb-2" role="alert"></div>
         <div id="msgU" class="text-success mb-2" role="status"></div>
 
-        <ul id="fileList" class="list-group"></ul>
+        <table class="table table-sm mb-0"><tbody id="fileList"></tbody></table>
     </form>
 </div>
 
@@ -166,6 +169,7 @@
     var dropArea = document.getElementById("drop-area");
     var fileInput = document.getElementById("fileInput");
     var fileList = document.getElementById("fileList");
+    var btnAddFiles = document.getElementById("btnAddFiles");
     var btnUpload = document.getElementById("btnUpload");
     var btnReset = document.getElementById("btnReset");
     var globalProgress = document.getElementById("globalProgress");
@@ -200,12 +204,15 @@
             fileList.removeChild(fileList.firstChild);
         }
         queuedFiles.forEach(function (entry, index) {
-            var li = document.createElement("li");
-            li.className = "list-group-item d-flex justify-content-between align-items-center";
+            var tr = document.createElement("tr");
 
-            var info = document.createElement("span");
-            info.textContent = entry.file.name + (entry.statusText ? " — " + entry.statusText : "");
-            li.appendChild(info);
+            var infoCell = document.createElement("td");
+            infoCell.className = "align-middle";
+            infoCell.textContent = entry.file.name + (entry.statusText ? " — " + entry.statusText : "");
+            tr.appendChild(infoCell);
+
+            var actionCell = document.createElement("td");
+            actionCell.className = "text-end align-middle";
 
             var removeBtn = document.createElement("button");
             removeBtn.type = "button";
@@ -223,8 +230,9 @@
                 renderFileList();
             });
 
-            li.appendChild(removeBtn);
-            fileList.appendChild(li);
+            actionCell.appendChild(removeBtn);
+            tr.appendChild(actionCell);
+            fileList.appendChild(tr);
         });
     }
 
@@ -331,6 +339,12 @@
             enqueueFiles(event.dataTransfer.files);
         }
     });
+
+    if (btnAddFiles) {
+        btnAddFiles.addEventListener("click", function () {
+            fileInput.click();
+        });
+    }
 
     btnUpload.addEventListener("click", function () {
         if (queuedFiles.length === 0) {

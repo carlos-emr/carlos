@@ -225,6 +225,7 @@
                                 <table class="table table-sm table-bordered mb-0">
                                     <thead>
                                     <tr>
+                                        <th>ID</th>
                                         <th>Report Date</th>
                                         <th><fmt:message key="hrm.displayHRMDocList.timeReceived"/></th>
                                         <th>Version</th>
@@ -246,12 +247,8 @@
                                             </c:if>
                                         </c:url>
                                         <tr>
-                                            <td>
-                                                <a href="${carlos:forHtmlAttribute(verUrl)}"
-                                                   onclick="return carlosHrmOpenVersionPopup(this.href);">
-                                                    ${carlos:forHtml(not empty ver.reportDate() ? ver.reportDate() : unknownDateLabel)}
-                                                </a>
-                                            </td>
+                                            <td><a href="${carlos:forHtmlAttribute(verUrl)}" onclick="return carlosHrmOpenVersionPopup(this.href);">${carlos:forHtml(ver.id())}</a></td>
+                                            <td>${carlos:forHtml(not empty ver.reportDate() ? ver.reportDate() : unknownDateLabel)}</td>
                                             <td>${carlos:forHtml(not empty ver.received() ? ver.received() : unknownDateLabel)}</td>
                                             <td>${carlos:forHtml(ver.label())}</td>
                                         </tr>

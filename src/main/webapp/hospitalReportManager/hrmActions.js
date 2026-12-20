@@ -120,7 +120,8 @@
         }
         try {
             if (typeof target.refreshInboxhubAfterHrmRevoke === 'function'
-                || typeof target.removeInboxhubItem === 'function') {
+                || typeof target.dropAcknowledgedInboxhubItem === 'function'
+                || typeof target.fetchInboxhubData === 'function') {
                 return true;
             }
             if (target.document && typeof target.document.getElementById === 'function'
@@ -196,8 +197,12 @@
                 var inboxhub = isInboxhubTarget(target);
                 if (inboxhub) {
                     if (isSign) {
-                        if (!broadcastSent && typeof target.removeInboxhubItem === 'function') {
-                            target.removeInboxhubItem(idStr, 'HRM', clearedCount);
+                        if (!broadcastSent) {
+                            var dropped = (typeof target.dropAcknowledgedInboxhubItem === 'function')
+                                && target.dropAcknowledgedInboxhubItem(idStr, 'HRM', clearedCount) === true;
+                            if (!dropped && typeof target.fetchInboxhubData === 'function') {
+                                target.fetchInboxhubData();
+                            }
                         }
                     } else {
                         if (typeof target.refreshInboxhubAfterHrmRevoke === 'function') {
@@ -208,8 +213,10 @@
                             target.location.reload();
                         }
                     }
+                    break;
                 } else if (typeof target.refreshCategoryList === 'function') {
                     target.refreshCategoryList();
+                    break;
                 }
             } catch (ignored) {
                 // Ignore cross-origin window access errors.

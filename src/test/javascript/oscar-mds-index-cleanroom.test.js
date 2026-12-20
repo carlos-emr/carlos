@@ -122,7 +122,7 @@ function loadScriptSandbox(overrides = {}) {
 }
 
 test('oscarMDSIndex.js contains zero clean-room pending stubs', () => {
-    assert.equal(SCRIPT_SOURCE.includes('Clean-Room v2 pending'), false);
+    assert.equal(SCRIPT_SOURCE.includes('Clean-Room v2 ' + 'pending'), false);
 });
 
 test('re_bold sets fontWeight bold when element exists and ignores missing IDs', () => {

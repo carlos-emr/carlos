@@ -229,9 +229,12 @@ class CategoryDataAndPatientInfoCleanRoomUnitTest extends CarlosUnitTestBase {
         when(categoryDao.count(any(), eq(Operation.ABNORMAL), isNull())).thenReturn(new Counts(2, List.of()));
         when(categoryDao.count(any(), eq(Operation.NORMAL), isNull())).thenReturn(new Counts(3, List.of()));
         when(categoryDao.count(any(), eq(Operation.DOCUMENT_UNMATCHED), isNull())).thenReturn(new Counts(4, List.of()));
-        when(categoryDao.count(any(), eq(Operation.LAB_PATIENT), isNull(), any())).thenReturn(new Counts(5, List.of()));
-        when(categoryDao.count(any(), eq(Operation.LAB_DEMOGRAPHIC), eq("42"))).thenReturn(new Counts(6, List.of()));
-        when(categoryDao.count(any(), eq(Operation.DOCUMENT_PATIENT), isNull(), any())).thenReturn(new Counts(7, List.of()));
+        when(categoryDao.count(any(), eq(Operation.LAB_PATIENT), isNull(), any()))
+                .thenReturn(new Counts(5, List.of(new PatientCount(20, "FAKE-Lab", "FAKE-Pat", 5, 0, 0))));
+        when(categoryDao.count(any(), eq(Operation.LAB_DEMOGRAPHIC), eq("42")))
+                .thenReturn(new Counts(6, List.of(new PatientCount(42, "FAKE-Demo", "FAKE-Pat", 6, 0, 0))));
+        when(categoryDao.count(any(), eq(Operation.DOCUMENT_PATIENT), isNull(), any()))
+                .thenReturn(new Counts(7, List.of(new PatientCount(20, "FAKE-Lab", "FAKE-Pat", 0, 7, 0))));
         when(categoryDao.count(any(), eq(Operation.HRM_PATIENT), isNull()))
                 .thenReturn(new Counts(9, List.of(
                         new PatientCount(10, "FAKE-Open", "FAKE-Pat", 0, 4, 4),
@@ -254,5 +257,12 @@ class CategoryDataAndPatientInfoCleanRoomUnitTest extends CarlosUnitTestBase {
         assertThat(data.getDocumentCountForPatientSearch()).isEqualTo(7);
         assertThat(data.getHRMDocumentCountForPatient()).isEqualTo(4);
         assertThat(data.getHRMDocumentCountForUnmatched()).isEqualTo(8);
+
+        assertThat(data.getPatients()).containsKeys(10, 20, 42).doesNotContainKey(11);
+        assertThat(data.getPatients().get(20).getLabCount()).isEqualTo(5);
+        assertThat(data.getPatients().get(20).getDocCount()).isEqualTo(7);
+        assertThat(data.getPatients().get(42).getLabCount()).isEqualTo(6);
+        assertThat(data.getPatients().get(10).getHrmCount()).isEqualTo(4);
+        assertThat(data.getPatients().get(10).getDocCount()).isEqualTo(4);
     }
 }
