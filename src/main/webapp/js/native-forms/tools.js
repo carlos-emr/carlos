@@ -1390,6 +1390,20 @@ class NativeObservations {
             this.#refreshDoseNotice();
         });
     }
+    // A rejected menu choice is not a chart answer. Acknowledge the entries that will actually
+    // be saved, including blanks. Keep the review pending until a successful navigation.
+    doseReview() {
+        const entries = [];
+        let first;
+        for (const [key, review] of this.#doseReviews) {
+            if (!review.pending) continue;
+            first ??= key;
+            const input = this.view.inputs.get(key);
+            const value = input.value.trim() ? '“' + input.value + '”' : '(blank)';
+            entries.push(input.getAttribute('aria-label') + '   ' + value);
+        }
+        return entries.length ? {key: first, entries: entries.join('\n')} : null;
+    }
     picker({key, yes, no}, menu) {
         const target = this.field(key, 'text');
         this.opposites([yes, no]);

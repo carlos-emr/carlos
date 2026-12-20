@@ -230,10 +230,10 @@
              report: key => tools.report(key),
              referral: () => tools.referral.open(),
              provider: key => tools.directory.open(key),
-@@ -397,7 +398,11 @@
-             const direct = dirtyOnly || action === 'save' && context.layout?.directSave === 1;
-             if ((!context.pageNumber || confirmPage) && !direct && !window.confirm(action === 'saveExit'
-                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?')) return;
+@@ -415,7 +416,11 @@
+             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
+             if (dirtyOnly && !changes.pending.size) return;
+             if (!confirmSave(action)) return;
 -            if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
 +            try {
 +                if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
@@ -243,7 +243,7 @@
              if (page !== undefined) hidden('nextPage').value = page;
              permitted = true;
              try {
-@@ -493,6 +498,7 @@
+@@ -511,6 +516,7 @@
              NativeRowHeights.align(view);
          }
          showForm();

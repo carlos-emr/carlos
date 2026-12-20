@@ -29,12 +29,53 @@ const change = async (node, value) => {
 };
 const patch = async submit => JSON.parse((await submit()).nativePatch);
 
+async function retainDoseCheck(browser, data, conflict, original, action) {
+    const record = {bb2: original, bbtargetN2: true};
+    let cancel = true;
+    const prompt = 'No disputed dose was applied.';
+    const {page, close, dialogs, submit} = await mount(browser, {...data, record}, {
+        dismiss: text => cancel && text.includes(prompt)
+    });
+    const save = () => submit('[data-action=' + action + ']');
+    let delta;
+    try {
+        await page.locator('[data-picker=bb2]').selectOption(String(conflict + 1));
+        await change(item(page, 'bb1'), 'Unrelated edit');
+        assert.equal(await save(), undefined, 'Cancelling dose review must prevent submission');
+        assert(dialogs.at(-1).includes(prompt));
+        assert(dialogs.at(-1).includes(original || '(blank)'));
+        assert.equal(await item(page, 'bb2').inputValue(), original);
+        assert(await item(page, 'bb2').evaluate(node => document.activeElement === node));
+        assert(await page.locator('.dose-review').isVisible());
+        cancel = false;
+        delta = await patch(save);
+        assert.deepEqual(delta, {bb1: 'Unrelated edit'});
+        // Delivery is intercepted. A failed save must leave the review in force for another attempt.
+        cancel = true;
+        assert.equal(await save(), undefined);
+        assert(dialogs.at(-1).includes(prompt));
+    } finally {
+        await close();
+    }
+    const reopened = await mount(browser, {...data, record: {...record, ...delta}});
+    try {
+        assert.equal(await item(reopened.page, 'bb2').inputValue(), original);
+        assert(await item(reopened.page, 'bbtargetN2').isChecked());
+        assert.equal(await item(reopened.page, 'bb1').inputValue(), 'Unrelated edit');
+        assert.equal(await reopened.page.locator('.dose-review').count(), 0);
+    } finally {
+        await reopened.close();
+    }
+}
+
 async function doseReviewChecks(browser, data) {
     const choices = data.context.observations.menus.bb.choices;
     const conflict = choices.findIndex(choice => choice.conflict);
     const replacement = choices.findIndex(choice => choice.target);
     assert(conflict >= 0 && replacement >= 0);
     const record = {bb2: choices[conflict].conflict, bbtargetN2: true};
+    await retainDoseCheck(browser, data, conflict, record.bb2, 'save');
+    await retainDoseCheck(browser, data, conflict, '', 'saveExit');
     const {page, close, dialogs, submit} = await mount(browser, {...data, record});
     try {
         const pick = (key, index) => page.locator('[data-picker=' + key + ']').selectOption(String(index + 1));
@@ -75,7 +116,9 @@ async function doseReviewChecks(browser, data) {
         assert.equal(await notice.count(), 0);
         assert(await item(page, 'bbtargetN2').isChecked());
         assert.equal(await status.innerText(), cancellation);
+        const start = dialogs.length;
         assert.deepEqual(await patch(submit), {bb1: 'Another entry', bb2: 'Manual entry'});
+        assert(!dialogs.slice(start).some(text => text.includes('No disputed dose was applied.')));
 
         await pick('bb1', conflict);
         await pick('bb2', conflict);

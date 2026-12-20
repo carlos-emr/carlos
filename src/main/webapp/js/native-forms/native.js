@@ -278,6 +278,10 @@
                 ?? commands?.validate(firstSave) ?? tools.observations?.validate() ?? changes.validationError(firstSave)
                 ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
             if (error) return showValidationError(error, auto);
+            if (auto && tools.observations?.doseReview()) {
+                message('This form requires dose review. Use Save to review the current entries.');
+                return false;
+            }
             const incomplete = changes.incomplete(action);
             if (incomplete && auto) {
                 message('This form requires confirmation. Use Save to review it.');
@@ -310,7 +314,7 @@
         }
         async function printDocument(all = false, selection) {
             const save = context.reportAction === 'printall';
-            if (!prepare('save')) return;
+            if (!prepare('save') || (save && !confirmDoses('save'))) return;
             reporting = true;
             let id = '';
             let reopen = false;
@@ -391,12 +395,26 @@
                 leaving = false;
             }
         }
+        function confirmDoses(action, review = tools.observations?.doseReview()) {
+            if (!review) return true;
+            const save = action === 'saveExit' ? 'Save and close' : 'Save';
+            const prompt = 'No disputed dose was applied. Check the current entries before saving.\n\n' +
+                review.entries + '\n\n' + save + ' with these entries exactly as shown? Choose Cancel to review them.';
+            if (window.confirm(prompt)) return true;
+            view.focus(review.key);
+            return false;
+        }
+        function confirmSave(action) {
+            const review = tools.observations?.doseReview();
+            if (review) return confirmDoses(action, review);
+            const direct = dirtyOnly || action === 'save' && context.layout?.directSave === 1;
+            return direct || (context.pageNumber && !confirmPage) || window.confirm(action === 'saveExit'
+                ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?');
+        }
         function saveForm(action, page) {
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
             if (dirtyOnly && !changes.pending.size) return;
-            const direct = dirtyOnly || action === 'save' && context.layout?.directSave === 1;
-            if ((!context.pageNumber || confirmPage) && !direct && !window.confirm(action === 'saveExit'
-                ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?')) return;
+            if (!confirmSave(action)) return;
             if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
             if (page !== undefined) hidden('nextPage').value = page;
             permitted = true;
