@@ -76,6 +76,8 @@ public final class ViewHRMDocList2Action extends ActionSupport {
         String safeDemographicNo = (patient != null && patient > 0) ? String.valueOf(patient) : "";
 
         List<HrmDocumentListRow> rows = new ArrayList<>();
+        java.util.Map<String, io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata> eNotifications =
+                new java.util.HashMap<>();
         if (!safeDemographicNo.isEmpty()) {
             ArrayList<HashMap<String, ? extends Object>> rawDocs = loadDocumentsSafely(
                     loggedInInfo, orderBy, orderAsc, safeDemographicNo);
@@ -83,21 +85,32 @@ public final class ViewHRMDocList2Action extends ActionSupport {
                 if (doc == null || doc.get("id") == null) {
                     continue;
                 }
+                String docId = str(doc.get("id"));
+                String reportType = str(doc.get("report_type"));
+                String description = str(doc.get("description"));
+                String classSubClass = str(doc.get("class_subclass"));
                 rows.add(new HrmDocumentListRow(
-                        str(doc.get("id")),
-                        str(doc.get("report_type")),
-                        str(doc.get("description")),
+                        docId,
+                        reportType,
+                        description,
                         str(doc.get("report_status")),
                         str(doc.get("report_date")),
                         str(doc.get("time_received")),
                         str(doc.get("category")),
-                        str(doc.get("class_subclass")),
+                        classSubClass,
                         str(doc.get("duplicateLabIds"))));
+                io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata meta =
+                        io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.classifyFields(
+                                reportType, classSubClass, description, "", List.of(), null, true);
+                if (meta.eNotification()) {
+                    eNotifications.put(docId, meta);
+                }
             }
         }
 
         request.setAttribute(VIEW_MODEL_ATTR,
                 new HrmDocumentListViewModel(safeDemographicNo, orderBy, orderAsc, rows));
+        request.setAttribute("hrmENotificationsById", eNotifications);
         return SUCCESS;
     }
 

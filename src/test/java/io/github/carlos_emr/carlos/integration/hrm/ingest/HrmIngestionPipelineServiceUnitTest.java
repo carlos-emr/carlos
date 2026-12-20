@@ -1,0 +1,371 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.hrm.ingest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+/**
+ * Unit tests for {@link HrmIngestionPipelineService} verifying strict post-commit SFTP
+ * remote deletion ordering, rollback file cleanup, OSCAR 19 MD5 deduplication, cross-recipient
+ * routing, changed-demographic parent linking, and category resolution.
+ *
+ * @since 2026-12-20
+ */
+@Tag("unit")
+@Tag("hrm")
+@DisplayName("HRM Atomic Ingestion Pipeline")
+class HrmIngestionPipelineServiceUnitTest {
+
+    private static final String FAKE_AES_HEX_KEY = "00112233445566778899aabbccddeeff";
+
+    @TempDir
+    Path tempDocDir;
+
+    private HRMDocumentDao documentDao;
+    private HRMDocumentToDemographicDao demoDao;
+    private HRMDocumentToProviderDao providerDao;
+    private HrmFacilitySubClassRuleRepository ruleRepo;
+    private HRMCategoryDao categoryDao;
+    private HrmRoutingService routingService;
+    private PlatformTransactionManager txManager;
+    private HrmSftpClient sftpClient;
+    private HrmIngestionPipelineService pipeline;
+
+    @BeforeEach
+    void setUp() {
+        documentDao = mock(HRMDocumentDao.class);
+        demoDao = mock(HRMDocumentToDemographicDao.class);
+        providerDao = mock(HRMDocumentToProviderDao.class);
+        ruleRepo = mock(HrmFacilitySubClassRuleRepository.class);
+        categoryDao = mock(HRMCategoryDao.class);
+        routingService = mock(HrmRoutingService.class);
+        txManager = mock(PlatformTransactionManager.class);
+        sftpClient = mock(HrmSftpClient.class);
+
+        when(txManager.getTransaction(any(TransactionDefinition.class))).thenAnswer(inv -> new SimpleTransactionStatus());
+        when(documentDao.findByHash(anyString())).thenReturn(Collections.emptyList());
+        when(documentDao.findByTransactionFreeHash(anyString())).thenReturn(Collections.emptyList());
+        when(documentDao.findByNonDemographicHash(anyString())).thenReturn(Collections.emptyList());
+        when(documentDao.findByFacilityReportKey(anyString(), anyString(), any())).thenReturn(Collections.emptyList());
+
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
+        HrmDocumentStorageHelper storageHelper = new HrmDocumentStorageHelper(() -> tempDocDir.toFile(), fixedClock);
+        pipeline = new HrmIngestionPipelineService(
+                new HrmPayloadDecryptor(),
+                new HrmSchemaValidator(),
+                documentDao,
+                demoDao,
+                providerDao,
+                ruleRepo,
+                categoryDao,
+                routingService,
+                storageHelper,
+                txManager,
+                fixedClock);
+    }
+
+    @Test
+    void shouldDeleteRemoteFileStrictlyAfterDbCommit_whenNewReportIngested() throws Exception {
+        byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "N12345678", "FAKE-RPT-1").getBytes(StandardCharsets.UTF_8);
+        byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-001.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+
+        HRMCategory cat = new HRMCategory();
+        cat.setId(42);
+        HrmFacilitySubClassRule rule = new HrmFacilitySubClassRule();
+        rule.setHrmCategory(cat);
+        when(ruleRepo.findApplicable("Medical Records Report", "Discharge Summary", "FAKE", null)).thenReturn(rule);
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(777);
+        when(routingService.matchDemographic(any(HRMReport.class))).thenReturn(demo);
+        when(routingService.deliverToProviders(eq(101), any(HRMReport.class))).thenReturn(true);
+
+        HRMDocumentToProvider matchedRoute = new HRMDocumentToProvider();
+        matchedRoute.setProviderNo("999998");
+        when(providerDao.findByHrmDocumentId(101)).thenReturn(List.of(matchedRoute));
+
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(101);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+
+        HrmIngestionResult result = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-001.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 1L);
+
+        assertThat(result.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(result.hrmDocumentId()).isEqualTo(101);
+        assertThat(result.remoteDeleted()).isTrue();
+        assertThat(result.payloadSha256()).hasSize(64);
+
+        // Prove strict ordering: txManager.commit MUST precede sftpClient.deleteFile!
+        InOrder order = inOrder(documentDao, txManager, sftpClient);
+        order.verify(documentDao).persist(any(HRMDocument.class));
+        order.verify(txManager).commit(any(TransactionStatus.class));
+        order.verify(sftpClient).deleteFile("Test", "FAKE-001.enc");
+
+        // Verify basename-only reportFile and file exists in DOCUMENT_DIR.
+        ArgumentCaptor<HRMDocument> docCaptor = ArgumentCaptor.forClass(HRMDocument.class);
+        verify(documentDao).persist(docCaptor.capture());
+        HRMDocument persisted = docCaptor.getValue();
+        assertThat(persisted.getReportFile()).doesNotContain("/").doesNotContain("\\").endsWith(".xml");
+        assertThat(tempDocDir.resolve(persisted.getReportFile())).isRegularFile();
+        assertThat(persisted.getHrmCategoryId()).isEqualTo(42);
+        assertThat(persisted.getRecipientId()).isEqualTo("N12345678");
+        verify(demoDao).persist(any(HRMDocumentToDemographic.class));
+    }
+
+    @Test
+    void shouldNeverDeleteRemoteFileAndCleanUpLocalFile_whenDbCommitThrows() throws Exception {
+        byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "D12345", "FAKE-RPT-2").getBytes(StandardCharsets.UTF_8);
+        byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-002.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(102);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+        doThrow(new RuntimeException("Simulated DB commit failure")).when(txManager).commit(any(TransactionStatus.class));
+
+        HrmIngestionResult result = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-002.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 2L);
+
+        assertThat(result.outcome()).isEqualTo(Outcome.PERSIST_FAILED);
+        assertThat(result.remoteDeleted()).isFalse();
+        verify(sftpClient, never()).deleteFile(anyString(), anyString());
+        // No orphaned XML file left in DOCUMENT_DIR after rollback!
+        try (var stream = Files.list(tempDocDir)) {
+            assertThat(stream.count()).isZero();
+        }
+    }
+
+    @Test
+    void shouldNeverDeleteRemoteFileOrWriteDocumentDir_whenDecryptionOrSchemaFails() throws Exception {
+        when(sftpClient.downloadFile("Test", "FAKE-bad-cipher.enc", 25 * 1024 * 1024))
+                .thenReturn("not-16-byte-multiple".getBytes(StandardCharsets.UTF_8));
+
+        HrmIngestionResult decryptFail = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-bad-cipher.enc", 20, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 3L);
+        assertThat(decryptFail.outcome()).isEqualTo(Outcome.DECRYPT_FAILED);
+        assertThat(decryptFail.remoteDeleted()).isFalse();
+
+        byte[] badXmlCipher = encryptAesEcb("<OmdCds><Broken/></OmdCds>".getBytes(StandardCharsets.UTF_8), FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-bad-xsd.enc", 25 * 1024 * 1024)).thenReturn(badXmlCipher);
+
+        HrmIngestionResult schemaFail = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-bad-xsd.enc", badXmlCipher.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 3L);
+        assertThat(schemaFail.outcome()).isEqualTo(Outcome.SCHEMA_INVALID);
+        assertThat(schemaFail.remoteDeleted()).isFalse();
+
+        verify(sftpClient, never()).deleteFile(anyString(), anyString());
+        try (var stream = Files.list(tempDocDir)) {
+            assertThat(stream.count()).isZero();
+        }
+    }
+
+    @Test
+    void shouldHandleExactDuplicateCrossRecipientAndChangedDemographics_perOscar19Semantics() throws Exception {
+        byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "D12345", "FAKE-RPT-3").getBytes(StandardCharsets.UTF_8);
+        byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);
+        HrmReportDigests digests = HrmDigestCalculator.compute(xmlBytes);
+
+        // 1. Exact duplicate: increment numDuplicatesReceived, no new file, remote deleted post-commit.
+        HRMDocument existing = new HRMDocument();
+        existing.setId(55);
+        existing.setNumDuplicatesReceived(2);
+        when(sftpClient.downloadFile("Test", "FAKE-dup.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+        when(documentDao.findByHash(digests.fullReportMd5())).thenReturn(List.of(55));
+        when(documentDao.findForUpdate(55)).thenReturn(existing);
+
+        HrmIngestionResult dupResult = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-dup.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 4L);
+
+        assertThat(dupResult.outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+        assertThat(dupResult.hrmDocumentId()).isEqualTo(55);
+        assertThat(dupResult.remoteDeleted()).isTrue();
+        assertThat(existing.getNumDuplicatesReceived()).isEqualTo(3);
+        verify(documentDao, never()).persist(any());
+
+        // 2. Same clinical report for another recipient (tx-free hash match).
+        when(documentDao.findByHash(digests.fullReportMd5())).thenReturn(Collections.emptyList());
+        when(documentDao.findByTransactionFreeHash(digests.transactionFreeMd5())).thenReturn(List.of(existing));
+        when(routingService.deliverToProviders(eq(55), any(HRMReport.class))).thenReturn(true);
+
+        HrmIngestionResult routedResult = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-dup.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 4L);
+
+        assertThat(routedResult.outcome()).isEqualTo(Outcome.ROUTED_EXISTING);
+        assertThat(routedResult.hrmDocumentId()).isEqualTo(55);
+        verify(routingService).deliverToProviders(eq(55), any(HRMReport.class));
+
+        // 3. Same report with changed demographics (non-demographic hash match -> parentReport = 55).
+        when(documentDao.findByTransactionFreeHash(digests.transactionFreeMd5())).thenReturn(Collections.emptyList());
+        when(documentDao.findByNonDemographicHash(digests.demographicFreeMd5())).thenReturn(List.of(existing));
+        when(documentDao.findRootReportsByNonDemographicHash(digests.demographicFreeMd5())).thenReturn(List.of(existing));
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(56);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+
+        when(sftpClient.downloadFile("Test", "FAKE-child.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+        HrmIngestionResult linkedChild = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-child.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 4L);
+        assertThat(linkedChild.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(linkedChild.hrmDocumentId()).isEqualTo(56);
+
+        ArgumentCaptor<HRMDocument> persistedChild = ArgumentCaptor.forClass(HRMDocument.class);
+        verify(documentDao).persist(persistedChild.capture());
+        assertThat(persistedChild.getValue().getParentReport()).isEqualTo(55);
+    }
+
+    @Test
+    void shouldMarkCommittedAckFailed_whenLocalCommitSucceedsButRemoteDeleteThrows() throws Exception {
+        byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "D12345", "FAKE-RPT-4").getBytes(StandardCharsets.UTF_8);
+        byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-ackfail.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(200);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+        doThrow(new HrmSftpException(Category.DELETE_FAILED, "Remote rm failed"))
+                .when(sftpClient).deleteFile("Test", "FAKE-ackfail.enc");
+
+        HrmIngestionResult result = pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-ackfail.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 5L);
+
+        assertThat(result.outcome()).isEqualTo(Outcome.COMMITTED_ACK_FAILED);
+        assertThat(result.committedOutcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(result.hrmDocumentId()).isEqualTo(200);
+        assertThat(result.remoteDeleted()).isFalse();
+    }
+
+    private static byte[] encryptAesEcb(byte[] plaintext, String hexKey) throws Exception {
+        byte[] keyBytes = HexFormat.of().parseHex(hexKey);
+        Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keyBytes, "AES"));
+        return cipher.doFinal(plaintext);
+    }
+
+    private static String buildHrmXml(String firstName, String hcn, String deliverToUserId, String reportNo) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<OmdCds xmlns=\"cds\" xmlns:cdsd=\"cds_dt\">\n"
+                + "  <PatientRecord>\n"
+                + "    <Demographics>\n"
+                + "      <Names>\n"
+                + "        <cdsd:LegalName namePurpose=\"L\">\n"
+                + "          <cdsd:FirstName><cdsd:Part>" + firstName + "</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType></cdsd:FirstName>\n"
+                + "          <cdsd:LastName><cdsd:Part>FAKE-Sample</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType></cdsd:LastName>\n"
+                + "        </cdsd:LegalName>\n"
+                + "      </Names>\n"
+                + "      <DateOfBirth><cdsd:FullDate>1985-06-15</cdsd:FullDate></DateOfBirth>\n"
+                + "      <HealthCard><cdsd:Number>" + hcn + "</cdsd:Number><cdsd:Version>AB</cdsd:Version><cdsd:ProvinceCode>CA-ON</cdsd:ProvinceCode></HealthCard>\n"
+                + "      <Gender>F</Gender>\n"
+                + "      <UniqueVendorIdSequence>1</UniqueVendorIdSequence>\n"
+                + "      <PersonStatusCode>A</PersonStatusCode>\n"
+                + "    </Demographics>\n"
+                + "    <ReportsReceived>\n"
+                + "      <Media>Download</Media>\n"
+                + "      <Format>Text</Format>\n"
+                + "      <FileExtensionAndVersion>.txt</FileExtensionAndVersion>\n"
+                + "      <Content><cdsd:TextContent>FAKE-BODY-CONTENT</cdsd:TextContent></Content>\n"
+                + "      <Class>Medical Records Report</Class>\n"
+                + "      <SubClass>Discharge Summary</SubClass>\n"
+                + "      <EventDateTime><cdsd:FullDate>2026-12-01</cdsd:FullDate></EventDateTime>\n"
+                + "      <ReceivedDateTime><cdsd:FullDate>2026-12-02</cdsd:FullDate></ReceivedDateTime>\n"
+                + "      <SendingFacility>FAKE</SendingFacility>\n"
+                + "      <SendingFacilityReportNumber>" + reportNo + "</SendingFacilityReportNumber>\n"
+                + "      <ResultStatus>S</ResultStatus>\n"
+                + "    </ReportsReceived>\n"
+                + "    <TransactionInformation>\n"
+                + "      <MessageUniqueID>FAKE-MSG-" + reportNo + "</MessageUniqueID>\n"
+                + "      <DeliverToUserID>" + deliverToUserId + "</DeliverToUserID>\n"
+                + "      <Provider><cdsd:FirstName>FAKE-Clin</cdsd:FirstName><cdsd:LastName>FAKE-Doc</cdsd:LastName></Provider>\n"
+                + "    </TransactionInformation>\n"
+                + "  </PatientRecord>\n"
+                + "</OmdCds>\n";
+    }
+}
