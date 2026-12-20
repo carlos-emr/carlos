@@ -1,0 +1,140 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.QuantityEligibility;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.prescript.util.SigOutputFormat;
+import io.github.carlos_emr.carlos.prescript.util.SigPinnedInputs;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Invariants between the answers one {@link ParsedSig} gives, checked over every pinned input
+ * ({@link SigPinnedInputs#all()}): the save blocker, the suggestion-site multiplier and the
+ * suggested quantity come from one parse, so they cannot disagree.
+ *
+ * @since 2026-12-20
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("ParsedSig invariants over the pinned inputs")
+class ParsedSigInvariantUnitTest {
+
+    private final SigParser parser = SigParser.DEFAULT;
+
+    /**
+     * The save question the page shows ({@code RxUtil.eyeDirectionClarification}) is the save
+     * blocker of the same parse, and that parse offers no multiplier while it blocks the save.
+     */
+    @Test
+    @DisplayName("should offer no suggestion multiplier while saving is blocked")
+    void shouldOfferNoSuggestion_whileSavingIsBlocked() {
+        List<String> found = new ArrayList<>();
+        for (SigOutputFormat.Case c : SigPinnedInputs.all()) {
+            ParsedSig parsed = parser.parse(c.sig(), ProductContext.ofForm(c.form()));
+            if (parsed.saveBlocker() != null && parsed.suggestionSites() != 0) {
+                found.add(c.sig() + " | " + c.form() + " -> sites " + parsed.suggestionSites());
+            }
+            String shown = RxUtil.eyeDirectionClarification(c.sig(), c.form());
+            String blocker = parsed.saveBlocker() == null ? null : parsed.saveBlocker().message();
+            if (!Objects.equals(shown, blocker)) {
+                found.add(c.sig() + " | " + c.form() + " -> shown " + shown + ", parsed " + blocker);
+            }
+        }
+
+        assertThat(found).as("inputs whose save blocker and suggestion multiplier disagree").isEmpty();
+    }
+
+    /**
+     * A taper whose second step is an amount in units, on an eye product: the save question and
+     * the multiplier are both answered by the one parse. Its reading of the whole directions still
+     * lists another question (one frequency per step) among its clarifications; the save blocker is
+     * the single answer to whether the directions may be saved.
+     */
+    @Test
+    @DisplayName("should answer the save question from the parse for a step in units on an eye product")
+    void shouldAnswerTheSaveQuestionFromTheParse_forAStepInUnitsOnAnEyeProduct() {
+        String sig = "Take 1 tab po daily x 7 days then 20 units SC daily x 7 days | po | OD | 14";
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(parsed.saveBlocker()).isEqualTo(SigClarification.TAPER);
+        assertThat(parsed.suggestionSites()).isZero();
+        assertThat(RxUtil.eyeDirectionClarification(sig, "OPHTHALMIC SOLUTION"))
+                .isEqualTo(SigClarification.TAPER.message());
+    }
+
+    @Test
+    @DisplayName("should suggest a quantity only with a dose, a frequency and a course")
+    void shouldSuggestAQuantity_onlyWithDoseFrequencyAndCourse() {
+        List<String> found = new ArrayList<>();
+        for (SigOutputFormat.Case c : SigPinnedInputs.all()) {
+            ParsedSig parsed = parser.parse(c.sig(), productContext(c));
+            if (parsed.suggestedQuantity() == null || parsed.suggestedQuantity() <= 0) {
+                continue;
+            }
+            List<String> broken = new ArrayList<>();
+            if (parsed.maxDose().isZero()) {
+                broken.add("no dose");
+            }
+            if (parsed.frequencyCode().isEmpty()) {
+                broken.add("no frequency");
+            }
+            if (!parsed.durationSpecifiedByUser()) {
+                broken.add("no written course");
+            }
+            if (!parsed.clarifications().isEmpty()) {
+                broken.add("a clarification");
+            }
+            if (parsed.eligibility() != QuantityEligibility.CALCULABLE) {
+                broken.add("eligibility " + parsed.eligibility());
+            }
+            if (parsed.saveBlocker() != null) {
+                broken.add("a save blocker");
+            }
+            if (!broken.isEmpty()) {
+                found.add(c.sig() + " | " + c.form() + " -> " + broken);
+            }
+        }
+
+        assertThat(found).as("inputs with a suggested quantity that lacks a dose, frequency or course").isEmpty();
+    }
+
+    /** The product and prescription fields of a pinned input, as {@code SigOutputFormat} records them. */
+    private static ProductContext productContext(SigOutputFormat.Case c) {
+        return new ProductContext(
+                nullToEmpty(c.form()), nullToEmpty(c.dosage()), nullToEmpty(c.unit()), nullToEmpty(c.unitName()),
+                c.quantity() == null || c.quantity().isEmpty() ? "0" : c.quantity(),
+                nullToEmpty(c.route()), c.customNote());
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+}

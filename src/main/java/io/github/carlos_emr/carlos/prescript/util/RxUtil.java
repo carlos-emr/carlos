@@ -782,7 +782,9 @@ public class RxUtil {
      * <p>Zero is an answer, not an absence: the directions were read and a quantity must not be
      * suggested from them (a taper, a schedule that needs clarification, a separate dose in
      * parentheses, a daily limit, a written dispense count). {@link #eyeDirectionClarification}
-     * may still return {@code null} for the same directions.
+     * may still return {@code null} for the same directions; this method returns {@code 0} whenever
+     * that one returns a question for them, because both answers come from the one parse of the directions
+     * ({@link ParsedSig#suggestionSites()} and {@link ParsedSig#saveBlocker()}).
      *
      * @param rx RxPrescriptionData.Prescription staged prescription, possibly with a product heading
      *           and dispensing footer; must not be {@code null}
@@ -790,13 +792,15 @@ public class RxUtil {
      *         withhold a suggestion
      */
     public static int quantitySuggestionSites(RxPrescriptionData.Prescription rx) {
-        return SigParser.DEFAULT.quantitySuggestionSites(trimSpecial(rx), rx.getDrugForm());
+        return SigParser.DEFAULT.parse(trimSpecial(rx), ProductContext.ofForm(rx.getDrugForm())).suggestionSites();
     }
 
     /**
-     * Checks the proposed written instructions, including each step of a taper.
+     * Checks the proposed written instructions, including each step of a taper. The question is the
+     * save blocker of the one parse of the directions against the product form
+     * ({@link ParsedSig#saveBlocker()}).
      *
-     * @param instructions String proposed directions; {@code null} is read as empty
+     * @param instructions String proposed directions; {@code null} needs no clarification
      * @param drugForm     String selected product form, or {@code null} when unknown
      * @return String clarification request to show the prescriber when OD or the ophthalmic
      *         schedule cannot be resolved; {@code null} when the directions need no clarification
@@ -804,7 +808,10 @@ public class RxUtil {
      *         {@link #quantitySuggestionSites})
      */
     public static String eyeDirectionClarification(String instructions, String drugForm) {
-        SigClarification clarification = SigParser.DEFAULT.eyeDirectionClarification(instructions, drugForm);
+        if (instructions == null) {
+            return null;
+        }
+        SigClarification clarification = SigParser.DEFAULT.parse(instructions, ProductContext.ofForm(drugForm)).saveBlocker();
         return clarification == null ? null : clarification.message();
     }
 

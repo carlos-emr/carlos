@@ -105,8 +105,20 @@ public final class SigParser {
         return withRawText(parseNormalised(sigText.text(), ctx), sigText.raw());
     }
 
+    /**
+     * Parses normalised directions once and answers every question a caller acts on from that one
+     * reading: the result, its save blocker ({@link ParsedSig#saveBlocker()}) and its suggestion
+     * multiplier ({@link ParsedSig#suggestionSites()}), so the three cannot disagree.
+     */
     private ParsedSig parseNormalised(String written, ProductContext ctx) {
-        ParsedSig parsed = parseInternal(written, ctx, false);
+        String instructions = administrationText(written, ctx.drugForm(), false);
+        boolean eyeContext = eyeResolver.isEyeDirection(instructions, ctx.drugForm());
+        SigClarification scheduleClarification = scheduleClarification(instructions, eyeContext);
+        ParsedSig parsed = parseInstructions(written, instructions, ctx, eyeContext, scheduleClarification);
+
+        SigClarification blocker = saveBlocker(instructions, eyeContext, scheduleClarification, parsed);
+        int sites = blocker != null || withholdsSuggestion(written, instructions) ? 0 : parsed.suggestionSites();
+        ParsedSig.Builder answered = parsed.toBuilder().saveBlocker(blocker).suggestionSites(sites);
 
         // A custom note keeps no quantity, so a count written in it has nothing to disagree with.
         if (!ctx.customNote() && parsed.suggestedQuantity() != null && parsed.suggestedQuantity() > 0) {
@@ -115,14 +127,54 @@ public final class SigParser {
                     written, BigDecimal.valueOf(parsed.suggestedQuantity()), recordedUnit)) {
                 List<SigClarification> updated = new ArrayList<>(parsed.clarifications());
                 updated.add(SigClarification.DISPENSING);
-                return parsed.toBuilder()
-                        .suggestedQuantity(0)
+                answered.suggestedQuantity(0)
                         .eligibility(QuantityEligibility.CLARIFY_REQUIRED)
-                        .clarifications(updated)
-                        .build();
+                        .clarifications(updated);
             }
         }
-        return parsed;
+        return answered.build();
+    }
+
+    /**
+     * Returns the question that must be answered before the directions are saved, read from the
+     * parse of the whole directions: a schedule that needs clarification in any step; for an eye
+     * direction, a course of two or more steps that was not read as a taper, or a written course
+     * drop count with no course total to agree with it.
+     *
+     * @param instructions          String administration text of the whole directions
+     * @param eyeContext            boolean {@code true} when the directions are read as eye directions
+     * @param scheduleClarification SigClarification the first schedule question a dosing step asks, or {@code null}
+     * @param parsed                ParsedSig the parse of {@code instructions}
+     * @return SigClarification the blocking question, or {@code null} when saving is not blocked
+     */
+    private SigClarification saveBlocker(String instructions, boolean eyeContext,
+            SigClarification scheduleClarification, ParsedSig parsed) {
+        if (scheduleClarification != null) {
+            return scheduleClarification;
+        }
+        if (!eyeContext) {
+            return null;
+        }
+        if (splitter.hasMultipleDosingSteps(instructions)) {
+            // Two or more steps were read as one course only when the parse read them as a taper.
+            return parsed.tapered() ? null : SigClarification.TAPER;
+        }
+        if (eyeResolver.eyeDoseClause(instructions).courseCount() != null && parsed.courseTotal() == null) {
+            return SigClarification.COURSE;
+        }
+        return null;
+    }
+
+    /**
+     * Returns {@code true} when something written across the whole directions withholds a quantity
+     * suggestion whatever the step reading gave: two or more dosing steps, a daily limit, a written
+     * dispense count, or a schedule that is not the same every day.
+     */
+    private boolean withholdsSuggestion(String written, String instructions) {
+        return splitter.hasMultipleDosingSteps(instructions)
+                || splitter.hasDailyLimit(written)
+                || DispenseCalculator.hasWrittenDispenseCount(written)
+                || scheduleParser.hasNonUniformSuggestionMarker(splitter.dosingClause(instructions));
     }
 
     /** Returns {@code parsed} with {@code rawText} as its raw text, so the result keeps the directions as written. */
@@ -131,94 +183,6 @@ public final class SigParser {
             return parsed;
         }
         return parsed.toBuilder().rawText(rawText).build();
-    }
-
-    /**
-     * Checks proposed written directions (including every taper step) for ophthalmic or schedule
-     * ambiguities requiring prescriber clarification before save.
-     *
-     * <p>Reads the {@link SigText} normal form; directions above {@link SigText#MAX_LENGTH} are not
-     * read and need no clarification.
-     *
-     * @param instructions String proposed written directions, possibly {@code null}
-     * @param drugForm     String product dosage form, possibly {@code null}
-     * @return SigClarification the question to ask when clarification is required, otherwise {@code null}
-     */
-    public SigClarification eyeDirectionClarification(String instructions, String drugForm) {
-        if (instructions == null) {
-            return null;
-        }
-        SigText sigText = SigText.of(instructions);
-        if (sigText.tooLong()) {
-            return null;
-        }
-        String admin = administrationText(sigText.text(), drugForm, false);
-        boolean eyeContext = eyeResolver.isEyeDirection(admin, drugForm);
-        SigClarification clarification = scheduleClarification(admin, eyeContext);
-        if (clarification != null) {
-            return clarification;
-        }
-        if (!eyeContext) {
-            return null;
-        }
-        boolean taper = splitter.hasMultipleDosingSteps(admin);
-        if (taper || eyeResolver.eyeDoseClause(admin).courseCount() != null) {
-            ProductContext previewCtx = ProductContext.ofForm(drugForm);
-            if (taper) {
-                ParsedSig taperResult = parseTaper(admin, admin, previewCtx, true);
-                if (taperResult == null) {
-                    return SigClarification.TAPER;
-                }
-            } else {
-                ParsedSig single = parseSingleStep(admin, admin, previewCtx, true);
-                if (single.courseTotal() == null) {
-                    return SigClarification.COURSE;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Returns the site multiplier to use when converting between a structured dose and a supply
-     * quantity on the prescription card ({@code 2} bilateral per-eye, {@code 1} standard/total,
-     * {@code 0} to withhold automatic suggestion).
-     *
-     * <p>Reads the {@link SigText} normal form; directions above {@link SigText#MAX_LENGTH} are not
-     * read, so no quantity is suggested from them ({@code 0}).
-     *
-     * @param trimmedWritten String directions trimmed of product heading and dispensing footer
-     * @param drugForm       String product dosage form, possibly {@code null}
-     * @return int {@code 0}, {@code 1}, or {@code 2}
-     */
-    public int quantitySuggestionSites(String trimmedWritten, String drugForm) {
-        SigText sigText = SigText.of(trimmedWritten);
-        if (sigText.tooLong()) {
-            return 0;
-        }
-        String written = sigText.text();
-        String directions = administrationText(written, drugForm, false);
-        String dosing = splitter.dosingClause(directions);
-        if (splitter.hasMultipleDosingSteps(directions)
-                || splitter.hasDailyLimit(written)
-                || DispenseCalculator.hasWrittenDispenseCount(written)
-                || scheduleParser.hasNonUniformSuggestionMarker(dosing)) {
-            return 0;
-        }
-        boolean eyeContext = eyeResolver.isEyeDirection(directions, drugForm);
-        if (eyeContext) {
-            if (eyeDirectionClarification(directions, drugForm) != null) {
-                return 0;
-            }
-        } else {
-            ScheduleResult schedule = scheduleParser.readSchedule(directions, false);
-            if (schedule.clarification() != null
-                    || (schedule.frequencySpan() == null && hasSchedule(written))
-                    || scheduleParser.hasSeparateParenthesizedDose(directions, schedule, ProductContext.ofForm(drugForm))) {
-                return 0;
-            }
-        }
-        return eyeResolver.dispensingSites(directions, eyeContext);
     }
 
     /**
@@ -258,11 +222,21 @@ public final class SigParser {
     private ParsedSig parseInternal(String written, ProductContext ctx, boolean inheritedEyeContext) {
         String instructions = administrationText(written, ctx.drugForm(), inheritedEyeContext);
         boolean eyeContext = inheritedEyeContext || eyeResolver.isEyeDirection(instructions, ctx.drugForm());
+        SigClarification clarification = splitter.hasTaperSeparator(instructions)
+                ? scheduleClarification(instructions, eyeContext) : null;
+        return parseInstructions(written, instructions, ctx, eyeContext, clarification);
+    }
 
+    /**
+     * Parses the administration text {@code instructions} of {@code written}: refused when a step's
+     * schedule needs clarification ({@code scheduleClarification}, read only for directions with a
+     * taper separator), else as a taper, a sequence of unit doses or a single step.
+     */
+    private ParsedSig parseInstructions(String written, String instructions, ProductContext ctx,
+            boolean eyeContext, SigClarification scheduleClarification) {
         if (splitter.hasTaperSeparator(instructions)) {
-            SigClarification clarification = scheduleClarification(instructions, eyeContext);
-            if (clarification != null) {
-                return ParsedSig.refused(written, clarification, ctx.customNote());
+            if (scheduleClarification != null) {
+                return ParsedSig.refused(written, scheduleClarification, ctx.customNote());
             }
             ParsedSig taper = parseTaper(written, instructions, ctx, eyeContext);
             if (taper != null) {
@@ -417,6 +391,14 @@ public final class SigParser {
                 doseFrequency == null ? -1 : doseFrequency.start(), doseFrequency == null ? -1 : doseFrequency.end(),
                 separateDose, ctx);
 
+        int sites = eyeResolver.dispensingSites(instructions, eyeContext);
+        // The step's schedule reading withholds a suggestion when it needs clarification, when a
+        // schedule is written but none was read, or when a separate dose is written in parentheses.
+        // An eye direction is answered by its save blocker instead (see saveBlocker).
+        boolean scheduleWithholds = !eyeContext && (schedule.clarification() != null || separateDose
+                || (schedule.frequencySpan() == null && hasSchedule(written)));
+        int suggestionSites = scheduleWithholds ? 0 : sites;
+
         if (dose.reversedBounds()) {
             clarifications.add(SigClarification.REVERSED_BOUNDS);
             return ParsedSig.builder(written, ctx.customNote())
@@ -426,12 +408,12 @@ public final class SigParser {
                     .eligibility(QuantityEligibility.CLARIFY_REQUIRED)
                     .clarifications(clarifications)
                     .reversedBounds(true)
+                    .suggestionSites(suggestionSites)
                     .build();
         }
 
         IntermittentCourse intermittent = schedule.intermittent();
         DurationResult dur = scheduleParser.readDuration(dosing, frequencyCode, frequencyStart, frequencyEnd, intermittent);
-        int sites = eyeResolver.dispensingSites(instructions, eyeContext);
         ExactAmount dispensePerAdministration = dose.maxDose().times(sites);
 
         boolean unitNameUsed = ctx.hasQuantityUnit();
@@ -492,6 +474,7 @@ public final class SigParser {
                 .eligibility(eligibility)
                 .clarifications(clarifications)
                 .residualNumericTokens(auditResidualNumericTokens(written))
+                .suggestionSites(suggestionSites)
                 .build();
     }
 

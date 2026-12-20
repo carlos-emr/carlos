@@ -131,6 +131,24 @@ class SigArchitectureUnitTest {
         assertThat(found).as("non-private members carrying regex types").isEmpty();
     }
 
+    /**
+     * The save blocker and the suggestion multiplier are fields of the one parse
+     * ({@link ParsedSig#saveBlocker()}, {@link ParsedSig#suggestionSites()}); a second entry point
+     * that derives either again from the text could disagree with the parse.
+     */
+    @Test
+    void shouldAnswerEveryFacadeQuestionFromParse_forSigParser() {
+        List<String> found = new ArrayList<>();
+        for (Method method : SigParser.class.getDeclaredMethods()) {
+            if (method.getName().equals("eyeDirectionClarification")
+                    || method.getName().equals("quantitySuggestionSites")) {
+                found.add(method.getName());
+            }
+        }
+
+        assertThat(found).as("SigParser methods answering a facade question outside parse").isEmpty();
+    }
+
     @Test
     void shouldBuildResultsThroughTheBuilder_forEverySource() throws IOException {
         List<String> found = new ArrayList<>();

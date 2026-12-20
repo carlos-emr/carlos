@@ -85,9 +85,9 @@ class SigParserUnitTest {
         assertThat(blankFormOu.route()).isEqualTo("OU");
         assertThat(blankFormOu.dispensingSites()).isEqualTo(2);
         assertThat(blankFormOu.suggestedQuantity()).isEqualTo(40);
-        assertThat(parser.quantitySuggestionSites("1 drop OU BID", "")).isEqualTo(2);
+        assertThat(parser.parse("1 drop OU BID", ProductContext.ofForm("")).suggestionSites()).isEqualTo(2);
 
-        SigClarification odAmbiguous = parser.eyeDirectionClarification("Instill 1 drop OD x 7 days", "OPHTHALMIC SOLUTION");
+        SigClarification odAmbiguous = parser.parse("Instill 1 drop OD x 7 days", ProductContext.ofForm("OPHTHALMIC SOLUTION")).saveBlocker();
         assertThat(odAmbiguous).isEqualTo(SigClarification.OD);
         assertThat(odAmbiguous.message()).contains("OD can mean right eye or once daily");
     }
@@ -143,8 +143,8 @@ class SigParserUnitTest {
             assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.ONE);
             assertThat(parsed.maxDose()).as(sig).isEqualTo(ExactAmount.parse("2"));
             assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(20);
-            assertThat(parser.quantitySuggestionSites(sig, "TABLET")).as(sig).isEqualTo(1);
-            assertThat(parser.eyeDirectionClarification(sig, "TABLET")).as(sig).isNull();
+            assertThat(parser.parse(sig, ProductContext.ofForm("TABLET")).suggestionSites()).as(sig).isEqualTo(1);
+            assertThat(parser.parse(sig, ProductContext.ofForm("TABLET")).saveBlocker()).as(sig).isNull();
         }
 
         ParsedSig blankForm = parser.parse("Take 1 OU 2 tabs daily x 10 days", ProductContext.EMPTY);
@@ -268,7 +268,7 @@ class SigParserUnitTest {
         assertThat(restated.frequencyCode()).isEqualTo("BID");
         assertThat(restated.minDose()).isEqualTo(ExactAmount.ONE);
         assertThat(restated.suggestedQuantity()).isEqualTo(14);
-        assertThat(parser.quantitySuggestionSites("Take 10 mg (1 tablet PO BID) x 7 days", "TABLET")).isEqualTo(1);
+        assertThat(parser.parse("Take 10 mg (1 tablet PO BID) x 7 days", ProductContext.ofForm("TABLET")).suggestionSites()).isEqualTo(1);
 
         ParsedSig unknownStrength = parser.parse("Take 10 mg (1 tablet PO BID) x 7 days", ProductContext.ofForm("TABLET"));
         assertThat(unknownStrength.suggestedQuantity()).isEqualTo(14);

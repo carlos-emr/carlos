@@ -65,6 +65,20 @@ class ParsedSigBuilderUnitTest {
         assertThat(built.residualNumericTokens()).isEmpty();
         assertThat(built.reversedBounds()).isFalse();
         assertThat(built.tapered()).isFalse();
+        assertThat(built.saveBlocker()).isNull();
+        assertThat(built.suggestionSites()).isZero();
+    }
+
+    @Test
+    void shouldOfferNoSuggestionSites_whenSavingIsBlocked() {
+        ParsedSig blocked = ParsedSig.builder("Take 1 tab", false)
+                .suggestionSites(2)
+                .saveBlocker(SigClarification.TAPER)
+                .build();
+        ParsedSig open = blocked.toBuilder().saveBlocker(null).suggestionSites(2).build();
+
+        assertThat(blocked.suggestionSites()).isZero();
+        assertThat(open.suggestionSites()).isEqualTo(2);
     }
 
     @Test

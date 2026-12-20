@@ -296,5 +296,14 @@ class SigBaseDiffTest(unittest.TestCase):
                                   ledger.read_dump_lines([line('Take 2 tabs QID x 5/7', now)]))[0]
         self.assertEqual(ledger.explained_fields(b33, course), set())
 
+    def test_no_suggestion_while_saving_is_blocked(self):
+        sig = 'Qty:30 tabs,30,NONE'
+        question = 'Write one supported administration frequency for each dosing step.'
+        base = dict(NO_DOSE, ex='0/1', exmin='0/1', viol='[' + question + ']', sites='1', clar=question)
+        self.assertEqual(self.classify_one(sig, base, dict(base, sites='0')), ({'B34': 1}, 0))
+        # Without a save blocker a withheld multiplier is not this rule's.
+        unblocked = dict(base, viol='[]', clar='<null>')
+        self.assertEqual(self.classify_one(sig, unblocked, dict(unblocked, sites='0')), ({}, 1))
+
 if __name__ == '__main__':
     unittest.main()

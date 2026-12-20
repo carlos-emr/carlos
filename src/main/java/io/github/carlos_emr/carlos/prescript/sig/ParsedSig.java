@@ -58,6 +58,15 @@ import java.util.List;
  * @param reversedBounds          boolean {@code true} when a written dose range has max below min
  * @param customNote              boolean {@code true} when product context marks a custom note
  * @param tapered                 boolean {@code true} when parsed as a multi-step tapering course
+ * @param saveBlocker             SigClarification the question that must be answered before the directions
+ *                                are saved, or {@code null} when saving is not blocked; read from this parse
+ *                                (its eye context, schedule reading, taper reading and course check), so a
+ *                                caller that asks whether to save and a caller that asks for a quantity are
+ *                                answered by the same reading
+ * @param suggestionSites         int site multiplier for converting between a structured dose and a supply
+ *                                quantity on the prescription card ({@code 2} bilateral per-eye, {@code 1}
+ *                                standard or total, {@code 0} to withhold a suggestion); always {@code 0}
+ *                                while {@code saveBlocker} is set
  * @since 2026-12-15
  */
 public record ParsedSig(
@@ -80,10 +89,13 @@ public record ParsedSig(
         List<SigToken> residualNumericTokens,
         boolean reversedBounds,
         boolean customNote,
-        boolean tapered) {
+        boolean tapered,
+        SigClarification saveBlocker,
+        int suggestionSites) {
 
     /**
-     * Ensures immutable defensive copies and non-null defaults.
+     * Ensures immutable defensive copies and non-null defaults. A result whose saving is blocked
+     * suggests no quantity: {@code suggestionSites} is {@code 0} whenever {@code saveBlocker} is set.
      */
     public ParsedSig {
         rawText = rawText == null ? "" : rawText;
@@ -98,6 +110,9 @@ public record ParsedSig(
         eligibility = eligibility == null ? QuantityEligibility.MANUAL_ONLY : eligibility;
         clarifications = clarifications == null ? List.of() : List.copyOf(clarifications);
         residualNumericTokens = residualNumericTokens == null ? List.of() : List.copyOf(residualNumericTokens);
+        if (saveBlocker != null) {
+            suggestionSites = 0;
+        }
     }
 
     /**
@@ -203,7 +218,8 @@ public record ParsedSig(
      * Returns a builder for a result of {@code rawText}, every other component at its default: no
      * steps, doses of zero, empty method, route and frequency, duration {@code "0"}, no course
      * total, no suggested quantity ({@code null}), {@link QuantityEligibility#MANUAL_ONLY}, no
-     * clarification and every other flag {@code false}.
+     * clarification, no save blocker, a suggestion multiplier of {@code 0} and every other flag
+     * {@code false}.
      *
      * @param rawText    String original prescription text
      * @param customNote boolean {@code true} when the product is a custom note
@@ -226,14 +242,16 @@ public record ParsedSig(
                 .prn(prn).dispensingSites(dispensingSites).courseTotal(courseTotal)
                 .suggestedQuantity(suggestedQuantity).eligibility(eligibility)
                 .clarifications(clarifications).residualNumericTokens(residualNumericTokens)
-                .reversedBounds(reversedBounds).customNote(customNote).tapered(tapered);
+                .reversedBounds(reversedBounds).customNote(customNote).tapered(tapered)
+                .saveBlocker(saveBlocker).suggestionSites(suggestionSites);
     }
 
     /**
      * Returns the result for directions that were not parsed because they are longer than
      * {@link SigText#MAX_LENGTH}: no dose, method, route, frequency or duration, no suggested quantity
-     * ({@code null}), {@link QuantityEligibility#MANUAL_ONLY} and no clarification. The directions are
-     * saved as written and the prescriber enters the structured fields.
+     * ({@code null}), {@link QuantityEligibility#MANUAL_ONLY}, no clarification, no save blocker and a
+     * suggestion multiplier of {@code 0}. The directions are saved as written and the prescriber enters
+     * the structured fields.
      *
      * @param rawText    String original prescription text
      * @param customNote boolean {@code true} when the product is a custom note
@@ -290,6 +308,8 @@ public record ParsedSig(
         private boolean reversedBounds;
         private boolean customNote;
         private boolean tapered;
+        private SigClarification saveBlocker;
+        private int suggestionSites;
 
         private Builder() {
         }
@@ -475,6 +495,24 @@ public record ParsedSig(
         }
 
         /**
+         * @param value SigClarification the question that blocks saving, or {@code null}
+         * @return Builder this builder
+         */
+        public Builder saveBlocker(SigClarification value) {
+            saveBlocker = value;
+            return this;
+        }
+
+        /**
+         * @param value int suggestion site multiplier; read as {@code 0} while a save blocker is set
+         * @return Builder this builder
+         */
+        public Builder suggestionSites(int value) {
+            suggestionSites = value;
+            return this;
+        }
+
+        /**
          * Builds the result.
          *
          * @return ParsedSig immutable result of the components set
@@ -484,7 +522,7 @@ public record ParsedSig(
                     rawText, steps, minDose, maxDose, method, route, frequencyCode,
                     duration, durationUnit, durationSpecifiedByUser, prn, dispensingSites, courseTotal,
                     suggestedQuantity, eligibility, clarifications, residualNumericTokens,
-                    reversedBounds, customNote, tapered);
+                    reversedBounds, customNote, tapered, saveBlocker, suggestionSites);
         }
     }
 }

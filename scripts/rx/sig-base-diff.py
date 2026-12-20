@@ -1654,6 +1654,26 @@ rule('B33', 'A fraction over seven ("5/7", five days a week) is not the dose; wr
      merge(each(DOSE, base_fraction_dose_gone), {'dur': days_per_week_not_a_course},
            each(('whole', 'findDur'), base_fraction_dose_gone)))
 
+def saving_blocked(row):
+    """The current parser blocks the save: it asks a question before the directions are saved."""
+    return not blank(row.now['clar'])
+
+
+def no_suggestion_while_blocked(row):
+    """No suggestion multiplier (``sites=0``) on a row whose save is blocked."""
+    return row.now['sites'] == '0' and saving_blocked(row)
+
+
+rule('B34', 'No quantity suggestion while saving is blocked: the suggestion multiplier is 0 whenever the '
+     'save asks a question',
+     'Intended (Task 8): the save blocker and the suggestion multiplier are read from the one parse, so '
+     'the page is never offered a quantity for directions it may not save. The base parser answered the '
+     'two from separate readings and could offer a multiplier of 1 while blocking the save.',
+     '#7327',
+     saving_blocked,
+     lambda row: row.base['sites'] != '0' and no_suggestion_while_blocked(row),
+     {'sites': no_suggestion_while_blocked})
+
 rule('B01', '`ex` and `exmin` are `0/1`, were `null`, when no dose is read',
      'Representation only: an absent dose is now the exact amount zero. No quantity or duration '
      'changes with it.',

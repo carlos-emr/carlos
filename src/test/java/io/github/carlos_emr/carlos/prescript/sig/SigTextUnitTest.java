@@ -120,8 +120,8 @@ class SigTextUnitTest {
         assertThat(parsed.suggestedQuantity()).isNull();
         assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
         assertThat(parsed.clarifications()).isEmpty();
-        assertThat(SigParser.DEFAULT.eyeDirectionClarification(raw, "TABLET")).isNull();
-        assertThat(SigParser.DEFAULT.quantitySuggestionSites(raw, "TABLET")).isZero();
+        assertThat(parsed.saveBlocker()).isNull();
+        assertThat(parsed.suggestionSites()).isZero();
     }
 
     @Test
