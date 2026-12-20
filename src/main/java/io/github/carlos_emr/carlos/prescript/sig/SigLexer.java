@@ -110,14 +110,19 @@ public final class SigLexer {
      * <ol>
      *   <li>The undotted letters {@code ou} between two amounts are {@link SigToken.Kind#CONNECTOR},
      *       normalised {@code or} (the French alternative {@code 1 ou 2 comprimes}): always when they
-     *       are lower case; in any other case only when {@code context} has no eye evidence
-     *       ({@link LexContext#eyeEvidence()}) and the second amount does not count administrations
-     *       ({@code 1 OU 2 times daily} keeps its site). {@code os}, {@code o.s.} and {@code o.u.}
-     *       are never a connector.</li>
-     *   <li>Otherwise {@link SigToken.Kind#EYE_SITE} when {@code context} has eye evidence, or when
-     *       the drug form is blank and the spelling is dotted or not all lower case.</li>
+     *       are lower case; in any other case only when {@code input} is not ophthalmic
+     *       ({@link LexContext#ophthalmic()}: no eye product, no eye wording in the text being read)
+     *       and the second amount does not count administrations ({@code 1 OU 2 times daily} keeps
+     *       its site). {@code os}, {@code o.s.} and {@code o.u.} are never a connector.</li>
+     *   <li>Otherwise {@link SigToken.Kind#EYE_SITE} when the direction has eye evidence
+     *       ({@link LexContext#eyeEvidence()}: an eye product, or eye wording anywhere in the
+     *       direction), or when the drug form is blank and the spelling is dotted or not all lower
+     *       case.</li>
      *   <li>Otherwise {@link SigToken.Kind#WORD}.</li>
      * </ol>
+     * The two rules ask different evidence on purpose, as the base parser did: eye wording in a
+     * supply note ({@code Dispense 30 drops. Take 1 OU 2 tabs}) makes a spelling a site, not a word,
+     * but does not keep a capital {@code OU} between two amounts from being "or".
      * On a blank form, an eye site that rule 2 read ({@code OS}, {@code Ou}, {@code o.u.}), or an
      * {@code ou} that is not all lower case read as {@code or}, says the abbreviations of the text
      * are not plain words: every spelling that rule 3 read as a word is then an eye site, so on a
@@ -650,7 +655,7 @@ public final class SigLexer {
         boolean lowerCase = raw.equals(raw.toLowerCase(Locale.ROOT));
         boolean undottedOu = raw.length() == 2 && raw.equalsIgnoreCase("ou");
         if (undottedOu && isBetweenAmounts(input, start, end, lowerCase)
-                && (lowerCase || (!context.eyeEvidence() && !isAdministrationCountAt(input, end)))) {
+                && (lowerCase || (!context.ophthalmic() && !isAdministrationCountAt(input, end)))) {
             return new SigToken(SigToken.Kind.CONNECTOR, raw, "or", start, end);
         }
         if (context.eyeEvidence() || (context.blankForm() && (!lowerCase || raw.indexOf('.') >= 0))) {

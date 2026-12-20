@@ -48,6 +48,12 @@ class SigParserUnitTest {
 
     private final SigParser parser = SigParser.DEFAULT;
 
+    /** How the parse-time ratio of the taper test is measured; see that test. */
+    private static final int TIMING_WARM_UP_PARSES = 20;
+    private static final int TIMING_RUNS = 7;
+    private static final int TIMING_ATTEMPTS = 5;
+    private static final double TIMING_RATIO_LIMIT = 7.0;
+
     /**
      * Reads {@code text} as one step the way {@code SigParser} does: its eye sites as the lexer reads
      * them in {@code context}, its dosing clause, the eye-dose clause of its first taper segment, its
@@ -788,8 +794,14 @@ class SigParserUnitTest {
     /**
      * A taper's clauses are read in one context decided per document: a step never rebuilds it from
      * the whole text, so the parse grows in proportion to the length. Four times the steps take about
-     * four times as long (about 3.8 measured); rebuilding the context per step took about 10.5. Each
-     * time is the best of several runs after a warm-up, so a slow run does not fail the test.
+     * four times as long (about 3.9 to 4.1 measured); rebuilding the context per step took about 10.4
+     * on every attempt.
+     *
+     * <p>The measurement is made to hold under load without losing that power: both lengths are
+     * parsed {@value #TIMING_WARM_UP_PARSES} times first, so the compiler has finished with the code
+     * measured; the quarter and the whole are then timed in turn, so a busy moment slows both; each
+     * time is the best of {@value #TIMING_RUNS} runs; and the ratio is the lowest of up to
+     * {@value #TIMING_ATTEMPTS} attempts, since load can only raise it.
      */
     @ParameterizedTest(name = "{0}")
     @CsvSource({"'1 OS daily x 1 day, then '", "'1 tab x1d, then '"})
@@ -797,24 +809,35 @@ class SigParserUnitTest {
         int steps = 7_800 / step.length();
         String quarter = step.repeat(steps / 4);
         String whole = step.repeat(steps);
-        for (int warmUp = 0; warmUp < 3; warmUp++) {
+        for (int warmUp = 0; warmUp < TIMING_WARM_UP_PARSES; warmUp++) {
             parser.parse(quarter, ProductContext.EMPTY);
             parser.parse(whole, ProductContext.EMPTY);
         }
 
-        double ratio = (double) bestParseNanos(whole) / bestParseNanos(quarter);
+        double ratio = Double.MAX_VALUE;
+        for (int attempt = 0; attempt < TIMING_ATTEMPTS && ratio >= TIMING_RATIO_LIMIT; attempt++) {
+            ratio = Math.min(ratio, bestTimeRatio(whole, quarter));
+        }
 
-        assertThat(ratio).as("time for four times the steps, as a multiple of one quarter").isLessThan(7.0);
+        assertThat(ratio).as("time for four times the steps, as a multiple of one quarter, lowest of %d attempts",
+                TIMING_ATTEMPTS).isLessThan(TIMING_RATIO_LIMIT);
     }
 
-    private long bestParseNanos(String sig) {
-        long best = Long.MAX_VALUE;
-        for (int run = 0; run < 7; run++) {
-            long start = System.nanoTime();
-            parser.parse(sig, ProductContext.EMPTY);
-            best = Math.min(best, System.nanoTime() - start);
+    /** The best time to parse {@code whole} over the best time to parse {@code quarter}, timed in turn. */
+    private double bestTimeRatio(String whole, String quarter) {
+        long bestQuarter = Long.MAX_VALUE;
+        long bestWhole = Long.MAX_VALUE;
+        for (int run = 0; run < TIMING_RUNS; run++) {
+            bestQuarter = Math.min(bestQuarter, parseNanos(quarter));
+            bestWhole = Math.min(bestWhole, parseNanos(whole));
         }
-        return best;
+        return (double) bestWhole / bestQuarter;
+    }
+
+    private long parseNanos(String sig) {
+        long start = System.nanoTime();
+        parser.parse(sig, ProductContext.EMPTY);
+        return System.nanoTime() - start;
     }
 
     // A capital or dotted code outside the administration text (after a supply label), and an eye
@@ -870,5 +893,93 @@ class SigParserUnitTest {
         ProductContext capsule = new ProductContext("CAPSULE", "", "", "", "", "", false);
         assertThat(parser.parse("times daily one Ou 2/52 2/52 Qty: 30 1-2 o.s. gtt one oU", capsule).route())
                 .isEmpty();
+    }
+
+    // Whether a capital OU between two amounts is the French "or" is asked of the administration
+    // text, as the base parser asked it: eye wording that stands only in a supply note or a label
+    // leaves the "or", so the two amounts are a dose range and one site is counted. One reading
+    // decides both the dose and the sites.
+    @ParameterizedTest(name = "{0} ({1}) is 1 to {2}, quantity {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Dispense 30 drops. Take 1 OU 2 tabs BID x 7 days           | ''      | 2   | 28",
+        "Qty: 30 eye drops. Take 1 OU 2 tabs BID x 7 days           | ''      | 2   | 28",
+        "Dispense 1 bottle (eye drops). 1 OU 2 tabs daily x 10 days | ''      | 2   | 20",
+        "Dispense 30 drops. Take 1 OU 2 caps TID x 5 days           | ''      | 2   | 30",
+        "Dispense 30 drops. Take 1 OU 2 tabs BID x 7 days per os    | ''      | 2   | 28",
+        "Dispense 30 drops. Take 1 OU 1.5 tabs BID x 7 days         | ''      | 1.5 | 21",
+        "Dispense 30 drops. Take 1 OU 2 tabs BID x 7 days           | TABLET  | 2   | 28",
+        "Dispense 30 drops. Take 1 OU 2 tabs BID x 7 days           | CAPSULE | 2   | 28"
+    })
+    void shouldReadACapitalOuAsOr_whenEyeWordingStandsOnlyOutsideTheAdministrationText(String sig, String form,
+            String maximum, int quantity) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm(form));
+
+        assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.ONE);
+        assertThat(parsed.maxDose().compareValueTo(ExactAmount.parse(maximum))).as(sig).isZero();
+        assertThat(parsed.route()).as(sig).isIn("", "PO");
+        assertThat(parsed.dispensingSites()).as(sig).isEqualTo(1);
+        assertThat(parsed.suggestionSites()).as(sig).isEqualTo(1);
+        assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(quantity);
+    }
+
+    @Test
+    void shouldAskForTheDose_whenACapitalOuBesideASupplyNoteReversesTheRange() {
+        ParsedSig parsed = parser.parse("Mitte: 30 drops. Take 2 OU 1 tab daily x 10 days", ProductContext.EMPTY);
+
+        assertThat(parsed.reversedBounds()).isTrue();
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+        assertThat(parsed.route()).isEmpty();
+        assertThat(parsed.suggestedQuantity()).isZero();
+    }
+
+    // Eye wording in the administration text itself keeps the capital OU between two amounts a site.
+    @Test
+    void shouldKeepTheCapitalOuASite_whenTheAdministrationTextHasEyeWording() {
+        ParsedSig parsed = parser.parse("Dispense 30 tabs. Instill 1 OU 2 drops BID x 7 days", ProductContext.EMPTY);
+
+        assertThat(parsed.route()).isEqualTo("OU");
+        assertThat(parsed.maxDose()).isEqualTo(ExactAmount.ONE);
+    }
+
+    // Whether a spelling is a site or a word is asked of the whole direction, and a taper step is
+    // read with what its direction says: eye wording in a closing supply note keeps the step's
+    // lower-case "ou" the route the base parser saved.
+    @ParameterizedTest(name = "form {0}")
+    @ValueSource(strings = {"", "TABLET"})
+    void shouldSaveTheStepSite_whenEyeWordingStandsOutsideTheTaperSteps(String form) {
+        String sig = "Take 1 tab ou BID x 7 days then 2 tabs ou daily x 7 days. Dispense 30 drops";
+
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm(form));
+
+        assertThat(parsed.tapered()).isTrue();
+        assertThat(parsed.route()).isEqualTo("ou");
+        assertThat(parsed.suggestedQuantity()).isEqualTo(28);
+    }
+
+    // The route's eye sites are the ones that stand in the route text, where the oral wording is
+    // written PO: a site with a full stop written against "per os" stands there, so two different
+    // sites still ask which eye is meant.
+    @ParameterizedTest(name = "{0} ({1})")
+    @CsvSource(delimiter = '|', value = {
+        "Instill 1 drop OS.per os 2 BID x 7 days Ou | EYE DROPS",
+        "Instill 1 OS.per  os 2 BID x 7 days Ou     | OPHTHALMIC SOLUTION"
+    })
+    void shouldAskWhichEye_whenASiteIsWrittenAgainstTheOralRouteWording(String sig, String form) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm(form));
+
+        assertThat(parsed.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+        assertThat(parsed.route()).isEmpty();
+        assertThat(parsed.suggestedQuantity()).isNull();
+    }
+
+    @Test
+    void shouldReadOneSite_whenTheCodeIsWrittenAgainstAWordThatIsNotARoute() {
+        ParsedSig parsed = parser.parse("Instill 1 drop OS.daily 2 BID x 7 days Ou",
+                ProductContext.ofForm("EYE DROPS"));
+
+        assertThat(parsed.saveBlocker()).isNull();
+        assertThat(parsed.route()).isEqualTo("Ou");
+        assertThat(parsed.suggestedQuantity()).isEqualTo(56);
     }
 }

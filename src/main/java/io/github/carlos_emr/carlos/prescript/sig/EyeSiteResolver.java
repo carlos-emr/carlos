@@ -190,13 +190,12 @@ public final class EyeSiteResolver {
             return false;
         }
         boolean siteDecides = drugForm == null || drugForm.isBlank();
-        if (!hasEyeWording(instructions)
-                && !(siteDecides && hasCapitalSite(instructions, whole.eyeSitesIn(instructions)))) {
+        if (!hasEyeWording(instructions) && !(siteDecides && hasCapitalSite(whole, instructions))) {
             return false;
         }
         for (SigStep step : steps) {
             String dosing = step.dosing();
-            if (hasEyeWording(dosing) || (siteDecides && hasCapitalSite(dosing, step.eyeSitesIn(dosing)))) {
+            if (hasEyeWording(dosing) || (siteDecides && hasCapitalSite(step, dosing))) {
                 return true;
             }
         }
@@ -409,29 +408,35 @@ public final class EyeSiteResolver {
     }
 
     /**
-     * Whether {@code text} has an eye site written in capitals that decides a blank form's eye
-     * context. The base parser asked this of the text with the oral route wording ({@code per os},
-     * {@code p.o.}) set aside, so a capital {@code OU} that the wording alone kept from two amounts
-     * ({@code 1 OU per os 2 BID}) is the French "or" here, as the lexer reads {@code 1 OU 2 BID}, and
-     * stays an eye site for every other reading. Only this decision sets the wording aside.
+     * Whether {@code text}, a clause of {@code step}, has an eye site written in capitals that
+     * decides a blank form's eye context, as the base parser asked it: a capital site stands in the
+     * text as written, and one still stands once the oral route wording ({@code per os},
+     * {@code p.o.}) is set aside and every {@code OU} between two amounts is read as the French
+     * "or", whatever else the direction says. So a capital {@code OU} that is between two amounts
+     * without the wording does not decide: {@code 1 OU per os 2 BID}, or {@code 1 OU 2 tabs} in a
+     * step's dosing clause when eye wording elsewhere in the administration text kept the lexer from
+     * reading "or". It stays an eye site for every other reading. Only this decision sets the
+     * wording aside.
      */
-    private static boolean hasCapitalSite(String text, List<SigToken> eyeSites) {
-        String withoutOralRoute = null;
-        for (SigToken site : eyeSites) {
-            if (!site.text().equals(site.text().toUpperCase(Locale.ROOT))) {
-                continue;
-            }
-            if (!site.text().equals("OU")) {
-                return true;
-            }
-            if (withoutOralRoute == null) {
-                withoutOralRoute = blankedOralRoute(text);
-            }
-            if (!SigLexer.isFrenchOrInRouteText(withoutOralRoute, site, false)) {
+    private static boolean hasCapitalSite(SigStep step, String text) {
+        List<SigToken> written = step.eyeSitesIn(text);
+        if (written.stream().noneMatch(EyeSiteResolver::isCapital)) {
+            return false;
+        }
+        String withoutOralRoute = blankedOralRoute(text);
+        List<SigToken> sites = withoutOralRoute.equals(text) ? written : step.eyeSitesIn(withoutOralRoute);
+        for (SigToken site : sites) {
+            if (isCapital(site)
+                    && !(site.text().equals("OU") && SigLexer.isFrenchOrInRouteText(withoutOralRoute, site, false))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether {@code site} is written in capitals ({@code OU}, {@code O.S.}), not {@code Ou} or {@code o.s.}. */
+    private static boolean isCapital(SigToken site) {
+        return site.text().equals(site.text().toUpperCase(Locale.ROOT));
     }
 
     /** {@code text} with each oral route wording written as spaces of its length, so offsets are kept. */

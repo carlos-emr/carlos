@@ -415,6 +415,41 @@ class SigLexerUnitTest {
                 .noneMatch(token -> token.kind() == SigToken.Kind.EYE_SITE);
     }
 
+    /**
+     * The two decisions ask different eye evidence. Whether a capital {@code OU} between two amounts
+     * is the French "or" asks the text being read: eye wording that stands only outside it (a supply
+     * note, a label) leaves the "or". Whether a spelling is a site or a word asks the whole
+     * direction: the same wording makes a lower-case {@code os} a site.
+     */
+    @Test
+    void shouldAskEachDecisionItsOwnEyeEvidence_whenEyeWordingStandsOnlyOutsideTheTextRead() {
+        LexContext elsewhere = new LexContext(false, false, true, false, true);
+        LexContext elsewhereOnATablet = new LexContext(false, false, false, false, true);
+        LexContext inTheTextRead = new LexContext(false, true, true);
+
+        for (LexContext context : List.of(elsewhere, elsewhereOnATablet)) {
+            assertThat(lexer.tokenize("Take 1 OU 2 tabs BID x 7 days", context))
+                    .filteredOn(token -> token.text().equals("OU"))
+                    .extracting(SigToken::kind, SigToken::normalized)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(SigToken.Kind.CONNECTOR, "or"));
+            assertThat(lexer.tokenize("Take 1 tab os BID x 7 days", context))
+                    .filteredOn(token -> token.text().equals("os")).extracting(SigToken::kind)
+                    .containsExactly(SigToken.Kind.EYE_SITE);
+            // Before a count of administrations the capital OU is a site, as it is with no eye wording.
+            assertThat(lexer.tokenize("Apply 1 OU 2 times daily", context))
+                    .filteredOn(token -> token.text().equals("OU")).extracting(SigToken::kind)
+                    .containsExactly(SigToken.Kind.EYE_SITE);
+        }
+        assertThat(lexer.tokenize("Instill 1 OU 2 drops BID x 7 days", inTheTextRead))
+                .filteredOn(token -> token.text().equals("OU")).extracting(SigToken::kind)
+                .containsExactly(SigToken.Kind.EYE_SITE);
+        assertThat(elsewhere.ophthalmic()).isFalse();
+        assertThat(elsewhere.eyeEvidence()).isTrue();
+        assertThat(elsewhere.directionEyeWording()).isTrue();
+        assertThat(inTheTextRead.ophthalmic()).isTrue();
+        assertThat(elsewhere.withEyeEvidence().ophthalmic()).isTrue();
+    }
+
     /** The route reading takes a lower-case {@code ou} between two amounts as "or" once brackets are blanked. */
     @Test
     void shouldReadOuAsOrForTheRoute_whenTheBlankedBracketLeavesItBetweenAmounts() {

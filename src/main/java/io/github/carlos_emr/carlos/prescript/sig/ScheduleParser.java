@@ -531,10 +531,12 @@ public final class ScheduleParser {
         Matcher od = OD_ABBREVIATION.matcher(dosing);
         boolean hasOd = od.find();
         // The oral wording is read as the code PO, padded to its own length so that routeText keeps
-        // the offsets of dosing, which the lexer's eye sites index.
+        // the offsets of dosing, which the lexer's eye sites index. The route's eye sites are the
+        // ones that stand in routeText, not in dosing: the base parser read them from this text, so a
+        // site with a full stop written against the wording ("OS.per os") stands once it is " PO".
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing)
                 .replaceAll(oral -> " PO" + " ".repeat(Math.max(1, oral.group().length() - 3)));
-        List<SigToken> eyeSites = routeSites(step.eyeSitesIn(dosing), routeText, eyeContext);
+        List<SigToken> eyeSites = routeSites(step.eyeSitesIn(routeText), routeText, eyeContext);
         String route = routeResolver.resolve(routeText, eyeSites);
         if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair, eyeSites)) {
             return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);

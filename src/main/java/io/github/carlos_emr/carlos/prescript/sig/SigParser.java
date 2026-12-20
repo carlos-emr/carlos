@@ -125,7 +125,7 @@ public final class SigParser {
         if (sigText.tooLong()) {
             return ParsedSig.unparsed(sigText.raw(), ctx.customNote());
         }
-        return withRawText(parseNormalised(document(sigText, ctx, false, false), ctx), sigText.raw());
+        return withRawText(parseNormalised(document(sigText, ctx, null), ctx), sigText.raw());
     }
 
     /**
@@ -133,7 +133,7 @@ public final class SigParser {
      * lexer decides; {@code null} directions read as empty.
      */
     SigDocument documentOf(String rawText, ProductContext product) {
-        return document(SigText.of(rawText), product == null ? ProductContext.EMPTY : product, false, false);
+        return document(SigText.of(rawText), product == null ? ProductContext.EMPTY : product, null);
     }
 
     /**
@@ -147,25 +147,20 @@ public final class SigParser {
      * decides what each {@code ou}, {@code os}, {@code o.u.} and {@code o.s.} is. A French {@code ou}
      * ({@code 1 ou 2 comprimes}) is then written {@code or} in both views, and each step carries
      * the eye sites the lexer read in it, so the route, the eye context and the eye checks all read
-     * one answer. A taper step of an ophthalmic direction ({@code inheritedEyeContext}) is read as
-     * on an eye product, and a step of a direction that writes a site spelling
-     * ({@code inheritedSiteSpelling}, {@link LexContext#siteSpelling()}) is read as writing one: a
-     * step is read with what the whole direction says of its abbreviations.
+     * one answer. A taper step is read with what the whole direction ({@code direction}) says of its
+     * abbreviations: a step of an ophthalmic direction is read as on an eye product, and a step of a
+     * direction that has eye wording or writes a site spelling is read as having it.
      *
-     * @param text                  SigText the directions, or a taper step handed on as it was derived
-     * @param product               ProductContext the product, whose form decides the eye context
-     * @param inheritedEyeContext   boolean {@code true} for a step of a direction read as an eye direction
-     * @param inheritedSiteSpelling boolean {@code true} for a step of a direction that writes a site spelling
+     * @param text      SigText the directions, or a taper step handed on as it was derived
+     * @param product   ProductContext the product, whose form decides the eye context
+     * @param direction SigDocument the document of the direction {@code text} is a taper step of, or
+     *                  {@code null} when {@code text} is the whole direction
      * @return SigDocument the document of {@code text}
      */
-    private SigDocument document(SigText text, ProductContext product, boolean inheritedEyeContext,
-            boolean inheritedSiteSpelling) {
+    private SigDocument document(SigText text, ProductContext product, SigDocument direction) {
         String admin = splitter.administrationText(text.text());
         FractionText fractions = normalizeFractions(admin);
-        // Eye wording anywhere in the directions counts, also where the administration text leaves it
-        // out ("Dispense 30 tabs. Instill ..." as a supply note): it says the abbreviations are eye sites.
-        LexContext lex = lexContext(fractions.text() + "\n" + text.text(), product.drugForm(), inheritedEyeContext,
-                inheritedSiteSpelling);
+        LexContext lex = lexContext(admin, text.text(), product.drugForm(), direction);
         List<SigToken> tokens = lexer.tokenize(fractions.text(), lex);
         LexContext clauses = clauseContext(lex, tokens);
         // Both views carry the lexer's one answer: a French "ou" is written "or", and the eye sites
@@ -203,7 +198,7 @@ public final class SigParser {
         String administrationText = administration.toString();
         SigStep reading = administrationText.equals(writtenText)
                 ? writtenStep : step(clauses, 0, administrationText, readingSites);
-        boolean eyeContext = inheritedEyeContext
+        boolean eyeContext = (direction != null && direction.eyeContext())
                 || eyeResolver.isEyeDirection(writtenStep, steps, product.drugForm());
         // The clauses of a document read as an eye direction are read with eye evidence; decided here,
         // once, so a taper step never rebuilds the context from the whole text again.
@@ -213,26 +208,48 @@ public final class SigParser {
     }
 
     /**
-     * What the lexer is told of {@code text}: whether the product, or the direction a taper step
-     * belongs to, is an eye product; whether the text has eye wording; whether the form is blank;
-     * whether the text, or the direction a taper step belongs to, writes a site spelling.
+     * What the lexer is told of a text it reads, each fact from the place the base parser had it:
+     * <ul>
+     *   <li>{@code eyeForm}: the product is an eye product, or {@code direction}, the direction a
+     *       taper step belongs to, is read as an eye direction.</li>
+     *   <li>{@code eyeWording}: {@code administration}, the text the lexer reads, has eye wording.
+     *       Only this and {@code eyeForm} keep a capital {@code OU} between two amounts from being
+     *       "or" ({@link LexContext#ophthalmic()}), as the base parser asked the administration
+     *       text before it wrote the French alternatives.</li>
+     *   <li>{@code eyeWordingElsewhere}: {@code whole}, the directions the administration text was
+     *       taken from, has eye wording outside it ({@code Dispense 30 drops.}), or
+     *       {@code direction} has eye wording anywhere. With the two above it makes a spelling an
+     *       eye site, not a word ({@link LexContext#eyeEvidence()}): the base parser read every
+     *       spelling as a route.</li>
+     *   <li>{@code siteSpelling}: on a blank form, {@code whole} or {@code direction} writes a site
+     *       spelling.</li>
+     * </ul>
+     * A taper step is read with what the whole direction says of its abbreviations.
      */
-    private LexContext lexContext(String text, String drugForm, boolean inheritedEyeContext,
-            boolean inheritedSiteSpelling) {
+    private LexContext lexContext(String administration, String whole, String drugForm, SigDocument direction) {
         boolean blankForm = drugForm == null || drugForm.isBlank();
-        return new LexContext(inheritedEyeContext || eyeResolver.isEyeProduct(drugForm),
-                eyeResolver.hasEyeWording(text), blankForm,
-                blankForm && (inheritedSiteSpelling || SigLexer.hasSiteSpelling(text)));
+        LexContext inherited = direction == null ? LexContext.NONE : direction.clauses();
+        boolean eyeWording = eyeResolver.hasEyeWording(administration);
+        return new LexContext((direction != null && direction.eyeContext()) || eyeResolver.isEyeProduct(drugForm),
+                eyeWording, blankForm,
+                blankForm && (inherited.siteSpelling() || SigLexer.hasSiteSpelling(whole)),
+                inherited.directionEyeWording() || (!eyeWording && eyeResolver.hasEyeWording(whole)));
     }
 
     /**
-     * The lexing context the clauses of a document are read in: the document's own, with eye
-     * evidence once its tokens hold, on a blank form, an eye site or an {@code ou} that is not all
-     * lower case read as {@code or}: the lexer then reads no eye abbreviation of the text as a word
-     * (see {@link SigLexer#tokenize(String, LexContext)}), and a clause read alone keeps that reading.
+     * The lexing context the clauses of a document are read in: as on an eye product once the
+     * abbreviations of the direction are eye sites, which is when it has eye evidence, or when its
+     * tokens hold, on a blank form, an eye site or an {@code ou} that is not all lower case read as
+     * {@code or}. The lexer then reads no eye abbreviation of the text as a word (see
+     * {@link SigLexer#tokenize(String, LexContext)}), and a clause read alone keeps that reading:
+     * every spelling a site, and only a lower-case {@code ou} between two amounts "or", as the base
+     * lexer read every clause. Otherwise the clauses are read in the document's own context.
      */
     private static LexContext clauseContext(LexContext lex, List<SigToken> tokens) {
-        if (lex.eyeEvidence() || !lex.blankForm()) {
+        if (lex.eyeEvidence()) {
+            return lex.withEyeEvidence();
+        }
+        if (!lex.blankForm()) {
             return lex;
         }
         for (SigToken token : tokens) {
@@ -293,7 +310,7 @@ public final class SigParser {
      */
     private List<SigToken> eyeSitesOf(String text, ProductContext ctx, SigDocument parent) {
         List<SigToken> sites = new ArrayList<>();
-        LexContext context = lexContext(text, ctx.drugForm(), parent.eyeContext(), parent.clauses().siteSpelling());
+        LexContext context = lexContext(splitter.administrationText(text), text, ctx.drugForm(), parent);
         for (SigToken token : lexer.tokenize(text, context)) {
             if (token.kind() == SigToken.Kind.EYE_SITE) {
                 sites.add(token);
@@ -455,8 +472,7 @@ public final class SigParser {
      * directions and is read as it is, not normalised again.
      */
     private ParsedSig parseStep(String stepText, ProductContext ctx, SigDocument parent) {
-        SigDocument doc = document(new SigText(stepText, stepText), ctx, parent.eyeContext(),
-                parent.clauses().siteSpelling());
+        SigDocument doc = document(new SigText(stepText, stepText), ctx, parent);
         SigClarification clarification = doc.hasTaperJoin() ? scheduleClarification(doc) : null;
         return readInstructions(doc, ctx, clarification).parsed();
     }
