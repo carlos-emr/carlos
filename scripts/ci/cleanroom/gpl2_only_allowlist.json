@@ -1,47 +1,7 @@
 {
   "schemaVersion": 1,
-  "expectedCount": 24,
+  "expectedCount": 16,
   "entries": [
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java",
-      "batch": "8b1",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
-      "batch": "8b1",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
-      "batch": "8b1",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java",
-      "batch": "8b1",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
-      "batch": "8b1",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java",
-      "batch": "8b1",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp",
-      "batch": "8b2",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp",
-      "batch": "8b2",
-      "category": "track1-cleanroom"
-    },
     {
       "path": "release/demo.sql",
       "batch": "8",

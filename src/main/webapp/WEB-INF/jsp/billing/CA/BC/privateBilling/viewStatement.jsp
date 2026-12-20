@@ -1,299 +1,179 @@
 <%--
-  Author: Charles Liu <charles.liu@nondfa.com>
-  Company: WELL Health Technologies Corp.
-  Date: December 6, 2018
- --%>
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
 
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
 
-<%@ taglib uri="carlos" prefix="carlos" %>
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
 
-
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-
-<c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-
+    SPDX-License-Identifier: GPL-2.0-or-later
+--%>
+<%--
+    Purpose: Display unpaid BC private billing statement summaries with provider filtering
+             and batch/single print preview selection.
+    Features: Scriptlet-free JSTL/EL rendering, OWASP encoding via CARLOS taglib,
+              en_CA currency formatting, and semantic CARLOS DOM controls.
+    Parameters: Request attributes providers, providerId, and bills populated by
+                BcPrivateBillingStatement2Action.
+    @since 2026-12-19
+--%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r" reverse="true">
+    <c:redirect url="/securityError?type=_billing"/>
+</security:oscarSec>
+<fmt:setLocale value="en_CA"/>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
-<html>
-    <head>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <meta charset="utf-8">
-        <title><fmt:message key="admin.admin.PrivateBillingStatement"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-        <style>
-            .table > tbody > tr.highlight_pink {
-                background-color: pink;
-            }
+    <title><fmt:message key="admin.admin.PrivateBillingStatement"/></title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+</head>
+<body class="bg-light">
+<div id="carlos-bc-private-billing-container"
+     class="container-fluid py-3"
+     data-list-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/Statements"
+     data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h1 class="h4 mb-0"><fmt:message key="admin.admin.PrivateBillingStatement"/></h1>
+    </div>
 
-            .table > tbody > tr.highlight_yellow {
-                background-color: yellow;
-            }
-
-            .table > tbody > tr.highlight_orange {
-                background-color: orange;
-            }
-
-            .table > tbody > tr.highlight_default {
-                background-color: white;
-            }
-        </style>
-    </head>
-
-    <body>
-    <h3><fmt:message key="admin.admin.PrivateBillingStatement"/></h3>
-
-    <div class="container-fluid card card-body bg-body-tertiary">
-
-        <h4>Total Private Patient Bills: ${bills.size()}</h4>
-
-        <div class="btn-toolbar" role="toolbar" aria-label="Toolbar">
-            <div class="btn-group me-2" role="group">Filter By:
-                <select name="providerList" id="providerList" class="form-select form-select-sm" style="width:auto;height:38px;margin-top:-1px;"
-                        onchange="handleFilterByProvider()">
-                    <option value="%">All Providers</option>
+    <div class="card shadow-sm mb-3">
+        <div class="card-body d-flex flex-wrap align-items-end gap-3">
+            <div>
+                <label for="carlos-bc-provider-filter" class="form-label mb-1 fw-semibold">Billing Provider</label>
+                <select id="carlos-bc-provider-filter" name="providerId" class="form-select form-select-sm">
+                    <option value="%" <c:if test="${empty providerId or providerId eq '%'}">selected="selected"</c:if>>All Providers</option>
                     <c:forEach var="provider" items="${providers}">
-                        <option value="${carlos:forHtmlAttribute(provider.providerNo)}" ${providerId==provider.providerNo ? 'selected' : ''}>${carlos:forHtml(provider.getFormattedName())}</option>
+                        <option value="${carlos:forHtmlAttribute(provider.providerNo)}"
+                                <c:if test="${provider.providerNo eq providerId}">selected="selected"</c:if>>
+                            ${carlos:forHtml(provider.fullName)}
+                        </option>
                     </c:forEach>
                 </select>
             </div>
-            <div class="btn-group me-2" role="group" aria-label="Button group 1">
-                <button type="button" id="btnPrintSelected" class="btn btn-primary" onclick="printSelected();">
-                    <span class="fa-solid fa-print" aria-hidden="true"></span>
+
+            <div class="form-check mb-1">
+                <input id="carlos-bc-bill-to-clinic" type="checkbox" class="form-check-input"/>
+                <label for="carlos-bc-bill-to-clinic" class="form-check-label">Bill To Clinic</label>
+            </div>
+
+            <div class="ms-auto">
+                <button id="carlos-bc-print-selected" type="button" class="btn btn-primary btn-sm" disabled="disabled">
                     Print Selected
                 </button>
             </div>
-            <div class="btn-group me-2" role="group" aria-label="Button group 2">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="cbBillToClinic" checked>
-                    <label class="form-check-label" for="cbBillToClinic">Bill To Clinic</label>
-                </div>
-            </div>
         </div>
-
-        <hr>
-
-        <table class="table table-sm">
-            <thead>
-            <tr>
-                <th>
-                        <%-- master checkbox to check/uncheck row checkboxes --%>
-                    <input type="checkbox" id="master" onclick="checkAllCaseCheckboxes();"/>
-                </th>
-                <th>Invoice Date</th>
-                <th>Type</th>
-                <th>Patient</th>
-                <th>Provider</th>
-                <th>Recipient</th>
-                <th>Balance</th>
-                <th>Items</th>
-                <th>Print</th>
-            </tr>
-            </thead>
-            <tbody>
-
-            <c:set var="providerNumber" value="" scope="page"/>
-            <c:set var="providerName" value="" scope="page"/>
-
-            <c:forEach var="invoice" items="${bills}">
-
-                <%-- Highlight row based on invoice status (billing type):
-                    - B: pink
-                    - O: yellow
-                    - D: orange
-                    - default: white
-                --%>
-                <c:choose>
-                    <c:when test="${invoice.status=='B'}">
-                        <c:set var="rowstyle" value="highlight_pink"/>
-                    </c:when>
-                    <c:when test="${invoice.status=='O'}">
-                        <c:set var="rowstyle" value="highlight_yellow"/>
-                    </c:when>
-                    <c:when test="${invoice.status=='D'}">
-                        <c:set var="rowstyle" value="highlight_orange"/>
-                    </c:when>
-                    <c:otherwise>
-                        <c:set var="rowstyle" value="highlight_default"/>
-                    </c:otherwise>
-                </c:choose>
-                <tr class="${rowstyle}">
-                    <td><input type="checkbox" class="case" value="${carlos:forHtmlAttribute(invoice.demographicNumber)}|${carlos:forHtmlAttribute(invoice.recipientId)}"
-                               onclick="checkMasterCheckbox();"/></td>
-
-                        <%-- Invoice Date --%>
-                    <td>${carlos:forHtml(invoice.billingDate)}</td>
-
-                        <%-- Billing Type & Status --%>
-                    <td>${carlos:forHtml(invoice.billingType)} - ${carlos:forHtml(invoice.status)}</td>
-
-                        <%-- Patient --%>
-                    <td>${carlos:forHtml(invoice.demographicName)}</td>
-
-                        <%-- Provider
-                          - show providers name from provider_no
-                        --%>
-                    <td>
-                        <c:set var="providerNumber" value="${invoice.providerNumber}" scope="page"/>
-                        <%
-                            ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-                            String providerNumber = (String) pageContext.getAttribute("providerNumber");
-                            Provider provider = providerDao.getProvider(providerNumber);
-                            pageContext.setAttribute("providerName", provider.getFormattedName());
-                        %>
-                            ${carlos:forHtml(providerName)}
-                    </td>
-
-                        <%-- Recipient:
-                          - by default, show the bill recipient's name
-                          - if it's empty, just display 'Patient'
-                        --%>
-                    <td>${carlos:forHtml(empty invoice.recipientName ? 'Patient' : invoice.recipientName)}</td>
-
-                        <%-- Balance:
-                          - by default, show balance in Canadian dollars
-                        --%>
-                    <td>
-                        <fmt:setLocale value="en_CA"/>
-                        <fmt:formatNumber value="${invoice.balance}" type="currency"/>
-                    </td>
-
-                        <%-- Items:
-                          - show the number unpaid bills for this patient
-                          - on click, go to the 'Edit Invoices' page
-                        --%>
-                    <td>
-                        <a href="#" data-demographic-no="${carlos:forHtmlAttribute(invoice.demographicNumber)}"
-                           onclick="openBillStatus(this.dataset.demographicNo); return false;">
-                                ${carlos:forHtml(invoice.billingCount)}
-                        </a>
-                    </td>
-
-                        <%-- pop up a printer-frieldy private billing statement page --%>
-                    <td>
-                        <button class="btn btn-primary btn-sm"
-                                value="${carlos:forHtmlAttribute(invoice.demographicNumber)}|${carlos:forHtmlAttribute(invoice.recipientId)}"
-                                onclick="printItem(this.value)">
-                            <span class="fa-solid fa-print" aria-hidden="true"></span>
-                            print
-                        </button>
-                    </td>
-                </tr>
-            </c:forEach>
-            </tbody>
-        </table>
     </div>
 
-    <script type="text/javascript" src="${ctx}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${ctx}/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-    <script type="text/javascript" src="${ctx}/js/global.js"></script>
-    <script type="text/javascript">
-        function openBillStatus(demographicNo) {
-            var id = parseInt(demographicNo, 10);
-            if (isNaN(id)) {
-                console.warn('openBillStatus: invalid demographicNo', demographicNo);
-                return;
-            }
-            var params = new URLSearchParams();
-            params.set("showPRIV", "show");
-            params.set("providerview", "ALL");
-            params.set("verCode", "V03");
-            params.set("Submit", "Create Report");
-            params.set("xml_vdate", "");
-            params.set("xml_appointment_date", "");
-            params.set("demographicNo", String(id));
-            params.set("filterPatient", "true");
-            params.set("submitted", "yes");
-            popupPage(700, 1000, "${ctx}/billing/CA/BC/reprocessBill?" + params.toString());
-        }
-
-        function printItem(itemValue) {
-            var billToClinic = document.getElementById('cbBillToClinic').checked;
-            var values = itemValue.split('|');
-            var demographicNumber = parseInt(values[0], 10);
-            var recipientId = parseInt(values[1], 10);
-            if (isNaN(demographicNumber) || isNaN(recipientId)) {
-                console.warn('printItem: invalid bill ID value', itemValue);
-                return;
-            }
-            var selectedBillIds = [{demographicNumber: demographicNumber, recipientId: recipientId}];
-            generatePrintFriendlyPage(selectedBillIds, billToClinic);
-        }
-
-        function printSelected() {
-            var billToClinic = document.getElementById('cbBillToClinic').checked;
-            var selectedBillIds = [];
-            document.querySelectorAll("input.case:checked").forEach(function (el) {
-                var values = el.value.split('|');
-                var demographicNumber = parseInt(values[0], 10);
-                var recipientId = parseInt(values[1], 10);
-                if (!isNaN(demographicNumber) && !isNaN(recipientId)) {
-                    selectedBillIds.push({demographicNumber: demographicNumber, recipientId: recipientId});
-                } else {
-                    console.warn('printSelected: invalid bill ID value', el.value);
-                }
-            });
-            generatePrintFriendlyPage(selectedBillIds, billToClinic);
-        }
-
-        function generatePrintFriendlyPage(billIds, billToClinic) {
-            var params = new URLSearchParams();
-            params.set("action", "printPreviewBills");
-            params.set("billToClinic", String(billToClinic));
-            params.set("billIds", JSON.stringify(billIds));
-            window.location.href = "${ctx}/PrivateBillingController?" + params.toString();
-        }
-
-        function checkAllCaseCheckboxes() {
-            if (document.getElementById('master').checked) {
-                document.querySelectorAll("input.case").forEach(function (el) { el.checked = true; });
-            } else {
-                document.querySelectorAll("input.case").forEach(function (el) { el.checked = false; });
-            }
-            enableBtnPrintSelected();
-        }
-
-        function checkMasterCheckbox() {
-            if (document.querySelectorAll("input.case").length == document.querySelectorAll("input.case:checked").length) {
-                document.getElementById('master').checked = true;
-            } else {
-                document.getElementById('master').checked = false;
-            }
-            enableBtnPrintSelected();
-        }
-
-        function enableBtnPrintSelected() {
-            if (document.querySelectorAll("input.case:checked").length > 0) {
-                document.getElementById('btnPrintSelected').classList.remove("disabled");
-            } else {
-                document.getElementById('btnPrintSelected').classList.add("disabled");
-            }
-        }
-
-        function handleFilterByProvider() {
-            var providerId = document.getElementById('providerList').value;
-            var params = new URLSearchParams();
-            params.set("action", "listPrivateBills");
-            params.set("providerId", providerId);
-            window.location.href = "${ctx}/PrivateBillingController?" + params.toString();
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            // after the page is loaded, see if the print button needs to be disabled
-            enableBtnPrintSelected();
-        });
-    </script>
-    </body>
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-sm table-striped table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th scope="col" class="text-center">
+                        <input id="carlos-bc-select-all" type="checkbox" class="form-check-input" aria-label="Select all statements"/>
+                    </th>
+                    <th scope="col">Patient</th>
+                    <th scope="col">Billing Provider</th>
+                    <th scope="col">Recipient</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-center">Items</th>
+                    <th scope="col" class="text-end">Balance</th>
+                    <th scope="col">Latest Billing Date</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <c:choose>
+                    <c:when test="${empty bills}">
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-4">No unpaid private billing statements found.</td>
+                        </tr>
+                    </c:when>
+                    <c:otherwise>
+                        <c:forEach var="bill" items="${bills}">
+                            <tr>
+                                <td class="text-center">
+                                    <input type="checkbox"
+                                           class="form-check-input carlos-bc-statement-checkbox"
+                                           data-demographic-no="${carlos:forHtmlAttribute(bill.demographicNo())}"
+                                           data-recipient-id="${carlos:forHtmlAttribute(bill.recipientId())}"
+                                           aria-label="Select statement for ${carlos:forHtmlAttribute(bill.demographicName())}"/>
+                                </td>
+                                <td>${carlos:forHtml(bill.demographicName())}</td>
+                                <td>${carlos:forHtml(bill.providerName())}</td>
+                                <td>
+                                    <c:choose>
+                                        <c:when test="${not empty bill.recipientName()}">
+                                            ${carlos:forHtml(bill.recipientName())}
+                                        </c:when>
+                                        <c:otherwise>
+                                            Patient
+                                        </c:otherwise>
+                                    </c:choose>
+                                </td>
+                                <td>
+                                    <c:choose>
+                                        <c:when test="${bill.billingStatus() eq 'B'}">
+                                            <span class="badge text-bg-primary">Billed</span>
+                                        </c:when>
+                                        <c:when test="${bill.billingStatus() eq 'O'}">
+                                            <span class="badge text-bg-warning">Open</span>
+                                        </c:when>
+                                        <c:when test="${bill.billingStatus() eq 'D'}">
+                                            <span class="badge text-bg-secondary">Deleted</span>
+                                        </c:when>
+                                        <c:otherwise>
+                                            <span class="badge text-bg-light text-dark border">${carlos:forHtml(bill.billingStatus())}</span>
+                                        </c:otherwise>
+                                    </c:choose>
+                                </td>
+                                <td class="text-center">
+                                    <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBill?showPRIV=show&amp;providerview=ALL&amp;verCode=V03&amp;Submit=Create+Report&amp;xml_vdate=&amp;xml_appointment_date=&amp;demographicNo=${carlos:forUriComponent(bill.demographicNo())}&amp;filterPatient=true&amp;submitted=yes">
+                                        ${carlos:forHtml(bill.itemCount())}
+                                    </a>
+                                </td>
+                                <td class="text-end">
+                                    <fmt:formatNumber value="${bill.balance()}" type="currency"/>
+                                </td>
+                                <td>${carlos:forHtml(bill.latestBillingDate())}</td>
+                                <td class="text-end">
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm carlos-bc-print-row"
+                                            data-demographic-no="${carlos:forHtmlAttribute(bill.demographicNo())}"
+                                            data-recipient-id="${carlos:forHtmlAttribute(bill.recipientId())}">
+                                        Print
+                                    </button>
+                                </td>
+                            </tr>
+                        </c:forEach>
+                    </c:otherwise>
+                </c:choose>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script src="${pageContext.request.contextPath}/js/bc-private-billing-statements.js"></script>
+</body>
 </html>

@@ -63,21 +63,10 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
     private int patient;
     private int queueId;
     private int foreignQueueId;
-    private Object originalQueueDataDao;
-    private Object originalQueueDao;
 
     @BeforeEach
     void seedCommittedRelationships() {
         tx = new TransactionTemplate(transactions);
-        // The legacy utility caches its context once. Other suites install static mocks;
-        // bind this test's real transactional DAOs and restore the previous context afterwards.
-        Class<?> ocean = io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentUtil.class;
-        originalQueueDataDao = org.springframework.test.util.ReflectionTestUtils.getField(ocean, "eReferAttachmentDataDao");
-        originalQueueDao = org.springframework.test.util.ReflectionTestUtils.getField(ocean, "eReferAttachmentDao");
-        org.springframework.test.util.ReflectionTestUtils.setField(ocean, "eReferAttachmentDataDao",
-                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDaoImpl.class));
-        org.springframework.test.util.ReflectionTestUtils.setField(ocean, "eReferAttachmentDao",
-                applicationContext.getBean(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDaoImpl.class));
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(info), eq("_con"), eq("w"), anyInt())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(info), anyInt())).thenReturn(true);
@@ -126,9 +115,6 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
 
     @AfterEach
     void removeCommittedFixtures() {
-        Class<?> ocean = io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentUtil.class;
-        org.springframework.test.util.ReflectionTestUtils.setField(ocean, "eReferAttachmentDataDao", originalQueueDataDao);
-        org.springframework.test.util.ReflectionTestUtils.setField(ocean, "eReferAttachmentDao", originalQueueDao);
         tx.executeWithoutResult(status -> {
             em.createQuery("delete from EReferAttachmentData d where d.eReferAttachment.id in :ids")
                     .setParameter("ids", List.of(queueId, foreignQueueId)).executeUpdate();

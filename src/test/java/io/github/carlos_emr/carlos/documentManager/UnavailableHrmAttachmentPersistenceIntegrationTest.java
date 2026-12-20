@@ -32,7 +32,7 @@ class UnavailableHrmAttachmentPersistenceIntegrationTest extends CarlosTestBase 
     @Autowired ConsultationRequestDao consultations;
     @Autowired ConsultDocsDao attachments;
     @Autowired HRMDocumentDao reports;
-    @Autowired EReferAttachmentDaoImpl packets;
+    @Autowired EReferAttachmentDao packets;
     @Autowired EReferAttachmentDataDaoImpl packetData;
     @Autowired PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;

@@ -1,98 +1,206 @@
 /**
- * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- * <p>
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
- * This software was written for the
- * Department of Family Medicine
- * McMaster University
- * Hamilton
- * Ontario, Canada
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.form.pageUtil.tagLib;
 
-import org.apache.commons.text.StringSubstitutor;
-import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Properties;
 
 import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.tagext.TagSupport;
+import org.apache.logging.log4j.Logger;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Properties;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+/**
+ * Custom JSP tag rendering the Rourke Baby Record discussion radio button table cells
+ * ({@code Ok}, {@code OkConcerns}, and optional {@code No} / {@code NotDiscussed} cells).
+ *
+ * <p>Uses context-specific OWASP encoding without double-encoding: HTML attributes
+ * ({@code id}, {@code name}) use {@link SafeEncode#forHtmlAttribute(String)}, while the
+ * JavaScript argument inside {@code onclick} uses {@link SafeEncode#forJavaScriptAttribute(String)}
+ * directly. Checked state is emitted only as the constant literal {@code checked="checked"}.</p>
+ *
+ * @since 2026-12-19
+ */
 public class FormRourkeDiscussionRadioSelect extends TagSupport {
+
+    private static final long serialVersionUID = 1L;
+    private static final Logger LOG = MiscUtils.getLogger();
 
     private String sectionName;
     private Properties formProperties;
-    private Boolean showNoOption = null;
-    private Boolean showNotDiscussedOption = null;
+    private Boolean showNoOption;
+    private Boolean showNotDiscussedOption;
 
-    private static final String TEMPLATE_OK = "<td valign=\"top\"><input type=\"radio\" id=\"${sectionName}Ok\" name=\"${sectionName}Ok\" onclick=\"onCheck(this,'${sectionName}')\" ${sectionValueOk}></td>";
-    private static final String TEMPLATE_OK_CONCERNS = "<td valign=\"top\"><input type=\"radio\" id=\"${sectionName}OkConcerns\" name=\"${sectionName}OkConcerns\" onclick=\"onCheck(this,'${sectionName}')\" ${sectionValueOkConcerns}></td>";
-    private static final String TEMPLATE_NO = "<td valign=\"top\"><input type=\"radio\" id=\"${sectionName}No\" name=\"${sectionName}No\" onclick=\"onCheck(this,'${sectionName}')\" ${sectionValueNo}></td>";
-    private static final String TEMPLATE_NOT_DISCUSSED = "<td valign=\"top\"><input type=\"radio\" id=\"${sectionName}NotDiscussed\" name=\"${sectionName}NotDiscussed\" onclick=\"onCheck(this,'${sectionName}')\" ${sectionValueNotDiscussed}></td>";
+    /**
+     * Default constructor for the JSP tag container.
+     */
+    public FormRourkeDiscussionRadioSelect() {
+    }
 
+    /**
+     * Renders the radio button cells for the configured section and resets optional
+     * tri-state flags so pooled tag reuse does not leak attributes across invocations.
+     *
+     * @return int always {@link TagSupport#SKIP_BODY}
+     */
+    @Override
     public int doStartTag() {
-        JspWriter out = pageContext.getOut();
-
-        Map<String, String> valuesMap = new HashMap<String, String>();
-        valuesMap.put("sectionName", sectionName);
-        for (String suffix : FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES) {
-            valuesMap.put("sectionValue" + suffix, formProperties.getProperty(sectionName + suffix, ""));
-        }
-
-        StringSubstitutor sub = new StringSubstitutor(valuesMap);
         try {
-            out.println(sub.replace(TEMPLATE_OK));
-            out.println(sub.replace(TEMPLATE_OK_CONCERNS));
-            if (showNoOption == null) {
-                out.print("<td>&nbsp;</td>");
-            } else if (showNoOption) {
-                out.println(sub.replace(TEMPLATE_NO));
-            }
-            if (showNotDiscussedOption == null) {
-                out.println("<td>&nbsp;</td>");
-            } else if (showNotDiscussedOption) {
-                out.println(sub.replace(TEMPLATE_NOT_DISCUSSED));
-            }
-        } catch (Exception e) {
+            JspWriter out = pageContext != null ? pageContext.getOut() : null;
+            if (out != null) {
+                String safeSection = sectionName != null ? sectionName : "";
+                String htmlAttrSection = SafeEncode.forHtmlAttribute(safeSection);
+                String jsAttrSection = SafeEncode.forJavaScriptAttribute(safeSection)
+                        .replace("<", "\\x3c")
+                        .replace(">", "\\x3e");
 
+                StringBuilder html = new StringBuilder(256);
+                appendRadioCell(html, safeSection, htmlAttrSection, jsAttrSection, "Ok");
+                appendRadioCell(html, safeSection, htmlAttrSection, jsAttrSection, "OkConcerns");
+                appendOptionalCell(html, safeSection, htmlAttrSection, jsAttrSection, "No", showNoOption);
+                appendOptionalCell(html, safeSection, htmlAttrSection, jsAttrSection, "NotDiscussed", showNotDiscussedOption);
+
+                out.print(html.toString());
+            }
+        } catch (IOException ex) {
+            LOG.error("Failed to write Rourke discussion radio select markup", ex);
+        } finally {
+            resetOptionalAttributes();
         }
+        return SKIP_BODY;
+    }
+
+    /**
+     * Resets optional boolean attributes after tag evaluation.
+     *
+     * @return int always {@link TagSupport#EVAL_PAGE}
+     */
+    @Override
+    public int doEndTag() {
+        resetOptionalAttributes();
         return EVAL_PAGE;
     }
 
-    public void setSectionName(String sectionName) {
-        this.sectionName = sectionName;
+    /**
+     * Releases all tag state when discarded by the servlet container.
+     */
+    @Override
+    public void release() {
+        super.release();
+        this.sectionName = null;
+        this.formProperties = null;
+        resetOptionalAttributes();
     }
 
+    /**
+     * Sets the form properties map holding persisted checkbox/radio state values.
+     *
+     * @param formProperties Properties form field map
+     */
     public void setFormProperties(Properties formProperties) {
         this.formProperties = formProperties;
     }
 
+    /**
+     * Sets the Rourke form section identifier prefix (e.g., {@code p1_breastFeeding1w}).
+     *
+     * @param sectionName String section field prefix
+     */
+    public void setSectionName(String sectionName) {
+        this.sectionName = sectionName;
+    }
+
+    /**
+     * Sets tri-state visibility for the {@code No} radio cell ({@code Boolean.TRUE} renders
+     * the radio input, {@code null} renders a spacer cell, {@code Boolean.FALSE} omits the cell).
+     *
+     * @param showNoOption Boolean tri-state display option
+     */
     public void setShowNoOption(Boolean showNoOption) {
         this.showNoOption = showNoOption;
     }
 
+    /**
+     * Sets tri-state visibility for the {@code NotDiscussed} radio cell ({@code Boolean.TRUE}
+     * renders the radio input, {@code null} renders a spacer cell, {@code Boolean.FALSE} omits the cell).
+     *
+     * @param showNotDiscussedOption Boolean tri-state display option
+     */
     public void setShowNotDiscussedOption(Boolean showNotDiscussedOption) {
         this.showNotDiscussedOption = showNotDiscussedOption;
+    }
+
+    private void appendOptionalCell(
+            StringBuilder html,
+            String rawSection,
+            String htmlAttrSection,
+            String jsAttrSection,
+            String suffix,
+            Boolean optionFlag) {
+        if (Boolean.TRUE.equals(optionFlag)) {
+            appendRadioCell(html, rawSection, htmlAttrSection, jsAttrSection, suffix);
+        } else if (optionFlag == null) {
+            html.append("<td>&nbsp;</td>");
+        }
+    }
+
+    private void appendRadioCell(
+            StringBuilder html,
+            String rawSection,
+            String htmlAttrSection,
+            String jsAttrSection,
+            String suffix) {
+        html.append("<td valign=\"top\"><input type=\"radio\" id=\"")
+                .append(htmlAttrSection).append(suffix)
+                .append("\" name=\"").append(htmlAttrSection).append(suffix)
+                .append("\" onclick=\"onCheck(this,'").append(jsAttrSection).append("')\"");
+        if (isOptionChecked(rawSection + suffix)) {
+            html.append(" checked=\"checked\"");
+        }
+        html.append("/></td>");
+    }
+
+    private boolean isOptionChecked(String propertyKey) {
+        if (formProperties == null) {
+            return false;
+        }
+        String rawValue = formProperties.getProperty(propertyKey);
+        if (rawValue == null) {
+            return false;
+        }
+        String normalized = rawValue.trim().toLowerCase(Locale.ROOT);
+        return normalized.startsWith("checked")
+                || "true".equals(normalized)
+                || "on".equals(normalized)
+                || "1".equals(normalized);
+    }
+
+    private void resetOptionalAttributes() {
+        this.showNoOption = null;
+        this.showNotDiscussedOption = null;
     }
 }

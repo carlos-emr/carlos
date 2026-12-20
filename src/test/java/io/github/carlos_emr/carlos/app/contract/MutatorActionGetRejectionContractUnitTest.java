@@ -39,7 +39,7 @@ import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.actions.DelEForm2Action;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action;
-import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action;
+import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroup2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroup2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
@@ -442,7 +442,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // GET/HEAD before auth. Registered explicitly (the encounter package is not
                 // scanned).
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",
+                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action",
                         "_con",
                         "w"),
                 // Legacy encounter editor save (#4673): appends an eChart revision and signs or
@@ -1460,9 +1460,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
                     // explicitly.
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
-                    // encounter slice: ERefer2Action queues attachments for Ocean eReferral (issue
+                    // encounter slice: OceanEReferralAttachment2Action queues attachments for Ocean eReferral (issue
                     // #3867).
-                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",
+                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action",
                     // encounter slice: EctSaveEncounter2Action writes the legacy editor's eChart
                     // revision (#4673).
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounter2Action",
@@ -2178,8 +2178,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
-        if (actionClass.equals(ERefer2Action.class)) {
-            return new ERefer2Action(
+        if (actionClass.equals(OceanEReferralAttachment2Action.class)) {
+            return new OceanEReferralAttachment2Action(
                     securityInfoManager,
                     (DocumentAttachmentManager)
                             autoMocks.computeIfAbsent(
