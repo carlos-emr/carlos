@@ -1274,7 +1274,7 @@ rule('N13', 'Defect: on an eye product, a supply line with a count after directi
      'the save asks for one supported frequency per step and no eye site is counted',
      'Not intended; to be fixed. The count is a supply, not a dose; the base parser asked nothing and '
      'counted one site. Task 4 made the later-sentence ceilings, totals and strengths notes (R2); '
-     'reading every supply line as a note instead moves about 250 other rows away from the base '
+     'reading every supply line as a note instead moves about 260 other rows away from the base '
      'parser\'s answers, so this needs its own change.',
      '#7327 (to be scheduled)',
      lambda row: is_eye_product(row) and bool(LATER_SUPPLY_COUNT.search(row.sig)),
