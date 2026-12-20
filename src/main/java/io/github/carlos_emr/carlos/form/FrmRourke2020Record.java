@@ -147,7 +147,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
 
     public int saveFormRecord(Properties props) throws SQLException {
         FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat(DISPLAY_DATE);
+        frmRec.setDateFormat("dd/MM/yyyy");
 
         FormRourke2020 newForm = new FormRourke2020(props);
         newForm.createBooleanValueMapFromFormProperties(props);

@@ -82,6 +82,7 @@ class Rourke2020PersistenceIntegrationTest {
                 .setProperty("hibernate.connection.url", "jdbc:h2:mem:rourke2020revisions");
         try (var factory = configuration.buildSessionFactory(); var session = factory.openSession()) {
             // The legacy entity does not map the archive column in the installed schema.
+            session.beginTransaction();
             session.doWork(connection -> {
                 try (var sql = connection.createStatement()) {
                     sql.executeUpdate("""
@@ -103,6 +104,7 @@ class Rourke2020PersistenceIntegrationTest {
             assertThat(dao.isLatestActiveRevision(8, 43)).isTrue();
             assertThat(dao.isLatestActiveRevision(9, 44)).isFalse();
             assertThat(dao.isLatestActiveRevision(9, 45)).isFalse();
+            session.getTransaction().rollback();
         }
     }
 }

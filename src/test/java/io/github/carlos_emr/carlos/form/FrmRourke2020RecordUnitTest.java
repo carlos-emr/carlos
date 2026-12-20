@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -73,6 +74,35 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepInstalledRevisionsOnTheSelectedReportPath() {
+        var actor = mock(LoggedInInfo.class);
+        var charts = createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(DemographicExtDao.class);
+        var definition = mock(NativeFormRegistry.Definition.class);
+        var expected = new Properties();
+        expected.setProperty(NAME, "Installed");
+        try (var selection = mockStatic(RourkeAdapter.class)) {
+            selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE))
+                    .thenReturn(Optional.of(definition));
+            selection.when(() -> RourkeAdapter.report(actor, definition, PATIENT, SOURCE)).thenReturn(expected);
+            assertThat(new FrmRourke2020Record().getFormRecord(actor, PATIENT, SOURCE)).isSameAs(expected);
+            verify(charts, never()).getDemographic(actor, PATIENT);
+        }
+    }
+
+    @Test
+    void shouldLeaveUnchangedChartDetailsAlone() {
+        try (var selection = mockStatic(RourkeAdapter.class)) {
+            var example = new Legacy(selection);
+            example.editorAccess(true, true);
+            example.row.setC_pName(example.chart.getFormattedName());
+            example.row.setC_birthDate(Date.valueOf("2020-01-08"));
+            example.row.setcFsa("K1A");
+            assertThat(example.editor()).isEqualTo(example.history()).containsEntry(UPDATED, "false");
+        }
+    }
+
+    @Test
     void shouldPrintRecordedIdentityAndGestationEvenAfterAnEditorRefresh() throws IOException {
         try (var selection = mockStatic(RourkeAdapter.class)) {
             var example = new Legacy(selection);
@@ -128,6 +158,20 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNeverReturnAnEmptySavedFormForAMissingChart() {
+        var actor = mock(LoggedInInfo.class);
+        createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(DemographicExtDao.class);
+        var record = new FrmRourke2020Record();
+        try (var selection = mockStatic(RourkeAdapter.class)) {
+            selection.when(() -> RourkeAdapter.selected2020(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> record.getFormRecord(actor, PATIENT, SOURCE))
+                    .isInstanceOf(SecurityException.class).hasMessage("Selected chart unavailable");
+            assertThat(record.getFormRecord(actor, PATIENT, 0)).doesNotContainKeys(NAME, BIRTH, START);
+        }
+    }
+
+    @Test
     void shouldInitializeAFirstRecordFromTheChart() {
         var actor = mock(LoggedInInfo.class);
         var chart = registerChart(actor);
@@ -136,6 +180,8 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
                 .containsEntry(BIRTH, "08/01/2020").containsEntry(FSA, "K1A")
                 .containsEntry(START, "08/01/2022").containsEntry(UPDATED, "false")
                 .containsEntry("demographic_no", "7").containsKey("formCreated");
+        chart.setPostal("  K 1  ");
+        assertThat(record.getEditorRecord(actor, PATIENT, 0)).containsEntry(FSA, "");
         chart.setPostal(null);
         assertThat(record.getEditorRecord(actor, PATIENT, 0)).containsEntry(FSA, "");
     }
