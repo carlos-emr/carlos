@@ -99,6 +99,35 @@ class SigBaseDiffTest(unittest.TestCase):
         # B16 reads the method: "Inject" is not written, so the row is no longer explained.
         self.assertEqual(self.classify_one(sig, base, dict(now, meth='Inject')), ({}, 1))
 
+    def test_read_dose_must_be_the_amount_written_where_a_dose_goes(self):
+        sig = 'Take 1 tab daily for 7 days then stop!'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='7D',
+                   durSpec='true', qty='7', sites='1', findDur='7', whole='30')
+        # 7 is written, but as the course; a dose of 7 with the quantity and days that follow from it
+        # is still not the dose the directions give.
+        seven = dict(now, min='7.0', max='7.0', ex='7/1', exmin='7/1', qty='49', whole='4')
+        self.assertEqual(self.classify_one(sig, base, seven), ({}, 1))
+
+    def test_read_frequency_must_be_the_code_of_the_longest_phrase(self):
+        sig = 'Take 1 tab twice daily for 7 days then stop!'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='BID', dur='7D',
+                   durSpec='true', qty='14', sites='1', findDur='7', whole='15')
+        self.assertEqual(self.classify_one(sig, base, now), ({'B16': 1}, 0))
+        # "daily" inside "twice daily" does not write OD.
+        once = dict(now, freq='OD', qty='7', whole='30')
+        self.assertEqual(self.classify_one(sig, base, once), ({}, 1))
+
+    def test_read_course_cannot_drop_a_written_course(self):
+        sig = 'Take 1 tab daily for 7 days then stop!'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='7D',
+                   durSpec='true', qty='7', sites='1', findDur='7', whole='30')
+        # The base saved dur=0 only because the taper question blocked it; "for 7 days" is written.
+        dropped = dict(now, dur='0D', durSpec='false', qty='0', findDur='30')
+        self.assertEqual(self.classify_one(sig, base, dropped), ({}, 1))
+
     def test_quantity_must_equal_the_scaled_base_quantity_exactly(self):
         sig = 'Take 1 tab. p.o. b.i.d. x 14 days'
         base = dict(PLAIN, route='')

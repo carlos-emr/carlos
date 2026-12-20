@@ -404,9 +404,12 @@ def gone(name):
 def read(name):
     """The answer is set to the value the directions write or imply; never merely "set".
 
-    A dose is a count written in the directions; a method a word written; a route a code or eye
-    words written; a frequency a code whose words are written; a course a length written (or the
-    total of the written lengths); ``durSpec`` true exactly when a course has a length; ``prn``
+    A dose is the amount written where a dose goes (the first amount that is not a course, frequency,
+    total, time or condition; the lower bound for ``min``/``exmin``, the upper for ``max``/``ex``); a
+    method a word written; a route a code or eye words written; a frequency the code of a written
+    frequency phrase that no longer phrase contains; a course a length written (or the total of the
+    written lengths), and no course only when none is written in a unit the parsers read;
+    ``durSpec`` true exactly when a course has a length; ``prn``
     true exactly when "as needed" is written; a site count 1, or 2 for both eyes; a quantity the
     one the row's own schedule gives; ``whole`` (days 30 units last) and ``findDur`` (the course's
     days, or ``whole`` with no course) as the row's own answers give them.
@@ -432,39 +435,85 @@ def written_counts(row):
     return values
 
 
+# Numbers that are never the dose: a course ("x 7 days", "for 2 weeks", "5/7"), a frequency
+# ("4 times", "every 8 hrs", "q4h", "up to 3 times"), a total or other parenthesis ("(40 drops)"), a
+# time or a date ("30 seconds", "8 AM", "2026-12-01") and a measurement condition ("BG < 4").
+NOT_A_DOSE = words(
+    r'(?:\bx|\bfor|\bover)\s*' + COUNT + r'\s*(?:d|days?|w|wks?|weeks?|m|months?|h|hrs?|hours?|min(?:ute)?s?'
+    r'|s|secs?|seconds?|doses?)\b'
+    r'|(?<![\w.])\d+/(?:52|7|12)\b'
+    r'|' + COUNT + r'\s*(?:x|times)\b'
+    r'|\b(?:every|each|q\.?)\s*' + COUNT + r'(?:\s*(?:-|to)\s*' + COUNT + r')?\s*(?:h|hrs?|hours?|d|days?|w|wks?|weeks?'
+    r'|m|months?|min(?:ute)?s?)\b'
+    r'|\bq\.?\s*\d+(?:-\d+)?\s*h\w*'
+    r'|\([^)]*\)'
+    r'|' + COUNT + r'\s*(?:s|secs?|seconds?|min(?:ute)?s?|hrs?|hours?)\b'
+    r'|\d+(?::\d+)?\s*(?:am|pm)\b|\d{4}-\d{2}-\d{2}'
+    r'|\b(?:bg|bs|inr|sbp|dbp|hr|bp|glucose|a1c|temp\w*)\s*(?:is\s+)?(?:<|>|<=|>=|below|above|under|over|less\s+than|greater\s+than)\s*\d+(?:\.\d+)?')
+DOSE_RANGE = words(r'(?<![\w./])(' + COUNT + r')(?:\s*(?:-|to|or|ou)\s*(' + COUNT + r'))?(?![\d/])(\s*(?:mcg|mg|g)\b)?')
+
+
+def first_amount(row):
+    """(lower, upper, is_mass, mass unit) of the first amount in the directions that is not a course, frequency,
+    total, time or condition ("Take 1 or 2 tabs" gives (1, 2, False, '')); None if there is none."""
+    text = NOT_A_DOSE.sub(lambda found: ' ' * len(found.group(0)), row.sig.split(' | ')[0])
+    for found in DOSE_RANGE.finditer(text):
+        lower = count_value(found.group(1))
+        if lower is None:
+            continue
+        upper = count_value(found.group(2)) if found.group(2) else lower
+        unit = found.group(3).strip().lower() if found.group(3) else ''
+        return round(lower, 6), round(upper if upper is not None else lower, 6), bool(unit), unit
+    return None
+
+
+def written_dose(row):
+    """(lower, upper) of the dose written where a dose goes; None when there is none or it is a mass
+    ("200 mcg"), which only a conversion by the product's strength (B06, B27, B31) makes a dose."""
+    found = first_amount(row)
+    return None if found is None or found[2] else found[:2]
+
+
 def dose_written(name):
-    return lambda row: amount(row.now[name]) is not None and amount(row.now[name]) > 0 \
-        and round(amount(row.now[name]), 6) in written_counts(row)
+    """The dose is the amount written where a dose goes: ``min``/``exmin`` the lower bound of the
+    first dose amount (or range), ``max``/``ex`` its upper bound."""
+    index = 0 if name in ('min', 'exmin') else 1
+
+    def effect(row):
+        value, written = amount(row.now[name]), written_dose(row)
+        return value is not None and value > 0 and written is not None and round(value, 6) == written[index]
+    return effect
 
 
 UNIT_GRAMS = {'g': 1.0, 'mg': 1e-3, 'mcg': 1e-6}
-STRENGTH_RANGE = words(r'(?<![\w.])(' + COUNT + r')(?:\s*(?:-|to|or|ou)\s*(' + COUNT + r'))?\s*(mcg|mg|g)\b')
 PRODUCT_STRENGTH = words(r'^(\d+(?:\.\d+)?)\s*(mcg|mg|g)\b')
 
 
 def strength_counts(row):
-    """Each written mass amount ("200 mcg") divided by the product's strength in mass ("100 mcg/act")."""
-    strength = PRODUCT_STRENGTH.match(row.input['dosage'])
-    if not strength or float(strength.group(1)) <= 0:
-        return set()
-    per_unit = float(strength.group(1)) * UNIT_GRAMS[strength.group(2).lower()]
-    values = set()
-    for found in STRENGTH_RANGE.finditer(row.sig):
-        for text in (found.group(1), found.group(2)):
-            value = count_value(text) if text else None
-            if value is not None:
-                values.add(round(value * UNIT_GRAMS[found.group(3).lower()] / per_unit, 6))
-    return values
+    """(lower, upper) of the dose's mass ("200 mcg", the first amount where a dose goes) divided by the
+    product's strength in mass ("100 mcg/act"); None when either is missing."""
+    strength, found = PRODUCT_STRENGTH.match(row.input['dosage']), first_amount(row)
+    if not strength or float(strength.group(1)) <= 0 or found is None or not found[2]:
+        return None
+    ratio = UNIT_GRAMS[found[3]] / (float(strength.group(1)) * UNIT_GRAMS[strength.group(2).lower()])
+    return round(found[0] * ratio, 6), round(found[1] * ratio, 6)
 
 
 def mass_range_dose(row):
     """N10's upper dose: 2 when a mass range ("5-10mg") is written, otherwise 1."""
-    return 2.0 if any(found.group(2) for found in STRENGTH_RANGE.finditer(row.sig)) else 1.0
+    found = first_amount(row)
+    return 2.0 if found is not None and found[1] != found[0] else 1.0
 
 
 def dose_converted(name):
-    """The dose answer is a written mass amount converted to a count of the product."""
-    return lambda row: amount(row.now[name]) is not None and round(amount(row.now[name]), 6) in strength_counts(row)
+    """The dose answer is the dose's mass converted to a count of the product: ``min``/``exmin`` from
+    the lower bound, ``max``/``ex`` from the upper."""
+    index = 0 if name in ('min', 'exmin') else 1
+
+    def effect(row):
+        value, converted = amount(row.now[name]), strength_counts(row)
+        return value is not None and converted is not None and round(value, 6) == converted[index]
+    return effect
 
 
 def method_written(row):
@@ -493,14 +542,18 @@ def written_courses(row):
     return set(lengths) | ({sum(lengths)} if lengths else set())
 
 
+UNREAD_COURSE_UNIT = words(r'wks?')
+
+
 def course_written(row):
     days = duration_days(row.now['dur'])
     if days is None:
         return False
     if days == 0:
-        # "0D": a schedule read with no course length, when none is written or the base parser read
-        # none either (it saved "0").
-        return not written_courses(row) or row.base['dur'] == '0'
+        # "0D": a schedule read with no course length, when none is written, or when every course
+        # written is in a unit neither parser reads ("x 2 wks").
+        return all(UNREAD_COURSE_UNIT.fullmatch(found.group(2) or '')
+                   for found in WRITTEN_COURSE.finditer(row.sig))
     return any(abs(days - length) < 0.51 for length in written_courses(row))
 
 
@@ -515,11 +568,39 @@ def sites_consistent(row):
     return row.now['sites'] == ('2' if both else '1')
 
 
+PER_DAY_WORDS = r'\s*(?:a\s+|per\s+|each\s+)?(?:day|daily)\b'
+PER_WEEK_WORDS = r'\s*(?:a\s+|per\s+|each\s+)?week(?:ly)?\b'
+PER_MONTH_WORDS = r'\s*(?:a\s+|per\s+|each\s+)?month(?:ly)?\b'
+# Whole frequency phrases with the code each one means. A code's own words found inside a longer
+# phrase of another code ("daily" in "twice daily", "twice" in "twice weekly") do not write it.
+FREQUENCY_PHRASES = [(code, words(pattern)) for code, pattern in (
+    ('OD', r'\b(?:once|1\s*(?:x|times?))' + PER_DAY_WORDS),
+    ('BID', r'\b(?:twice|two\s+times|2\s*(?:x|times))' + PER_DAY_WORDS),
+    ('TID', r'\b(?:three\s+times|3\s*(?:x|times))' + PER_DAY_WORDS),
+    ('QID', r'\b(?:four\s+times|4\s*(?:x|times))' + PER_DAY_WORDS),
+    ('5 TIMES DAILY', r'\b(?:five\s+times|5\s*(?:x|times))' + PER_DAY_WORDS),
+    ('6 TIMES DAILY', r'\b(?:six\s+times|6\s*(?:x|times))' + PER_DAY_WORDS),
+    ('Q1WEEK', r'\b(?:once|1\s*(?:x|times?))' + PER_WEEK_WORDS),
+    ('TWICE WEEKLY', r'\b(?:twice|two\s+times|2\s*(?:x|times))' + PER_WEEK_WORDS),
+    ('3 TIMES WEEKLY', r'\b(?:three\s+times|3\s*(?:x|times))' + PER_WEEK_WORDS),
+    ('Q1MONTH', r'\b(?:once|1\s*(?:x|times?))' + PER_MONTH_WORDS),
+    ('2 TIMES MONTHLY', r'\b(?:twice|two\s+times|2\s*(?:x|times))' + PER_MONTH_WORDS),
+    ('Q2WEEK', r'\bevery\s+(?:other|2(?:nd)?|second)\s+week\b'))]
+
+
+def frequency_phrases(text):
+    """(code, start, end) of every frequency phrase that no longer phrase of another code contains."""
+    table = FREQUENCY_PHRASES + list(FREQUENCY_WORDS.items())
+    found = [(code, match.start(), match.end()) for code, pattern in table for match in pattern.finditer(text)]
+    return [(code, start, end) for code, start, end in found
+            if not any(other != code and o_start <= start and end <= o_end and (o_end - o_start) > (end - start)
+                       for other, o_start, o_end in found)]
+
+
 def frequency_written(row):
     code = row.now['freq'].upper()
-    pattern = FREQUENCY_WORDS.get(code)
-    if pattern is not None:
-        return bool(pattern.search(row.sig))
+    if code in FREQUENCY_WORDS or code in {phrase_code for phrase_code, _ in FREQUENCY_PHRASES}:
+        return any(found == code for found, _, _ in frequency_phrases(row.sig))
     hourly = re.fullmatch(r'Q(\d+(?:-\d+)?)H', code)
     if hourly:
         every = r'|\bevery\s+hour\b' if hourly.group(1) == '1' else ''
@@ -663,14 +744,14 @@ def whole_follows(row):
 
 
 def findDur_follows(row):
-    """``findDur`` is the course's days or number ("7D" or "4W" give 7 or 4), or ``whole`` when no
+    """``findDur`` is the course's number ("7D" gives 7, "4W" gives 4), or the supply's days when no
     course length is saved."""
     found = re.fullmatch(r'(\d+(?:\.\d+)?)([DWM])', row.now['dur'])
     value = amount(row.now['findDur'])
     if value is None:
         return False
     if found and float(found.group(1)) > 0:
-        return value in (float(found.group(1)), duration_days(row.now['dur']))
+        return value == float(found.group(1))
     # No course: the days the supply lasts (``whole`` for 30 units, or the quantity the prescriber
     # entered), in the unit of a written empty course ("x 0 days") or else the frequency's own unit
     # (weeks for a weekly code, months for monthly).
@@ -1066,15 +1147,19 @@ rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 t
            each(('meth', 'freq', 'prn', 'qty'), read), each(('dur', 'durSpec'), read),
            {'findDur': read('findDur')}, messages(removes=(TAPER_MESSAGE,))))
 
-rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read as the dose',
+rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read as the dose, and no '
+     'course is read',
      'Not intended; to be fixed. "Use 1 ou 2 drop orally 5/7 QID" doses 1 or 2 drops on five days '
      'a week; the base parser read no dose.',
      '#7327 (to be scheduled)',
      lambda row: bool(DAYS_PER_WEEK_FRACTION.search(row.sig)),
      lambda row: any(abs(row.number(row.now, 'max') - int(found.group(1)) / 7) < 1e-6
                      for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig)),
-     each(DOSE, lambda name: lambda row: any(abs((amount(row.now[name]) or 0) - int(found.group(1)) / 7) < 1e-6
-                                             for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig))))
+     merge(each(DOSE, lambda name: lambda row: any(abs((amount(row.now[name]) or 0) - int(found.group(1)) / 7) < 1e-6
+                                                   for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig))),
+           # The fraction taken as the dose is not read as a course either: no course length.
+           {'dur': lambda row: row.now['dur'] == '0D' and all(
+               DAYS_PER_WEEK_FRACTION.fullmatch(found.group(0)) for found in WRITTEN_COURSE.finditer(row.sig))}))
 
 rule('N09', 'Defect: a taper with a step in units and a later `OD` step ("Use 0.25 IU at bedtime, then 2 '
      'tabs OD x 5 days") reads `OD` as once daily without asking',
@@ -1088,16 +1173,38 @@ rule('N09', 'Defect: a taper with a step in units and a later `OD` step ("Use 0.
      merge({'freq': lambda row: row.now['freq'] == 'OD'}, each(('dur', 'durSpec'), read),
            {'findDur': read('findDur')}, messages(removes=(TAPER_MESSAGE,))))
 
-rule('N10', 'Defect: a mass amount (mg or mcg) after `Inhale` or `Use` on a product with no strength in '
-     'mass saves a dose of 1, or 1 to 2 for a range ("Use 0.25 mcg p.o.", "Inhale 5-10mg" on a tablet)',
+rule('N10', 'Defect: a mass amount in digits (mg or mcg) after `Inhale`, `Inject`, `Insert` or `Use` on a '
+     'product with no strength in mass saves a dose of 1, or 1 to 2 for a range ("Use 0.25 mcg p.o.", '
+     '"Inhale 5-10mg" on a tablet)',
      'Not intended; to be fixed. Without a strength the amount cannot be counted (B26), so no dose '
      'should be read; 1 is not written.',
      '#7327 (to be scheduled)',
      lambda row: bool(STRENGTH_AMOUNT.search(row.sig)) and not PRODUCT_STRENGTH.match(row.input['dosage'])
      and bool(COUNTED_METHOD.search(row.sig)),
-     lambda row: dose_gained(row) and 1.0 not in written_counts(row),
+     lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
      merge(each(('min', 'exmin'), lambda name: now_equals(name, lambda row: 1.0)),
-           each(('max', 'ex'), lambda name: now_equals(name, mass_range_dose))))
+           each(('max', 'ex'), lambda name: now_equals(name, mass_range_dose)),
+           messages(adds=(DISPENSING_MESSAGE,))))
+
+WORD_MASS = words(r'(?<![\w.])(?:one|two|three|four|five|six|seven|eight|nine|ten|half|a\s+half)\s*(?:mcg|mg|g)\b')
+
+
+def word_mass_dose(name):
+    """N11: the dose is the number the word says ("two mg" gives 2)."""
+    index = 0 if name in ('min', 'exmin') else 1
+    return now_equals(name, lambda row: first_amount(row)[index] if first_amount(row) else None)
+
+
+rule('N11', 'Defect: a mass amount written as a word ("two mg", "one mcg") after `Inhale`, `Inject`, '
+     '`Insert` or `Use` saves that number as a count of the product, whatever its strength ("Insert two '
+     'mg BID" of a 250 mg/5 mL suspension saves 2)',
+     'Not intended; to be fixed. A mass is not a count: it should be converted by the product strength '
+     '(B06) or, with no strength in mass, give no dose (B26).',
+     '#7327 (to be scheduled)',
+     lambda row: bool(WORD_MASS.search(row.sig)) and bool(re.match(r'\s*(?:inhale|inject|insert|use)\b', row.sig,
+                                                                   re.IGNORECASE)),
+     lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
+     merge(each(DOSE, word_mass_dose), messages(adds=(DISPENSING_MESSAGE,))))
 
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',
      'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye.',
