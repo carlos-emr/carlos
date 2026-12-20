@@ -102,6 +102,25 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
 
     @Test
+    @Tag("read")
+    @DisplayName("should compare one patient's last name start in the database, as the name search does")
+    void shouldMatchLastNameStart_onlyForNumberedPatient() {
+        hibernateTemplate.flush();
+        Integer smith = demo1.getDemographicNo();
+
+        assertThat(demographicDao.isLastNameStartingWith(smith, "Smi")).isTrue();
+        assertThat(demographicDao.isLastNameStartingWith(smith, " Smith ")).isTrue();
+        assertThat(demographicDao.isLastNameStartingWith(smith, "mith")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(demo2.getDemographicNo(), "Smi")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(Integer.MAX_VALUE, "Smi")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(null, "Smi")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(smith, null)).isFalse();
+        // The name search finds the same patient with the same text.
+        assertThat(demographicDao.searchDemographicByName("Smi", 100, 0, null, true))
+                .extracting(Demographic::getDemographicNo).contains(smith);
+    }
+
+    @Test
     void shouldOrderSearchTiesByPatientId_forSoapNamesAttributesAndRestPages() {
         String lastName = uniquePrefix + "tie";
         for (Demographic patient : java.util.List.of(demo1, demo2, demo3)) {

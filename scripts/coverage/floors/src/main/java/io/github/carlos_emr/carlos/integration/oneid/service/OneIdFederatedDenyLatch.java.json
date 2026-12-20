@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdFederatedDenyLatch.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 61.7,
+    "instructions": 59.56,
+    "branches": 44.12,
+    "sourceBlob": "031f9f27e69337b1aa3ac11bea6c37b09d47299e"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

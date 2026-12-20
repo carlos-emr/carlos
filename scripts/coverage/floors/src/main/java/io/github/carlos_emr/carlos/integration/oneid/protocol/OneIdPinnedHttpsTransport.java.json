@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/protocol/OneIdPinnedHttpsTransport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 260,
+    "lines": 75.38,
+    "instructions": 70.47,
+    "branches": 42.2,
+    "sourceBlob": "4b20c1dfde71aab5c6a79537bd455de225088655"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

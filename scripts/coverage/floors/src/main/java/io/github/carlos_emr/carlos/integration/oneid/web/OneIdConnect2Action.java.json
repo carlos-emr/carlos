@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdConnect2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 73.21,
+    "instructions": 74.77,
+    "branches": 62.5,
+    "sourceBlob": "87c02fb46af40f833c1cd79d8428dd8450f0ba74"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

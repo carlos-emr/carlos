@@ -361,7 +361,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAssignSite(superAdmin, activeSiteB)).isTrue();
         assertThat(privilegeService.addPrivileges(superAdmin, "siteadmin6860",
                 List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin.reporting", "r", "0")),
-                "192.0.2.10", Locale.ENGLISH))
+                "192.0.2.10", Locale.ENGLISH).message())
                 .isNotEmpty();
         assertThat(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("siteadmin6860", "_admin.reporting")))
                 .isNotNull();

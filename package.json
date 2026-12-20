@@ -1130,7 +1130,9 @@
     "test:patient-history-newest-first-playwright": "node scripts/patient-history-newest-first-playwright-checks.js",
     "test:schedule-quick-jump-from-month-go-playwright": "node scripts/schedule-quick-jump-from-month-go-playwright-checks.js",
     "test:tickler-edit-inactive-assignee-playwright": "node scripts/tickler-edit-inactive-assignee-playwright-checks.js",
-    "test:tickler-list-print-playwright": "node scripts/tickler-list-print-playwright-checks.js"
+    "test:tickler-list-print-playwright": "node scripts/tickler-list-print-playwright-checks.js",
+    "test:dhdr-playwright": "node scripts/dhdr-playwright-checks.js",
+    "test:oneid-playwright": "node scripts/oneid-playwright-checks.js"
   },
   "dependencies": {
     "@docusaurus/core": "^3.9.2",

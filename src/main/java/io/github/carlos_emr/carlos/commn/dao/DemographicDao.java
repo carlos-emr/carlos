@@ -131,6 +131,17 @@ public interface DemographicDao {
     public List<Demographic> searchDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                      boolean outOfDomain);
 
+    /**
+     * Checks whether the patient's last name starts with {@code lastNameStart} using the same
+     * database {@code LIKE} comparison as {@link #searchDemographicByNameAndStatus}.
+     *
+     * @param demographicNo Integer the patient
+     * @param lastNameStart String the start of the last name; surrounding spaces are ignored
+     * @return boolean {@code true} when the patient exists and the name begins with the text
+     * @since 2026-12-08
+     */
+    boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart);
+
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain);
 

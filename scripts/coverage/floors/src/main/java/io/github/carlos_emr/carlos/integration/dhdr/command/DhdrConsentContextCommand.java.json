@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/command/DhdrConsentContextCommand.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 71.43,
+    "instructions": 77.78,
+    "branches": 70.0,
+    "sourceBlob": "39e9879e4ac2863baea205d518a45485134a9e3a"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

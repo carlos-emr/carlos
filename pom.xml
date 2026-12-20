@@ -567,6 +567,11 @@
                 <artifactId>org.hl7.fhir.utilities</artifactId>
                 <version>${fhir-core.version}</version>
             </dependency>
+            <dependency>
+                <groupId>ca.uhn.hapi.fhir</groupId>
+                <artifactId>org.hl7.fhir.r4</artifactId>
+                <version>${fhir-core.version}</version>
+            </dependency>
             <!-- Saxon is the JAXP TransformerFactory used throughout CARLOS. FHIR core
                  6.9.12 inherits Saxon 13.0; retain 11.6 so this HAPI update cannot change
                  XML serialization. XmlUtilsUnitTest checks the provider, version and exact
@@ -1017,7 +1022,7 @@
         <dependency>
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
-            <version>10.9.1</version>
+            <version>10.11</version>
         </dependency>
 
         <!-- Spring Context Support (provides JavaMailSenderImpl for email) -->
@@ -1582,6 +1587,29 @@
                  Keep their OkHttp/Okio/Kotlin stack out. Remove only with a reviewed feature
                  requiring that networking, and update ban-fhir-core-http-stack together. -->
             <exclusions>
+                <exclusion>
+                    <groupId>com.squareup.okhttp3</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.squareup.okio</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- FHIR R4 structure definitions (used by Ontario DHDR & CMS integrations).
+             jena-shex is excluded: it only backs RDF/ShEx validation, which CARLOS never
+             uses, and would otherwise pull Apache Jena, libthrift and a JSON-LD stack
+             onto the runtime classpath for no functional gain. -->
+        <dependency>
+            <groupId>ca.uhn.hapi.fhir</groupId>
+            <artifactId>hapi-fhir-structures-r4</artifactId>
+            <version>${hapifhir.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.apache.jena</groupId>
+                    <artifactId>jena-shex</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>com.squareup.okhttp3</groupId>
                     <artifactId>*</artifactId>
@@ -2415,6 +2443,7 @@
                                 <requireUpperBoundDeps>
                                     <includes>
                                         <include>ca.uhn.hapi.fhir:org.hl7.fhir.dstu3</include>
+                                        <include>ca.uhn.hapi.fhir:org.hl7.fhir.r4</include>
                                         <include>ca.uhn.hapi.fhir:org.hl7.fhir.utilities</include>
                                     </includes>
                                 </requireUpperBoundDeps>

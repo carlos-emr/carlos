@@ -1,0 +1,20 @@
+oneid-6440-postflight-v1
+slice=c
+slice_base_sha=6cd5f392eda0e4ce98dfd4e02726e264d12441a6
+provenance 315272636ed9b061a68417927dd307518b72579c9617aee5d8bd07d9fbf50bbb  docs/security/cleanroom/oneid-6440/cleanroom-manifest.json
+provenance b45bab0a6bdadb10b3553b7c634d3a6b0dd730d8c2bc1b893b1b0395b8d080d8  docs/security/cleanroom/oneid-6440/sessions/slice-c-tool-ledger.jsonl
+provenance 93783fa82810f090def1517d1ea16771dc10ba88dafa966ebf8bba46b6740c40  docs/security/cleanroom/oneid-6440/sessions/slice-c-transcript.sha256
+provenance 8f8518284282134014ad3192710887e21bb8b91f9710fdf20a10c23c7134cb1d  docs/security/cleanroom/oneid-6440/sessions/slice-c-workspace-isolation.txt
+tree A 49f255d88f2fa8280689fc19fa70df3f5b4a35a640ca6c189b2c12830611e176  src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/CommittedOneIdPrimaryGrant.java
+tree A bdb10e4429df30277e704dcc0994c73c86f10033afdee44bbf864e4ceffa524a  src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/OneIdPrimaryGrantCommitCallback.java
+tree A 32bdb61950323dcac9a1da3845aad846ab85641593a304e26d022fe56532c0e9  src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/PrimarySessionCompletionOutcome.java
+tree A 7d8a66d12f09a9e66c13f22d74cef652ddf15156dd626ae29d682a8de2030370  src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/PrimarySessionCompletionRequest.java
+tree A f5fe0e216c722532804e8040eba1b8468c9c737f2e514fe57cfc4d4aae105a9d  src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/PrimarySessionCompletionService.java
+tree M 973f2a15bec79293a9ddd2aa95831657a47b71cca729b7e1128755a93cfbd8a3  src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java
+tree M eef6438cfd54add1334e92b28117001d60b93231dbd466f20dfb4498389c978a  src/main/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2Action.java
+tree M 0db51f8b8dbd5a1de76abff4db3cca4f5628016ac942545d3ca5dbc01fa12649  src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java
+tree M a4b4e4438e18a1bb68d3f62998029ed04a1b0bb00f8d0e7d73690fc9f4d88dae  src/main/java/io/github/carlos_emr/carlos/utility/LoggedInUserFilter.java
+tree M 332c0fd540c0d4237f195e4ad40d4a1cf7b2b76387f9c9a84ac281cfb75790dc  src/main/java/io/github/carlos_emr/carlos/utility/SessionConstants.java
+tree M f9dd64184b3cbe848fc4a4c93f62c4868c24fd5dcdb28799cdc8de8aaeaf2d78  src/main/resources/applicationContextOneId.xml
+tree A a80291c60ef59f1a1b83ed4477779e40b766d74c8a8a345c8c2c3683c748db05  src/test/java/io/github/carlos_emr/carlos/integration/oneid/session/PrimarySessionCompletionServiceUnitTest.java
+tree M c44505bdd4ba5db723ebdbaa3962189b0ce63348e45d5b9572477d17acbc1017  src/test/java/io/github/carlos_emr/carlos/login/gate/SelectFacility2ActionUnitTest.java

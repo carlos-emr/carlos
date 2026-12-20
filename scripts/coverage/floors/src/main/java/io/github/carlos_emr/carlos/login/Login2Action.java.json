@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 767,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      751
-    ],
-    "missedBranchLines": [
-      750,
-      1499
-    ],
-    "executableLines": 218,
-    "sourceBlob": "af9a27fd2ed8f2de536877fcf7e304df9f5d5728"
+    "sourceBlob": "7558e7369b0112dcb2815685554de883a956162c"
   },
-  "evidenceSha256": "a1d1a4618f00fe493c17d57bd4375ac7719280b3584b5e6caf3ec76446e18554"
+  "evidenceSha256": "c3482ed2219e97816d6772037ce99ebdaf7e2c0e88fe6b9ebdf0ac944be05563"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/service/ContextManagementService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 209,
+    "lines": 1.91,
+    "instructions": 1.66,
+    "branches": 0.0,
+    "sourceBlob": "72262e8543be09a3e377b0aae41bdcbee1c99148"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

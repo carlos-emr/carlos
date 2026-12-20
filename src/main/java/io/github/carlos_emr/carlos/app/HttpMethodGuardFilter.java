@@ -216,6 +216,11 @@ public class HttpMethodGuardFilter implements Filter {
             // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
             // service; the Create New Key button opens the form without it (#6321).
             Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
+            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
+            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
+            Map.entry("/oneId/linkConfirm", Set.of("decision")),
+            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
+            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
             // Dashboard administration renders on GET; operation is present only on its mutation forms.
             Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
             Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
@@ -566,6 +571,32 @@ public class HttpMethodGuardFilter implements Filter {
         // Check read-only actions that match mutator prefixes but are safe for GET
         if (READ_ONLY_ACTION_NAMES.contains(actionNameLower)) {
             return false;
+        }
+
+        // Check exact normalized route paths for dedicated POST-only slash-named mutators
+        String normalizedPathLower = path.toLowerCase(Locale.ROOT);
+        if ("/oneid/login".equals(normalizedPathLower)
+                || "/oneid/connect".equals(normalizedPathLower)
+                || "/oneid/linkstart".equals(normalizedPathLower)
+                || "/oneid/disconnect".equals(normalizedPathLower)
+                || "/oneid/unlink".equals(normalizedPathLower)
+                || "/oneid/backchannellogout".equals(normalizedPathLower)
+                // DHDR (issue #3983): each logs a transaction, prints a patient's history or
+                // saves a preference, and none of their names starts with a mutator prefix.
+                || "/dhdr/search".equals(normalizedPathLower)
+                || "/dhdr/print".equals(normalizedPathLower)
+                || "/dhdr/searchdefault".equals(normalizedPathLower)
+                // DHDR consent override: the first four record a decision, an attempt or an
+                // outcome and may send context messages to the province; the session check
+                // writes nothing but is POST only so that all five share one request form.
+                || "/dhdr/consentdecision".equals(normalizedPathLower)
+                || "/dhdr/consentcontext".equals(normalizedPathLower)
+                || "/dhdr/viewletattempt".equals(normalizedPathLower)
+                || "/dhdr/viewletoutcome".equals(normalizedPathLower)
+                || "/dhdr/consentsession".equals(normalizedPathLower)
+                // DHDR administration: saving the settings.
+                || "/admin/dhdr/settings/save".equals(normalizedPathLower)) {
+            return true;
         }
 
         // Check action name against explicit mutator action names
