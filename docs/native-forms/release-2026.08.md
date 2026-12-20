@@ -8,6 +8,10 @@ See the [repeated installation and recovery checks](replay-and-recovery.md) for 
 
 ## Reference builds and scope
 
+Use [OSCAR 19 Stable 2026](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/) for current comparisons. The stable branch, the build 5040 manifest and the June 13 release record identify the same source revision. Track the application and schema independently. A 19.5036 application on a 5040 database is an earlier compatibility test.
+
+### Earlier capture set
+
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
 
 The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/d42959ebe8cdf809842b95364a7967777157be53) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/bd8438e865f7b558d73fee9023902ff31d3b9cb0) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.

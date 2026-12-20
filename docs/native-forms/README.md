@@ -10,12 +10,15 @@ The [earlier qualification report](qualification.md) covers the first twelve for
 
 ## Scope and inputs
 
+For native-form comparisons, **OSCAR 19** means **OSCAR 19 Stable 2026**, build **5040**, from [stable commit b425be066fa](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/) dated 13 June 2026. Record the application build and database profile separately. Earlier 19.5036 runs, including runs on a 5040 schema, provide historical comparisons only. A claim about Stable 2026 requires a matching application build.
+
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
 | [carlos-forms d42959e](https://github.com/carlos-emr/carlos-forms/tree/d42959ebe8cdf809842b95364a7967777157be53) | 56 non-Rourke package directories |
 | [carlos-forms-rourke bd8438e](https://github.com/carlos-emr/carlos-forms-rourke/tree/bd8438e865f7b558d73fee9023902ff31d3b9cb0) | Five separately licensed Rourke packages |
-| OSCAR EMR 19 builds 5036 and 5040 | Original 5036 web application, packaged source resources, ON 5036 and ON/BC 5040 database restores |
+| OSCAR 19 Stable 2026 | Reference source, native JSPs, report resources and Ontario and BC database profiles |
+| OSCAR EMR 19.5036 | Earlier browser captures and imported records retained for regression testing |
 
 The two provincial registries have 150 entries before grouping. There are 55 destinations with a native target and one unresolved BC ECARES registration. The 55 laboratory presets share existing destinations. Add the six direct workflows Internet Access, Satisfaction Scale, Invoice, Counseling, Self Assessment and Rh Immune Globulin. Include suppressed entries when checking a clinic's saved records. Resolve site-defined shortcuts and unmatched registrations during preflight. Keep a historical reader for any local removed form still in use.
 
