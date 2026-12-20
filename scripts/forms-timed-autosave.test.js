@@ -182,3 +182,312 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
   f.requests[1].answer(200, f.success);
   assert.equal(f.warns(), false);
 });
+
+// Exercise the same editor handlers that dispatch manual saves, print and graphs.
+function legacyVisit(year, id) {
+  const web = path.join(__dirname, '../src/main/webapp');
+  const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/form', 'formrourke' + year + 'complete.jsp'), 'utf8');
+  const tools = fs.readFileSync(path.join(web, 'js/native-forms/tools.js'), 'utf8');
+  const shared = name => fs.readFileSync(path.join(web, 'share/javascript/forms', name + '.js'), 'utf8');
+  const section = (start, end) => jsp.slice(jsp.indexOf(start), jsp.indexOf(end, jsp.indexOf(start)));
+  const actions = (section('function reset()', 'function checkMeasures()') +
+    section('let validationFailedMessage =', 'let limitRowsTextAreas =')).replaceAll(/<fmt:message [^>]*\/>/g, 'Confirm')
+    .replaceAll('<%=request.getContextPath()%>', '/carlos').replaceAll('<%=project_home%>', 'carlos');
+  const handlers = {};
+  const requests = [], history = [], manual = [], graphs = [], popups = [], redirects = [], exits = [];
+  const status = {getClientRects: () => [{}], setAttribute(key, value) { this[key] = value; }};
+  const note = {name: 'note', type: 'text', value: 'First'};
+  const choice = (name, checked) => ({name, type: 'radio', value: 'on', defaultChecked: checked, checked});
+  const hint = choice('p2_eyesNotDiscussed', false);
+  hint.checked = true;
+  const no = choice('p2_eyesNo', false);
+  const prior = choice('p1_cribOk', id > 0);
+  const fields = ['formId', 'ID'].map(name => ({name, type: 'hidden', value: String(id)}));
+  for (const [name, value] of [['form_class', 'Rourke' + year], ['form_link', 'formrourke' + year + 'complete.jsp'],
+    ['demographic_no', '555005'], ['appointmentNo', '455'], ['csrf', 'fake+&='], ['flag', 'a'], ['flag', 'b']]) {
+    fields.push({name, type: 'hidden', value});
+  }
+  fields.push(note, hint, no, prior);
+  fields.namedItem = name => fields.find(field => field.name === name);
+  class Snapshot extends FormData {
+    constructor() {
+      super();
+      for (const f of fields) {
+        if (!f.disabled && (f.type !== 'radio' || f.checked)) this.append(f.name, f.value);
+      }
+      handlers.formdata({formData: this});
+    }
+  }
+  const location = {origin: 'https://example.invalid', assign: url => redirects.push(url)};
+  const form = {elements: fields, action: '/original',
+    dataset: {pendingSave: 'Wait here', failedSave: 'Please retry', staleAutosave: 'Stale autosave', staleSave: 'Stale save',
+      newerEdits: 'Newer edits', unconfirmedSave: 'Not confirmed', savedForm: 'Saved'},
+    addEventListener(name, fn) { handlers[name] = fn; },
+    dispatchEvent(event) { return event.type === 'submit' && event.cancelable && !this.cancel; },
+    setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; }};
+  class Request {
+    constructor() { this.listeners = {}; this.headers = {}; }
+    addEventListener(key, fn) { this.listeners[key] = fn; }
+    open(method, url) {
+      this.method = method;
+      this.url = url;
+      this.responseURL = new URL(url, location.origin).href;
+    }
+    setRequestHeader(key, value) { this.headers[key] = value; }
+    send(body) {
+      this.body = new URLSearchParams(body);
+      (this.headers['X-Native-Manual'] === '1' ? manual : requests).push(this);
+    }
+    getResponseHeader(key) {
+      if (key === 'Content-Type') return this.mime;
+      if (key === 'X-Native-Reopen' && this.reopen) return '1';
+      return null;
+    }
+    answer(newFormId, newNewUrl = '?formId=' + newFormId, statusCode = 200) {
+      this.status = statusCode;
+      this.reopen = statusCode === 409;
+      this.responseText = JSON.stringify({success: true, newFormId, newNewUrl, formAutosaveDate: '10:00 AM'});
+      this.listeners.load({target: this});
+    }
+    respond(receipt, status = 200, mime = 'application/json; charset=UTF-8') {
+      this.status = status;
+      this.mime = mime;
+      this.responseText = JSON.stringify(receipt);
+      this.onload();
+    }
+  }
+  const progress = {};
+  const ctx = vm.createContext({
+    document: {forms: {0: form, frmP1: form}, baseURI: 'https://example.invalid/carlos/form/',
+      getElementById: key => ({frmP1: form, rourkeSaveStatus: progress})[key], getElementsByName: () => [status]},
+    location, SubmitEvent: Event,
+    window: {location, addEventListener(name, callback) { handlers[name] = callback; },
+      completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
+      open: (...args) => { popups.push(args); }, history: {replaceState: (...args) => history.push(args)}},
+    checkMeasures: () => true, confirm: () => true, popPage: url => graphs.push(new URL(url)),
+    setInterval() {}, clearInterval() {}, FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
+  });
+  const saver = vm.runInContext([tools, shared('forms-timed-autosave'), shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
+  const graph = () => ctx.onGraph('/form?formId=' + id + '&__cfgfile=a&__cfgfile=b', 'growth');
+  return {form, prior, no, hint, note, handlers, saver, requests, history, manual, graphs, popups, status, ctx,
+    redirects, exits, graph, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+function saved(year, formId) {
+  const redirect = '/carlos/form/forwardname?form_link=formrourke' + year + 'complete.jsp&demographic_no=555005&formId=' + formId + '&saved=true';
+  return {action: 'save', patient: 555005, formId, redirect};
+}
+
+for (const year of [2017, 2020]) {
+  test('Rourke ' + year + ' advances only the sent choices, keeping newer edits through print, graph and manual Save', async () => {
+    const f = legacyVisit(year, 12);
+    f.edit();
+    f.submit();
+    assert.equal(f.requests[0].body.has(f.hint.name), false);
+    // Selecting an already checked display hint fires a click without a change event.
+    f.handlers.click({target: f.hint});
+    f.note.value = 'Newer edits';
+    f.prior.checked = false;
+    f.ctx.onSave();
+    f.ctx.onSaveExit();
+    assert.equal(f.ctx.onPrint(), false);
+    f.graph();
+    assert.equal(f.status.innerText, 'Wait here');
+    assert.equal(f.status.role, 'alert');
+    assert.equal(f.form.action, '/original');
+    assert.deepEqual([f.manual.length, f.graphs.length, f.popups.length], [0, 0, 0]);
+    f.requests[0].answer(13, '?formname=Rourke' + year + '&demographic_no=555005&formId=13');
+    assert.equal(f.saver.changed, true);
+    assert.equal(f.ctx.onPrint(), true);
+    const print = f.snapshot();
+    assert.equal(print.get('formId'), '13');
+    assert.equal(print.get('ID'), '13');
+    assert.equal(print.get('note'), 'Newer edits');
+    assert.equal(print.has(f.hint.name), true);
+    assert.equal(print.get('__clearedChoices'), f.prior.name);
+    assert.match(f.form.action, /submit=printAllJasperReport/);
+    f.graph();
+    assert.deepEqual(f.graphs[0].searchParams.getAll('formId'), ['13']);
+    assert.deepEqual(f.graphs[0].searchParams.getAll('__cfgfile'), ['a', 'b']);
+    f.submit();
+    assert.equal(f.requests[1].body.get('__clearedChoices'), f.prior.name);
+    f.requests[1].answer(14);
+    assert.equal(f.saver.changed, false);
+    f.hint.checked = false;
+    f.no.checked = true;
+    f.note.value = 'Notes\nŁódź & <text>';
+    f.edit();
+    f.ctx.onSave();
+    f.ctx.onSaveExit();
+    f.submit();
+    assert.equal(f.manual.length, 1);
+    assert.equal(f.requests.length, 2);
+    assert.equal(f.manual[0].body.get('formId'), '14');
+    assert.equal(f.manual[0].body.get('__clearedChoices'), f.hint.name);
+    assert.equal(f.manual[0].body.get(f.no.name), 'on');
+    assert.equal(f.form.target, '');
+    assert.match(f.form.action, /submit=save$/);
+    assert.equal(f.form.inert, true);
+    assert.equal(f.manual[0].method, 'POST');
+    assert.equal(f.manual[0].url, '/carlos/form/formname?submit=save');
+    assert.equal(f.manual[0].headers['Content-Type'], 'application/x-www-form-urlencoded;charset=UTF-8');
+    assert.equal(f.manual[0].body.has('submit'), false);
+    assert.equal(f.manual[0].body.get('csrf'), 'fake+&=');
+    assert.equal(f.manual[0].body.get('appointmentNo'), '455');
+    assert.equal(f.manual[0].body.get('note'), 'Notes\r\nŁódź & <text>');
+    assert.deepEqual(f.manual[0].body.getAll('flag'), ['a', 'b']);
+    assert.equal(f.ctx.onPrint(), false);
+    f.graph();
+    assert.deepEqual([f.graphs.length, f.popups.length], [1, year === 2017 ? 0 : 1]);
+    const result = saved(year, 15);
+    f.manual[0].respond(result);
+    await settle();
+    assert.deepEqual(f.redirects, [result.redirect]);
+    assert.deepEqual(f.exits, []);
+    assert.equal(f.snapshot().get('formId'), '15');
+    assert.equal(f.form.inert, false);
+    assert.equal(f.saver.changed, false);
+    assert.equal(f.saver.saving, false);
+  });
+
+  test('Rourke ' + year + ' carries first-visit defaults forward and can clear or replace the last timed choice', async () => {
+    const f = legacyVisit(year, 0);
+    f.edit();
+    f.submit();
+    assert.equal(f.requests[0].body.get(f.hint.name), 'on');
+    f.hint.checked = false;
+    f.no.checked = true;
+    f.edit();
+    f.requests[0].answer(18);
+    f.submit();
+    assert.equal(f.requests[1].body.get('formId'), '18');
+    assert.equal(f.requests[1].body.get('__clearedChoices'), f.hint.name);
+    assert.equal(f.requests[1].body.get(f.no.name), 'on');
+    f.no.checked = false;
+    f.hint.checked = true;
+    f.handlers.click({target: f.hint});
+    f.edit();
+    f.requests[1].answer(19);
+    assert.equal(f.saver.changed, true);
+    f.ctx.onSaveExit();
+    assert.match(f.form.action, /submit=exit$/);
+    assert.equal(f.manual[0].body.get('formId'), '19');
+    assert.equal(f.manual[0].body.get('__clearedChoices'), f.no.name);
+    assert.equal(f.manual[0].body.get(f.hint.name), 'on');
+    assert.equal(f.manual[0].url, '/carlos/form/formname?submit=exit');
+    f.manual[0].respond({action: 'exit', patient: 555005, formId: 20});
+    await settle();
+    assert.deepEqual(f.exits, [[true, '555005', '']]);
+    assert.deepEqual(f.redirects, []);
+    assert.equal(f.saver.changed, false);
+  });
+}
+
+function assertRetained(f, message) {
+  const data = f.snapshot();
+  assert.equal(data.get('formId'), '12');
+  assert.equal(data.get('ID'), '12');
+  assert.equal(data.get('note'), 'Keep this');
+  assert.equal(data.get('__clearedChoices'), f.prior.name);
+  assert.equal(f.saver.changed, true);
+  assert.equal(f.saver.saving, false);
+  assert.equal(f.form['aria-busy'], undefined);
+  assert.equal(f.status.innerText, message);
+  assert.equal(f.status.role, 'alert');
+  const count = f.manual.length + f.requests.length;
+  f.ctx.onSave();
+  f.ctx.onSaveExit();
+  f.submit();
+  assert.equal(f.manual.length + f.requests.length, count);
+  assert.equal(f.ctx.onPrint(), true);
+  f.graph();
+  assert.equal(f.graphs[0].searchParams.get('formId'), '12');
+  assert.deepEqual([...f.history, ...f.redirects, ...f.exits], []);
+}
+
+function dirtyVisit() {
+  const f = legacyVisit(2020, 12);
+  f.prior.checked = false;
+  f.note.value = 'Keep this';
+  f.edit();
+  return f;
+}
+
+test('invalid or stale timed acknowledgements leave both the revision and the pending clear intact', () => {
+  for (const args of [[13, '?formId=12'], [13, '?formId=13&formId=13'], [13, '?other=13'], [2147483648],
+    [0], [13.5], ['13'], [13, 'https://example.invalid/?formId=13'], [13, '?formId=13', 409],
+    [13, '?formId=13&demographic_no=555006'], [13, '?formId=13&formname=Rourke2017']]) {
+    const f = dirtyVisit();
+    f.submit();
+    f.requests[0].answer(...args);
+    assertRetained(f, args[2] === 409 ? 'Stale autosave' : 'Not confirmed');
+  }
+});
+
+test('manual cancellation before POST restores unsaved edits and permits a retry', () => {
+  const f = dirtyVisit();
+  f.form.cancel = true;
+  f.ctx.onSave();
+  assert.equal(f.saver.changed, true);
+  assert.equal(f.saver.saving, false);
+  assert.equal(f.status.innerText, 'Please retry');
+  assert.equal(f.manual.length, 0);
+  f.form.cancel = false;
+  f.ctx.onSave();
+  assert.equal(f.manual[0].body.get('note'), 'Keep this');
+});
+
+test('conflict and uncertain manual responses leave the form open with no further writes', async () => {
+  const ok = saved(2020, 13);
+  const invalid = [
+    req => req.respond({...ok, formId: 12}), req => req.respond({...ok, formId: '13'}),
+    req => req.respond({...ok, patient: 555006}), req => req.respond({...ok, action: 'exit'}),
+    req => req.respond({...ok, redirect: ok.redirect + '&formId=13'}),
+    req => req.respond({...ok, redirect: '//other.invalid' + ok.redirect}),
+    req => req.respond({...ok, redirect: ok.redirect.replace('2020', '2017')}),
+    req => req.respond({...ok, redirect: ok.redirect.replace('formId=13', 'formId=14')}),
+    req => req.respond(ok, 200, 'text/html'), req => req.respond(ok, 500), req => req.respond(null, 409),
+    req => { req.responseURL += '/login'; req.respond(ok); },
+    req => req.ontimeout(), req => req.onerror(), req => req.onabort(),
+  ];
+  for (const reply of invalid) {
+    const f = dirtyVisit();
+    f.ctx.onSave();
+    assert.equal(f.form['aria-busy'], 'true');
+    reply(f.manual[0]);
+    await settle();
+    assert.equal(f.form.inert, false);
+    assertRetained(f, 'Not confirmed');
+  }
+  for (const method of ['onSave', 'onSaveExit']) {
+    const f = dirtyVisit();
+    f.ctx[method]();
+    f.manual[0].reopen = true;
+    f.manual[0].respond(null, 409);
+    await settle();
+    assertRetained(f, 'Stale save');
+  }
+});
+
+test('a measurement changed during a confirmed manual save stays editable on the acknowledged revision', async () => {
+  const f = dirtyVisit();
+  f.ctx.onSaveExit();
+  f.note.value = 'Later import';
+  f.prior.checked = true;
+  f.manual[0].respond({action: 'exit', patient: 555005, formId: 13});
+  await settle();
+  assert.equal(f.saver.changed, true);
+  assert.equal(f.status.innerText, 'Newer edits');
+  assert.deepEqual([...f.exits, ...f.redirects], []);
+  f.ctx.onSave();
+  const data = f.manual[1].body;
+  assert.equal(data.get('formId'), '13');
+  assert.equal(data.get('ID'), '13');
+  assert.equal(data.get('note'), 'Later import');
+  assert.equal(data.get(f.prior.name), 'on');
+  assert.equal(data.get('__clearedChoices'), '');
+  f.manual[1].respond(saved(2020, 14));
+  await settle();
+  assert.deepEqual(f.redirects, [saved(2020, 14).redirect]);
+});

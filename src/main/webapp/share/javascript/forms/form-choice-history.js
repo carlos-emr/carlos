@@ -32,39 +32,58 @@ function showFormChoiceHint(field, unanswered) {
 
 /**
  * Legacy full-form posts omit unchecked controls, including in timed FormData snapshots.
- * A stored choice with no control must survive. Name only the choices cleared since opening.
- * Both save paths compare to the original revision until the page actually reloads.
+ * A stored choice with no control must survive. Name only deliberate clears.
+ * Compare with the opening values until this editor receives an acknowledged revision.
  */
 function bindFormChoiceHistory(form, warning, onConfirmHint) {
-    const saved = Number(form.elements.namedItem('formId')?.value) > 0;
+    const revision = form.elements.namedItem('formId');
+    let saved = Number(revision?.value) > 0;
+    let acknowledged;
+    const recorded = field => acknowledged?.has(field.name) ?? field.defaultChecked;
     const selected = new Set();
     form.addEventListener('click', ({target}) => {
         if (!isFormChoiceHint(target) || !target.checked || selected.has(target.name)) return;
         selected.add(target.name);
         // Clicking an already checked hint fires neither input nor change.
-        if (saved && !target.defaultChecked) onConfirmHint?.();
+        if (saved && !recorded(target)) onConfirmHint?.();
     });
     form.addEventListener('formdata', event => {
         const fields = Array.from(form.elements);
         if (saved) {
             for (const field of fields) {
-                if (isFormChoiceHint(field) && !field.defaultChecked && !selected.has(field.name)) {
+                if (isFormChoiceHint(field) && !recorded(field) && !selected.has(field.name)) {
                     event.formData.delete(field.name);
                 }
             }
         }
         const cleared = fields
             .filter(field => ['radio', 'checkbox'].includes(field.type) && field.name
-                && !field.disabled && field.defaultChecked && !field.checked)
+                && !field.disabled && recorded(field) && !field.checked)
             .map(field => field.name);
         // An earlier handler sent the clears but also posted unconfirmed display defaults.
         event.formData.set('__choiceHistoryVersion', '2');
         event.formData.set('__clearedChoices', cleared.join(' '));
     });
 
+    if (!warning) {
+        // Only an editor with a timer consumes this hook. Snapshot the filtered submission
+        // now, so an edit made during the request survives the acknowledgement.
+        return data => {
+            const sent = new Set(data.keys());
+            for (const field of form.elements) {
+                if (field.disabled && recorded(field)) sent.add(field.name);
+            }
+            return id => {
+                revision.value = String(id);
+                const legacyId = form.elements.namedItem('ID');
+                if (legacyId) legacyId.value = revision.value;
+                acknowledged = sent;
+                saved = true;
+            };
+        };
+    }
     // The legacy Boolean writer cannot copy non-binary codes. Keep the other answers
     // readable and the report accessible. The server independently refuses the write.
-    if (!warning) return;
     const invalid = new Set(warning.dataset.fields.split(' '));
     for (const field of form.elements) {
         if (field.name && invalid.has(field.name)) {

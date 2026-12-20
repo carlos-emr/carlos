@@ -119,9 +119,11 @@ async function workflow(s) {
       request = await captureRequest(form, url => url.pathname.endsWith('/form/formname') && url.searchParams.get('submit') === 'save',
         () => form.locator('#frmP1 input[value="Save"]').first().click());
     });
-    h.assert(request.status === 302 && request.params.get('demographic_no') === patient, 'Form Save failed or posted another patient');
+    h.assert(request.status === 200 && request.headers['x-native-manual'] === '1'
+      && request.response.headers()['content-type']?.startsWith('application/json')
+      && request.params.get('demographic_no') === patient, 'Form Save failed or posted another patient');
     await form.waitForURL(url => url.pathname.endsWith('/form/forwardname')
-      && url.searchParams.get('demographic_no') === patient, {waitUntil:'domcontentloaded'});
+      && url.searchParams.get('saved') === 'true' && url.searchParams.get('demographic_no') === patient, {waitUntil:'domcontentloaded'});
     const savedId = new URL(form.url()).searchParams.get('formId');
     h.assert(/^[1-9]\d*$/.test(savedId || ''), 'Form Save did not redirect to a persisted record');
     const isoDate = date.split('/').reverse().join('-');

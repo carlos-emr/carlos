@@ -107,9 +107,11 @@
         })
     </script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
+    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js" integrity="sha384-/BBVfEDQbeMxjNQxCpr3xEShNY/BR/ch2+UTzEBaEJXNVxudQi7oo1Euqnkr6bG9"></script>
     <script type="text/javascript"
-            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=2"></script>
-    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=2"></script>
+            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=3"></script>
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=3"></script>
     <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
     </title>
 
@@ -281,8 +283,11 @@
         }
 
         function onGraph(url, name) {
+            if (formsTimedAutosaver?.actionPending()) return false;
             if (checkMeasures()) {
-                popPage(url, name);
+                const graph = new URL(url, document.baseURI);
+                graph.searchParams.set('formId', document.forms.frmP1.elements.namedItem('formId').value);
+                popPage(graph.href, name);
             } else {
                 alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
             }
@@ -293,6 +298,7 @@
         }
 
         function onPrintAll() {
+            if (formsTimedAutosaver?.actionPending()) return false;
             const notice = document.getElementById('unavailable-print');
             if (notice && !window.confirm(notice.textContent)) return false;
             document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020";
@@ -769,7 +775,19 @@
 <body onload="init()">
 <output id="rourkeSaveStatus" aria-live="polite" style="display:block;position:sticky;top:0;background:#fff;z-index:10001"></output>
 <fmt:message key="error.nativeForm.staleAutosave" var="staleAutosaveMessage"/>
+<fmt:message key="error.nativeForm.pendingSave" var="pendingSaveMessage"/>
+<fmt:message key="error.nativeForm.failedSave" var="failedSaveMessage"/>
+<fmt:message key="error.nativeForm.staleEditor" var="staleSaveMessage"/>
+<fmt:message key="error.nativeForm.unconfirmedSave" var="unconfirmedSaveMessage"/>
+<fmt:message key="error.nativeForm.newerEdits" var="newerEditsMessage"/>
+<fmt:message key="error.nativeForm.savedForm" var="savedFormMessage"/>
 <form id="frmP1" name="frmP1"
+      data-stale-save="<carlos:encode value='${staleSaveMessage}' context='htmlAttribute'/>"
+      data-unconfirmed-save="<carlos:encode value='${unconfirmedSaveMessage}' context='htmlAttribute'/>"
+      data-newer-edits="<carlos:encode value='${newerEditsMessage}' context='htmlAttribute'/>"
+      data-saved-form="<carlos:encode value='${savedFormMessage}' context='htmlAttribute'/>"
+      data-pending-save="<carlos:encode value='${pendingSaveMessage}' context='htmlAttribute'/>"
+      data-failed-save="<carlos:encode value='${failedSaveMessage}' context='htmlAttribute'/>"
       data-stale-autosave="<carlos:encode value='${staleAutosaveMessage}' context='htmlAttribute'/>"
       data-empty-choices="<carlos:encode value='${frmProperties.__emptyChoices}' context='htmlAttribute'/>"
       action="${pageContext.request.contextPath}/form/formname" method="post">
@@ -810,20 +828,25 @@
 <script type="text/javascript">
     let validationFailedMessage = 'Unable to autosave: Measurements must be numeric and observation dates for each measurement are required.';
     const unavailable = document.getElementById('unavailable-choices');
-    bindFormChoiceHistory(document.getElementById('frmP1'), unavailable,
+    const captureRevision = bindFormChoiceHistory(document.getElementById('frmP1'), unavailable,
         () => formsTimedAutosaver?.formChangedEvent());
     const formsTimedAutosaver = unavailable ? null : new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
+    if (formsTimedAutosaver) formsTimedAutosaver.captureRevision = captureRevision;
+
+    function restoreSaveStatus() {
+        document.getElementById('rourkeSaveStatus').textContent = '';
+        document.getElementById('frmP1').removeAttribute('aria-busy');
+    }
 
     function onSave() {
-        if (unavailable) return false;
+        if (unavailable || formsTimedAutosaver.manualBlocked()) return false;
         if (checkMeasures()) {
             reset();
             document.getElementById("frmP1").action += "?submit=save";
             if (confirm("<fmt:message key='global.msgWannaSave'/>")) {
                 document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
                 document.getElementById('frmP1').setAttribute('aria-busy', 'true');
-                formsTimedAutosaver.setChangedFalse();
-                document.forms["frmP1"].submit();
+                formsTimedAutosaver.submitManual('save', restoreSaveStatus);
             }
         } else {
             alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
@@ -832,15 +855,14 @@
     }
 
     function onSaveExit() {
-        if (unavailable) return false;
+        if (unavailable || formsTimedAutosaver.manualBlocked()) return false;
         if (checkMeasures()) {
             reset();
             document.getElementById("frmP1").action += "?submit=exit";
             if (confirm("<fmt:message key='global.msgSaveExit'/>")) {
                 document.getElementById('rourkeSaveStatus').textContent = '<carlos:encode value="${rourkeSavingMessage}" context="javascript"/>';
                 document.getElementById('frmP1').setAttribute('aria-busy', 'true');
-                formsTimedAutosaver.setChangedFalse();
-                document.forms["frmP1"].submit();
+                formsTimedAutosaver.submitManual('exit', restoreSaveStatus);
             }
         } else {
             alert('<fmt:message key='encounter.formRourke2006.frmError'/>');

@@ -10,6 +10,8 @@ class FormsTimedAutosave {
         this.changed = false;
         this.changeVersion = 0;
         this.saving = false;
+        this.manualPending = false;
+        this.saveBlocked = '';
         this.saveEndpointUrl = saveEndpointUrl;
         this.messageDivName = messageDivName;
         this.validationMethod = validationMethod;
@@ -43,6 +45,7 @@ class FormsTimedAutosave {
     }
 
     saveForm() {
+        if (this.saveBlocked || this.saving) return;
         if (this.validationMethod()) {
             this.sendRequest();
         } else {
@@ -52,7 +55,7 @@ class FormsTimedAutosave {
     }
 
     promptSaveBeforeClose(event) {
-        if (this.changed) {
+        if (this.changed || this.manualPending) {
             event.preventDefault();
             event.returnValue = true; // any non-null return value causes browser to prompt user
         }
@@ -60,15 +63,25 @@ class FormsTimedAutosave {
 
     sendRequest() {
         // A slow save must not start another snapshot on every timer tick.
-        if (this.saving) return;
+        if (this.saveBlocked || this.saving) return;
         this.saving = true;
+        try {
+            this.sendSnapshot();
+        } catch (error) {
+            this.onSendRequestError();
+            if (!this.captureRevision) throw error;
+        }
+    }
+
+    sendSnapshot() {
         const sentVersion = this.changeVersion;
         const httpRequest = new XMLHttpRequest();
         const formData = new FormData(this.formElement);
+        const acknowledge = this.captureRevision?.(formData);
         formData.append('submit', 'autosaveAjax');
 
         // bind events
-        let onSendRequestSuccessEvent = event => this.onSendRequestSuccess(event, sentVersion);
+        let onSendRequestSuccessEvent = event => this.onSendRequestSuccess(event, sentVersion, acknowledge);
         httpRequest.addEventListener('load', onSendRequestSuccessEvent);
         let onSendRequestErrorEvent = this.onSendRequestError.bind(this);
         httpRequest.addEventListener('error', onSendRequestErrorEvent);
@@ -92,10 +105,24 @@ class FormsTimedAutosave {
         this.changed = true;
     }
 
-    onSendRequestSuccess(event, sentVersion) {
-        if (event.target.status === 409 && event.target.getResponseHeader('X-Native-Reopen') === '1'
-            && this.showStaleEditorAdvice()) {
-            // This editor cannot save. Leave manual actions and the unsaved-changes warning active.
+    // A timed writer returns a query for the current editor. Reject ambiguous
+    // revisions before changing the URL, the hidden form fields or the choice baseline.
+    validRevision(data) {
+        const query = data.newNewUrl;
+        if (data.newFormId > 2_147_483_647 || !query.startsWith('?') || query.includes('#')) return false;
+        const params = new URLSearchParams(query);
+        const ids = params.getAll('formId');
+        const field = name => this.formElement.elements.namedItem(name)?.value;
+        return ids.length === 1 && ids[0] === String(data.newFormId) && ids[0] !== field('formId')
+            && new Set(params.keys()).size === params.size
+            && (!params.has('demographic_no') || params.get('demographic_no') === field('demographic_no'))
+            && (!params.has('formname') || params.get('formname') === field('form_class'));
+    }
+
+    onSendRequestSuccess(event, sentVersion, acknowledge) {
+        const stale = event.target.status === 409 && event.target.getResponseHeader('X-Native-Reopen') === '1';
+        if (stale && this.captureRevision) return this.stopWrites(this.formElement.dataset.staleAutosave);
+        if (stale && this.showAdvice(this.formElement.dataset?.staleAutosave)) {
             clearInterval(this.idleInterval);
             this.changed = true;
             this.saving = false;
@@ -109,7 +136,9 @@ class FormsTimedAutosave {
             if (!data || data.success !== true || !Number.isSafeInteger(data.newFormId) || data.newFormId <= 0
                 || typeof data.newNewUrl !== 'string' || !data.newNewUrl
                 || typeof data.formAutosaveDate !== 'string' || !data.formAutosaveDate) throw new Error('Autosave failed');
+            if (acknowledge && !this.validRevision(data)) throw new Error('Invalid autosave revision');
             window.history.replaceState({fromId: data['newFormId']}, '', data['newNewUrl']);
+            acknowledge?.(data.newFormId);
             this.lastsavedDateString = data['formAutosaveDate'];
             // Edits made while this snapshot was in flight still need saving.
             if (this.changeVersion === sentVersion) this.changed = false;
@@ -120,8 +149,129 @@ class FormsTimedAutosave {
         }
     }
 
-    showStaleEditorAdvice() {
-        const message = this.formElement.dataset?.staleAutosave;
+    actionPending() {
+        if (!this.saving) return false;
+        this.announce(this.formElement.dataset.pendingSave);
+        return true;
+    }
+
+    manualBlocked() {
+        if (!this.saveBlocked) return this.actionPending();
+        this.announce(this.saveBlocked);
+        return true;
+    }
+
+    stopWrites(message) {
+        clearInterval(this.idleInterval);
+        this.saveBlocked = message;
+        this.changed = true;
+        this.saving = false;
+        this.announce(message);
+    }
+
+    // Manual requests use the existing form action and the CSRF-aware CARLOS transport.
+    // Build the choice baseline from the same filtered fields the server will receive.
+    manualSnapshot(action) {
+        const endpoint = NativeTools.local(this.saveEndpointUrl);
+        if (!endpoint.endsWith('/form/formname') || !['save', 'exit'].includes(action)) {
+            throw new Error('Invalid form action');
+        }
+        const form = this.formElement;
+        const data = new FormData(form);
+        const params = new URLSearchParams();
+        for (const [key, value] of data) {
+            if (typeof value !== 'string') throw new Error('Invalid form part');
+            params.append(key, value.replaceAll(/\r\n?|\n/g, '\r\n'));
+        }
+        // The legacy redirect has no appointment parameter. Keep it in the POST.
+        const expected = new URLSearchParams({submit: action});
+        for (const name of ['demographic_no', 'formId', 'form_link']) {
+            if (params.getAll(name).length !== 1 || !params.get(name)) throw new Error('Missing form identity');
+            expected.set(name, params.get(name));
+        }
+        const version = this.changeVersion;
+        // An asynchronous measurement import can also write directly to a control.
+        const entries = Array.from(form.elements)
+            .filter(field => !['hidden', 'button', 'submit', 'reset'].includes(field.type))
+            .map(field => [field, field.value, field.checked]);
+        const unchanged = () => this.changeVersion === version &&
+            entries.every(([field, value, checked]) => field.value === value && field.checked === checked);
+        return {endpoint, url: endpoint + '?submit=' + action, params, expected, unchanged,
+            acknowledge: this.captureRevision(data)};
+    }
+
+    static manualReceipt(request, snapshot) {
+        const type = request.getResponseHeader('Content-Type')?.split(';')[0].trim().toLowerCase();
+        if (request.status < 200 || request.status >= 300 || type !== 'application/json'
+            || request.responseURL !== new URL(snapshot.url, location.origin).href) {
+            throw new Error('Missing save receipt');
+        }
+        const result = JSON.parse(request.responseText);
+        NativeManualSave.verify(result, snapshot.expected, snapshot.endpoint);
+        return result;
+    }
+
+    async submitManual(action, restore) {
+        if (this.manualBlocked()) return;
+        const form = this.formElement;
+        this.saving = true;
+        this.manualPending = true;
+        let snapshot;
+        let result;
+        try {
+            if (!form.dispatchEvent(new SubmitEvent('submit', {bubbles: true, cancelable: true}))) {
+                throw new Error('Submission cancelled');
+            }
+            snapshot = this.manualSnapshot(action);
+            form.inert = true;
+            const request = await NativeTools.request(snapshot.url, snapshot.params, {manual: true});
+            if (request.status === 409 && request.getResponseHeader('X-Native-Reopen') === '1') {
+                return this.stopWrites(form.dataset.staleSave);
+            }
+            result = FormsTimedAutosave.manualReceipt(request, snapshot);
+        } catch {
+            // A request may have committed even if the reply was lost. Never replay it.
+            if (snapshot) return this.stopWrites(form.dataset.unconfirmedSave);
+            clearInterval(this.idleInterval);
+            this.changed = true;
+            this.announce(form.dataset.failedSave);
+            return;
+        } finally {
+            form.inert = false;
+            this.saving = false;
+            this.manualPending = false;
+            restore?.();
+        }
+        this.finishManual(snapshot, result);
+    }
+
+    finishManual(snapshot, result) {
+        const messages = this.formElement.dataset;
+        clearInterval(this.idleInterval);
+        const unchanged = snapshot.unchanged();
+        snapshot.acknowledge(result.formId);
+        if (!unchanged) {
+            this.changed = true;
+            this.announce(messages.newerEdits);
+            return;
+        }
+        this.changed = false;
+        this.saveBlocked = messages.savedForm;
+        this.setMessageDivs(messages.savedForm);
+        try {
+            if (result.action === 'exit') window.completeEncounterForm(window, String(result.patient), '');
+            else location.assign(result.redirect);
+        } catch {
+            // The save was acknowledged even if the window could not close or navigate.
+            this.announce(messages.savedForm);
+        }
+    }
+
+    announce(message) {
+        if (!this.showAdvice(message)) window.alert(message);
+    }
+
+    showAdvice(message) {
         if (!message) return false;
         const notices = Array.from(document.getElementsByName(this.messageDivName));
         for (const notice of notices) {
@@ -132,6 +282,7 @@ class FormsTimedAutosave {
     }
 
     onSendRequestError(event) {
+        if (this.captureRevision) return this.stopWrites(this.formElement.dataset.unconfirmedSave);
         this.saving = false;
         this.changed = true;
         this.setMessageDivs('Autosave failed. Your changes are still unsaved. Use Save or try again.');

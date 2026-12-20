@@ -756,21 +756,19 @@ async function workflow(s, { select = validatePin(), sex = PATIENT_SEX, birthDat
     };
     if (form.key !== 'rourke2020') page.on('request', onRequest);
     const stop = watchPages(entry, `form-${form.code}`);
-    // Capture the UI immediately before native submit; pausing a navigation
-    // request and evaluating its departing document can deadlock the browser.
+    // Inspect progress at the cancellable submit event, before the request starts.
     let progress;
     if (form.key === 'rourke2020') {
       const binding = `rourkeSaveProgress${entry.progressAttempt = (entry.progressAttempt || 0) + 1}`;
       await page.exposeFunction(binding, snapshot => { progress = snapshot; });
       await page.evaluate(name => {
         const form = document.getElementById('frmP1');
-        const nativeSubmit = form.submit;
-        form.submit = function () {
+        form.addEventListener('submit', () => {
           const status = document.getElementById('rourkeSaveStatus');
           const snapshot = { text: status?.textContent.trim(), visible: Boolean(status?.getBoundingClientRect().height),
             busy: form.getAttribute('aria-busy') };
-          window[name](snapshot).then(() => nativeSubmit.call(form));
-        };
+          window[name](snapshot);
+        }, {once: true});
       }, binding);
     }
     // A full Rourke sweep writes about 1,400 boolean rows; allow for slower validation hosts.
@@ -787,8 +785,14 @@ async function workflow(s, { select = validatePin(), sex = PATIENT_SEX, birthDat
       const duration = Date.now() - started;
       detail(entry, `Save was answered after ${duration} ms`);
       h.assert(response, `Save posted nothing to form/formname (dialogs: ${dialogs.map(d => `${d.type} "${d.text.slice(0, 60)}"`).join('; ') || 'none'})`);
-      h.assert(response.status() === (exit ? 200 : 302), `the save was answered ${response.status()}, not ${exit ? 'the close page' : 'a redirect'}`);
-      if (form.key === 'rourke2020') judgeRourkeSaveDuration(duration, sweep);
+      if (form.key === 'rourke2020') {
+        h.assert(response.status() === 200 && response.request().headers()['x-native-manual'] === '1'
+          && response.headers()['content-type']?.startsWith('application/json'),
+        'The Rourke save must return a manual receipt');
+        judgeRourkeSaveDuration(duration, sweep);
+      } else {
+        h.assert(response.status() === 302, `Save expected a redirect and received HTTP ${response.status()}`);
+      }
       if (!exit) entry.saveFrame = response.frame();
     } finally {
       stop();
@@ -799,8 +803,7 @@ async function workflow(s, { select = validatePin(), sex = PATIENT_SEX, birthDat
         'Save must display a resolved progress message and mark the form busy before the response arrives');
       h.assert(rourkeWrites.manual === manualBefore + 1, 'One Save click must make exactly one manual Rourke write');
       entry.writes = rourkeWrites.requests.size;
-      // An autosave sent while typing can still commit after manual Save starts.
-      // Count the entire observed flow and wait for its writes; do not disable or replay autosave.
+      // Count the full flow including any timed saves while typing.
       await expectValue(sql, rourkeWrites.query, String(entry.before + entry.writes), 'The observed Rourke writes did not all store one row');
       h.assert(rourkeWrites.requests.size === entry.writes, 'Rourke write requests changed while their rows were settling');
     }
@@ -819,7 +822,12 @@ async function workflow(s, { select = validatePin(), sex = PATIENT_SEX, birthDat
     h.assert(landed === entry.page,
       'the saved record was redisplayed in another window, and the one Save was pressed in still shows the unsaved form');
     await landed.waitForURL(url => url.pathname.endsWith('/form/forwardname'), { waitUntil: 'domcontentloaded' });
-    const id = new URL(landed.url()).searchParams.get('formId');
+    const params = new URL(landed.url()).searchParams;
+    if (entry.form.key === 'rourke2020') {
+      h.assert(params.get('saved') === 'true' && params.get('demographic_no') === String(patient),
+        'The manual receipt must redisplay the saved form for the same patient');
+    }
+    const id = params.get('formId');
     h.assert(/^[1-9]\d*$/.test(id || ''), 'Save redisplayed no saved record');
     await h.assertNotErrorPage(landed, 'the redisplayed form');
     return { landed, id };
