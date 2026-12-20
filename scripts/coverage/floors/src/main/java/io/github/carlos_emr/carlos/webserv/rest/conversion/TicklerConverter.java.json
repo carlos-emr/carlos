@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/TicklerConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 112,
+    "lines": 81.25,
+    "instructions": 83.04,
+    "branches": 72.0,
+    "sourceBlob": "de344d94984a98bd58de2c74ff8ad64053a76735"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

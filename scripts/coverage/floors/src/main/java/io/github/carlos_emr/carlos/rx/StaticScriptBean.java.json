@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/rx/StaticScriptBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 79,
+    "lines": 81.01,
+    "instructions": 76.6,
+    "branches": 58.33,
+    "sourceBlob": "ac8ce52c628b91d1c0e04652dd570cd38f08ea6c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

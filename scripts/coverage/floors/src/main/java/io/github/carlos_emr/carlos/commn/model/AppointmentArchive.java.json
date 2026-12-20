@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/AppointmentArchive.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 81,
+    "lines": 95.06,
+    "instructions": 93.91,
+    "branches": 100.0,
+    "sourceBlob": "07f8ad138f0a6cb602f8ef8375c7593249f2731b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/LabUpload2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 122,
+    "lines": 84.43,
+    "instructions": 89.27,
+    "branches": 100.0,
+    "sourceBlob": "741e646562033fcb8b9470f311bb71561a8e11b9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

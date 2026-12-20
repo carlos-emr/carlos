@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Property.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 30,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 90.0,
-    "sourceBlob": "592837018495a82f25f1d441187a3a5d426677c9"
+    "sourceBlob": "334d472a02bf890c96db993c438dbe7e10df0876"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

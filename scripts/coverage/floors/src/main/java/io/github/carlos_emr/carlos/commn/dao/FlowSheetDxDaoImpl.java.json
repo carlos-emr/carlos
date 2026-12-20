@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowSheetDxDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 15.38,
+    "instructions": 7.14,
+    "branches": 0.0,
+    "sourceBlob": "25035428db3549428a42be2aa3bfd26c664fddaf"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

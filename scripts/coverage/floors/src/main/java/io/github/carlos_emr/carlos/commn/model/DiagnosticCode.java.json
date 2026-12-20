@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DiagnosticCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 55.0,
+    "instructions": 56.25,
+    "branches": 100.0,
+    "sourceBlob": "b807373a760099e5afad5c082ef74af97d5ce5ae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

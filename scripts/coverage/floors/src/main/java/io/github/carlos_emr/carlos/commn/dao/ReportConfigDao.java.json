@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportConfigDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fe69d9c770d07a8f3afb2acf290e497559ca4c05"
+    "sourceBlob": "bee91f969414cd9a023530f65928ce268ab4aab5"
   },
-  "evidenceSha256": "741e675860e324ba74906527b0fa1f75030d12dcfd1b55d45c02da72c68992ec"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

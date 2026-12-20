@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClientAbort.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 90.0,
+    "sourceBlob": "f6ade44de70abb314676adb94c2b61f407856229"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

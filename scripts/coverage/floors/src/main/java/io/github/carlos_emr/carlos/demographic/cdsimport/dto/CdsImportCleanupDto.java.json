@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsImportCleanupDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 87.5,
+    "instructions": 91.07,
+    "branches": 50.0,
+    "sourceBlob": "06368ebbe774b882a770fa8953ad70e2fe7c2860"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

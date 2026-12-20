@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportStagingFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 153,
+    "lines": 88.23529411764706,
+    "instructions": 87.8740157480315,
+    "branches": 52.0,
+    "sourceBlob": "8367aa20a2782fe755125d65e107c0f8fa875b28"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

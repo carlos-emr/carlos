@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsCourseService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 98,
+    "lines": 45.92,
+    "instructions": 45.52,
+    "branches": 42.857142857142854,
+    "sourceBlob": "3f90e454c9928c77abfe58dadd366a7107b6e649"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

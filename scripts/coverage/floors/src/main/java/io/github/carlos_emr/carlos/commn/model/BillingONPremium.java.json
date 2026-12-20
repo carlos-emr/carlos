@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONPremium.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 64.29,
+    "instructions": 63.64,
+    "branches": 100.0,
+    "sourceBlob": "6a82fe73cd681aa0ef48daf7c0b2865606b9b33f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

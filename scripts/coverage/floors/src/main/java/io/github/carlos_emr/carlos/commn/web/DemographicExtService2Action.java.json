@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 51,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 44,
-    "sourceBlob": "0d5d071fe4212d73433f4de9bdf8558c8b0fa4d0"
+    "sourceBlob": "5b52886fb065ccc00a2beaa32e9de1cb3856fd74"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

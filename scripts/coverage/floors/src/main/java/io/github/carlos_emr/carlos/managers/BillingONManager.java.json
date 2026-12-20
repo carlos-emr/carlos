@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/BillingONManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 72.73,
+    "instructions": 76.52,
+    "branches": 62.5,
+    "sourceBlob": "67760333fe271a192ce239801483185bef8f48b2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

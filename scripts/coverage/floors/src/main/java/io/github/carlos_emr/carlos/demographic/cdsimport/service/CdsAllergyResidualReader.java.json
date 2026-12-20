@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsAllergyResidualReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 118,
+    "lines": 93.4065934065934,
+    "instructions": 92.23484848484848,
+    "branches": 80.3921568627451,
+    "sourceBlob": "58adeb54dcd94338280cb7d8d72963beaed68597"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

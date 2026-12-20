@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 97,
     "lines": 68.75,
     "instructions": 68.75,
     "branches": 100.0,
-    "sourceBlob": "1abbaa366a3f44c1bc20dff4ad20c37e7fc5937c"
+    "sourceBlob": "0d74e92f7000bdabdd36e477cba91dd3efcc252c"
   },
-  "evidenceSha256": "1b87e21d0e128b39ec3793edcc8a5a7ce24d316cbbdd9a882be266c6ff9065aa"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

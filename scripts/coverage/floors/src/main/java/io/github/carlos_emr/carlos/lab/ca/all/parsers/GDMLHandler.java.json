@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 459,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      250,
-      251,
-      252,
-      280
-    ],
-    "missedBranchLines": [
-      172,
-      189,
-      190,
-      192,
-      197,
-      226,
-      242,
-      249,
-      279,
-      911,
-      1004
-    ],
-    "executableLines": 114,
-    "sourceBlob": "544ed9493f95d5411231d60166470e29fd75248f"
+    "sourceBlob": "2e6d99afe2c09c1e02c58c9e89b4bc2b739a6460"
   },
-  "evidenceSha256": "67b28c2362b65660a9c2719929f7d2de90549e7b1a7aafe62897819cdb32182d"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

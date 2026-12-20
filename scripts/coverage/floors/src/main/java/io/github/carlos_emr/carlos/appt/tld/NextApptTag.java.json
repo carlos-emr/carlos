@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appt/tld/NextApptTag.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 62.5,
+    "instructions": 65.71,
+    "branches": 50.0,
+    "sourceBlob": "0fe3b7b7eb958f0e15541053b498e17feeb11784"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

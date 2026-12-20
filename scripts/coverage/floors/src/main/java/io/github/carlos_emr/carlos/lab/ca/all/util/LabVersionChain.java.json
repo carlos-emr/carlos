@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionChain.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 92.59,
+    "instructions": 98.0,
+    "branches": 93.75,
+    "sourceBlob": "ffa1f9a67faf85e1dbe6acc0431ea3a1d2980adf"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

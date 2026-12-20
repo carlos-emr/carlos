@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPhoneProjection.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.82539682539682,
+    "executableLines": 63,
+    "lines": 96.83,
     "instructions": 92.37113402061856,
     "branches": 77.55102040816327,
-    "sourceBlob": "b6538c565f6399fb9070e0be6c492d75d61fbd48"
+    "sourceBlob": "bca62ef3eecdbe0c3e1f84273ad404a559086884"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

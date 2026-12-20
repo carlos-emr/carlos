@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "65b4297b64d3804502f42f47eddad1daabb8fc07"
+    "sourceBlob": "d4c29138ddb1813d17053c85d9d2fc0d507dad2b"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

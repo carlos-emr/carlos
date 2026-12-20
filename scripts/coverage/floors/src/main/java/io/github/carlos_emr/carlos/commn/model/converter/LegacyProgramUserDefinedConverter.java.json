@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/converter/LegacyProgramUserDefinedConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 3,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "705d0563bd2b240af3be8fedc1aad11f8f983223"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

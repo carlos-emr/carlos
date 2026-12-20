@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/security/CdsNativeBaselineKeys.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 97.43589743589743,
+    "instructions": 95.65217391304348,
+    "branches": 75.0,
+    "sourceBlob": "17185173213ab7361be93b2832f9be47f95e5715"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

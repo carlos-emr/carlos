@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Institution.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 39,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f1995c9ff534ebc91391efc7e9780942fa182053"
+    "sourceBlob": "5b00a08555fee1a447a1b7ae5e34f468c2336e62"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

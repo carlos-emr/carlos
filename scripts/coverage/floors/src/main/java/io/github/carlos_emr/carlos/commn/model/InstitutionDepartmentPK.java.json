@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/InstitutionDepartmentPK.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 22.22,
+    "instructions": 15.52,
+    "branches": 0.0,
+    "sourceBlob": "02acedae1a0fc96aadedf63e744363d24d901edd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

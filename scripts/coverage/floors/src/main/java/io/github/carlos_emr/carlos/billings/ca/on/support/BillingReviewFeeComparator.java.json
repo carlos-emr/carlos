@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingReviewFeeComparator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 92.31,
+    "instructions": 89.47,
+    "branches": 69.23,
+    "sourceBlob": "e88fa2b6feadca10ded689955e664b648afa21be"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

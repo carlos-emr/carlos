@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/PageMonitor.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 82.35,
+    "instructions": 82.5,
+    "branches": 100.0,
+    "sourceBlob": "c915aff08b80659becbeacedc3cffe90a2784225"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

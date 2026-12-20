@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsCppExtensionProjection.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 100.0,
+    "instructions": 94.48275862068965,
+    "branches": 89.33333333333333,
+    "sourceBlob": "f674c3369fdc8e8b301f5722086589665f01480b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

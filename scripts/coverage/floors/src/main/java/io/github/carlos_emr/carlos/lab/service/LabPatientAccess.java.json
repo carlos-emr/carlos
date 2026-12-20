@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/LabPatientAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 100.0,
+    "instructions": 93.82,
+    "branches": 87.5,
+    "sourceBlob": "332b5ea4ac83d51b3d5e86caee4aacbd8ad7848d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

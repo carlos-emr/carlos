@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/XforwardHeaderFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 111,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 38,
-    "sourceBlob": "cdd7e94ad7eda4cad25642c9ead896f8f95e561f"
+    "sourceBlob": "af0a4efd94f7572bbc3ece8d04348ece11b5da48"
   },
-  "evidenceSha256": "d7a16762e6501741d536ece70380faac17849b014eaf70a8b8e32ed480b46a96"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

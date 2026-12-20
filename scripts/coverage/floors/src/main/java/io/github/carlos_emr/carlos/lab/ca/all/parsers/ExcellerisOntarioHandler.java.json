@@ -3,35 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 402,
     "lines": 91.89189189189189,
     "instructions": 88.62745098039215,
     "branches": 73.80952380952381,
-    "missedLines": [
-      127,
-      145,
-      149,
-      406,
-      407,
-      416,
-      676,
-      677
-    ],
-    "missedBranchLines": [
-      126,
-      144,
-      147,
-      148,
-      253,
-      313,
-      379,
-      389,
-      390,
-      407,
-      675,
-      853
-    ],
-    "executableLines": 41,
-    "sourceBlob": "fbdecabbf21fbb07e0c0ce1fd9754914226705b0"
+    "sourceBlob": "7c4c66843e213409ada7c9c0f8a01234d88de65c"
   },
-  "evidenceSha256": "df07e7c95d468917c66c5d41a15238068b2441f5e87cf06b774f9a398a690015"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

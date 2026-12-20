@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePreset.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 50,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "652d47dea873caf8dc1141c357b3acf80813da27"
+    "sourceBlob": "5f3608353b86b9b4975eb9d016705fe6706adeb8"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

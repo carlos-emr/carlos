@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/assembler/CdsExportViewModelAssembler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 26,
     "lines": 100.0,
     "instructions": 98.7012987012987,
     "branches": 83.33333333333333,
-    "sourceBlob": "9be4a7806fade314b6426fb4b808d70e9ffe6e6b"
+    "sourceBlob": "bd7772c8c84ccd590ea09505f0225ded203dcb92"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

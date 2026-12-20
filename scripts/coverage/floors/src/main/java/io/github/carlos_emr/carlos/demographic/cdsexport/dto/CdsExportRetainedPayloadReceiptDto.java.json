@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportRetainedPayloadReceiptDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 66.67,
+    "instructions": 82.05128205128206,
+    "branches": 50.0,
+    "sourceBlob": "9df5741ee699397a13c5f7468d1e61909f813fd7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

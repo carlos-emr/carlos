@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/FlowSheetDrug.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 77.42,
+    "instructions": 77.92,
+    "branches": 100.0,
+    "sourceBlob": "dfef878121a63eacbdbf6cf1fadd05f0becc0c41"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

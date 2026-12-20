@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxProviderData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 96,
+    "lines": 69.79,
+    "instructions": 66.83,
+    "branches": 37.5,
+    "sourceBlob": "5ecbfb9a6c173079285c747852359bb972ecfd6c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

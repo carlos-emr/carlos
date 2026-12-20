@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DiagnosticCodeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 62,
+    "lines": 46.77,
+    "instructions": 44.4,
+    "branches": 33.33,
+    "sourceBlob": "bd57c044d8118b28b0ef5a8993f9d3c70a793731"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

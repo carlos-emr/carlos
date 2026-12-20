@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeLaboratoryParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 312,
+    "lines": 93.59,
+    "instructions": 95.89,
+    "branches": 82.40343347639485,
+    "sourceBlob": "f48f1877144b04289117ea5a54776c7164a68060"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEnableReqResp2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 39,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "234af0f97e574407d934783c053edc06bfdb1982"
+    "sourceBlob": "660f01aedb17e3b99b68d58622645d5c5e309637"
   },
-  "evidenceSha256": "871c7fc12910e05d62a7d6424dc1cdeca803b177b9658cde636e96133791f9a3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

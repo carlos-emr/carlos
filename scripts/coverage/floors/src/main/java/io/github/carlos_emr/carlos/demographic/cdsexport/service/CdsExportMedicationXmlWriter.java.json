@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationXmlWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 81,
+    "lines": 98.77,
+    "instructions": 98.41,
+    "branches": 77.14285714285714,
+    "sourceBlob": "01636951f36a9c431a04c6231660a78507a6a7da"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

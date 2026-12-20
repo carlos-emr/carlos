@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/tickler/dto/TicklerLinkDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 85.71,
+    "instructions": 90.4,
+    "branches": 91.67,
+    "sourceBlob": "b64fe2228f98df84163e17c0ba8fd1b527af2531"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

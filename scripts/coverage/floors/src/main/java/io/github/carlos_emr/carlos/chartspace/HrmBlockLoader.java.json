@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/HrmBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 84.375,
-    "instructions": 82.58706467661692,
-    "branches": 77.77777777777777,
-    "sourceBlob": "0fc9fd8a40219e4b3f4321de9df89db3bc2e2ffc"
+    "executableLines": 32,
+    "lines": 84.38,
+    "instructions": 82.59,
+    "branches": 77.78,
+    "sourceBlob": "b9561643b4bf55cf014483e755de558669c4169d"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

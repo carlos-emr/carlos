@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/DefaultHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 76,
+    "lines": 9.21,
+    "instructions": 7.27,
+    "branches": 100.0,
+    "sourceBlob": "400e93165421723f8cf7d6e935adbc4179d99da8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

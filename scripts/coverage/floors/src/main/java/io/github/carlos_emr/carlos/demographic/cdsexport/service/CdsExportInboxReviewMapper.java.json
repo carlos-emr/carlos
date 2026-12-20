@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportInboxReviewMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 253,
+    "lines": 95.65217391304348,
+    "instructions": 96.23,
+    "branches": 83.42245989304813,
+    "sourceBlob": "f01383968b09833fda4b1cd83fd208f4a8628288"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/XmlProfileOutInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 92.7710843373494,
+    "branches": 70.0,
+    "sourceBlob": "de8efdcb9f1cb493287e7c78abd41bdc2c3f8ce8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

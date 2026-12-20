@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/LinuxNoReplaceMove.java",
   "kind": "floor",
   "floor": {
-    "lines": 62.96296296296296,
-    "instructions": 68.125,
-    "branches": 50.0,
-    "sourceBlob": "eac5a4ede7b2e29c2cb518aaaac1a3a788c539f4"
+    "executableLines": 27,
+    "lines": 70.37,
+    "instructions": 80.0,
+    "branches": 75.0,
+    "sourceBlob": "63916c7e874e51e0011619ab3f2326f81d5a3815"
   },
-  "evidenceSha256": "a961c468580db0deb15fcff88e2df3b311071da7fba7fed04ee9ddb871dab5ce"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

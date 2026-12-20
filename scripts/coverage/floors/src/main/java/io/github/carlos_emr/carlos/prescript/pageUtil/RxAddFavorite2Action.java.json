@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 118,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ab996644a5af27f5e0dd811d3751069fc176fc90"
+    "sourceBlob": "6874dc1102da8e1dd468830364280dd8ca1b57e0"
   },
-  "evidenceSha256": "9aee91a5b0be56a9df25bb802ed3b58fe7459a8ff0905b2913b53ecad8fdb277"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/AttachmentOwnershipService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 136,
+    "lines": 95.59,
+    "instructions": 97.86,
+    "branches": 87.2,
+    "sourceBlob": "a8079e08b14dcada46ccff84cc059ea810b2c857"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

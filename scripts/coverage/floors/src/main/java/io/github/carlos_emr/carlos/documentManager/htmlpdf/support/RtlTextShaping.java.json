@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/RtlTextShaping.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 98.72,
+    "instructions": 98.93,
+    "branches": 91.67,
+    "sourceBlob": "a8e283a505fa3cf5ba21f514d73c12e054a79ba8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

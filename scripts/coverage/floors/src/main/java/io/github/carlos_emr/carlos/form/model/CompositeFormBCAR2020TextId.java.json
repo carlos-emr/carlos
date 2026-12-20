@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/CompositeFormBCAR2020TextId.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 4.76,
+    "instructions": 2.0,
+    "branches": 0.0,
+    "sourceBlob": "7c1ad8bf017ecb27c6c354153db8fa608edc6108"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/core/EmailFieldLengthValidator.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 36,
     "lines": 100.0,
-    "instructions": 95.1219512195122,
-    "branches": 90.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      102
-    ],
-    "executableLines": 6,
-    "sourceBlob": "b78d5b2f28e00888c45d6d3afd224a16dd8daceb"
+    "instructions": 98.74,
+    "branches": 94.44,
+    "sourceBlob": "4b4016369b40078b1e5ab624d49c3531d7491f26"
   },
-  "evidenceSha256": "0e110238a42621c2f408bf3d2529c12e6ecd2eb7a39fdac518381c6ec6d8b8e6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

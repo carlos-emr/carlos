@@ -3,23 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/RecurringAppointmentService.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.15686274509804,
+    "executableLines": 195,
+    "lines": 92.31,
     "instructions": 96.56357388316151,
     "branches": 91.83673469387755,
-    "missedLines": [
-      118,
-      204,
-      205,
-      287
-    ],
-    "missedBranchLines": [
-      112,
-      117,
-      283,
-      284
-    ],
-    "executableLines": 51,
-    "sourceBlob": "a4d8e5680b5a05c32db9f177ad98a4efffc407c2"
+    "sourceBlob": "99742727a341e83654cfdacdec3b26d7108c820c"
   },
-  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

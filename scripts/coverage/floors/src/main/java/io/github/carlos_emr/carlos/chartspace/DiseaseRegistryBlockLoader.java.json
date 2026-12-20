@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/DiseaseRegistryBlockLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 40,
     "lines": 80.0,
     "instructions": 80.0,
     "branches": 75.0,
-    "sourceBlob": "2f4aa7008c023918becf6b084a877802d122df33"
+    "sourceBlob": "2bd76c245cca36692c6a6f2e0c8838be28ce0f61"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/SafeEncode.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 94,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      325,
-      336,
-      337
-    ],
-    "missedBranchLines": [],
-    "executableLines": 4,
-    "sourceBlob": "653308b414e97b3de7956d4e95db72962e423c8d"
+    "sourceBlob": "f28dd070769b497f1f4c4bc733dd46f8f1287be3"
   },
-  "evidenceSha256": "e03836b8c350d4fed640df5bc858dc9a3401e6a73dbdb4c944333c1fcfa66273"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

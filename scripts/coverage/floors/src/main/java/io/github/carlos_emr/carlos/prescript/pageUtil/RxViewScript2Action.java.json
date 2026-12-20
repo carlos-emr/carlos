@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScript2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 120,
+    "lines": 88.33,
+    "instructions": 91.38,
+    "branches": 88.89,
+    "sourceBlob": "ebdea766d4a92ba19c007448ca6ffbe767af666a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

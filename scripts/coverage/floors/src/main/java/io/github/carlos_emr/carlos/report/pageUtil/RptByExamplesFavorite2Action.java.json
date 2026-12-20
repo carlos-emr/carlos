@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptByExamplesFavorite2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 92,
+    "lines": 66.3,
+    "instructions": 68.9,
+    "branches": 52.94,
+    "sourceBlob": "d73ea19084b2413be0cf2d31f8d8abcfb8a23c86"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

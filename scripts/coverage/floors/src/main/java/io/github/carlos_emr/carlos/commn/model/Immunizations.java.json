@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Immunizations.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 84.21,
+    "instructions": 80.0,
+    "branches": 100.0,
+    "sourceBlob": "c1ecba68c30b3761ed584f6c4936ed7bd79adbb5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

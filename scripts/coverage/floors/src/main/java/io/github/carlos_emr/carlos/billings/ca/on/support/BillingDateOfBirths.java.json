@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingDateOfBirths.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 91.67,
+    "instructions": 89.29,
+    "branches": 85.71,
+    "sourceBlob": "c3ce8c3a004f7a2b0d0d4b845fbbd977be5f621d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

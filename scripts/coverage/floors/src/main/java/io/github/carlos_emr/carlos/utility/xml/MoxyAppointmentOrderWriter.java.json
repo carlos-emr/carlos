@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/MoxyAppointmentOrderWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 115,
+    "lines": 77.3913043478261,
+    "instructions": 70.7720588235294,
+    "branches": 72.06,
+    "sourceBlob": "e83ea4c5d23d405ddc49ad4fb9e234f9d0a0a7e8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

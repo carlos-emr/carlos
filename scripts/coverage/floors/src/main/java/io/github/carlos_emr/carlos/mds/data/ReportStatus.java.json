@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/data/ReportStatus.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 40.91,
+    "instructions": 30.0,
+    "branches": 12.5,
+    "sourceBlob": "24af8af7663fb0df6ec0edf184b027c6ecd0c19d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

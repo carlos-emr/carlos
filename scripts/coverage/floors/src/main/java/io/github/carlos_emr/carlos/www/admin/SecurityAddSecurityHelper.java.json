@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityAddSecurityHelper.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 61,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 1,
-    "sourceBlob": "7df18e52bf75fae0ee5fd90b08b632f8e71bae17"
+    "sourceBlob": "02d4119c7e96cf89a331c00e503abff20807423c"
   },
-  "evidenceSha256": "d43a08f1c69ec9742af557463f1c1a045493f4710c16a62087120ad89994a8d3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AdmissionDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 395,
+    "lines": 32.15,
+    "instructions": 31.61,
+    "branches": 100.0,
+    "sourceBlob": "31bb4109d84c4aa86f6449743ad769485380bb87"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

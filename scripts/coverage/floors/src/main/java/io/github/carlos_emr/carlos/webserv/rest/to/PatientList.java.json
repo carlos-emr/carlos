@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/PatientList.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 70.83,
+    "instructions": 67.86,
+    "branches": 100.0,
+    "sourceBlob": "beaa39284a70749457629d01f0dc45b3f89fdaeb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

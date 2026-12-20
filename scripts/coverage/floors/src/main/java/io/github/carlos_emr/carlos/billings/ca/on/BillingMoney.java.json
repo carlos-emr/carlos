@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingMoney.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 77,
+    "lines": 90.91,
+    "instructions": 88.95,
+    "branches": 76.47,
+    "sourceBlob": "6273d359f9e0005cde6bc47e7ee624f7e579810e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

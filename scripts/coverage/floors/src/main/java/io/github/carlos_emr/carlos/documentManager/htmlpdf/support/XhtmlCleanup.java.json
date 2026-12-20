@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/XhtmlCleanup.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 239,
+    "lines": 97.91,
+    "instructions": 94.96,
+    "branches": 76.7,
+    "sourceBlob": "130a8245dee60893706a07cbef733d8b237a45e7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

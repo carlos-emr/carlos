@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/web/ProviderServiceReportUIBean.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 104,
     "lines": 92.85,
-    "sourceBlob": "f8b971fa0bd0805a0affa774b459697581e65190",
     "instructions": 95.31,
-    "branches": 87.5
+    "branches": 87.5,
+    "sourceBlob": "6e0c792f58c2d03125e05a236f73d0a75b7bc1ca"
   },
-  "evidenceSha256": "e66339d52ddfe4e4126bc13e328ab7dead83c383118ca1693b6a3c7644d232b5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

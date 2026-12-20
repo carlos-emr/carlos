@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlDiagCodeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 20.0,
+    "instructions": 10.81,
+    "branches": 100.0,
+    "sourceBlob": "30ea6bc2fff867ca82131258b690264c9b9491ff"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

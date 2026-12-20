@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DSGuidelineDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 14.29,
+    "instructions": 8.33,
+    "branches": 0.0,
+    "sourceBlob": "0816de398749e7401a674f7790e992dd170c20a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

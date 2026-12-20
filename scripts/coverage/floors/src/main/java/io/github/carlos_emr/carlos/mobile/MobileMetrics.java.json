@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileMetrics.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.88888888888889,
-    "instructions": 90.95477386934674,
+    "executableLines": 54,
+    "lines": 94.44,
+    "instructions": 94.97,
     "branches": 50.0,
-    "sourceBlob": "2d5897fd53eac6fe31d121ddfcb798fde6a512ee"
+    "sourceBlob": "d4b6c5f0ddfe44202536a24f082e5d3d390e3b9a"
   },
-  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

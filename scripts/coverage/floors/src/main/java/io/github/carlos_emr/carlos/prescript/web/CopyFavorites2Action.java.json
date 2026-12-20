@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/web/CopyFavorites2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 119,
+    "lines": 90.76,
+    "instructions": 92.32,
+    "branches": 100.0,
+    "sourceBlob": "09fd40b0142ac946eb0306578bc7cb44671603a9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

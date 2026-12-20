@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/utility/DateTimeFormatUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 76.0,
+    "instructions": 78.12,
+    "branches": 100.0,
+    "sourceBlob": "e3a975cb7fa45744848b1cf854b5363f4e6437b3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

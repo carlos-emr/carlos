@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CtlDocClass.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 92.86,
+    "instructions": 90.91,
+    "branches": 100.0,
+    "sourceBlob": "76b21b41507d64d9b8ce06985a1692e71906a400"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

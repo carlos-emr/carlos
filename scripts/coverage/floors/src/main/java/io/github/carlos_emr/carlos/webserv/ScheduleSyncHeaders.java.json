@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleSyncHeaders.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 81,
+    "lines": 92.5925925925926,
+    "instructions": 92.7,
+    "branches": 69.17,
+    "sourceBlob": "1ef3c5d6584896ae577064921d953dc9645b800b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

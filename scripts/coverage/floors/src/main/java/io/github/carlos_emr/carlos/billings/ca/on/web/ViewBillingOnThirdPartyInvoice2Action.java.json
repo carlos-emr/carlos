@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnThirdPartyInvoice2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 72.73,
+    "instructions": 69.23,
+    "branches": 50.0,
+    "sourceBlob": "6e2c914c7dea5453fe92a61689c5f2d9c6e3455d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

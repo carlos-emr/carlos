@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CtlBillingServicePremium.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 43.75,
+    "instructions": 44.74,
+    "branches": 100.0,
+    "sourceBlob": "aaec118f0efc15adef006cbfe024d2d0f232c409"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

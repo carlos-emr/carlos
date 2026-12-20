@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnNewReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 92.86,
+    "instructions": 94.12,
+    "branches": 100.0,
+    "sourceBlob": "848a6675ab91882a305367f8f26d0e85a16b8c7b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

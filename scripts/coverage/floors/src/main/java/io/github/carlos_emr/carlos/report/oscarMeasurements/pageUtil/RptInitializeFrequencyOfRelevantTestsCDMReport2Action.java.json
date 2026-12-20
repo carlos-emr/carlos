@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializeFrequencyOfRelevantTestsCDMReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 171,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "9ea38998c79a7dc7fb8f18885c507ef0e23436e4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

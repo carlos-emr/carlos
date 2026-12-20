@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/SectionRootCompatibilityFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 84.62,
+    "instructions": 93.14,
+    "branches": 68.18,
+    "sourceBlob": "efa2f53a59d579ed5ccba4106a4849adf2ad490e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

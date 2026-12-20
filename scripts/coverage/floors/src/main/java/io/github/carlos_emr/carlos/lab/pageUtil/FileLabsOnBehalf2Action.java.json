@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/FileLabsOnBehalf2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 70.0,
+    "sourceBlob": "c70a7f4d247cb12fbaa7c7b298ce58b364904ee2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

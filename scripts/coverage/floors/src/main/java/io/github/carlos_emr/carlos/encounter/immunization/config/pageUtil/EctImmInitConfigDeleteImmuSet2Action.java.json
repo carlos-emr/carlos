@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/config/pageUtil/EctImmInitConfigDeleteImmuSet2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 29.63,
+    "instructions": 26.5,
+    "branches": 5.56,
+    "sourceBlob": "38a338c61eb375d8f7b618241ba809486123c329"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

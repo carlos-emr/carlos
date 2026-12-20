@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CVCMedicationLotNumber.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 4.88,
+    "instructions": 1.78,
+    "branches": 0.0,
+    "sourceBlob": "6ca5f26f53fced4a09b2c9ecc537767d49d25c9e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

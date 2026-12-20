@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicalProgramStaff.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 21,
     "lines": 52.38095238095238,
     "instructions": 52.94117647058823,
     "branches": 100.0,
-    "sourceBlob": "d7625785eed1f5900825eb2ae1cc92366808b237"
+    "sourceBlob": "8e691bb7e1fb67ccf0b923392e558f5230a2091e"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

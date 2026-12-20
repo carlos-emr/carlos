@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAppointmentProjectionEvidence.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 78.46153846153847,
+    "instructions": 74.34210526315789,
+    "branches": 51.470588235294116,
+    "sourceBlob": "26c42a98b56f4237050f6befaa516d7554479958"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDSImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 23.81,
+    "instructions": 19.55,
+    "branches": 100.0,
+    "sourceBlob": "932a0913bcccd2c47e40ecac13db0e4b04cff343"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

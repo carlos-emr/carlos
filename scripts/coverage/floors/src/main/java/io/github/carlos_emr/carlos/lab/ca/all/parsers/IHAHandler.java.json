@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/IHAHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 322,
+    "lines": 18.94,
+    "instructions": 19.31,
+    "branches": 23.08,
+    "sourceBlob": "0fa0f58967170f7160881f322e3bab4313611f44"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListNameUtil.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      102
-    ],
-    "missedBranchLines": [
-      41
-    ],
-    "executableLines": 13,
-    "sourceBlob": "7fafcf4ef88a0a232823480b97cf5dd36654a10c"
+    "sourceBlob": "8d9c34371306f6d60da12fbb7392646cc2f42edc"
   },
-  "evidenceSha256": "5c50657744acf5bb59e740e3f47cee9a7b9770cd1c72535de5c0b200febd2cdb"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

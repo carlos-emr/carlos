@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DecisionSupportException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 50.0,
+    "instructions": 44.44,
+    "branches": 100.0,
+    "sourceBlob": "0ab63fe52524164c538d7b2488901f992e3cd139"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FormNoReplaceMove.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 40,
     "lines": 72.5,
     "instructions": 85.22167487684729,
-    "branches": 64.28571428571429,
-    "sourceBlob": "640d9742d8e9adbc3211a36956ac8661c67e673f"
+    "branches": 64.29,
+    "sourceBlob": "24b841afe62c52479d33ceba9ed947fe954f731e"
   },
-  "evidenceSha256": "78087e9d911ab3fb221ccaee7a583389fe1e301c5b7693eded5349ad96d5c4f0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

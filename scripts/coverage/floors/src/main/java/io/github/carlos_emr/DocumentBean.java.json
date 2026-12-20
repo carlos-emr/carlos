@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/DocumentBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 45,
+    "lines": 33.33,
+    "instructions": 38.05,
+    "branches": 100.0,
+    "sourceBlob": "5bf5b350fe5bddc4c85fbe5da14d6b91fa821e69"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

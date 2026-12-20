@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/DateUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 84.75,
+    "instructions": 90.13,
+    "branches": 92.31,
+    "sourceBlob": "45e67622c3a40cb7480e4ae8f462c1efc0608754"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

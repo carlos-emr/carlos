@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportJobService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 466,
+    "lines": 88.63,
+    "instructions": 85.06,
+    "branches": 61.66,
+    "sourceBlob": "e43ae56a2c23f6623c0a3ba4d5dd78beb85a50c7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

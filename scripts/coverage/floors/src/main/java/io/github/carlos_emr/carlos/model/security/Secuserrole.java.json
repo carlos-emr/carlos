@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/model/security/Secuserrole.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 59.57,
+    "instructions": 52.5,
+    "branches": 0.0,
+    "sourceBlob": "8217676bc93fb421be49aeff4676b726807290f1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

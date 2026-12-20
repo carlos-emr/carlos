@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/converter/LegacyZeroIntegerConverter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 3,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "82f2807e0f229a809e5a0002499c34f164c33c87"
+    "sourceBlob": "53c96b9a02412580dda9814d1d7f287242a3473d"
   },
-  "evidenceSha256": "01030fbfcb6aab44f7e9bbb791593417feb0c53cae89f30ba61a6334bb980977"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

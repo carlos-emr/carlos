@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2017Dao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 10.53,
+    "instructions": 5.19,
+    "branches": 0.0,
+    "sourceBlob": "f16ca6f69d7fde5c1e1f4f339264672355ebe4eb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

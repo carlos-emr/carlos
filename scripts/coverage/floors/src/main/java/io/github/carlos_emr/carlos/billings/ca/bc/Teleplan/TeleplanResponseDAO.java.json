@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanResponseDAO.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 11,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e1d982675e7d93898f4beab94a38e13c0e2d3a51"
+    "sourceBlob": "0db8357912428a25ea6bcfe408fd4c6299541f47"
   },
-  "evidenceSha256": "30ba08283b769f0013c6f20382ef78da7865f049cb8afee3ddb34e7dbed92d7e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

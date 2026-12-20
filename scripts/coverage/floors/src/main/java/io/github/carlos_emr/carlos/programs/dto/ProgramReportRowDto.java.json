@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/programs/dto/ProgramReportRowDto.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.3076923076923,
+    "executableLines": 26,
+    "lines": 92.31,
     "instructions": 92.0,
     "branches": 100.0,
-    "sourceBlob": "f676a459329476c9ff3a7f67ba779c4f61926ccf"
+    "sourceBlob": "236e365253e28716ea8d54e5cd2753943a92f026"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

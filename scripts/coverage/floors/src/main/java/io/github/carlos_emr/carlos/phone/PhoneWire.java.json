@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneWire.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 96.36363636363636,
-    "branches": 81.81818181818181,
-    "sourceBlob": "65e64c3661ab09b1a4e060d9f2c910a4afa0e71f"
+    "branches": 81.82,
+    "sourceBlob": "a41715446bba1acec388949313e0ab5ed3181595"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

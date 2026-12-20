@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/dto/AppointmentListItemDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 62,
+    "lines": 3.23,
+    "instructions": 1.34,
+    "branches": 100.0,
+    "sourceBlob": "fd4796fc09d114c63d627d96460f7330b654a1ec"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

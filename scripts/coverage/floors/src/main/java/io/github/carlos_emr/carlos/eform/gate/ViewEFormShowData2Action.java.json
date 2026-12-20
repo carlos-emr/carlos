@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/gate/ViewEFormShowData2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 66.66666666666667,
-    "instructions": 64.56692913385827,
-    "branches": 46.666666666666664,
-    "missedLines": [
-      43,
-      44,
-      49,
-      50,
-      60,
-      61,
-      64,
-      65
-    ],
-    "missedBranchLines": [
-      40,
-      41,
-      42,
-      48,
-      59,
-      60,
-      63
-    ],
-    "executableLines": 24,
-    "sourceBlob": "d1f1698a3b62428ef4568561e8c3d521113ec04f"
+    "executableLines": 27,
+    "lines": 70.37,
+    "instructions": 67.86,
+    "branches": 46.67,
+    "sourceBlob": "a0b90c00392c6c50450828e73c8421207761b020"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

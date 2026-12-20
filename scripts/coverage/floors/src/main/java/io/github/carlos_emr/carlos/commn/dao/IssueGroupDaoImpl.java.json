@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/IssueGroupDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 40.0,
+    "instructions": 28.57,
+    "branches": 100.0,
+    "sourceBlob": "81098dc1ea681009a75fe6521d09c72b15c87a07"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

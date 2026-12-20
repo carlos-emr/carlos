@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPersonalContactXmlWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 97.14285714285714,
+    "instructions": 96.58,
+    "branches": 85.71428571428571,
+    "sourceBlob": "f8a864eda8e1ad0166de39a3061a43a50140536a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

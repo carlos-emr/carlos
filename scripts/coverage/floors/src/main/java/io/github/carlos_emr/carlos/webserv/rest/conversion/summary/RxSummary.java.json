@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 88.37,
+    "instructions": 94.22,
+    "branches": 50.0,
+    "sourceBlob": "8ad8588865899fe517453007a329d6eee20ab8e3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxHideCpp2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 90.62,
+    "instructions": 92.65,
+    "branches": 75.0,
+    "sourceBlob": "5f4af07e05c0dd2920573e6b301e29f860ad8f91"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

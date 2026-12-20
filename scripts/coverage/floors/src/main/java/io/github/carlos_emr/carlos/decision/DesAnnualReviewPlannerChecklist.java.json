@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerChecklist.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 22.22,
+    "instructions": 25.29,
+    "branches": 100.0,
+    "sourceBlob": "2f5b6155db2ac1790b5498f59a83dda0a57578fa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

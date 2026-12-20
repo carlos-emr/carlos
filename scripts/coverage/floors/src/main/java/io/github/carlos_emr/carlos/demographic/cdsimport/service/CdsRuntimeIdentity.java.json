@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRuntimeIdentity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 126,
+    "lines": 92.06,
+    "instructions": 92.99,
+    "branches": 100.0,
+    "sourceBlob": "ec1b9a4306c53d051c16937cd26bf0a41b5f8150"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}
