@@ -475,7 +475,14 @@
             if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
             if (action === 'browserPrint') return browserPrint(action);
             if (action === 'exit') return exitForm();
-            saveForm(action, page);
+            return saveForm(action, page).catch(() => {
+                // Preparation can fail before the request, or navigation after a valid receipt.
+                if (leaving) {
+                    message('Save confirmed. Reopen the saved form from the chart.', true);
+                    return;
+                }
+                saveUnconfirmed('');
+            });
         }
         function applyAutosave(result, snapshot) {
             if (typeof result.structuredEditor !== 'string' || !result.structuredEditor.trim())

@@ -144,6 +144,26 @@ async function retained(page, reason = /Could not confirm the save/) {
     assert.equal(await unloadAllowed(page), false);
 }
 
+async function preparationFailure(browser, mount) {
+    const {page, requests, close, post} = await open(browser, mount);
+    try {
+        await page.evaluate(() => {
+            const confirm = window.confirm;
+            window.confirm = () => {
+                window.confirm = confirm;
+                throw new Error('Synthetic confirmation failed');
+            };
+        });
+        await page.locator(save).first().click();
+        await retained(page);
+        assert.equal(requests.length, 0);
+        await post(route => route.abort('internetdisconnected'));
+        await retained(page);
+    } finally {
+        await close();
+    }
+}
+
 async function cancelled(browser, mount) {
     let dismiss = true;
     const {page, close, requests, post} = await open(browser, mount, {dismiss: () => dismiss});
@@ -512,6 +532,7 @@ module.exports = async function manualSaveChecks(browser, mount) {
     await replay(browser, mount);
     await saveAndPrintAfterInterruption(browser, mount);
     await untouchedPresetReports(browser, mount);
+    await preparationFailure(browser, mount);
     await blockedClose(browser, mount);
     await autosaveHistory(browser, mount);
     await blockedHistory(browser, mount);
