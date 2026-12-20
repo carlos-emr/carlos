@@ -112,7 +112,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
                 Rourke2017Dao rourke2017Dao = SpringUtils.getBean(Rourke2017Dao.class);
                 FormRourke2017 form = rourke2017Dao.find(existingID);
-                if (form == null || !Integer.valueOf(demographicNo).equals(form.getDemographicNo())) {
+                if (form == null || !Integer.valueOf(demographicNo).equals(form.choiceOwner())) {
                     throw new SecurityException("Exact form revision unavailable");
                 }
                 props = form.toProperties();

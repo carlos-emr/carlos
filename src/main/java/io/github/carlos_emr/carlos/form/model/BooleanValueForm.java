@@ -48,7 +48,8 @@ public interface BooleanValueForm {
 
     String getFormTable();
 
-    Integer getDemographicNo();
+    /** The legacy demographic getters have different return types. Validate ownership before unboxing. */
+    Integer choiceOwner();
 
     private static Map<String, String> groups(String[] names, String[] suffixes) {
         var groups = new HashMap<String, String>();
@@ -88,7 +89,7 @@ public interface BooleanValueForm {
         if (id <= 0) return;
         var source = load.apply(id);
         if (source == null || !Integer.valueOf(id).equals(source.getId()) || !getFormTable().equals(source.getFormTable())
-                || getDemographicNo() == null || !getDemographicNo().equals(source.getDemographicNo())) {
+                || choiceOwner() == null || !choiceOwner().equals(source.choiceOwner())) {
             throw new SecurityException("Exact form revision unavailable");
         }
         var groups = groups(names, suffixes);

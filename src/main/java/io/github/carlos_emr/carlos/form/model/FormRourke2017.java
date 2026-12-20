@@ -631,6 +631,11 @@ public class FormRourke2017 extends AbstractModel<Integer> implements Serializab
         this.providerNo = providerNo;
     }
 
+    @Override
+    public Integer choiceOwner() {
+        return demographicNo;
+    }
+
     public int getDemographicNo() {
         return this.demographicNo;
     }

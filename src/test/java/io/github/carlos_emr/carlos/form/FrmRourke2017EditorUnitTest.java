@@ -117,14 +117,14 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(Rourke2017Dao.class);
         var other = new FormRourke2017();
         other.setDemographicNo(PATIENT + 1);
-        when(dao.find(SOURCE)).thenReturn(null, other);
+        when(dao.find(SOURCE)).thenReturn(null, other, new FormRourke2017());
         try (var selection = mockStatic(RourkeAdapter.class)) {
             selection.when(() -> RourkeAdapter.selected(actor, PATIENT, SOURCE)).thenReturn(Optional.empty());
             var legacy = new FrmRourke2017Record();
-            assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
-                    .isInstanceOf(SecurityException.class);
-            assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
-                    .isInstanceOf(SecurityException.class);
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertThatThrownBy(() -> legacy.getFormRecord(actor, PATIENT, SOURCE))
+                        .isInstanceOf(SecurityException.class);
+            }
         }
     }
 
@@ -245,7 +245,7 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         var form = mock(FormRourke2017.class);
         when(dao.find(SOURCE)).thenReturn(form);
         if (writable && chartReadable) when(dao.latestRevision(PATIENT)).thenReturn(latest);
-        when(form.getDemographicNo()).thenReturn(PATIENT);
+        when(form.choiceOwner()).thenReturn(PATIENT);
         when(form.toProperties()).thenAnswer(_ -> {
             var fields = new Properties();
             fields.setProperty(NAME, "Historic");
