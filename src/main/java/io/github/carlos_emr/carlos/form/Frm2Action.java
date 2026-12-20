@@ -191,8 +191,12 @@ public final class Frm2Action extends ActionSupport {
         }
 
         if (id != null && !id.isEmpty()) {
-            id = id.trim();
-            formId = Integer.parseInt(id);
+            try {
+                formId = Integer.valueOf(id.trim());
+            } catch (NumberFormatException invalidId) {
+                NativeFormController.reject(request, response, invalidId);
+                return NONE;
+            }
         }
 
         try {
@@ -223,6 +227,10 @@ public final class Frm2Action extends ActionSupport {
             else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
 
                 if (rec instanceof JasperReportPdfPrint report) {
+                    if (formId == null) {
+                        NativeFormController.reject(request, response, new IllegalArgumentException("Missing report ID"));
+                        return NONE;
+                    }
                     List<Integer> pagesToPrint = jasperPages(formClassName, request.getParameterValues("__cfgfile"));
                     if (pagesToPrint.isEmpty()) {
                         rejectReportPage();

@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import java.util.Properties;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -83,6 +84,43 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
             verify(formRecord, never()).saveFormRecord(any(Properties.class));
             if (submit.equals("graph")) verify(formRecord).getGraph(any(), eq(123), eq(7));
             else verify(formRecord).getFormRecord(any(), eq(123), eq(7));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "autosaveAjax", "exit"})
+    void shouldReturnConflictWithoutSuccessOrAudit_whenTheLegacyWriterRefusesAStaleSave(String submit)
+            throws Exception {
+        prepare("POST", submit);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        var record = mock(FrmRecord.class);
+        when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenThrow(new RehabSubmission.Stale());
+        try (var audit = mockStatic(LogAction.class);
+             var _ = mockConstruction(FrmRecordFactory.class,
+                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(record))) {
+            assertThat(new Frm2Action().execute()).isEqualTo("none");
+            verify(record).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+            assertThat(mockRequest.getAttribute("saveSuccess")).isNull();
+            audit.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldCarryTheAppointmentInTheAutosaveReopenUrl() throws Exception {
+        prepare("POST", "autosaveAjax");
+        addRequestParameter("appointmentNo", "21");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        var record = mock(FrmRecord.class);
+        when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
+        try (var _ = mockStatic(LogAction.class);
+             var _ = mockConstruction(FrmRecordFactory.class,
+                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(record))) {
+            assertThat(new Frm2Action().execute()).isNull();
+            assertThat(mockResponse.getContentAsString()).contains(
+                    "\"newNewUrl\":\"?formname=Rourke2017&demographic_no=123&appointmentNo=21&formId=99\"");
         }
     }
 

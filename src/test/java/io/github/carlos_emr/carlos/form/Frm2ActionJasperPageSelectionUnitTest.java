@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -58,10 +59,15 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
 
     private void print(MockHttpServletResponse response, String action, String edition,
                        List<Integer> expected, String... pages) {
+        printRevision(response, action, edition, "7", expected, pages);
+    }
+
+    private void printRevision(MockHttpServletResponse response, String action, String edition,
+                               String revision, List<Integer> expected, String... pages) {
         var request = new MockHttpServletRequest("POST", "/form/formname");
         request.setParameter("form_class", edition);
         request.setParameter("demographic_no", "1");
-        request.setParameter("formId", "7");
+        if (revision != null) request.setParameter("formId", revision);
         request.setParameter("submit", action);
         if (pages.length > 0) request.setParameter("__cfgfile", pages);
         var actor = mock(LoggedInInfo.class);
@@ -88,13 +94,29 @@ class Frm2ActionJasperPageSelectionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentType()).isNull();
             assertThat(response.getHeader("Content-Disposition")).isNull();
         } else {
-            verify(printer).PrintJasperPdf(any(), eq(actor), eq(1), eq(7), eq(expected));
+            verify(printer).PrintJasperPdf(any(), eq(actor), eq(1), eq(Integer.valueOf(revision)), eq(expected));
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
             String disposition = "Rourke2020".equals(edition) ? "inline" : "attachment";
             assertThat(response.getHeader("Content-Disposition"))
-                    .isEqualTo(disposition + "; filename=\"" + edition + "_7.pdf\"");
+                    .isEqualTo(disposition + "; filename=\"" + edition + "_" + revision + ".pdf\"");
         }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "unknown", "2147483648"})
+    void shouldRejectMissingOrInvalidRevisionBeforeOpeningThePdf(String revision) {
+        var response = new MockHttpServletResponse();
+        printRevision(response, "printAllJasperReport", "Rourke2017", revision, List.of(), "rourke2017printCfgPg1");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "0"})
+    void shouldKeepExplicitNewRecordPrintIdentifiers(String revision) {
+        printRevision(new MockHttpServletResponse(), "printAll", "Rourke2020", revision, List.of(2),
+                "Rourke2020printCfgPg2");
     }
 
     @ParameterizedTest
