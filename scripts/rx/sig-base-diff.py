@@ -1131,7 +1131,8 @@ rule('N02', 'Defect: a mixed number written with "and" and its unit (tab, cap, p
      'fraction ("1 and 1/2mL") is read as a second dose: no route or frequency',
      'Not intended. "1 and 1/2mL" is one amount, 1.5 mL; the base parser kept the route and frequency. '
      'Fixed in Task 6b: the mixed number is read to its last digit, so the unit after it no longer reads '
-     'as an added dose ("and 1 tab at night").',
+     'as an added dose ("and 1 tab at night"). With mL or units against the fraction the dose is 1.5; with '
+     'tab or cap against it no dose is read, as for "1tablet" and "1/2tab", and never its whole part.',
      '#7327 (fixed in Task 6b)',
      has(AND_FRACTION_AGAINST_UNIT),
      frequency_dropped,

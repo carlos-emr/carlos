@@ -105,6 +105,31 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo(quantity);
     }
 
+    // A mixed number is one amount or none, never its whole part alone. With mL or units written
+    // against the fraction it is read; with the form written against it ("1/2tab") it is not, as
+    // "1tablet", "1-2tabs" and "1/2tab" are not, so no quantity is suggested from it.
+    @ParameterizedTest(name = "{0} reads {3}, quantity {4}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 and 1/2tab BID x 7 days   | TABLET  | 500.0mg | 0.0 | 0",
+            "Take 1 and 1/2tabs BID x 7 days  | TABLET  | 500.0mg | 0.0 | 0",
+            "Take 1 and 1/2cap BID x 7 days   | CAPSULE | 250.0mg | 0.0 | 0",
+            "Take 1 1/2tab BID x 7 days       | TABLET  | 500.0mg | 0.0 | 0",
+            "1 and 1/2tab BID x 7 days        | TABLET  | 500.0mg | 0.0 | 0",
+            "Take 1/2tab BID x 7 days         | TABLET  | 500.0mg | 0.0 | 0",
+            "Take 1 and 1/2mL BID x 7 days    | TABLET  | 500.0mg | 1.5 | 21",
+            "Take 1 1/2units BID x 7 days     | TABLET  | 500.0mg | 1.5 | 21",
+            "Take 1 and 1/2 tab BID x 7 days  | TABLET  | 500.0mg | 1.5 | 21"
+    })
+    void shouldNeverReadTheWholePartAlone_whenAUnitIsWrittenAgainstTheFraction(
+            String sig, String form, String dosage, float dose, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+        assertThat(rx.getTakeMin()).isEqualTo(dose);
+        assertThat(rx.getTakeMax()).isEqualTo(dose);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
     // "5/7" is five days a week (or, after x or for, a course of five days): never a dose.
     @ParameterizedTest(name = "{0} reads no dose from the fraction")
     @CsvSource(delimiter = '|', value = {

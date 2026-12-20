@@ -77,6 +77,8 @@ public final class DoseParser {
     private static final Pattern BODY_SIZE_BASIS = Pattern.compile("(?:kg|m2|m\u00b2|m\\^2)(?!\\w)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONCENTRATION_SEPARATOR = Pattern.compile("(?:/|per\\b)\\s*+", Pattern.CASE_INSENSITIVE);
     private static final Pattern PER_DOSE = Pattern.compile("(?:/|per\\b)\\s*+dose\\b", Pattern.CASE_INSENSITIVE);
+    /** Digits, a slash and digits, whatever is written against them ({@code 1/2tab}). */
+    private static final Pattern WRITTEN_FRACTION_TEXT = Pattern.compile("[0-9]++/[0-9]++");
     private static final Pattern MIXED_JOIN = Pattern.compile("and\\s++", Pattern.CASE_INSENSITIVE);
     private static final Pattern RANGE_BOUND = Pattern.compile(COUNT + "|\\.[0-9]++", Pattern.CASE_INSENSITIVE);
 
@@ -389,9 +391,9 @@ public final class DoseParser {
             }
             return true;
         }
-        if (hasMalformedFractionAfter(instructions, methodAmount)) {
-            // "1 1/0", "1 3/2": the prescriber wrote a mixed number that cannot be read. Its whole
-            // part alone is not the dose they entered, so no amount is taken from it.
+        if (hasUnreadFractionAfter(instructions, methodAmount)) {
+            // "1 1/0", "1 3/2", "1 and 1/2tab": the prescriber wrote a mixed number that cannot be
+            // read. Its whole part alone is not the dose they entered, so no amount is taken from it.
             return true;
         }
         if (!hasTokenBoundaryAt(instructions, methodAmount.end()) && !hasAmountUnitAfter(instructions, methodAmount.end())) {
@@ -842,14 +844,20 @@ public final class DoseParser {
 
     /**
      * Returns {@code true} when {@code whole} is followed by a fraction that cannot complete a
-     * mixed number ({@code 1 1/0}, {@code 1 0/2}, {@code 1 3/2}), which is different from having no
-     * fraction after it at all.
+     * mixed number, which is different from having no fraction after it at all: a malformed one
+     * ({@code 1 1/0}, {@code 1 0/2}, {@code 1 3/2}), or one with a word other than an amount unit
+     * written against it ({@code 1 and 1/2tab}). A count with its form written against it is not
+     * read ({@code 1tablet}, {@code 1/2tab}), so neither is the mixed number.
      */
-    private static boolean hasMalformedFractionAfter(String instructions, NumberToken whole) {
+    private static boolean hasUnreadFractionAfter(String instructions, NumberToken whole) {
         int fractionStart = mixedFractionStart(instructions, whole);
-        String fraction = fractionStart < 0 ? null : findFractionAt(instructions, fractionStart);
-        if (fraction == null) {
+        if (fractionStart < 0) {
             return false;
+        }
+        String fraction = findFractionAt(instructions, fractionStart);
+        if (fraction == null) {
+            Matcher written = WRITTEN_FRACTION_TEXT.matcher(instructions).region(fractionStart, instructions.length());
+            return written.lookingAt();
         }
         int separator = fraction.indexOf('/');
         return isMalformedDoseFraction(new BigInteger(fraction.substring(0, separator)),
