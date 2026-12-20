@@ -3,17 +3,15 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRegistry.java",
   "kind": "floor",
   "floor": {
-    "lines": 89.07103825136612,
-    "instructions": 83.4717607973422,
-    "branches": 72.4770642201835,
+    "lines": 91.66666666666667,
+    "instructions": 86.33241758241758,
+    "branches": 74.31192660550458,
     "missedLines": [
       148,
       202,
       257,
       258,
       259,
-      267,
-      268,
       269,
       270,
       272,
@@ -24,18 +22,12 @@
       291,
       292,
       293,
-      298,
-      299,
-      300,
-      301,
       369,
       375,
-      399,
       438
     ],
     "missedBranchLines": [
       81,
-      99,
       115,
       118,
       119,
@@ -74,5 +66,5 @@
     "executableLines": 216,
     "sourceBlob": "10ddfdb7b6b4b0c57458e7d419012fc7c0678273"
   },
-  "evidenceSha256": "9dbaef9210dfd055e3011efa0a740237629a4d1e3b1e4f9bc56c50984a5be478"
+  "evidenceSha256": "956e3ed8a08e421617de13139b3e4deb0b130df392a95017db0b382e45b2b437"
 }
