@@ -33,6 +33,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 
 import java.sql.SQLException;
@@ -61,6 +64,8 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     private static final String STORED_DATE = "01/03/2018";
     private static final String CURRENT_NAME = "Example, Sam (Sammy)";
     private static final String CURRENT_DATE = "29/02/2020";
+    private static final String CURRENT_PREFIX = "K1A";
+    private static final String UNCHANGED = "false";
     private static final String READ = "SELECT * FROM formRourke2009 WHERE demographic_no = ? AND ID = ?";
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
 
@@ -95,9 +100,7 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
                                                           boolean refresh) throws SQLException {
         // Given a chart whose name, birth date and postal prefix have changed since the visit
         var record = recordWithCurrentChart();
-        var access = createAndRegisterMock(SecurityInfoManager.class);
-        when(access.hasPrivilege(actor, "_form", "w", "7")).thenReturn(writable);
-        if (writable) when(access.hasPrivilege(actor, "_demographic", "r", "7")).thenReturn(readable);
+        editorAccess(writable, readable);
         if (writable && readable) {
             when(createAndRegisterMock(Rourke2009DAO.class).latestRevision(PATIENT)).thenReturn(latest);
         }
@@ -114,9 +117,9 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
             assertThat(edit).containsEntry(UPDATED, Boolean.toString(refresh))
                     .containsEntry(NAME, refresh ? CURRENT_NAME : STORED_NAME)
                     .containsEntry(BIRTH, refresh ? CURRENT_DATE : STORED_DATE)
-                    .containsEntry(POSTAL, refresh ? "K1A" : "H0H")
+                    .containsEntry(POSTAL, refresh ? CURRENT_PREFIX : "H0H")
                     .containsEntry(START, refresh ? "28/02/2022" : "01/03/2020");
-            assertThat(report).containsAllEntriesOf(stored).containsEntry(UPDATED, "false")
+            assertThat(report).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
                     .containsEntry(START, "01/03/2020");
             assertThat(readers.constructed()).hasSize(2);
         }
@@ -163,16 +166,127 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
 
         // Then the original prefill is retained without an update prompt
         assertThat(fresh).containsEntry(NAME, CURRENT_NAME).containsEntry(BIRTH, CURRENT_DATE)
-                .containsEntry(POSTAL, "K1A").containsEntry(UPDATED, "false").containsEntry(START, "28/02/2022");
+                .containsEntry(POSTAL, CURRENT_PREFIX).containsEntry(UPDATED, UNCHANGED).containsEntry(START, "28/02/2022");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = 8)
+    @DisplayName("should keep recorded details when the chart is unavailable or belongs to another patient")
+    void shouldSkipRefresh_withoutMatchingChart(Integer returnedPatient) throws SQLException {
+        // Given a visit for patient 7 and no matching chart
+        var other = returnedPatient == null ? null : new Demographic(returnedPatient, "Other", "Example");
+        var record = recordWithChart(other);
+        editorAccess(true, true);
+        var stored = new Properties();
+        stored.setProperty(NAME, STORED_NAME);
+        stored.setProperty(BIRTH, STORED_DATE);
+        try (var readers = visits(stored)) {
+            // When the editor opens the selected visit
+            var edit = record.getEditorRecord(actor, PATIENT, SOURCE);
+
+            // Then the visit retains its own identity and no replacement is offered
+            assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
+                    .doesNotContainKey(POSTAL);
+            verify(readers.constructed().getFirst()).getFormRecord(READ, PATIENT, SOURCE);
+        }
+    }
+
+    @Test
+    @DisplayName("should avoid an unnecessary update prompt when the chart matches the latest visit")
+    void shouldKeepCurrentDetails_whenLatestVisitMatchesChart() throws SQLException {
+        // Given the same name, birth date and postal prefix on the visit and chart
+        var record = recordWithCurrentChart();
+        editorAccess(true, true);
+        when(createAndRegisterMock(Rourke2009DAO.class).latestRevision(PATIENT)).thenReturn(SOURCE);
+        var stored = new Properties();
+        stored.setProperty(NAME, CURRENT_NAME);
+        stored.setProperty(BIRTH, CURRENT_DATE);
+        stored.setProperty(POSTAL, CURRENT_PREFIX);
+        try (var readers = visits(stored)) {
+            // When the clinician opens the latest revision
+            var edit = record.getEditorRecord(actor, PATIENT, SOURCE);
+
+            // Then no update banner is requested
+            assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED);
+            verify(readers.constructed().getFirst()).getFormRecord(READ, PATIENT, SOURCE);
+        }
+    }
+
+    @Test
+    @DisplayName("should leave new visit details absent when the chart is unavailable")
+    void shouldLeaveNewVisitUnpopulated_withoutChart() throws SQLException {
+        // Given no demographic returned for the selected patient
+        var record = recordWithChart(null);
+
+        // When a new visit opens
+        var fresh = record.getEditorRecord(actor, PATIENT, 0);
+
+        // Then no patient details or dates are manufactured
+        assertThat(fresh).doesNotContainKeys(NAME, BIRTH, POSTAL, START, "demographic_no", "formCreated")
+                .containsEntry(UPDATED, UNCHANGED);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"K1A", "K1    "})
+    @DisplayName("should leave the postal prefix blank when a new chart has incomplete postal information")
+    void shouldOmitPostalPrefix_whenCodeIsIncomplete(String postal) throws SQLException {
+        // Given a missing, short or whitespace-padded postal code
+        var chart = currentChart();
+        chart.setPostal(postal);
+        var record = recordWithChart(chart);
+
+        // When the clinician begins a visit
+        var fresh = record.getEditorRecord(actor, PATIENT, 0);
+
+        // Then the remaining identity is still present
+        assertThat(fresh).containsEntry(POSTAL, "").containsEntry(NAME, CURRENT_NAME).containsEntry(BIRTH, CURRENT_DATE);
+    }
+
+    @Test
+    @Tag("create")
+    @DisplayName("should append a new revision using the original date format and patient binding")
+    void shouldPreserveLegacyAppend_whenSavingReviewedDetails() throws SQLException {
+        // Given reviewed details for the selected patient
+        var record = recordWithCurrentChart();
+        var draft = record.getEditorRecord(actor, PATIENT, 0);
+        String append = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
+        try (var writers = mockConstruction(FrmRecordHelp.class, (writer, _) ->
+                when(writer.saveFormRecord(draft, append, "7")).thenReturn(43))) {
+            // When the legacy editor saves
+            int saved = record.saveFormRecord(draft);
+
+            // Then a new identifier is returned without changing how dates or patient identity are bound
+            assertThat(saved).isEqualTo(43);
+            var writer = writers.constructed().getFirst();
+            verify(writer).setDateFormat("dd/MM/yyyy");
+            verify(writer).saveFormRecord(draft, append, "7");
+            assertThat(draft).containsEntry(BIRTH, CURRENT_DATE).containsEntry("demographic_no", "7");
+        }
+    }
+
+    private void editorAccess(boolean writable, boolean readable) {
+        var access = createAndRegisterMock(SecurityInfoManager.class);
+        when(access.hasPrivilege(actor, "_form", "w", "7")).thenReturn(writable);
+        if (writable) when(access.hasPrivilege(actor, "_demographic", "r", "7")).thenReturn(readable);
     }
 
     private FrmRourke2009Record recordWithCurrentChart() {
+        return recordWithChart(currentChart());
+    }
+
+    private static Demographic currentChart() {
         var chart = new Demographic(PATIENT, "Sam", "Example");
         chart.setAlias("Sammy");
         chart.setYearOfBirth("2020");
         chart.setMonthOfBirth("02");
         chart.setDateOfBirth("29");
         chart.setPostal("K1A 1A1");
+        return chart;
+    }
+
+    private FrmRourke2009Record recordWithChart(Demographic chart) {
         var charts = createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
         when(charts.getDemographic(actor, PATIENT)).thenReturn(chart);

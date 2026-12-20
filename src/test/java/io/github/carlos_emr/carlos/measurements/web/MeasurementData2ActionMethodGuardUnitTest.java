@@ -33,6 +33,7 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -198,6 +201,37 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         for (String date : dates) {
             if (!date.isEmpty()) assertThat(body).doesNotContain(date);
         }
+    }
+
+    @Test
+    @ResourceLock(Resources.TIME_ZONE)
+    void shouldRejectAnEntireSkippedCalendarDay_withoutMovingAnObservationToTomorrow() throws Exception {
+        // Apia crossed the date line on this day. No local clock reading corresponds to it.
+        var original = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(ZoneId.of("Pacific/Apia")));
+            patientRequest("saveMeasurement", "1373");
+            request.setParameter("dateObserved", "2011-12-30");
+            when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+            assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"dateObserved\"]");
+            verifyNoInteractions(measurements);
+        } finally {
+            TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
+    void shouldRefuseAnEmptyMeasurement_withoutPersistingAnAnswer() throws Exception {
+        patientRequest("saveMeasurement", "1373");
+        request.setParameter("value", "");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+        verifyNoInteractions(measurements);
     }
 
     @Test
