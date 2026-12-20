@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """verify_ddl_parse.py — check the manifest generator's DDL parse against
 MariaDB's own.

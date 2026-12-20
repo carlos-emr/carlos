@@ -169,7 +169,7 @@
     "scripts/deb-release-assets.test.js": "d12c590e4779fa3a5f22fb4d18ce477f263e7016f3452a49c25d7100b1dcd8a6",
     "scripts/deb-server-log-audit.test.js": "248c395da8b5be8bb900a03e7d46af009877bab4bc1de71f01b597d0018ba8e5",
     "scripts/deb-server-log-phi-scan.test.js": "63da83de07f765b2f44f5877e7f71242a1cc98c510ff2831f04be15acce9bbb2",
-    "scripts/deb-tls-purge.test.js": "504e69e69d6def588d9394f37d7d5804a6535220b3a5d16552acac1c95baf26c",
+    "scripts/deb-tls-purge.test.js": "6693d5fb12b10b4f8cc2b2802e0c9d051ca9a954fb6192a3f3db787a24d767e4",
     "scripts/deb-upgrade-snapshot.test.js": "56ae99295f8b5e87ad3f102e2e795303ca270b4055fb457700a0190fc842c90d",
     "scripts/debian-build.test.js": "57cbfab0931d2d90b402021fb478cdbde36f1806d2fb370975fd1c16c57d6dbb",
     "scripts/debian-proxy-csp.test.js": "4d200afb90277df68656984b07eeaf8f6ac5df4f0a3cb6fdd1030caf18c85582",
