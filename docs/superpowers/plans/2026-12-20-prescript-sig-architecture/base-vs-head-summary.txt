@@ -1,0 +1,231 @@
+Base parser (release/2026.08, RxUtil at 164ab0bb50) against PR #7327 head 4608fea7.
+Inputs: 67179 (literal directions from the prescript tests x 11 product contexts, the 277-row corpus, 40,000 seeded grammar cases).
+Rows whose output differs: 13605. Grouped by the set of fields that changed; each example shows field: (base, head).
+
+ 2501  ex, exmin
+         input: Take 2 tabs daily x 5 days, then 1 tab daily | TABLET | 5.0mg |  |  |  |  | 
+         ex: null/null -> 0/1; exmin: null -> 0/1
+         input: Instill 1 drop OU QID x 7 days, then BID x 7 days | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         ex: null/null -> 0/1; exmin: null -> 0/1
+ 1949  route
+         input: Take 1 tab. p.o. b.i.d. p.r.n. x 10 days | TABLET | 500.0mg |  |  |  |  | 
+         route:  -> PO
+         input: Take 1 cap. p.o. t.i.d. x 7 days | CAPSULE | 250.0mg |  |  |  |  | 
+         route:  -> PO
+ 1030  sites
+         input: Take 10 mg (2 tablets PO BID) x 7 days | TABLET | 10.0mg |  |  |  |  | 
+         sites: 0 -> 1
+         input: 1 O.U. BID x 7 days                    | ''                  | 28 | 2 | TABLET | 500.0mg |  | bottle | 1 |  | 
+         sites: 1 -> 2
+ 1016  ex, exmin, max, min, q, qty
+         input: 20 IU QHS x 30 days | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         ex: 20/1 -> 0/1; exmin: 20/1 -> 0/1; max: 20.0 -> 0.0; min: 20.0 -> 0.0; q: 600 -> 30; qty: 600 -> 0
+         input: 12 units SC QHS x 30 days | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         ex: 12/1 -> 0/1; exmin: 12/1 -> 0/1; max: 12.0 -> 0.0; min: 12.0 -> 0.0; q: 360 -> 30; qty: 360 -> 0
+  772  freq, q, qty, sites
+         input: Take 1 tab daily 5 days on 2 days off x 10 days | TABLET | 20.0mg |  |  |  |  | 
+         freq: OD -> ; q: 5 -> 30; qty: 5 -> 0; sites: 1 -> 0
+         input: Take 1 tab daily every other week x 5 weeks | TABLET | 25.0mg |  |  |  |  | 
+         freq: OD -> ; q: 35 -> 30; qty: 35 -> 0; sites: 1 -> 0
+  505  clar, freq, q, qty, sites, viol
+         input: Instill 1 drop OS Q2H during daytime x 7 days | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; freq: Q2H -> ; q: 84 -> 30; qty: 84 -> 0; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+         input: Instill 2 drops total, 1 drop each eye, 3 drops total BID x 7 days | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: <null> -> Check that the total drop count equals the sum of the doses for both eyes.; freq: BID -> ; q: 28 -> 30; qty: 28 -> 0; sites: 1 -> 0; viol: [] -> [Check that the total drop count equals the sum of the doses for both eyes.]
+  489  ex, exmin, max, min
+         input: 0.5IU SC BID x 8 days | TABLET | 500.0mg |  | bottle | 1 |  | 
+         ex: 0.5/1 -> 0/1; exmin: 0.5/1 -> 0/1; max: 0.5 -> 0.0; min: 0.5 -> 0.0
+         input: 0.5IU SC BID x 8 days |  |  |  |  |  |  | 1
+         ex: 0.5/1 -> 0/1; exmin: 0.5/1 -> 0/1; max: 0.5 -> 0.0; min: 0.5 -> 0.0
+  386  ex, exmin, max, meth, min
+         input: Inject 0.5 mL IM weekly x 4 weeks | Q1Week | 0.5 | 2 | TABLET | 500.0mg |  | bottle | 1 |  | 
+         ex: 0/1 -> 0.5/1; exmin: 0/1 -> 0.5/1; max: 0.0 -> 0.5; meth:  -> Inject; min: 0.0 -> 0.5
+         input: Inject 0.5 mL IM weekly x 4 weeks | Q1Week | 0.5 | 2 |  |  |  |  |  |  | 1
+         ex: 0/1 -> 0.5/1; exmin: 0/1 -> 0.5/1; max: 0.0 -> 0.5; meth:  -> Inject; min: 0.0 -> 0.5
+  382  ex, exmin, max, meth, min, q, qty
+         input: Inject 1 vial every 3 months for 6 months | INJECTION |  |  |  |  |  | 
+         ex: 0/1 -> 1/1; exmin: 0/1 -> 1/1; max: 0.0 -> 1.0; meth:  -> Inject; min: 0.0 -> 1.0; q: 30 -> 2; qty: 0 -> 2
+         input: Inhale 200 mcg BID x 30 days | AEROSOL | 100.0mcg/act |  |  |  |  | 
+         ex: 0/1 -> 2/1; exmin: 0/1 -> 2/1; max: 0.0 -> 2.0; meth:  -> Inhale; min: 0.0 -> 2.0; q: 30 -> 120; qty: 0 -> 120
+  332  freq, sites
+         input: Take 1 tab BID x 7 days. Hold  | TABLET | 500.0mg |  | bottle | 1 |  | 
+         freq: BID -> ; sites: 1 -> 0
+         input: Take 1 tab BID x 7 days. Hold  |  |  |  |  |  |  | 1
+         freq: BID -> ; sites: 1 -> 0
+  300  q, qty, sites
+         input: 1 OU 2 times daily x 7 days |  |  |  |  |  |  | 
+         q: 14 -> 28; qty: 14 -> 28; sites: 1 -> 2
+         input: 1 OU 2 x daily x 7 days |  |  |  |  |  |  | 
+         q: 14 -> 28; qty: 14 -> 28; sites: 1 -> 2
+  243  meth
+         input: Inject 5mg S.C. daily | TABLET | 500.0mg |  |  |  |  | 
+         meth:  -> Inject
+         input: Inject 5mg S.C. daily | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         meth:  -> Inject
+  243  clar, freq, sites, viol
+         input: Instill 1 drop OD daily 1 week on, 1 week off for 4 weeks | 14 | 4 | W | TABLET | 500.0mg |  | bottle | 1 |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; freq: OD -> ; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+         input: Instill 1 drop OD daily 1 week on, 1 week off for 4 weeks | 14 | 4 | W |  |  |  |  |  |  | 1
+         clar: <null> -> Write one supported administration frequency for each dosing step.; freq: OD -> ; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+  181  ex, exmin, findDur, max, meth, min
+         input: Inject 5mg S.C. daily |  |  |  |  |  |  | 
+         ex: 0/1 -> 1/1; exmin: 0/1 -> 1/1; findDur: <null> -> 30; max: 0.0 -> 1.0; meth:  -> Inject; min: 0.0 -> 1.0
+         input: Inject 5mg S.C. daily | CREAM |  | g |  |  |  | 
+         ex: 0/1 -> 1/1; exmin: 0/1 -> 1/1; findDur: <null> -> 30; max: 0.0 -> 1.0; meth:  -> Inject; min: 0.0 -> 1.0
+  152  clar, freq, route, sites, viol
+         input: Give 1 ou 2 gtts in the affected eye Q1H for 1 week | CAPSULE | 250.0mg |  |  |  | SC | 
+         clar: Check that the total drop count equals the sum of the doses for both eyes. -> <null>; freq:  -> Q1H; route: ou -> ; sites: 0 -> 1; viol: [Check that the total drop count equals the sum of the doses for both eyes.] -> []
+         input: Chew 0.5mL OS OD for 2/52. Hold if SBP < 100 |  |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; freq: OD -> ; route: OS -> ; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+  130  findDur, sites
+         input: 1 OU 2 times daily |  |  |  |  |  |  | 
+         findDur: 15 -> 7; sites: 1 -> 2
+         input: 1 OU 2 times daily | TABLET | 500.0mg |  |  |  |  | 
+         findDur: 15 -> 7; sites: 1 -> 2
+  127  ex, exmin, findDur, max, min
+         input: INR = 3 BID | TABLET |  |  |  |  |  | 
+         ex: 3/1 -> 0/1; exmin: 3/1 -> 0/1; findDur: 5 -> <null>; max: 3.0 -> 0.0; min: 3.0 -> 0.0
+         input: INR = 3 BID |  |  |  |  |  |  | 
+         ex: 3/1 -> 0/1; exmin: 3/1 -> 0/1; findDur: 5 -> <null>; max: 3.0 -> 0.0; min: 3.0 -> 0.0
+  126  ex, max, route
+         input: 1 OU 2 TABS |  |  |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; route: OU -> 
+         input: 1 OU 2 TABS | TABLET | 500.0mg |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; route: OU -> 
+  114  clar, sites, viol
+         input: . Hold if SBP < 100. | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+         input: 5 days on 2 days off x 4 weeks | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+   98  freq, route, sites
+         input: Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain | TABLET | 500.0mg |  | bottle | 1 |  | 
+         freq: TID -> ; route: PO -> ; sites: 1 -> 0
+         input: Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain |  |  |  |  |  |  | 1
+         freq: TID -> ; route: PO -> ; sites: 1 -> 0
+   97  clar, viol
+         input: Instill 1 drop in each eye BID x 7 days. Hold drops in both eyes if redness occurs. | DROPS | 0.5% |  |  |  |  | 
+         clar: Enter separate directions for different doses or sites. For equal eye doses, write the number of drops per eye. -> Write one supported administration frequency for each dosing step.; viol: [Enter separate directions for different doses or sites. For equa
+         input: 1 and 1/2 mL O.D. every 8 hrs x 3 mo . Increase to 2 tabs if needed 30 minutes before breakfast |  |  |  |  |  |  | 
+         clar: OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity. -> <null>; viol: [OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.] -> []
+   97  clar, du, dur, freq, route, sites, viol
+         input: Inject 1 or 2 drops po 3 times daily x 2 wks. Increase to 2 tabs if needed | SUSPENSION | 250.0mg/5.0ml |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; du: D -> ; dur: 0D -> 0; freq: TID -> ; route: po -> ; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+         input: Use 1 or 2 tab. in each eye q.i.d.. Increase to 2 tabs if needed | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; du: D -> ; dur: 0D -> 0; freq: QID -> ; route: OU -> ; sites: 2 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+   88  clar, freq, q, qty, route, sites, viol
+         input: Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; freq: TID -> ; q: 21 -> 30; qty: 21 -> 0; route: PO -> ; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+         input: Use 1-2 puff O.U. every 4 hours x 6 weeks. Hold if SBP < 100 | SUSPENSION | 250.0mg/5.0ml |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; freq: Q4H -> ; q: 504 -> 30; qty: 504 -> 0; route: O.U. -> ; sites: 1 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+   84  ex, max, q, qty
+         input: Take 1 ou 2 tabs PO daily x 10 days | TABLET | 500.0mg |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; q: 10 -> 20; qty: 10 -> 20
+         input: Take 1 OU 2 tabs PO daily x 10 days | TABLET | 500.0mg |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; q: 10 -> 20; qty: 10 -> 20
+   81  ex, max
+         input: Take 1 OU 2 tabs PO daily x 10 days | TABLET | 500.0mg |  | bottle | 1 |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0
+         input: Take 1 OU 2 tabs PO daily x 10 days |  |  |  |  |  |  | 1
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0
+   73  du, dur, durSpec, findDur, freq, q, qty, sites
+         input: Take 1 tablet once only and use test strips for glucose daily for 7 days |  |  |  |  |  |  | 
+         du: D -> ; dur: 7D -> 0; durSpec: true -> false; findDur: 7 -> <null>; freq: OD -> ; q: 7 -> 30; qty: 7 -> 0; sites: 1 -> 0
+         input: Take 1 tablet once only and use test strips for glucose daily for 7 days | TABLET | 500.0mg |  |  |  |  | 
+         du: D -> ; dur: 7D -> 0; durSpec: true -> false; findDur: 7 -> <null>; freq: OD -> ; q: 7 -> 30; qty: 7 -> 0; sites: 1 -> 0
+   73  clar, ex, exmin
+         input: Give 1 1/2g OU every 4 hours x 7 day followed by 1 tab daily for 7 days |  |  |  |  |  |  | 
+         clar: <null> -> Write the dose, frequency and duration for every dosing step before calculating the quantity.; ex: null/null -> 0/1; exmin: null -> 0/1
+         input: 1,000 IU O.U. 3 times daily x 7d then 1 tab daily x 7 days | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         clar: <null> -> Write the dose, frequency and duration for every dosing step before calculating the quantity.; ex: null/null -> 0/1; exmin: null -> 0/1
+   71  clar, route, sites, viol
+         input: Hold drops in both eyes if redness occurs. |  |  |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; route: OU -> ; sites: 2 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+         input: Hold drops in both eyes if redness occurs. | TABLET | 500.0mg |  |  |  |  | 
+         clar: <null> -> Write one supported administration frequency for each dosing step.; route: OU -> ; sites: 2 -> 0; viol: [] -> [Write one supported administration frequency for each dosing step.]
+   71  clar, ex, exmin, viol
+         input: Take 1 tablet daily x 2 weeks on then stop | OD | 14 | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity. -> Write one supported administration frequency for each dosing step.; ex: null/null -> 0/1; exmin: null -> 0/1; viol: [OD can mean right eye or o
+         input: Use 1 ou 2 mL every other day orally x 1 wk followed by 1 tab daily for 7 days | TABLET | 500.0mg |  |  |  |  | 
+         clar: Write one supported administration frequency for each dosing step. -> <null>; ex: null/null -> 0/1; exmin: null -> 0/1; viol: [Write one supported administration frequency for each dosing step.] -> [Write the dose, frequency and duration for every dosing
+   67  ex, max, q, qty, route
+         input: Take 1 OU 2 tabs daily x 10 days |  |  |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; q: 10 -> 20; qty: 10 -> 20; route: OU -> 
+         input: Take 1 OU 2 tabs daily x 10 days | TABLET | 500.0mg |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; q: 10 -> 20; qty: 10 -> 20; route: OU -> 
+   60  freq, qty, sites
+         input: Take 1 tab daily x 30 days. Hold if SBP < 100. | TABLET | 5.0mg |  |  |  |  | 
+         freq: OD -> ; qty: 30 -> 0; sites: 1 -> 0
+         input: Take 1 tab daily x 30 days. Hold if DBP < 60. | TABLET | 5.0mg |  |  |  |  | 
+         freq: OD -> ; qty: 30 -> 0; sites: 1 -> 0
+   56  du, dur, freq, sites
+         input: , use 1 lancet QID | TABLET | 500.0mg |  | bottle | 1 |  | 
+         du: D -> ; dur: 0D -> 0; freq: QID -> ; sites: 1 -> 0
+         input: Take 1 tab daily; if HR < 55 hold | TABLET | 500.0mg |  | bottle | 1 |  | 
+         du: D -> ; dur: 0D -> 0; freq: OD -> ; sites: 1 -> 0
+   53  du, dur, durSpec, ex, exmin, findDur, freq, route, viol
+         input: Inject 10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         du:  -> D; dur: 0 -> 14D; durSpec: false -> true; ex: null/null -> 0/1; exmin: null -> 0/1; findDur: <null> -> 14; freq:  -> QHS; route:  -> SC; viol: [Write the dose, frequency and duration for every dosing step before calculating the quantity.] -> []
+         input: 10 units SC QHS then 12 units SC QHS x 7 days | SC | QHS | 7 |  |  |  |  |  |  | 
+         du:  -> D; dur: 0 -> 7D; durSpec: false -> true; ex: null/null -> 0/1; exmin: null -> 0/1; findDur: <null> -> 7; freq:  -> QHS; route:  -> SC; viol: [Write the dose, frequency and duration for every dosing step before calculating the quantity.] -> []
+   53  du, dur, findDur, freq, sites
+         input: , use 1 lancet QID |  |  |  |  |  |  | 
+         du: D -> ; dur: 0D -> 0; findDur: 7 -> <null>; freq: QID -> ; sites: 1 -> 0
+         input: , use 1 lancet QID | TABLET | 500.0mg |  |  |  |  | 
+         du: D -> ; dur: 0D -> 0; findDur: 7 -> <null>; freq: QID -> ; sites: 1 -> 0
+   47  du, dur, freq, route, sites
+         input: Place 3/4 g per os every 2 weeks. Increase to 2 tabs if needed | SOLUTION | 100.0unit/ml |  |  | abc |  | 
+         du: W -> ; dur: 0W -> 0; freq: Q2Week -> ; route: PO -> ; sites: 1 -> 0
+         input: Place 3/4 tab. SL 3x/day, hold if HR < 60 | CAPSULE | 250.0mg |  |  |  |  | 
+         du: D -> ; dur: 0D -> 0; freq: TID -> ; route: SL -> ; sites: 1 -> 0
+   43  clar, route, viol
+         input: Give 1 ou 2 gtt 3 times a week OU 5/7 #30 | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         clar: Check that the total drop count equals the sum of the doses for both eyes. -> Write one supported administration frequency for each dosing step.; route: ou -> OU; viol: [Check that the total drop count equals the sum of the doses for both eyes.] -> [Writ
+         input: Use 1 ou 2 every month when needed x 6 weeks 5 days/week | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         clar: Write one supported administration frequency for each dosing step. -> <null>; route: ou -> ; viol: [Write one supported administration frequency for each dosing step.] -> []
+   42  du, dur, durSpec, ex, exmin, findDur, viol
+         input: 10 units SC QHS then 12 units SC QHS x 7 days | SC | QHS | 7 | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         du:  -> D; dur: 0 -> 7D; durSpec: false -> true; ex: null/null -> 0/1; exmin: null -> 0/1; findDur: <null> -> 7; viol: [Write the dose, frequency and duration for every dosing step before calculating the quantity.] -> [Write one supported administration freque
+         input: 10 units SC QHS x 7 days then 12 units SC QHS x 7 days then stop | SC | QHS | 14 | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         du:  -> D; dur: 0 -> 7D; durSpec: false -> true; ex: null/null -> 0/1; exmin: null -> 0/1; findDur: <null> -> 7; viol: [Write the dose, frequency and duration for every dosing step before calculating the quantity.] -> [Write one supported administration freque
+   42  route, sites
+         input: Prendre .25 ou .5 comprime | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         route: ou -> ; sites: 2 -> 1
+         input: Prendre 1 ou .5 comprime | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         route: ou -> ; sites: 2 -> 1
+   40  clar, ex, max, route, viol
+         input: 1 ou 2 gtts every other day IV x 10 days |  |  |  |  |  |  | 
+         clar: Check that the total drop count equals the sum of the doses for both eyes. -> Write one supported administration frequency for each dosing step.; ex: 1/1 -> 2/1; max: 1.0 -> 2.0; route: ou -> ; viol: [Check that the total drop count equals the sum of the
+         input: Rub well in 1 ou 2mL to affected area every other day | SOLUTION | 100.0unit/ml |  |  |  |  | 
+         clar: Write one supported administration frequency for each dosing step. -> <null>; ex: 1/1 -> 2/1; max: 1.0 -> 2.0; route: ou -> ; viol: [Write one supported administration frequency for each dosing step.] -> []
+   37  clar, ex, freq, max, q, qty, route, sites, viol
+         input: Instill 1 ou 2 drops in the left eye BID x 7 days | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         clar: Enter separate directions for different doses or sites. For equal eye doses, write the number of drops per eye. -> <null>; ex: 1/1 -> 2/1; freq:  -> BID; max: 1.0 -> 2.0; q: 30 -> 28; qty: 0 -> 28; route:  -> OS; sites: 0 -> 1; viol: [Enter separate dire
+         input: Instill 1 ou 2 gtts IV monthly x 7d | CAPSULE | 250.0mg |  |  |  |  | 
+         clar: Check that the total drop count equals the sum of the doses for both eyes. -> <null>; ex: 1/1 -> 2/1; freq:  -> Q1Month; max: 1.0 -> 2.0; q: 30 -> 2; qty: 0 -> 2; route: ou -> ; sites: 0 -> 1; viol: [Check that the total drop count equals the sum of the 
+   37  freq, q, qty, route, sites
+         input: Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain |  |  |  |  |  |  | 
+         freq: TID -> ; q: 21 -> 30; qty: 21 -> 0; route: PO -> ; sites: 1 -> 0
+         input: Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain | TABLET | 500.0mg |  |  |  |  | 
+         freq: TID -> ; q: 21 -> 30; qty: 21 -> 0; route: PO -> ; sites: 1 -> 0
+   37  ex, exmin, max, meth, min, route
+         input: Use 1 ou 2 sachet IV QAM when needed | SUSPENSION | 250.0mg/5.0ml |  |  |  |  | 
+         ex: 0/1 -> 2/1; exmin: 0/1 -> 1/1; max: 0.0 -> 2.0; meth:  -> Use; min: 0.0 -> 1.0; route: ou -> 
+         input: Inject 1 to 2 mL p.o. x 1.5 weeks once weekly | OPHTHALMIC SOLUTION |  |  |  |  |  | 1
+         ex: 0/1 -> 2/1; exmin: 0/1 -> 1/1; max: 0.0 -> 2.0; meth:  -> Inject; min: 0.0 -> 1.0; route:  -> PO
+   36  ex, max, route, sites
+         input: 1 ou 2 tabs | OPHTHALMIC SOLUTION |  |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; route: ou -> ; sites: 2 -> 1
+         input: Apply 1 ou 2 units once a week in the affected eye | TABLET | 500.0mg |  |  |  |  | 
+         ex: 1/1 -> 2/1; max: 1.0 -> 2.0; route: ou -> ; sites: 2 -> 1
+   36  ex, findDur, max
+         input: take 1 ou 2 vial OS every 6 hours | TABLET | 500.0mg |  |  |  |  | 
+         ex: 1/1 -> 2/1; findDur: 7 -> 3; max: 1.0 -> 2.0
+         input: take 1 ou 2 tab. OS every week x 2 wks | CREAM |  |  |  |  |  | 
+         ex: 1/1 -> 2/1; findDur: 30 -> 15; max: 1.0 -> 2.0
+   35  ex, exmin, max, meth, min, q, qty, sites
+         input: Insert 1 vial q.i.d. O.U. x 7 days | TABLET |  |  |  |  |  | 
+         ex: 0/1 -> 1/1; exmin: 0/1 -> 1/1; max: 0.0 -> 1.0; meth:  -> Insert; min: 0.0 -> 1.0; q: 30 -> 56; qty: 0 -> 56; sites: 1 -> 2
+         input: Inhale 1 or 2 mL OU daily as needed x7d. | CAPSULE | 250.0mg |  |  |  |  | 
+         ex: 0/1 -> 2/1; exmin: 0/1 -> 1/1; max: 0.0 -> 2.0; meth:  -> Inhale; min: 0.0 -> 1.0; q: 30 -> 28; qty: 0 -> 28; sites: 1 -> 2
+
+(206 further groups, 1073 rows, not shown.)

@@ -1,0 +1,57 @@
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+public class Driver {
+    static String esc(Object o) { return o == null ? "<null>" : o.toString().replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r"); }
+    static RxPrescriptionData.Prescription mk(String[] f) {
+        RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, null, 0);
+        rx.setSpecial(f[0]);
+        rx.setDrugForm(f.length > 1 ? f[1] : "");
+        rx.setDosage(f.length > 2 ? f[2] : "");
+        rx.setUnit(f.length > 3 ? f[3] : "");
+        rx.setUnitName(f.length > 4 && !f[4].isEmpty() ? f[4] : null);
+        rx.setQuantity(f.length > 5 && !f[5].isEmpty() ? f[5] : "0");
+        rx.setRoute(f.length > 6 ? f[6] : "");
+        rx.setCustomNote(f.length > 7 && "1".equals(f[7]));
+        return rx;
+    }
+    public static void main(String[] a) throws Exception {
+        List<String> lines = Files.readAllLines(Paths.get(a[0]), StandardCharsets.UTF_8);
+        try (PrintWriter out = new PrintWriter(new OutputStreamWriter(new FileOutputStream(a[1]), StandardCharsets.UTF_8))) {
+            for (String line : lines) {
+                String[] f = line.split("\t", -1);
+                for (int i = 0; i < f.length; i++) f[i] = f[i].replace("\\n", "\n").replace("\\t", "\t");
+                StringBuilder sb = new StringBuilder();
+                sb.append(line).append("\t=>\t");
+                try {
+                    RxPrescriptionData.Prescription rx = mk(f);
+                    RxUtil.instrucParser(rx);
+                    sb.append("min=").append(rx.getTakeMin()).append(" max=").append(rx.getTakeMax())
+                      .append(" ex=").append(rx.getTakeMaxNumerator()).append("/").append(rx.getTakeMaxDenominator())
+                      .append(" exmin=").append(rx.getExactTakeMin())
+                      .append(" meth=").append(esc(rx.getMethod())).append(" route=").append(esc(rx.getRoute()))
+                      .append(" freq=").append(esc(rx.getFrequencyCode())).append(" dur=").append(esc(rx.getDuration()))
+                      .append(esc(rx.getDurationUnit())).append(" durSpec=").append(rx.isDurationSpecifiedByUser())
+                      .append(" prn=").append(rx.getPrn()).append(" qty=").append(esc(rx.getQuantity()))
+                      .append(" unitName=").append(esc(rx.getUnitName())).append(" viol=").append(esc(rx.getPolicyViolations()));
+                    int sites;
+                    try { sites = RxUtil.quantitySuggestionSites(rx); sb.append(" sites=").append(sites); } catch (Throwable t) { sb.append(" sitesEX=").append(t.getClass().getSimpleName()); }
+                } catch (Throwable t) {
+                    sb.append("PARSE_EX=").append(t.getClass().getName()).append(":").append(esc(t.getMessage()));
+                }
+                try { sb.append("\tclar=").append(esc(RxUtil.eyeDirectionClarification(f[0], f.length > 1 ? f[1] : ""))); } catch (Throwable t) { sb.append("\tclarEX=").append(t.getClass().getSimpleName()); }
+                try {
+                    RxPrescriptionData.Prescription rx2 = mk(f);
+                    if (rx2.getQuantity().equals("0")) rx2.setQuantity("30");
+                    String d = RxUtil.findDuration(rx2);
+                    sb.append("\tfindDur=").append(esc(d)).append(" q=").append(esc(rx2.getQuantity())).append(" du=").append(esc(rx2.getDurationUnit()));
+                } catch (Throwable t) { sb.append("\tfindDurEX=").append(t.getClass().getSimpleName()).append(":").append(esc(t.getMessage())); }
+                out.println(sb);
+            }
+        }
+    }
+}
