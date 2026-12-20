@@ -80,6 +80,11 @@
     <h1 class="visually-hidden" id="form-title"><carlos:encode value="${frame.title()}"/></h1>
     <nav id="pages" class="nav" aria-label="Form pages" hidden></nav>
     <div id="brand" hidden></div>
+    <c:if test="${not empty requestScope.fluShotHistoryWarning}">
+        <div class="alert alert-warning" role="alert">
+            <strong><carlos:encode value="${requestScope.fluShotHistoryWarning}"/></strong>
+        </div>
+    </c:if>
     <aside id="warnings" class="alert alert-warning" aria-label="Stored answers" hidden></aside>
     <div id="status" class="alert alert-info py-1 px-2 mb-1" role="alert">Loading the form. If this message remains, reopen the form or contact support.</div>
     <noscript>This form requires JavaScript. No changes have been saved.</noscript>

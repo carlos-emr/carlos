@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -226,11 +227,16 @@ public final class FrmSetupForm2Action extends ActionSupport {
         String today = UtilDateUtilities.DateToString(new Date(), _dateFormat);
         String visitCod = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
 
-        List drugLists = getDrugList(loggedInInfo, demo);
+        var fluShot = getFluShotHistory(demo);
+        List<String> drugLists = getDrugList(loggedInInfo, demo, fluShot.billingDate());
         List allergyList = getDrugAllegyList(loggedInInfo, demo);
 
         request.setAttribute("today", today);
         //specifically for VT Form
+        if (VT_FORM.equals(formName) && fluShot.unavailable()) {
+            // Keep this request-only warning separate from prescriptions and editable answers.
+            request.setAttribute("fluShotHistoryWarning", LocaleUtils.getMessage(request, "form.vt.fluShotHistoryUnavailable"));
+        }
         request.setAttribute("drugs", drugLists);
         request.setAttribute("allergies", allergyList);
         request.setAttribute("ongoingConcerns", ongoingConcerns.isEmpty() ? "None" : ongoingConcerns);
@@ -331,9 +337,8 @@ public final class FrmSetupForm2Action extends ActionSupport {
         return NONE;
     }
 
-    private List getDrugList(LoggedInInfo loggedInInfo, String demographicNo) {
-        List drugs = new LinkedList();
-        String fluShot = getFluShotBillingDate(demographicNo);
+    private List<String> getDrugList(LoggedInInfo loggedInInfo, String demographicNo, String fluShot) {
+        List<String> drugs = new LinkedList<>();
 
         if (fluShot != null) drugs.add(fluShot + "     Flu Shot");
 
@@ -371,26 +376,25 @@ public final class FrmSetupForm2Action extends ActionSupport {
     }
 
     /**
-     * Retrieves the most recent flu shot billing date for a patient.
-     * Searches for billings with codes G590A (influenza vaccine) or G591A.
-     *
-     * @param demoNo the demographic number as a String
-     * @return the billing date formatted as a String if found, null otherwise
+     * A matching bill with no date has an empty display date and still shows the Flu Shot line.
+     * A null display date means no line. Only a failed lookup requires a warning.
      */
-    private String getFluShotBillingDate(String demoNo) {
+    private record FluShotHistory(String billingDate, boolean unavailable) {}
+
+    private FluShotHistory getFluShotHistory(String demoNo) {
         try {
             BillingDao dao = SpringUtils.getBean(BillingDao.class);
             List<Object[]> billings = dao.findBillings(ConversionUtils.fromIntString(demoNo),
                 Arrays.asList(new String[]{"G590A", "G591A"}));
             if (billings.isEmpty()) {
-                return null;
+                return new FluShotHistory(null, false);
             }
             Object[] container = billings.get(0);
             Billing billing = (Billing) container[0];
-            return ConversionUtils.toDateString(billing.getBillingDate());
+            return new FluShotHistory(ConversionUtils.toDateString(billing.getBillingDate()), false);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error retrieving flu shot billing date for demographic " + demoNo, e);
-            return null;
+            return new FluShotHistory(null, true);
         }
     }
 

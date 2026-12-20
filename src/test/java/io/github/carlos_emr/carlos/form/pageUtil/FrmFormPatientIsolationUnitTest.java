@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 
+import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -31,6 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
@@ -54,6 +56,8 @@ import static org.mockito.AdditionalMatchers.aryEq;
 @Tag("controller")
 @DisplayName("Measurement form patient isolation across chart windows")
 public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
+    private static final List<String> FLU_CODES = List.of("G590A", "G591A");
+    private static final String FLU_WARNING = "fluShotHistoryWarning";
     private static final String DEFINITION = "<formProp><measurement><type>WT</type>"
             + "<typeDesc>Weight</typeDesc><measuringInstrc>in kg</measuringInstrc>"
             + "<validationRule><name>Weight</name><regularExp>.*</regularExp>"
@@ -68,6 +72,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private SecurityInfoManager security;
     private EncounterFormDao forms;
+    private BillingDao billing;
     private MeasurementDao measurements;
     private DemographicManager demographics;
     private EChartDao charts;
@@ -116,7 +121,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PlatformTransactionManager.class);
         createAndRegisterMock(MeasurementTypeDao.class);
         createAndRegisterMock(DemographicCustDao.class);
-        createAndRegisterMock(BillingDao.class);
+        billing = createAndRegisterMock(BillingDao.class);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(CdsTemporalReadService.class);
         charts = createAndRegisterMock(EChartDao.class);
@@ -155,6 +160,65 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         return servlet;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWarnSeparatelyFromPrescriptions_whenFluShotLookupFails(boolean hasPrescription) throws Exception {
+        when(billing.findBillings(101, FLU_CODES))
+                .thenThrow(new DataAccessResourceFailureException("Synthetic database detail"));
+        if (hasPrescription) {
+            var medication = mock(RxPrescriptionData.Prescription.class);
+            when(medication.getRxDate()).thenReturn(java.sql.Date.valueOf("2025-09-12"));
+            when(medication.getRxDisplay()).thenReturn("Synthetic prescription");
+            openWithPrescriptions(medication);
+            assertThat(request.getAttribute("drugs")).isEqualTo(List.of("2025-09-12    Synthetic prescription"));
+        } else {
+            openWithPrescriptions();
+            assertThat(request.getAttribute("drugs")).isNull();
+        }
+        assertThat(request.getAttribute(FLU_WARNING)).isEqualTo(
+                "Flu shot billing history is unavailable. Check the immunization record.");
+        assertThat(request.getSession().getAttribute(FLU_WARNING)).isNull();
+        assertThat(((Map<?, ?>) request.getAttribute("formValues")).containsKey(FLU_WARNING)).isFalse();
+        assertThat(request.getAttribute("actionErrors")).isNull();
+    }
+
+    @Test
+    void shouldKeepAnEmptyHistoryDistinctFromALookupFailure() throws Exception {
+        when(billing.findBillings(101, FLU_CODES)).thenReturn(List.of());
+        request.setParameter(FLU_WARNING, "Client-supplied text");
+        openWithPrescriptions();
+        assertThat(request.getAttribute("drugs")).isNull();
+        assertThat(request.getAttribute(FLU_WARNING)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2025-10-08, '2025-10-08     Flu Shot'", ", '     Flu Shot'"})
+    void shouldKeepTheExistingFluShotLine_whenBillingIsFound(String date, String expected) throws Exception {
+        var shot = new Billing();
+        shot.setBillingDate(date == null ? null : java.sql.Date.valueOf(date));
+        when(billing.findBillings(101, FLU_CODES)).thenReturn(List.<Object[]>of(new Object[]{shot, new BillingDetail()}));
+        openWithPrescriptions();
+        assertThat(request.getAttribute("drugs")).isEqualTo(List.of(expected));
+        assertThat(request.getAttribute(FLU_WARNING)).isNull();
+    }
+
+    private void openWithPrescriptions(RxPrescriptionData.Prescription... prescriptions) throws Exception {
+        request.setMethod("GET");
+        request.setParameter("demographic_no", "101");
+        var types = EctFindMeasurementTypeUtil.loadMeasurementTypes(definition());
+        var patient = mock(RxPatientData.Patient.class);
+        when(patient.getPrescribedDrugsUnique()).thenReturn(prescriptions);
+        when(patient.getActiveAllergies()).thenReturn(new Allergy[0]);
+        try (var servlet = servlet(); var rx = mockStatic(RxPatientData.class);
+             var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
+            rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(patient);
+            definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
+            assertThat(new FrmSetupForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            verify(billing).findBillings(101, FLU_CODES);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/formVTForm.jsp");
+        }
     }
 
     @ParameterizedTest

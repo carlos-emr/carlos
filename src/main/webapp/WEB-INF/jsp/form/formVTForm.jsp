@@ -649,6 +649,11 @@
     </script>
     <body class="BodyStyle" vlink="#0000FF"
           onload="window.focus();window.resizeTo(680,760); initialize();">
+    <c:if test="${not empty requestScope.fluShotHistoryWarning}">
+        <div class="alert alert-warning" role="alert">
+            <strong><carlos:encode value="${requestScope.fluShotHistoryWarning}"/></strong>
+        </div>
+    </c:if>
     <div id="vt-form-values" hidden>
         <c:forEach var="field" items="${requestScope.formValues}">
             <span data-field="${carlos:forHtmlAttribute(field.key)}"
