@@ -64,7 +64,7 @@
 18	0	src/main/webapp/WEB-INF/jsp/admin/updatedemographicprovider.jsp
 26	0	src/main/webapp/WEB-INF/jsp/admin/uploadEntryText.jsp
 9	0	src/main/webapp/WEB-INF/jsp/administration/index.jsp
-86	0	src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf
+94	0	src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf
 36	2	src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentTypeList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp
@@ -469,7 +469,7 @@
 95	0	src/main/webapp/WEB-INF/jsp/form/graphLengthWeight.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
 101	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
-57	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
+58	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
 0	1	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp
 3	0	src/main/webapp/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp
@@ -581,7 +581,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 5	2	src/main/webapp/WEB-INF/jsp/provider/providerencountersingle.jsp
 5	0	src/main/webapp/WEB-INF/jsp/provider/providernewgroup.jsp
-71	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
+73	0	src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp
 7	0	src/main/webapp/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp
 0	1	src/main/webapp/WEB-INF/jsp/provider/providerupdatepassword.jsp
 4	0	src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp
