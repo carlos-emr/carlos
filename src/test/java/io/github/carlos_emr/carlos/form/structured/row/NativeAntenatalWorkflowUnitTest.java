@@ -64,6 +64,70 @@ class NativeAntenatalWorkflowUnitTest {
         return new NativeRowSnapshot(form, 22, 0, 0, raw, Map.of(), false, false, Map.of(), 1);
     }
 
+    private static final String BIRTH = "pg1_dateOfBirth";
+
+    private static NativeRowSnapshot birthDraft(NativeRowForm form, String year, String month, String day) {
+        var chart = new Demographic(22, "Ada", "Example");
+        chart.setYearOfBirth(year);
+        chart.setMonthOfBirth(month);
+        chart.setDateOfBirth(day);
+        return new NativeRowSnapshot(form, 22, 0, 0, NativeRowPrefill.fresh(form, chart, null, DUE), Map.of());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
+    void invalidChartBirthDateStaysVisibleUntilExplicitlyReviewed(NativeRowForm form) {
+        var fields = bindings(form);
+        var invalid = birthDraft(form, "2001", "2", "29");
+        var partial = birthDraft(form, "2001", null, "29");
+        assertNotEquals(invalid.fingerprint(), partial.fingerprint());
+        assertEquals("2001-02-29", invalid.opening().values().columns().get(BIRTH));
+        assertEquals("2001--29", partial.opening().values().columns().get(BIRTH));
+        for (var row : List.of(invalid, partial, birthDraft(form, "0000", "0", "0"))) {
+            var opening = row.opening();
+            assertTrue(opening.issues().containsKey(BIRTH));
+            var warning = (String) opening.context().get("chartWarning");
+            assertTrue(warning.contains("date of birth"));
+            assertFalse(warning.contains(row.raw().get(BIRTH)));
+            var rejected = assertThrows(IllegalArgumentException.class,
+                    () -> row.apply(fields, Map.of("pg1_moName", "Reviewed"), "123"));
+            assertEquals(warning, rejected.getMessage());
+            assertThrows(IllegalArgumentException.class,
+                    () -> row.apply(fields, Map.of(BIRTH, "31/04/2001"), "123"));
+            assertEquals("2000-02-29", row.apply(fields, Map.of(BIRTH, "29/02/2000"), "123").get(BIRTH));
+            assertNull(row.apply(fields, Map.of(BIRTH, ""), "123").get(BIRTH));
+        }
+        assertEquals("2001-02-29", invalid.raw().get(BIRTH));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
+    void validAbsentAndImportedBirthDatesKeepExistingSemantics(NativeRowForm form) {
+        var fields = bindings(form);
+        var valid = birthDraft(form, "2000", "2", "29");
+        assertEquals("29/02/2000", valid.opening().values().columns().get(BIRTH));
+        assertFalse(valid.opening().context().containsKey("chartWarning"));
+        assertEquals("2000-02-29", valid.apply(fields, Map.of(), "123").get(BIRTH));
+        var missing = birthDraft(form, null, "", " ");
+        assertNull(missing.apply(fields, Map.of(), "123").get(BIRTH));
+        assertFalse(missing.opening().context().containsKey("chartWarning"));
+        var raw = new HashMap<>(valid.raw());
+        raw.put(BIRTH, "0000-00-00");
+        raw.put(form.primary, "4");
+        var history = new NativeRowSnapshot(form, 22, 4, 4, raw, Map.of());
+        assertFalse(history.opening().context().containsKey("chartWarning"));
+        assertEquals("0000-00-00", history.apply(fields, Map.of("pg1_moName", "Reviewed"), "123").get(BIRTH));
+        assertEquals(raw, history.raw());
+    }
+
+    @Test
+    void invalidDateDoesNotHideNameWarnings() {
+        var row = sample(LATEST, 1, Map.of(BIRTH, "2001-02-29", "c_surname", "x".repeat(31)));
+        var warning = (String) row.opening().context().get("chartWarning");
+        assertTrue(warning.contains("date of birth"));
+        assertTrue(warning.contains("Surname"));
+    }
+
     @ParameterizedTest
     @EnumSource(value = NativeRowForm.class, names = {"BCAR", "BCAR2007", "BCAR2012"})
     void missingPartsDoNotLeaveNullTextOrDanglingSeparators(NativeRowForm form) {
@@ -137,7 +201,7 @@ class NativeAntenatalWorkflowUnitTest {
         imported.put(select, "");
         var prior = new NativeRowSnapshot(form, 22, 10, 10, imported, Map.of());
         assertEquals("", prior.apply(bindings(form), Map.of("pg1_priCare", "New provider"), "123").get(select));
-        assertEquals("29/02/1992", original.opening().values().columns().get("pg1_dateOfBirth"));
+        assertEquals("29/02/1992", original.opening().values().columns().get(BIRTH));
         assertEquals("Example", original.opening().values().columns().get("c_surname_3"));
         assertTrue(context.get("providerLookupUrl").toString().contains("fieldname=pg1_priCare"));
         assertEquals(!form.screening(), context.containsKey("secondaryProviderUrl"));

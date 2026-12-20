@@ -46,6 +46,7 @@ final class NativeAntenatalWorkflow {
     private static final String SECONDARY_PROVIDER = "secondaryProvider";
     private static final String SCORES_KEY = "scores";
     private static final String SYNC_TARGETS_BY_PAGE = "syncTargetsByPage";
+    private static final String BIRTH_DATE = "pg1_dateOfBirth";
     private static final String MOTHER_NAME = "pg1_moName";
 
     private NativeAntenatalWorkflow() {}
@@ -85,7 +86,7 @@ final class NativeAntenatalWorkflow {
             }
             return;
         }
-        var expected = form.dates.keySet().stream().filter(k -> visitDate(k) || "pg1_dateOfBirth".equals(k)
+        var expected = form.dates.keySet().stream().filter(k -> visitDate(k) || BIRTH_DATE.equals(k)
                 || "pg1_eddByDate".equals(k) || !form.screening() && ORIGINAL_TEXT_DATES.contains(k)).toList();
         var dates = workflow.path("manualDates");
         if (!dates.isArray() || dates.size() != expected.size()
@@ -123,7 +124,9 @@ final class NativeAntenatalWorkflow {
         values.put(MOTHER_NAME, String.join(", ", parts.stream().filter(name -> !name.isBlank()).toList()));
         applyDefaultChoices(form, values);
         var birth = NativeRowPrefill.birth(patient, "-");
-        values.put("pg1_dateOfBirth", birth.isBlank() ? null : LocalDate.parse(birth).toString());
+        // Keep partial or impossible chart dates visible in the draft. Parsing here would prevent
+        // opening the form. Validate again before insertion, including sparse page submissions.
+        values.put(BIRTH_DATE, birth.isBlank() ? null : birth);
         String family = patient.getFamilyDoctor();
         values.put("pg1_famPhy", family == null ? "" : Objects.requireNonNullElse(SxmlMisc.getXmlContent(family, "rd"), ""));
         if (!form.screening()) {
@@ -154,8 +157,19 @@ final class NativeAntenatalWorkflow {
                 ? values : Map.of();
     }
 
+    static String chartWarning(NativeRowForm form, Map<String, String> values, boolean draft) {
+        String names = nameWarning(form, values);
+        String birth = values.get(BIRTH_DATE);
+        if (!draft || birth == null || NativeRowSnapshot.date(birth, "year-first", form.maxYear()) != null) {
+            return names;
+        }
+        String warning = "The chart date of birth is incomplete or invalid. Review it on page 1 and "
+                + "correct or clear the form field before saving. This does not change the chart.";
+        return names == null ? warning : warning + " " + names;
+    }
+
     /** The chart can hold longer names than the antenatal tables. Never abbreviate a patient identity. */
-    static String nameWarning(NativeRowForm form, Map<String, String> values) {
+    private static String nameWarning(NativeRowForm form, Map<String, String> values) {
         var fields = new ArrayList<String>();
         if (!form.columns.get(SURNAME).fits(values.get(SURNAME))) fields.add("Surname (30 characters)");
         if (!form.columns.get(GIVEN_NAME).fits(values.get(GIVEN_NAME))) fields.add("Given Name (30 characters)");
@@ -171,7 +185,7 @@ final class NativeAntenatalWorkflow {
     static void project(Map<String, Object> context, NativeRowSnapshot row) {
         var form = row.form();
         if (row.source() == 0) {
-            String warning = nameWarning(form, row.raw());
+            String warning = chartWarning(form, row.raw(), true);
             if (warning != null) context.put("chartWarning", warning);
         }
         context.put("today", LocalDate.now().toString());
