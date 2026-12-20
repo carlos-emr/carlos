@@ -505,7 +505,7 @@
         //set as default "not discussed" for all radio buttons if no value is set for a group
         //e.g. if no value is found for p3_formulaFeeding9m then set p3_formulaFeeding9mNotDiscussed to checked
         function setDefaultValues() {
-            const empty = new Set(document.getElementById('frmP1').dataset.emptyChoices.split(' '));
+            const unanswered = new Set(document.getElementById('frmP1').dataset.emptyChoices.split(' '));
             var currentElem;
             var currentgroup;
             var notDiscussed;
@@ -528,7 +528,7 @@
                             if (currentgroup != currentElem) {
                                 if (!isChecked) {
                                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                                    if (notDiscussed != null && !empty.has(currentgroup)) {
+                                    if (showFormChoiceHint(notDiscussed, unanswered)) {
                                         notDiscussed.checked = true;
                                         setColour(notDiscussed);
                                     }
@@ -548,7 +548,7 @@
                 //capture last element if necessary
                 if (!isChecked) {
                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                    if (notDiscussed != null && !empty.has(currentgroup)) {
+                    if (showFormChoiceHint(notDiscussed, unanswered)) {
                         notDiscussed.checked = true;
                     }
                 }

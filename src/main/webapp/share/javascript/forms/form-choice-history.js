@@ -19,14 +19,39 @@
  */
 'use strict';
 
+const FORM_CHOICE_HINT = 'NotDiscussed';
+
+function isFormChoiceHint(field) {
+    return field?.type === 'radio' && field.name.endsWith(FORM_CHOICE_HINT);
+}
+
+// Some historic DOM IDs use a different group name. Storage follows the posted name.
+function showFormChoiceHint(field, unanswered) {
+    return isFormChoiceHint(field) && !unanswered.has(field.name.slice(0, -FORM_CHOICE_HINT.length));
+}
+
 /**
  * Legacy full-form posts omit unchecked controls, including in timed FormData snapshots.
  * A stored choice with no control must survive. Name only the choices cleared since opening.
  * Both save paths compare to the original revision until the page actually reloads.
  */
 function bindFormChoiceHistory(form, warning) {
+    const saved = Number(form.elements.namedItem('formId')?.value) > 0;
+    const selected = new Set();
+    form.addEventListener('click', ({target}) => {
+        // A clinician may explicitly click an already checked display hint.
+        if (isFormChoiceHint(target) && target.checked) selected.add(target.name);
+    });
     form.addEventListener('formdata', event => {
-        const cleared = Array.from(form.elements)
+        const fields = Array.from(form.elements);
+        if (saved) {
+            for (const field of fields) {
+                if (isFormChoiceHint(field) && !field.defaultChecked && !selected.has(field.name)) {
+                    event.formData.delete(field.name);
+                }
+            }
+        }
+        const cleared = fields
             .filter(field => ['radio', 'checkbox'].includes(field.type) && field.name
                 && !field.disabled && field.defaultChecked && !field.checked)
             .map(field => field.name);

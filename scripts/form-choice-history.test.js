@@ -26,7 +26,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 const web = path.join(__dirname, '../src/main/webapp');
 const source = fs.readFileSync(path.join(web, 'share/javascript/forms/form-choice-history.js'), 'utf8');
-const bind = vm.runInNewContext(source + '\nbindFormChoiceHistory');
+const {bindFormChoiceHistory: bind, showFormChoiceHint} = vm.runInNewContext(
+    source + '\n({bindFormChoiceHistory, showFormChoiceHint})');
 
 function field(name, type, handler) {
     const attributes = new Map([['onclick', handler]]);
@@ -36,9 +37,9 @@ function field(name, type, handler) {
 
 function open(elements, warning) {
     let submit;
+    elements.namedItem = name => elements.find(e => e.name === name);
     bind({elements, addEventListener(event, listener) {
-        assert.equal(event, 'formdata');
-        submit = listener;
+        if (event === 'formdata') submit = listener;
     }}, warning);
     return () => {
         const formData = new FormData();
@@ -86,4 +87,43 @@ test('an unsupported original code identifies the control and preserves readable
     assert.equal(notes.readOnly, true);
     assert.equal(save.disabled, true);
     assert.equal(print.disabled, false);
+});
+
+test('legacy aliases use the stored name for explicit empty groups', () => {
+    const hint = field('p2_eyesNotDiscussed', 'radio');
+    hint.id = 'p2_eyesMoveNotDiscussed';
+    assert.equal(showFormChoiceHint(hint, new Set(['p2_eyes'])), false);
+    assert.equal(showFormChoiceHint(hint, new Set()), true);
+    assert.equal(showFormChoiceHint(null, new Set()), false);
+    assert.equal(showFormChoiceHint(field(hint.name, 'text'), new Set()), false);
+});
+
+test('absent groups on saved records remain display hints until explicitly confirmed', () => {
+    for (const id of ['0', '-1', '', '42']) {
+        const hint = field('p2_eyesNotDiscussed', 'radio');
+        hint.id = 'p2_eyesMoveNotDiscussed';
+        const recorded = field('p1_cribNotDiscussed', 'radio');
+        recorded.defaultChecked = recorded.checked = true;
+        const elements = [hint, recorded];
+        elements.namedItem = name => name === 'formId' ? {value: id} : null;
+        const handlers = {};
+        bind({elements, addEventListener(event, listener) { handlers[event] = listener; }});
+        hint.checked = true;
+        function submit() {
+            const formData = new FormData();
+            for (const el of elements) if (el.checked) formData.set(el.name, 'on');
+            handlers.formdata({formData});
+            return formData;
+        }
+        assert.equal(submit().has(recorded.name), true);
+        assert.equal(submit().has(hint.name), id !== '42');
+        assert.equal(hint.checked, true);
+        handlers.click({target: hint});
+        assert.equal(submit().has(hint.name), true);
+        assert.equal(submit().has(hint.name), true);
+        hint.checked = recorded.checked = false;
+        const cleared = submit();
+        assert.equal(cleared.has(hint.name), false);
+        assert.equal(cleared.get('__clearedChoices'), recorded.name);
+    }
 });

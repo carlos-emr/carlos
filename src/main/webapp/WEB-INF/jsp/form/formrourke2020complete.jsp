@@ -533,9 +533,9 @@
                             }
 
                             if (currentgroup != currentElem) {
-                                if (!isChecked && !unanswered.has(currentgroup)) {
+                                if (!isChecked) {
                                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                                    if (notDiscussed != null) {
+                                    if (showFormChoiceHint(notDiscussed, unanswered)) {
                                         notDiscussed.checked = true;
                                         setColour(notDiscussed);
                                     }
@@ -553,9 +553,9 @@
                 }
 
                 //capture last element if necessary
-                if (!isChecked && !unanswered.has(currentgroup)) {
+                if (!isChecked) {
                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                    if (notDiscussed != null) {
+                    if (showFormChoiceHint(notDiscussed, unanswered)) {
                         notDiscussed.checked = true;
                     }
                 }

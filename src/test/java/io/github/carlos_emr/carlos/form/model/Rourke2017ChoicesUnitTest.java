@@ -63,6 +63,19 @@ class Rourke2017ChoicesUnitTest {
         return revision;
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {0})
+    void storedUnansweredChoiceSuppressesDisplayDefaultsAndSurvivesAnUnrelatedEdit(Integer raw) {
+        String hint = GROUP + "NotDiscussed";
+        var old = source(hint, raw);
+        assertThat(old.toProperties()).containsEntry("__emptyChoices", GROUP).containsEntry(hint, "")
+                .doesNotContainKey(UNAVAILABLE);
+        var revision = append(old, "5", "");
+        assertThat(revision.getBooleanValueMap()).containsOnlyKeys(hint);
+        assertThat(revision.getBooleanValue(hint)).isEqualTo(old.getBooleanValue(hint));
+    }
+
     @Test
     void omittedValuesSurviveWhileExplicitClearsAndPreviousFullPostsStillWork() {
         var recorded = source(NO, 1);

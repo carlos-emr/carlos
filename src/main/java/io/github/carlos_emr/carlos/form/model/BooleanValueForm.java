@@ -71,7 +71,9 @@ public interface BooleanValueForm {
             if (flag.unsupported()) props.setProperty("__unavailableChoices", "true");
             if (group == null || props.containsKey(key)) continue;
             props.setProperty(key, Boolean.TRUE.equals(flag.getValue()) ? "checked='checked'" : "");
-            if (flag.getValue() == null) empty.add(group);
+            // A standalone checkbox has no discussion default. A recorded radio option,
+            // even a zero or SQL null, distinguishes an empty group from an absent one.
+            if (!key.equals(group) && !Boolean.TRUE.equals(flag.getValue())) empty.add(group);
             if (flag.unsupported()) unavailable.add(key);
         }
         if (!empty.isEmpty()) props.setProperty("__emptyChoices", String.join(" ", empty));
