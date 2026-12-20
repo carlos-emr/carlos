@@ -26,6 +26,7 @@
     const status = document.getElementById('status');
     const header = name => form.elements.namedItem(name);
     let sending = false;
+    let unconfirmed = false;
     let permitted = false;
     let autosaving = false;
     let reporting = false;
@@ -57,12 +58,6 @@
         }
         permitted = false;
         sending = true;
-        queueMicrotask(() => {
-            if (event.defaultPrevented) {
-                sending = false;
-                message('Submission cancelled. Your changes have not been saved.', true);
-            }
-        });
     });
     try {
         const data = JSON.parse(document.getElementById('structured-data').dataset.payload);
@@ -411,22 +406,60 @@
             return direct || (context.pageNumber && !confirmPage) || window.confirm(action === 'saveExit'
                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?');
         }
-        function saveForm(action, page) {
+        async function saveForm(action, page) {
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
             if (dirtyOnly && !changes.pending.size) return;
             if (!confirmSave(action)) return;
-            if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
-            if (page !== undefined) hidden('nextPage').value = page;
-            permitted = true;
+            let result;
             try {
-                form.requestSubmit();
+                if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
+                if (page !== undefined) hidden('nextPage').value = page;
+                if (!form.reportValidity()) return;
+                // Run CARLOS submit hooks, including token refresh and cancellation,
+                // without navigating away from the draft on a network error.
+                permitted = true;
+                const submit = new SubmitEvent('submit', {bubbles: true, cancelable: true});
+                if (!form.dispatchEvent(submit) || !sending) {
+                    sending = false;
+                    message('Submission cancelled. Your changes have not been saved.', true);
+                    return;
+                }
+                form.inert = true;
+                result = await NativeManualSave.send(form);
             } catch {
-                sending = false;
-                message('Could not submit this form. Your changes are unsaved.', true);
+                return saveUnconfirmed('');
             } finally {
                 permitted = false;
                 header('nextPage')?.remove();
             }
+            if (Object.hasOwn(result, 'error')) return saveUnconfirmed(result.error);
+            clearInterval(timer);
+            leaving = true;
+            showReceipt(result);
+        }
+        function showReceipt(result) {
+            const notice = 'Saved revision ' + result.formId + '.';
+            message(notice + ' If this window stays open, close it and reopen the saved form from the chart.');
+            try {
+                if (result.action === 'exit') window.completeEncounterForm(window, String(result.patient), '');
+                else location.assign(result.redirect);
+            } catch {
+                message(notice + ' Could not finish navigation. Reopen the saved form from the chart.', true);
+            }
+            if (result.action === 'exit') {
+                status.append(' ', makeButton('Close window', 'xmark', () => window.close()));
+            }
+            status.scrollIntoView({block: 'nearest'});
+        }
+        function saveUnconfirmed(reason) {
+            clearInterval(timer);
+            unconfirmed = true;
+            form.inert = false;
+            sending = false;
+            message((reason || 'Could not confirm the save. Check the chart before trying again.') +
+                ' Your entries are still on this screen. Keep it open while you check.' +
+                (context.autosave ? ' Automatic saving is paused.' : ''), true);
+            status.scrollIntoView({block: 'nearest'});
         }
         function dispatch(action, page) {
             if (sending || reporting || form.inert || !actions.includes(action) && !extra.includes(action)) return;
@@ -486,8 +519,9 @@
         bindEvents();
         function bindEvents() {
             if (context.autosave && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
-            if (context.sparse) window.addEventListener('beforeunload', event => {
-                if (sending || leaving || (!reporting && !changes.pending.size)) return;
+            window.addEventListener('beforeunload', event => {
+                const unsaved = sending || unconfirmed || context.sparse && (reporting || changes.pending.size);
+                if (leaving || !unsaved) return;
                 event.preventDefault();
                 event.returnValue = true;
             });

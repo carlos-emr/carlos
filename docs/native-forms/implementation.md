@@ -19,9 +19,21 @@ The [FHIR Questionnaire contract](standards.md) defines the input identities, ty
 | Configurable layout and behavior | The package supplies the ordered layout, bounded grid dimensions, labels by stable resource key, tab and keyboard behavior, prompts, field semantics, images and workflow parameters. Reusable components use HTML5 and the CARLOS shared head with Bootstrap 5.3.8 and Font Awesome 6.7.2. Static scripts have integrity checks. | Compare matched windows at two sizes, keyboard order, focus, navigation, field changes and printed output. Preserve known spelling and punctuation differences by source. Document every intentional correction. |
 | Stable open windows | A structured window retains the exact reviewed definition across replacement. A missing opening after restart fails with a conflict unless its durable receipt proves a completed operation. An older compatible JSP may finish when the session records that it opened before installation. | Test a live install with two windows, including replay. Drain old Rourke 2017 windows before an upgrade. Its earlier writer cannot distinguish untouched defaults or preserve both immunization notes, so a pre-installation post must be refused instead of losing data. |
 
-## Package ownership and expression language
+## Manual saves and interrupted connections
+
+The shared editor sends the usual form fields to `/form/formname` with `X-Native-Manual: 1`. The submit event runs after browser validation so the CARLOS request guard can attach the current token. A cancelled submission sends nothing. The request preserves the original form encoding for multiline text. Preview, autosave, dedicated controllers and older pages keep their existing request contracts.
+
+After a commit or exact replay, the action returns a JSON receipt for the chart, revision and command. Save uses the existing local forward and reloads the saved revision. Save and Exit uses the shared encounter completion handler. A blocked close leaves the saved revision number and a close button. Only a matching receipt allows the editor to complete the operation.
+
+If the connection fails or the response is unexpected, the open tab retains the entries and warns the clinician to check the chart. Automatic saving pauses. The editor never retries automatically. Retrying the same operation with the same editor can recover a committed revision through the ledger. A changed operation cannot reuse its receipt. Test both a request that never arrived and a committed request whose reply never reached the browser. Verify that the second case creates one revision and no duplicate child records.
+
+The draft lives in the open form. Closing, reloading or losing the tab can discard unconfirmed entries. There is no cross-chart draft cache.
+
+## Vascular Tracker examination details
 
 On Vascular Tracker, the examination dates and comments describe the group. Opening an examination section makes these four shared fields available on an editable worksheet, even with diabetes and peripheral vascular disease clear. The results still depend on their diagnoses. Changing a shared date updates that group's date columns. Changing only a comment preserves the dates. An unrelated edit must preserve any differences between the original member values. Saving an inactive group must never create a measurement for it.
+
+## Package ownership and expression language
 
 Each directory has one manifest and one primary definition. A release includes the complete inventory of approved JSON, PNG, PDF and rights files. Change the release identifier and manifest when any clinical rule, label, layout, help document or calculation changes. Retain the old bytes before deploying. Never infer a new historical interpretation from current HTML, free text, timestamps or a matching table name.
 

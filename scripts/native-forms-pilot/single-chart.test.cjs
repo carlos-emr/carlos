@@ -21,7 +21,23 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {singleChart, source} = require('./single-chart.cjs');
+const {singleChart, source, verifySaveReceipt} = require('./single-chart.cjs');
+
+test('manual receipt identifies the exact saved chart, revision and combined guide', () => {
+  const receipt = {
+    formId: 799990, patient: 555005, action: 'save',
+    redirect: '/carlos/form/forwardname?form_link=formrourke2009complete.jsp&demographic_no=555005&formId=799990&saved=true'
+  };
+  verifySaveReceipt(receipt, 799990);
+  for (const id of [source, '799990', 799991, null, 2147483648]) {
+    assert.throws(() => verifySaveReceipt(receipt, id));
+  }
+  for (const change of [{formId: 799991}, {patient: 555006}, {action: 'exit'}, {unexpected: true},
+      {redirect: undefined}, {redirect: receipt.redirect.replace('saved=true', 'saved=false')},
+      {redirect: receipt.redirect.replace('555005', '555006')}, {redirect: receipt.redirect.replace('799990', '799991')}]) {
+    assert.throws(() => verifySaveReceipt({...receipt, ...change}, 799990));
+  }
+});
 
 test('guide aliases open only the imported history on the local combined guide origin', () => {
   const chart = singleChart(799990);
@@ -56,7 +72,7 @@ for (const first of [734002, 799990, 586675958]) {
     }
     for (const id of [0, ...ids]) {
       for (const readOnly of [false, true]) {
-        const allowed = readOnly ? ids.slice(0, 3) : [0, source, first + 1, first + 2];
+        const allowed = readOnly ? ids : [0, source, first + 1, first + 2];
         if (allowed.includes(id)) {
           assert.equal(chart.location(id, readOnly), 'formrourke2009complete' + chart.query(id, readOnly));
           assert.equal(chart.query(id, readOnly),

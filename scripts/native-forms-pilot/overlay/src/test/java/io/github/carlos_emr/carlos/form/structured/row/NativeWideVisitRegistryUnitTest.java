@@ -46,6 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +60,9 @@ class NativeWideVisitRegistryUnitTest {
     private static final String CATALOG = "carlos.forms.catalog";
     private static final String VIEW = "formrourke2009complete";
     private static final String DIGEST = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0";
+    private static final String FIRST_CHOICE = "p1_breastFeeding1wOk";
+    private static final String FIRST_DEFAULT = "p1_breastFeeding1wNotDiscussed";
+    private static final String SECOND_DEFAULT = "p2_breastFeeding2mNotDiscussed";
     // No topic may be inferred for these original flags from a similarly named group.
     private static final Set<String> ORIGINAL_KEYS_ONLY = Set.of(
             "p1_pkuThyroid1w", "p1_hemoScreen1w", "p1_hepatitisVaccine1w", "p1_hepatitisVaccine1m",
@@ -139,6 +143,125 @@ class NativeWideVisitRegistryUnitTest {
                 .containsEntry("p1_pConcern2w", "original\r\nvalue");
         assertThat(prior.selected().raw()).containsEntry("c_birthRemarks", "old\nimport")
                 .containsEntry("p1_pConcern2w", "original\r\nvalue");
+    }
+
+    @Test
+    void shouldInitializeOnlyTheOriginal347Choices_whenCreatingANewVisitWithPriorHistory() {
+        // Given a fresh visit, even though the chart already has a previous revision
+        var visit = freshVisit();
+        var before = visit.selected().raw();
+        var expected = new LinkedHashMap<>(before);
+        var perPage = new int[4];
+        for (var field : current.bindings().fields()) {
+            if (field.key().endsWith("NotDiscussed")) {
+                expected.put(field.key(), "1");
+                perPage[field.page() - 1]++;
+            }
+        }
+        expected.put("provider_no", "8");
+        expected.put("c_birthRemarks", "First visit");
+
+        // When the clinician changes only a narrative answer
+        var saved = apply(visit, Map.of("c_birthRemarks", "First visit"));
+
+        // Then the four groups without a default and every other column retain their source values
+        assertThat(current.bindings().groups()).hasSize(351);
+        assertThat(perPage).containsExactly(69, 79, 91, 108);
+        assertThat(saved).isEqualTo(expected);
+        assertThat(before).containsEntry(FIRST_DEFAULT, "0");
+        assertThat(visit.opening(current.bindings(), new HashMap<>()).values().flags()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepReplacementsAndExplicitClears_whenCreatingAndReopeningAVisit() {
+        // Given one replacement and one explicitly cleared group
+        var visit = freshVisit();
+        var answers = Map.of(FIRST_CHOICE, "on", FIRST_DEFAULT, "", SECOND_DEFAULT, "");
+
+        // When the next edit touches only a narrative answer
+        var first = apply(visit, answers);
+        var reopened = storedVisit(first, false, NativeWideArchive.Supplement.NONE);
+        var flags = reopened.opening(current.bindings(), new HashMap<>()).values().flags();
+        var updated = apply(reopened, Map.of("c_birthRemarks", "Later"));
+
+        // Then reopening neither resets the selected answer nor fills the cleared group
+        assertThat(flags).containsEntry(FIRST_CHOICE, true).containsEntry(FIRST_DEFAULT, false)
+                .containsEntry(SECOND_DEFAULT, false).containsEntry("p3_breastFeeding9mNotDiscussed", true);
+        assertThat(updated).containsEntry(FIRST_CHOICE, "1").containsEntry(FIRST_DEFAULT, "0")
+                .containsEntry(SECOND_DEFAULT, "0");
+        assertThat(defaultCount(updated)).isEqualTo(345);
+        assertThatThrownBy(() -> apply(visit, Map.of(FIRST_CHOICE, "on", FIRST_DEFAULT, "on")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldPreserveEveryUntouchedState_whenReopeningAnExistingVisit() {
+        // Given a saved record with an empty group, a null and a historical conflict
+        var original = NativeWideVisitSnapshotUnitTest.chart();
+        original.put(FIRST_DEFAULT, null);
+        original.put("p3_breastFeeding9mNotDiscussed", "1");
+        original.put("p3_breastFeeding9mOk", "1");
+        original.put("p4_breastFeeding18mNotDiscussed", "7");
+        var prior = storedVisit(original, true, NativeWideArchive.Supplement.NONE);
+        var expected = new LinkedHashMap<>(prior.selected().raw());
+        expected.put("provider_no", "8");
+        expected.put("c_birthRemarks", "Later");
+
+        // When an unrelated note is saved
+        var opening = prior.opening(current.bindings(), new HashMap<>());
+        var result = apply(prior, Map.of("c_birthRemarks", "Later"));
+
+        // Then both the original value presence and the raw flags survive
+        assertThat(opening.values().flags()).containsEntry(FIRST_DEFAULT, null).containsEntry(SECOND_DEFAULT, false);
+        assertThat(result).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldUseTheSameInitialChoicesForPreviewAndReport_whenSavingAFreshVisit() throws IOException {
+        // Given a new visit with a single replacement
+        var visit = freshVisit();
+        var answers = Map.of(FIRST_CHOICE, "on");
+
+        // When preview and save each project the original draft
+        var preview = apply(visit, answers);
+        var reopened = storedVisit(apply(visit, answers), false, NativeWideArchive.Supplement.NONE);
+
+        // Then both documents contain the exact remaining initial selections
+        assertThat(defaultCount(preview)).isEqualTo(346);
+        assertThat(printedDefaults(preview)).isEqualTo(346);
+        assertThat(printedDefaults(reopened.selected().raw())).isEqualTo(346);
+        assertThat(visit.selected().raw()).containsEntry(FIRST_CHOICE, "0");
+    }
+
+    private NativeWideVisitSnapshot freshVisit() {
+        var chart = NativeWideVisitSnapshotUnitTest.chart();
+        return new NativeWideVisitSnapshot(17, 0, 5, new NativePartitionedStore.Source(chart, false), chart, "Female");
+    }
+
+    private static NativeWideVisitSnapshot storedVisit(Map<String, String> raw, boolean imported,
+                                                        NativeWideArchive.Supplement supplement) {
+        var row = new LinkedHashMap<>(raw);
+        row.put("ID", "6");
+        return new NativeWideVisitSnapshot(17, 6, 6, new NativePartitionedStore.Source(row, imported, supplement),
+                NativeWideVisitSnapshotUnitTest.chart(), "Female");
+    }
+
+    private Map<String, String> apply(NativeWideVisitSnapshot visit, Map<String, String> edits) {
+        var opening = visit.opening(current.bindings(), new HashMap<>());
+        return visit.apply(current.bindings(), opening.fingerprint(), "8", edits);
+    }
+
+    private static long defaultCount(Map<String, String> row) {
+        return row.entrySet().stream()
+                .filter(entry -> entry.getKey().endsWith("NotDiscussed") && "1".equals(entry.getValue())).count();
+    }
+
+    private long printedDefaults(Map<String, String> row) throws IOException {
+        try (var report = Loader.loadPDF(NativeWideVisitPdf.render(current, row, "Female", false))) {
+            var reader = new PDFTextStripper();
+            reader.setStartPage(5);
+            return Pattern.compile("Not\\s+discussed").matcher(reader.getText(report)).results().count();
+        }
     }
 
     @Test
@@ -225,7 +348,22 @@ class NativeWideVisitRegistryUnitTest {
         }
         assertThat(entries).filteredOn(entry -> entry.get("topic").isBlank())
                 .extracting(entry -> entry.get("key")).containsExactlyInAnyOrderElementsOf(ORIGINAL_KEYS_ONLY);
+        assertNoDefaultsOnBcImport(physical.keySet(), flags);
         assertFlagsPrinted(supplement, expected);
+    }
+
+    private void assertNoDefaultsOnBcImport(Set<String> physical, Map<String, String> flags) {
+        var projection = NativeWideVisitSnapshotUnitTest.chart();
+        projection.replaceAll((key, value) -> physical.contains(key) ? value : null);
+        var supplement = new NativeWideArchive.Supplement(6, flags);
+        var prior = storedVisit(projection, true, supplement);
+        var saved = apply(prior, Map.of("c_birthRemarks", "Later"));
+        assertThat(prior.selected().supplement().values()).containsExactlyEntriesOf(flags);
+        assertThat(saved).containsEntry(FIRST_DEFAULT, null).containsEntry(SECOND_DEFAULT, null);
+        assertThat(defaultCount(saved)).isZero();
+        projection.forEach((key, value) -> {
+            if (!physical.contains(key)) assertThat(saved).containsEntry(key, null);
+        });
     }
 
     private void assertFlagsPrinted(NativeWideArchive.Supplement supplement, String expected) throws IOException {

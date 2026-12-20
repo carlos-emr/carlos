@@ -26,7 +26,7 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {chromium} = require('playwright');
-const {singleChart, source: src, combined: route} = require('./single-chart.cjs');
+const {singleChart, source: src, combined: route, verifySaveReceipt} = require('./single-chart.cjs');
 const base = 'http://127.0.0.1:13657/carlos';
 const origin = new URL(base).origin;
 const klass = 'Rourke2009',
@@ -302,11 +302,17 @@ async function save(page, source, changes, stale = false) {
   assert.deepEqual(row(src), original);
   const button = page.locator('button[data-action=save]').first();
   await button.focus();
+  const editor = stale ? await page.locator('#native-form').elementHandle() : null;
+  const location = page.url();
   const pending = page.waitForResponse(r => new URL(r.url()).pathname === '/carlos/form/formname' && r.request().method() === 'POST', {
     timeout: 70000
   });
   await button.click();
   const result = await pending;
+  assert.equal(result.request().headers()['x-native-manual'], '1');
+  assert.equal(result.request().resourceType(), 'xhr');
+  assert.equal(result.status(), stale ? 409 : 200);
+  const receipt = stale ? null : await result.json();
   const command = new URLSearchParams(result.request().postData());
   const patch = JSON.parse(command.get('nativePatch'));
   for (const key of ['c_birthRemarks', 'p1_pConcern2w']) assert(!command.has(key), 'Unexpected raw answer');
@@ -323,18 +329,27 @@ async function save(page, source, changes, stale = false) {
   for (const k of Object.keys(changes)) assert(Object.hasOwn(patch, k), 'Missing changed key ' + k);
   assert(info.keys.every(k => Object.hasOwn(changes, k) || k.startsWith('p1_breastFeeding1w')), 'Unexpected additional answers');
   if (stale) {
-    assert.equal(result.status(), 409);
+    await page.locator('#status.alert-danger:visible').waitFor();
+    assert.equal(page.url(), location);
+    assert(await editor.evaluate(form => form.isConnected && !form.inert));
+    assert.equal(await target(page, 'p2_pConcern4m').inputValue(), changes.p2_pConcern4m);
+    assert.deepEqual(row(source), previous);
     assert.deepEqual(rows(), before);
+    info.draftRetained = true;
+    write();
     return;
   }
-  assert.equal(result.status(), 302);
-  await page.waitForFunction(source => Number(document.getElementById('native-form')?.elements.namedItem('formId').value) > source, source, {
+  assert.equal(result.headers()['content-type'].split(';')[0].trim(), 'application/json');
+  verifySaveReceipt(receipt, latest());
+  await page.waitForFunction(id => document.getElementById('native-form')?.elements.namedItem('formId').value === id, String(receipt.formId), {
     timeout: 60000
   });
   await page.waitForLoadState('load');
   const after = rows(),
     id = after.at(-1),
     saved = row(id);
+  assert.equal(receipt.formId, id);
+  info.receipt = receipt;
   info.id = id;
   assert.equal(after.length, before.length + 1);
   assert(id > source);
@@ -393,21 +408,21 @@ async function pdf(name, response) {
     notesUrl: 3
   }).find(([k]) => name.endsWith(k));
   assert.equal(n, short ? short[1] : 11);
-  if (!short) assert.equal(result.notDiscussed, name.startsWith('source-') ? 347 : 346);
+  if (!short) assert.equal(result.notDiscussed, name.startsWith('source-') || name.startsWith('fresh-') ? 347 : 346);
   evidence.reports.push(result);
   write();
   return text;
 }
 
-async function reportSaved(id, name) {
+async function reportSaved(id, name, reports = ['printUrl', 'fullReportUrl', 'notesUrl', 'lengthUrl', 'headUrl']) {
   const page = await open(id, 'history-' + id, true);
   const links = await page.evaluate(() => JSON.parse(document.getElementById('structured-data').dataset.payload).context);
-  const reports = ['printUrl', 'fullReportUrl', 'notesUrl', 'lengthUrl', 'headUrl'];
   for (const key of reports) {
     assert(links[key]?.startsWith('/carlos/form/'), 'Missing ' + key);
     const url = new URL(links[key], origin);
     assert.equal(url.origin, origin);
     assert.equal(url.searchParams.get('demographic_no'), '555005');
+    if (key === 'fullReportUrl') assert.equal(url.searchParams.get('formId'), String(id));
     const response = await ctx.request.get(url.href, {
       maxRedirects: 0
     });
@@ -423,17 +438,17 @@ async function reportSaved(id, name) {
 
 async function preview(id) {
   const before = rows(),
-    previous = row(id);
-  const page = await open(id, 'preview');
+    previous = id ? row(id) : null;
+  const page = await open(id, id ? 'preview' : 'fresh-preview');
   await target(page, 'p1_pNutrition1w').fill('Unsaved review');
   const result = page.waitForResponse(r => new URL(r.url()).pathname === '/carlos/form/formname' && r.request().method() === 'POST', {
     timeout: 65000
   });
   await page.locator('button[data-action=browserPrint]').first().click();
-  const text = await pdf('preview-all', await result);
+  const text = await pdf(id ? 'preview-all' : 'fresh-preview', await result);
   assert(text.includes('Unsaved review'), 'Unsaved supplemental item not printed');
   assert.deepEqual(rows(), before);
-  assert.deepEqual(previous, row(id));
+  if (id) assert.deepEqual(previous, row(id));
   await page.close();
 }
 
@@ -469,6 +484,7 @@ async function exercise() {
   await preview(latest());
   await reportSaved(src, 'source');
   await reportSaved(changed, 'latest');
+  await preview(0);
   const page = await open(0, 'new');
   const created = await save(page, 0, {
     c_birthRemarks: 'Reviewed after import',
@@ -479,6 +495,11 @@ async function exercise() {
   });
   await page.close();
   assert.equal(row(created).c_birthRemarks, 'Reviewed after \r\nimport');
+  const defaults = keys.filter(key => key.endsWith('NotDiscussed'));
+  assert.equal(defaults.length, 347);
+  const fresh = row(created);
+  assert(defaults.every(key => fresh[key] === '1'), 'Missing initial choices on the new visit');
+  await reportSaved(created, 'fresh', ['fullReportUrl']);
   const ids = rows();
   assert.deepEqual(ids, [src, updated, changed, created]);
   for (const id of ids) await (await open(id, 'release-' + id, id !== latest())).close();
@@ -495,7 +516,7 @@ async function exercise() {
   const pins = sql("SELECT COUNT(*) FROM native_form_ledger WHERE native_table='formRourke2009' " +
       "AND demographic_no=555005 AND lastUpdateUser='999998' AND LOWER(HEX(manifest_sha256))='" + release + "'");
   assert.equal(pins, '4');
-  assert.equal(evidence.reports.length, 11);
+  assert.equal(evidence.reports.length, 13);
   assert.deepEqual(evidence.errors, []);
   assert(evidence.comparisons.every(c => c.matched), 'Stock images differ. Review the captured screenshots.');
   evidence.ok = true;

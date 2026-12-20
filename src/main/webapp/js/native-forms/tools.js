@@ -98,17 +98,18 @@ class NativeTools {
     static post(url, params, autosave = false) {
         return NativeTools.request(url, params, {autosave});
     }
-    static request(url, params, {autosave = false, pdf = false}) {
+    static request(url, params, {autosave = false, pdf = false, manual = false}) {
         return new Promise((resolve, reject) => {
             const request = new XMLHttpRequest();
             request.open('POST', NativeTools.local(url));
             request.timeout = 60000;
             request.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
+            if (manual) request.setRequestHeader('X-Native-Manual', '1');
             if (pdf) request.responseType = 'blob';
             if (autosave) request.setRequestHeader('X-Native-Autosave', '1');
             request.onload = () => {
                 // A PDF rendering failure can follow a committed save. Keep its receipt headers.
-                if (pdf) return resolve(request);
+                if (pdf || manual) return resolve(request);
                 if (request.status !== 200) return reject(new Error('Request rejected'));
                 try {
                     const data = JSON.parse(request.responseText);
@@ -1499,5 +1500,60 @@ class NativeObservations {
             this.changes.setText(output, result);
             if (raw && !result) this.tools.message('No estimate available. Review creatinine, age and recorded sex.', true);
         });
+    }
+}
+
+// Interactive saves must stay on the current chart until the server acknowledges
+// the committed revision. The draft lives only in the controls on this page.
+class NativeManualSave {
+    static async send(form) {
+        const endpoint = NativeTools.local(form.getAttribute('action'));
+        const params = new URLSearchParams();
+        for (const [key, value] of new FormData(form)) {
+            // Match application/x-www-form-urlencoded for multi-line legacy fields.
+            // Escaped newlines inside nativePatch are JSON and stay untouched.
+            if (typeof value !== 'string') throw new Error('Unexpected form part');
+            params.append(key, value.replaceAll(/\r\n?|\n/g, '\r\n'));
+        }
+        const response = await NativeTools.request(endpoint, params, {manual: true});
+        if (response.status !== 200) return {error: this.failure(response)};
+        const contentType = response.getResponseHeader('Content-Type') ?? '';
+        if (response.responseURL !== new URL(endpoint, location.origin).href ||
+                contentType.split(';')[0].trim().toLowerCase() !== 'application/json')
+            throw new Error('Missing save receipt');
+        const result = JSON.parse(response.responseText);
+        this.verify(result, params, endpoint);
+        return result;
+    }
+    static verify(result, params, endpoint) {
+        const identifier = id => Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
+        if (!identifier(result?.formId) || !identifier(result.patient) ||
+                String(result.formId) === params.get('formId') ||
+                String(result.patient) !== params.get('demographic_no') ||
+                result.action !== params.get('submit') || !['save', 'exit'].includes(result.action))
+            throw new Error('Unexpected saved revision');
+        if (result.action === 'exit') {
+            if (Object.hasOwn(result, 'redirect')) throw new Error('Unexpected redirect');
+            return;
+        }
+        const url = new URL(NativeTools.local(result.redirect), location.origin);
+        const query = url.searchParams;
+        if (!endpoint.endsWith('/form/formname') || url.pathname !== new URL('forwardname', location.origin + endpoint).pathname ||
+                url.hash || !query.get('form_link') || query.get('saved') !== 'true' ||
+                !params.has('nextPage') && query.get('form_link') !== params.get('form_link') ||
+                query.get('demographic_no') !== String(result.patient) || query.get('formId') !== String(result.formId) ||
+                query.get('appointmentNo') !== params.get('appointmentNo') ||
+                new Set(query.keys()).size !== query.size || query.size !== (params.has('appointmentNo') ? 5 : 4))
+            throw new Error('Unexpected saved form location');
+    }
+    static failure(response) {
+        if (response.status === 409) return 'This form has changed. Check the latest saved record before continuing.';
+        if (response.status === 400) return 'CARLOS could not accept this submission. Check the form before continuing.';
+        if (response.status === 503 && response.getResponseHeader('Content-Type')?.startsWith('text/html')) {
+            const errorPage = new DOMParser().parseFromString(response.responseText, 'text/html');
+            const notice = errorPage.querySelector('#native-form-time, #native-form-storage')?.textContent.trim();
+            if (notice) return notice;
+        }
+        return '';
     }
 }

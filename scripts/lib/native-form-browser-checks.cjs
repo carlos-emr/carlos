@@ -138,7 +138,7 @@ const synthetic = () => ({
     context: {...context}, images: {'assets/scale.png': png}, banner: png, readOnly: false
 });
 
-async function mount(browser, payload, {xhr, clock = false, invalid = false, audit = false, dismiss} = {}) {
+async function mount(browser, payload, {xhr, clock = false, invalid = false, audit = false, dismiss, deliverSubmit = false} = {}) {
     const page = await browser.newPage();
     const errors = [];
     const dialogs = [];
@@ -161,7 +161,7 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
     if (clock) await page.clock.install();
     await page.goto('http://fixture.invalid/form/launch');
     await loadStyles(page, payload.context.geometry);
-    await page.evaluate(({data, studyID}) => {
+    await page.evaluate(({data, studyID, deliverSubmit}) => {
         document.getElementById('structured-data').dataset.payload = data;
         const form = document.getElementById('native-form');
         form.elements.namedItem('demographic_no').value = '42';
@@ -169,11 +169,11 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
         if (studyID !== undefined) form.elements.namedItem('studyID').value = studyID;
         form.elements.namedItem('structuredEditor').value = 'fixture';
         window.posts = [];
-        form.addEventListener('submit', event => {
+        if (deliverSubmit !== true) form.addEventListener('submit', event => {
             event.preventDefault();
             window.posts.push(Object.fromEntries(new FormData(form)));
         });
-    }, {data: JSON.stringify(payload), studyID: payload.context.studyID});
+    }, {data: JSON.stringify(payload), studyID: payload.context.studyID, deliverSubmit});
     if (audit) await page.evaluate(() => {
         // Inspect registrations, not just button text. This is isolated to the offline test document.
         const events = new WeakMap();
@@ -2040,6 +2040,7 @@ async function nativeBrowserChecks(browser) {
     await workflowChecks(browser);
     await rehabCalculationChecks(browser);
     await rehabChecks(browser);
+    await require('./native-manual-save-browser-checks.cjs')(browser, mount);
     await autosaveChecks(browser);
     await measurementChecks(browser);
     await chartImportChecks(browser);

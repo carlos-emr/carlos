@@ -29,6 +29,18 @@ const guidePaths = new Map([
   [3, 'formrourke2009p3'], [4, 'formrourke2009p4']
 ]);
 
+// Derive the exact next location independently from the confirmed database revision.
+function verifySaveReceipt(receipt, id) {
+  assert(Number.isSafeInteger(id) && id > source && id <= maxId, 'Invalid saved revision');
+  assert.deepEqual(receipt, {
+    formId: id,
+    patient: 555005,
+    action: 'save',
+    redirect: '/carlos/form/forwardname?form_link=' + combined +
+        '.jsp&demographic_no=555005&formId=' + id + '&saved=true'
+  });
+}
+
 // A single-chart rehearsal has one imported row, two edits, then one fresh record.
 // Admit a generated ID only after the browser, ledger and stored answers agree.
 function singleChart(firstId) {
@@ -45,9 +57,10 @@ function singleChart(firstId) {
     },
     query(id, readOnly) {
       assert.equal(typeof readOnly, 'boolean');
-      // The only seven views used by this trial. Never accept a route, chart or provider from SQL.
+      // A verified new revision also needs its read-only, saved report.
+      // Never accept a route, chart or provider from SQL.
       const position = ids.indexOf(id);
-      const allowed = readOnly ? [0, 1, 2].includes(position) : id === 0 || [0, 2, 3].includes(position);
+      const allowed = readOnly ? position >= 0 : id === 0 || [0, 2, 3].includes(position);
       assert(allowed, 'Unknown synthetic revision or mode');
       return '?demographic_no=555005&formId=' + String(id) + '&provNo=999998' + (readOnly ? '&view=1' : '');
     },
@@ -60,4 +73,4 @@ function singleChart(firstId) {
   };
 }
 
-module.exports = {singleChart, source, combined};
+module.exports = {singleChart, source, combined, verifySaveReceipt};

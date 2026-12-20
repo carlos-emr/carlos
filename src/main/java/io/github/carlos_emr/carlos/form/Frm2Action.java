@@ -111,12 +111,7 @@ public final class Frm2Action extends ActionSupport {
                             request.getRemoteAddr(), Integer.toString(saved.patient()));
                 }
                 if (saved.responseWritten()) return NONE;
-                if (saved.exit()) {
-                    request.setAttribute(SAVE_SUCCESS, true);
-                    return "exit";
-                }
-                sendForwardNameRedirect(forwardNameRedirectUrl(request.getContextPath(), saved.link(),
-                        "save?demographic_no=" + saved.patient() + "&formId=" + saved.id() + saved.appointmentQuery()));
+                return completeStructuredSave(saved);
             } catch (SecurityException denied) {
                 throw denied;
             } catch (IOException | RuntimeException failure) {
@@ -462,6 +457,31 @@ public final class Frm2Action extends ActionSupport {
     /** Read by the {@code ${savedFormId}} in struts-form.xml's print and graph result locations. */
     public int getSavedFormId() {
         return savedFormId;
+    }
+
+    /** Acknowledge only a committed manual save or its exact replay. Other clients keep the document response. */
+    private String completeStructuredSave(NativeFormController.Saved saved) throws IOException {
+        if ("1".equals(request.getHeader("X-Native-Manual"))) {
+            var receipt = objectMapper.createObjectNode()
+                    .put("formId", saved.id())
+                    .put("patient", saved.patient())
+                    .put("action", saved.exit() ? "exit" : "save");
+            if (!saved.exit()) receipt.put("redirect", structuredSaveUrl(saved));
+            response.setContentType("application/json");
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            objectMapper.writeValue(response.getOutputStream(), receipt);
+        } else if (saved.exit()) {
+            request.setAttribute(SAVE_SUCCESS, true);
+            return "exit";
+        } else {
+            sendForwardNameRedirect(structuredSaveUrl(saved));
+        }
+        return NONE;
+    }
+
+    private String structuredSaveUrl(NativeFormController.Saved saved) {
+        return forwardNameRedirectUrl(request.getContextPath(), saved.link(),
+                "save?demographic_no=" + saved.patient() + "&formId=" + saved.id() + saved.appointmentQuery());
     }
 
     static String forwardNameRedirectUrl(String contextPath, String formLink, String actionForward) {

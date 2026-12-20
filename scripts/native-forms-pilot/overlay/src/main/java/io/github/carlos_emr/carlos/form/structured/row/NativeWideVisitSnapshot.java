@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
+import io.github.carlos_emr.carlos.form.structured.service.InitialRadioChoices;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
 import io.github.carlos_emr.carlos.form.structured.service.VisitValidator;
@@ -127,7 +128,8 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
         for (var field : bindings.fields()) {
             String key = field.key(), value = raw.get(key);
             if (field.kind().flag()) {
-                // A displayed empty-group hint must not silently become a persisted answer.
+                // Only an unsaved visit may show the pinned edition's initial radio choices.
+                // Represent every historical key, including SQL NULL, so it cannot receive a hint.
                 if (source > 0) flags.put(key, value == null ? null : "1".equals(value));
                 if (value != null && !"1".equals(value) && !"0".equals(value)) issues.put(key, Issue.UNRECOGNIZED.code());
             } else columns.put(key, scalar(key, value));
@@ -198,6 +200,8 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
             row.put(key, value);
         }
         VisitValidator.validate(bindings, before, after);
+        InitialRadioChoices.forNewRecord(bindings, source, patch.keySet(), key -> "0".equals(row.get(key)))
+                .forEach(key -> row.put(key, "1"));
         for (var group : bindings.groups()) {
             if (Collections.disjoint(group, patch.keySet())) continue;
             int count = 0;

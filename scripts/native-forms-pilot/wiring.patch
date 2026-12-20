@@ -230,20 +230,7 @@
              report: key => tools.report(key),
              referral: () => tools.referral.open(),
              provider: key => tools.directory.open(key),
-@@ -415,7 +416,11 @@
-             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
-             if (dirtyOnly && !changes.pending.size) return;
-             if (!confirmSave(action)) return;
--            if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
-+            try {
-+                if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
-+            } catch {
-+                return message('Could not prepare the changed answers. Your changes are unsaved.', true);
-+            }
-             if (page !== undefined) hidden('nextPage').value = page;
-             permitted = true;
-             try {
-@@ -511,6 +516,7 @@
+@@ -511,6 +512,7 @@
              NativeRowHeights.align(view);
          }
          showForm();
