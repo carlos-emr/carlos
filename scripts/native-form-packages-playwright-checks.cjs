@@ -56,12 +56,13 @@ function packages(roots) {
             assert(layouts.some(layout => layout.name === 'form.json' && layout.doc.id === manifest.id));
             const variants = guideVariants(assets, manifest);
             assert.equal(layouts.length, variants.size, 'Unexpected form layout');
-            for (const layout of layouts) {
-                const variant = variants.get(layout.name);
+            const screens = layouts.map(({name, doc}) => {
+                const variant = variants.get(name);
                 assert(variant, 'Missing layout declaration');
-                Object.assign(layout, layoutContext(variant, pictures));
-            }
-            result.set(entry.name, {layouts, pictures});
+                const {context, banner, specialized} = layoutContext(variant, pictures);
+                return {name, doc, context, banner, specialized};
+            });
+            result.set(entry.name, {layouts: screens, pictures});
         }
     }
     assert(result.size, 'Supply one or more installed package directories');
@@ -70,17 +71,16 @@ function packages(roots) {
 
 function layoutContext(assets, pictures) {
     const geometry = projectGeometry(assets);
-    const scoring = assets.get('assets/scoring.json');
-    const context = {scoring, layout: assets.get('assets/presentation.json')?.layout};
+    const guide = geometry && ['links', 'spread'].includes(geometry.navigation.mode);
+    const context = guide ? guideContext(geometry, assets) : {};
+    context.scoring = assets.get('assets/scoring.json');
+    context.layout = assets.get('assets/presentation.json')?.layout;
     let banner;
     if (geometry) {
         const workflow = assets.get('assets/workflow.json');
         banner = pictures[workflow?.banner];
         if (workflow?.banner) assert(banner, 'Missing approved banner');
         context.geometry = geometry;
-        if (['links', 'spread'].includes(geometry.navigation.mode)) {
-            Object.assign(context, guideContext(geometry, assets));
-        }
         if (['single', 'pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
             applySyntheticRow(context, workflow, geometry.navigation);
             if (geometry.navigation.mode === 'variant') {
