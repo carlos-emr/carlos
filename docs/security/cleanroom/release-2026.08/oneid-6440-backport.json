@@ -257,7 +257,7 @@
     {
       "path": "database/mysql/schema-contract/o19-pre-copy-transitions.json",
       "originBucket": "develop-a1b20daa592",
-      "sha256": "c45ecad5e7f0b84d73beb665a3164c5976e0b2810ec006643a3c9ec7e67ba8e7",
+      "sha256": "c7c35372b6c7f7341bf1b9ce779b1caad4e6579b3fd385a3d2cf21f35cb19847",
       "adaptationCategory": "host-wiring-and-governance-adaptation",
       "justification": "Hunk-selective release/2026.08 host wiring, schema/catalogue/WAF/nginx/.deb governance, or coexistence test adaptation preserving merged #7287 Mobile OAuth 2.0 and Track 1 clean-room changes",
       "sourceSha256": "91db3dc884c656448793906dbb7099368eb34d06b6ad6f71b6c4a33c8f7aebad"
