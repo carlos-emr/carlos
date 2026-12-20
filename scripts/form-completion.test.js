@@ -245,7 +245,8 @@ test('the legacy chart refresh uses encounterConfig and rejects conflicting conf
 
 test('the generic Save and Exit page supplies either legacy or BC-AR patient parameter to the shared completion helper', () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/close.jsp'), 'utf8');
-  assert.match(page, /defer src="[^"]+\/js\/completeEncounterPopup\.js"/);
+  assert.match(page, /defer src="[^"]+\/form\/form-completion\.js\?v=2"/);
+  assert.match(page, /defer src="[^"]+\/js\/completeEncounterPopup\.js\?v=2"/);
   assert.match(page, /data-demographic-no="\$\{carlos:forHtmlAttribute\(/);
   const f = fixture();
   const listeners = {};
