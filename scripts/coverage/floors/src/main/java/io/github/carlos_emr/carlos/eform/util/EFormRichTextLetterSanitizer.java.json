@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRichTextLetterSanitizer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 162,
+    "lines": 80.86,
+    "instructions": 84.01,
+    "branches": 62.12,
+    "sourceBlob": "6ce401c8a4fe0c163eddcdbdfe35e2d20236fe9a"
+  },
+  "evidenceSha256": "f09a05c39f5148796d7491f79f2304c4b853dbd48c4d1867c31d76ae880411a3"
+}
