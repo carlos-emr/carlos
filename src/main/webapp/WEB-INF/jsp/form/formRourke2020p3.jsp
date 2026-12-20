@@ -85,6 +85,11 @@
     }
 
 
+    pageContext.setAttribute("graphPatient", demoNo);
+    pageContext.setAttribute("graphProvider", provNo);
+    pageContext.setAttribute("graphRevision", formId);
+    pageContext.setAttribute("growthCharts", growthCharts);
+
     String formTable = "formGrowth0_36";
     String formName = "Growth 0-36m";
     String growthChartURL = "";
@@ -129,8 +134,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="<%=demoNo%>" provider="<%=provNo%>"
-                                       revision="<%=formId%>" lengthConfig="<%=growthCharts[0]%>" headConfig="<%=growthCharts[1]%>"/>
+            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
     </tr>
 </table>
@@ -1467,8 +1473,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="<%=demoNo%>" provider="<%=provNo%>"
-                                       revision="<%=formId%>" lengthConfig="<%=growthCharts[0]%>" headConfig="<%=growthCharts[1]%>"/>
+            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
 
     </tr>

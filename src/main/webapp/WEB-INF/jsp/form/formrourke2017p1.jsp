@@ -90,6 +90,11 @@
         growthCharts[1] = new String("GrowthChartRourke2009Boys2&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic3&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic4&__graphType=HEAD_CIRC&__template=GrowthChartRourke2009Boyspg2");
     }
 
+    pageContext.setAttribute("graphPatient", demoNo);
+    pageContext.setAttribute("graphProvider", provNo);
+    pageContext.setAttribute("graphRevision", formId);
+    pageContext.setAttribute("growthCharts", growthCharts);
+
     String formTable = "formGrowth0_36";
     String formName = "Growth 0-36m";
     String growthChartURL = "";
@@ -139,8 +144,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <guides:legacyGrowthGraphs formClass="Rourke2017" patient="<%=demoNo%>" provider="<%=provNo%>"
-                                       revision="<%=formId%>" lengthConfig="<%=growthCharts[0]%>" headConfig="<%=growthCharts[1]%>"/>
+            <guides:legacyGrowthGraphs formClass="Rourke2017" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
     </tr>
 </table>
@@ -1463,8 +1469,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center">
-            <guides:legacyGrowthGraphs formClass="Rourke2017" patient="<%=demoNo%>" provider="<%=provNo%>"
-                                       revision="<%=formId%>" lengthConfig="<%=growthCharts[0]%>" headConfig="<%=growthCharts[1]%>"/>
+            <guides:legacyGrowthGraphs formClass="Rourke2017" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
     </tr>
 </table>
