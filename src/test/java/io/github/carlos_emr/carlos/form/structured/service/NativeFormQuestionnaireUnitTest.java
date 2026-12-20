@@ -23,13 +23,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -88,6 +95,102 @@ class NativeFormQuestionnaireUnitTest {
     @Test
     void reconstructsNativeControlsFromItemsAndInlineLayout() throws Exception {
         assertThat(project(resource(TEMPLATE))).isEqualTo(JSON.readTree(LEGACY));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.4.0", "0.4.1", "2.1.0"})
+    void onlyDistinctVerifiedArchivePinsPermitEarlyQuestionnaires(String release, @TempDir Path root) throws Exception {
+        var folder = root.resolve("sample");
+        var digest = writeArchive(folder, release);
+        var active = "1".repeat(64);
+        var route = route(digest, active);
+        var service = new InstalledFormService();
+        var archived = service.load(root, route, digest);
+        assertThat(archived.manifestDigest()).isEqualTo(digest);
+        assertThat(archived.form().release()).isEqualTo(release);
+        assertThat(archived.definition()).isEqualTo(JSON.readTree(folder.resolve("form.json").toFile()));
+
+        assertThatThrownBy(() -> service.discover(root)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, route.id())).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, route, null)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, route(digest, digest), digest)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, route(digest, null), digest)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, route, "2".repeat(64)))
+                .isInstanceOf(IOException.class).hasMessageContaining("Unreviewed");
+        var manifest = folder.resolve("manifest.json");
+        var bytes = Files.readAllBytes(manifest);
+        Files.writeString(manifest, "{}", java.nio.file.StandardOpenOption.APPEND);
+        assertThatThrownBy(() -> service.load(root, route, digest))
+                .isInstanceOf(IOException.class).hasMessageContaining("expected digest");
+        Files.write(manifest, bytes);
+        Files.writeString(folder.resolve(NativeQuestionnaire.PRIMARY), "{}");
+        assertThatThrownBy(() -> service.load(root, route, digest))
+                .isInstanceOf(IOException.class).hasMessageContaining("Digest mismatch");
+    }
+
+    private static NativeFormCatalog.Route route(String digest, String active) {
+        var manifests = active == null || active.equals(digest) ? Set.of(digest) : Set.of(digest, active);
+        return new NativeFormCatalog.Route("sample", "Sample", "formSample", "native-row", manifests,
+                active, true, null, List.of("formSample"));
+    }
+
+    private static String writeArchive(Path folder, String release) throws Exception {
+        Files.createDirectories(folder.resolve("assets"));
+        var template = (ObjectNode) JSON.readTree(TEMPLATE);
+        var legacy = (ObjectNode) JSON.readTree(LEGACY);
+        for (var data : List.of(legacy, (ObjectNode) template.get("template"))) {
+            data.put("profile", "simple").put("edition", "1").put("schema", 2).put("license", "AGPL-3.0-only");
+            var items = ((ObjectNode) data.at("/pages/0")).putArray("items");
+            for (String key : List.of("a", "b")) items.addObject().put("kind", "field").put("key", key);
+        }
+        var form = resource(template.toString()).put("version", release);
+        ((ObjectNode) form.at("/item/0/item/1")).remove("readOnly");
+        ((ObjectNode) legacy.at("/fields/b")).remove("readOnly");
+        Files.writeString(folder.resolve("LICENSE.md"), "AGPL-3.0-only");
+        Files.writeString(folder.resolve("form.json"), legacy.toString());
+        Files.writeString(folder.resolve(NativeQuestionnaire.PRIMARY), form.toString());
+        Files.writeString(folder.resolve(NativeFormRequirements.ASSET), """
+                {"format":1,"form":"sample","edition":"1","scope":"candidate","requires":["shared-grid"],
+                 "checks":[{"feature":"shared-grid","event":"open","fields":["a"],"when":"Open","expect":"Visible"}],
+                 "gaps":[]}
+                """);
+        var manifest = JSON.createObjectNode().put("format", 1).put("id", "sample").put("edition", "1")
+                .put("language", "en").put("region", "CA").put("license", "AGPL-3.0-only").put("release", release);
+        var hashes = manifest.putObject("sha256");
+        var sha = MessageDigest.getInstance("SHA-256");
+        for (String path : List.of("LICENSE.md", "form.json", NativeQuestionnaire.PRIMARY, NativeFormRequirements.ASSET)) {
+            hashes.put(path, HexFormat.of().formatHex(sha.digest(Files.readAllBytes(folder.resolve(path)))));
+        }
+        var bytes = JSON.writeValueAsBytes(manifest);
+        Files.write(folder.resolve("manifest.json"), bytes);
+        return HexFormat.of().formatHex(sha.digest(bytes));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"version", "geometry", "coded", "algorithm", "duplicate", "drift", "critical", "external"})
+    void archiveCompatibilityDoesNotRelaxOtherChecks(String change) throws Exception {
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
+        var form = resource(TEMPLATE).put("version", "2.1.0");
+        var extensions = form.withArray("extension");
+        switch (change) {
+            case "version" -> form.put("version", "02.1.0");
+            case "geometry" -> assets.put(NativeGeometry.ASSET, "{}");
+            case "coded" -> ((ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding"))
+                    .put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
+            case "algorithm" -> extensions.addObject().put("url",
+                    "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm").putObject("valueCoding")
+                    .put("system", "http://hl7.org/fhir/version-algorithm").put("code", "semver");
+            case "duplicate" -> extensions.add(extensions.get(0).deepCopy());
+            case "drift" -> ((ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding")).put("code", "2");
+            case "critical" -> form.remove("modifierExtension");
+            case "external" -> ((ObjectNode) form.at("/extension/0/valueAttachment")).put("url", "urn:external");
+            default -> throw new AssertionError(change);
+        }
+        var resources = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        var legacy = JSON.readTree(LEGACY);
+        String version = form.required("version").textValue();
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", version, legacy, assets, resources,
+                NativeQuestionnaire.Source.VERIFIED_ARCHIVE)).isInstanceOf(IOException.class);
     }
 
     @Test

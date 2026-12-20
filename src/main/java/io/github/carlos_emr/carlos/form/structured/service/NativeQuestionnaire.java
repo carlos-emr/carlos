@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Reader for the closed CARLOS subset of FHIR R4 Questionnaire. The file is a definition,
@@ -43,6 +44,8 @@ import java.util.Set;
  * permits a large string, for the inline attachment. Decoded data uses normal form limits.
  */
 final class NativeQuestionnaire {
+    enum Source { STANDARD, VERIFIED_ARCHIVE }
+
     private static final String GEOMETRY = "geometry";
     private static final String JSON_SUFFIX = ".json";
     private static final String EXTENSION = "extension";
@@ -64,6 +67,8 @@ final class NativeQuestionnaire {
     private static final String LAYOUT = BASE + "StructureDefinition/native-layout";
     private static final String VERSION_ALGORITHM = "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm";
     private static final String ALGORITHM_SYSTEM = "http://hl7.org/fhir/version-algorithm";
+    private static final Set<String> EARLY_RELEASES = Set.of("1.0", "0.1.0", "0.2.0", "1.0.0", "1.1.0", "1.2.0");
+    private static final Pattern SEMANTIC_VERSION = Pattern.compile("(?:0|[1-9]\\d*)(?:\\.(?:0|[1-9]\\d*)){2}");
     private static final String CRITICAL = "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension";
     private static final Map<String, String> ALTERNATES = Map.of(
             "assets/history-5036.json", "-5036", "assets/numeric-pages.json", "-numeric");
@@ -80,6 +85,11 @@ final class NativeQuestionnaire {
     /** Old pinned releases have neither a capability contract nor any Questionnaires. */
     static JsonNode project(String id, String release, JsonNode legacy, Map<String, String> assets,
                             Map<String, byte[]> resources) throws IOException {
+        return project(id, release, legacy, assets, resources, Source.STANDARD);
+    }
+
+    static JsonNode project(String id, String release, JsonNode legacy, Map<String, String> assets,
+                            Map<String, byte[]> resources, Source source) throws IOException {
         if (assets.containsKey("assets/numeric-pages.json")) {
             require(assets.containsKey("assets/geometry-numeric.json"), "Missing numeric page geometry");
         }
@@ -98,11 +108,12 @@ final class NativeQuestionnaire {
             String name = "assets/questionnaire" + entry.getValue() + JSON_SUFFIX;
             expected.add(name);
             var historical = parse(assets.get(entry.getKey()));
-            var definition = decode(resources.get(name), id, entry.getValue(), release, historical, assets);
+            var definition = decode(resources.get(name), id, entry.getValue(), release, historical, assets, Source.STANDARD);
             assets.put(entry.getKey(), definition.toString());
         }
         require(resources.keySet().equals(expected), "Missing or unexpected Questionnaire");
-        return decode(resources.get(PRIMARY), id, "", release, legacy, assets);
+        return decode(resources.get(PRIMARY), id, "", release, legacy, assets,
+                expected.size() == 1 ? source : Source.STANDARD);
     }
 
     /** An explicitly declared alternate layout belongs to one verified Questionnaire only. */
@@ -124,7 +135,7 @@ final class NativeQuestionnaire {
     }
 
     private static JsonNode decode(byte[] bytes, String id, String suffix, String release,
-                                   JsonNode compatibility, Map<String, String> assets) throws IOException {
+                                   JsonNode compatibility, Map<String, String> assets, Source source) throws IOException {
         require(bytes != null && bytes.length <= FormBindingParser.BYTE_LIMIT, "Missing or oversized Questionnaire");
         JsonNode form;
         try {
@@ -146,7 +157,11 @@ final class NativeQuestionnaire {
                 && CRITICAL.equals(critical.path("url").textValue())
                 && LAYOUT.equals(critical.path("valueCanonical").textValue()), "Unsupported rendering requirement");
         var geometry = componentPath(assets, GEOMETRY, suffix);
-        var layout = readLayout(form.path(EXTENSION), release, assets.containsKey(geometry));
+        // A pre-geometry archive may omit the version algorithm and answer systems together.
+        // A versioned or partially coded resource must still supply all local answer systems.
+        boolean withSystems = form.path(EXTENSION).size() == 2 || !form.path("item").findValues(CODING_SYSTEM).isEmpty();
+        boolean allowSingle = allowsSingleExtension(source, release, assets.containsKey(geometry), withSystems);
+        var layout = readLayout(form.path(EXTENSION), release, allowSingle);
         require(layout.isObject() && layout.path(FORMAT).isInt() && layout.path(FORMAT).intValue() == 1
                 && layout.path(TEMPLATE).isObject(), "Unsupported native layout");
         var keys = new HashSet<>(Set.of(FORMAT, TEMPLATE));
@@ -166,9 +181,6 @@ final class NativeQuestionnaire {
         display.set(TITLE, form.get(TITLE));
         var screen = NativeScreenSpecification.project(layout.get("screen"), display);
         var names = screen.get("accessibleNames") instanceof Map<?, ?> map ? map : Map.of();
-        // SDC sdc-base-2. A legacy pre-geometry resource can omit systems only throughout
-        // the entire Questionnaire. Never accept a foreign or partially specified code set.
-        boolean withSystems = form.path(EXTENSION).size() == 2 || !form.path("item").findValues(CODING_SYSTEM).isEmpty();
         bindPages(display, form.path("item"), names, withSystems);
         require(display.equals(compatibility), "Questionnaire and legacy projection differ");
         return display;
@@ -278,10 +290,15 @@ final class NativeQuestionnaire {
         return item.has(ANSWER_OPTION) ? "choice" : STRING_TYPE;
     }
 
-    /** Extensions have no order significance. Accept approved pre-SDC packages only for historical use. */
-    private static JsonNode readLayout(JsonNode extensions, String release, boolean geometry) throws IOException {
-        boolean historical = !geometry && Set.of("1.0", "0.1.0", "0.2.0", "1.0.0", "1.1.0", "1.2.0").contains(release);
-        require(extensions.isArray() && (extensions.size() == 2 || historical && extensions.size() == 1),
+    private static boolean allowsSingleExtension(Source source, String release, boolean geometry, boolean withSystems) {
+        if (geometry) return false;
+        if (EARLY_RELEASES.contains(release)) return true;
+        return source == Source.VERIFIED_ARCHIVE && !withSystems && SEMANTIC_VERSION.matcher(release).matches();
+    }
+
+    /** Extensions have no order significance. A single extension must be the complete inline layout. */
+    private static JsonNode readLayout(JsonNode extensions, String release, boolean allowSingle) throws IOException {
+        require(extensions.isArray() && (extensions.size() == 2 || allowSingle && extensions.size() == 1),
                 "Missing or extra Questionnaire extensions");
         JsonNode attachment = null;
         boolean versioned = false;
@@ -296,14 +313,14 @@ final class NativeQuestionnaire {
                 exact(algorithm, CODING_SYSTEM, "code");
                 require(ALGORITHM_SYSTEM.equals(algorithm.path(CODING_SYSTEM).textValue())
                         && "semver".equals(algorithm.path("code").textValue())
-                        && release.matches("(?:0|[1-9]\\d*)(?:\\.(?:0|[1-9]\\d*)){2}"),
+                        && SEMANTIC_VERSION.matcher(release).matches(),
                         "Invalid SDC version algorithm or package version");
                 versioned = true;
             } else {
                 throw new IOException("Unsupported or duplicate Questionnaire extension");
             }
         }
-        require(attachment != null && (historical || versioned), "Incomplete Questionnaire extensions");
+        require(attachment != null && (allowSingle || versioned), "Incomplete Questionnaire extensions");
         return inline(attachment);
     }
 

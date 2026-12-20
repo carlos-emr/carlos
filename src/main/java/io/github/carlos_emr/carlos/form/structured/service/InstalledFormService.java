@@ -145,8 +145,21 @@ public final class InstalledFormService {
     /** Both projections originate from the same bytes verified against the manifest. */
     record Verified(InstalledForm form, JsonNode definition, String manifestDigest, Map<String, String> assets) {}
 
-    /** Resolve just the trusted route's package, independent of unrelated staged definitions. */
+    /** Only a distinct historical pin in a format-2 catalogue identifies a verified archive. */
+    Verified load(Path root, NativeFormCatalog.Route route, String requestedDigest) throws IOException {
+        if (requestedDigest != null && route.active() != null && !route.active().equals(requestedDigest)) {
+            require(route.manifests().contains(requestedDigest), "Unreviewed historical release");
+            return loadPackage(root, route.id(), requestedDigest);
+        }
+        return load(root, route.id());
+    }
+
+    /** Resolve one installed package using the standard Questionnaire contract. */
     Verified load(Path root, String id) throws IOException {
+        return loadPackage(root, id, null);
+    }
+
+    private Verified loadPackage(Path root, String id, String archiveDigest) throws IOException {
         require(root.isAbsolute() && attributes(root).isDirectory(), "Invalid forms root");
         require(TOKEN.matcher(id).matches(), "Invalid package ID");
         Path dir = root.resolve(id);
@@ -157,12 +170,14 @@ public final class InstalledFormService {
             return null;
         }
         require(entry.isDirectory(), "Invalid package directory");
-        return readPackage(dir, id);
+        return readPackage(dir, id, archiveDigest);
     }
 
-    private Verified readPackage(Path dir, String id) throws IOException {
+    private Verified readPackage(Path dir, String id, String archiveDigest) throws IOException {
         byte[] raw = read(dir.resolve("manifest.json"), MAX_MANIFEST_BYTES);
         String manifestDigest = HexFormat.of().formatHex(sha256().digest(raw));
+        require(archiveDigest == null || archiveDigest.equals(manifestDigest),
+                "Native form release does not match the expected digest");
         var manifest = FormBindingParser.parse(raw);
         var assets = new HashMap<String, String>();
         var resources = new HashMap<String, byte[]>();
@@ -192,7 +207,8 @@ public final class InstalledFormService {
                 && edition.equals(definition.path(EDITION).textValue())
                 && language.equals(definition.path("locale").textValue())
                 && license.equals(definition.path(MANIFEST_LICENSE).textValue()), "Manifest and form metadata differ");
-        definition = NativeQuestionnaire.project(id, release, definition, assets, resources);
+        var source = archiveDigest == null ? NativeQuestionnaire.Source.STANDARD : NativeQuestionnaire.Source.VERIFIED_ARCHIVE;
+        definition = NativeQuestionnaire.project(id, release, definition, assets, resources, source);
         var bindings = loader.project(definition);
         verifyGeometry(assets, resources, definition, images);
         if (assets.containsKey(NativeFormRequirements.ASSET)) {
@@ -207,7 +223,7 @@ public final class InstalledFormService {
     private void discoverPackage(Path dir, String id, Map<String, InstalledForm> forms, Map<String, String> failures) {
         try {
             require(attributes(dir).isDirectory(), "Invalid package directory");
-            forms.put(id, readPackage(dir, id).form());
+            forms.put(id, readPackage(dir, id, null).form());
         } catch (IllegalArgumentException | IOException | DirectoryIteratorException _) {
             failures.put(id, "Invalid or unreadable package");
         }

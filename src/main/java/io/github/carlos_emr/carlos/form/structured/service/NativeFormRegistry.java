@@ -293,7 +293,8 @@ public final class NativeFormRegistry {
             if (route != null && historical != null) {
                 base = archive(base, route, historical, mode);
             }
-            var verified = route == null || base == null ? null : packages.load(base, route.id());
+            String requestedDigest = historical == null ? null : historical.digest();
+            var verified = route == null || base == null ? null : packages.load(base, route, requestedDigest);
             if (verified == null) {
                 checkMissing(view, route, historical, mode, base);
                 return Optional.empty();
@@ -302,7 +303,7 @@ public final class NativeFormRegistry {
                 throw new IOException("Unreviewed native form release");
             }
             // An approved historical digest never authorizes a downgrade of a pinned active release.
-            String expected = historical == null ? route.active() : historical.digest();
+            String expected = requestedDigest == null ? route.active() : requestedDigest;
             if (expected != null && !expected.equals(verified.manifestDigest())) {
                 throw new IOException("Native form release does not match the expected digest");
             }
