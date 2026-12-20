@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 102,
+    "lines": 79.41,
+    "instructions": 77.47,
+    "branches": 37.5,
+    "sourceBlob": "ab5a6ec69dd4bb85b1bb7c905a5e60e8ace2d963"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

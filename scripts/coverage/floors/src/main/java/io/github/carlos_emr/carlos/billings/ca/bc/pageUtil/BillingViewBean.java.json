@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingViewBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 265,
+    "lines": 35.85,
+    "instructions": 35.75,
+    "branches": 37.5,
+    "sourceBlob": "d8a0707249c7b2956c3505b085e8b723703f4fda"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

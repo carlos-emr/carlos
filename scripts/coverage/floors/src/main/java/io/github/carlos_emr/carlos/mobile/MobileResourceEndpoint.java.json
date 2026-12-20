@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileResourceEndpoint.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 73,
     "lines": 89.04109589041096,
     "instructions": 86.89024390243902,
     "branches": 75.0,
-    "sourceBlob": "d250954151afd2ba7ea84aacfb2405c12ebe3c19"
+    "sourceBlob": "c663f9a51faa409becd746b4046037de47b16e6e"
   },
-  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

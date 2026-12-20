@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FormDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 16.67,
+    "instructions": 8.16,
+    "branches": 100.0,
+    "sourceBlob": "540aa4976ee7f75c352893387eca2406ba95e322"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

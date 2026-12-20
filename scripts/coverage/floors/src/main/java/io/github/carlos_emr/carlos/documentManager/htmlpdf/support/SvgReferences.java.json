@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/SvgReferences.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 249,
+    "lines": 98.39,
+    "instructions": 98.04,
+    "branches": 93.47,
+    "sourceBlob": "3394634bf18e1d5bc071bd6b2650bae3527c84dc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

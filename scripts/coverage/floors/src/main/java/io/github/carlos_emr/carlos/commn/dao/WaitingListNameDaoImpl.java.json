@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/WaitingListNameDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 32,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 50.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      54
-    ],
-    "executableLines": 4,
-    "sourceBlob": "cad856c203402efcfebdd611c6826851c2979147"
+    "branches": 83.33,
+    "sourceBlob": "237bb6b72946ef67145782de6519f15093f2bc30"
   },
-  "evidenceSha256": "5c50657744acf5bb59e740e3f47cee9a7b9770cd1c72535de5c0b200febd2cdb"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

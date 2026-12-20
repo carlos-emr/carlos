@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/ProviderPropertyTransfer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "41cf1c70ec5fcbe40d5b00039867f0e04b51467a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -107,11 +107,11 @@
         <input type="hidden" name="dboperation" value="search_detail"/>
 
         <% if (Boolean.TRUE.equals(needsWlConfirm)) { %>
-        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-confirm.js" integrity="sha384-ExUI0ayN3tt/03R6rEuLSbWW514A2QvnR8RbvCGoRp1DQXxzeqOY6LhmBzQ7k3Z9"
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-confirm.js" integrity="sha384-HF55n+LCWAc3vsCE/aIM6fy4BomCDh8M+aFmnT9W67qkHqqHeQjgZ870oVa77zpW"
                 data-context-path="${pageContext.request.contextPath}"
                 data-patient="<carlos:encode value='<%= wlDemoNo %>' context="htmlAttribute"/>"></script>
         <% } else { %>
-        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-submit.js" integrity="sha384-BiP5YA+0vcoJv6tQVrHV5sH7QFpUz72Mf5WyA0kSgPgABxqgcXF6e9IT97sM/M88"
+        <script src="${pageContext.request.contextPath}/js/demographic/waiting-list-submit.js" integrity="sha384-3sKH5Y7aJO8uDQpZSOLVMpulQmkkVBn3KengwRftZ0NUQpJaQl8/cX1JUSmzKlah"
                 data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
     </form>

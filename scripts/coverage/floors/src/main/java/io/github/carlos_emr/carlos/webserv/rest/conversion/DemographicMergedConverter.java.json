@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicMergedConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 52.94,
+    "instructions": 52.38,
+    "branches": 100.0,
+    "sourceBlob": "1eaeab29da25f2dd4567be6cc2737f3c9c8ede47"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

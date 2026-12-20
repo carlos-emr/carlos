@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/PrescriptionTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 81.82,
+    "instructions": 76.92,
+    "branches": 100.0,
+    "sourceBlob": "1071aea6fa7731010473838d9b6c815e7f4d3d5f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

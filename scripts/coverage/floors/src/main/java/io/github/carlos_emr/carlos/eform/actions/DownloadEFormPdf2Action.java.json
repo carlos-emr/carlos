@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/DownloadEFormPdf2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 87,
+    "lines": 86.21,
+    "instructions": 89.89,
+    "branches": 78.57,
+    "sourceBlob": "77fbe14cb9953a1771598283a19bd8e1352f18dc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

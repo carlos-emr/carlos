@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * scripts/lib/server-log.js lets the lab-upload rollback and signed-feed checks assert on the server
  * log (#4436): after a database rejection the ERROR log must name the database's own message, and

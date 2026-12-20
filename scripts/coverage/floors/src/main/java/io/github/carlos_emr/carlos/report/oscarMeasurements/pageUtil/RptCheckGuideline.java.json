@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptCheckGuideline.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 75,
+    "lines": 45.33,
+    "instructions": 55.29,
+    "branches": 61.84,
+    "sourceBlob": "7ee17028f16920e0707146800ced18ee07830564"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

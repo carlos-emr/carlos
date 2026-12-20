@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.FaxJob;

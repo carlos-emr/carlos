@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/model/security/UserAccessValue.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 70.0,
+    "instructions": 35.2,
+    "branches": 0.0,
+    "sourceBlob": "b188a0e9906eef1b896d94504b7105f4c49aa4e5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/MeasurementPrint.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 189,
     "lines": 33.333333333333336,
     "instructions": 50.0,
     "branches": 50.0,
-    "missedLines": [
-      99,
-      100
-    ],
-    "missedBranchLines": [
-      90
-    ],
-    "executableLines": 3,
-    "sourceBlob": "2da89435cf25191819b2e59937f7711dec770cd9"
+    "sourceBlob": "fac1b3521e6d33b1abfb953e388ef32a3e6f2cae"
   },
-  "evidenceSha256": "ad667dcafe2cc2ce37dfc449c0a435cbc068b38b83e43033f6ad89e55f939129"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

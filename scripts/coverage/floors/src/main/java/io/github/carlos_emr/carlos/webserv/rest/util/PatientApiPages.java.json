@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/PatientApiPages.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 32,
     "lines": 100.0,
-    "instructions": 95.55555555555556,
+    "instructions": 95.56,
     "branches": 84.78260869565217,
-    "sourceBlob": "6c2f157eed611a3ef45f330e96138f40457d7846"
+    "sourceBlob": "879370c4194c0a243796a5e5139d28ecbf87e236"
   },
-  "evidenceSha256": "25f4b5217510732ddb89adde948c86a57e95d0ff8ec14e108eca6f6163e424ca"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

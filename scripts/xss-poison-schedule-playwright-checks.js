@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup walk of the schedule views and their popups.
 // User path: Schedule day sheet > (W) week view > Month > an appointment's own link (edit popup) > Print Card
 // > Tickler (top bar) > tickler row > schedule Search (S) > Administration > Schedule Setting > Template

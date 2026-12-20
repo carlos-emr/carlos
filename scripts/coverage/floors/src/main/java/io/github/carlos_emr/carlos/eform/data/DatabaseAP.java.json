@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/data/DatabaseAP.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 206,
+    "lines": 78.16,
+    "instructions": 83.22,
+    "branches": 84.44,
+    "sourceBlob": "10117160418e8bd19d850f0ac0d8604e396b3c9b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

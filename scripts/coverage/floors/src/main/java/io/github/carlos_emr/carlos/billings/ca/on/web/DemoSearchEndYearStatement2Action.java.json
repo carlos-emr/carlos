@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/DemoSearchEndYearStatement2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 93.55,
+    "instructions": 92.23,
+    "branches": 100.0,
+    "sourceBlob": "8ad43d308559cb439eb07b89c7f86e6849a9a3af"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

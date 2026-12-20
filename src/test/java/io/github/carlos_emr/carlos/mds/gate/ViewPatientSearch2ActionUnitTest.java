@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GPL GNU General Public License, version 2
+ * This software is published under the GPL GNU General Public License, version 3
  * or any later version. See the accompanying LICENSE file for the full terms.
  */
 package io.github.carlos_emr.carlos.mds.gate;

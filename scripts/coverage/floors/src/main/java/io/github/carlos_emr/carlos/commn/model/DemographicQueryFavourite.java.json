@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicQueryFavourite.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 78.05,
+    "instructions": 72.16,
+    "branches": 100.0,
+    "sourceBlob": "8337ddb124cf9a432e4db33f9d90abb579972110"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/graphic/FrmGraphicAR.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 8.16,
+    "instructions": 4.92,
+    "branches": 0.0,
+    "sourceBlob": "b3853606ab921b0ffd39907ce7390915973b9bcb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

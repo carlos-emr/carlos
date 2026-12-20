@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsultResponseDoc.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 93.33,
+    "instructions": 92.0,
+    "branches": 100.0,
+    "sourceBlob": "3fd5ff11923ac9f8987bd006153b9173c4e461c5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUndelete2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 68.18,
+    "instructions": 72.51,
+    "branches": 82.35,
+    "sourceBlob": "decf6391030c53bfe55c01515a8bd844d1994eb2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

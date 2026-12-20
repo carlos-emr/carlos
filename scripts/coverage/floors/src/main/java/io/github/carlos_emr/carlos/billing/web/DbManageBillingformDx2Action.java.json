@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/web/DbManageBillingformDx2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 26.47,
+    "instructions": 24.67,
+    "branches": 7.14,
+    "sourceBlob": "611f4c7fbc1eddd41c630e036e620f12661837a5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

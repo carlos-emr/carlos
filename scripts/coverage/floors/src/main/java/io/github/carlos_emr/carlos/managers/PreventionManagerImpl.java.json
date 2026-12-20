@@ -3,25 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 218,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      184,
-      462
-    ],
-    "missedBranchLines": [
-      196,
-      305,
-      307,
-      461,
-      484,
-      526,
-      527,
-      592
-    ],
-    "executableLines": 108,
-    "sourceBlob": "3b7940effc462cb7f73cd09ad9539a5c81a5d0a6"
+    "sourceBlob": "4b0ba7ad3db323c0be76cce722bedb6d3487d51b"
   },
-  "evidenceSha256": "493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

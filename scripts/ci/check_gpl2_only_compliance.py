@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Strict GPL-2.0-only compliance gate for CARLOS EMR release/2026.08 (Clean-Room v2 F9).
 
 Enforces the locked scope:

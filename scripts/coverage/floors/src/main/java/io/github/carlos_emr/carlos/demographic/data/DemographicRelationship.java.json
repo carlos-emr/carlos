@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicRelationship.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "89d5f81bebc620a864df462abb8fb933105e38e8"
+    "executableLines": 103,
+    "lines": 18.45,
+    "instructions": 17.5,
+    "branches": 25.0,
+    "sourceBlob": "a31b5692b6fef19d488689cca8e2c154454dfc54"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

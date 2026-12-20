@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/HnrDataValidation.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 89,
+    "lines": 13.48,
+    "instructions": 13.46,
+    "branches": 0.0,
+    "sourceBlob": "e4ff20e9e02a263de1ecdf55aa408b34ae06e3c7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

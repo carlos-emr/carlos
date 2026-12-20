@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Records what JFreeChart 1.5.6 drew for the measurement charts before library/chartjs/carlos-chart-draw.js
  * replaced it: each chart is built exactly as the former MeasurementGraphAction22Action and

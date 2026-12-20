@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/EChartNoteEntry.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 85.71,
+    "instructions": 80.0,
+    "branches": 100.0,
+    "sourceBlob": "d12f4699587e0cddf7bdb2dcf923e295995fdb88"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

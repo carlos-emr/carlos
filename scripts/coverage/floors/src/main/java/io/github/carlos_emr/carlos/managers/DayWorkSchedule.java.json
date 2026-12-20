@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/DayWorkSchedule.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 29,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7a98bca222535879c5d1d6f2d5c41164dc41b128"
+    "sourceBlob": "87d41cac5c45d549c3cdd693b891aaaece5085ea"
   },
-  "evidenceSha256": "96dc0f87e9236417a43663764873e30b85fa54fc007596925a43cffa5a5adeec"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

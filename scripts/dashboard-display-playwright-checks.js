@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * User path: Schedule > Dashboard (#dashboardList) > <owned dashboard> > indicator
  * "options" > Indicator Info / Drill Down > Export, Actions > Assign Tickler and

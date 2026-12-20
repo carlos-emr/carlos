@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDao.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 0,
     "lines": 100.0,
-    "sourceBlob": "008990d23e188806dd94443ae9a3b20ea96742c0"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1d361c4c6d1f5aacacc7b07e2b5e31bb0128ccf6"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

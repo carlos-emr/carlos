@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
 FROM ubuntu:26.04@sha256:19fcd1bf268f02b60aca3bd30bd8a6d9a11759a430e32921833e65f16d87348a AS cli-builder
 ENV DEBIAN_FRONTEND=noninteractive
 # A mirror can expose signed indexes before its package pool; retry both phases together.

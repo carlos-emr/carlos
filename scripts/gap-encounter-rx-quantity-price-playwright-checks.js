@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Exercise the packaged DrugRef catalogue, formulary, price endpoint and displayed Rx card.
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 61.76470588235294,
+    "instructions": 77.12,
+    "branches": 40.0,
+    "sourceBlob": "0f2bc1d23267d0c9766821726f636162683cf5a9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

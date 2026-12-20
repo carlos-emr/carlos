@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Isolated native Chromium regression: no running server or patient credentials.
 // NODE_PATH=<playwright node_modules> CHROME_PATH=<chrome> node scripts/rtl-measurement-browser-check.js
 const fs = require('node:fs');

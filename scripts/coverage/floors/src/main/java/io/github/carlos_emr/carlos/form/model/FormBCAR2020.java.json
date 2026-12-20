@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/model/FormBCAR2020.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "c44cecef5b5e6bb1cd0174e182e9bcca6bba9682"
+    "sourceBlob": "deb2f14a793bad369cafdf7535174b3821b48ef5"
   },
-  "evidenceSha256": "d477cd5c77ee5f53eeda08ab744a985cdb8e42c114b419b33b5c37af5fd746f5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

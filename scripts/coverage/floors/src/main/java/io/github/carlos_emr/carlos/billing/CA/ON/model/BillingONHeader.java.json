@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/ON/model/BillingONHeader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 86.89,
+    "instructions": 88.81,
+    "branches": 100.0,
+    "sourceBlob": "ae0a209a89a6cdde7559488b5fb2a7d9305ba4d7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

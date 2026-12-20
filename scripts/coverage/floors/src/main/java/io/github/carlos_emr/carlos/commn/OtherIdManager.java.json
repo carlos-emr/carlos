@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/OtherIdManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 7.69,
+    "instructions": 6.86,
+    "branches": 0.0,
+    "sourceBlob": "7791f54648d19a3d9c41d8814b4a05b75030405e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

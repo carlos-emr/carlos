@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/SpecialistContactAddress.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 86.36,
+    "sourceBlob": "5fdd0f15bc46db8da9aa63df64244d596f096a48"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

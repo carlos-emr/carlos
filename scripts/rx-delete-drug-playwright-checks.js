@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-delete-drug: the drug profile's "Del" link, which removes a drug written in error (as opposed to
 // "Discon", which stops a drug for a clinical reason).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ type a name ▸ Custom Drug ▸ Instructions ▸

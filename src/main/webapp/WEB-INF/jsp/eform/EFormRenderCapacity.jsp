@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. --%>
 <%@ page contentType="text/html; charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>

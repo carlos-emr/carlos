@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 293,
+    "lines": 67.24,
+    "instructions": 68.42,
+    "branches": 56.67,
+    "sourceBlob": "9e33d60f57fbd5f38883f49591278980e9f92a1a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

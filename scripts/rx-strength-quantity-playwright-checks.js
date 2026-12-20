@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Issue #3876: Schedule > patient master record > E-Chart > Rx > Custom Drug >
  * Instructions > Save. Verify the parser's AJAX response, displayed quantity,

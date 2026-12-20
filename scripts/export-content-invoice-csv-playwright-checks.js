@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Ontario Invoice Reports: the CONTENT of Export to CSV and Export to Excel, row by row.
  * User path: Schedule ▸ Administration ▸ Billing ▸ Invoice Reports (ViewBillStatus ▸ ViewBillingONStatus in the

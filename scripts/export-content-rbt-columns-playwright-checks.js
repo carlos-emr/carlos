@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Report by Template: result table, CSV and XLSX for a query whose columns are NOT plain table columns.
  * User path: Schedule ▸ Administration ▸ Reports ▸ Report by Template (the admin #myFrame iframe) ▸ Add Template

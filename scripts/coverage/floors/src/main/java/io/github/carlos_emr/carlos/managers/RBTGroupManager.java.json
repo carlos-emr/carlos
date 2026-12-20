@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/RBTGroupManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 44,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 88.88888888888889,
-    "sourceBlob": "b15e0f66468a2191c36279aecdf6983d8beea8b3"
+    "sourceBlob": "8eeb13c9e1f52812df9ce57275c9e55a796dbe98"
   },
-  "evidenceSha256": "0b053b6e25209f261adc7afccc17a22d9c4cd38aa7bed3ddc52edefff74a4054"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

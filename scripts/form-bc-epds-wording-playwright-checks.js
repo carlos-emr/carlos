@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Issue #5050 (BC installs only): BC-AR 2007 and BC-AR 2012 show the Edinburgh Postnatal Depression Scale in its
  * published wording: the original English (Cox, Holden & Sagovsky 1987) and, for a French-speaking clinician, the

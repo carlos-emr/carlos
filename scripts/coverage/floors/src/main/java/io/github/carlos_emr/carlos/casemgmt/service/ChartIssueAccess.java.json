@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/ChartIssueAccess.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 5,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 5,
-    "sourceBlob": "5bd9c4c2cec396c1b880c3e733f5e8fcc994346a"
+    "sourceBlob": "0bd9c9dfff9deb2c74c70c7dfcb57ba7c32334f4"
   },
-  "evidenceSha256": "ad667dcafe2cc2ce37dfc449c0a435cbc068b38b83e43033f6ad89e55f939129"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

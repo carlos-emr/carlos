@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later. */
 // #5724: three isolated SQL client prerequisites; real OAuth handshake/consent,
 // bounded expiry observations and native Administration deletion. No secret is
 // logged or captured as an artifact. Existing replay/scope checks remain separate.

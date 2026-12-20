@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/gate/ViewStoredDocumentRead2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 83.33,
+    "instructions": 84.85,
+    "branches": 50.0,
+    "sourceBlob": "3545712423a92ffbd625283d8874e4a19805ddb2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

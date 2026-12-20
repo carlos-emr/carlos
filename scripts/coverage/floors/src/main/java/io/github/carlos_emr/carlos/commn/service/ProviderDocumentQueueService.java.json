@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 41,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b6e44906f30315851274171624c3b9ec0c408d5a"
+    "sourceBlob": "a07a4e099658e13031296e03bb5d42628296ace8"
   },
-  "evidenceSha256": "961f2037021181b38b9cb79b22541d13b422505910a674f3c9ac2089c9e159b7"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

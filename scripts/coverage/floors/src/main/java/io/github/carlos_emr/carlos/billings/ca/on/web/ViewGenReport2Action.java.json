@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenReport2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 18,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f851d59906de70c72e0705de14e969a3e4b83ba7"
+    "sourceBlob": "ec443d89d59d254726bb2764a5c04ed8784d50b8"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

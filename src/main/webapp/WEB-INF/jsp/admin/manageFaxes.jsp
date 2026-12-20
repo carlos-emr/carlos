@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -90,7 +90,7 @@
     <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-EjJSRR8D5uXXugHv6nxRhRge6MsXfW8YSkIdZImdJtU+T2T96inwoF3NBnG/8Lj2"
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-zL9Bh2/mMJZ4aVfqtqvn1yo3TLFSPx72QAagluBghasZioep2308qDIN1vAzh4FJ"
             data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
             data-extension-notice="${carlos:forHtmlAttribute(manageFaxesExtensionText)}"
             data-resend-prompt="${carlos:forHtmlAttribute(manageFaxesResendPromptText)}"

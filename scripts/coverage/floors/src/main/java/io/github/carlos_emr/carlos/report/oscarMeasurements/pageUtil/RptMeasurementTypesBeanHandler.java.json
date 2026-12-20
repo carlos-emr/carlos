@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptMeasurementTypesBeanHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "79b85c95a04a6f4ae8838c523f4481118f8bef7f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

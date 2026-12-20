@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 
 // Regression checks for the staged-card helpers in SearchDrug3.jsp:

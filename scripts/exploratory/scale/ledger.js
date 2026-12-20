@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Validate independently of the demo, then export the browser observations.
 // No last-write-wins deduplication and no treating a stopped lane as a pass.

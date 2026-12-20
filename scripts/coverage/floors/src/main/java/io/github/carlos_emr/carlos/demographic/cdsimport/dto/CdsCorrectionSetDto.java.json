@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsCorrectionSetDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 66.67,
+    "instructions": 78.79,
+    "branches": 50.0,
+    "sourceBlob": "a27455eb49827f0a1981f3d2d5072b543b203d54"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

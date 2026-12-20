@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-custom-note: the Rx page's Note button (#customNote, SearchDrug3.jsp), which stages a free-text prescription
 // card with no drug (rx/WriteScript parameterValue=newCustomNote); Save Only (rx/WriteScript updateSaveAllDrugs)
 // stores it as a drugs row with custom_note=1 under its own prescription. rx-stash-patient-isolation and

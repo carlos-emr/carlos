@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentEditConflict.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 88.24,
+    "instructions": 96.1038961038961,
+    "branches": 81.58,
+    "sourceBlob": "15a6480527a619ae192b0e39b2d3e101093b1147"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

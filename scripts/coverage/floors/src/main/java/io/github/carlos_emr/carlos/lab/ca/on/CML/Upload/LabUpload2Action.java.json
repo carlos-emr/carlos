@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUpload2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 126,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ae4d2fecde3c57e0473a511af942219ef3f08c21"
+    "sourceBlob": "d3f836c77154275b8b0d96263d0dd7d4152dc845"
   },
-  "evidenceSha256": "3cf8cc5a97f39a91cdf973734811c6a1cdecb092d4b2395063b0142dcf073bae"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

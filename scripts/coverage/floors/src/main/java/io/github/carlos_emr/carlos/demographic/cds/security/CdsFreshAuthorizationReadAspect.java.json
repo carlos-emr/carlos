@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/security/CdsFreshAuthorizationReadAspect.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 76.19047619047619,
+    "instructions": 66.15384615384616,
+    "branches": 50.0,
+    "sourceBlob": "564aeeb120bb4f1ac03e12f900f45caf4aa45ee1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

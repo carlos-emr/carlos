@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/GenerateEnvelopes2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 114,
+    "lines": 97.37,
+    "instructions": 95.89,
+    "branches": 89.13,
+    "sourceBlob": "db2d41efc74ca2d2281b4d5b33c363871ae4f4b5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

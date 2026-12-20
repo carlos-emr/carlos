@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Measurement.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 56,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 13,
-    "sourceBlob": "0f4841fe5c6f5beec46b4fd80edb244bc0824802"
+    "sourceBlob": "b225c56bc1496cffac3dc07afcade29227475d5a"
   },
-  "evidenceSha256": "eb2f158c945eb9a27ecaf1857eafd2ebf41daf12868776f36c50815001dd2116"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

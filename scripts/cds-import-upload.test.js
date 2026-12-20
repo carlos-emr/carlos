@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 // The import page's chunk transfer: XMLHttpRequest, a no-progress window instead of a deadline,
 // and the same-offset resend. Time is virtual, so "twenty minutes" costs nothing to run.

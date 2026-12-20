@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Administration ▸ Search lot number by prevention ▸ a lot ▸ Delete: removing a vaccine lot number from the
  * list a clinician picks from when recording an immunization (coverage plan: admin-lot-number-delete).

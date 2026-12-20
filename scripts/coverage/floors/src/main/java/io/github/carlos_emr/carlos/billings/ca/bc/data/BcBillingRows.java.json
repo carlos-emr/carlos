@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingRows.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 10,
     "lines": 50.0,
-    "instructions": 96.13899613899613,
+    "instructions": 96.14,
     "branches": 100.0,
-    "sourceBlob": "c43d4ce373fe768b7f985c15147a8cbd1aa4e662"
+    "sourceBlob": "8e3916d4b9a840b723ed11ae037826960b0270f4"
   },
-  "evidenceSha256": "6e72d192a080bd20be281d9a99450ff5f1365fd53a4ff7849c2381898b715b69"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

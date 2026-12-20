@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 // #4557: native heading, four Add choices, creation, current episode, completion and history.
 // SQL owns only synthetic patients/episodes and reversible provider-specific module grants.

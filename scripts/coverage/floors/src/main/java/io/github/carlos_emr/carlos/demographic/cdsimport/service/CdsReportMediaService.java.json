@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportMediaService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 145,
+    "lines": 98.07692307692308,
+    "instructions": 99.68652037617555,
+    "branches": 81.93,
+    "sourceBlob": "22283e5c0afbc3b16ede9dc97ff54a97eb5d653e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

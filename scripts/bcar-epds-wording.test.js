@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 
 // BC-AR 2007 and BC-AR 2012 page 2 show the Edinburgh Postnatal Depression Scale (EPDS) from the

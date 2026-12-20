@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/ConsultationResponseConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 57.38,
+    "instructions": 60.77,
+    "branches": 100.0,
+    "sourceBlob": "2856451d35d455a7688cff4dabe02e79d5c5bde2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

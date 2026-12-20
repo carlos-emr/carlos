@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportReviewerReadDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 82.3529411764706,
+    "instructions": 75.30864197530865,
+    "branches": 66.66666666666667,
+    "sourceBlob": "104c6e6b1db3c61105a7d4276bcf18cc1b8d21a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

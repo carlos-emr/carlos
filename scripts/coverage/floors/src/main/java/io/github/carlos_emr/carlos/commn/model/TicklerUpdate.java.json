@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/TicklerUpdate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 81.58,
+    "instructions": 72.9,
+    "branches": 25.0,
+    "sourceBlob": "0fbdf2240683fe2300cfbab1cf97f474a01de776"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

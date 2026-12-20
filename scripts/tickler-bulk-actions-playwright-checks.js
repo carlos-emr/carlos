@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Schedule > Tickler > search > Check All / Clear All > select two > Complete;
 // Completed > row pencil > Active > Update; Completed > select > Delete > Deleted.
 // Owns four tasks: three visible matches and one hidden control. No shared rows change.

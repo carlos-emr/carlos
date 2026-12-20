@@ -106,7 +106,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
         <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
-        <script src="${pageContext.request.contextPath}/js/demographic/registration-jquery.js" integrity="sha384-MkuSsi6+QsTIJTZuHUZXiqfn+sQDM5q4Y7EtfZ1fIwPAEBGD8aqP0AYEu85PZFac"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/registration-jquery.js" integrity="sha384-6j5osSCgcaCyfekf/224AGyKQd6L001nMuOICtir8FkklodJQBu0ncLylQ3GAgpe"></script>
 
         <!-- main calendar program -->
         <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
@@ -121,9 +121,9 @@
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
 
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-TKR+cvjSxmgjAPw4wyPZvJV4xkb5cX1D9f4Sc0cOZ9iq2zsgGDREEyglnBqErcoU"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-7GeFR9h4kQttCJS1JM/wb8qvMbo9M/UIQxivx3xr9ktY3Py0juzHMJ9UeGFuAs1l"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-GmvOfB7EANxnKUDa2CINoyWSkNrAoUWjKN47V0AL1mwiWbWaDjxXeBobNl7mTE9s"
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-Em0A9ddrwvQjhh7miiIt7EfukbhOpGCz94fFqEYMuIqrbCeGRkbc1CFOnnI2vWh4"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"
@@ -197,7 +197,7 @@
         <%@ include file="record-labels.jspf" %>
     </main>
 
-    <script src="${pageContext.request.contextPath}/js/demographic/registration-calendar.js" integrity="sha384-d83kqrz8IhKc7nS3rpbJqSuIfXIBX1lNVIs2oX8SuKfIl6eBPfVGZ0lgWUnxI6sV"
+    <script src="${pageContext.request.contextPath}/js/demographic/registration-calendar.js" integrity="sha384-S8WTsLdUJTaySv/5GZqdAldjfm39X+DtSPRseS71vT47YOZQWAQMv4O3nRwIb55B"
                 data-private-consent="${requestScope.privateConsentEnabled}"></script>
     <script src="<%= request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
     </body>

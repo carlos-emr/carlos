@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/model/rehab/SF36Answers.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 207,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c668bf2a26a630d9b66c76285086e1cddd48bfbf"
+    "sourceBlob": "2e30c73ba3c21de89cd5d13baa66de6a48c6d305"
   },
-  "evidenceSha256": "adaaab45a70f5bda8eeccf055524a91cf74ac6a15433bee9236539eb7e58401f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

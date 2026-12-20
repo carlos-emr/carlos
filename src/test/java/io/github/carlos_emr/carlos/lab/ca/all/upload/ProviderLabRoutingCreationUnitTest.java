@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.ca.all.upload;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;

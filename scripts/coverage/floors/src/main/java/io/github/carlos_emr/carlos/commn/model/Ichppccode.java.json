@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Ichppccode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 14.29,
+    "instructions": 18.18,
+    "branches": 100.0,
+    "sourceBlob": "fd3a99a00082802046dea59753bc5c96f70f078b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

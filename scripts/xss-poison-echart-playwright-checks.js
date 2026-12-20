@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup walk of the E-Chart and its navigation modules.
 // User path: Schedule > Search > Chart No > Master Demographic File > E-Chart, then every navbar link
 // (the same catalogue as echart-navbar-modules).

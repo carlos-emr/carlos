@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBillingManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 198,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "055a80dc7769a204f44c5b0f811318ad394d7faa"
+    "sourceBlob": "c4bd3ab0eb72184ae64cb480dbc35aedeaa8924b"
   },
-  "evidenceSha256": "35fcadd1cac2ffc88c68c46cf54ac03ac14729fc1bdf5de084113a3b5d48cc08"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

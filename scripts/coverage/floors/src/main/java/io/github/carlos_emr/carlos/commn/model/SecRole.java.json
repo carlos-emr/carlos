@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SecRole.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 77.78,
+    "instructions": 65.38,
+    "branches": 100.0,
+    "sourceBlob": "b998281b754185fb30ed7f355e30eb4a419630cf"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

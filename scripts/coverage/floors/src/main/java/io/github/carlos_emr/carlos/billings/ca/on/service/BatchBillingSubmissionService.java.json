@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BatchBillingSubmissionService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 104,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "aeec5e25dd7c5745d9da7e15530b7f6556e34243"
+    "sourceBlob": "21f63da71fb2b600ea64f5b29a2a6abd9cf0b183"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanS00.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 167,
+    "lines": 77.84,
+    "instructions": 74.41,
+    "branches": 100.0,
+    "sourceBlob": "85a5916958c15633c562c7df4a7e61d41801f165"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

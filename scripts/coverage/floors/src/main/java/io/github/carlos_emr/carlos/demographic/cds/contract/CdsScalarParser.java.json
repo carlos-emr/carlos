@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsScalarParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 143,
+    "lines": 93.01,
+    "instructions": 90.29126213592232,
+    "branches": 82.45,
+    "sourceBlob": "8f139532d02806940538ca152f36e5231c43c7c4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

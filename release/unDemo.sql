@@ -1,6 +1,6 @@
 --
 --  unDemo.sql removes fake data from an oscar database placed there by demo.sql
---  Copyright Peter Hutten-Czapski 2012-2017 released under the GNU General Public License version 2 or (at your option) any later version (SPDX-License-Identifier: GPL-2.0-or-later)
+--  Copyright Peter Hutten-Czapski 2012-2017 released under the GNU General Public License version 3 or (at your option) any later version (SPDX-License-Identifier: GPL-3.0-or-later)
 --  v 1.2
 --
 

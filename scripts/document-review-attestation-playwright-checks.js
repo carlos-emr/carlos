@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Reviewing a stored document from its Edit popup when the page is out of date (issue #6081).
  * The popup renders the reviewer it read when it opened; the server decides whether a click on

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderTokenService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 123,
+    "lines": 92.68,
+    "instructions": 93.32,
+    "branches": 69.23,
+    "sourceBlob": "9e3400795fc027d19ee94e28ba38b69201e6ce5d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

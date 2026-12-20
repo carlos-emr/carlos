@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Date-range inclusivity of the Ontario billing reports (wave 6, boundary values, Part 2).
  * User path: Schedule > Administration > Billing > Invoice Reports (ViewBillStatus) > start / end date >

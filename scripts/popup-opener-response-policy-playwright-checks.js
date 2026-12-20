@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /* Application-wide COOP coverage for static pages, JSP forwards, redirects,
  * error responses and early authentication rejection. Uses an owned patient
  * only to open an unsaved form; the workflow harness removes its fixture. */

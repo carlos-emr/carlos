@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 // The helpers inspect the current form only. Keep user input, including accents and spacing, intact.
 const recordInputs = Object.freeze({
     checkNames(form, notify, message) {

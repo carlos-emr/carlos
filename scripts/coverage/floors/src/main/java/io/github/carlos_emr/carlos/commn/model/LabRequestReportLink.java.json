@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/LabRequestReportLink.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 52.63,
+    "instructions": 48.89,
+    "branches": 100.0,
+    "sourceBlob": "5a655fad947b1d38c54ef15d0d95ccd34a22ee67"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Relationships.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 37,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 3,
-    "sourceBlob": "a1eee5f2b05dc75ca05cea3f7dfd2481e66dc48b"
+    "sourceBlob": "8e7f498ae3256c236dde90479c1dd872e9e31bd1"
   },
-  "evidenceSha256": "69e85c9fdfbae2307f0b04007e60f31521c70191d8e075c6b94be6a19d2d8343"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

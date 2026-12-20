@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/BaseProviderViewGate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 88.89,
+    "sourceBlob": "8e744a3cce2e106a8086e991ded56072ad5b9a2d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

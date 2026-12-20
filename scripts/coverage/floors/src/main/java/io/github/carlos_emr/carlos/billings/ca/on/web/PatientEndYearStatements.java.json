@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/PatientEndYearStatements.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 73.53,
+    "sourceBlob": "f68710ab5b0455c2f45c6b7485bb71b381e8e10c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * BC Adjust Bill's own fee item and diagnosis searches (billing/CA/BC/reprocessBill, adjustBill.jsp).
  * billing-bc-reprocess-bill opens the page and settles a claim; billing-bc-bill-form-popups covers the bill form's

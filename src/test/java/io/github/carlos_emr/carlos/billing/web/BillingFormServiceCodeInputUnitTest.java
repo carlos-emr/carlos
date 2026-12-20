@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GPL GNU General Public License, version 2 or later.
+ * This software is published under the GPL GNU General Public License, version 3 or later.
  */
 package io.github.carlos_emr.carlos.billing.web;
 

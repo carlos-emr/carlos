@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/GenerateRaDescriptionViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 73,
+    "lines": 57.53,
+    "instructions": 57.91,
+    "branches": 36.11,
+    "sourceBlob": "d300808f716d3325e6843e0aaaaaccda20e80513"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

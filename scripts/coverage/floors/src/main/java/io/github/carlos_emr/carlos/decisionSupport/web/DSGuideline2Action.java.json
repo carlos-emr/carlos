@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decisionSupport/web/DSGuideline2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 88,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      131
-    ],
-    "executableLines": 7,
-    "sourceBlob": "624d9dd264c49e7f1bd7acb34a7a44cab113d75b"
+    "sourceBlob": "71676d892e98cec89c0c0a2f58488b8312fc58d6"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

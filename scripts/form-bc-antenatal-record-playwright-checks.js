@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * BC Antenatal Record browser checks (BC installs only): BC-AR 2020 (form/BCAR2020, FrmBCAR20202Action,
  * five pages plus Attachments) and BC-AR 2012 (formbcar2012, saved through form/formname).

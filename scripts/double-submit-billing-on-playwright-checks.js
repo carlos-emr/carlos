@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Double-submit check: Ontario OHIP bill Save (HIGH severity if it duplicates; a duplicate claim is a
  * billing error).

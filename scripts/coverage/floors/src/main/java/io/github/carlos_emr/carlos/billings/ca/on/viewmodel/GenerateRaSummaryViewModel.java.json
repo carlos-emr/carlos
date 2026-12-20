@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/GenerateRaSummaryViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 57,
+    "lines": 85.96,
+    "instructions": 84.14,
+    "branches": 57.14,
+    "sourceBlob": "2abbcc2fc403fbba21c524e3ce778b6b7e23a740"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

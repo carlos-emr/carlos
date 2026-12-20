@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicResidualReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 195,
+    "lines": 86.15384615384616,
+    "instructions": 80.65,
+    "branches": 60.714285714285715,
+    "sourceBlob": "b9fe0bfd197aa3aca2bc1bf9db1a928efdcad018"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

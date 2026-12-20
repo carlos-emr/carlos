@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Master Record patient consents (the consent module: USE_NEW_PATIENT_CONSENT_MODULE and privateConsentEnabled, both
  * true in the shipped carlos.properties; the ON and BC seeds carry two consent types, of which the electronic

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Patient-information PDF built from demographic/DemographicPdfLabel
  * (coverage plan §2.4 `demographic-relations-pdf-labels`).

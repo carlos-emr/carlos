@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/SiteChoice.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 14,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "71665465e24b042e63f9549e776175c0017eb3c4"
+    "sourceBlob": "1b08cc0eb7c842daf63e842e9a9bed3b544e7a4f"
   },
-  "evidenceSha256": "57337e8aa59c77ff4f12c17aa9718efb0bcebd17f555c8761d93caa5c2417772"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

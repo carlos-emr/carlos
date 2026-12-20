@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Disposable VM only: preserves and restores the test provider's affected settings.
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const {assert, sqlString} = require('./lib/playwright-harness');

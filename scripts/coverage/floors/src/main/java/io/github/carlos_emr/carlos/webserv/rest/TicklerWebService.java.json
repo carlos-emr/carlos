@@ -3,50 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/TicklerWebService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 203,
     "lines": 69.56521739130434,
     "instructions": 69.03914590747331,
     "branches": 43.75,
-    "missedLines": [
-      113,
-      248,
-      254,
-      256,
-      257,
-      258,
-      259,
-      260,
-      376,
-      377,
-      378,
-      380,
-      381,
-      387,
-      388,
-      413,
-      414,
-      421,
-      454,
-      455,
-      456,
-      469,
-      474,
-      475,
-      477,
-      504
-    ],
-    "missedBranchLines": [
-      254,
-      376,
-      377,
-      387,
-      454,
-      474,
-      488,
-      490,
-      498
-    ],
-    "executableLines": 48,
-    "sourceBlob": "ed2b600e47ce47e6b8cb871f261178faf3b38932"
+    "sourceBlob": "2238746766a19ef51a9d35fb606faea0827db72a"
   },
-  "evidenceSha256": "63f706da1f66013da0a09a28b15efa3dc94712d6d32cb096e1833dfd12a22f4c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

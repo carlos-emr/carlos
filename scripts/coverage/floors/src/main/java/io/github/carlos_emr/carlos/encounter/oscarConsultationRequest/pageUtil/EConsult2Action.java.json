@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EConsult2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 202,
+    "lines": 60.89,
+    "instructions": 64.63,
+    "branches": 67.02,
+    "sourceBlob": "7e9d71de148baf90481ccab1b719a6d61e07f634"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

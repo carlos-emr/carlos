@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/TicklerHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 111,
+    "lines": 86.49,
+    "instructions": 89.13,
+    "branches": 80.0,
+    "sourceBlob": "84e0be8f648c7a360deaf415980a4bf4cd14fc25"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

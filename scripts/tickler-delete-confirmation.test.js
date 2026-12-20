@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Task-list Delete asks before it submits (#5683, finding 337). Runs the real confirmDeleteSelected()
 // from both task-list JSPs and pins the markup the browser checks select on.
 const test = require('node:test');

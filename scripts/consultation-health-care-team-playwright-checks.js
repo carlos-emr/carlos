@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 // #6201: the actual HCT form saves both unmapped and mapped professional contacts.
 // #6202: a team member without a college, MSP or billing number is listed, marked and saves; a

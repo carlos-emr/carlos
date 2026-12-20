@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Exercise report validation after another administration fragment replaces
 // global jQuery. Opening a report in a fresh shell alone misses this regression.
 const { assert } = require('./lib/playwright-harness');

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsLegacyProjectionDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 52.38,
+    "instructions": 46.85,
+    "branches": 37.5,
+    "sourceBlob": "d718d68180559d8b554e972aa32a168ddebbf6a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

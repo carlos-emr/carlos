@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CaisiFormData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 4.55,
+    "instructions": 5.77,
+    "branches": 100.0,
+    "sourceBlob": "cf51f1c194bf516009c0a898b961451c3aaddde6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

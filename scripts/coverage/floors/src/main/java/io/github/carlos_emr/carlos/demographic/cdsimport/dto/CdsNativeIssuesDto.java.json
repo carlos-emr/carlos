@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsNativeIssuesDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 66.67,
+    "instructions": 89.77272727272727,
+    "branches": 50.0,
+    "sourceBlob": "43bfb4a189604a84a0e379eb37ed8423e23d5190"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

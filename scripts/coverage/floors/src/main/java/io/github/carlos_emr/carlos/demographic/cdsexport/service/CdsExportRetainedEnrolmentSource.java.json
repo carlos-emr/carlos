@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedEnrolmentSource.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 156,
+    "lines": 93.59,
+    "instructions": 94.99,
+    "branches": 75.0,
+    "sourceBlob": "493119756dd96dacf92a1a615619165c962542fa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

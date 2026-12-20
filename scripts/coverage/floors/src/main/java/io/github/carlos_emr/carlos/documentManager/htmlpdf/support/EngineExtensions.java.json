@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/EngineExtensions.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 128,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.96,
+    "sourceBlob": "a9199425e53f5843533c98376bd773c1b80533a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

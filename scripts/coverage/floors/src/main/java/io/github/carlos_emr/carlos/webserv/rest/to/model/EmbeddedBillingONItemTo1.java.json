@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EmbeddedBillingONItemTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 89.47368421052632,
+    "instructions": 91.85185185185185,
+    "branches": 100.0,
+    "sourceBlob": "cc976e282da3076dafd2d6efa4130afae1b6f157"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

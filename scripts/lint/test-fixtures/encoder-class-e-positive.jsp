@@ -1,5 +1,5 @@
 <%--
-  Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+  Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
   POSITIVE fixture for Class E (forJavaScript in double-quoted HTML event attribute).
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>

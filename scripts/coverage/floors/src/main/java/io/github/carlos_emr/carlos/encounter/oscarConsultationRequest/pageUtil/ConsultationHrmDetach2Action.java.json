@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmDetach2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 28,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 87.5,
-    "missedLines": [],
-    "missedBranchLines": [
-      37,
-      50
-    ],
-    "executableLines": 28,
-    "sourceBlob": "7e2f2f4722dcd367f58dc473675316e1a16d78c4"
+    "sourceBlob": "c4ba8af2f861e18e2eb0c7d3c4c1ebf32e87e460"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

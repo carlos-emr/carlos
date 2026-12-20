@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/DateRange.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 94.44,
+    "instructions": 86.39,
+    "branches": 71.05,
+    "sourceBlob": "bb72b2531a9f6e2f13f5a2822e03ec1e5f6141e3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-favourite-card-handoff: choosing a saved Rx favourite stages a card that carries the favourite's
 // own clinical values (#4996).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the favourite's link in the left

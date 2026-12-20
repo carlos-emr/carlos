@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMergedChartStreamReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 135,
+    "lines": 94.07407407407408,
+    "instructions": 94.6917808219178,
+    "branches": 78.0,
+    "sourceBlob": "04415018cdd83389d94320d281e9c8f9c6918fcc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

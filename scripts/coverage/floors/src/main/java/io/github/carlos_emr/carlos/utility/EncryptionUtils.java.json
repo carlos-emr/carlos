@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/EncryptionUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 68,
+    "lines": 91.18,
+    "instructions": 94.12,
+    "branches": 96.88,
+    "sourceBlob": "185fc6b47ee88be971e74e52ba45ece14f48cf5d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

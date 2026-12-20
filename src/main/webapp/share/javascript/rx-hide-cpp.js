@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The medication profile's "Hide from CPP" checkboxes (ListDrugs.jsp, loaded into SearchDrug3.jsp).
  *

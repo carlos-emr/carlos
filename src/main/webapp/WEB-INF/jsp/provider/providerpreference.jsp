@@ -6,7 +6,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -1624,7 +1624,7 @@
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-504ZEShHLwUR7oxlGVWCFBNnIhScwSkcYZbpcJVEo9G3DwzuMsXVf+JXN4qTUbUn"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-7i7cdd5fDqU4gA1QrboMrVI7AVss+nKsqJ5z2NzpxMH29yGQDT0Dz7nP3GziZrWJ"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
@@ -1655,7 +1655,7 @@
 <fmt:message key="provider.providerpreference.signatureStamp.msgDeleteError" var="_sigDeleteError"/>
 <fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded" var="_sigNoSigUploaded"/>
 <fmt:message key="provider.providerpreference.signatureStamp.btnDelete" var="_sigBtnDelete"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-Oebe8I/+++xDe9Quf9y9eicf9rhdoL4if4k7c3unqJm190oTnpmF9BMcphte+8my"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-VVrg88lm/MExnUeRanV1V79k6N7mKDMV/74F573LKqlFeQWrsaWSov4g5nPN6Ihd"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-select-first="${carlos:forHtmlAttribute(_sigSelectFirst)}"
         data-upload-success="${carlos:forHtmlAttribute(_sigUploadSuccess)}"

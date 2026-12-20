@@ -3,24 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 488,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      900,
-      901
-    ],
-    "missedBranchLines": [
-      441,
-      525,
-      609,
-      669,
-      776,
-      900,
-      901
-    ],
-    "executableLines": 274,
-    "sourceBlob": "bc83d2e454b297a11522b4b8a099195f1d5ddd17"
+    "sourceBlob": "16ed966b5c484c624b12336887b0d1aadebe9aff"
   },
-  "evidenceSha256": "023715b905e646d0d8515701ab5ab2c1484a67f04f6efd796e8493ba4cc2a14a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Patient sets, through the only controls a user can reach.
  * User path: Schedule ▸ Report ▸ Demographic Report Tool (report/DemographicReport)

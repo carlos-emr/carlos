@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingCodeData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 87,
+    "lines": 32.18,
+    "instructions": 29.8,
+    "branches": 31.25,
+    "sourceBlob": "9376a47bfd4656ca255f80704fc78f2351194351"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/HnrDataValidationDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 25.0,
+    "instructions": 11.76,
+    "branches": 100.0,
+    "sourceBlob": "0af28c8f5aedd6bc6f3adfb35f775e018097023c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

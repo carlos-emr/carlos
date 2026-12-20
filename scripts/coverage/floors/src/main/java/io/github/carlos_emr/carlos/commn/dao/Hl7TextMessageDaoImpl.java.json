@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextMessageDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 75.0,
+    "instructions": 69.56521739130434,
+    "branches": 100.0,
+    "sourceBlob": "d65166a98bbfc2b92e22881f9a46baeac911bbe2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

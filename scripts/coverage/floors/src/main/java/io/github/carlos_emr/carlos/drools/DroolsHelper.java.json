@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 100,
+    "lines": 73.0,
+    "instructions": 71.75,
+    "branches": 100.0,
+    "sourceBlob": "5bdbeb58ffe58bd5bcccec24dd026c973991607e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

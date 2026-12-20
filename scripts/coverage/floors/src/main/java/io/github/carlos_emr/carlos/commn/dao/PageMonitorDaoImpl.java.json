@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PageMonitorDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 55.0,
+    "instructions": 52.66,
+    "branches": 60.0,
+    "sourceBlob": "658eb2b54c208f5938b43794fb76162c0ad3b682"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

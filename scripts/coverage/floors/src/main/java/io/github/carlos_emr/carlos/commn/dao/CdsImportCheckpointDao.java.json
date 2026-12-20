@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportCheckpointDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 86.95652173913044,
+    "instructions": 90.66666666666667,
+    "branches": 100.0,
+    "sourceBlob": "c55f4fcc3e23018f9528d4f2e4d68f6bc8bc7964"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

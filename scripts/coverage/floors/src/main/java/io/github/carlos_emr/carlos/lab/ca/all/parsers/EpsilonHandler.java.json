@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EpsilonHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 235,
+    "lines": 43.4,
+    "instructions": 50.6,
+    "branches": 60.87,
+    "sourceBlob": "81e64a0ac5df04154ca197aa894fcc5c221862c4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Search -> Master Record -> E-Chart -> Urinalysis -> Msg and Req#.
  * LAB_LINK_DEMOGRAPHIC_NO defaults to demo patient 1. Requires both 2007/2010

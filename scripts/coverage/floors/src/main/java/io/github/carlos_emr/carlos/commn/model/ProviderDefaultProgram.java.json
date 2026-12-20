@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderDefaultProgram.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 84.62,
+    "instructions": 87.1,
+    "branches": 100.0,
+    "sourceBlob": "90c8be3c61be93e4bbaeef38218ab42ad550c1a0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

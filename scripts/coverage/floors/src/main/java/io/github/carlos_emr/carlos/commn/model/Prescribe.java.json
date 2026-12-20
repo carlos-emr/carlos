@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Prescribe.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 5.26,
+    "instructions": 6.67,
+    "branches": 100.0,
+    "sourceBlob": "9d1bdec0ab55842ef3c49ce6cdfe5081a30d783e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

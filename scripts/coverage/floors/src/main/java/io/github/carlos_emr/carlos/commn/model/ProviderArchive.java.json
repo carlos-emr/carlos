@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderArchive.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 67.06,
+    "instructions": 59.8,
+    "branches": 100.0,
+    "sourceBlob": "3dde18f19ed2454db9c7b15d5be45c192b9ec36c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

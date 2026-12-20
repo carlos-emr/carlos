@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsAllergyDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 91.66666666666667,
+    "instructions": 95.6140350877193,
+    "branches": 80.77,
+    "sourceBlob": "38ab7dda92e880c914e93d25234897574a5f8f30"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

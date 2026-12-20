@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/GstReportViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 54.29,
+    "instructions": 67.05,
+    "branches": 58.33,
+    "sourceBlob": "ecfcd9f9760730ddaa6bc3eaa0d233f4796b33cd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

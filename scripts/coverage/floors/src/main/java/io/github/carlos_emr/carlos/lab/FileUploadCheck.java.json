@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/FileUploadCheck.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 104,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3f43ba4c0e44ffd449ccf05e823e320ecb00d3ed"
+    "sourceBlob": "9845a379887d1fcad5e51eebb667c46d0b50bb3a"
   },
-  "evidenceSha256": "71d669f5f81fb8e61fb81fbe5e6a97a06e14673d5d36c6a3b31ab72a76517837"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsXmlNameAccount.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 95.24,
+    "instructions": 94.74,
+    "branches": 75.0,
+    "sourceBlob": "9628ee33ccddf11f61a530f219dca24715f191a5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

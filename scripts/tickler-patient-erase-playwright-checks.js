@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // E-Chart > owned PDF > open ticklers > Deleted. No erase control is offered;
 // legacy Erase Completely submissions retain tasks and history, including when none are selected.
 const h = require('./lib/playwright-harness');

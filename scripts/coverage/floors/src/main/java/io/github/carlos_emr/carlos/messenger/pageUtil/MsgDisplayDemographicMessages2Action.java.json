@@ -3,23 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgDisplayDemographicMessages2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 54,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      195,
-      199
-    ],
-    "missedBranchLines": [
-      162,
-      166,
-      171,
-      180,
-      196,
-      203
-    ],
-    "executableLines": 33,
-    "sourceBlob": "25e76486a4f8a496466340111576668de4898316"
+    "sourceBlob": "e3a71519de94f4a0bfc762dd92de114d58b33fe5"
   },
-  "evidenceSha256": "63f706da1f66013da0a09a28b15efa3dc94712d6d32cb096e1833dfd12a22f4c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

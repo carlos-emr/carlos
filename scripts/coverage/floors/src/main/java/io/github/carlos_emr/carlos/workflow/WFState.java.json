@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/workflow/WFState.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 47.37,
+    "instructions": 44.44,
+    "branches": 100.0,
+    "sourceBlob": "e8ffd25e1e70cbaf2309baffae1cf4f34cb1fc81"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

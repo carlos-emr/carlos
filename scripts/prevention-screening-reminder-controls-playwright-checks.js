@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * A screening's own reminder controls. prevention-add-data checks that Never Remind disables the Next Date box and
  * prevention-immunization-site-next-date that a next date is stored; no check reads what either does to the patient's

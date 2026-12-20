@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/MeasurementsDeleted.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 54,
+    "lines": 94.44,
+    "instructions": 96.09,
+    "branches": 100.0,
+    "sourceBlob": "0434a0b35a9188f4107ec4cd9fe7a6dd05798444"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

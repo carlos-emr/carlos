@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%-- Read-only Add/episode view for an authorized patient. The action supplies demographicNo,
      canWrite, episode (existing) or code/description/startDate (new). Only the explicit
      POST form writes; current episodes offer completion and completed episodes are read-only. --%>

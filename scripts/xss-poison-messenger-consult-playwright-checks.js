@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup walk of the Messenger and the consultation screens.
 // User path: Schedule > Msg (inbox) > message subject (view) > Compose (address book) > Search Demographic
 // (patient search popup); Schedule > Consultations (list) > a request (the request form); Administration >

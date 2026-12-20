@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Schedule > Search > Master Record > E-Chart > RH Form > Save;
 // Schedule > WorkFlow > the patient's RH link > Change State > Closed > Save.
 // Requires WORKFLOW=yes and an exclusive disposable install (optional form registration).

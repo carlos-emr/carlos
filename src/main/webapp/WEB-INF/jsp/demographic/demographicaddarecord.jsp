@@ -3,7 +3,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -51,8 +51,8 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-Cz6UaU07ZKUC0vUjIzwoFuTJIvzjaeBZaPgVb4rYmHfxWvqzvOIp3y3FMDMA5NoA"></script>
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-HxcTQd8HrHut1ndIwOe9Dgjb48NKKoGom714PXX8bihS1UbMXYTA/AD+a1fvK33/"></script>
+    <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-d5Bc/Xakdh2YiSwq2reuzyx5mMRvlCTa8a5RkvtoRRKCJvG69bNslu5sX18f30P8"></script>
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-M0ITzpe2V9UVukHcw1pT9wjYGlZgZdZiCvzokQh7mVHmTgKD5OqHwwhV+v1xVmFY"></script>
 </head>
 <body data-record-load="start" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 <div class="container">
@@ -132,7 +132,7 @@
     <% if (appointmentReturn) { %>
     <form method="post" name="addappt">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-        <script src="${pageContext.request.contextPath}/js/demographic/schedule-appointment.js" integrity="sha384-0KisiEAnWEOw85KPScklGDxus1/IMRaLFJcoaUC/jHF5sQqcdrWj3qMZEPFr8dFz"
+        <script src="${pageContext.request.contextPath}/js/demographic/schedule-appointment.js" integrity="sha384-Pxak4khpfTflLIzfQRy1GYkeK++Qcaq6iGRwCYBGsLnE/3HVZfj8QtSFM2D3v67t"
                 data-context-path="${pageContext.request.contextPath}"
                 data-appointment-url="${pageContext.request.contextPath}/appointment/addappointment?user_id=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&provider_no=<carlos:encode value='<%= provider_no2 != null ? provider_no2 : "" %>' context="uriComponent"/>&bFirstDisp=<carlos:encode value='<%= bFirstDisp2 != null ? bFirstDisp2 : "" %>' context="uriComponent"/>&appointment_date=<carlos:encode value='<%= appointmentDate != null ? appointmentDate : "" %>' context="uriComponent"/>&year=<carlos:encode value='<%= year2 != null ? year2 : "" %>' context="uriComponent"/>&month=<carlos:encode value='<%= month2 != null ? month2 : "" %>' context="uriComponent"/>&day=<carlos:encode value='<%= day2 != null ? day2 : "" %>' context="uriComponent"/>&start_time=<carlos:encode value='<%= start_time2 != null ? start_time2 : "" %>' context="uriComponent"/>&end_time=<carlos:encode value='<%= end_time2 != null ? end_time2 : "" %>' context="uriComponent"/>&duration=<carlos:encode value='<%= duration2 != null ? duration2 : "" %>' context="uriComponent"/>&name=<carlos:encode value='<%= bufName != null ? bufName : "" %>' context="uriComponent"/>&chart_no=<carlos:encode value='<%= bufChart != null ? bufChart : "" %>' context="uriComponent"/>&demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>&messageID=<carlos:encode value='<%= messageId != null ? messageId : "" %>' context="uriComponent"/>&doctor_no=<carlos:encode value='<%= bufDoctorNo != null ? bufDoctorNo : "" %>' context="uriComponent"/>&notes=<carlos:encode value='<%= notes != null ? notes : "" %>' context="uriComponent"/>&reason=<carlos:encode value='<%= reason != null ? reason : "" %>' context="uriComponent"/>&location=<carlos:encode value='<%= location != null ? location : "" %>' context="uriComponent"/>&resources=<carlos:encode value='<%= resources != null ? resources : "" %>' context="uriComponent"/>&type=<carlos:encode value='<%= type != null ? type : "" %>' context="uriComponent"/>&style=<carlos:encode value='<%= style != null ? style : "" %>' context="uriComponent"/>&billing=<carlos:encode value='<%= billing != null ? billing : "" %>' context="uriComponent"/>&status=<carlos:encode value='<%= status != null ? status : "" %>' context="uriComponent"/>&createdatetime=<carlos:encode value='<%= createdatetime != null ? createdatetime : "" %>' context="uriComponent"/>&creator=<carlos:encode value='<%= creator != null ? creator : "" %>' context="uriComponent"/>&remarks=<carlos:encode value='<%= remarks != null ? remarks : "" %>' context="uriComponent"/>"></script>
     </form>

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/tags/TagObject.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 8.33,
+    "instructions": 10.0,
+    "branches": 100.0,
+    "sourceBlob": "46a086772fbe07773a86785fc76f1115e60b4cbe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

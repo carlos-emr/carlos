@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors
 # The normal run only targets a disposable local beta11 Ontario demo.
 set -euo pipefail

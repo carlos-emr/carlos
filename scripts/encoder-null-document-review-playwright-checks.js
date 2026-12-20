@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Document "Reviewed" sign-off for a document nobody has reviewed yet (NULL reviewer).
  * User path: Schedule > Search > Master Record > Documents (eDoc report popup) > Edit

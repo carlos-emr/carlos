@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingReportCenterViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 72.41,
+    "instructions": 75.0,
+    "branches": 50.0,
+    "sourceBlob": "4c13a014dc9969831d92686190a2bf7ff185a8ab"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

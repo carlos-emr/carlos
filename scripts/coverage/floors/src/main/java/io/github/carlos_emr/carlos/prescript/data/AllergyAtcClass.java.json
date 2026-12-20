@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/AllergyAtcClass.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 60,
+    "lines": 100.0,
+    "instructions": 99.66,
+    "branches": 97.92,
+    "sourceBlob": "4ff8417c7c158ff4db0f74c9ed34bf1320fc0fb1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

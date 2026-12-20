@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Drug names with an apostrophe or an accent on the prescription card (wave 6, boundary values).
  * User path: Schedule > Search > Master Record > Rx (rx/choosePatient popup) > drug search box > pick a drug from the

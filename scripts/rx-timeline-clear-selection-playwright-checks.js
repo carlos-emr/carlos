@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-timeline-clear-selection: the medication timeline's Med List graphs what the prescriber ticked,
 // including nothing (#5004).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ Timeline Drug Profile

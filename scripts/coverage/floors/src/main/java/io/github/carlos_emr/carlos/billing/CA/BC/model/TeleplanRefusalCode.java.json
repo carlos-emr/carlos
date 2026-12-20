@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanRefusalCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 20.0,
+    "instructions": 18.18,
+    "branches": 100.0,
+    "sourceBlob": "22d8b178a6080929d3527ed7b48b7efdcfd909dc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

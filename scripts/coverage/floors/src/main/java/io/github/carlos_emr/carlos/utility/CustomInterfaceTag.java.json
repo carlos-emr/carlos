@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 149,
+    "lines": 24.16,
+    "instructions": 23.03,
+    "branches": 100.0,
+    "sourceBlob": "4b8cb757c09c6afb73ff826179700c04ea443225"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

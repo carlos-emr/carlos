@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Gap check (clinical): flowsheet customization LAYERS -- clinic ("All Patients") and provider ("Your
  * Patients") scope -- on a flowsheet the run creates.

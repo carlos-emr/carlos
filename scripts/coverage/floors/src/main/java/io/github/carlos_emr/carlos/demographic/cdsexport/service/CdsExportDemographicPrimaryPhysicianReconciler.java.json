@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPrimaryPhysicianReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 96.43,
+    "instructions": 95.08196721311475,
+    "branches": 81.53846153846153,
+    "sourceBlob": "95a28a99c81d92af4b156924e0b9140d5526e4ab"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

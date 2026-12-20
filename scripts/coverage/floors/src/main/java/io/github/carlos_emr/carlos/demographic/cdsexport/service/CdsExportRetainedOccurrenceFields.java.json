@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedOccurrenceFields.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 93.4065934065934,
+    "instructions": 93.8875305623472,
+    "branches": 76.47058823529412,
+    "sourceBlob": "2bf261c8bd2303d775c4c2213c72db119d96d75c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

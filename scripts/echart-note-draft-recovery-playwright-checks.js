@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * An unsaved E-Chart note survives leaving the chart: the Exit confirm, the autosaved draft, its
  * recovery on reopen (also after the window is killed), and nobody else ever sees it.

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNoteRevisionPlanner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 202,
+    "lines": 93.07,
+    "instructions": 94.15,
+    "branches": 70.69,
+    "sourceBlob": "ce3dffa6624da0777e1ba6fcfc5b47ed24dee6fb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

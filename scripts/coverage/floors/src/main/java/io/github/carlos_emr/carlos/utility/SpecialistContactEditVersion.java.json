@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/SpecialistContactEditVersion.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 83.33333333333333,
+    "instructions": 94.69026548672566,
+    "branches": 100.0,
+    "sourceBlob": "3065bfcdab3c3a9beb0331f0ed2cf027adc6bb96"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

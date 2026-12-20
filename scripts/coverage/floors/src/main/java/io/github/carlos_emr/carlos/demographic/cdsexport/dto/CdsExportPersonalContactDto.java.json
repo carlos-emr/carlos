@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportPersonalContactDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 97.05882352941177,
+    "instructions": 95.6043956043956,
+    "branches": 66.12903225806451,
+    "sourceBlob": "27a03d44196257b5239c157aa25de39b3834b501"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

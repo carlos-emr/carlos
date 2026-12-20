@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Unit tests for scripts/deb-docker-validation.sh: everything that can be
 // decided without a Docker daemon (the guard, the preseed, the cgroup mode
 // and the package-set validation). A fake `docker` on PATH records every call

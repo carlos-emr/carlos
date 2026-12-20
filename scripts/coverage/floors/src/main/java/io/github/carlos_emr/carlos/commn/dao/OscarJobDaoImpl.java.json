@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarJobDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 25.0,
+    "instructions": 12.12,
+    "branches": 100.0,
+    "sourceBlob": "2e516e7442a37ea61210d3b210103d768cd1b6c2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}
