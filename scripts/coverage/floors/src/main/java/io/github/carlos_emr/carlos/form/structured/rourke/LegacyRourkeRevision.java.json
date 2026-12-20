@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeRevision.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.29729729729729,
+    "missedLines": [],
+    "missedBranchLines": [
+      54
+    ],
+    "executableLines": 28,
+    "sourceBlob": "b34b256122849086977c4223220f69e8fc4b25af"
+  },
+  "evidenceSha256": "7132b7eca3db3a496930f7978fecf715f95f9f47e72f2c2712a2818201b4b780"
+}

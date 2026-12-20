@@ -3,23 +3,19 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.88888888888889,
-    "instructions": 98.932384341637,
-    "branches": 93.38235294117646,
-    "missedLines": [
-      100
-    ],
+    "lines": 100.0,
+    "instructions": 99.81060606060606,
+    "branches": 95.23809523809524,
+    "missedLines": [],
     "missedBranchLines": [
-      57,
-      71,
-      86,
-      98,
-      99,
-      106,
-      155
+      59,
+      73,
+      101,
+      108,
+      149
     ],
-    "executableLines": 90,
-    "sourceBlob": "7cc4d3e456785a7f642896f64b402fa20ffe11d7"
+    "executableLines": 85,
+    "sourceBlob": "0fc74e7d5dde7985310722911c5097cba6a19fb7"
   },
-  "evidenceSha256": "610aa0cb4a5a8064000fa1cce197324f77e5298bd3c3ab6bc67efff777187bdf"
+  "evidenceSha256": "7132b7eca3db3a496930f7978fecf715f95f9f47e72f2c2712a2818201b4b780"
 }
