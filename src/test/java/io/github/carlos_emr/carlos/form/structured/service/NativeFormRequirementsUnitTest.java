@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 @Tag("unit")
@@ -288,6 +289,38 @@ class NativeFormRequirementsUnitTest {
         assertThat(numeric.title()).isEqualTo("Historical layout");
         assertThat(numeric.assets()).containsEntry("assets/geometry.json", "guide geometry")
                 .doesNotContainKey("assets/presentation.json");
+    }
+
+    private static Definition unmarkedWalk(String path, Map<String, String> assets) {
+        var workflow = historyWorkflow();
+        workflow.putObject("sourceSpecificHistory").put("unmarked", path);
+        var current = packageWith(null, workflow, assets);
+        return new Definition(current.family(), current.view(), current.formClass(), current.table(),
+                current.bindings(), "5".repeat(64), current.title(), current.json(), current.assets(),
+                "unmarked", current.views());
+    }
+
+    @Test
+    void unmarkedRowPinsTheDeclaredHistoryWithoutChangingAnExplicitlyCurrentRevision() throws IOException {
+        String path = "assets/history-unmarked.json";
+        var current = unmarkedWalk(path, Map.of(path, historicalLayout().toString()));
+        var history = NativeFormRegistry.historical(current, Optional.empty());
+        assertThat(history.title()).isEqualTo("Historical layout");
+        assertThat(history.bindings().edition()).isEqualTo("5036");
+        assertThat(history.digest()).isEqualTo(current.digest());
+        assertThat(history.unmarked()).isNull();
+        assertThat(NativeFormRegistry.pinned(history.key())).isEqualTo(history);
+        assertThat(NativeFormRegistry.historical(current, Optional.of(current.release()))).isSameAs(current);
+    }
+
+    @Test
+    void unmarkedRowRejectsMissingAndInvalidHistoricalLayouts() {
+        var missing = unmarkedWalk("assets/history-unmarked.json", Map.of());
+        var invalid = unmarkedWalk("assets/numeric-pages.json", Map.of());
+        assertThatThrownBy(() -> NativeFormRegistry.historical(missing, Optional.empty()))
+                .isInstanceOf(IOException.class).hasMessage("Missing alternate layout");
+        assertThatThrownBy(() -> NativeFormRegistry.historical(invalid, Optional.empty()))
+                .isInstanceOf(IOException.class).hasMessage("Invalid historical release");
     }
 
     @Test

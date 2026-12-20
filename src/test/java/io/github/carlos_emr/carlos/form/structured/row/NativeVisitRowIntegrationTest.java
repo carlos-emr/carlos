@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -260,6 +261,7 @@ class NativeVisitRowIntegrationTest {
     @Test
     void fourPageGuideKeepsItsOwnPrintChoicesAndRejectsUndatedRoutes() {
         var adapter = NativeVisitRowAdapter.fourGuide();
+        assertEquals(Set.of("graph"), adapter.legacyReports());
         assertEquals(4, adapter.screenCount());
         assertTrue(adapter.capabilities().containsAll(Set.of("growth-graph", "print-selection", "template-print")));
         assertFalse(adapter.capabilities().contains("browser-print"));
@@ -287,6 +289,50 @@ class NativeVisitRowIntegrationTest {
         assertThrows(IOException.class, () -> adapter.bindViews(definition(TABLE.alternate.getFirst())));
         assertThrows(IOException.class, () -> adapter.verify(first));
         assertThrows(IOException.class, () -> adapter.open(null, first, PATIENT, 0, TABLE.entry));
+    }
+
+    @Test
+    void explicitNumericVisitKeepsItsControlsGeometryAndLinksWhenReopened() throws IOException {
+        var original = definition("formrourke2");
+        String layout = """
+                {"schema":1,"profile":"simple","id":"rourke-2000","edition":"2000","locale":"en",
+                 "title":"Numeric visit","license":"Test","fields":{
+                   "p1_hib2m":{"type":"checkbox","page":1},
+                   "p2_varicella12m":{"type":"checkbox","page":2},
+                   "p3_polio4y":{"type":"checkbox","page":3}},
+                 "pages":[{"label":"First","items":[{"kind":"field","key":"p1_hib2m"}]},
+                          {"label":"Second","items":[{"kind":"field","key":"p2_varicella12m"}]},
+                          {"label":"Third","items":[{"kind":"field","key":"p3_polio4y"}]}]}
+                """;
+        var assets = Map.of("assets/numeric-pages.json", layout,
+                "assets/geometry-numeric.json", "{\"pages\":[1,2,3]}",
+                "assets/geometry.json", "{}", "assets/presentation.json", "{}");
+        var mounted = new Definition(original.family(), original.view(), original.formClass(), original.table(),
+                original.bindings(), original.digest(), original.title(), original.json(), assets,
+                "current", TABLE.routes);
+        var selected = mounted.adapter().bindViews(mounted);
+        assertEquals(mounted.release(), selected.release());
+        assertEquals("current", selected.unmarked());
+        assertEquals("Numeric visit", selected.title());
+        assertEquals(TABLE.alternate, selected.views());
+        assertEquals("formrourke3.jsp", selected.pageLink("3"));
+        assertEquals(List.of("p1_hib2m", "p2_varicella12m", "p3_polio4y"),
+                selected.bindings().fields().stream().map(Field::key).toList());
+        assertEquals(3, selected.asset("assets/geometry.json").path("pages").size());
+        assertFalse(selected.assets().containsKey("assets/presentation.json"));
+        assertSame(selected, NativeFormRegistry.initialView(mock(LoggedInInfo.class), selected, PATIENT, 7));
+    }
+
+    @Test
+    void browserPrintedVisitRejectsFourGuideReportsBeforeOpeningTheChart() throws IOException {
+        var adapter = NativeVisitRowAdapter.original();
+        var page = adapter.bindViews(definition("formrourkep1"));
+        var actor = mock(LoggedInInfo.class);
+        var preview = Map.of("submit", "preview");
+        assertTrue(adapter.legacyReports().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> adapter.preview(actor, page, PATIENT, 7, "unused", preview));
+        assertThrows(IllegalArgumentException.class, () -> adapter.savedReport(actor, page, PATIENT, 7));
+        assertThrows(IllegalArgumentException.class, () -> adapter.savedReport(actor, page, PATIENT, 7, true));
     }
 
     @Test
