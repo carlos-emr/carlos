@@ -1452,6 +1452,68 @@ async function rehabCalculationChecks(browser) {
     console.log('PASS imported precision, step labels, range rejection and retry, rounding and score recalculation');
 }
 
+async function rehabFlagReviewChecks(browser) {
+    const data = synthetic();
+    delete data.definition.visits;
+    delete data.definition.completion;
+    data.definition.actions = ['save', 'saveExit', 'exit'];
+    const choice = {type: 'checkbox', page: 1, group: 'first'};
+    data.definition.fields = {yes: choice, no: choice, another: {type: 'checkbox', page: 1},
+        note: {type: 'text', page: 1}, total: {type: 'text', page: 1, readOnly: true}};
+    data.definition.pages = [{label: 'One', items: Object.keys(data.definition.fields).map(key => ({kind: 'field', key}))}];
+    data.context = {completionActions: [], nonstandardFlags: ['yes'], rehab: {calculations: [
+        {operation: 'countChecked', inputs: ['yes', 'another'], output: 'total', trigger: 'change'}
+    ]}};
+    data.record = {yes: false, no: false, another: false, note: 'Original', total: '9'};
+    data.issues = {yes: 'unrecognized'};
+    const {page, submit, close, dialogs} = await mount(browser, data);
+    const review = page.locator('#warning-yes button');
+    const answers = () => page.evaluate(() => new FormData(document.getElementById('native-form')).getAll('yes'));
+    try {
+        assert.equal(await review.textContent(), 'Confirm unchecked');
+        await page.locator('#item-note').fill('Unrelated edit');
+        const unrelated = await submit();
+        assert.equal(unrelated.yes, undefined);
+        assert.equal(unrelated.total, '9');
+        await page.locator('#item-another').check();
+        assert.equal(await submit(), undefined);
+        assert.match(dialogs.at(-1), /Review the stored choice/);
+        await review.click();
+        assert.deepEqual(await answers(), ['off']);
+        const confirmed = await submit('[data-action="saveExit"]');
+        assert.equal(confirmed.yes, 'off');
+        assert.equal(confirmed.another, 'on');
+        assert.equal(confirmed.total, '1');
+        assert.equal(confirmed.note, 'Unrelated edit');
+        assert.equal(await review.textContent(), 'Undo unchecked confirmation');
+        await review.press('Enter');
+        assert.deepEqual(await answers(), []);
+        assert.equal(await submit(), undefined);
+        await page.locator('#item-another').uncheck();
+        assert.equal((await submit()).total, '9');
+        await review.press('Space');
+        assert.equal((await submit()).total, '0');
+        await page.locator('#item-yes').check();
+        assert.equal(await review.isDisabled(), true);
+        assert.deepEqual(await answers(), ['on']);
+        assert.equal((await submit()).total, '1');
+        await page.locator('#item-yes').uncheck();
+        assert.deepEqual(await answers(), []);
+        assert.equal((await submit()).total, '9');
+    } finally {
+        await close();
+    }
+    const history = await mount(browser, {...data, readOnly: true});
+    try {
+        assert.equal(await history.page.locator('#warning-yes button').count(), 0);
+        assert.equal(await history.page.locator('#item-yes').isDisabled(), true);
+        assert.equal(await history.page.locator('#item-total').inputValue(), '9');
+    } finally {
+        await history.close();
+    }
+    console.log('PASS deliberate unchecked review, undo, changed positive, dependent score and read-only record');
+}
+
 async function checkRehabHistory(browser, data) {
     const note = 'Recorded answer '.repeat(9) + 'END';
     for (const type of ['text', 'textarea']) {
@@ -1977,6 +2039,22 @@ async function scoreChecks(browser) {
     await page.locator('.calculate').click();
     assert.equal((await submit()).total, '0');
     await close();
+    const reviewed = structuredClone(data);
+    reviewed.context.rehab = {};
+    reviewed.context.nonstandardFlags = ['a'];
+    reviewed.issues = {a: 'unrecognized'};
+    const review = await mount(browser, reviewed);
+    try {
+        await review.page.locator('#warning-a button').click();
+        assert.equal(await review.submit(), undefined);
+        assert.match(review.dialogs.at(-1), /score differs/);
+        await review.page.locator('.calculate').click();
+        const confirmed = await review.submit();
+        assert.equal(confirmed.a, 'off');
+        assert.equal(confirmed.total, '0');
+    } finally {
+        await review.close();
+    }
     const malformed = structuredClone(data);
     malformed.context.scoring.inputs.pop();
     malformed.context.scoring.weights.pop();
@@ -2040,6 +2118,7 @@ async function nativeBrowserChecks(browser) {
     await textCounterChecks(browser);
     await workflowChecks(browser);
     await rehabCalculationChecks(browser);
+    await rehabFlagReviewChecks(browser);
     await rehabChecks(browser);
     await require('./native-manual-save-browser-checks.cjs')(browser, mount);
     await autosaveChecks(browser);

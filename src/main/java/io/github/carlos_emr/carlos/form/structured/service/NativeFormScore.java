@@ -144,7 +144,7 @@ public final class NativeFormScore {
         var source = baseline.values();
         var score = candidate.columns().get(output);
         if (baseline.source() != 0 && Objects.equals(source.columns().get(output), score)
-                && weights.keySet().stream().allMatch(k -> Objects.equals(source.flags().get(k), candidate.flags().get(k)))) {
+                && weights.keySet().stream().noneMatch(key -> baseline.changedFlag(key, candidate))) {
             return;
         }
         if (score != null && !score.isEmpty() && !Integer.toString(calculate(candidate)).equals(score)) {

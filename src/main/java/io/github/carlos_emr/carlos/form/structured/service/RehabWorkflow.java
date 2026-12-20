@@ -354,7 +354,7 @@ final class RehabWorkflow {
         for (var field : fields.values()) {
             String key = field.key();
             if (field.kind().flag()) {
-                if (!Objects.equals(candidate.flags().get(key), baseline.values().flags().get(key))) changed.add(key);
+                if (baseline.changedFlag(key, candidate)) changed.add(key);
             } else {
                 checkText(baseline, candidate, changed, key);
             }

@@ -165,6 +165,10 @@ public final class RehabAdapter implements NativeFormAdapter {
         var issues = new HashMap<String, String>();
         source.nonstandard().keySet().forEach(key -> issues.put(key, Issue.UNRECOGNIZED.code()));
         var display = new HashMap<>(context);
+        if (source.source() > 0 && !source.nonstandard().isEmpty()) {
+            display.putIfAbsent("rehab", Map.of());
+            display.put("nonstandardFlags", source.nonstandard().keySet().stream().sorted().toList());
+        }
         if (source.source() == 0 && "".equals(source.values().columns().get("dob"))) {
             display.put("birthDateUnavailable", true);
         }

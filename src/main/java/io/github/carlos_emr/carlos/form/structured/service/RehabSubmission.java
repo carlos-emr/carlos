@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.service;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -114,9 +115,9 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
         var previous = snapshot.values();
         var flags = new HashMap<>(previous.flags());
         var text = new HashMap<>(previous.columns());
-        applyFlags(flags);
+        var confirmed = applyFlags(snapshot, flags);
         applyText(bindings, text);
-        var candidate = new LegacyFormValues(text, flags, Map.of());
+        var candidate = new LegacyFormValues(text, flags, confirmed);
         var verified = workflow == null ? Set.<String>of()
                 : workflow.validate(snapshot, candidate, posted.get("confirmedRanges"));
         FormSubmissionValidator.validate(bindings, previous, candidate, snapshot.source() == 0,
@@ -124,8 +125,25 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
         return candidate;
     }
 
+    /**
+     * Restore only the opening day from the server ticket. Validation still compares the
+     * full snapshot rebuilt under the patient lock, including demographics and latest revision.
+     *
+     * @param current freshly reloaded questionnaire
+     * @return current answers with the original creation date for an unsaved form
+     * @throws Stale if the ticket does not carry a valid fingerprint
+     */
+    public RehabSnapshot atOpening(RehabSnapshot current) {
+        if (current.source() != 0) return current;
+        try {
+            return NativeOpeningDate.from(fingerprint).map(current::openedOn).orElse(current);
+        } catch (ConcurrentModificationException _) {
+            throw new Stale();
+        }
+    }
+
     private String validateHeader(RehabSnapshot snapshot) {
-        if (!snapshot.fingerprint().equals(fingerprint)) throw new Stale();
+        if (!NativeOpeningDate.matches(fingerprint, snapshot.fingerprint())) throw new Stale();
         if (!snapshot.created().equals(posted.get("formCreated"))
                 || !snapshot.studyId().equals(posted.get("studyID"))) {
             throw new IllegalArgumentException("Inconsistent form header");
@@ -137,13 +155,24 @@ public record RehabSubmission(String fingerprint, Map<String, String> posted) {
         return acknowledgement;
     }
 
-    private void applyFlags(Map<String, Boolean> flags) {
+    // Keep confirmations as request-only metadata on the validated answers. An omitted
+    // checkbox never confirms an unrecognized byte, even if another choice was edited.
+    private Map<String, String> applyFlags(RehabSnapshot snapshot, Map<String, Boolean> flags) {
+        var confirmed = new HashMap<String, String>();
         for (var entry : flags.entrySet()) {
-            String value = posted.get(entry.getKey());
+            String key = entry.getKey();
+            String value = posted.get(key);
+            if (RehabSnapshot.REVIEWED_UNCHECKED.equals(value)
+                    && snapshot.source() > 0 && snapshot.nonstandard().containsKey(key)) {
+                confirmed.put(key, value);
+                entry.setValue(false);
+                continue;
+            }
             if (value != null && !"on".equals(value)) throw new IllegalArgumentException("Invalid checkbox");
             boolean checked = value != null;
             if (checked != Boolean.TRUE.equals(entry.getValue())) entry.setValue(checked);
         }
+        return confirmed;
     }
 
     private void applyText(FormBindings bindings, Map<String, String> text) {

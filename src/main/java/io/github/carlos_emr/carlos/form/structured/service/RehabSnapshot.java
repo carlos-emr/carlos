@@ -54,6 +54,7 @@ import java.util.Properties;
 public record RehabSnapshot(int patient, int source, int latest, String created, String studyId,
                             LegacyFormValues values, Map<String, Byte> nonstandard) {
     private static final String DATE_FORMAT = "yyyy/MM/dd";
+    static final String REVIEWED_UNCHECKED = "off";
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuu/MM/dd", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
@@ -191,7 +192,14 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         headers.put("study", studyId);
         headers.put("latest", Integer.toString(latest));
         nonstandard.forEach((name, value) -> headers.put("raw." + name, value.toString()));
-        return SubmissionFingerprint.snapshot(new LegacyFormValues(values.columns(), values.flags(), headers));
+        String digest = SubmissionFingerprint.snapshot(new LegacyFormValues(values.columns(), values.flags(), headers));
+        return source == 0 ? NativeOpeningDate.bind(LocalDate.parse(created, DAY), digest) : digest;
+    }
+
+    RehabSnapshot openedOn(LocalDate day) {
+        String original = day.format(DAY);
+        return created.equals(original) ? this
+                : new RehabSnapshot(patient, source, latest, original, studyId, values, nonstandard);
     }
 
     /**
@@ -221,10 +229,17 @@ public record RehabSnapshot(int patient, int source, int latest, String created,
         return target;
     }
 
+    // A historical nonstandard byte displays as unchecked. Only an explicit review can
+    // distinguish a confirmed negative from the same untouched display on a full post.
+    boolean changedFlag(String column, LegacyFormValues candidate) {
+        return !Objects.equals(values.flags().get(column), candidate.flags().get(column))
+                || nonstandard.containsKey(column) && REVIEWED_UNCHECKED.equals(candidate.extensions().get(column));
+    }
+
     private Byte rawFlag(String column, LegacyFormValues candidate) {
         Boolean value = candidate.flags().get(column);
         Byte raw = nonstandard.get(column);
-        if (raw != null && Objects.equals(values.flags().get(column), value)) return raw;
+        if (raw != null && !changedFlag(column, candidate)) return raw;
         if (value == null) return null;
         return (byte) (Boolean.TRUE.equals(value) ? 1 : 0);
     }

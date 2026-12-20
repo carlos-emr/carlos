@@ -236,6 +236,11 @@ class NativeRehabEditionIntegrationTest {
         var history = roundTrip(type, blank, legacy, 32);
         score.validate(history, history.values());
         score.validate(history, maximum);
+        var unrecognized = new RehabSnapshot(12, 32, 32, history.created(), history.studyId(),
+                history.values(), Map.of("Q1Rare", (byte) 7));
+        score.validate(unrecognized, history.values());
+        var reviewed = new LegacyFormValues(history.values().columns(), history.values().flags(), Map.of("Q1Rare", "off"));
+        assertThatThrownBy(() -> score.validate(unrecognized, reviewed)).isInstanceOf(IllegalArgumentException.class);
         flags.put("Q1Most", false);
         var incomplete = new LegacyFormValues(legacy.columns(), flags, Map.of());
         assertThatThrownBy(() -> score.validate(history, incomplete))

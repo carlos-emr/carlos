@@ -31,6 +31,10 @@ class NativeRehab {
         this.confirmed = new Map();
         this.failed = new Map();
         this.rules = [];
+        this.reviewed = new Set();
+        if (!this.view.readOnly) {
+            for (const key of this.view.model.context.nonstandardFlags ?? []) this.#bindReview(key);
+        }
         for (const range of spec.ranges ?? []) {
             if (!range.confirmation || this.view.readOnly) continue;
             for (const key of range.fields) {
@@ -41,6 +45,37 @@ class NativeRehab {
         for (const rule of spec.calculations ?? []) this.#bindCalculation(rule);
         if (spec.guide) this.guide(spec.guide);
     }
+    // An unchecked checkbox is absent from a full post. Require a deliberate review
+    // before replacing an unrecognized historical byte with a confirmed negative.
+    #bindReview(key) {
+        const input = this.view.inputs.get(key);
+        const warning = document.getElementById('warning-' + key);
+        if (input?.type !== 'checkbox' || !input.form || !warning || !input.classList.contains('historical'))
+            throw new Error('Missing historical checkbox');
+        const button = makeButton('Confirm unchecked', null, () => {
+            if (input.form.inert || !this.changes.editable(key) || input.checked) return;
+            if (!this.reviewed.delete(key)) this.reviewed.add(key);
+            input.dispatchEvent(new Event('input', {bubbles: true}));
+            if (this.total && this.view.index === this.total.resultPage - 1) this.selected(this.view.index);
+        }, 'warning-edit d-print-none');
+        button.setAttribute('aria-controls', input.id);
+        warning.append(' ', button);
+        const refresh = () => {
+            if (input.checked) this.reviewed.delete(key);
+            button.disabled = input.checked || !this.changes.editable(key);
+            button.textContent = this.reviewed.has(key) ? 'Undo unchecked confirmation' : 'Confirm unchecked';
+        };
+        const group = this.view.model.fields.get(key).group;
+        for (const member of this.view.model.groups.get(group) ?? [key]) {
+            this.view.inputs.get(member).addEventListener('input', refresh);
+        }
+        refresh();
+        input.form.addEventListener('formdata', event => {
+            if (this.reviewed.has(key) && !input.checked && !input.disabled && !event.formData.has(key))
+                event.formData.append(key, 'off');
+        });
+    }
+
     #bindCalculation(rule) {
         if (rule.transient) {
             if (rule.operation !== 'weightedSum' || this.total) throw new Error('Invalid temporary score');
@@ -132,7 +167,7 @@ class NativeRehab {
     }
 
     changed(key) {
-        return this.view.read(key) !== this.initial.get(key);
+        return this.reviewed.has(key) || this.view.read(key) !== this.initial.get(key);
     }
 
     ambiguous(keys) {
@@ -234,13 +269,19 @@ class NativeRehab {
                 this.update(entry, entry.rule.output);
         }
         for (const failure of this.failed.values()) if (onPage(failure.key)) return failure;
-        const error = this.#checkStorage(onPage);
+        const error = this.#reviewedScoreError(onPage) ?? this.#checkStorage(onPage);
         if (error) return error;
         for (const rule of this.spec.ranges ?? []) {
             const problem = this.#checkRange(rule, onPage);
             if (problem) return problem;
         }
         return null;
+    }
+    #reviewedScoreError(onPage) {
+        // A confirmed negative changes the stored input even though it still looks unchecked.
+        const score = this.view.scoring;
+        if (score && onPage(score.output) && Array.from(this.reviewed).some(key => score.factors.has(key)))
+            return this.changes.scoreError(true);
     }
     #checkStorage(onPage) {
         for (const key of this.changes.pending.keys()) {

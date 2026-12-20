@@ -179,6 +179,21 @@ class NativeRehabWorkflowIntegrationTest {
         }
     }
 
+    @Test void requiresAReviewedNegativeBeforeCountingAStoredUnrecognizedAnswerAsUnchecked() throws Exception {
+        var form = definition("caregiver");
+        var source = fresh(form);
+        var text = new HashMap<>(source.values().columns());
+        text.put("score1", "9");
+        var old = new RehabSnapshot(42, 3, 3, source.created(), source.studyId(),
+                new LegacyFormValues(text, source.values().flags(), Map.of()), Map.of("Q1Y", (byte) 7));
+        var resolved = save(form, old, Map.of("Q1Y", "off", "Q2Y", "on", "score1", "1"));
+        assertThat(resolved.flags()).containsEntry("Q1Y", false).containsEntry("Q2Y", true);
+        assertThat(resolved.columns()).containsEntry("score1", "1");
+        assertThat(save(form, old, Map.of("Q1Y", "off", "score1", "0")).columns()).containsEntry("score1", "0");
+        Map<String, String> stale = Map.of("Q1Y", "off", "score1", "9");
+        assertThatThrownBy(() -> save(form, old, stale)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test void preservesAmbiguousHistoricalAnswersButNeverUsesThemForANewTotal() throws Exception {
         var form = definition("caregiver");
         var source = fresh(form);
