@@ -215,5 +215,31 @@ class SigBaseDiffTest(unittest.TestCase):
         self.assertEqual(claims['B01'], [])
 
 
+    def test_eye_code_on_a_product_that_is_not_an_eye_product_raises_no_step_question(self):
+        sig = 'Inject 1 mL O.S. five times daily if needed. Increase to 2 tabs if needed'
+        step = ledger.STEP_MESSAGE
+        base = dict(NO_DOSE, ex='0/1', exmin='0/1', route='O.S.', viol='[%s]' % step, clar=step)
+        now = dict(NO_DOSE, ex='0/1', exmin='0/1')
+        rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, base, 'CAPSULE')]),
+                                ledger.read_dump_lines([line(sig, now, 'CAPSULE')]))
+        claims, _, unclassified = ledger.classify(rows)
+        self.assertEqual((len(claims['B32']), unclassified), (1, []))
+        # On an eye product or a blank drug form the abbreviation is still an eye site: B32 does not apply.
+        for form in ('OPHTHALMIC SOLUTION', ''):
+            with self.subTest(form=form):
+                rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, base, form)]),
+                                        ledger.read_dump_lines([line(sig, now, form)]))
+                self.assertEqual(len(ledger.classify(rows)[2]), 1)
+
+    def test_units_taper_with_an_eye_code_on_a_tablet_is_a_recorded_defect(self):
+        sig = '10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days'
+        base = dict(NO_DOSE, min='10.0', max='10.0', ex='10/1', exmin='10/1', route='OU', freq='Q8H', dur='14D',
+                    durSpec='true', qty='217', findDur='14')
+        now = dict(NO_DOSE, ex='0/1', exmin='0/1', route='OU', dur='7D', durSpec='true',
+                   viol='[%s]' % ledger.STEP_MESSAGE, findDur='7')
+        self.assertEqual(self.classify_one(sig, base, now), ({'N12': 1}, 0))
+        # N12 says the course is the first step's: a course that is not written is not explained.
+        self.assertEqual(self.classify_one(sig, base, dict(now, dur='5D', findDur='5')), ({}, 1))
+
 if __name__ == '__main__':
     unittest.main()

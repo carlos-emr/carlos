@@ -60,6 +60,16 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         return rx;
     }
 
+    private static Prescription prescription(String sig, String form, String dosage) {
+        var rx = new Prescription(0, null, 0);
+        rx.setSpecial(sig);
+        rx.setDrugForm(form);
+        rx.setDosage(dosage);
+        rx.setQuantity("0");
+        rx.setRoute("");
+        return rx;
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
             "1 drop OD                              | OD | 1 | 1 | 1",
@@ -296,5 +306,31 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo("0");
         assertThat(rx.getTakeMax()).isEqualTo(1f);
         assertThat(rx.isDurationSpecifiedByUser()).isEqualTo(!course.isEmpty());
+    }
+
+    // Without eye wording, an OU or OS abbreviation is an eye site only in capitals on a blank drug
+    // form. On a tablet or capsule, and in lower case on a blank form, "ou" is French "or", and a
+    // dotted O.U. on a tablet is not the eye either: the base parser counted one site for each.
+    @ParameterizedTest(name = "{0} [{1}] suggests {3} at {4} site(s)")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet twice daily for 7 days ou as directed | TABLET  | 500.0mg | 14 | 1",
+            "'Take 1 capsule TID x 10 days, matin ou soir'       | CAPSULE | 250.0mg | 30 | 1",
+            "1 co OD x 30 days ou selon avis                     | ''      | ''      | 30 | 1",
+            "1 ou BID x 7 days                                   | ''      | ''      | 14 | 1",
+            "1 OU BID x 7 days                                   | ''      | ''      | 28 | 2",
+            "1 OU BID x 7 days                                   | '   '   | ''      | 28 | 2",
+            "1 O.U. BID x 7 days                                 | TABLET  | 500.0mg | 14 | 1",
+            "Instill 1 drop ou bid x 7 days                      | OPHTHALMIC SOLUTION | '' | 28 | 2"
+    })
+    void shouldReadEyeSite_onlyWhereTheProductOrSpellingAllowsIt(String sig, String form, String dosage, String quantity, int sites) {
+        Prescription rx = prescription(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(sites);
+    }
+
+    @Test
+    void shouldAskNothing_whenOuJoinsTwoFrequenciesOnATablet() {
+        assertThat(RxUtil.eyeDirectionClarification("Take 1 tab PO BID ou TID for 10 days", "TABLET")).isNull();
     }
 }

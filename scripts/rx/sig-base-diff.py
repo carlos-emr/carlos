@@ -1108,9 +1108,10 @@ rule('R4', 'Parse time grows with the square of a long whitespace run',
 
 rule('N01', 'Defect: a dotted `O.U.` or `O.S.` on a product that is not an eye product doubles the '
      'quantity',
-     'Not intended; to be fixed. The base parser saved the same route but counted one site for a '
-     'tablet or capsule product; R1 covers only the bare words.',
-     '#7327 (to be scheduled)',
+     'Not intended. The base parser saved the same route but counted one site for a tablet or capsule '
+     'product; R1 covers only the bare words. Fixed in Task 3: with no eye wording, the abbreviation is '
+     'an eye site only on a blank drug form.',
+     '#7327 (fixed in Task 3)',
      lambda row: row.form != '' and not is_eye_product(row) and not EYE_PRODUCT.search(row.sig)
      and bool(DOTTED_EYE_CODE.search(row.sig)),
      lambda row: more_sites(row) or (quantity_doubled(row) and row.now['max'] == row.base['max']),
@@ -1238,6 +1239,29 @@ rule('N11', 'Defect: a mass amount written as a word ("two mg", "one mcg") after
      lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
      merge(each(DOSE, word_mass_dose), messages(adds=(DISPENSING_MESSAGE,))))
 
+def eye_code_on_other_product(row):
+    """An `OU` or `OS`, bare or dotted, in directions with no eye wording for a named product that is
+    not an eye product: since Task 3 the abbreviation is not an eye site there."""
+    return row.form != '' and not is_eye_product(row) and not EYE_PRODUCT.search(row.sig) \
+        and bool(BARE_OU_OS.search(row.sig) or DOTTED_EYE_CODE.search(row.sig))
+
+
+rule('N12', 'Defect: a taper whose first step is an amount in units with an `OU` or `OS` route, on a '
+     'named product that is not an eye product ("10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days" '
+     'on a tablet): no frequency, the course is the first step\'s, and the save asks for one supported '
+     'frequency per step though the step writes one',
+     'Not intended; to be fixed. Withholding the quantity is right (the base parser added units and '
+     'tablets into one quantity, B21\'s reason), but the step question comes only from reading the '
+     'saved route as an eye site, which the abbreviation is not on this product (Task 3).',
+     '#7327 (to be scheduled)',
+     lambda row: eye_code_on_other_product(row) and bool(TAPER_JOIN.search(row.sig))
+     and bool(TYPED_UNITS.search(row.sig)),
+     lambda row: frequency_dropped(row) and message_added((STEP_MESSAGE,))(row)
+     and blank(row.base['clar']) and blank(row.now['clar']),
+     merge({'freq': gone('freq'), 'dur': course_shortened,
+            'findDur': either(gone('findDur'), findDur_follows_course)},
+           messages(adds=(STEP_MESSAGE,))))
+
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',
      'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye.',
      'PR #7327 item 3',
@@ -1299,7 +1323,8 @@ rule('B11', 'French `ou` between two amounts ("1 ou 2") is an alternative, not a
 
 rule('B08', 'Bare upper-case `OU`, `O.U.`, `OS` or `O.S.` with a blank drug form is an eye site',
      'Intended: with no product to say otherwise, the upper-case abbreviation is the eye; the quantity '
-     'counts each eye. Task 3 narrows this to upper case on a blank form.',
+     'counts each eye. Since Task 3 only this spelling on a blank form counts; on a named product that '
+     'is not an eye product, and in lower case, the abbreviation is not an eye site (R1, N01).',
      '#7223',
      lambda row: row.form == '' and bool(UPPER_EYE_CODE.search(row.sig)),
      more_sites,
@@ -1332,6 +1357,18 @@ rule('B04', 'Days per week, on/off cycles, alternate or every other week: no sit
             'durSpec': lambda row: cycle_course_read(row) and row.now['durSpec'] == 'true',
             'qty': now_equals('qty', cycle_quantity),
             'findDur': lambda row: cycle_course_read(row) and row.now['findDur'] == row.now['dur'][:-1]}))
+
+rule('B32', 'A hold or dose change (B07) with an `OU` or `OS` on a named product that is not an eye '
+     'product, and no eye wording: no route, and no step clarification; no frequency or quantity either way',
+     'Intended with Task 3 and B07: on such a product the abbreviation is not an eye site, and B07 '
+     'withholds the route and frequency of a direction that is not an eye direction without asking. The '
+     'base parser asked for one frequency per step only because it saved the abbreviation as an eye route.',
+     '#7327',
+     lambda row: eye_code_on_other_product(row) and bool(HOLD_OR_CHANGE.search(row.sig)),
+     lambda row: route_dropped(row) and row.base['route'].upper().replace('.', '') in ('OU', 'OS')
+     and clarification_removed((STEP_MESSAGE,))(row) and blank(row.now['clar'])
+     and row.base['freq'] == row.now['freq'] == '' and blank(row.base['qty']) and blank(row.now['qty']),
+     merge({'route': gone('route')}, messages(removes=(STEP_MESSAGE,))))
 
 rule('B07', 'A hold, a dose change or an extra dose anywhere in the directions: no route or frequency',
      'Intended: "Hold if INR > 3.5", "Increase to 2 tabs" and "1 additional puff before sports" make '
@@ -1605,8 +1642,9 @@ def render(rows, claims, shared, unclassified):
         '- Inputs whose answers differ: %d' % differing,
         '- Inputs no rule claims (UNCLASSIFIED): %d' % len(unclassified),
         '',
-        'Rules `R1` to `R4` are regressions that later tasks fix; their counts must reach zero.',
-        'Rules `N…` are defects found while building this ledger, not yet fixed. Rules `B…` are',
+        'Rules `R1` to `R4` are regressions that later tasks fix; their counts must reach zero, and a',
+        'fixed rule stays listed with a count of 0. Rules `N…` are defects found while building this',
+        'ledger; the Issue column says when one is fixed (count 0). Rules `B…` are',
         'intended changes. An example shows the input (directions, then the product and prescription',
         'fields that are set) and only the answers that changed.',
         '',

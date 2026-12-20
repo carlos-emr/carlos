@@ -61,6 +61,8 @@ public final class EyeSiteResolver {
 
     private static final Pattern EYE_DIRECTION =
             Pattern.compile("\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b", Pattern.CASE_INSENSITIVE);
+    // The eye-site codes OU, OS, O.U. and O.S. in capitals only: case-sensitive on purpose (see isEyeDirection).
+    private static final Pattern CAPITAL_EYE_ABBREVIATION = Pattern.compile("(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])");
     static final Pattern WRITTEN_EYE = Pattern.compile(
             "\\b(right|left|both|each|per|r(?:t)?\\.?|l(?:t)?\\.?)\\s++eyes?\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern UNSPECIFIED_EYE = Pattern.compile(
@@ -146,7 +148,12 @@ public final class EyeSiteResolver {
 
     /**
      * Returns {@code true} when either {@code drugForm} or any dosing step in {@code instructions}
-     * identifies an ophthalmic direction (including blank-form {@code OS}/{@code OU}/{@code O.U.}).
+     * identifies an ophthalmic direction. Eye wording ({@code eye}, {@code drops}, {@code instill})
+     * decides in any capitalization and on any product. An {@code OU}, {@code OS}, {@code O.U.} or
+     * {@code O.S.} abbreviation with no eye wording decides only when it is written in capitals and
+     * {@code drugForm} is blank ({@code null}, empty or whitespace): on a named product that is not
+     * an eye product, and in lower case, {@code ou} is French "or" and {@code os} is "mouth" (the
+     * base parser never counted the abbreviation alone as an eye direction).
      *
      * @param instructions String administration text
      * @param drugForm     String product dosage form, possibly {@code null}
@@ -159,12 +166,15 @@ public final class EyeSiteResolver {
         if (instructions == null || instructions.isEmpty()) {
             return false;
         }
-        if (!EYE_DIRECTION.matcher(instructions).find() && !hasEyeAbbreviation(instructions)) {
+        boolean abbreviationDecides = drugForm == null || drugForm.isBlank();
+        if (!EYE_DIRECTION.matcher(instructions).find()
+                && !(abbreviationDecides && hasCapitalEyeAbbreviation(instructions))) {
             return false;
         }
         for (String step : splitter.splitTaperSteps(instructions)) {
             String dosing = splitter.dosingClause(step);
-            if (EYE_DIRECTION.matcher(dosing).find() || hasEyeAbbreviation(dosing)) {
+            if (EYE_DIRECTION.matcher(dosing).find()
+                    || (abbreviationDecides && hasCapitalEyeAbbreviation(dosing))) {
                 return true;
             }
         }
@@ -463,13 +473,13 @@ public final class EyeSiteResolver {
                 || wordsOf(instructions).stream().anyMatch(OTHER_ROUTE_WORDS::contains);
     }
 
-    private static boolean hasEyeAbbreviation(String text) {
-        if (!OTHER_EYE_ABBREVIATION.matcher(text).find()) {
+    private static boolean hasCapitalEyeAbbreviation(String text) {
+        if (!CAPITAL_EYE_ABBREVIATION.matcher(text).find()) {
             return false;
         }
         // "1 OU 2 tabs" alone is the French alternative, never the evidence that makes a direction ophthalmic.
         String cleaned = frenchAlternativesAsOr(PER_OS_ROUTE.matcher(text).replaceAll(" "), true);
-        return OTHER_EYE_ABBREVIATION.matcher(cleaned).find();
+        return CAPITAL_EYE_ABBREVIATION.matcher(cleaned).find();
     }
 
     private boolean treatsOppositeEye(String dose, String excluded) {
