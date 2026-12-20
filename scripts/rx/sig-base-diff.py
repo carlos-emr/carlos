@@ -13,6 +13,7 @@ fresh one (a changed claimed row changes a digest). Standard library only.
 """
 import argparse
 import hashlib
+import math
 import re
 import sys
 from pathlib import Path
@@ -322,8 +323,13 @@ def first_written_route_saved(row):
 
 
 def quantity_doubled(row):
-    base_quantity = row.number(row.base, 'qty')
-    return base_quantity > 0 and abs(row.number(row.now, 'qty') - 2 * base_quantity) <= 1
+    """The quantity counts two sites where the base counted one: twice the base quantity, or in a taper
+    (whose rounding is of the sum) exactly the taper's quantity for both eyes."""
+    base_quantity, now_quantity = row.number(row.base, 'qty'), row.number(row.now, 'qty')
+    if base_quantity <= 0:
+        return False
+    return now_quantity == 2 * base_quantity or (
+        counted_sites(row) == 2 and taper_quantity(row) == now_quantity != base_quantity)
 
 
 def more_sites(row):
@@ -396,66 +402,300 @@ def gone(name):
 
 
 def read(name):
-    """The answer is set; a frequency or route code must also be written in the directions when it is
-    one this script knows how to find, and a quantity must agree with a plain schedule."""
-    if name == 'freq':
-        return lambda row: not blank(row.now['freq']) and frequency_written(row)
-    if name == 'route':
-        return lambda row: not blank(row.now['route']) and route_written(row)
-    if name == 'qty':
-        return lambda row: not blank(row.now['qty']) and quantity_agrees(row)
-    return lambda row: not blank(row.now[name])
+    """The answer is set to the value the directions write or imply; never merely "set".
+
+    A dose is a count written in the directions; a method a word written; a route a code or eye
+    words written; a frequency a code whose words are written; a course a length written (or the
+    total of the written lengths); ``durSpec`` true exactly when a course has a length; ``prn``
+    true exactly when "as needed" is written; a site count 1, or 2 for both eyes; a quantity the
+    one the row's own schedule gives; ``whole`` (days 30 units last) and ``findDur`` (the course's
+    days, or ``whole`` with no course) as the row's own answers give them.
+    """
+    if name in DOSE:
+        return dose_written(name)
+    exact = {'freq': frequency_written, 'route': route_written, 'qty': quantity_consistent,
+             'meth': method_written, 'prn': prn_implied, 'dur': course_written, 'durSpec': course_specified,
+             'sites': sites_consistent, 'whole': whole_follows, 'findDur': findDur_follows}
+    test = exact[name]
+    if name in ('freq', 'route', 'qty', 'meth', 'sites'):
+        return lambda row: not blank(row.now[name]) and test(row)
+    return test
+
+
+def written_counts(row):
+    """Every amount written in the directions, as numbers ("1 1/2", "½", "one", "0.25")."""
+    values = set()
+    for found in re.finditer(r'(?<![\w.])(' + COUNT + r')(?![\d])', row.sig, re.IGNORECASE):
+        value = count_value(found.group(1))
+        if value is not None:
+            values.add(round(value, 6))
+    return values
+
+
+def dose_written(name):
+    return lambda row: amount(row.now[name]) is not None and amount(row.now[name]) > 0 \
+        and round(amount(row.now[name]), 6) in written_counts(row)
+
+
+UNIT_GRAMS = {'g': 1.0, 'mg': 1e-3, 'mcg': 1e-6}
+STRENGTH_RANGE = words(r'(?<![\w.])(' + COUNT + r')(?:\s*(?:-|to|or|ou)\s*(' + COUNT + r'))?\s*(mcg|mg|g)\b')
+PRODUCT_STRENGTH = words(r'^(\d+(?:\.\d+)?)\s*(mcg|mg|g)\b')
+
+
+def strength_counts(row):
+    """Each written mass amount ("200 mcg") divided by the product's strength in mass ("100 mcg/act")."""
+    strength = PRODUCT_STRENGTH.match(row.input['dosage'])
+    if not strength or float(strength.group(1)) <= 0:
+        return set()
+    per_unit = float(strength.group(1)) * UNIT_GRAMS[strength.group(2).lower()]
+    values = set()
+    for found in STRENGTH_RANGE.finditer(row.sig):
+        for text in (found.group(1), found.group(2)):
+            value = count_value(text) if text else None
+            if value is not None:
+                values.add(round(value * UNIT_GRAMS[found.group(3).lower()] / per_unit, 6))
+    return values
+
+
+def mass_range_dose(row):
+    """N10's upper dose: 2 when a mass range ("5-10mg") is written, otherwise 1."""
+    return 2.0 if any(found.group(2) for found in STRENGTH_RANGE.finditer(row.sig)) else 1.0
+
+
+def dose_converted(name):
+    """The dose answer is a written mass amount converted to a count of the product."""
+    return lambda row: amount(row.now[name]) is not None and round(amount(row.now[name]), 6) in strength_counts(row)
+
+
+def method_written(row):
+    return bool(re.search(r'(?<!\w)' + re.escape(row.now['meth']) + r'(?!\w)', row.sig, re.IGNORECASE))
+
+
+PRN_WORDS = words(r'\bp\.?r\.?n\b|\b(?:as|when|if)\s+needed\b')
+
+
+def prn_implied(row):
+    return row.now['prn'] == ('true' if PRN_WORDS.search(row.sig) else 'false')
+
+
+WRITTEN_COURSE = words(r'(?:\bx|\bfor)\s*(\d+(?:\.\d+)?)\s*(d|days?|w|wks?|weeks?|m|months?)\b|(\d+)/(52|7|12)\b')
+
+
+def written_courses(row):
+    """The course lengths written, in days, and their total (a taper's course)."""
+    lengths = []
+    for found in WRITTEN_COURSE.finditer(row.sig):
+        if found.group(3):
+            lengths.append(int(found.group(3)) * {'52': 7.0, '7': 1.0, '12': 30.0}[found.group(4)])
+        else:
+            unit = found.group(2).lower()
+            lengths.append(float(found.group(1)) * (7 if unit.startswith('w') else 30 if unit.startswith('m') else 1))
+    return set(lengths) | ({sum(lengths)} if lengths else set())
+
+
+def course_written(row):
+    days = duration_days(row.now['dur'])
+    if days is None:
+        return False
+    if days == 0:
+        # "0D": a schedule read with no course length, when none is written or the base parser read
+        # none either (it saved "0").
+        return not written_courses(row) or row.base['dur'] == '0'
+    return any(abs(days - length) < 0.51 for length in written_courses(row))
+
+
+def course_specified(row):
+    days = duration_days(row.now['dur'])
+    return row.now['durSpec'] == ('true' if days else 'false')
+
+
+def sites_consistent(row):
+    """One site, or two where the saved route or the wording names both eyes."""
+    both = row.now['route'].upper().replace('.', '') == 'OU' or bool(EYE_SITE_WORDS['OU'].search(row.sig))
+    return row.now['sites'] == ('2' if both else '1')
 
 
 def frequency_written(row):
-    pattern = FREQUENCY_WORDS.get(row.now['freq'].upper())
-    return pattern is None or bool(pattern.search(row.sig))
+    code = row.now['freq'].upper()
+    pattern = FREQUENCY_WORDS.get(code)
+    if pattern is not None:
+        return bool(pattern.search(row.sig))
+    hourly = re.fullmatch(r'Q(\d+(?:-\d+)?)H', code)
+    if hourly:
+        every = r'|\bevery\s+hour\b' if hourly.group(1) == '1' else ''
+        return bool(re.search(r'\bq\.?\s*' + hourly.group(1) + r'\s*h|\bevery\s+' + hourly.group(1) + r'\s*h' + every,
+                              row.sig, re.IGNORECASE))
+    # Any other code ("twice weekly", "Q2Week") must be written as it is saved.
+    return re.sub(r'[\s.]', '', code.lower()) in re.sub(r'[\s.]', '', row.sig.lower())
 
 
 EYE_SITE_WORDS = {'OU': words(r'\b(?:each|both)\s+eyes?\b'), 'OD': words(r'\bright\s+eye\b'),
                   'OS': words(r'\bleft\s+eye\b')}
 
 
-def route_written(row):
+def route_written(row, text=None):
+    """The saved route is written in ``text`` (the directions by default): its code (any spelling
+    this script knows), or eye words."""
     code = row.now['route'].upper()
     known = 'TOP.' if code == 'TOP.' else code.replace('.', '')
-    if known in EYE_SITE_WORDS and EYE_SITE_WORDS[known].search(row.sig):
+    text = row.sig if text is None else text
+    if known in EYE_SITE_WORDS and EYE_SITE_WORDS[known].search(text):
         return True
-    return known not in ROUTE_WORD or route_position(row, row.now['route']) is not None
+    if known in ROUTE_WORD:
+        return bool(ROUTE_WORD[known].search(text))
+    return bool(re.search(r'(?<![\w.])' + re.escape(row.now['route']) + r'(?![\w])', text, re.IGNORECASE))
+
+
+def doses_per_day(code):
+    """Doses a day for a saved frequency code, or None for one this script does not know."""
+    code = code.upper()
+    if code in PER_DAY:
+        return PER_DAY[code]
+    for pattern, value in ((r'Q(\d+)(?:-\d+)?H', lambda n: 24 / n), (r'Q(\d+)WEEK', lambda n: 1 / (7 * n)),
+                           (r'Q(\d+)MONTH', lambda n: 1 / (30 * n)), (r'(\d+) TIMES DAILY', lambda n: n),
+                           (r'(\d+) TIMES WEEKLY', lambda n: n / 7), (r'(\d+) TIMES MONTHLY', lambda n: n / 30)):
+        found = re.fullmatch(pattern, code)
+        if found and int(found.group(1)):
+            return value(int(found.group(1)))
+    return {'TWICE WEEKLY': 2 / 7}.get(code)
+
+
+def taper_steps(row):
+    """Steps of a taper (a "then rinse mouth" is not a step); one step when there is no taper."""
+    text = THEN_NON_DOSE.sub(' ', row.sig.split(' | ')[0])
+    return [step for step in TAPER_JOIN.split(text) if step.strip()]
 
 
 def schedule_quantity(row):
-    """dose x doses a day x course days x sites for a plain daily schedule, or None."""
-    hourly = re.fullmatch(r'Q(\d+)H', row.now['freq'].upper())
-    per_day = 24 / int(hourly.group(1)) if hourly and int(hourly.group(1)) else PER_DAY.get(row.now['freq'].upper())
-    days, dose = duration_days(row.now['dur']), amount(row.now['max'])
-    sites = amount(row.now['sites']) or 1
-    # A taper has more than one step; "then rinse mouth" (B16) is not a step.
-    steps = len(TAPER_JOIN.findall(row.sig)) - len(THEN_NON_DOSE.findall(row.sig))
-    if None in (per_day, days, dose) or row.now['prn'] == 'true' or steps > 0:
+    """ceil(doses in the course x dose x sites) for a single-step schedule, with at least one dose in a
+    course shorter than the interval; None if not computable."""
+    per_day, days, dose = doses_per_day(row.now['freq']), duration_days(row.now['dur']), amount(row.now['max'])
+    if None in (per_day, days, dose) or not days or len(taper_steps(row)) != 1:
         return None
-    return dose * per_day * days * sites
+    # A frequency less often than daily gives whole doses: "once weekly x 1.5 weeks" is 2 doses.
+    doses = per_day * days if per_day >= 1 else math.ceil(round(per_day * days, 6))
+    return math.ceil(round(max(doses, 1) * dose * counted_sites(row), 6))
 
 
-def quantity_agrees(row):
-    """The quantity agrees with the schedule now read, where the schedule is a plain one."""
-    expected = schedule_quantity(row)
-    return expected is None or abs(amount(row.now['qty']) - expected) <= 1
+def counted_sites(row):
+    """The sites a quantity counts: the saved multiplier, or where a taper or cycle saves none (0),
+    two for both eyes and otherwise the base parser's count or one."""
+    if amount(row.now['sites']):
+        return amount(row.now['sites'])
+    if row.now['route'].upper().replace('.', '') == 'OU' or EYE_SITE_WORDS['OU'].search(row.sig):
+        return 2
+    return amount(row.base['sites']) or 1
 
 
-def rises(name):
-    return lambda row: amount(row.now[name]) is not None and amount(row.base[name]) is not None \
-        and amount(row.now[name]) > amount(row.base[name])
+def taper_quantity(row, first_dose=None):
+    """ceil(sites x the sum over steps of dose x doses a day x course days): the first step's dose is
+    the saved maximum (or ``first_dose``), a later step's the first amount it writes; None if a step
+    has no frequency word, single course length or amount this script can read."""
+    steps = taper_steps(row)
+    if len(steps) < 2:
+        return None
+    total = 0.0
+    for index, step in enumerate(steps):
+        holder = type('Step', (), {'sig': step})()
+        hourly = re.search(r'\bq\.?\s*(\d+)\s*h', step, re.IGNORECASE)
+        per_day = 24 / int(hourly.group(1)) if hourly and int(hourly.group(1)) else next(
+            (DOSES_PER_DAY[code] for code, pattern in FREQUENCY_WORDS.items()
+             if code in DOSES_PER_DAY and pattern.search(step)), None)
+        lengths = [length for found in WRITTEN_COURSE.finditer(step) for length in written_courses(
+            type('Step', (), {'sig': found.group(0)})())]
+        if index == 0:
+            dose = amount(row.now['max']) if first_dose is None else first_dose
+        else:
+            found = re.search(r'(?<![\w.])(' + COUNT + r')(?![\d])', step, re.IGNORECASE)
+            dose = count_value(found.group(1)) if found else None
+        if per_day is None or len(lengths) != 1 or dose is None:
+            return None
+        total += dose * per_day * lengths[0]
+    return math.ceil(round(total * counted_sites(row), 6))
 
 
-def falls(name):
-    return lambda row: amount(row.now[name]) is not None and amount(row.base[name]) is not None \
-        and amount(row.now[name]) < amount(row.base[name])
+def scaled_quantity(row):
+    """The base quantity scaled by the change in dose and sites: base x (now dose x sites) /
+    (base dose x sites), or None when the base counted nothing."""
+    base_qty, base_dose, now_dose = amount(row.base['qty']), amount(row.base['max']), amount(row.now['max'])
+    base_sites, now_sites = amount(row.base['sites']) or 1, amount(row.now['sites']) or 1
+    if not base_qty or not base_dose or now_dose is None:
+        return None
+    return base_qty * (now_dose * now_sites) / (base_dose * base_sites)
 
 
-def days_supply_falls(name):
-    """``whole`` or ``findDur`` falls, or becomes zero, when the quantity per day rises."""
-    return lambda row: falls(name)(row) or (row.now[name] == '0' and not blank(row.base[name]))
+def quantity_consistent(row):
+    """The quantity is the one the row's own schedule gives, or the base quantity scaled by the
+    change in dose and sites; never just "set", "higher" or "lower"."""
+    now_qty = amount(row.now['qty'])
+    if now_qty is None:
+        return False
+    for expected in (schedule_quantity(row), taper_quantity(row), cycle_quantity(row), scaled_quantity(row)):
+        if expected is not None:
+            return now_qty == math.ceil(round(expected, 6))
+    return False
+
+
+def quantity_scaled(row):
+    """The quantity is the base quantity scaled by the change in dose and sites."""
+    expected, now_qty = scaled_quantity(row), amount(row.now['qty'])
+    return expected is not None and now_qty == math.ceil(round(expected, 6))
+
+
+def expected_whole(row):
+    """Days that 30 units last: floor(floor(30 / (dose x sites)) / doses a day), or None."""
+    per_day, dose = doses_per_day(row.now['freq']), amount(row.now['max'])
+    sites = amount(row.now['sites']) or 1
+    if not per_day or not dose:
+        return None
+    return math.floor(round(math.floor(round(30 / (dose * sites), 6)) / per_day, 6))
+
+
+def interval_unit_days(code):
+    """7 for a weekly-based frequency code, 30 for a monthly one, else 1."""
+    code = code.upper()
+    return 7 if 'WEEK' in code else 30 if 'MONTH' in code else 1
+
+
+def whole_follows(row):
+    expected = expected_whole(row)
+    return expected is not None and amount(row.now['whole']) == expected
+
+
+def findDur_follows(row):
+    """``findDur`` is the course's days or number ("7D" or "4W" give 7 or 4), or ``whole`` when no
+    course length is saved."""
+    found = re.fullmatch(r'(\d+(?:\.\d+)?)([DWM])', row.now['dur'])
+    value = amount(row.now['findDur'])
+    if value is None:
+        return False
+    if found and float(found.group(1)) > 0:
+        return value in (float(found.group(1)), duration_days(row.now['dur']))
+    # No course: the days the supply lasts (``whole`` for 30 units, or the quantity the prescriber
+    # entered), in the unit of a written empty course ("x 0 days") or else the frequency's own unit
+    # (weeks for a weekly code, months for monthly).
+    supply = supply_days(row)
+    unit = {'D': 1, 'W': 7, 'M': 30}[found.group(2)] if found and FIELD_COURSE_UNIT.search(row.sig) \
+        else interval_unit_days(row.now['freq'])
+    return supply is not None and value == math.floor(round(supply / unit, 6))
+
+
+FIELD_COURSE_UNIT = words(r'(?:\bx|\bfor)\s*0\s*(?:d|days?|w|wks?|weeks?|m|months?)\b')
+
+
+def supply_days(row):
+    """Days the supply lasts: ``whole`` (30 units), or with an entered quantity
+    floor(floor(quantity / (dose x sites)) / doses a day)."""
+    entered = amount(row.input.get('quantity', ''))
+    if not entered:
+        return amount(row.now['whole'])
+    per_day, dose = doses_per_day(row.now['freq']), amount(row.now['max'])
+    if not per_day or not dose:
+        return None
+    sites = amount(row.now['sites']) or 1
+    return math.floor(round(math.floor(round(entered / (dose * sites), 6)) / per_day, 6))
+
+
 
 
 def each(names, effect):
@@ -510,17 +750,12 @@ NO_DOSE = each(DOSE, gone)
 DOSE_READ = each(DOSE, read)
 NO_COUNT = each(('qty', 'whole', 'findDur'), gone)
 # A count is computed again: ``whole`` and ``findDur`` may be 0 (less than a day's supply).
-COUNT_READ = merge({'qty': read('qty')}, each(('whole', 'findDur'), lambda name: lambda row: row.now[name] not in ('', '<null>')))
-def course_read(name):
-    """A course answer is set: a duration with its unit (``0D`` is a schedule with no length)."""
-    return lambda row: row.now[name] not in ('', '0', 'false')
-
-
+COUNT_READ = merge({'qty': read('qty')}, each(('whole', 'findDur'), read))
 NO_SCHEDULE = merge(each(('freq', 'sites', 'dur', 'durSpec'), gone), NO_COUNT)
-SCHEDULE_READ = merge(each(('freq', 'sites'), read), each(('dur', 'durSpec'), course_read), COUNT_READ)
+SCHEDULE_READ = merge(each(('freq', 'sites'), read), each(('dur', 'durSpec'), read), COUNT_READ)
 # Another eye counted: a second site, a larger quantity and fewer days from it.
-MORE_SITES = {'sites': lambda row: rises('sites')(row) and amount(row.now['sites']) >= 2, 'qty': rises('qty'), 'whole': days_supply_falls('whole'),
-              'findDur': days_supply_falls('findDur')}
+MORE_SITES = {'sites': lambda row: row.now['sites'] == '2' and row.base['sites'] != '2',
+              'qty': lambda row: quantity_consistent(row), 'whole': read('whole'), 'findDur': read('findDur')}
 # A schedule withheld: no route or frequency, nothing counted, and the step clarification instead
 # of any check that needed the schedule.
 WITHHELD = merge({'route': gone('route')}, NO_SCHEDULE, messages(adds=(STEP_MESSAGE,), removes=SCHEDULE_CHECKS))
@@ -586,9 +821,15 @@ def duration_days(value):
 
 
 def course_shortened(row):
-    """The course is now shorter (the first step's only) or absent."""
+    """The course is now absent, or a shorter length written in the directions (the first step's)."""
     base_days, now_days = duration_days(row.base['dur']), duration_days(row.now['dur'])
-    return blank(row.now['dur']) or (None not in (base_days, now_days) and now_days < base_days)
+    return blank(row.now['dur']) or (None not in (base_days, now_days) and now_days < base_days and course_written(row))
+
+
+def findDur_follows_course(row):
+    """``findDur`` is the number of the course now saved ("7D" gives 7)."""
+    found = re.fullmatch(r'(\d+(?:\.\d+)?)[DWM]', row.now['dur'])
+    return bool(found) and amount(row.now['findDur']) == float(found.group(1))
 
 
 FREQUENCY_WORDS = {code: words(pattern) for code, pattern in (
@@ -655,21 +896,36 @@ def french_route(row):
         return False
     found = FRENCH_OR.search(row.sig)
     elsewhere = row.sig[:found.start()] + ' ' + row.sig[found.end():] if found else row.sig
-    return blank(row.now['route']) or row.now['route'].lower() != 'ou' or bool(EYE_WORD.search(row.sig)) \
-        or bool(UPPER_EYE_CODE.search(elsewhere))
+    return blank(row.now['route']) or route_written(row, elsewhere)
 
 
 def french_sites(row):
     """No eye counted for `ou`: fewer sites, or the sites of the route now read."""
-    if falls('sites')(row):
-        return True
-    eye_code = row.now['route'].upper().replace('.', '')
-    return (eye_code == 'OU' and row.now['sites'] == '2') or (row.base['sites'] == '0' and row.now['sites'] == '1')
+    return sites_consistent(row)
 
 
 DAYS_PER_WEEK_FRACTION = re.compile(r'(?<![\d/])([1-7])/7(?![\d/])')
 GRAM_RANGE = words(r'(?<![\w.])(' + COUNT + r')(?:\s*(?:-|to|or|ou)\s*(' + COUNT + r'))?\s*(?:g|gm|grams?)\b')
 MG_STRENGTH = words(r'^(\d+(?:\.\d+)?)\s*mg$')
+
+
+DOSES_PER_DAY = {'OD': 1, 'BID': 2, 'TID': 3, 'QID': 4, 'QHS': 1, 'Q1WEEK': 1 / 7, 'Q1MONTH': 1 / 30}
+
+
+def taper_undoubled_quantity(row):
+    """Half the base quantity (one eye, not two), plus the first step's extra doses from its new upper
+    bound: first-step doses = doses a day x the first step's written course; None if not computable."""
+    join = TAPER_JOIN.search(row.sig)
+    base_qty, base_dose, now_dose = amount(row.base['qty']), amount(row.base['max']), amount(row.now['max'])
+    if not join or None in (base_qty, base_dose, now_dose):
+        return None
+    step = row.sig[:join.start()]
+    per_day = next((DOSES_PER_DAY[code] for code, pattern in FREQUENCY_WORDS.items()
+                    if code in DOSES_PER_DAY and pattern.search(step)), None)
+    courses = [length for length in written_courses(type('Step', (), {'sig': step})())]
+    if per_day is None or len(courses) != 1:
+        return None
+    return base_qty / 2 + (now_dose - base_dose) * per_day * courses[0]
 
 
 def supply_only(row):
@@ -709,8 +965,8 @@ rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or
      # An eye site counted: a second site, or a check about the eyes (OD's own question is B22).
      merge(MORE_SITES, messages(adds=(SEPARATE_MESSAGE, ALLOCATION_MESSAGE, COURSE_MESSAGE)),
            # A bare `os` counts one eye where the base parser counted none.
-           {'sites': lambda row: rises('sites')(row) and (amount(row.now['sites']) >= 2
-                                                          or row.now['route'].upper().replace('.', '') == 'OS')}))
+           {'sites': lambda row: row.now['sites'] != row.base['sites'] and (
+               row.now['sites'] == '2' or (row.now['sites'] == '1' and row.now['route'].upper().replace('.', '') == 'OS'))}))
 
 rule('R2', 'A note in a later sentence with a number and a unit ("Max. 2 tablets per 24 hours", '
      '"Total: 14 tablets", "Strength: 500 mg", "Qty: 10.0 mL") is read as a second dose: the route, '
@@ -807,7 +1063,7 @@ rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 t
      lambda row: dose_gained(row) and row.now['min'] not in written_numbers(row)
      and TAPER_MESSAGE in row.base['viol'],
      merge(each(DOSE, lambda name: now_equals(name, lambda row: 1.0)),
-           each(('meth', 'freq', 'prn', 'qty'), read), each(('dur', 'durSpec'), course_read),
+           each(('meth', 'freq', 'prn', 'qty'), read), each(('dur', 'durSpec'), read),
            {'findDur': read('findDur')}, messages(removes=(TAPER_MESSAGE,))))
 
 rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read as the dose',
@@ -829,16 +1085,27 @@ rule('N09', 'Defect: a taper with a step in units and a later `OD` step ("Use 0.
      # Only the directions: some literal fixture inputs carry " | "-separated expected columns.
      and bool(OD_CODE.search(row.sig.split(' | ')[0][TAPER_JOIN.search(row.sig).end():])),
      lambda row: row.now['freq'] == 'OD' and blank(row.base['freq']) and OD_MESSAGE not in row.now['viol'],
-     merge({'freq': lambda row: row.now['freq'] == 'OD'}, each(('dur', 'durSpec'), course_read),
+     merge({'freq': lambda row: row.now['freq'] == 'OD'}, each(('dur', 'durSpec'), read),
            {'findDur': read('findDur')}, messages(removes=(TAPER_MESSAGE,))))
+
+rule('N10', 'Defect: a mass amount (mg or mcg) after `Inhale` or `Use` on a product with no strength in '
+     'mass saves a dose of 1, or 1 to 2 for a range ("Use 0.25 mcg p.o.", "Inhale 5-10mg" on a tablet)',
+     'Not intended; to be fixed. Without a strength the amount cannot be counted (B26), so no dose '
+     'should be read; 1 is not written.',
+     '#7327 (to be scheduled)',
+     lambda row: bool(STRENGTH_AMOUNT.search(row.sig)) and not PRODUCT_STRENGTH.match(row.input['dosage'])
+     and bool(COUNTED_METHOD.search(row.sig)),
+     lambda row: dose_gained(row) and 1.0 not in written_counts(row),
+     merge(each(('min', 'exmin'), lambda name: now_equals(name, lambda row: 1.0)),
+           each(('max', 'ex'), lambda name: now_equals(name, mass_range_dose))))
 
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',
      'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye.',
      'PR #7327 item 3',
      lambda row: bool(DOTTED_PO.search(row.sig) or PER_OS.search(row.sig)),
      lambda row: row.now['route'].upper() == 'PO' and row.base['route'].upper() != 'PO',
-     merge({'route': lambda row: row.now['route'].upper() == 'PO', 'sites': falls('sites'), 'qty': falls('qty'),
-            'whole': rises('whole'), 'findDur': rises('findDur')}, messages(removes=EYE_CHECKS)))
+     merge({'route': lambda row: row.now['route'].upper() == 'PO', 'sites': sites_consistent, 'qty': quantity_scaled,
+            'whole': read('whole'), 'findDur': read('findDur')}, messages(removes=EYE_CHECKS)))
 
 rule('B03', 'An amount in units or IU with no Take, Apply or Rub well in before it is not the dose: no '
      'dose and no quantity',
@@ -851,15 +1118,16 @@ rule('B03', 'An amount in units or IU with no Take, Apply or Rub well in before 
      merge(NO_DOSE, NO_COUNT))
 
 rule('B06', '`Inject`, `Insert`, `Inhale` and `Use` before a counted amount (vials, ampoules, sachets, '
-     'packets, patches, mL, mg, mcg, puffs) are read as the method, with their dose and quantity',
+     'packets, patches, mL, mg, mcg, puffs) are read as the method, with their dose (a mass amount '
+     'divided by the product strength) and quantity',
      'Intended: these are administration methods; the base parser read only Take, Apply, Rub well in, '
      'Instill and a narrower counted list.',
      'PR #7327 item 2',
      has(COUNTED_METHOD),
      lambda row: row.now['meth'] != row.base['meth']
      and row.now['meth'].lower() in ('inject', 'insert', 'inhale', 'use'),
-     merge({'meth': lambda row: row.now['meth'].lower() in ('inject', 'insert', 'inhale', 'use')},
-           DOSE_READ, COUNT_READ, messages(adds=(DISPENSING_MESSAGE,))))
+     merge({'meth': lambda row: row.now['meth'].lower() in ('inject', 'insert', 'inhale', 'use') and method_written(row)},
+           DOSE_READ, each(DOSE, dose_converted), COUNT_READ, messages(adds=(DISPENSING_MESSAGE,))))
 
 rule('B09', 'A laboratory or vital-sign value in a condition (`INR = 3`, `A1C = 7`, `SBP != 140`) is a '
      'threshold, not a dose',
@@ -869,7 +1137,7 @@ rule('B09', 'A laboratory or vital-sign value in a condition (`INR = 3`, `A1C = 
      has(LAB_THRESHOLD),
      lambda row: row.base['min'] in threshold_values(row) and row.now['min'] != row.base['min'],
      merge(each(DOSE, threshold_dose),
-           {'qty': either(falls('qty'), gone('qty')), 'whole': either(rises('whole'), gone('whole')),
+           {'qty': either(quantity_scaled, gone('qty')), 'whole': either(read('whole'), gone('whole')),
             'findDur': gone('findDur')}))
 
 rule('B11', 'French `ou` between two amounts ("1 ou 2") is an alternative, not an eye site: the dose '
@@ -885,11 +1153,9 @@ rule('B11', 'French `ou` between two amounts ("1 ou 2") is an alternative, not a
      merge(each(DOSE, french_dose), {'route': french_route, 'sites': french_sites},
            # With the eye checks gone, the schedule is read and counted again; a larger upper bound
            # gives a larger quantity and fewer days from it.
-           {'freq': read('freq')}, each(('dur', 'durSpec'), course_read),
-           {'qty': either(rises('qty'), lambda row: blank(row.base['qty']) and read('qty')(row),
-                          lambda row: row.base['route'].lower() == 'ou' and falls('qty')(row)),
-            'whole': either(days_supply_falls('whole'), lambda row: row.base['whole'] in ('', '<null>')),
-            'findDur': either(days_supply_falls('findDur'), lambda row: row.base['findDur'] in ('', '<null>'))},
+           {'freq': read('freq')}, each(('dur', 'durSpec'), read),
+           {'qty': read('qty'),
+            'whole': read('whole'), 'findDur': read('findDur')},
            messages(adds=(DISPENSING_MESSAGE,), removes=EYE_CHECKS + (STEP_MESSAGE,))))
 
 rule('B08', 'Bare upper-case `OU`, `O.U.`, `OS` or `O.S.` with a blank drug form is an eye site',
@@ -1009,7 +1275,7 @@ rule('B17', 'A dose range ("2 - 4", "1 or 2") keeps its lower bound as the minim
      'PR #7327',
      has(re.compile(COUNT + r'\s*(?:-|or|to)\s*' + COUNT, re.IGNORECASE)),
      lambda row: 0 < row.number(row.now, 'min') < row.number(row.base, 'min') == row.number(row.now, 'max'),
-     {'min': falls('min'), 'exmin': falls('exmin')})
+     {'min': read('min'), 'exmin': read('exmin')})
 
 rule('B18', 'An oral dose in international units with a product strength in international units is '
      'converted to a count of tablets or capsules',
@@ -1019,7 +1285,7 @@ rule('B18', 'An oral dose in international units with a product strength in inte
      lambda row: bool(WRITTEN_IU.search(row.sig)) and 'international unit' in row.input['dosage'].lower(),
      converted_by_strength,
      merge(each(DOSE, lambda name: now_equals(name, strength_converted_dose)),
-           {'qty': rises('qty'), 'whole': falls('whole')}))
+           {'qty': quantity_scaled, 'whole': read('whole')}))
 
 rule('B19', 'A later sentence with its own dose ("Take 1 tab daily. Take 2 tabs at night."): no '
      'frequency',
@@ -1046,7 +1312,7 @@ rule('B21', 'A taper ("then", "followed by") with a step whose amount is not a d
      '#7223',
      has(TAPER_JOIN),
      lambda row: row.now['clar'].startswith(TAPER_MESSAGE) and not row.base['clar'].startswith(TAPER_MESSAGE),
-     merge(NO_DOSE, WITHHELD, {'dur': course_shortened, 'findDur': either(gone('findDur'), falls('findDur'))},
+     merge(NO_DOSE, WITHHELD, {'dur': course_shortened, 'findDur': either(gone('findDur'), findDur_follows_course)},
            messages(adds=(TAPER_MESSAGE,))))
 
 rule('B22', '`OD` in a taper step or in eye wording asks whether it means the right eye or once daily, '
@@ -1057,7 +1323,7 @@ rule('B22', '`OD` in a taper step or in eye wording asks whether it means the ri
      lambda row: (OD_MESSAGE in row.now['viol'] and OD_MESSAGE not in row.base['viol'])
      or (row.now['clar'].startswith(OD_MESSAGE) and not row.base['clar'].startswith(OD_MESSAGE)),
      merge(NO_DOSE, NO_SCHEDULE, {'route': gone('route'), 'meth': gone('meth'), 'dur': course_shortened,
-                                  'findDur': either(gone('findDur'), falls('findDur'))},
+                                  'findDur': either(gone('findDur'), findDur_follows_course)},
            messages(adds=(OD_MESSAGE,), removes=(TAPER_MESSAGE, ALLOCATION_MESSAGE, COURSE_MESSAGE))))
 
 rule('B24', '"Take with food" after the dose is a note, not the dosing method',
@@ -1119,8 +1385,8 @@ rule('B30', 'In a taper, a French `ou` no longer doubles the quantity of the ste
      'once; the base parser counted both eyes for `ou` though it saved route `po`.',
      '#7223',
      lambda row: bool(FRENCH_OR.search(row.sig)) and bool(TAPER_JOIN.search(row.sig)),
-     lambda row: row.base['route'].lower() != 'ou' and falls('qty')(row),
-     {'qty': falls('qty')})
+     lambda row: row.base['route'].lower() != 'ou' and now_equals('qty', taper_undoubled_quantity)(row),
+     {'qty': now_equals('qty', taper_undoubled_quantity)})
 
 rule('B31', 'An amount in grams of a product whose strength is in milligrams is converted to a count '
      '("1 ou 2g" of a 250 mg capsule is 4 to 8 capsules)',
@@ -1228,6 +1494,34 @@ def render(rows, claims, shared, unclassified):
     return '\n'.join(lines) + '\n'
 
 
+TABLE_CELL = re.compile(r'(?<!\\)\|')
+
+
+def table_counts(document):
+    """Map each rule id in a ledger document's table to its (Rows, Digest) cells."""
+    found = {}
+    for text in document.splitlines():
+        cells = [cell.strip() for cell in TABLE_CELL.split(text)]
+        if len(cells) > 8 and re.fullmatch(r'[A-Z]+\d*|UNCLASSIFIED', cells[1]) and cells[5].isdigit():
+            found[cells[1]] = (int(cells[5]), cells[7].strip('`'))
+    return found
+
+
+def stale_rules(old_document, new_document):
+    """Name the rules whose row count or digest differs between two ledger documents."""
+    old, new = table_counts(old_document), table_counts(new_document)
+    changes = []
+    for name in list(new) + [name for name in old if name not in new]:
+        before, after = old.get(name), new.get(name)
+        if before is None or after is None:
+            changes.append('%s %s' % (name, 'added' if before is None else 'removed'))
+        elif before[0] != after[0]:
+            changes.append('%s count %d->%d' % (name, before[0], after[0]))
+        elif before[1] != after[1]:
+            changes.append('%s digest' % name)
+    return changes
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('base', help='dump from the base parser')
@@ -1251,8 +1545,12 @@ def main(argv=None):
         print('UNCLASSIFIED: %d differing rows match no rule' % len(unclassified), file=sys.stderr)
         failed = True
     target = Path(arguments.check)
-    if not target.is_file() or target.read_text(encoding='utf-8') != document:
+    old_document = target.read_text(encoding='utf-8') if target.is_file() else ''
+    if old_document != document:
         print('%s differs from a freshly generated ledger; run --write' % arguments.check, file=sys.stderr)
+        changes = stale_rules(old_document, document)
+        print('stale: %s' % (', '.join(changes) if changes else 'text outside the rule counts and digests'),
+              file=sys.stderr)
         failed = True
     return 1 if failed else 0
 

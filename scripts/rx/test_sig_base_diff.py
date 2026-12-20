@@ -85,6 +85,39 @@ class SigBaseDiffTest(unittest.TestCase):
         self.assertEqual(len(unclassified), 1)
         self.assertEqual(claims['B03'], [])
 
+    def classify_one(self, sig, base, now):
+        rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, base)]), ledger.read_dump_lines([line(sig, now)]))
+        claims, _, unclassified = ledger.classify(rows)
+        return {name: len(found) for name, found in claims.items() if found}, len(unclassified)
+
+    def test_read_method_must_be_a_word_written_in_the_directions(self):
+        sig = 'Take 1 tab daily for 7 days then stop!'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.TAPER_MESSAGE)
+        now = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='7D',
+                   durSpec='true', qty='7', sites='1', findDur='7', whole='30')
+        self.assertEqual(self.classify_one(sig, base, now), ({'B16': 1}, 0))
+        # B16 reads the method: "Inject" is not written, so the row is no longer explained.
+        self.assertEqual(self.classify_one(sig, base, dict(now, meth='Inject')), ({}, 1))
+
+    def test_quantity_must_equal_the_scaled_base_quantity_exactly(self):
+        sig = 'Take 1 tab. p.o. b.i.d. x 14 days'
+        base = dict(PLAIN, route='')
+        self.assertEqual(self.classify_one(sig, base, PLAIN), ({'B02': 1}, 0))
+        # B02 keeps the quantity at base x (dose x sites) / (base dose x sites): 28, never 27.
+        self.assertEqual(self.classify_one(sig, base, dict(PLAIN, qty='27')), ({}, 1))
+        # And `whole` is the days 30 units last at that schedule: 15, never 16.
+        self.assertEqual(self.classify_one(sig, base, dict(PLAIN, whole='16')), ({}, 1))
+
+    def test_stale_check_names_the_rules_whose_count_or_digest_changed(self):
+        sig = 'Take 1 tab. p.o. b.i.d. x 14 days'
+        base, now = [line(sig, dict(PLAIN, route=''))], [line(sig, PLAIN)]
+        status, errors = self.run_ledger(base, now, tamper=[line(sig, dict(PLAIN, route='po'))])
+        self.assertEqual(status, 1)
+        self.assertIn('stale: B02 digest\n', errors)
+        status, errors = self.run_ledger(base, now, tamper=[line(sig, dict(PLAIN, qty='27'))])
+        self.assertEqual(status, 1)
+        self.assertIn('stale: B02 count 1->0, UNCLASSIFIED count 0->1\n', errors)
+
     def test_row_is_claimed_by_the_first_rule_that_explains_one_of_its_changes(self):
         sig = 'Take p.o. daily'
         rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, NO_DOSE)]),
