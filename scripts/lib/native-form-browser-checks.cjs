@@ -1153,12 +1153,18 @@ async function geometryChecks(browser) {
     grouped.context.geometry.navigation.bannerWidth = '80%';
     const pristine = await mount(browser, grouped);
     assert(await pristine.page.locator('#item-b').isChecked());
+    const suggestion = pristine.page.locator('#item-b');
+    assert.match(await suggestion.getAttribute('aria-description'), /No answer was recorded/);
+    assert.equal(await suggestion.getAttribute('title'), await suggestion.getAttribute('aria-description'));
     await pristine.page.getByRole('button', {name: label}).click();
     assert.deepEqual(pristine.dialogs, [], 'The initial empty-state hint is not an answer');
     assert(await pristine.page.locator('#item-a').isChecked());
+    assert.equal(await suggestion.getAttribute('aria-description'), null);
+    assert.equal(await suggestion.getAttribute('title'), null);
     await pristine.close();
     Object.assign(grouped.record, {a: false, b: true, c: false, d: false, today: '29/02/2024'});
     const group = await mount(browser, grouped, {dismiss: msg => msg.startsWith('Replace')});
+    assert.equal(await group.page.locator('#item-b').getAttribute('aria-description'), null);
     const button = group.page.getByRole('button', {name: label});
     await button.press('Enter');
     assert.match(group.dialogs.at(-1), /Replace/);

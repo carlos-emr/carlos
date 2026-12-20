@@ -777,11 +777,24 @@ class FormView {
       node.setAttribute('aria-describedby','warning-'+issue.keys[0]);
     }
   }
+  #emptyChoice(key,absent) {
+    const input=this.inputs.get(key);
+    if(absent)input.checked=true;
+    // A saved visit can contain no rows for this question. Keep the familiar
+    // visual default distinct from a recorded answer, including on read-only charts.
+    const explanation='Form default. No answer was recorded for this question.';
+    const saved=Number(input.form?.elements.namedItem('formId')?.value)>0;
+    for(const attribute of ['title','aria-description']) {
+      if(absent && saved) {
+        if(!input.hasAttribute(attribute))input.setAttribute(attribute,explanation);
+      } else if(input.getAttribute(attribute)===explanation)input.removeAttribute(attribute);
+    }
+  }
   decorate(group,values) {
     const keys=this.model.groups.get(group);
     const members=keys.map(k=>this.inputs.get(k));
     const hint=keys.find(k=>this.model.fields.get(k).emptyHint);
-    if(hint && keys.every(k=>!Object.hasOwn(values,k)))this.inputs.get(hint).checked=true;
+    if(hint)this.#emptyChoice(hint,keys.every(k=>!Object.hasOwn(values,k)));
     const selected=keys.filter(k=>this.inputs.get(k).checked);
     if(this.model.fields.get(keys[0]).type!=='radio')return;
     const cell=members.at(-1).closest('td')?.nextElementSibling;
