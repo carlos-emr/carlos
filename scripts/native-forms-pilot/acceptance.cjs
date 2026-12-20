@@ -289,6 +289,54 @@ async function verify(page, id, name, readOnly = false) {
 }
 const target = (page, key) => page.locator('#item-' + key);
 
+// The confirmed redirect can discard the XHR body before Playwright reads it.
+// Observe just this response at the local endpoint, then deliver it unchanged.
+async function captureSave(page, button, stale) {
+  const endpoint = origin + '/carlos/form/formname';
+  assert.equal(new URL(page.url()).origin, origin);
+  const session = await page.context().newCDPSession(page);
+  const captures = [];
+  const failures = [];
+  session.on('Fetch.requestPaused', async event => {
+    const {requestId, request, responseStatusCode, responseHeaders} = event;
+    try {
+      assert.equal(request.url, endpoint);
+      assert.equal(request.method, 'POST');
+      assert.equal(responseStatusCode, stale ? 409 : 200);
+      const types = responseHeaders.filter(header => header.name.toLowerCase() === 'content-type');
+      assert.equal(types.length, 1);
+      const {body, base64Encoded} = await session.send('Fetch.getResponseBody', {requestId});
+      const bytes = Buffer.from(body, base64Encoded ? 'base64' : 'utf8');
+      assert(bytes.length > 0);
+      captures.push({bytes, contentType: types[0].value});
+    } catch (error) {
+      failures.push(error);
+    } finally {
+      try {
+        await session.send('Fetch.continueRequest', {requestId});
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+  });
+  try {
+    await session.send('Fetch.enable', {patterns: [{urlPattern: endpoint, requestStage: 'Response'}]});
+    const [result] = await Promise.all([
+      page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST', {timeout: 70000}),
+      button.click()
+    ]);
+    if (failures.length) throw failures[0];
+    assert.equal(captures.length, 1, 'Expected one server response');
+    assert.equal(result.request().headers()['x-native-manual'], '1');
+    assert.equal(result.request().resourceType(), 'xhr');
+    assert.equal(result.status(), stale ? 409 : 200);
+    assert.equal(captures[0].contentType, result.headers()['content-type']);
+    return {result, receipt: stale ? null : JSON.parse(captures[0].bytes.toString('utf8'))};
+  } finally {
+    await session.detach();
+  }
+}
+
 async function save(page, source, changes, stale = false) {
   const before = rows(),
     previous = source ? row(source) : null;
@@ -304,15 +352,7 @@ async function save(page, source, changes, stale = false) {
   await button.focus();
   const editor = stale ? await page.locator('#native-form').elementHandle() : null;
   const location = page.url();
-  const pending = page.waitForResponse(r => new URL(r.url()).pathname === '/carlos/form/formname' && r.request().method() === 'POST', {
-    timeout: 70000
-  });
-  await button.click();
-  const result = await pending;
-  assert.equal(result.request().headers()['x-native-manual'], '1');
-  assert.equal(result.request().resourceType(), 'xhr');
-  assert.equal(result.status(), stale ? 409 : 200);
-  const receipt = stale ? null : await result.json();
+  const {result, receipt} = await captureSave(page, button, stale);
   const command = new URLSearchParams(result.request().postData());
   const patch = JSON.parse(command.get('nativePatch'));
   for (const key of ['c_birthRemarks', 'p1_pConcern2w']) assert(!command.has(key), 'Unexpected raw answer');
