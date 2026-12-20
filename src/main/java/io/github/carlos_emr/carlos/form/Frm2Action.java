@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
@@ -168,14 +169,14 @@ public final class Frm2Action extends ActionSupport {
             request.setAttribute(SAVE_SUCCESS, false);
             return "failure";
         }
+        NativeFormController.LegacyWriter writer;
         try {
-            // Validate before checkLegacy, which consumes the open editor on a successful check.
             var warning = LabCoverage.warning(formClassName, request::getParameter);
             if (warning.isPresent()) {
                 response.sendError(422, warning.get());
                 return NONE;
             }
-            NativeFormController.checkLegacy(request, loggedInInfo, rec);
+            writer = NativeFormController.checkLegacy(request, loggedInInfo, rec);
         } catch (SecurityException denied) {
             throw denied;
         } catch (IOException | RuntimeException failure) {
@@ -279,11 +280,11 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = requireSavedId(rec.saveFormRecord(loggedInInfo, props));
+                newID = writer.save(props);
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
                         .getParameter(FORM_CLASS_PARAMETER), "" + newID, request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
             } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
-                quickSaveForm(rec, request, response);
+                quickSaveForm(writer, request, response);
                 return null;
             } else {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
@@ -320,7 +321,7 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = requireSavedId(rec.saveFormRecord(loggedInInfo, props));
+                newID = writer.save(props);
                 log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                 saveSuccess = Boolean.TRUE;
 
@@ -371,8 +372,10 @@ public final class Frm2Action extends ActionSupport {
                 savedFormId = newID;
             }
 
+        } catch (RehabSubmission.Stale failure) {
+            NativeFormController.reject(request, response, failure);
+            return NONE;
         } catch (Exception ex) {
-            // throw new ServletException(ex);
             MiscUtils.getLogger().error("Exception for form {} Save failed.", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
         }
 
@@ -492,42 +495,32 @@ public final class Frm2Action extends ActionSupport {
         response.sendRedirect(redirectUrl);
     }
 
-    /** Only a persisted record can be audited, reopened or acknowledged as saved. */
-    private static int requireSavedId(int id) throws SQLException {
-        if (id <= 0) throw new SQLException("Form writer returned no saved record ID");
-        return id;
-    }
-
-    private void quickSaveForm(FrmRecord formRecord, HttpServletRequest request, HttpServletResponse response) {
+    private void quickSaveForm(NativeFormController.LegacyWriter writer, HttpServletRequest request,
+                               HttpServletResponse response) throws SQLException {
         Properties props = new Properties();
         for (Enumeration<String> varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
             String name = varEnum.nextElement();
             props.setProperty(name, request.getParameter(name));
         }
         props.setProperty("provider_no", LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
-        try {
-            int newFormId = requireSavedId(formRecord.saveFormRecord(
-                    LoggedInInfo.getLoggedInInfoFromSession(request), props));
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
-                    LogConst.ADD, request.getParameter(FORM_CLASS_PARAMETER), String.valueOf(newFormId),
-                    request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
+        int newFormId = writer.save(props);
+        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
+                LogConst.ADD, request.getParameter(FORM_CLASS_PARAMETER), String.valueOf(newFormId),
+                request.getRemoteAddr(), request.getParameter(PATIENT_PARAMETER));
 
 
-            String newUrl = "?formname=" + props.getProperty(FORM_CLASS_PARAMETER) +
-                    "&demographic_no=" + props.getProperty(PATIENT_PARAMETER) +
-                    (StringUtils.isNotEmpty(props.getProperty("appointmentNo")) ? "&appointmentNo=" + props.getProperty("appointmentNo") : "") +
-                    "&formId=" + newFormId;
+        String newUrl = "?formname=" + props.getProperty(FORM_CLASS_PARAMETER) +
+                "&demographic_no=" + props.getProperty(PATIENT_PARAMETER) +
+                (StringUtils.isNotEmpty(props.getProperty("appointmentNo")) ? "&appointmentNo=" + props.getProperty("appointmentNo") : "") +
+                "&formId=" + newFormId;
 
-            ObjectNode jsonObject = objectMapper.createObjectNode();
-            jsonObject.put("success", true);
-            jsonObject.put("newFormId", newFormId);
-            jsonObject.put("newNewUrl", newUrl);
-            jsonObject.put("formAutosaveDate", new SimpleDateFormat("h:mm a").format(new Date()));
-            JSONUtil.jsonResponse(response, jsonObject);
+        ObjectNode jsonObject = objectMapper.createObjectNode();
+        jsonObject.put("success", true);
+        jsonObject.put("newFormId", newFormId);
+        jsonObject.put("newNewUrl", newUrl);
+        jsonObject.put("formAutosaveDate", new SimpleDateFormat("h:mm a").format(new Date()));
+        JSONUtil.jsonResponse(response, jsonObject);
 
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     /**

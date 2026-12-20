@@ -30,7 +30,6 @@ import java.io.Serializable;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.UUID;
 
 /**
@@ -113,8 +112,21 @@ final class NativeEditors implements Serializable {
                 + "/" + view + "/" + patient + "/" + source;
     }
 
+    @FunctionalInterface
+    interface Write<T, E extends Exception> {
+        T get() throws E;
+    }
+
+    synchronized void requireOpening(LoggedInInfo actor, String view, int patient, int source) {
+        String key = legacyKey(actor, view, patient, source);
+        if (!legacy.containsKey(key) || (reservations != null && reservations.contains(key))) {
+            throw new RehabSubmission.Stale();
+        }
+    }
+
     /** Hold one opening across the proxied save, without holding a session monitor during database work. */
-    <T> T saveLegacy(LoggedInInfo actor, String view, int patient, int source, boolean required, Supplier<T> save) {
+    <T, E extends Exception> T saveLegacy(LoggedInInfo actor, String view, int patient, int source,
+                                          boolean required, Write<T, E> save) throws E {
         String key = legacyKey(actor, view, patient, source);
         boolean tracked;
         synchronized (this) {
@@ -130,40 +142,21 @@ final class NativeEditors implements Serializable {
             return result;
         } finally {
             synchronized (this) {
-                if (committed && tracked) consume(key, false);
+                if (committed && tracked) legacy.computeIfPresent(key, (_, count) -> count > 1 ? count - 1 : null);
                 reservations.remove(key);
             }
         }
     }
 
-    private void consume(String key, boolean required) {
-        Integer count = legacy.remove(key);
-        if (count == null) {
-            if (required) throw new RehabSubmission.Stale();
-            return;
-        }
-        if (count > 1) legacy.put(key, count - 1);
-    }
-
-    synchronized void legacy(LoggedInInfo actor, String view, int patient, int source, boolean consume) {
-        legacy(actor, view, patient, source, consume, true);
-    }
-
-    synchronized void legacy(LoggedInInfo actor, String view, int patient, int source, boolean consume, boolean required) {
+    synchronized void openLegacy(LoggedInInfo actor, String view, int patient, int source) {
         String key = legacyKey(actor, view, patient, source);
-        if (consume) {
-            if (reservations != null && reservations.contains(key)) throw new RehabSubmission.Stale();
-            consume(key, required);
-        } else {
-            if (!legacy.containsKey(key) && legacy.size() >= CAPACITY) {
-                // Never evict an opening between the write and its commit or rollback.
-                String oldest = legacy.keySet().stream()
-                        .filter(open -> reservations == null || !reservations.contains(open))
-                        .findFirst().orElseThrow(RehabSubmission.Stale::new);
-                legacy.remove(oldest);
-            }
-            legacy.merge(key, 1, (a, b) -> Math.min(CAPACITY, a + b));
+        if (!legacy.containsKey(key) && legacy.size() >= CAPACITY) {
+            // Never evict an opening between the write and its commit or rollback.
+            String oldest = legacy.keySet().stream()
+                    .filter(open -> reservations == null || !reservations.contains(open))
+                    .findFirst().orElseThrow(RehabSubmission.Stale::new);
+            legacy.remove(oldest);
         }
+        legacy.merge(key, 1, (a, b) -> Math.min(CAPACITY, a + b));
     }
-
 }

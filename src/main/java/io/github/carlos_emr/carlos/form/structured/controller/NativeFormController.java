@@ -43,6 +43,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.sql.SQLException;
+import java.util.Properties;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -136,8 +138,8 @@ public final class NativeFormController {
                 && actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null
                 && id != null && id.matches(RECORD_NUMBER) && patient != null && patient.matches(PATIENT_NUMBER)
                 && !"1".equals(request.getParameter("view"))) {
-            NativeEditors.forSession(request.getSession(false)).legacy(actor, NativeFormRegistry.legacyEditorRoute(view),
-                    Integer.parseInt(patient), Math.max(0, Integer.parseInt(id)), false);
+            NativeEditors.forSession(request.getSession(false)).openLegacy(actor, NativeFormRegistry.legacyEditorRoute(view),
+                    Integer.parseInt(patient), Math.max(0, Integer.parseInt(id)));
         }
     }
 
@@ -286,19 +288,32 @@ public final class NativeFormController {
         return NativeFormRegistry.resolve(view, Integer.parseInt(patient), Integer.parseInt(id));
     }
 
-    /** A legacy window opened before installation may still complete its authorized request. */
-    public static void checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord record) throws IOException {
+    /** The authorized record writer for a single request, including any legacy editor reservation. */
+    @FunctionalInterface
+    public interface LegacyWriter {
+        int save(Properties properties) throws SQLException;
+    }
+
+    /** Validate before reading the form. Reserve the opening only around the actual write. */
+    public static LegacyWriter checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord record)
+            throws IOException {
         String previous = NativeFormRegistry.previousView(record);
         NativeFormRegistry.authorizeLegacy(actor, previous);
+        LegacyWriter writer = properties -> {
+            int saved = record.saveFormRecord(actor, properties);
+            if (saved <= 0) throw new SQLException("Form writer returned no saved record ID");
+            return saved;
+        };
         String patient = request.getParameter(DEMOGRAPHIC_NO);
         String id = request.getParameter(FORM_ID);
         var installed = route(request, previous, patient, id);
         if (installed.isEmpty()) {
-            if (previous != null && "POST".equals(request.getMethod())
-                    && patient != null && patient.matches(PATIENT_NUMBER) && id != null && id.matches(RECORD_NUMBER)) {
-                finishIfOpen(request, actor, previous, Integer.parseInt(patient), Integer.parseInt(id));
+            if (previous == null || !"POST".equals(request.getMethod()) || actor == null
+                    || actor.getLoggedInSecurity() == null || request.getSession(false) == null
+                    || patient == null || !patient.matches(PATIENT_NUMBER) || id == null || !id.matches(RECORD_NUMBER)) {
+                return writer;
             }
-            return;
+            return trackedWriter(request, actor, previous, Integer.parseInt(patient), Integer.parseInt(id), false, writer);
         }
         var adapter = installed.get().adapter();
         String view = installed.get().view();
@@ -309,18 +324,22 @@ public final class NativeFormController {
         int chart = Integer.parseInt(request.getParameter(DEMOGRAPHIC_NO));
         int source = Integer.parseInt(request.getParameter(FORM_ID));
         if (chart > 0 && source > 0
-                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) return;
+                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) {
+            return _ -> { throw new RehabSubmission.Stale(); };
+        }
         // A pre-installation visit-grid writer cannot persist the two supplemental notes.
         if (!adapter.canFinishLegacyWindow() || request.getParameter(NATIVE_PATCH) != null) {
             throw new RehabSubmission.Stale();
         }
-        NativeEditors.forSession(request.getSession(false)).legacy(actor, view, chart, Math.max(0, source), true);
+        return trackedWriter(request, actor, view, chart, source, true, writer);
     }
 
-    private static void finishIfOpen(HttpServletRequest request, LoggedInInfo actor, String view, int patient, int source) {
-        if (actor != null && actor.getLoggedInSecurity() != null && request.getSession(false) != null) {
-            NativeEditors.forSession(request.getSession(false)).legacy(actor, view, patient, Math.max(0, source), true, false);
-        }
+    private static LegacyWriter trackedWriter(HttpServletRequest request, LoggedInInfo actor, String view,
+                                               int patient, int source, boolean required, LegacyWriter writer) {
+        var editors = NativeEditors.forSession(request.getSession(false));
+        int revision = Math.max(0, source);
+        if (required) editors.requireOpening(actor, view, patient, revision);
+        return properties -> editors.saveLegacy(actor, view, patient, revision, required, () -> writer.save(properties));
     }
 
     /**
