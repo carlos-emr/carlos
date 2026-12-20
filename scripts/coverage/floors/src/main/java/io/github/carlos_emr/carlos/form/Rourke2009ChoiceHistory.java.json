@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.88888888888889,
+    "instructions": 98.932384341637,
+    "branches": 93.38235294117646,
+    "missedLines": [
+      100
+    ],
+    "missedBranchLines": [
+      57,
+      71,
+      86,
+      98,
+      99,
+      106,
+      155
+    ],
+    "executableLines": 90,
+    "sourceBlob": "7cc4d3e456785a7f642896f64b402fa20ffe11d7"
+  },
+  "evidenceSha256": "610aa0cb4a5a8064000fa1cce197324f77e5298bd3c3ab6bc67efff777187bdf"
+}
