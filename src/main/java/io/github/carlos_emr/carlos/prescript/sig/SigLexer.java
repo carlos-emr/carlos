@@ -716,6 +716,10 @@ public final class SigLexer {
      * {@link #tokenize(String, LexContext)}: an undotted {@code ou} between two amounts, always when
      * lower case, otherwise only with no eye context and not before an administration count.
      *
+     * <p>The eye context of a blank form asks the same of the text with its oral route wording set
+     * aside ({@code 1 OU per os 2}), with no eye context, as the base parser did (see
+     * {@code EyeSiteResolver#isEyeDirection}); no other reading sets the wording aside.
+     *
      * @param routeText  String the dosing text with brackets blanked, at the offsets of {@code site}
      * @param site       SigToken an eye site this lexer read, indexing {@code routeText}
      * @param eyeContext boolean whether the directions are read as eye directions

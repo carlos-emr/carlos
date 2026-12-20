@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.util.List;
@@ -831,5 +832,43 @@ class SigParserUnitTest {
     void shouldSaveTheEndEyeCode_whenOneLineBreakEndsTheDirections() {
         assertThat(parser.parse("two INH o.S. \n", ProductContext.EMPTY).route()).isEqualTo("o.S.");
         assertThat(parser.parse("Chew .5 x 7 days o.S. ½ per os oS \n", ProductContext.EMPTY).route()).isEqualTo("oS");
+    }
+
+    // The base parser decided a blank form's eye context with the oral route wording set aside, so a
+    // capital OU it then left between two amounts was the French "or", never the evidence that makes
+    // the direction ophthalmic: one site is counted, as for any oral direction.
+    @ParameterizedTest(name = "{0} suggests {1}")
+    @CsvSource(delimiter = '|', value = {
+        "1 OU per os 2 BID x 7 days         | 28",
+        "1 OU p.o. 2 BID x 7 days           | 28",
+        "1 per os OU 2 BID x 7 days         | 28",
+        "Take 2 OU per os 1 daily x 10 days | 10"
+    })
+    void shouldCountOneSite_whenTheOralRouteLeavesACapitalOuBetweenAmounts(String sig, int quantity) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.EMPTY);
+        assertThat(parsed.route()).isEqualTo("PO");
+        assertThat(parsed.dispensingSites()).isEqualTo(1);
+        assertThat(parsed.suggestionSites()).isEqualTo(1);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    // A taper step is read with what the whole direction writes: a dotted code in a later step says
+    // the first step's lower-case "os" is a site, so the first step's route is saved as before.
+    @ParameterizedTest(name = "{0} saves route os")
+    @ValueSource(strings = {
+        "1 tab os daily x 7 days then 2 tabs os daily x 7 days o.u.",
+        "1 tab os daily x 7 days then 2 tabs os daily x 7 days o.u.\n"
+    })
+    void shouldSaveTheFirstStepSite_whenADottedCodeEndsTheTaper(String sig) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.EMPTY);
+        assertThat(parsed.tapered()).isTrue();
+        assertThat(parsed.route()).isEqualTo("os");
+    }
+
+    @Test
+    void shouldReadOuAsOrForTheRoute_whenItStandsBetweenTwoAmountsWithNoBracket() {
+        ProductContext capsule = new ProductContext("CAPSULE", "", "", "", "", "", false);
+        assertThat(parser.parse("times daily one Ou 2/52 2/52 Qty: 30 1-2 o.s. gtt one oU", capsule).route())
+                .isEmpty();
     }
 }

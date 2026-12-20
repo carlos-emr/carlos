@@ -125,7 +125,7 @@ public final class SigParser {
         if (sigText.tooLong()) {
             return ParsedSig.unparsed(sigText.raw(), ctx.customNote());
         }
-        return withRawText(parseNormalised(document(sigText, ctx, false), ctx), sigText.raw());
+        return withRawText(parseNormalised(document(sigText, ctx, false, false), ctx), sigText.raw());
     }
 
     /**
@@ -133,7 +133,7 @@ public final class SigParser {
      * lexer decides; {@code null} directions read as empty.
      */
     SigDocument documentOf(String rawText, ProductContext product) {
-        return document(SigText.of(rawText), product == null ? ProductContext.EMPTY : product, false);
+        return document(SigText.of(rawText), product == null ? ProductContext.EMPTY : product, false, false);
     }
 
     /**
@@ -148,19 +148,24 @@ public final class SigParser {
      * ({@code 1 ou 2 comprimes}) is then written {@code or} in both views, and each step carries
      * the eye sites the lexer read in it, so the route, the eye context and the eye checks all read
      * one answer. A taper step of an ophthalmic direction ({@code inheritedEyeContext}) is read as
-     * on an eye product.
+     * on an eye product, and a step of a direction that writes a site spelling
+     * ({@code inheritedSiteSpelling}, {@link LexContext#siteSpelling()}) is read as writing one: a
+     * step is read with what the whole direction says of its abbreviations.
      *
-     * @param text                SigText the directions, or a taper step handed on as it was derived
-     * @param product             ProductContext the product, whose form decides the eye context
-     * @param inheritedEyeContext boolean {@code true} for a step of a direction read as an eye direction
+     * @param text                  SigText the directions, or a taper step handed on as it was derived
+     * @param product               ProductContext the product, whose form decides the eye context
+     * @param inheritedEyeContext   boolean {@code true} for a step of a direction read as an eye direction
+     * @param inheritedSiteSpelling boolean {@code true} for a step of a direction that writes a site spelling
      * @return SigDocument the document of {@code text}
      */
-    private SigDocument document(SigText text, ProductContext product, boolean inheritedEyeContext) {
+    private SigDocument document(SigText text, ProductContext product, boolean inheritedEyeContext,
+            boolean inheritedSiteSpelling) {
         String admin = splitter.administrationText(text.text());
         FractionText fractions = normalizeFractions(admin);
         // Eye wording anywhere in the directions counts, also where the administration text leaves it
         // out ("Dispense 30 tabs. Instill ..." as a supply note): it says the abbreviations are eye sites.
-        LexContext lex = lexContext(fractions.text() + "\n" + text.text(), product.drugForm(), inheritedEyeContext);
+        LexContext lex = lexContext(fractions.text() + "\n" + text.text(), product.drugForm(), inheritedEyeContext,
+                inheritedSiteSpelling);
         List<SigToken> tokens = lexer.tokenize(fractions.text(), lex);
         LexContext clauses = clauseContext(lex, tokens);
         // Both views carry the lexer's one answer: a French "ou" is written "or", and the eye sites
@@ -209,12 +214,15 @@ public final class SigParser {
 
     /**
      * What the lexer is told of {@code text}: whether the product, or the direction a taper step
-     * belongs to, is an eye product; whether the text has eye wording; whether the form is blank.
+     * belongs to, is an eye product; whether the text has eye wording; whether the form is blank;
+     * whether the text, or the direction a taper step belongs to, writes a site spelling.
      */
-    private LexContext lexContext(String text, String drugForm, boolean inheritedEyeContext) {
+    private LexContext lexContext(String text, String drugForm, boolean inheritedEyeContext,
+            boolean inheritedSiteSpelling) {
         boolean blankForm = drugForm == null || drugForm.isBlank();
         return new LexContext(inheritedEyeContext || eyeResolver.isEyeProduct(drugForm),
-                eyeResolver.hasEyeWording(text), blankForm, blankForm && SigLexer.hasSiteSpelling(text));
+                eyeResolver.hasEyeWording(text), blankForm,
+                blankForm && (inheritedSiteSpelling || SigLexer.hasSiteSpelling(text)));
     }
 
     /**
@@ -283,9 +291,10 @@ public final class SigParser {
      * and method it inherits) rather than one a document holds: the lexer reads it as the step's own
      * document will.
      */
-    private List<SigToken> eyeSitesOf(String text, ProductContext ctx, boolean eyeContext) {
+    private List<SigToken> eyeSitesOf(String text, ProductContext ctx, SigDocument parent) {
         List<SigToken> sites = new ArrayList<>();
-        for (SigToken token : lexer.tokenize(text, lexContext(text, ctx.drugForm(), eyeContext))) {
+        LexContext context = lexContext(text, ctx.drugForm(), parent.eyeContext(), parent.clauses().siteSpelling());
+        for (SigToken token : lexer.tokenize(text, context)) {
             if (token.kind() == SigToken.Kind.EYE_SITE) {
                 sites.add(token);
             }
@@ -445,8 +454,9 @@ public final class SigParser {
      * Parses one taper step as its own document. The step's text was derived from normalised
      * directions and is read as it is, not normalised again.
      */
-    private ParsedSig parseStep(String stepText, ProductContext ctx, boolean inheritedEyeContext) {
-        SigDocument doc = document(new SigText(stepText, stepText), ctx, inheritedEyeContext);
+    private ParsedSig parseStep(String stepText, ProductContext ctx, SigDocument parent) {
+        SigDocument doc = document(new SigText(stepText, stepText), ctx, parent.eyeContext(),
+                parent.clauses().siteSpelling());
         SigClarification clarification = doc.hasTaperJoin() ? scheduleClarification(doc) : null;
         return readInstructions(doc, ctx, clarification).parsed();
     }
@@ -527,7 +537,7 @@ public final class SigParser {
                 // An empty step, or one whose eye site cannot be inherited, stays refused.
                 return null;
             }
-            ParsedSig step = parseStep(stepText, stepCtx, eyeContext);
+            ParsedSig step = parseStep(stepText, stepCtx, doc);
             unitDoseStep |= step.maxDose().isZero() && UNIT_AMOUNT.matcher(stepText).find();
             stepFrequencies.add(step.frequencyCode());
             if (i == 0) {
@@ -749,7 +759,7 @@ public final class SigParser {
             if (stepText == null) {
                 return null;
             }
-            ParsedSig stepParsed = parseStep(stepText, stepCtx, eyeContext);
+            ParsedSig stepParsed = parseStep(stepText, stepCtx, doc);
             ExactAmount stepTotal = writtenCourseTotal(stepParsed);
             if (stepTotal == null || !stepParsed.durationSpecifiedByUser()
                     || stepParsed.frequencyCode().isEmpty() || stepParsed.maxDose().isZero()) {
@@ -765,7 +775,7 @@ public final class SigParser {
                 firstRoute = stepParsed.route();
             }
             if (i == 0 || eyeResolver.isEyeSite(inheritedRoute) || eyeResolver.isEyeSite(stepParsed.route())) {
-                SigStep sitesStep = step(doc.clauses(), i + 1, stepText, eyeSitesOf(stepText, stepCtx, eyeContext));
+                SigStep sitesStep = step(doc.clauses(), i + 1, stepText, eyeSitesOf(stepText, stepCtx, doc));
                 inheritedRoute = eyeResolver.dispensingSites(sitesStep, eyeContext) == 2
                         ? "each eye" : stepParsed.route();
             }
