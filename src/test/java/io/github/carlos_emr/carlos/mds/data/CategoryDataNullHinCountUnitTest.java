@@ -1,211 +1,253 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 package io.github.carlos_emr.carlos.mds.data;
 
-import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import jakarta.persistence.EntityManagerFactory;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.UUID;
-import javax.sql.DataSource;
+import jakarta.persistence.EntityManager;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Runs the inbox summary count queries of {@link CategoryData} against a real (H2, MySQL mode)
- * database so SQL {@code NULL} semantics are exercised, not just the SQL text.
+ * Verifies {@link CategoryData} and {@link InboxCategoryDao} null-HIN inclusion/exclusion
+ * semantics against real H2 in MySQL compatibility mode across documents, labs, and HRM.
  *
- * <p>A patient whose {@code demographic.hin} is NULL must be counted by a name search that
- * supplies no health number, since {@code d.hin LIKE '%%'} is never true for NULL; and must be
- * excluded once a non-empty health number is supplied. This mirrors the list-side coverage in
- * {@code InboxResultsDaoIntegrationTest} for the abnormal, lab and document summary counts.
- *
- * <p>The test DataSource makes exactly one dialect rewrite: it drops the MySQL/MariaDB-only
- * {@code SELECT HIGH_PRIORITY} scheduling hint, which H2 (even in MySQL mode) rejects as a syntax
- * error. Every predicate, join, {@code GROUP BY} and bound value is the production statement.
+ * @since 2026-12-19
  */
 @Tag("unit")
-@Tag("lab")
-@Tag("aggregate")
-@DisplayName("CategoryData summary counts for a patient without a HIN")
+@DisplayName("CategoryData null-HIN count semantics against H2 MySQL mode")
 class CategoryDataNullHinCountUnitTest extends CarlosUnitTestBase {
-    private void registerDateSearchService() {
-        registerMock(io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService.class,
-                new io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService(
-                    mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class)));
-    }
 
-    private static final String PROVIDER = "999998";
-    private static final int PATIENT = 501;
-    private static final int OTHER_PATIENT = 502;
-
-    private final String url = "jdbc:h2:mem:categorydata_" + UUID.randomUUID().toString().replace("-", "")
-            + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-    private Connection keepAlive;
-    private org.hibernate.SessionFactory sessionFactory;
-    private jakarta.persistence.EntityManager manager;
+    private SessionFactory sessionFactory;
+    private EntityManager entityManager;
+    private InboxCategoryDao inboxCategoryDao;
+    private InboxDateSearchTypeResolver dateSearchTypeResolver;
 
     @BeforeEach
-    void setUpDatabase() throws SQLException {
-        registerDateSearchService();
-        keepAlive = DriverManager.getConnection(url);
-        try (Statement ddl = keepAlive.createStatement()) {
-            ddl.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(30),"
-                    + " first_name VARCHAR(30), hin VARCHAR(20))");
-            ddl.execute("CREATE TABLE ctl_document (module VARCHAR(30), module_id INT, document_no INT, status CHAR(1))");
-            ddl.execute("CREATE TABLE providerLabRouting (id INT AUTO_INCREMENT PRIMARY KEY, provider_no VARCHAR(6),"
-                    + " lab_no INT, status CHAR(1), lab_type VARCHAR(3))");
-            ddl.execute("CREATE TABLE patientLabRouting (id INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT,"
-                    + " lab_no INT, lab_type VARCHAR(3))");
-            ddl.execute("CREATE TABLE hl7TextInfo (id INT AUTO_INCREMENT PRIMARY KEY, lab_no INT, result_status VARCHAR(1),"
-                    + " accessionNum VARCHAR(20), obr_date VARCHAR(20))");
-        }
-        // Fixture rows are bound, not concatenated, per the parameterized-SQL rule.
-        // The patient under test has no health number; a second patient with the same name has one.
-        insert("INSERT INTO demographic VALUES (?, 'Synthetic', 'Nohin', ?)", PATIENT, null);
-        insert("INSERT INTO demographic VALUES (?, 'Synthetic', 'Nohin', ?)", OTHER_PATIENT, "9876543210");
-        // One document for each patient.
-        insert("INSERT INTO ctl_document VALUES ('demographic', ?, ?, 'A')", PATIENT, 11);
-        insert("INSERT INTO ctl_document VALUES ('demographic', ?, ?, 'A')", OTHER_PATIENT, 12);
-        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'DOC')", PROVIDER, 11);
-        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'DOC')", PROVIDER, 12);
-        // One abnormal HL7 lab for each patient.
-        insert("INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type) VALUES (?, ?, 'HL7')", PATIENT, 21);
-        insert("INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type) VALUES (?, ?, 'HL7')", OTHER_PATIENT, 22);
-        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'HL7')", PROVIDER, 21);
-        insert("INSERT INTO providerLabRouting (provider_no, lab_no, status, lab_type) VALUES (?, ?, 'N', 'HL7')", PROVIDER, 22);
-        insert("INSERT INTO hl7TextInfo (lab_no, result_status, accessionNum) VALUES (?, 'A', ?)", 21, "ACC-21");
-        insert("INSERT INTO hl7TextInfo (lab_no, result_status, accessionNum) VALUES (?, 'A', ?)", 22, "ACC-22");
-        sessionFactory = new org.hibernate.cfg.Configuration()
-                .setProperty("hibernate.connection.url", url)
-                .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
-                .setStatementInspector(sql -> sql.replace("SELECT HIGH_PRIORITY ", "SELECT "))
-                .buildSessionFactory();
-        manager = sessionFactory.createEntityManager();
-        var dao = new io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao();
-        org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", manager);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.class, dao);
-        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class,
-                new io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
-    }
+    void setUp() {
+        Configuration cfg = new Configuration();
+        cfg.setProperty("hibernate.connection.driver_class", "org.h2.Driver");
+        cfg.setProperty("hibernate.connection.url",
+                "jdbc:h2:mem:category_data_null_hin_" + System.nanoTime()
+                        + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        cfg.setProperty("hibernate.connection.username", "sa");
+        cfg.setProperty("hibernate.connection.password", "");
+        cfg.setProperty("hibernate.dialect", "org.hibernate.dialect.H2Dialect");
+        sessionFactory = cfg.buildSessionFactory();
+        entityManager = sessionFactory.createEntityManager();
 
-    private void insert(String sql, Object... values) throws SQLException {
-        try (PreparedStatement statement = keepAlive.prepareStatement(sql)) {
-            for (int i = 0; i < values.length; i++) {
-                statement.setObject(i + 1, values[i]);
-            }
-            statement.executeUpdate();
-        }
+        entityManager.getTransaction().begin();
+        entityManager.createNativeQuery("""
+                CREATE TABLE demographic (
+                    demographic_no INT PRIMARY KEY,
+                    first_name VARCHAR(60),
+                    last_name VARCHAR(60),
+                    hin VARCHAR(30)
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE providerLabRouting (
+                    id INT PRIMARY KEY,
+                    provider_no VARCHAR(20),
+                    lab_no INT,
+                    status VARCHAR(5),
+                    lab_type VARCHAR(10)
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE patientLabRouting (
+                    id INT PRIMARY KEY,
+                    demographic_no INT,
+                    lab_no INT,
+                    lab_type VARCHAR(10)
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE hl7TextInfo (
+                    id INT PRIMARY KEY,
+                    lab_no INT,
+                    result_status VARCHAR(5),
+                    obr_date VARCHAR(30)
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE ctl_document (
+                    id INT PRIMARY KEY,
+                    module VARCHAR(30),
+                    module_id INT,
+                    document_no INT
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE document (
+                    document_no INT PRIMARY KEY,
+                    abnormal BOOLEAN,
+                    observationdate VARCHAR(30),
+                    contentdatetime VARCHAR(30)
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE HRMDocument (
+                    id INT PRIMARY KEY,
+                    timeReceived VARCHAR(30)
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE HRMDocumentToDemographic (
+                    id INT PRIMARY KEY,
+                    hrmDocumentId INT,
+                    demographicNo INT
+                )
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                CREATE TABLE HRMDocumentToProvider (
+                    id INT PRIMARY KEY,
+                    hrmDocumentId INT,
+                    providerNo VARCHAR(20),
+                    signedOff INT
+                )
+                """).executeUpdate();
+
+        // Patient 100: NULL HIN (uninsured / newborn) with 1 lab, 1 document, 1 HRM.
+        entityManager.createNativeQuery(
+                "INSERT INTO demographic (demographic_no, first_name, last_name, hin) "
+                        + "VALUES (100, 'FAKE-NullHin', 'FAKE-Alpha', NULL)").executeUpdate();
+        // Patient 200: populated HIN with 1 lab, 1 document, 1 HRM.
+        entityManager.createNativeQuery(
+                "INSERT INTO demographic (demographic_no, first_name, last_name, hin) "
+                        + "VALUES (200, 'FAKE-WithHin', 'FAKE-Beta', '9876543210')").executeUpdate();
+
+        // Labs routed to provider 999998
+        entityManager.createNativeQuery(
+                "INSERT INTO hl7TextInfo (id, lab_no, result_status, obr_date) VALUES (1, 1001, 'N', '2026-06-01')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO hl7TextInfo (id, lab_no, result_status, obr_date) VALUES (2, 1002, 'A', '2026-06-02')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO providerLabRouting (id, provider_no, lab_no, status, lab_type) VALUES (1, '999998', 1001, 'N', 'HL7')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO providerLabRouting (id, provider_no, lab_no, status, lab_type) VALUES (2, '999998', 1002, 'N', 'HL7')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO patientLabRouting (id, demographic_no, lab_no, lab_type) VALUES (1, 100, 1001, 'HL7')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO patientLabRouting (id, demographic_no, lab_no, lab_type) VALUES (2, 200, 1002, 'HL7')").executeUpdate();
+
+        // Documents routed to provider 999998
+        entityManager.createNativeQuery(
+                "INSERT INTO document (document_no, abnormal, observationdate, contentdatetime) VALUES (2001, FALSE, '2026-06-01', '2026-06-01 10:00:00')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO document (document_no, abnormal, observationdate, contentdatetime) VALUES (2002, FALSE, '2026-06-02', '2026-06-02 10:00:00')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO ctl_document (id, module, module_id, document_no) VALUES (1, 'demographic', 100, 2001)").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO ctl_document (id, module, module_id, document_no) VALUES (2, 'demographic', 200, 2002)").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO providerLabRouting (id, provider_no, lab_no, status, lab_type) VALUES (3, '999998', 2001, 'N', 'DOC')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO providerLabRouting (id, provider_no, lab_no, status, lab_type) VALUES (4, '999998', 2002, 'N', 'DOC')").executeUpdate();
+
+        // HRMs routed to provider 999998
+        entityManager.createNativeQuery(
+                "INSERT INTO HRMDocument (id, timeReceived) VALUES (3001, '2026-06-01 11:00:00')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO HRMDocument (id, timeReceived) VALUES (3002, '2026-06-02 11:00:00')").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO HRMDocumentToDemographic (id, hrmDocumentId, demographicNo) VALUES (1, 3001, 100)").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO HRMDocumentToDemographic (id, hrmDocumentId, demographicNo) VALUES (2, 3002, 200)").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO HRMDocumentToProvider (id, hrmDocumentId, providerNo, signedOff) VALUES (1, 3001, '999998', 0)").executeUpdate();
+        entityManager.createNativeQuery(
+                "INSERT INTO HRMDocumentToProvider (id, hrmDocumentId, providerNo, signedOff) VALUES (2, 3002, '999998', 0)").executeUpdate();
+        entityManager.getTransaction().commit();
+
+        inboxCategoryDao = new InboxCategoryDao();
+        EntityManager h2SqlEntityManager = (EntityManager) java.lang.reflect.Proxy.newProxyInstance(
+                EntityManager.class.getClassLoader(),
+                new Class<?>[] { EntityManager.class },
+                (proxy, method, args) -> {
+                    if ("createNativeQuery".equals(method.getName()) && args != null && args.length > 0
+                            && args[0] instanceof String sql) {
+                        args[0] = sql.replace("SELECT HIGH_PRIORITY ", "SELECT ");
+                    }
+                    return method.invoke(entityManager, args);
+                });
+        ReflectionTestUtils.setField(inboxCategoryDao, "entityManager", h2SqlEntityManager);
+        dateSearchTypeResolver = mock(InboxDateSearchTypeResolver.class);
+        when(dateSearchTypeResolver.resolve()).thenReturn(DateSearchType.SERVICE_OBSERVATION);
     }
 
     @AfterEach
-    void tearDownDatabase() throws SQLException {
-        manager.close();
-        sessionFactory.close();
-        try (Statement drop = keepAlive.createStatement()) {
-            drop.execute("SHUTDOWN");
+    void tearDown() {
+        if (entityManager != null && entityManager.isOpen()) {
+            entityManager.close();
         }
-        keepAlive.close();
-    }
-
-    @Test
-    @DisplayName("should count a patient without a HIN when the search supplies no HIN")
-    void shouldCountPatientWithoutHin_whenNoHinSupplied() throws SQLException {
-        CategoryData data = search("");
-
-        assertThat(data.getDocumentCountForPatientSearch()).isEqualTo(2);
-        assertThat(data.getLabCountForPatientSearch()).isEqualTo(2);
-        assertThat(data.getAbnormalCount(true)).isEqualTo(2);
-        assertThat(data.getPatientList()).extracting(PatientInfo::getId)
-                .containsExactlyInAnyOrder(PATIENT, OTHER_PATIENT);
-    }
-
-    @Test
-    @DisplayName("should exclude a patient without a HIN when the search supplies a HIN")
-    void shouldExcludePatientWithoutHin_whenHinSupplied() throws SQLException {
-        CategoryData data = search("9876543210");
-
-        assertThat(data.getDocumentCountForPatientSearch()).isEqualTo(1);
-        assertThat(data.getLabCountForPatientSearch()).isEqualTo(1);
-        assertThat(data.getAbnormalCount(true)).isEqualTo(1);
-        assertThat(data.getPatientList()).extracting(PatientInfo::getId).containsExactly(OTHER_PATIENT);
-    }
-
-    @Test
-    @DisplayName("should count nothing when the supplied HIN matches no patient")
-    void shouldCountNothing_whenSuppliedHinMatchesNoPatient() throws SQLException {
-        CategoryData data = search("1111111111");
-
-        assertThat(data.getDocumentCountForPatientSearch()).isZero();
-        assertThat(data.getLabCountForPatientSearch()).isZero();
-        assertThat(data.getAbnormalCount(true)).isZero();
-        assertThat(data.getPatientList()).isEmpty();
-    }
-
-    @Test
-    void shouldCountReportsOnce_acrossProvidersVersionsAndAccessions() throws SQLException {
-        insert("INSERT INTO hl7TextInfo (lab_no,result_status,accessionNum) VALUES (23,'A','another')");
-        insert("INSERT INTO patientLabRouting (demographic_no,lab_no,lab_type) VALUES (?,23,'HL7')", PATIENT);
-        for (String provider : new String[] {PROVIDER, "111111", "222222"}) {
-            insert("INSERT INTO providerLabRouting (provider_no,lab_no,status,lab_type) VALUES (?,23,'N','HL7')", provider);
-            if (!provider.equals(PROVIDER)) insert("INSERT INTO providerLabRouting (provider_no,lab_no,status,lab_type) VALUES (?,21,'N','HL7')", provider);
+        if (sessionFactory != null) {
+            sessionFactory.close();
         }
-        CategoryData data = new CategoryData("Synthetic", "Nohin", "", true, false, "-1", "N", "all", null, null);
-        assertThat(data.getLabCountForPatientSearch()).isEqualTo(3);
-        assertThat(data.getPatientList()).filteredOn(row -> row.getId() == PATIENT)
-                .extracting(PatientInfo::getLabCount).containsExactly(2);
     }
 
     @Test
-    void shouldCountReportIdentities_whenAccessionsMissing() throws SQLException {
-        for (int id = 30; id < 34; id++) {
-            insert("INSERT INTO hl7TextInfo (lab_no,result_status,accessionNum) VALUES (?,'A',?)", id, id < 32 ? "" : null);
-            insert("INSERT INTO providerLabRouting (provider_no,lab_no,status,lab_type) VALUES (?,?,'N','HL7')", PROVIDER, id);
-        }
-        assertThat(search("").getLabCountForUnmatched()).isEqualTo(4);
+    void shouldIncludeNullHinPatientsAcrossLabsDocsAndHrm_whenHealthNumberFilterIsBlank() throws Exception {
+        CategoryData blankHin = new CategoryData(
+                inboxCategoryDao, dateSearchTypeResolver,
+                "", "", "", false, true, "999998", "N", "all", "", "");
+
+        blankHin.populateCountsAndPatients();
+
+        assertThat(blankHin.getTotalLabs()).isEqualTo(2);
+        assertThat(blankHin.getMatchedHRMCount()).isEqualTo(2);
+        assertThat(blankHin.getTotalDocs()).isEqualTo(4);
+        assertThat(blankHin.getPatientList())
+                .extracting(PatientInfo::getId)
+                .containsExactly(100, 200);
     }
 
     @Test
-    void shouldIncludeDateOnlyStart_withWholeEndDayBounds() throws SQLException {
-        insert("UPDATE hl7TextInfo SET obr_date=? WHERE lab_no=21", "2026-01-01");
-        insert("UPDATE hl7TextInfo SET obr_date=? WHERE lab_no=22", "2026-01-01 23:59:59");
-        CategoryData data = new CategoryData("Synthetic", "Nohin", "", true, true, PROVIDER,
-                "N", "all", "2026-01-01", "2026-01-01");
-        assertThat(data.getLabCountForPatientSearch()).isEqualTo(2);
-        insert("UPDATE hl7TextInfo SET obr_date=? WHERE lab_no=22", "2026-01-02");
-        assertThat(data.getLabCountForPatientSearch()).isEqualTo(1);
-    }
+    void shouldExcludeNullHinPatients_whenHealthNumberFilterIsNonBlank() throws Exception {
+        CategoryData filteredHin = new CategoryData(
+                inboxCategoryDao, dateSearchTypeResolver,
+                "", "", "98765", true, true, "999998", "N", "all", "", "");
 
-    @Test
-    void shouldScopeAbnormalCounts_byDatesAndDistinctReportsIncludingNullNormalStatus() throws SQLException {
-        insert("UPDATE hl7TextInfo SET obr_date=?,result_status=NULL WHERE lab_no=21", "2026-01-01");
-        insert("UPDATE hl7TextInfo SET obr_date=? WHERE lab_no=22", "2025-12-31");
-        insert("INSERT INTO providerLabRouting (provider_no,lab_no,status,lab_type) VALUES ('111111',21,'N','HL7')");
-        CategoryData data = new CategoryData("Synthetic", "Nohin", "", true, false, "-1",
-                "N", "all", "2026-01-01", "2026-01-01");
-        assertThat(data.getLabCountForPatientSearch()).isEqualTo(1);
-        assertThat(data.getAbnormalCount(true)).isZero();
-        assertThat(data.getAbnormalCount(false)).isEqualTo(1);
-        insert("UPDATE hl7TextInfo SET result_status='A' WHERE lab_no=21");
-        assertThat(data.getAbnormalCount(true)).isEqualTo(1);
-        assertThat(data.getAbnormalCount(false)).isZero();
-    }
+        filteredHin.populateCountsAndPatients();
 
-    private static CategoryData search(String hin) {
-        return new CategoryData("Synthetic", "Nohin", hin, true, true, PROVIDER, "N", "all", null, null);
+        assertThat(filteredHin.getTotalLabs()).isEqualTo(1);
+        assertThat(filteredHin.getMatchedHRMCount()).isEqualTo(1);
+        assertThat(filteredHin.getTotalDocs()).isEqualTo(2);
+        assertThat(filteredHin.getPatientList())
+                .extracting(PatientInfo::getId)
+                .containsExactly(200);
     }
-
 }

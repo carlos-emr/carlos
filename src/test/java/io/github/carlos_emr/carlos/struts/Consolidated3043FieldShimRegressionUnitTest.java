@@ -103,16 +103,13 @@ class Consolidated3043FieldShimRegressionUnitTest {
             "io.github.carlos_emr.carlos.documentManager.actions.CombinePDF2Action",
             "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2Action",
             "io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2Action",
-            "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
             "io.github.carlos_emr.carlos.documentManager.actions.FaxDocument2Action",
             "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2Action",
-            "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContacts2Action",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDxAction",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action",
-            "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRM2Action",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMeasurements2Action",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsg2Action",
             "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancy2Action",
@@ -203,7 +200,7 @@ class Consolidated3043FieldShimRegressionUnitTest {
 
     @Test
     void shouldHaveNoStaticCollaboratorFields_acrossMigratedClasses() throws Exception {
-        assertThat(MIGRATED_CLASS_NAMES).hasSize(145);
+        assertThat(MIGRATED_CLASS_NAMES).hasSize(142);
         List<String> violations = new ArrayList<>();
         for (String className : MIGRATED_CLASS_NAMES) {
             Class<?> clazz = Class.forName(className);

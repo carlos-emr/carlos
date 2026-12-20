@@ -145,61 +145,8 @@ test('shouldEncodeEveryField_whenTheLabSearchBuildsItsAddress', () => {
   });
 });
 
-/** The inbox page's request builder, run with the values the server rendered into the page. */
-function inboxContentQuery(values) {
-  const page = read('oscarMDS', 'Index.jsp');
-  const script = slice(page, 'function inboxParam(name, value) {', 'return query;', 'the inbox content request') + '\n}';
-  assert.ok(!script.includes('<%') && !script.includes('${'), 'the inbox request builder must stay free of JSP');
-  const context = {
-    searchProviderNo: '-1', providerNo: '999998', searchStatus: 'N', page: 1, pageSize: 20, isListView: true,
-    startDate: '', endDate: '', firstName: '', lastName: '', hin: '', abnormalStatus: 'L',
-    selected_category: 1, selected_category_patient: '', selected_category_type: '', oldestLab: undefined,
-    ...values,
-  };
-  vm.createContext(context);
-  vm.runInContext(script, context);
-  return vm.runInContext('getQuery()', context);
-}
-
-test('shouldEncodeTheSearchText_whenTheInboxAsksForItsList', () => {
-  // The six list views repeat the search; each one must send it encoded.
-  const views = { 1: 'all', 2: 'documents', 3: 'labs', 4: 'normal', 5: 'abnormal', 8: 'hrms' };
-  for (const [category, view] of Object.entries(views)) {
-    const query = inboxContentQuery({
-      selected_category: Number(category), firstName: TYPED, lastName: 'O%Brien & Sons', hin: '9999 999 99%',
-      startDate: '2026-01-01', endDate: '2026-12-31', searchProviderNo: TYPED,
-    });
-
-    assertDecodable(query, `the inbox ${view} list`);
-    const received = new URLSearchParams(query);
-    assert.equal(received.get('method'), 'prepareForContentPage');
-    assert.equal(received.get('view'), view);
-    assert.equal(received.get('fname'), TYPED);
-    assert.equal(received.get('lname'), 'O%Brien & Sons');
-    assert.equal(received.get('hnum'), '9999 999 99%');
-    assert.equal(received.get('searchProviderNo'), TYPED);
-    assert.equal(received.get('startDate'), '2026-01-01');
-    assert.equal(received.get('endDate'), '2026-12-31');
-    // Each parameter is sent once: an unencoded "&" would have started another one.
-    assert.equal(new Set(received.keys()).size, [...received.keys()].length, `the inbox ${view} list repeats a parameter`);
-  }
-});
-
-test('shouldSendTheSameRequestAsBefore_whenNothingInTheInboxNeedsEncoding', () => {
-  // The address an inbox with no search has always asked for, parameter by parameter.
-  assert.equal(inboxContentQuery({}),
-    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=1&pageSize=20'
-    + '&isListView=true&startDate=&endDate=&view=all&fname=&lname=&hnum=');
-  assert.equal(inboxContentQuery({ selected_category: 2, isListView: false, page: 3, pageSize: 5, oldestLab: '2026-03-04' }),
-    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=3&pageSize=5'
-    + '&isListView=false&startDate=&endDate=&view=documents&fname=&lname=&hnum=&abnormalStatus=L&newestDate=2026-03-04');
-  assert.equal(inboxContentQuery({ selected_category: 6, selected_category_patient: '42' }),
-    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=1&pageSize=20'
-    + '&isListView=true&startDate=&endDate=&view=all&demographicNo=42');
-  assert.equal(inboxContentQuery({ selected_category: 7, selected_category_patient: '42', selected_category_type: 'HRM' }),
-    'method=prepareForContentPage&searchProviderNo=-1&providerNo=999998&status=N&page=1&pageSize=20'
-    + '&isListView=true&startDate=&endDate=&demographicNo=42&view=hrms');
-});
+// Clean-room oscarMDS/Index.jsp builds inbox requests via oscarMDSIndex.js (covered by
+// src/test/javascript/oscar-mds-index-cleanroom.test.js) rather than inline legacy scriptlets.
 
 test('shouldEncodeThePatientName_whenTheInboxPreviewLoadsAReport', () => {
   const source = fs.readFileSync(

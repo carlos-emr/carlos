@@ -282,7 +282,7 @@
                 <value>io.github.carlos_emr.carlos.billing.CA.model.GstControl</value>
                 <!-- PMmodule entities -->
                 <!-- HRM entities -->
-                <value>io.github.carlos_emr.carlos.hospitalReportManager.model.HRMSubClass</value>
+                <value>io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule</value>
                 <!-- Common entities - Billing related -->
                 <value>io.github.carlos_emr.carlos.commn.model.BillingCdmServiceCodes</value>
                 <value>io.github.carlos_emr.carlos.commn.model.BillingONExt</value>

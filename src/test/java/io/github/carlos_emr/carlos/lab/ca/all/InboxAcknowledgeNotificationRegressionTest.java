@@ -148,8 +148,8 @@ class InboxAcknowledgeNotificationRegressionTest {
         // Matched as separate fragments, the way the three files above are: the point is that the
         // id and type are named, not how the object literal happens to be wrapped.
         assertThat(read(HRM_ACTIONS_JS))
-                .contains("segmentID: String(reportId),")
-                .contains("labType: 'HRM',");
+                .contains("segmentID: idStr,")
+                .contains("labType: 'HRM'");
     }
 
     @Test
@@ -416,10 +416,10 @@ class InboxAcknowledgeNotificationRegressionTest {
         // here alongside labDisplay.jsp so the two cannot drift apart again.
         assertThat(read(HRM_ACTIONS_JS))
                 .as("the HRM viewer reads the same in-place flag")
-                .contains("inbox.dropAcknowledgedInboxhubItem(segmentId, 'HRM', clearedCount) === true;")
+                .contains("target.dropAcknowledgedInboxhubItem(idStr, 'HRM', clearedCount) === true;")
                 .as("and re-fetches only when the inbox could not finish the job itself")
-                .contains("if (!handledInPlace && typeof inbox.fetchInboxhubData === 'function') {\n"
-                        + "            inbox.fetchInboxhubData();");
+                .contains("if (!dropped && typeof target.fetchInboxhubData === 'function') {")
+                .contains("target.fetchInboxhubData();");
     }
 
     @Test

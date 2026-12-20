@@ -97,6 +97,52 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         permitPatient();
 
         assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        Object vmAttr = request.getAttribute(ViewHRMDocList2Action.VIEW_MODEL_ATTR);
+        assertThat(vmAttr).isInstanceOf(io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.class);
+        var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel) vmAttr;
+        assertThat(vm.demographicNo()).isEqualTo(Integer.toString(PATIENT));
+        assertThat(vm.orderBy()).isEqualTo("report_date");
+        assertThat(vm.orderAsc()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should populate immutable hrmDocListViewModel rows from HRMUtil")
+    void shouldPopulateViewModelRows_whenDocumentsExist() throws Exception {
+        request.setParameter("demographic_no", Integer.toString(PATIENT));
+        request.setParameter("orderBy", "time_received");
+        request.setParameter("orderAsc", "true");
+        permitPatient();
+
+        java.util.HashMap<String, Object> doc = new java.util.HashMap<>();
+        doc.put("id", 77);
+        doc.put("report_type", "Diagnostic Imaging");
+        doc.put("description", "FAKE Chest X-Ray");
+        doc.put("report_status", "S");
+        doc.put("report_date", "2026-10-15");
+        doc.put("time_received", "2026-10-15 12:00:00");
+        doc.put("category", "Radiology");
+        doc.put("class_subclass", "DI / X-Ray");
+        doc.put("duplicateLabIds", "71,72");
+        java.util.ArrayList<java.util.HashMap<String, ? extends Object>> docs = new java.util.ArrayList<>();
+        docs.add(doc);
+
+        try (MockedStatic<io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil> hrmUtilMock =
+                     mockStatic(io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.class)) {
+            hrmUtilMock.when(() -> io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.listHRMDocuments(
+                    user, "time_received", true, Integer.toString(PATIENT), true)).thenReturn(docs);
+
+            assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel)
+                request.getAttribute(ViewHRMDocList2Action.VIEW_MODEL_ATTR);
+        assertThat(vm).isNotNull();
+        assertThat(vm.orderBy()).isEqualTo("time_received");
+        assertThat(vm.orderAsc()).isTrue();
+        assertThat(vm.documents()).hasSize(1);
+        assertThat(vm.documents().get(0).id()).isEqualTo("77");
+        assertThat(vm.documents().get(0).description()).isEqualTo("FAKE Chest X-Ray");
+        assertThat(vm.documents().get(0).duplicateLabIds()).isEqualTo("71,72");
     }
 
     @Test

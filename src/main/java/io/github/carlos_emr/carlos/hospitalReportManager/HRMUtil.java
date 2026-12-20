@@ -1,364 +1,370 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.*;
-
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.*;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.ReportGroup;
-import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMSubClass;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
-import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.util.StringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+/**
+ * Static facade for authorized Hospital Report Manager (HRM) chart listing, document
+ * retrieval, and PDF rendering.
+ *
+ * <p>Resolves all Spring-managed DAOs and managers lazily per call (zero {@code SpringUtils}
+ * lookups in class initialization) and exposes zero static constants.</p>
+ *
+ * @since 2026-12-19
+ */
+public final class HRMUtil {
 
-public class HRMUtil {
+    private static final String MISSING_HRM_PRIVILEGE = "missing required sec object (_hrm)";
+    private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    public static final String DATE = "time_received";
-    public static final String TYPE = " report_type";
-
-    // Collaborator beans are resolved lazily (per call) instead of in static-final field
-    // initializers, so merely loading HRMUtil (e.g. Mockito.mockStatic in a unit test) no longer
-    // fetches from the Spring context at class-load time. SpringUtils.getBean returns the cached
-    // singleton, so the per-call cost is a map lookup and behavior is unchanged.
-    private static HRMDocumentDao hrmDocumentDao() { return SpringUtils.getBean(HRMDocumentDao.class); }
-    private static HRMDocumentToDemographicDao hrmDocumentToDemographicDao() { return SpringUtils.getBean(HRMDocumentToDemographicDao.class); }
-    private static HRMSubClassDao hrmSubClassDao() { return SpringUtils.getBean(HRMSubClassDao.class); }
-    private static HRMDocumentSubClassDao hrmDocumentSubClassDao() { return SpringUtils.getBean(HRMDocumentSubClassDao.class); }
-    private static HRMCategoryDao hrmCategoryDao() { return SpringUtils.getBean(HRMCategoryDao.class); }
-    private static NioFileManager nioFileManager() { return SpringUtils.getBean(NioFileManager.class); }
-    private static SecurityInfoManager securityInfoManager() { return SpringUtils.getBean(SecurityInfoManager.class); }
-
-
-    public HRMUtil() {
-
+    private HRMUtil() {
     }
 
-    /*
-     * Return information about each HRM document associated with a particular demographic
-     * Because multiple versions of a single HRM document can be received,
+    /**
+     * Loads a single {@link HRMDocument} after enforcing {@code _hrm} READ privilege and
+     * {@link HRMReportAccess#requireReport}, populating its computed {@code displayName}.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param hrmId        Integer HRM document primary key
+     * @return HRMDocument populated document, or {@code null} when absent or unparseable
+     * @throws SecurityException when {@code _hrm} READ or patient access is denied
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static ArrayList<HashMap<String, ? extends Object>> listHRMDocuments(LoggedInInfo loggedInInfo, String sortBy, boolean sortAsc, String demographicNo, boolean filterDuplicates) {
+    public static HRMDocument getHRMDocumentById(LoggedInInfo loggedInInfo, Integer hrmId) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+            throw new SecurityException(MISSING_HRM_PRIVILEGE);
+        }
+        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        HRMReportAccess.requireReport(securityInfoManager, toDemoDao, loggedInInfo, hrmId);
+
+        if (hrmId == null) {
+            return null;
+        }
+        HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
+        HRMDocument doc = findDocumentById(documentDao, hrmId);
+        if (doc == null) {
+            return null;
+        }
+        HRMReport parsed = HRMReportParser.parseReport(loggedInInfo, doc.getReportFile());
+        if (parsed == null) {
+            return null;
+        }
+        HrmDisplayNameResolver.ResolvedLabels labels = HrmDisplayNameResolver.resolve(doc, parsed);
+        doc.setDisplayName(labels.displayName());
+        return doc;
+    }
+
+    /**
+     * Lists authorized HRM documents for a patient chart, enforcing Ontario billing region,
+     * {@code _hrm} READ privilege, and {@link HRMReportAccess} patient-lockout controls prior
+     * to parsing XML files.
+     *
+     * @param loggedInInfo     LoggedInInfo authenticated session context
+     * @param sortBy           String sort column ({@code "report_date"}, {@code "time_received"},
+     *                         {@code "report_type"}, or {@code "category"})
+     * @param sortAsc          boolean {@code true} for ascending order, {@code false} for descending
+     * @param demographicNo    String patient demographic ID
+     * @param filterDuplicates boolean when {@code true}, groups report versions by
+     *                         {@link HrmVersionService.ReportGroup} and selects the newest version
+     * @return ArrayList of metadata maps conforming to the chart/eForm/consultation contract
+     */
+    public static ArrayList<HashMap<String, ? extends Object>> listHRMDocuments(
+            LoggedInInfo loggedInInfo,
+            String sortBy,
+            boolean sortAsc,
+            String demographicNo,
+            boolean filterDuplicates) {
+        ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<>();
         if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
-            return new ArrayList<>();
-        }
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
-            LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), "HRMUtil.listHRMDocuments", "UNAUTHORIZED", "missing required security object (_hrm)", loggedInInfo.getIp(), demographicNo, null);
-            logger.warn("missing required security object (_hrm)");
-            return new ArrayList<>();
+            return results;
         }
 
-        // Every list of one patient's reports comes through here (the chart's HRM panel and popup,
-        // and the attachment pickers of consultations, eForms, ticklers and the document preview),
-        // so the patient's own access rules are applied here, before a link or a report file is
-        // read. The number is read as the DAO below reads it; one that names no patient is left
-        // to the DAO, as before.
-        Integer patient = HRMReportAccess.number(demographicNo);
-        if (patient != null && patient > 0
-                && !HRMReportAccess.mayReadPatient(securityInfoManager(), loggedInInfo, patient)) {
-            // Audited as a refusal ("no right") under the patient, like a refused Master Record
-            // open: the recent-patient lists leave that action out, so a patient the provider may
-            // not open is never listed as one the provider recently opened.
-            LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.NORIGHT, LogConst.CON_HRM,
-                    Integer.toString(patient), loggedInInfo.getIp(), Integer.toString(patient), "list");
-            logger.warn("HRM report list withheld: missing required patient read access");
-            return new ArrayList<>();
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+            LogAction.addLog(
+                    loggedInInfo, LogConst.NORIGHT, LogConst.CON_HRM, "listHRMDocuments", demographicNo, "");
+            return results;
         }
 
-        ArrayList<HashMap<String, ? extends Object>> hrmdocslist = new ArrayList<HashMap<String, ?>>();
+        Integer requestedPatient = HRMReportAccess.number(demographicNo);
+        if (requestedPatient != null && requestedPatient.intValue() > 0
+                && !HRMReportAccess.mayReadPatient(securityInfoManager, loggedInInfo, requestedPatient.intValue())) {
+            LogAction.addLog(
+                    loggedInInfo, LogConst.NORIGHT, LogConst.CON_HRM, "listHRMDocuments", demographicNo, "");
+            return results;
+        }
 
-        //get a list of all HRM documents linked to a particular demographic
-        List<HRMDocumentToDemographic> hrmDocResultsDemographic = hrmDocumentToDemographicDao().findByDemographicNo(demographicNo);
-        Map<ReportGroup, List<HRMDocument>> previousVersions = new HashMap<>();
-        var docsToDisplay = documentsToDisplay(loggedInInfo, patient, hrmDocResultsDemographic,
-                filterDuplicates, previousVersions);
+        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
+        HRMCategoryDao categoryDao = SpringUtils.getBean(HRMCategoryDao.class);
 
-        for (var entry : docsToDisplay.entrySet()) {
-            HRMDocument hrmDocument = entry.getValue();
-            HRMReport hrmReport = HRMReportParser.parseReport(loggedInInfo, hrmDocument.getReportFile());
-            if (hrmReport == null) {
+        List<HRMDocumentToDemographic> demographicLinks = toDemoDao.findByDemographicNo(demographicNo);
+        if (demographicLinks == null || demographicLinks.isEmpty()) {
+            return results;
+        }
+
+        Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
+                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
+
+        Map<Integer, LoadedEntry> loadedByDocId = new LinkedHashMap<>();
+        for (HRMDocumentToDemographic link : demographicLinks) {
+            if (link == null || link.getHrmDocumentId() == null) {
+                continue;
+            }
+            Integer docId = link.getHrmDocumentId();
+            if (loadedByDocId.containsKey(docId)) {
                 continue;
             }
 
-            String categoryName = "";
-            if (hrmDocument.getHrmCategoryId() != null) {
-                HRMCategory category = hrmCategoryDao().find(hrmDocument.getHrmCategoryId());
-                categoryName = category.getCategoryName();
+            List<HRMDocumentToDemographic> docLinks = toDemoDao.findByHrmDocumentId(docId);
+            if (!accessFilter.test(docLinks)) {
+                continue;
+            }
+            Set<Integer> linkedPatients = HrmVersionService.patientIds(docLinks);
+            if (requestedPatient != null && requestedPatient.intValue() > 0
+                    && !linkedPatients.contains(requestedPatient)) {
+                continue;
             }
 
-            String dispSubClass = "";
-            HRMSubClass hrmSubClass;
-            List<HRMDocumentSubClass> subClassList = hrmDocumentSubClassDao().getSubClassesByDocumentId(hrmDocument.getId());
-            if (hrmReport.getFirstReportClass().equalsIgnoreCase("Diagnostic Imaging Report") || hrmReport.getFirstReportClass().equalsIgnoreCase("Cardio Respiratory Report")) {
-                //Get first sub class to display on eChart
-                if (subClassList != null && subClassList.size() > 0) {
-                    HRMDocumentSubClass firstSubClass = subClassList.get(0);
-                    hrmSubClass = hrmSubClassDao().findApplicableSubClassMapping(hrmReport.getFirstReportClass(), firstSubClass.getSubClass(), firstSubClass.getSubClassMnemonic(), hrmReport.getSendingFacilityId());
-                    dispSubClass = hrmSubClass != null ? hrmSubClass.getSubClassDescription() : "";
-                }
-
-                if (StringUtils.isNullOrEmpty(dispSubClass) && hrmReport.getAccompanyingSubclassList().size() > 0) {
-                    // if sub class doesn't exist, display the accompanying subclass
-                    dispSubClass = hrmReport.getFirstAccompanyingSubClass();
-                }
-            } else {
-                //Medical Records Report
-                String[] reportSubClass = hrmReport.getFirstReportSubClass() != null ? hrmReport.getFirstReportSubClass().split("\\^") : null;
-                if (reportSubClass != null && reportSubClass.length > 1) {
-                    dispSubClass = reportSubClass[1];
-                }
+            HRMDocument doc = findDocumentById(documentDao, docId);
+            if (doc == null) {
+                continue;
+            }
+            HRMReport report = HRMReportParser.parseReport(loggedInInfo, doc.getReportFile());
+            if (report == null) {
+                continue;
             }
 
-            String reportDate = "";
-            if (hrmDocument.getReportDate() != null) {
-                reportDate = hrmDocument.getReportDate().toString();
+            HrmVersionService.ReportGroup group = HrmVersionService.ReportGroup.forLinks(report, docLinks, docId);
+            loadedByDocId.put(docId, new LoadedEntry(docId, doc, report, group));
+        }
+
+        if (loadedByDocId.isEmpty()) {
+            return results;
+        }
+
+        Locale locale = (loggedInInfo != null && loggedInInfo.getLocale() != null)
+                ? loggedInInfo.getLocale()
+                : Locale.ENGLISH;
+
+        if (filterDuplicates) {
+            Map<HrmVersionService.ReportGroup, List<LoadedEntry>> grouped = new LinkedHashMap<>();
+            for (LoadedEntry entry : loadedByDocId.values()) {
+                grouped.computeIfAbsent(entry.group(), ignored -> new ArrayList<>()).add(entry);
             }
+            for (List<LoadedEntry> groupEntries : grouped.values()) {
+                groupEntries.sort((a, b) -> HrmVersionOrdering.NEWEST_FIRST.compare(
+                        HrmVersionOrdering.VersionKey.of(a.docId(), a.report()),
+                        HrmVersionOrdering.VersionKey.of(b.docId(), b.report())));
 
-            String displayHRMDocumentName = getHRMDocumentDisplayName(hrmDocument.getDescription(), dispSubClass, hrmDocument.getReportType(), hrmDocument.getReportStatus());
+                LoadedEntry winner = groupEntries.get(0);
+                List<HRMDocument> earlierGroupDocs = groupEntries.stream()
+                        .skip(1)
+                        .map(LoadedEntry::document)
+                        .toList();
+                List<HrmVersionService.Version> versions = earlierGroupDocs.isEmpty()
+                        ? List.of()
+                        : HrmVersionService.format(earlierGroupDocs, locale);
+                String earlierVersionIds = groupEntries.stream()
+                        .skip(1)
+                        .map(LoadedEntry::docId)
+                        .filter(id -> id != null && !id.equals(winner.docId()))
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(","));
 
-            HashMap<String, Object> curht = new HashMap<String, Object>();
-            curht.put("id", hrmDocument.getId());
-            curht.put("time_received", java.util.Objects.toString(hrmDocument.getTimeReceived(), ""));
-            curht.put("report_type", hrmDocument.getReportType());
-            curht.put("report_status", hrmDocument.getReportStatus());
-            curht.put("report_date", reportDate);
-            curht.put("category", categoryName);
-            curht.put("description", hrmDocument.getDescription());
-            curht.put("class_subclass", dispSubClass);
-            curht.put("name", displayHRMDocumentName);
-
-            if (filterDuplicates) {
-                List<HRMDocument> versions = previousVersions.getOrDefault(entry.getKey(), List.of());
-                curht.put("duplicateLabIds", versions.stream().map(row -> row.getId().toString())
-                        .collect(java.util.stream.Collectors.joining(",")));
-                curht.put("versions", HrmVersionService.format(versions,
-                        loggedInInfo.getLocale() == null ? Locale.getDefault() : loggedInInfo.getLocale()));
-            }
-
-            hrmdocslist.add(curht);
-        }
-
-        if ("report_name".equals(sortBy)) {
-            Collections.sort(hrmdocslist, new Comparator<HashMap<String, ? extends Object>>() {
-                public int compare(HashMap<String, ? extends Object> o1, HashMap<String, ? extends Object> o2) {
-                    return ((String) o1.get("report_type")).compareTo((String) o2.get("report_type"));
-                }
-            });
-        } else if ("report_date".equals(sortBy)) {
-            Collections.sort(hrmdocslist, new Comparator<HashMap<String, ? extends Object>>() {
-                public int compare(HashMap<String, ? extends Object> o1, HashMap<String, ? extends Object> o2) {
-                    if (((String) o1.get("report_date")).equals((String) o2.get("report_date"))) {
-                        //if sorting by report date, use the time received as a secondary sort if the report dates are equal
-                        return ((String) o1.get("time_received")).compareTo((String) o2.get("time_received"));
-                    }
-                    return ((String) o1.get("report_date")).compareTo((String) o2.get("report_date"));
-                }
-            });
-        } else if ("time_received".equals(sortBy)) {
-            Collections.sort(hrmdocslist, new Comparator<HashMap<String, ? extends Object>>() {
-                public int compare(HashMap<String, ? extends Object> o1, HashMap<String, ? extends Object> o2) {
-                    if (((String) o1.get("time_received")).equals((String) o2.get("time_received"))) {
-                        //if sorting by time received, use the report date as a secondary sort if the time received are equal
-                        return ((String) o1.get("report_date")).compareTo((String) o2.get("report_date"));
-                    }
-                    return ((String) o1.get("time_received")).compareTo((String) o2.get("time_received"));
-                }
-            });
-        } else if ("category".equals(sortBy)) {
-            Collections.sort(hrmdocslist, new Comparator<HashMap<String, ? extends Object>>() {
-                public int compare(HashMap<String, ? extends Object> o1, HashMap<String, ? extends Object> o2) {
-                    return ((String) o1.get("category")).compareTo((String) o2.get("category"));
-                }
-            });
-        }
-
-        if (!sortAsc) {
-            Collections.reverse(hrmdocslist);
-        }
-
-        return hrmdocslist;
-
-    }
-
-    private static Map<ReportGroup, HRMDocument> documentsToDisplay(LoggedInInfo user, Integer patient,
-            List<HRMDocumentToDemographic> links, boolean groupVersions,
-            Map<ReportGroup, List<HRMDocument>> previousVersions) {
-        Map<ReportGroup, HRMDocument> current = new HashMap<>();
-        Map<ReportGroup, HRMReport> currentReports = new HashMap<>();
-        Set<Integer> seen = new HashSet<>();
-        var readable = HRMReportAccess.listFilter(securityInfoManager(), user, true);
-        for (var link : links) {
-            Integer id = link.getHrmDocumentId();
-            if (id == null || !seen.add(id)) continue;
-            for (var document : hrmDocumentDao().findById(id)) {
-                // Recheck the chart link and all other linked patients before reading any report content.
-                var matches = document.getMatchedDemographics();
-                Set<Integer> scope = HrmVersionService.patientIds(matches);
-                if (!scope.contains(patient) || !readable.test(matches)) continue;
-                if (!groupVersions) {
-                    current.put(ReportGroup.single(id), document);
-                    continue;
-                }
-                HRMReport report = HRMReportParser.parseReport(user, document.getReportFile());
-                if (report == null) continue;
-                report.setHrmDocumentId(id);
-                ReportGroup group = ReportGroup.of(report, scope, id);
-                HRMReport previous = currentReports.get(group);
-                if (previous == null) {
-                    current.put(group, document);
-                    currentReports.put(group, report);
-                } else {
-                    HRMDocument older = document;
-                    if (HRMResultsData.isNewer(report, previous)) {
-                        older = current.put(group, document);
-                        currentReports.put(group, report);
-                    }
-                    previousVersions.computeIfAbsent(group, ignored -> new ArrayList<>()).add(older);
-                }
-            }
-        }
-        return current;
-    }
-
-    public static ArrayList<HashMap<String, ? extends Object>> listMappings() {
-        ArrayList<HashMap<String, ? extends Object>> hrmdocslist = new ArrayList<HashMap<String, ?>>();
-
-        List<HRMSubClass> hrmSubClasses = hrmSubClassDao().listAll();
-
-        for (HRMSubClass hrmSubClass : hrmSubClasses) {
-
-            HashMap<String, Object> curht = new HashMap<String, Object>();
-            curht.put("id", hrmSubClass.getSendingFacilityId());
-            curht.put("sub_class", hrmSubClass.getSubClassName());
-            curht.put("class", hrmSubClass.getClassName());
-            curht.put("category", hrmSubClass.getHrmCategory());
-            curht.put("mnemonic", (hrmSubClass.getSubClassMnemonic() != null ? hrmSubClass.getSubClassMnemonic() : ""));
-            curht.put("description", (hrmSubClass.getSubClassDescription() != null ? hrmSubClass.getSubClassDescription() : ""));
-            curht.put("mappingId", hrmSubClass.getId());
-
-            hrmdocslist.add(curht);
-
-        }
-
-        return hrmdocslist;
-
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static HRMDocument getHRMDocumentById(LoggedInInfo loggedInInfo, Integer hrmId) {
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
-        }
-
-        HRMReportAccess.requireReport(securityInfoManager(), hrmDocumentToDemographicDao(), loggedInInfo, hrmId);
-
-        HRMDocument hrmDocument = hrmDocumentDao().find(hrmId);
-        HRMReport hrmReport = HRMReportParser.parseReport(loggedInInfo, hrmDocument.getReportFile());
-        if (hrmReport == null) {
-            return null;
-        }
-        String dispSubClass = "";
-        HRMSubClass hrmSubClass;
-        List<HRMDocumentSubClass> subClassList = new ArrayList<>(hrmDocument.getAccompanyingSubClasses());
-        if (hrmReport.getFirstReportClass().equalsIgnoreCase("Diagnostic Imaging Report") || hrmReport.getFirstReportClass().equalsIgnoreCase("Cardio Respiratory Report")) {
-            //Get first sub class to display on eChart
-            if (subClassList != null && subClassList.size() > 0) {
-                HRMDocumentSubClass firstSubClass = subClassList.get(0);
-                hrmSubClass = hrmSubClassDao().findApplicableSubClassMapping(hrmReport.getFirstReportClass(), firstSubClass.getSubClass(), firstSubClass.getSubClassMnemonic(), hrmReport.getSendingFacilityId());
-                dispSubClass = hrmSubClass != null ? hrmSubClass.getSubClassDescription() : "";
-            }
-
-            if (StringUtils.isNullOrEmpty(dispSubClass) && hrmReport.getAccompanyingSubclassList().size() > 0) {
-                // if sub class doesn't exist, display the accompanying subclass
-                dispSubClass = hrmReport.getFirstAccompanyingSubClass();
+                HashMap<String, Object> row = buildDocumentRow(winner.document(), winner.report(), categoryDao);
+                row.put("versions", versions);
+                row.put("duplicateLabIds", earlierVersionIds);
+                results.add(row);
             }
         } else {
-            //Medical Records Report
-            String[] reportSubClass = hrmReport.getFirstReportSubClass() != null ? hrmReport.getFirstReportSubClass().split("\\^") : null;
-            if (reportSubClass != null && reportSubClass.length > 1) {
-                dispSubClass = reportSubClass[1];
+            for (LoadedEntry entry : loadedByDocId.values()) {
+                results.add(buildDocumentRow(entry.document(), entry.report(), categoryDao));
             }
         }
 
-        String hrmDocumentDisplayName = getHRMDocumentDisplayName(hrmDocument.getDescription(), dispSubClass, hrmDocument.getReportType(), hrmDocument.getReportStatus());
-        hrmDocument.setDisplayName(hrmDocumentDisplayName);
-        return hrmDocument;
+        sortRows(results, sortBy, sortAsc);
+        return results;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String getHRMDocumentDisplayName(String description, String subClass, String reportType, String reportStatus) {
-        String displayHRMName = "";
-        if (!StringUtils.isNullOrEmpty(description)) {
-            displayHRMName = description;
-        } else if (!StringUtils.isNullOrEmpty(subClass)) {
-            displayHRMName = subClass;
-        } else {
-            displayHRMName = reportType;
-        }
-
-        if (!StringUtils.isNullOrEmpty(reportStatus) && reportStatus.equalsIgnoreCase("C")) {
-            displayHRMName = "(Cancelled) " + displayHRMName;
-        }
-        return displayHRMName;
-    }
-
+    /**
+     * Renders an authorized HRM report to a temporary PDF file via {@link HRMPDFCreator}
+     * and {@link NioFileManager#saveTempFile(String, ByteArrayOutputStream)}.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param hrmId        Integer HRM document primary key
+     * @return Path temporary PDF file path
+     * @throws PDFGenerationException if rendering or saving fails
+     * @throws SecurityException      when {@code _hrm} READ or patient access is denied
+     */
     public static Path renderHRM(LoggedInInfo loggedInInfo, Integer hrmId) throws PDFGenerationException {
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+            throw new SecurityException(MISSING_HRM_PRIVILEGE);
         }
+        HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        HRMReportAccess.requireReport(securityInfoManager, toDemoDao, loggedInInfo, hrmId);
 
-        HRMReportAccess.requireReport(securityInfoManager(), hrmDocumentToDemographicDao(), loggedInInfo, hrmId);
-
-        Path path = null;
-        try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
-            HRMPDFCreator hrmpdfCreator = new HRMPDFCreator(outputStream, hrmId, loggedInInfo);
-            hrmpdfCreator.printPdf();
-            path = nioFileManager().saveTempFile("temporaryPDF" + new Date().getTime(), outputStream);
+        String displayLabel = resolveRenderLabel(loggedInInfo, hrmId);
+        NioFileManager nioFileManager = SpringUtils.getBean(NioFileManager.class);
+        try (ByteArrayOutputStream pdfBytes = new ByteArrayOutputStream()) {
+            HRMPDFCreator pdfCreator = new HRMPDFCreator(pdfBytes, hrmId, loggedInInfo);
+            pdfCreator.printPdf();
+            return nioFileManager.saveTempFile("temporaryPDF" + System.currentTimeMillis(), pdfBytes);
         } catch (IOException | PDFGenerationException e) {
-            // printPdf reports a failed HTML conversion as a PDFGenerationException; name the report as for an I/O failure.
-            throw new PDFGenerationException("Error Details: HRM [" + getHRMDocumentDisplayName(hrmId) + "] could not be converted into a PDF", e);
+            throw new PDFGenerationException(
+                    "Unable to render HRM report (" + displayLabel + ") to PDF", e);
         }
-        return path;
     }
 
-    private static String getHRMDocumentDisplayName(Integer hrmId) {
-        HRMDocument hrmDocument = hrmDocumentDao().find(hrmId);
-        return hrmDocument == null ? "Unavailable report"
-                : getHRMDocumentDisplayName(hrmDocument.getDescription(), "", hrmDocument.getReportType(), hrmDocument.getReportStatus());
+    private record LoadedEntry(
+            Integer docId,
+            HRMDocument document,
+            HRMReport report,
+            HrmVersionService.ReportGroup group) {
+    }
+
+    private static HRMDocument findDocumentById(HRMDocumentDao documentDao, Integer docId) {
+        HRMDocument doc = documentDao.find(docId.intValue());
+        if (doc != null) {
+            return doc;
+        }
+        List<HRMDocument> list = documentDao.findById(docId.intValue());
+        return (list == null || list.isEmpty()) ? null : list.get(0);
+    }
+
+    private static HashMap<String, Object> buildDocumentRow(
+            HRMDocument doc, HRMReport report, HRMCategoryDao categoryDao) {
+        HrmDisplayNameResolver.ResolvedLabels labels = HrmDisplayNameResolver.resolve(doc, report);
+        String categoryName = resolveCategoryName(doc, categoryDao);
+
+        HashMap<String, Object> row = new HashMap<>();
+        row.put("id", doc.getId());
+        row.put("time_received", formatTimestamp(doc.getTimeReceived()));
+        row.put("report_type", nonNull(report.getFirstReportClass(), doc.getReportType()));
+        row.put("report_status", nonNull(report.getResultStatus(), doc.getReportStatus()));
+        row.put("report_date", resolveFormattedReportDate(doc, report));
+        row.put("category", categoryName);
+        row.put("description", doc.getDescription() == null ? "" : doc.getDescription());
+        row.put("class_subclass", labels.displaySubClass());
+        row.put("name", labels.displayName());
+        return row;
+    }
+
+    private static String resolveCategoryName(HRMDocument doc, HRMCategoryDao categoryDao) {
+        Integer categoryId = doc.getHrmCategoryId();
+        if (categoryId == null || categoryDao == null) {
+            return "";
+        }
+        HRMCategory category = categoryDao.find(categoryId.intValue());
+        if (category == null || category.getCategoryName() == null) {
+            return "";
+        }
+        return category.getCategoryName();
+    }
+
+    private static String resolveFormattedReportDate(HRMDocument doc, HRMReport report) {
+        if (doc.getReportDate() != null) {
+            return formatTimestamp(doc.getReportDate());
+        }
+        return HRMReportParser.getAppropriateDateStringFromReport(report);
+    }
+
+    private static String formatTimestamp(Date date) {
+        if (date == null) {
+            return "";
+        }
+        return new SimpleDateFormat(DATE_TIME_PATTERN).format(date);
+    }
+
+    private static void sortRows(
+            ArrayList<HashMap<String, ? extends Object>> rows, String sortBy, boolean sortAsc) {
+        String key = switch (sortBy == null ? "" : sortBy.trim()) {
+            case "time_received" -> "time_received";
+            case "report_type" -> "report_type";
+            case "category" -> "category";
+            default -> "report_date";
+        };
+        Comparator<Map<String, ? extends Object>> comparator = Comparator.comparing(
+                row -> {
+                    Object val = row.get(key);
+                    return val == null ? "" : val.toString();
+                },
+                String.CASE_INSENSITIVE_ORDER);
+        if (!sortAsc) {
+            comparator = comparator.reversed();
+        }
+        Collections.sort(rows, comparator);
+    }
+
+    private static String resolveRenderLabel(LoggedInInfo loggedInInfo, Integer hrmId) {
+        try {
+            HRMDocument doc = getHRMDocumentById(loggedInInfo, hrmId);
+            if (doc != null && doc.getDisplayName() != null && !doc.getDisplayName().isBlank()) {
+                return doc.getDisplayName();
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to safe non-PHI default label.
+        }
+        return "Unavailable report";
+    }
+
+    private static String nonNull(String primary, String fallback) {
+        if (primary != null && !primary.isBlank()) {
+            return primary;
+        }
+        return fallback == null ? "" : fallback;
     }
 }

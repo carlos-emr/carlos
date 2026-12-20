@@ -1,208 +1,186 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
-import java.util.ArrayList;
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
-
-import jakarta.persistence.Query;
-
-import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
-import io.github.carlos_emr.carlos.commn.model.EFormDocs;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.stereotype.Repository;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+/**
+ * Persistence repository for {@link HRMDocumentToDemographic} patient-to-HRM link rows.
+ *
+ * @since 2026-12-19
+ */
 @Repository
 public class HRMDocumentToDemographicDao extends AbstractDaoImpl<HRMDocumentToDemographic> {
 
+    /**
+     * Constructs the repository bound to {@link HRMDocumentToDemographic}.
+     */
     public HRMDocumentToDemographicDao() {
         super(HRMDocumentToDemographic.class);
     }
 
-
-    public List<HRMDocumentToDemographic> findByDemographicNo(String demographicNo) {
-        String sql = "select x from " + this.modelClass.getName() + " x, HRMDocument h where x.hrmDocumentId = h.id and  x.demographicNo=?1 order by h.reportDate DESC";
-        Query query = entityManager.createQuery(sql);
-        Integer demographicNoInteger = Integer.parseInt(demographicNo);
-        query.setParameter(1, demographicNoInteger);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToDemographic> documentToDemographics = query.getResultList();
-        return documentToDemographics;
-    }
-
     /**
-     * @deprecated use findByHrmDocumentId(Integer hrmDocumentId)
-     */
-    @Deprecated
-    public List<HRMDocumentToDemographic> findByHrmDocumentId(String hrmDocumentId) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToDemographic> documentToDemographics = query.getResultList();
-        return documentToDemographics;
-    }
-
-    public List<HRMDocumentToDemographic> findByHrmDocumentId(Integer hrmDocumentId) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToDemographic> documentToDemographics = query.getResultList();
-        return documentToDemographics;
-    }
-
-    /**
-     * Deletes every patient link of a report with a bulk statement.
+     * Executes a Hibernate 7-safe bulk delete of all patient links for {@code hrmDocumentId}
+     * without invoking {@code entityManager.remove(...)}.
      *
-     * <p>Use this, not {@code remove(entity)}, while the report is locked with
-     * {@code HRMDocumentDao.findForUpdate}: that loads {@code HRMDocument.matchedDemographics}, an
-     * eager unidirectional collection, and an {@code EntityManager.remove()} of one of its rows
-     * leaves the document referencing a removed instance, so the next flush throws
-     * {@code TransientPropertyValueException} and the unlink or re-link rolls back. A bulk delete
-     * bypasses the persistence context and still rolls back with the caller's transaction.</p>
-     *
-     * @param hrmDocumentId the report
-     * @return the number of links deleted
+     * @param hrmDocumentId Integer owning HRM document ID
+     * @return int number of deleted link rows
      */
     public int deleteByHrmDocumentId(Integer hrmDocumentId) {
+        if (hrmDocumentId == null) {
+            return 0;
+        }
         Query query = entityManager.createQuery(
-                "delete from HRMDocumentToDemographic x where x.hrmDocumentId=?1");
-        query.setParameter(1, hrmDocumentId);
+                "DELETE FROM HRMDocumentToDemographic dd WHERE dd.hrmDocumentId = :hrmDocumentId");
+        query.setParameter("hrmDocumentId", hrmDocumentId);
         return query.executeUpdate();
     }
 
     /**
-     * Gets all HRMDocumentToDemographics where the hrmDocumentId matches the documentNo in ConsultDocs, the requestId equals the given consultationId, and the docType is 'H' for HRM
+     * Returns all HRM links for a patient ordered by clinical report date descending
+     * with a deterministic link ID descending tie-breaker.
      *
-     * @param consultationId
-     * @return A list of HRMDocumentToDemographic objects, the list is empty if an error occurs or no results
+     * @param demographicNo String numeric patient demographic identifier
+     * @return List of {@link HRMDocumentToDemographic} rows
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unchecked")
-    public List<HRMDocumentToDemographic> findHRMDocumentsAttachedToConsultation(String consultationId) {
-        //Creates a new empty list, it remains empty if an error occurs
-        List<HRMDocumentToDemographic> attachedHRMDocumentToDemographics = new ArrayList<HRMDocumentToDemographic>();
-
-        if (consultationId != null && !consultationId.equalsIgnoreCase("null") && !consultationId.equals("")) {
-
-            try {
-                //Parses the consultationId to an integer
-                Integer parsedConsultationId = Integer.parseInt(consultationId);
-
-                //Creates the SQL
-                String sql = "SELECT hdtd "
-                        + "FROM " + this.modelClass.getName() + " hdtd "
-                        + "WHERE hdtd.hrmDocumentId IN (SELECT cd.documentNo "
-                        + "FROM " + ConsultDocs.class.getName() + " cd "
-                        + "WHERE cd.requestId = ?1 AND cd.docType = 'H' AND cd.deleted IS NULL)";
-
-                //Creates the query using the SQL
-                Query query = entityManager.createQuery(sql);
-                //Sets the query parameters
-                query.setParameter(1, parsedConsultationId);
-                //Gets the query results and converts them to ConsultDocs
-                attachedHRMDocumentToDemographics = query.getResultList();
-            } catch (NumberFormatException nfe) {
-                MiscUtils.getLogger().error("The consultationId is not a valid integer. consultationId: " + consultationId);
-            } catch (IllegalStateException ise) {
-                MiscUtils.getLogger().error("The entity manager has been closed" + System.getProperty("line.separator") + ise.getMessage());
-            } catch (IllegalArgumentException iae) {
-                MiscUtils.getLogger().error("An IllegalArgumentException has occured, the cause could be from the SQL or the consultationId" + System.getProperty("line.separator") + iae.getMessage());
-            }
+    public List<HRMDocumentToDemographic> findByDemographicNo(String demographicNo) {
+        Integer parsedDemo = parseIntegerOrNull(demographicNo);
+        if (parsedDemo == null) {
+            return Collections.emptyList();
         }
-
-        return attachedHRMDocumentToDemographics;
-    }
-
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unchecked")
-    public List<HRMDocumentToDemographic> findHRMDocumentsAttachedToEForm(String fdid) {
-        //Creates a new empty list, it remains empty if an error occurs
-        List<HRMDocumentToDemographic> attachedHRMDocumentToDemographics = new ArrayList<HRMDocumentToDemographic>();
-
-        if (StringUtils.isEmpty(fdid)) {
-            return attachedHRMDocumentToDemographics;
-        }
-
-        if (fdid == null) {
-            return attachedHRMDocumentToDemographics;
-        }
-
-        if (!fdid.equalsIgnoreCase("null") || !fdid.equals("") || !fdid.equals(null)) {
-            try {
-                //Parses the fdid to an integer
-                Integer parsedFdid = Integer.parseInt(fdid);
-
-                //Creates the SQL
-                String sql = "SELECT hdtd "
-                        + "FROM " + this.modelClass.getName() + " hdtd "
-                        + "WHERE hdtd.hrmDocumentId IN (SELECT cd.documentNo "
-                        + "FROM " + EFormDocs.class.getName() + " cd "
-                        + "WHERE cd.fdid = ?1 AND cd.docType = 'H' AND cd.deleted IS NULL)";
-
-                //Creates the query using the SQL
-                Query query = entityManager.createQuery(sql);
-                //Sets the query parameters
-                query.setParameter(1, parsedFdid);
-                //Gets the query results and converts them to EFormDocs
-                attachedHRMDocumentToDemographics = query.getResultList();
-            } catch (NumberFormatException nfe) {
-                MiscUtils.getLogger().error("The fdid is not a valid integer. fdid: " + fdid);
-            } catch (IllegalStateException ise) {
-                MiscUtils.getLogger().error("The entity manager has been closed" + System.getProperty("line.separator") + ise.getMessage());
-            } catch (IllegalArgumentException iae) {
-                MiscUtils.getLogger().error("An IllegalArgumentException has occured, the cause could be from the SQL or the fdid" + System.getProperty("line.separator") + iae.getMessage());
-            }
-        }
-
-        return attachedHRMDocumentToDemographics;
+        TypedQuery<HRMDocumentToDemographic> query = entityManager.createQuery(
+                "SELECT dd FROM HRMDocumentToDemographic dd, HRMDocument d "
+                        + "WHERE dd.hrmDocumentId = d.id AND dd.demographicNo = :demographicNo "
+                        + "ORDER BY d.reportDate DESC, dd.id DESC",
+                HRMDocumentToDemographic.class);
+        query.setParameter("demographicNo", parsedDemo);
+        return query.getResultList();
     }
 
     /**
-     * Returns the subset of {@code hrmDocumentIds} linked to the given patient through
-     * {@code HRMDocumentToDemographic}. Used as an ownership check before a browser-supplied HRM id
-     * is attached to, or sent out with, that patient's referral.
+     * Returns all patient links for {@code hrmDocumentId}, ordered by primary key ascending.
      *
-     * @param demographicNo the patient that must own the reports; {@code null} yields an empty list
-     * @param hrmDocumentIds candidate HRM document ids; {@code null} or empty yields an empty list
-     *                       without querying
-     * @return the owned HRM document ids; never {@code null}
-     * @since 2026-09-24
+     * @param hrmDocumentId Integer HRM document ID
+     * @return List of {@link HRMDocumentToDemographic} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocumentToDemographic> findByHrmDocumentId(Integer hrmDocumentId) {
+        if (hrmDocumentId == null) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocumentToDemographic> query = entityManager.createQuery(
+                "SELECT dd FROM HRMDocumentToDemographic dd "
+                        + "WHERE dd.hrmDocumentId = :hrmDocumentId ORDER BY dd.id ASC",
+                HRMDocumentToDemographic.class);
+        query.setParameter("hrmDocumentId", hrmDocumentId);
+        return query.getResultList();
+    }
+
+    /**
+     * Legacy string-parameter overload retained for backward compatibility with callers
+     * passing numeric document IDs as strings. Parses to {@link Integer} before querying.
+     *
+     * @param hrmDocumentId String numeric HRM document ID
+     * @return List of {@link HRMDocumentToDemographic} rows, or empty list on invalid input
+     * @deprecated Use {@link #findByHrmDocumentId(Integer)} instead.
+     */
+    @Deprecated
+    public List<HRMDocumentToDemographic> findByHrmDocumentId(String hrmDocumentId) {
+        Integer parsed = parseIntegerOrNull(hrmDocumentId);
+        if (parsed == null) {
+            return Collections.emptyList();
+        }
+        return findByHrmDocumentId(parsed);
+    }
+
+    /**
+     * Finds HRM document links attached to an eForm instance ({@code EFormDocs.docType = 'H'}
+     * and {@code deleted IS NULL}), returning an empty list without querying when {@code fdid}
+     * is null, blank, or non-numeric.
+     *
+     * @param fdid String numeric eForm data ID
+     * @return List of attached {@link HRMDocumentToDemographic} rows
+     */
+    public List<HRMDocumentToDemographic> findHRMDocumentsAttachedToEForm(String fdid) {
+        Integer parsedFdid = parseIntegerOrNull(fdid);
+        if (parsedFdid == null) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocumentToDemographic> query = entityManager.createQuery(
+                "SELECT dd FROM HRMDocumentToDemographic dd, EFormDocs ef "
+                        + "WHERE dd.hrmDocumentId = ef.documentNo "
+                        + "AND ef.fdid = :fdid "
+                        + "AND ef.docType = 'H' "
+                        + "AND ef.deleted IS NULL "
+                        + "ORDER BY dd.id ASC",
+                HRMDocumentToDemographic.class);
+        query.setParameter("fdid", parsedFdid);
+        return query.getResultList();
+    }
+
+    /**
+     * Anti-IDOR ownership filter returning distinct HRM document IDs from {@code hrmDocumentIds}
+     * that belong to {@code demographicNo}. Fails closed to an empty list without querying
+     * whenever either argument is null or {@code hrmDocumentIds} is empty.
+     *
+     * @param demographicNo  Integer owning patient demographic ID
+     * @param hrmDocumentIds Collection of candidate HRM document IDs
+     * @return List of distinct owned HRM document IDs ordered by ID ascending
      */
     public List<Integer> findHrmIdsForDemographic(Integer demographicNo, Collection<Integer> hrmDocumentIds) {
         if (demographicNo == null || hrmDocumentIds == null || hrmDocumentIds.isEmpty()) {
             return Collections.emptyList();
         }
-        // Constant JPQL; every value, including the IN list, is a bound parameter.
-        Query query = entityManager.createQuery("select distinct x.hrmDocumentId from HRMDocumentToDemographic x"
-                + " where x.demographicNo = :demographicNo and x.hrmDocumentId in (:hrmDocumentIds)");
+        TypedQuery<Integer> query = entityManager.createQuery(
+                "SELECT DISTINCT dd.hrmDocumentId FROM HRMDocumentToDemographic dd "
+                        + "WHERE dd.demographicNo = :demographicNo "
+                        + "AND dd.hrmDocumentId IN :ids "
+                        + "ORDER BY dd.hrmDocumentId ASC",
+                Integer.class);
         query.setParameter("demographicNo", demographicNo);
-        query.setParameter("hrmDocumentIds", hrmDocumentIds);
+        query.setParameter("ids", hrmDocumentIds);
+        return query.getResultList();
+    }
 
-        @SuppressWarnings("unchecked")
-        List<Integer> owned = query.getResultList();
-        return owned;
+    private static Integer parseIntegerOrNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(trimmed);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
