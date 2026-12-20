@@ -150,7 +150,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         measurement("saveMeasurement");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        new MeasurementData2Action().execute();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         verify(measurements).persist(any(Measurement.class));
     }
@@ -163,7 +163,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("dateObserved", observed);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isNull();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         var saved = ArgumentCaptor.forClass(Measurement.class);
         verify(measurements).persist(saved.capture());
@@ -188,7 +188,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         dates.forEach(date -> request.addParameter("dateObserved", date));
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isNull();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -588,7 +588,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "WT']\");alert(1);//");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isNull();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getContentAsString()).contains("\"success\":false");

@@ -359,7 +359,7 @@ public class MeasurementData2Action extends ActionSupport {
         if (dateObserved == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             writeJson(objectMapper.writeValueAsString(Map.of(SUCCESS_KEY, false, "invalidKeys", List.of("dateObserved"))));
-            return null;
+            return NONE;
         }
         HashMap<String, Object> hashMap = new HashMap<String, Object>();
         int appointmentNo = 0;
@@ -388,7 +388,7 @@ public class MeasurementData2Action extends ActionSupport {
             writeJson(json);
         }
 
-        return null;
+        return NONE;
     }
 
 
