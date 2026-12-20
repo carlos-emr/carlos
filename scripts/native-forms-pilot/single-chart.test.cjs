@@ -23,6 +23,24 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {singleChart, source} = require('./single-chart.cjs');
 
+test('guide aliases open only the imported history on the local combined guide origin', () => {
+  const chart = singleChart(799990);
+  const base = 'http://127.0.0.1:13657/carlos/form/';
+  const combined = base + 'formrourke2009complete';
+  assert.equal(new URL(chart.location(0, false), combined).href, combined + chart.query(0, false));
+  for (const guide of [1, 2, 3, 4]) {
+    assert.equal(new URL(chart.location(source, true, guide), combined).href,
+      base + 'formrourke2009p' + guide + '?demographic_no=555005&formId=734001&provNo=999998&view=1');
+    assert.throws(() => chart.location(source, false, guide));
+    assert.throws(() => chart.location(0, true, guide));
+  }
+  chart.confirmAppend(799990, [source, 799990]);
+  assert.throws(() => chart.location(799990, true, 1));
+  for (const panel of [-1, 5, 1.5, null, '1', 'formrourke2009p1']) {
+    assert.throws(() => chart.location(source, true, panel));
+  }
+});
+
 for (const first of [734002, 799990, 586675958]) {
   test('single-chart trial uses only confirmed saves from retained ID ' + first, () => {
     const chart = singleChart(first);

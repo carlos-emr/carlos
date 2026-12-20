@@ -23,6 +23,10 @@ const assert = require('node:assert/strict');
 
 const source = 734001;
 const maxId = 2147483647;
+const guidePaths = new Map([
+  [1, 'formrourke2009p1'], [2, 'formrourke2009p2'],
+  [3, 'formrourke2009p3'], [4, 'formrourke2009p4']
+]);
 
 // A single-chart rehearsal has one imported row, two edits, then one fresh record.
 // Admit a generated ID only after the browser, ledger and stored answers agree.
@@ -45,6 +49,12 @@ function singleChart(firstId) {
       const allowed = readOnly ? [0, 1, 2].includes(position) : id === 0 || [0, 2, 3].includes(position);
       assert(allowed, 'Unknown synthetic revision or mode');
       return '?demographic_no=555005&formId=' + String(id) + '&provNo=999998' + (readOnly ? '&view=1' : '');
+    },
+    location(id, readOnly, panel = 0) {
+      // All paths resolve relative to the loopback fixture's combined guide.
+      if (panel === 0) return this.query(id, readOnly);
+      assert(guidePaths.has(panel) && id === source && readOnly === true, 'Invalid historical guide');
+      return guidePaths.get(panel) + this.query(source, true);
     }
   };
 }

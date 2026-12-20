@@ -191,20 +191,18 @@ async function open(id, name, readOnly = false, panel = 0) {
     if (d.type() !== 'confirm') evidence.errors.push('Unexpected dialog');
     return d.accept();
   });
-  assert([0, 1, 2, 3, 4].includes(panel));
-  const endpoint = panel ? base + '/form/formrourke2009p' + panel : '';
-  const response = await page.goto(endpoint + revisions.query(id, readOnly));
+  const response = await page.goto(revisions.location(id, readOnly, panel));
   assert.equal(response.status(), 200, 'Unexpected GET ' + id + ' status ' + response.status());
   await verify(page, id, name, readOnly);
   if (panel) {
-    const landing = await page.evaluate(number => {
+    const landing = await page.evaluate(() => {
       const context = JSON.parse(document.getElementById('structured-data').dataset.payload).context;
       const panels = document.querySelectorAll('#sheet > .form-grid');
-      const current = panels[number - 1].getBoundingClientRect();
+      const current = panels[context.initialSpreadPanel - 1].getBoundingClientRect();
       const expected = Math.min(scrollX + current.left, document.documentElement.scrollWidth - innerWidth);
       return {selected: context.initialSpreadPanel, panels: panels.length, top: scrollY,
         aligned: Math.abs(scrollX - expected) <= 1, visible: current.left >= -1 && current.left < innerWidth};
-    }, panel);
+    });
     assert.deepEqual(landing, {selected: panel, panels: 4, top: 0, aligned: true, visible: true});
   }
   return page;
