@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.form;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Properties;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -92,19 +94,78 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
     void shouldReturnConflictWithoutSuccessOrAudit_whenTheLegacyWriterRefusesAStaleSave(String submit)
             throws Exception {
         prepare("POST", submit);
+        expectRefusal("Rourke2017", new RehabSubmission.Stale());
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getHeader("X-Native-Reopen")).isEqualTo("1");
+        assertThat(mockRequest.getAttribute("nativeFormStorageUnavailable")).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Rourke2017,save,7", "Rourke2017,autosaveAjax,0", "Rourke2017,exit,-1",
+                "Rourke2020,save,-1", "Rourke2020,autosaveAjax,7", "Rourke2020,exit,0"})
+    void shouldShowStorageAdviceWithoutSuccessOrAudit_whenLegacyTablesAreUnavailable(
+            String formClass, String submit, String source) throws Exception {
+        prepare("POST", submit);
+        addRequestParameter("form_class", formClass);
+        addRequestParameter("formId", source);
+        expectRefusal(formClass, new StorageUnavailable());
+        assertThat(mockResponse.getStatus()).isEqualTo(503);
+        assertThat(mockResponse.getHeader("X-Native-Reopen")).isNull();
+        assertThat(mockRequest.getAttribute("nativeFormStorageUnavailable")).isEqualTo(Boolean.TRUE);
+    }
+
+    private void expectRefusal(String formClass, RuntimeException failure) throws Exception {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         var formRecord = mock(FrmRecord.class);
-        when(formRecord.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenThrow(new RehabSubmission.Stale());
+        when(formRecord.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenThrow(failure);
         try (var audit = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
-                     (factory, _) -> when(factory.factory("Rourke2017")).thenReturn(formRecord))) {
+                     (factory, _) -> when(factory.factory(formClass)).thenReturn(formRecord))) {
             assertThat(new Frm2Action().execute()).isEqualTo("none");
             verify(formRecord).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
-            assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
             assertThat(mockRequest.getAttribute("saveSuccess")).isNull();
             audit.verifyNoInteractions();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Rourke2017,save,false", "Rourke2020,save,false", "Rourke2017,exit,false",
+            "Rourke2020,exit,false", "Rourke2017,save,true"})
+    void shouldReturnTheCommittedRevisionWithoutReplacingTheEditor_whenManualReceiptRequested(
+            String formClass, String submit, boolean update) throws Exception {
+        prepare("POST", submit);
+        mockRequest.setContextPath("/carlos");
+        mockRequest.addHeader("X-Native-Manual", "1");
+        addRequestParameter("form_class", formClass);
+        addRequestParameter("form_link", "form" + formClass + "complete.jsp");
+        addRequestParameter("appointmentNo", "21");
+        if (update) addRequestParameter("update", "true");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        var record = mock(FrmRecord.class);
+        when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
+        when(record.findActionValue(submit)).thenReturn(submit);
+        String url = submit.equals("save") ? "save?demographic_no=123&formId=99" : "exit";
+        when(record.createActionURL(submit, submit, "123", "99")).thenReturn(url);
+        try (var _ = mockStatic(LogAction.class);
+             var _ = mockConstruction(FrmRecordFactory.class,
+                     (factory, _) -> when(factory.factory(formClass)).thenReturn(record))) {
+            assertThat(new Frm2Action().execute()).isEqualTo("none");
+            verify(record).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
+        }
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(mockResponse.getRedirectedUrl()).isNull();
+        assertThat(mockResponse.getContentType()).startsWith("application/json");
+        var receipt = new ObjectMapper().readTree(mockResponse.getContentAsByteArray());
+        assertThat(receipt.path("formId").intValue()).isEqualTo(99);
+        assertThat(receipt.path("patient").intValue()).isEqualTo(123);
+        assertThat(receipt.path("action").asText()).isEqualTo(submit);
+        if ("exit".equals(submit)) {
+            assertThat(receipt.has("redirect")).isFalse();
+        } else {
+            assertThat(receipt.path("redirect").asText()).isEqualTo("/carlos/form/forwardname?form_link=form"
+                    + formClass + "complete.jsp&demographic_no=123&formId=99&saved=true");
         }
     }
 

@@ -1,0 +1,294 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.model;
+
+import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
+import io.github.carlos_emr.carlos.form.FrmRecord;
+import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
+import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Properties;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
+
+/** Exercise the uninstalled editors through transactional DAO proxies and independent H2 connections. */
+@Tag("integration")
+@Tag("form")
+class LegacyRourkeRevisionIntegrationTest {
+    private static final String PATIENT = "demographic_no";
+    private static final String ID = "formId";
+    private static final String NOTE = "p1_immunization1w";
+    private static final String OK = "p1_breastFeeding1wOk";
+    private static final String NO = "p1_breastFeeding1wNo";
+    private static final String CLEAR = "__clearedChoices";
+    private static final String FIRST = "Original note";
+    private static final String SECOND = "Updated note";
+    private static final String ALL_FLAGS = "SELECT field_name FROM form_boolean_value ORDER BY form_id, field_name";
+
+    private DriverManagerDataSource database;
+    private JdbcTemplate jdbc;
+    private SessionFactory factory;
+    private JpaTransactionManager manager;
+    private MockedStatic<SpringUtils> spring;
+
+    @BeforeEach
+    void setUp() {
+        String url = "jdbc:h2:mem:legacy_rbr_" + UUID.randomUUID() + ";NON_KEYWORDS=VALUE;LOCK_TIMEOUT=250";
+        database = new DriverManagerDataSource(url, "sa", "");
+        jdbc = new JdbcTemplate(database);
+        factory = new Configuration()
+                .addAnnotatedClass(FormRourke2017.class)
+                .addAnnotatedClass(FormRourke2020.class)
+                .addAnnotatedClass(FormBooleanValue.class)
+                .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
+                .setProperty("hibernate.connection.url", url)
+                .setProperty("hibernate.connection.username", "sa")
+                .setProperty("hibernate.connection.password", "")
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .buildSessionFactory();
+        jdbc.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
+        jdbc.update("INSERT INTO demographic VALUES (7), (8)");
+        jdbc.execute("ALTER TABLE formRourke2020 ADD archived TINYINT DEFAULT 0");
+        manager = new JpaTransactionManager(factory);
+        spring = mockStatic(SpringUtils.class);
+        register(Rourke2017Dao.class, new Rourke2017Dao());
+        register(Rourke2020Dao.class, new Rourke2020Dao());
+        register(FormBooleanValueDao.class, new FormBooleanValueDao());
+    }
+
+    private <T> void register(Class<T> type, T target) {
+        ReflectionTestUtils.setField(target, "entityManager",
+                SharedEntityManagerCreator.createSharedEntityManager(factory));
+        var advice = new TransactionInterceptor();
+        advice.setTransactionManager(manager);
+        advice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var proxy = new ProxyFactory(target);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(advice);
+        T bean = type.cast(proxy.getProxy());
+        spring.when(() -> SpringUtils.getBean(type)).thenReturn(bean);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (spring != null) spring.close();
+        if (factory != null) factory.close();
+    }
+
+    private static FrmRecord editor(int year) {
+        return year == 2017 ? new FrmRourke2017Record() : new FrmRourke2020Record();
+    }
+
+    private static Properties post(int source, String note) {
+        var post = new Properties();
+        post.setProperty(ID, Integer.toString(source));
+        post.setProperty(PATIENT, "7");
+        post.setProperty(NOTE, note);
+        post.setProperty(OK, "on");
+        post.setProperty("__choiceHistoryVersion", "2");
+        post.setProperty(CLEAR, "");
+        return post;
+    }
+
+    private List<String> notes(int year) {
+        return jdbc.queryForList(year == 2017
+                ? "SELECT p1_immunization1w FROM formRourke2017 ORDER BY ID"
+                : "SELECT p1_immunization1w FROM formRourke2020 ORDER BY ID", String.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void shouldRejectOtherWindowAndContinueFromAcknowledgedRevision(int year) throws SQLException {
+        // Given two windows viewing the same committed revision
+        var first = editor(year);
+        var other = editor(year);
+        int original = first.saveFormRecord(post(0, FIRST));
+        var current = post(original, SECOND);
+        var stale = post(original, "Losing edit");
+        current.remove(OK);
+        current.setProperty(NO, "on");
+        current.setProperty(CLEAR, OK);
+
+        // When one window receives a save acknowledgement, the old full post cannot supersede it.
+        int acknowledged = first.saveFormRecord(current);
+        assertThatThrownBy(() -> other.saveFormRecord(stale)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThat(notes(year)).containsExactly(FIRST, SECOND);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, NO);
+
+        // Then an acknowledged edit can clear the newly saved choice, and a new visit remains independent.
+        current.setProperty(ID, Integer.toString(acknowledged));
+        current.setProperty(NOTE, "Follow-up");
+        current.remove(NO);
+        current.setProperty(CLEAR, NO);
+        assertThat(first.saveFormRecord(current)).isGreaterThan(acknowledged);
+        var nextVisit = post(-1, "Independent visit");
+        nextVisit.remove(OK);
+        assertThat(first.saveFormRecord(nextVisit)).isPositive();
+        assertThat(first.saveFormRecord(post(0, "Another visit"))).isPositive();
+        assertThat(notes(year)).containsExactly(FIRST, SECOND, "Follow-up", "Independent visit", "Another visit");
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, NO, OK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void shouldRequireExplicitRevisionAndMatchingChart(int year) throws SQLException {
+        // Given valid ownership of the source only on chart seven
+        var writer = editor(year);
+        int source = writer.saveFormRecord(post(0, FIRST));
+        var edited = post(source, SECOND);
+        edited.setProperty(PATIENT, "8");
+        assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(SecurityException.class);
+
+        // When a submitted formId is missing or malformed, the legacy hidden ID cannot start a new visit.
+        edited.setProperty(PATIENT, "7");
+        edited.setProperty("ID", "0");
+        edited.remove(ID);
+        assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(RehabSubmission.Stale.class);
+        for (String invalid : List.of("", "  ", "-2", "00", "01", "2147483648", "1x")) {
+            edited.setProperty(ID, invalid);
+            assertThatThrownBy(() -> writer.saveFormRecord(edited)).isInstanceOf(RehabSubmission.Stale.class);
+        }
+
+        // Then the chart is unchanged.
+        assertThat(notes(year)).containsExactly(FIRST);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2017,demographic", "2017,formRourke2017", "2017,form_boolean_value",
+                "2020,demographic", "2020,formRourke2020", "2020,form_boolean_value"})
+    void shouldRequireAllThreeBaseTablesForEditsAndNewVisits(int year, String table) throws SQLException {
+        // Given a committed visit on a legacy schema without native_form_note or a ledger
+        var writer = editor(year);
+        int source = writer.saveFormRecord(post(0, FIRST));
+
+        // When a participating table is missing or replaced by a readable view, no append may begin.
+        jdbc.execute("ALTER TABLE " + table + " RENAME TO preserved");
+        expectStorageRejection(writer, source);
+        jdbc.execute("CREATE VIEW " + table + " AS SELECT * FROM preserved");
+        expectStorageRejection(writer, source);
+
+        // Then every original row survives, and the same revision is still editable after restoration.
+        jdbc.execute("DROP VIEW " + table);
+        jdbc.execute("ALTER TABLE preserved RENAME TO " + table);
+        assertThat(notes(year)).containsExactly(FIRST);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+        assertThat(writer.saveFormRecord(post(source, SECOND))).isGreaterThan(source);
+    }
+
+    private static void expectStorageRejection(FrmRecord writer, int source) {
+        for (int revision : List.of(source, 0, -1)) {
+            assertThatThrownBy(() -> writer.saveFormRecord(post(revision, SECOND)))
+                    .isInstanceOf(StorageUnavailable.class);
+        }
+    }
+
+    @Test
+    void shouldRejectArchivedLatestAndEarlier2020Rows() throws SQLException {
+        // Given an archived newest visit and an earlier active one
+        var writer = editor(2020);
+        int original = writer.saveFormRecord(post(0, FIRST));
+        int newest = writer.saveFormRecord(post(original, SECOND));
+        assertThat(jdbc.update("UPDATE formRourke2020 SET archived=1 WHERE ID=?", newest)).isOne();
+
+        // When either window saves, then neither visit becomes current through a new append.
+        assertThatThrownBy(() -> writer.saveFormRecord(post(original, "Old"))).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatThrownBy(() -> writer.saveFormRecord(post(newest, "Hidden"))).isInstanceOf(RehabSubmission.Stale.class);
+        assertThat(jdbc.update("UPDATE formRourke2020 SET archived=NULL WHERE ID=?", newest)).isOne();
+        assertThatThrownBy(() -> writer.saveFormRecord(post(newest, "Unknown"))).isInstanceOf(RehabSubmission.Stale.class);
+        assertThat(notes(2020)).containsExactly(FIRST, SECOND);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, OK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void shouldRetainLockAndJoinOuterTransaction(int year) throws SQLException {
+        // Given the first save is committed and a second JDBC connection can observe the chart
+        var writer = editor(year);
+        int source = writer.saveFormRecord(post(0, FIRST));
+        try (var observer = database.getConnection();
+             var lock = observer.prepareStatement("SELECT demographic_no FROM demographic WHERE demographic_no=7 FOR UPDATE")) {
+            observer.setAutoCommit(false);
+            // When the outer transaction keeps the writer open, the observer cannot acquire the chart.
+            new TransactionTemplate(manager).executeWithoutResult(status -> {
+                assertThatCode(() -> writer.saveFormRecord(post(source, SECOND))).doesNotThrowAnyException();
+                assertThatThrownBy(lock::executeQuery)
+                        .isInstanceOfSatisfying(SQLException.class, sql -> assertThat(sql.getErrorCode()).isEqualTo(50200));
+                status.setRollbackOnly();
+            });
+
+            // Then rollback releases the chart and removes only the uncommitted revision.
+            try (var rows = lock.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+            }
+            observer.rollback();
+        }
+        assertThat(notes(year)).containsExactly(FIRST);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void shouldRollBackParentAndChildrenWhenChoiceInsertFails(int year) throws SQLException {
+        // Given a real child-table failure after allocating the new parent identity
+        var writer = editor(year);
+        int source = writer.saveFormRecord(post(0, FIRST));
+        jdbc.execute("ALTER TABLE form_boolean_value ADD CONSTRAINT refuse_no CHECK (field_name <> 'p1_breastFeeding1wNo')");
+        var edited = post(source, SECOND);
+        edited.remove(OK);
+        edited.setProperty(NO, "on");
+        edited.setProperty(CLEAR, OK);
+
+        // When the insert fails, then the original answers and text remain the only rows.
+        assertThatThrownBy(() -> writer.saveFormRecord(edited)).hasRootCauseInstanceOf(SQLException.class);
+        assertThat(notes(year)).containsExactly(FIRST);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+}

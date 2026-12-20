@@ -69,29 +69,8 @@ class NativeFormLedgerDao {
      */
     public void requireTransactional(Set<String> tables) {
         transact(connection -> {
-            String sql = switch (connection.getMetaData().getDatabaseProductName()) {
-                case "MariaDB", "MySQL" -> """
-                        SELECT TABLE_NAME FROM information_schema.TABLES
-                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
-                          AND TABLE_TYPE = 'BASE TABLE' AND ENGINE = 'InnoDB'
-                        """;
-                // Embedded integration tests use transactional H2 base tables.
-                case "H2" -> """
-                        SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
-                        WHERE TABLE_SCHEMA = CURRENT_SCHEMA() AND TABLE_NAME = UPPER(?)
-                          AND TABLE_TYPE = 'BASE TABLE'
-                        """;
-                default -> throw new IllegalStateException("Unsupported native form database");
-            };
-            try (var query = connection.prepareStatement(sql)) {
-                for (String name : tables) {
-                    query.setString(1, name);
-                    try (var rows = query.executeQuery()) {
-                        if (!rows.next() || rows.next()) {
-                            throw new IllegalStateException("Required transactional native form storage unavailable");
-                        }
-                    }
-                }
+            if (!TransactionalFormTables.available(connection, tables)) {
+                throw new IllegalStateException("Required transactional native form storage unavailable");
             }
             return null;
         });

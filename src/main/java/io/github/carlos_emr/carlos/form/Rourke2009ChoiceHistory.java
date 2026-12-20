@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
+import static io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision.identifier;
+
 /** Carry untouched physical flags forward in the legacy, full-post 2009 editor. */
 final class Rourke2009ChoiceHistory {
     private static final String VACCINE_OK = "p1_hepatitisVaccine1mOk";
@@ -108,14 +110,6 @@ final class Rourke2009ChoiceHistory {
         }
     }
 
-    private static int identifier(String raw) {
-        if ("-1".equals(raw) || "0".equals(raw)) return 0;
-        if (raw == null || !raw.matches("[1-9][0-9]{0,9}")) throw new RehabSubmission.Stale();
-        long value = Long.parseLong(raw);
-        if (value > Integer.MAX_VALUE) throw new RehabSubmission.Stale();
-        return (int) value;
-    }
-
     private static FrmRecordHelp.RetainedFields preservedValues(ResultSet row, Properties posted) throws SQLException {
         String marker = posted.getProperty("__clearedChoices");
         var cleared = clearList(marker);
@@ -139,7 +133,7 @@ final class Rourke2009ChoiceHistory {
                 retained.put(key, raw);
             }
         }
-        if (!cleared.isEmpty() || !submitted.isEmpty()) throw new RehabSubmission.Stale();
+        refuseIf(!cleared.isEmpty() || !submitted.isEmpty());
         verifyVaccination(row, posted, retained);
         return new FrmRecordHelp.RetainedFields(retained, text);
     }

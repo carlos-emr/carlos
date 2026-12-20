@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
-import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
@@ -109,18 +108,11 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         return RourkeLegacyDisplay.withDisplaySettings(props, dob, updated);
     }
 
+    @Override
     public int saveFormRecord(Properties props) throws SQLException {
-        FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat(DISPLAY_DATE);
-
-        FormRourke2020 newForm = new FormRourke2020(props);
-        newForm.createBooleanValueMapFromFormProperties(props);
-        Rourke2020Dao rourke2020Dao = SpringUtils.getBean(Rourke2020Dao.class);
-        newForm.preserveBooleanValues(props, rourke2020Dao::find, FormRourke2020Constants.BOOLEAN_FIELD_NAMES,
-                FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
-        rourke2020Dao.saveEntity(newForm);
-
-        return newForm.getId();
+        var draft = new FormRourke2020(props);
+        draft.createBooleanValueMapFromFormProperties(props);
+        return SpringUtils.getBean(Rourke2020Dao.class).appendRevision(draft, props);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

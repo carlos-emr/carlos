@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
-import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -111,18 +110,11 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         return RourkeLegacyDisplay.withDisplaySettings(props, dob, updated);
     }
 
+    @Override
     public int saveFormRecord(Properties props) throws SQLException {
-        FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat(DISPLAY_DATE);
-
-        FormRourke2017 newForm = new FormRourke2017(props);
-        newForm.createBooleanValueMapFromFormProperties(props);
-        Rourke2017Dao rourke2017Dao = SpringUtils.getBean(Rourke2017Dao.class);
-        newForm.preserveBooleanValues(props, rourke2017Dao::find, FormRourke2017Constants.BOOLEAN_FIELD_NAMES,
-                FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
-        rourke2017Dao.saveEntity(newForm);
-
-        return newForm.getId();
+        var draft = new FormRourke2017(props);
+        draft.createBooleanValueMapFromFormProperties(props);
+        return SpringUtils.getBean(Rourke2017Dao.class).appendRevision(draft, props);
     }
 
 

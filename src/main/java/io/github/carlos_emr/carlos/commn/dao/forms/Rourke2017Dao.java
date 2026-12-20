@@ -32,13 +32,18 @@ package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 
+import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
+import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
 import jakarta.persistence.Query;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 
 
 @Repository
@@ -83,6 +88,16 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
         return form;
     }
 
+
+    /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
+    @Transactional
+    public int appendRevision(FormRourke2017 draft, Properties posted) {
+        entityManager.unwrap(Session.class).doWork(connection ->
+                LegacyRourkeRevision.requireCurrent(connection, draft, posted.getProperty("formId")));
+        draft.preserveBooleanValues(posted, this::find, FormRourke2017Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
+        return saveEntity(draft).getId();
+    }
 
     public FormRourke2017 saveEntity(FormRourke2017 form) {
         // save FormRourke2017 object

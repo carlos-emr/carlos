@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
@@ -350,11 +351,11 @@ public final class Frm2Action extends ActionSupport {
             if (newID > -1) {
                 String strAction = rec.findActionValue(submitType);
                 String actionUrl = rec.createActionURL(strAction, strAction, demographicNo + "", "" + newID);
+                if (wantsLegacyReceipt(formClassName, submitType)) {
+                    return writeManualReceipt(newID, demographicNo, "exit".equals(strAction) ? null : legacySaveUrl(actionUrl));
+                }
                 if (actionUrl.startsWith(SAVE_ACTION_PREFIX)) {
-                    sendForwardNameRedirect(forwardNameRedirectUrl(
-                            request.getContextPath(),
-                            request.getParameter("form_link"),
-                            actionUrl));
+                    sendForwardNameRedirect(legacySaveUrl(actionUrl));
                     return null;
                 }
                 // A STRUTS 2 RESULT IS A NAME, NOT A PATH. createActionURL() builds a Struts 1
@@ -380,7 +381,7 @@ public final class Frm2Action extends ActionSupport {
                 savedFormId = newID;
             }
 
-        } catch (RehabSubmission.Stale failure) {
+        } catch (RehabSubmission.Stale | StorageUnavailable failure) {
             NativeFormController.reject(request, response, failure);
             return NONE;
         } catch (Exception ex) {
@@ -401,7 +402,7 @@ public final class Frm2Action extends ActionSupport {
      * An empty result rejects missing, unknown or mixed-edition selections before rendering.
      */
     private static List<Integer> jasperPages(String formClass, String[] configurations) {
-        if (configurations == null || !("Rourke2017".equals(formClass) || "Rourke2020".equals(formClass))) {
+        if (configurations == null || !isRourkeGuide(formClass)) {
             return List.of();
         }
         var remaining = new HashSet<>(Arrays.asList(configurations));
@@ -457,23 +458,49 @@ public final class Frm2Action extends ActionSupport {
         return savedFormId;
     }
 
+    private String legacySaveUrl(String actionUrl) {
+        return forwardNameRedirectUrl(request.getContextPath(), request.getParameter("form_link"), actionUrl);
+    }
+
+    private static boolean isRourkeGuide(String formClassName) {
+        return "Rourke2017".equals(formClassName) || "Rourke2020".equals(formClassName);
+    }
+
+    /** Only these two legacy editors support a refusal without replacing the clinician's unsaved document. */
+    private boolean wantsLegacyReceipt(String formClassName, String operation) {
+        return ("save".equals(operation) || "exit".equals(operation))
+                && isRourkeGuide(formClassName)
+                && wantsManualReceipt();
+    }
+
+    private boolean wantsManualReceipt() {
+        return "1".equals(request.getHeader("X-Native-Manual"));
+    }
+
+    /** Both editors use the same post-commit receipt. A null redirect is the exit command. */
+    private String writeManualReceipt(int formId, int patient, String redirect) throws IOException {
+        if (formId <= 0 || patient <= 0) throw new IllegalStateException("Incomplete manual save receipt");
+        var receipt = objectMapper.createObjectNode()
+                .put("formId", formId)
+                .put("patient", patient)
+                .put("action", redirect == null ? "exit" : "save");
+        if (redirect != null) receipt.put("redirect", redirect);
+        response.setContentType("application/json");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        objectMapper.writeValue(response.getOutputStream(), receipt);
+        return NONE;
+    }
+
     /** Acknowledge only a committed manual save or its exact replay. Other clients keep the document response. */
     private String completeStructuredSave(NativeFormController.Saved saved) throws IOException {
-        if ("1".equals(request.getHeader("X-Native-Manual"))) {
-            var receipt = objectMapper.createObjectNode()
-                    .put("formId", saved.id())
-                    .put("patient", saved.patient())
-                    .put("action", saved.exit() ? "exit" : "save");
-            if (!saved.exit()) receipt.put("redirect", structuredSaveUrl(saved));
-            response.setContentType("application/json");
-            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            objectMapper.writeValue(response.getOutputStream(), receipt);
-        } else if (saved.exit()) {
+        if (wantsManualReceipt()) {
+            return writeManualReceipt(saved.id(), saved.patient(), saved.exit() ? null : structuredSaveUrl(saved));
+        }
+        if (saved.exit()) {
             request.setAttribute(SAVE_SUCCESS, true);
             return "exit";
-        } else {
-            sendForwardNameRedirect(structuredSaveUrl(saved));
         }
+        sendForwardNameRedirect(structuredSaveUrl(saved));
         return NONE;
     }
 

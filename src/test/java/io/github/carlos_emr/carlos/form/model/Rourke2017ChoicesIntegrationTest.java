@@ -66,6 +66,8 @@ class Rourke2017ChoicesIntegrationTest {
             add(source, GROUP + "Ok", false);
             add(source, "c_pName", true);
             session.beginTransaction();
+            session.createNativeMutationQuery("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)").executeUpdate();
+            session.createNativeMutationQuery("INSERT INTO demographic VALUES (7), (8)").executeUpdate();
             dao.saveEntity(source);
             session.getTransaction().commit();
             session.clear();
@@ -124,7 +126,9 @@ class Rourke2017ChoicesIntegrationTest {
             assertThat(dao.find(id).getBooleanValue(NO)).isNull();
             assertThat(dao.find(id).getBooleanValue(OK)).isTrue();
             props.setProperty("demographic_no", "8");
+            session.beginTransaction();
             assertThatThrownBy(() -> editor.saveFormRecord(props)).isInstanceOf(SecurityException.class);
+            session.getTransaction().rollback();
         }
     }
 

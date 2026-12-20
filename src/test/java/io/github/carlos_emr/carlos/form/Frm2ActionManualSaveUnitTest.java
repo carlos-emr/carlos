@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -215,6 +216,19 @@ class Frm2ActionManualSaveUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,123", "99,0"})
+    void shouldRefuseAnIncompleteReceipt_whenTheCommittedIdentityIsUnavailable(int id, int patient) {
+        request.addHeader(MANUAL, "1");
+        controller.when(() -> NativeFormController.submit(request, response, actor))
+                .thenReturn(new Saved(id, patient, "formrourke2017p1.jsp", false, false, false, ""));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 

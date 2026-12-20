@@ -96,10 +96,14 @@ class Rourke2020PersistenceIntegrationTest {
             var dao = registerDao(session, spring);
             var editor = new FrmRourke2020Record();
             session.beginTransaction();
+            session.createNativeMutationQuery("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)").executeUpdate();
+            session.createNativeMutationQuery("INSERT INTO demographic VALUES (7), (8)").executeUpdate();
+            session.createNativeMutationQuery("ALTER TABLE formRourke2020 ADD archived TINYINT DEFAULT 0").executeUpdate();
+            session.createNativeMutationQuery("ALTER TABLE formRourke2020 ALTER COLUMN ID RESTART WITH 44").executeUpdate();
             // Match the nullable numeric column in CARLOS rather than the Boolean inferred by Hibernate.
             session.createNativeMutationQuery("ALTER TABLE form_boolean_value ALTER COLUMN value TINYINT").executeUpdate();
             session.createNativeMutationQuery("""
-                    INSERT INTO formRourke2020 (ID, demographic_no, c_pName) VALUES (42, 7, 'Recorded'), (43, 7, 'Review')
+                    INSERT INTO formRourke2020 (ID, demographic_no, c_pName) VALUES (42, 7, 'Recorded'), (43, 8, 'Review')
                     """).executeUpdate();
             session.createNativeMutationQuery("""
                     INSERT INTO form_boolean_value (form_name, form_id, field_name, value) VALUES
@@ -157,8 +161,11 @@ class Rourke2020PersistenceIntegrationTest {
             assertThat(dao.find(43).toProperties()).containsEntry("c_pName", "Review")
                     .containsEntry(choice, "").containsEntry("__unavailableChoices", "true")
                     .containsEntry("__unavailableFields", choice);
+            // Keep the unsupported row current on its own chart so it reaches the raw-choice check.
+            post.setProperty("demographic_no", "8");
             post.setProperty("formId", "43");
-            assertThatThrownBy(() -> editor.saveFormRecord(post)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> editor.saveFormRecord(post)).isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Review the original recorded choices");
             session.getTransaction().rollback();
         }
     }
