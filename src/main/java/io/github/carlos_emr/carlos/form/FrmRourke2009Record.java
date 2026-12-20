@@ -175,7 +175,7 @@ public class FrmRourke2009Record extends FrmRecord {
         var values = new Properties();
         saved.forEach((key, value) -> {
             if (key.contains("_date")) {
-                if (value.isBlank()) return;
+                if (RourkeGrowthHistory.missingPlotDate(value)) return;
                 value = LocalDate.parse(value).format(GRAPH_DATE);
             }
             values.setProperty(key, value);
@@ -197,7 +197,7 @@ public class FrmRourke2009Record extends FrmRecord {
                 }
                 var saved = SpringUtils.getBean(Rourke2009DAO.class).findGrowthMeasurements(demographicNo, existingID);
                 String recorded = saved.get("c_birthDate");
-                LocalDate birth = recorded == null || recorded.isBlank()
+                LocalDate birth = RourkeGrowthHistory.missingPlotDate(recorded)
                         ? RourkeGrowthHistory.plotBirthDate("", () -> demographicManager.getDemographic(loggedInInfo, demographicNo),
                                 demographicNo)
                         : LocalDate.parse(recorded);

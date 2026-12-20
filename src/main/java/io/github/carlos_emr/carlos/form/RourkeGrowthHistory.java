@@ -47,9 +47,14 @@ final class RourkeGrowthHistory {
 
     private RourkeGrowthHistory() { }
 
+    /** Historical MySQL DATE columns can contain this exact sentinel. Keep it in the source record. */
+    static boolean missingPlotDate(String value) {
+        return value == null || value.isBlank() || "0000-00-00".equals(value);
+    }
+
     /** Only the plotting projection may consult the authorized chart for a missing saved date. */
     static LocalDate plotBirthDate(String recorded, Supplier<Demographic> chart, int patient) {
-        if (!recorded.isBlank()) return LocalDate.parse(recorded, PLOT_DATE);
+        if (!missingPlotDate(recorded)) return LocalDate.parse(recorded, PLOT_DATE);
         var demo = chart.get();
         if (demo == null || !Integer.valueOf(patient).equals(demo.getDemographicNo())) {
             throw new SecurityException("Growth chart unavailable");
@@ -69,9 +74,7 @@ final class RourkeGrowthHistory {
             var birth = plotBirthDate(recorded, chart, patient);
             for (String name : saved.stringPropertyNames()) {
                 if (FIELD.matcher(name).matches()) {
-                    String value = saved.getProperty(name);
-                    if (name.contains("_date") && !value.isBlank()) LocalDate.parse(value, PLOT_DATE);
-                    graph.setProperty(name, value);
+                    copyPlotField(graph, name, saved.getProperty(name));
                 }
             }
             graph.setProperty("c_birthDate", birth.format(PLOT_DATE));
@@ -81,6 +84,14 @@ final class RourkeGrowthHistory {
         } catch (DateTimeException _) {
             throw new IllegalStateException("A valid date is required to plot growth");
         }
+    }
+
+    private static void copyPlotField(Properties graph, String name, String value) {
+        if (name.contains("_date")) {
+            if (missingPlotDate(value)) return;
+            LocalDate.parse(value, PLOT_DATE);
+        }
+        graph.setProperty(name, value);
     }
 
     /** A missing history is normal. A listed version that cannot be loaded must stop the print. */

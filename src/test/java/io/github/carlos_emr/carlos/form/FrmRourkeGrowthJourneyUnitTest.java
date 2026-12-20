@@ -196,6 +196,50 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(ints = {2009, 2017, 2020})
+    void shouldPlotDatedVisitsUsingTheChartBirth_whenImportedDatesAreZero(int edition) {
+        var zero = "0000-00-00";
+        var source = Map.of("c_birthDate", zero, "p3_date12m", zero, "p3_ht12m", "74", "p3_wt12m", "9.7",
+                "p4_date48m", edition == 2009 ? "2024-01-15" : "15/01/2024", "p4_ht48m", "108");
+        var saved = new Properties();
+        saved.putAll(source);
+        var release = mock(NativeFormRegistry.Definition.class);
+        try (var adapters = mockStatic(RourkeAdapter.class)) {
+            adapters.when(() -> RourkeAdapter.selected(null, 7, 42)).thenReturn(Optional.of(release));
+            adapters.when(() -> RourkeAdapter.selected2020(null, 7, 42)).thenReturn(Optional.of(release));
+            adapters.when(() -> RourkeAdapter.report(null, release, 7, 42)).thenReturn(saved);
+            FrmRecord formRecord = switch (edition) {
+                case 2009 -> {
+                    when(historical.findGrowthMeasurements(7, 42)).thenReturn(source);
+                    yield new FrmRourke2009Record();
+                }
+                case 2017 -> new FrmRourke2017Record();
+                case 2020 -> new FrmRourke2020Record();
+                default -> throw new IllegalArgumentException("Unknown edition");
+            };
+            formRecord.setGraphType("LENGTH");
+
+            var graph = formRecord.getGraph(null, 7, 42);
+
+            assertThat(graph).containsEntry("c_birthDate", "15/01/2020").containsEntry("__startDate", "15/01/2022")
+                    .doesNotContainKey("p3_date12m").containsEntry("p3_ht12m", "74").containsEntry("p3_wt12m", "9.7")
+                    .containsEntry("p4_date48m", "15/01/2024").containsEntry("p4_ht48m", "108");
+            assertThat(saved).containsEntry("c_birthDate", zero).containsEntry("p3_date12m", zero);
+        }
+    }
+
+    @Test
+    void shouldRefuseChartFallback_whenRecordedBirthIsOnlyPartlyZero() {
+        when(historical.findGrowthMeasurements(7, 42)).thenReturn(Map.of("c_birthDate", "2020-00-15"));
+        var formRecord = new FrmRourke2009Record();
+        formRecord.setGraphType("LENGTH");
+
+        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("A valid date is required to plot growth").hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2009, 2017, 2020})
     void stopsTheGraphIfTheListedHistoryCannotBeRead(int edition) throws Exception {
         var formRecord = recordFor(edition);
         formRecord.setGraphType("LENGTH");
