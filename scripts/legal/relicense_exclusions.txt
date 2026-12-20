@@ -1,0 +1,17 @@
+# Paths relicense_gpl3_headers.py never rewrites. fnmatch globs against the repository path
+# ("*" also crosses "/"); "name:" globs match the file name only. Text after "#" is the reason.
+database/*                         # write-protected (.claude/settings.json); Flyway checksums cover migration comments
+.github/*                          # write-protected; the owner applies workflow changes
+.git/*                             # git metadata
+src/main/webapp/library/*          # vendored third-party libraries keep their upstream notices
+*/vendor/*                         # vendored third-party code
+docs/static/javadoc/*              # generated JDK javadoc assets
+name:LICENSE*                      # licence texts, not notices
+name:COPYING*                      # licence texts, not notices
+src/main/webapp/gpl.txt            # licence text
+src/main/webapp/GPL-pt_BR.txt      # licence text
+docs/archive/3RDPARTYLICENSES      # third-party licence texts
+docs/legal/relicensing/*           # relicensing records quote earlier licences verbatim
+docs/security/cleanroom/*          # sealed clean-room records (owner decision 5)
+scripts/coverage/evidence/*        # hash-named evidence records
+scripts/legal/*                    # this tool and its fixtures
