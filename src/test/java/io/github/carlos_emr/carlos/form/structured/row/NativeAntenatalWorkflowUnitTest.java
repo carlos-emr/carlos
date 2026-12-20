@@ -83,6 +83,8 @@ class NativeAntenatalWorkflowUnitTest {
         assertNotEquals(invalid.fingerprint(), partial.fingerprint());
         assertEquals("2001-02-29", invalid.opening().values().columns().get(BIRTH));
         assertEquals("2001--29", partial.opening().values().columns().get(BIRTH));
+        var unrelatedChange = Map.of("pg1_moName", "Reviewed");
+        var invalidCorrection = Map.of(BIRTH, "31/04/2001");
         for (var row : List.of(invalid, partial, birthDraft(form, "0000", "0", "0"))) {
             var opening = row.opening();
             assertTrue(opening.issues().containsKey(BIRTH));
@@ -90,10 +92,10 @@ class NativeAntenatalWorkflowUnitTest {
             assertTrue(warning.contains("date of birth"));
             assertFalse(warning.contains(row.raw().get(BIRTH)));
             var rejected = assertThrows(IllegalArgumentException.class,
-                    () -> row.apply(fields, Map.of("pg1_moName", "Reviewed"), "123"));
+                    () -> row.apply(fields, unrelatedChange, "123"));
             assertEquals(warning, rejected.getMessage());
             assertThrows(IllegalArgumentException.class,
-                    () -> row.apply(fields, Map.of(BIRTH, "31/04/2001"), "123"));
+                    () -> row.apply(fields, invalidCorrection, "123"));
             assertEquals("2000-02-29", row.apply(fields, Map.of(BIRTH, "29/02/2000"), "123").get(BIRTH));
             assertNull(row.apply(fields, Map.of(BIRTH, ""), "123").get(BIRTH));
         }

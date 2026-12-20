@@ -211,7 +211,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         var patient = mock(RxPatientData.Patient.class);
         when(patient.getPrescribedDrugsUnique()).thenReturn(prescriptions);
         when(patient.getActiveAllergies()).thenReturn(new Allergy[0]);
-        try (var servlet = servlet(); var rx = mockStatic(RxPatientData.class);
+        try (var _ = servlet(); var rx = mockStatic(RxPatientData.class);
              var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(patient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
