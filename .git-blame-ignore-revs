@@ -1,5 +1,5 @@
 # Commits that only change licence notices; `git blame --ignore-revs-file .git-blame-ignore-revs`
 # (or `git config blame.ignoreRevsFile .git-blame-ignore-revs`) skips them.
 
-# release/2026.08: GPL-2.0-or-later file headers relicensed to GPL-3.0-or-later
+# release/2026.08: file header licence notices moved to GPL-3.0-or-later
 17e5471b51d477de84974a6a2764250157c19d46
