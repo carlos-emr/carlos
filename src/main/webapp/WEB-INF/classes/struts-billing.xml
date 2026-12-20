@@ -413,6 +413,7 @@
 
         <action name="billing/CA/BC/privateBilling/StatementPreview" class="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPrivateBillingStatement2Action" method="preview">
             <result name="preview">/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp</result>
+            <allowed-methods>preview</allowed-methods>
         </action>
 
         <action name="billing/CA/BC/support/BillingCodes" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewSupportBillingCodes2Action">

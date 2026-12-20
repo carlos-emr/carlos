@@ -64,7 +64,7 @@ CRITICAL = {
     "MariaDbDaoHarnessIntegrationTest": 1,
     "MeasurementDaoIntegrationTest": 1,
     "MeasurementsExtDaoIntegrationTest": 1,
-    "ProviderLabRoutingDaoIntegrationTest": 1,
+    "ProviderLabRoutingJpaDaoIntegrationTest": 3,
     "BillingONCHeader1DaoIntegrationTest": 1,
 }
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
