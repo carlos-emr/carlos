@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/core/EmailStatusResult.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "e1d3bf66dbfff7d91dc01f649922548c3a8ff086"
+  },
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/LocalSMTPEmailSender.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 84.0,
+    "instructions": 75.23,
+    "branches": 33.33,
+    "sourceBlob": "ab2a93633e476075eae29a4b5d04117bdcd55697"
+  },
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+}
