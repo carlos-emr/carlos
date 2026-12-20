@@ -95,6 +95,6 @@ node scripts/native-form-fhir-schema.cjs "$FHIR_SCHEMA" "$FORMS" "$ROURKE"
 python3 scripts/native-form-fhir-example.py
 ```
 
-The [release validation log](evidence/hl7-2026.08.json) covers all 63 resources against both the R4 core and SDC Advanced Rendering profiles, and the CARLOS extension against R4. This includes the two historical resources. The host preserves approved pre-SDC archives. All new exports include the version algorithm.
+The [release validation log](evidence/hl7-2026.08.json) covers all 64 Questionnaires against both the R4 core and SDC Advanced Rendering profiles, and the CARLOS extension against R4. This includes the three alternate layouts for the 2 Minute Walk, patient SF-36 and original Rourke. The host preserves approved pre-SDC archives. All new exports include the version algorithm.
 
 Run the [offline HL7 validation procedure](fhir/validation.md) to check R4 and the SDC Advanced Rendering Questionnaire profile. The [release evidence](evidence/hl7-validation.json) records exact resource digests, counts and limitations for Rourke 2017 and BC-AR 2020. The remaining catalogue has schema and projection checks only. External terminology validation, independent exchange and clinical release decisions remain separate.

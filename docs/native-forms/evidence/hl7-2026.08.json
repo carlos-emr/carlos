@@ -326,7 +326,7 @@
     {
       "resource": "carlos-forms/caregiver-sf36/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "d7f4c92efd6fcbf6e6e7b14ff822eb1ad6f29b029dfeeee47d6e5e08a44e7f7f",
+      "sha256": "e5e533f642060299e71fe7fadd4c5edf60746e20a2e8e6e2832368078644049a",
       "counts": {
         "information": 1,
         "warning": 2
@@ -335,7 +335,7 @@
     {
       "resource": "carlos-forms/caregiver-sf36/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "d7f4c92efd6fcbf6e6e7b14ff822eb1ad6f29b029dfeeee47d6e5e08a44e7f7f",
+      "sha256": "e5e533f642060299e71fe7fadd4c5edf60746e20a2e8e6e2832368078644049a",
       "counts": {
         "information": 2,
         "warning": 2
@@ -362,7 +362,7 @@
     {
       "resource": "carlos-forms/cesd/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "a2bc25ed8709e5530abda60f7658e694a784c87adb0aac04ee1055fd1fd5de84",
+      "sha256": "1236e1ec1b94496d88e43a2acabf49cac3bb68449e9c4637979c67e72d3e1d87",
       "counts": {
         "information": 1,
         "warning": 2
@@ -371,7 +371,7 @@
     {
       "resource": "carlos-forms/cesd/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "a2bc25ed8709e5530abda60f7658e694a784c87adb0aac04ee1055fd1fd5de84",
+      "sha256": "1236e1ec1b94496d88e43a2acabf49cac3bb68449e9c4637979c67e72d3e1d87",
       "counts": {
         "information": 2,
         "warning": 2
@@ -990,9 +990,27 @@
       }
     },
     {
+      "resource": "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "2e8a02747f5e37ce926158a04f6f0c55dbd29a6afd1900eb7be0286634d00b0c",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "2e8a02747f5e37ce926158a04f6f0c55dbd29a6afd1900eb7be0286634d00b0c",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
       "resource": "carlos-forms/sf36/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "5a6157217c08005fcf61aefec172c4a41fea692cacebd4444a35ba1b220ec81a",
+      "sha256": "8f0fa84f976c29c99594b8066f3cb03aee83ad7a01b330e88c43f034a384d856",
       "counts": {
         "information": 1,
         "warning": 2
@@ -1001,7 +1019,7 @@
     {
       "resource": "carlos-forms/sf36/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "5a6157217c08005fcf61aefec172c4a41fea692cacebd4444a35ba1b220ec81a",
+      "sha256": "8f0fa84f976c29c99594b8066f3cb03aee83ad7a01b330e88c43f034a384d856",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1046,7 +1064,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
       "profile": "core",
-      "sha256": "79b473c2cb1d7605b5c2e5217b41b1cf9d9c61a1827584e7866a4c5a1f9faa4c",
+      "sha256": "a39e1954ce4acf8f426dd84936506fd746696f64a4718b08c60fcd037f07af84",
       "counts": {
         "information": 1,
         "warning": 2
@@ -1055,7 +1073,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
       "profile": "sdc",
-      "sha256": "79b473c2cb1d7605b5c2e5217b41b1cf9d9c61a1827584e7866a4c5a1f9faa4c",
+      "sha256": "a39e1954ce4acf8f426dd84936506fd746696f64a4718b08c60fcd037f07af84",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1064,7 +1082,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "393e6f0a6c8e5babf6d3746d1fd652c02be0f20cfdbdcc3da30bdf3976e3764e",
+      "sha256": "b3b4fefe772e107f2976c8d9a0eace5bad9af10a3b71e68f762a02ed47dac569",
       "counts": {
         "information": 1,
         "warning": 2
@@ -1073,7 +1091,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "393e6f0a6c8e5babf6d3746d1fd652c02be0f20cfdbdcc3da30bdf3976e3764e",
+      "sha256": "b3b4fefe772e107f2976c8d9a0eace5bad9af10a3b71e68f762a02ed47dac569",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1153,8 +1171,29 @@
     }
   ],
   "limitations": [
-    "Offline validation cannot validate terminology bindings against a terminology server. All 63 Questionnaires report a BCP 47 warning.",
+    "Offline validation cannot validate terminology bindings against a terminology server. All 64 Questionnaires report a BCP 47 warning.",
     "Generated Questionnaires and the layout StructureDefinition have no narrative (dom-6). Rendering requires a compatible host.",
     "Validation checks FHIR structure and constraints. Clinical correctness, visual behaviour and storage safety require independent tests."
-  ]
+  ],
+  "verification": {
+    "previousReceiptSha256": "64f0f89a9eca95dcb5186443f265b98b89b5d54ccd066ba598a9137712e3159f",
+    "method": "The offline validator rechecked the layout, the six new or revised Questionnaires and the Rourke 2009 pilot. Results for 57 unchanged Questionnaires were retained after matching each SHA-256 digest against the previous receipt and package manifest.",
+    "questionnairesRechecked": [
+      "carlos-forms/caregiver-sf36/assets/questionnaire.json",
+      "carlos-forms/cesd/assets/questionnaire.json",
+      "carlos-forms/sf36/assets/questionnaire-unmarked.json",
+      "carlos-forms/sf36/assets/questionnaire.json",
+      "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
+      "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
+      "carlos-forms-rourke/rourke-2009/assets/questionnaire.json"
+    ],
+    "questionnairesRetained": 57,
+    "packageCommits": {
+      "carlos-forms": "f2973b5a5c52a0d88a008787bf1929f4453bb5ca",
+      "carlos-forms-rourke": "29d9db1f065d4521e1e1a799f37873a1b73aba03"
+    },
+    "qualificationCatalogSha256": "2c6e00e46ac9b80933cf5cbd65b474cb9e5432883edc5a4ad3fa63ef7fe70408",
+    "separatePilot": "rourke-2009",
+    "profileRunnerSha256": "d69744f489a8c290ae8faba5bc2d0d82ccf300ce8a845e85f13ca8e81a4d4a57"
+  }
 }
