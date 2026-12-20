@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Reconcile concrete annotated Java test sources with fresh Surefire families.
 
 Counts include nested, parameterized and dynamic executions. This supplements

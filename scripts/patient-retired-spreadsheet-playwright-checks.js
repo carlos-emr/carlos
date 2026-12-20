@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The unlinked patient spreadsheet action was retired for issue #3965. Authenticated
  * bookmarks and CSRF-valid POSTs must both reach a 404, without patient data or an XLS

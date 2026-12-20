@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Send and Archive (#6042): the compose page submits the reply once, with archiveAfterSend=1, and the server archives
 // the message replied to only after the reply is sent. The page used to archive it first with a background POST to
 // messenger/DisplayMessages, so a refused reply left it archived with no reply.

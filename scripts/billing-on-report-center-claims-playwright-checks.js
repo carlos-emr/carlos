@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The Ontario Billing Report Center as a user who is neither an administrator nor a doctor sees it.
  * Those two roles skip it for the new-report dashboard (ViewBillingReportCenter2Action), which is

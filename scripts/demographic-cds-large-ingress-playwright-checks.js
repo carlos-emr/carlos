@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Opt-in disposable deployment gate. Transfers are never import acceptances.
 const fs = require('node:fs');
 const path = require('node:path');

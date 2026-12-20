@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup walk of the document screens and the Inbox.
 // User path: Schedule > Inbox (list); Schedule > eDoc (provider document list); Master Record > Documents,
 // then the document's Edit popup (typing in its sub-class field to open the suggestions); the document

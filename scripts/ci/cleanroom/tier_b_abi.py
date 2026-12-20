@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Declarative, strictly alphabetical, zero-taint minimal ABI stubs for all 46 Track 1 + Option B Tier B classes.
 
 Every stub here was empirically verified via JVM bytecode constant-pool and JSP/Hibernate analysis

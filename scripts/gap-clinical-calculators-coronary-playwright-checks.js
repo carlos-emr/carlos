@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Gap check (clinical): the coronary artery disease risk calculator's ANSWERS, its paste into the
  * chart note, and the Framingham/UKPDS risk calculator.

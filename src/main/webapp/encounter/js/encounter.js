@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+ * Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
  * Modifications by CARLOS Contributors, 2026.
  *
  * CARLOS EMR - Encounter Page JavaScript

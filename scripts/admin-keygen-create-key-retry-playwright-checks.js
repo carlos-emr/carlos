@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Key Pair Creation on an install without the CARLOS key pair (issue #6009).
  * User path: Administration ▸ System Management ▸ Key Pair Generator ▸ Create New Key, which opens

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // The test process must run on the application host: LOCAL SMTP connects only to loopback.
 // Owns its patient/eForm/sender/consent/log rows; never uses an existing sender.
 const h = require('./lib/playwright-harness');

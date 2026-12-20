@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Does the presence of an explanation affect settlement independently of
 // payment? One new, isolated provider and one simulated remittance.

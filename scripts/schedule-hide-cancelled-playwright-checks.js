@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The day sheet's Hide/Show Cancelled button (toggleCancelled in provider/schedulePage.js.jsp): it hides the
  * cancelled appointments of the day sheet and keeps the choice in the browser (localStorage hideCancelled), so the

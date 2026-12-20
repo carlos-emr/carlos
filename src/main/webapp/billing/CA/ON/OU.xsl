@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-  SPDX-License-Identifier: GPL-2.0-or-later
+  SPDX-License-Identifier: GPL-3.0-or-later
 
   Clean-room XSLT 1.0 stylesheet rendering Ontario MOH Outside-Use / Service Detail (OU) XML reports.
 -->

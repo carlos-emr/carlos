@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Shared state of the classic chart scripts. Declare it without resetting an open editor.
 var ctx, providerNo, demographicNo, case_program_id, requireIssue, requireObsDate, strToday;
 var notesIncrement, maxNcId, notesLastBatchSize, savedNoteId, caseNote, origCaseNote, noteIssuesChanged;

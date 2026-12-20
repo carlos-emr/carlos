@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * Licensed under GPL version 2 or later.
+ * Licensed under GPL version 3 or later.
  */
 package io.github.carlos_emr.carlos.decision;
 

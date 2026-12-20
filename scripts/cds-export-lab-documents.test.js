@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Pins the #3946 export contract that cds-export-lab-documents-playwright-checks.js asserts
 // on a live download, so a weakened assertion fails here without a deployment.
 const test = require('node:test');

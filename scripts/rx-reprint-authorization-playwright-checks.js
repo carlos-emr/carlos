@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Reprint audit authorization (#3585), against a disposable CARLOS deployment.
  * Uses the standard BASE_URL, TEST_USER/TEST_PASSWORD/TEST_PIN and MYSQL_* contract.

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Synthetic schema-structure coverage only; GPL-2.0-or-later; CARLOS Contributors 2026. -->
+<!-- Synthetic schema-structure coverage only; GPL-3.0-or-later; CARLOS Contributors 2026. -->
 <cds:OmdCds xmlns:cds="cds" xmlns:dt="cds_dt">
   <cds:PatientRecord>
     <cds:Demographics>

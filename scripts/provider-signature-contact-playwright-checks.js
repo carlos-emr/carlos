@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * provider-signature-contact — coverage plan §2.2 (provider preferences: signature stamp and text
  * signature, and where clinical output shows them).

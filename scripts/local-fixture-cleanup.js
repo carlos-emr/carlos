@@ -1,4 +1,4 @@
-/** Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/** Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

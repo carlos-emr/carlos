@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Disease Registry status transitions and the registry report.
 // User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Disease Registry
 // popup ▸ Code Search / Add / start-date Update / Resolve / Delete; then

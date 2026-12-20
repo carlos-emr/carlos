@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Coverage plan §3.3 consultation-services-admin. User path: Schedule ▸ Consultations ▸
 // "Consultation configuration" popup (EctConTitlebar menu) ▸ Add Service / Show All Services /
 // Delete Services / Show All Institutions / Enable Consultation Request/Response, plus

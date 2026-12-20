@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors.
- * Licensed under the GNU General Public License, version 2 or later.
+ * Licensed under the GNU General Public License, version 3 or later.
  */
 package io.github.carlos_emr.carlos.provider.web;
 

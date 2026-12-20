@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 
 /** Invoice rows from pdftotext -layout, excluding patient details, dates and totals. */
 function statementInvoiceRows(text) {

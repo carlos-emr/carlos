@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Demographic Report Tool saved queries ("favourites").
  * User path: Schedule ▸ Report ▸ Demographic Report Tool ▸ Save Query; Load Query from the

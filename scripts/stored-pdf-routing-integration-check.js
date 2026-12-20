@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 // Isolated MariaDB proof using the repository's actual baseline and lock migration.
 // Run: CARLOS_DISPOSABLE_HOST=true STORED_PDF_TEST_CONTAINER=<owned-mariadb> node scripts/stored-pdf-routing-integration-check.js

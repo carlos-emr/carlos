@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Document description templates: the clinic-wide list (Administration ▸ Document Description
  * Template, admin/DisplayDocumentDescriptionTemplate?setDefault=true), a provider's own list (the

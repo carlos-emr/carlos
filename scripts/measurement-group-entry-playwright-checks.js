@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Modifications by CARLOS Contributors, 2026.
 // Coverage plan §2.5 measurement-group-entry: entering a measurement group from the E-Chart.
 //

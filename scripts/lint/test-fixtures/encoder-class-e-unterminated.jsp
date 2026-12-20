@@ -1,5 +1,5 @@
 <%--
-  Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+  Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
   Class E linear-time fixture: event attributes whose closing quote is missing.
   The lint must reject them quickly instead of backtracking exponentially; a
   regression times out the fixture run.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-partial-dates: a prescription whose start or written date is known only to the month or the year
 // (the card's "more" Start Date and Written Date take yyyy, yyyy-mm or yyyy-mm-dd).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ type a name ▸ Custom Drug ▸

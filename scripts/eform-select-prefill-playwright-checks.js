@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Verifies eForm <select> prefill from database tags (oscarDB=), dependent
  * database-tag binding (oscarDB="e$count#..."), and saved select restoration

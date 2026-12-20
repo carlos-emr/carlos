@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Issue #4715: opening a saved flowsheet reading shows it read-only with a Delete button. The
 // page used to disable EVERY control of #measurementForm, including the hidden CSRF-TOKEN field
 // CSRFGuard had put there, and a disabled control is not submitted, so Delete was refused with

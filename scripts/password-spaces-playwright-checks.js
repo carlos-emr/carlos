@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /* Changes an owned login's password through Preferences, preserving internal,
  * repeated, leading and trailing spaces, then authenticates in a fresh context.
  * Failed-password variants are covered by Java tests to avoid shared IP lockout.

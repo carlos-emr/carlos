@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Rx profile > Indication > archive one existing reason, or choose an existing
 // patient diagnosis and save it as the drug's indication. No typed entry URLs.
 const h=require('./lib/playwright-harness');

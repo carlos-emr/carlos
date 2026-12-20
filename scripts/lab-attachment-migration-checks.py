@@ -6,7 +6,7 @@ Run as a database account with CREATE/DROP DATABASE privileges:
 MYSQL_DEFAULTS_FILE may name a client option file. The connection uses the local socket.
 The randomly named test database is removed even when an assertion fails.
 """
-# Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
 import os
 from pathlib import Path
 import re

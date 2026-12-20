@@ -4,7 +4,7 @@
 Requires CREATE DATABASE access. MYSQL_HOST must be local; MYSQL_USER defaults
 to root. Credentials come from the client's option file or MYSQL_PWD.
 """
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 import hashlib
 import os
 from pathlib import Path

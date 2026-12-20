@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * HRM report list, print and attachment download, driven from the chart.
  * User path: Schedule > Search > Master Record > E-Chart > HRM Documents heading

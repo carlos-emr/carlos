@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Special characters and field lengths on the provider record forms (wave 6, boundary values).
  * User path: Schedule > Administration > User Management > Add a Provider Record > Search/Edit Provider Records >

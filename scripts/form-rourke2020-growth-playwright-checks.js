@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Coverage plan Phase 3 (Ontario): the Rourke 2020 well-baby record and the two growth charts. User path:
 // Schedule > Search > Master Record > E-Chart > Forms menu > <form> > type (and, on Rourke, import weights and
 // lengths through the measurement dialog) > Save (form/formname) > the saved record redisplayed in the same

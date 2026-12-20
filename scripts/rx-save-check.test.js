@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 
 // SearchDrug3.jsp's Save / Save And Print checks: an empty stash is refused, and a ticked ReRx

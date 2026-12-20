@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * schedule-template-day-sheet — coverage plan §2.3: a day template applied in Schedule Setting
  * reaches the provider's own day sheet. schedule-setting applies an existing template and checks

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 // Only the authorized workflow-enhanced page includes this script.
 document.addEventListener('DOMContentLoaded', () => {
     for (const day of document.querySelectorAll('.record-appointment-day')) {

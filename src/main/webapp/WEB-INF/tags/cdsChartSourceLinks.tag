@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%--
     CDS source links for the encounter chart: one short link to the imported clinical-note source
     fields and one to the additional clinical categories.

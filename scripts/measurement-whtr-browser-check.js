@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Real Chromium DOM/event regression for the measurement script resolved in the release/main merge.
 // No running application, database or patient data. The installed measurement-whtr check covers persistence.
 const assert = require('node:assert/strict');

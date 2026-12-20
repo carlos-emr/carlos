@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Browser regression check for Document Manager "Add Link" URL handling
  * (GitHub issue #3949), driven through the patient's eDoc report exactly as an

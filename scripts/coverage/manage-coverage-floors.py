@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Migrate legacy floors, import/measure selected source evidence, or emit remove tombstones without shared-file edits."""
 import argparse
 from pathlib import Path

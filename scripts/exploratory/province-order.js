@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // #7277. Opt-in Master Record and registration browser regression. Exercises both ISO lists
 // with real responses in reversed order. No Update Record or fixture writes.

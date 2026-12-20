@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Generate the unpublished performance-index convergence migration.
 
 Inputs are physical metadata from fresh Flyway reference databases (see

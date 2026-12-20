@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later.
+// Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later.
 'use strict';
 const test = require('node:test');
 const { execFileSync } = require('node:child_process');

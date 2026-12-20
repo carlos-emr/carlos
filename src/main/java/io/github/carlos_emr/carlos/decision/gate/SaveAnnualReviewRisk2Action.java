@@ -2,7 +2,7 @@
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
- * You may redistribute and/or modify it under GPL version 2 or later.
+ * You may redistribute and/or modify it under GPL version 3 or later.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos

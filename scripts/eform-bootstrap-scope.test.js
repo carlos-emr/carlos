@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 'use strict';
 // Issue #3944: the eForm renderers injected the full Bootstrap stylesheet into every eForm, and its
 // reboot rules (body margin and font, box-sizing on every element, table and heading margins) moved

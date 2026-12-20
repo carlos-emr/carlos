@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // The prescribing card's page code around #4996, #5000, #5002, #5003 and #5004, run from the
 // JSP sources with stand-ins for the DOM and CarlosAjax:
 //  - choosing a favourite does not re-parse its directions (which cleared a saved PRN flag);

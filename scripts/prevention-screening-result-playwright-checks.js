@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Screening preventions record a result. The screening layout (PAP, MAM, FOBT, PSA, HPV-CERVIX, BMD, COLONOSCOPY and
  * the other PAPMAM items in PreventionItems.xml) has a Result box, Pending / Normal / Abnormal / Other with a reason,

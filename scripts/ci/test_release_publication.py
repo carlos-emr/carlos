@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Publication refuses stale, skipped, changed, forged or incomplete qualification."""
 from functools import partial
 import json

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // report-by-template: coverage plan §3.6 `report-by-template` (template lifecycle and output).
 // User path: Schedule ▸ Administration ▸ Reports ▸ Report by Template (the admin #myFrame iframe)
 //   ▸ Add Template (upload) ▸ Template Library ▸ template ▸ Run Query ▸ Export to CSV / XLSX

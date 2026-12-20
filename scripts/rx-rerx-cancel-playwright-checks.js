@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-rerx-cancel: the ReRx confirmation box on the Rx page (SearchDrug3.jsp). Ticking a profile drug's ReRx box
 // adds it to the session's ReRx list (rx/WriteScript updateReRxDrug addToReRxDrugIdList) and shows the box with
 // Cancel and Stage medication. Cancel (cancelAndClearSelection) takes each ticked drug off the list again

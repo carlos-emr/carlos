@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Coverage plan §2.5: diagnosis search/add/resolve/delete and the clinical
 // flowsheet the diagnosis enables. Never seed the diagnosis being tested.
 const { assert, withExpectedDialogs } = require('./lib/playwright-harness');

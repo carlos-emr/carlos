@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 document.getElementById('cppPreferences').addEventListener('submit', function (event) {
     const positions = Array.from(this.querySelectorAll('select'), select => select.value);
     for (const row of [1, 2]) {

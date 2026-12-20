@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Follow Chart -> Calculators -> About / Licence through actual popup links.
 // Check the deployed build identity and close controls, not merely HTTP 200.
 // EXPECTED_BUILD_VERSION optionally pins the exact WAR version under test.

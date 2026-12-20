@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // rx-static-script-pickup: the pick-up line of a saved prescription, on the static script (rx/ViewStaticScript2,
 // StaticScript2.jsp) and on the drug record it links to (rx/ViewDisplayRxRecord, DisplayRxRecord.jsp). A pick-up date
 // saved without a time is stored at midnight and should show as the date alone; a pick-up time shows as a time.

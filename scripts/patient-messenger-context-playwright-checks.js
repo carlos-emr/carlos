@@ -2,7 +2,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors.
  * Modifications by CARLOS Contributors, 2026.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Search -> Master Record -> E-Chart -> Messenger tab (not the + composer).
  * Open two patients in one session and sort each inbox in both directions.

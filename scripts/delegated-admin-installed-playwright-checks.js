@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Installed-deployment companion to delegated-admin-boundaries (#6860). That check reads the
  * sources and drives a loopback fixture; this one signs in to a real installation as a delegated

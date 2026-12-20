@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Clean-Room v2 Role B session exporter & positive-allowlist auditor (F7).
 
 Parses Antigravity (`transcript_full.jsonl`), Claude Code, and OpenAI/Codex session transcripts,

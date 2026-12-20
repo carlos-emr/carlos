@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // #7277. Only on a disposable Ontario demo. See docs/ui-tests/ontario-7277.md.
 'use strict';

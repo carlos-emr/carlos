@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * BC Manage Teleplan's Manually Set Sequence #: the number the next Teleplan claim file goes out with
  * (property teleplan_sequence). billing-bc-teleplan-file reads and restores the property; no check

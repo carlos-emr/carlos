@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * E-Chart print: does the PDF carry each note's text exactly as stored?
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ the control-panel printer icon ▸ Print all ▸ Print.

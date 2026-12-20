@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Coverage plan §3.4 prevention-admin: the prevention administration surfaces.
 // User paths: E-Chart ▸ Preventions ▸ Enable Print ▸ Print (prevention/printPrevention PDF);
 // Schedule ▸ Administration ▸ Add Prevention Lot number ▸ Add ▸ View Lots for ▸ lot ▸ Delete,
