@@ -315,6 +315,60 @@ function savedLocation(id, appointment = true) {
         (appointment ? '&appointmentNo=21' : '');
 }
 
+async function delayedDraft(browser, mount, control, outcome) {
+    const {page, close, post, requests} = await open(browser, mount);
+    const later = 'Unsaved later note <&> É';
+    const receipt = control === exit ? exited : saved;
+    const {promise, resolve} = Promise.withResolvers();
+    try {
+        await page.evaluate(() => {
+            const refresh = window.refreshEncounterForms;
+            window.chartEvents = [];
+            window.refreshEncounterForms = (popup, patient) => {
+                window.chartEvents.push(['refresh', popup === window, patient]);
+                refresh(popup, patient);
+            };
+            window.completeEncounterForm = () => window.chartEvents.push(['complete']);
+            window.close = () => window.chartEvents.push(['close']);
+        });
+        await post(async route => {
+            await promise;
+            if (outcome === 'unavailable') return route.fulfill({status: 503, body: ''});
+            return route.fulfill({json: outcome === 'confirmed' ? receipt : {...receipt, patient: 43}});
+        }, control);
+        // A pending script can still update a control after the inert form was serialized.
+        assert(await page.locator('#native-form').evaluate(form => form.inert));
+        await page.locator('#item-note').evaluate((field, note) => { field.value = note; }, later);
+        assert.deepEqual(await page.evaluate(() => window.chartEvents), []);
+        resolve();
+        const recovery = page.locator('#native-retained-draft');
+        if (outcome === 'confirmed') {
+            await recovery.waitFor();
+            assert.match(await recovery.textContent(), /Saved revision 100.*Later changes may still be unsaved/);
+            assert.deepEqual(await recovery.locator('dd pre').allTextContents(), [later]);
+            assert(await page.locator('#native-form').evaluate(form => form.inert));
+            assert.equal(await page.locator('[name=formId]').inputValue(), '100');
+            assert.equal(await page.locator('[name=structuredEditor]').inputValue(), '');
+            assert.equal(page.url(), savedLocation(100));
+            assert.deepEqual(await page.evaluate(() => window.chartEvents), [['refresh', true, '42']]);
+        } else {
+            await page.locator('#native-form:not([inert])').waitFor();
+            await page.locator('#status.alert-danger').filter({hasText: /Could not confirm the save/}).waitFor();
+            assert.equal(await recovery.count(), 0);
+            assert.equal(await page.locator('[name=formId]').inputValue(), '99');
+            assert.equal(await page.locator('[name=structuredEditor]').inputValue(), 'fixture');
+            assert.equal(page.url(), origin + '/form/launch');
+            assert.deepEqual(await page.evaluate(() => window.chartEvents), []);
+        }
+        assert.equal(await page.locator('#item-note').inputValue(), later);
+        assert.equal(await unloadAllowed(page), false);
+        assert.equal(requests.length, 1);
+    } finally {
+        resolve();
+        await close();
+    }
+}
+
 async function autosaveHistory(browser, mount) {
     for (const source of ['0', '99']) {
         const {page, close, requests} = await open(browser, mount, {autosave: true});
@@ -534,6 +588,12 @@ module.exports = async function manualSaveChecks(browser, mount) {
     await untouchedPresetReports(browser, mount);
     await preparationFailure(browser, mount);
     await blockedClose(browser, mount);
+    for (const control of [save, exit]) {
+        for (const outcome of ['confirmed', 'unavailable', 'wrong-patient']) {
+            await delayedDraft(browser, mount, control, outcome);
+        }
+    }
+    console.log('PASS retained drafts refresh the same chart once after confirmed Save or Save and Exit');
     await autosaveHistory(browser, mount);
     await blockedHistory(browser, mount);
     console.log('PASS untouched preset save and print unload guard, missing receipt, exact retry and preview failure');

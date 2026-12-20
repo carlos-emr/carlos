@@ -2133,6 +2133,12 @@ async function printCoverageChecks(browser) {
     await page.locator('.report').click();
     assert.deepEqual(await page.evaluate(() => window.requests), ['/plot']);
     const print = page.locator('[data-action="browserPrint"]');
+    const note = page.locator('#item-note');
+    const assertChartNote = async stage => {
+        assert(await note.isVisible(), `Chart note hidden ${stage}`);
+        assert.equal(await note.inputValue(), data.record.note, `Chart note changed ${stage}`);
+    };
+    await assertChartNote('before Print');
     await print.click();
     const dialog = page.locator('#print-coverage');
     assert.deepEqual(await dialog.locator('li').allTextContents(), ['Answer <one>', 'Notes']);
@@ -2140,18 +2146,20 @@ async function printCoverageChecks(browser) {
     await dialog.getByRole('button', {name: 'Cancel'}).click();
     await dialog.waitFor({state: 'detached'});
     assert.deepEqual(await page.evaluate(() => window.requests), ['/plot']);
+    await assertChartNote('after Cancel');
     await print.click();
     await dialog.getByRole('button', {name: 'Continue to print'}).click();
     await dialog.waitFor({state: 'detached'});
     assert.deepEqual(await page.evaluate(() => window.requests), ['/plot', '/reports/current']);
-    await page.locator('#item-note').fill('');
+    await assertChartNote('after Continue to print');
+    await note.fill('');
     await page.clock.runFor(20001);
     await page.getByText(/Autosaved at/).waitFor();
     await print.click();
     assert.equal(await dialog.count(), 0);
     assert.deepEqual(await page.evaluate(() => window.requests), ['/plot', '/reports/current', '/reports/new']);
     await close();
-    console.log('PASS conditional print coverage, no answer disclosure, cancellation, graph isolation and refreshed coverage');
+    console.log('PASS print dialog lists labels only, chart note stays visible and unchanged after Cancel and Continue, graph isolation and refreshed coverage');
 }
 
 async function nativeBrowserChecks(browser) {
