@@ -53,6 +53,39 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         return rx;
     }
 
+    // The plan's shared helper takes (sig, form, dosage); this class's own prescription(...)
+    // already takes three strings in another order, so the shared one is named for its product.
+    private static Prescription prescriptionOfProduct(String sig, String form, String dosage) {
+        var rx = new Prescription(0, null, 0);
+        rx.setSpecial(sig);
+        rx.setDrugForm(form);
+        rx.setDosage(dosage);
+        rx.setQuantity("0");
+        rx.setRoute("");
+        return rx;
+    }
+
+    // A later sentence that limits, totals or describes the course is not a second dose: the route,
+    // frequency and quantity of the first sentence stay (base values). A later sentence with its own
+    // dose (the last rows) still withholds the frequency and quantity, but keeps the route written
+    // in the first sentence.
+    @ParameterizedTest(name = "{0} keeps {1} {2}, quantity {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 2 tablets PO QID prn pain x 5 days. Max. 8 tablets/day     | PO | QID | 40",
+            "Take 1 tablet PO BID x 7 days. Total: 14 tablets                | PO | BID | 14",
+            "Take 1 tablet PO BID x 7 days. Strength: 500 mg                 | PO | BID | 14",
+            "Take 1 tablet PO Q6H prn x 5 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
+            "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
+            "Take 1 tab PO BID x 7 days. Take 2 tabs QHS x 7 days            | PO | '' | 0"
+    })
+    void shouldKeepTheSchedule_whenALaterSentenceIsANote(String sig, String route, String frequency, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEqualTo(route);
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
     // The last three columns express the minimum and maximum administered amount over a
     // common denominator. Keep the expected arithmetic integral through the final ceiling.
     @ParameterizedTest(name = "{0} with {1} {2}")
@@ -221,7 +254,6 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in total. | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 4 tablets per day. | 28",
             "Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h. | 0",
-            "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum of 2 tablets in any 24-hour period. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed two tablets per day. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 4 tablets per 24 hours. | 28",

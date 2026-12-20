@@ -137,6 +137,27 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
+    @DisplayName("should classify a later labelled ceiling, total or strength as a note, not a dose")
+    void shouldClassifyLabelledNotes_whenALaterSentenceOpensWithALabel() {
+        assertThat(splitter.splitClauses("Take 2 tablets PO QID x 5 days. Max. 8 tablets/day"))
+                .extracting(SigClause::kind)
+                .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.DAILY_LIMIT);
+        assertThat(splitter.splitClauses("Take 1 tablet PO BID x 7 days. Total: 14 tablets"))
+                .extracting(SigClause::kind)
+                .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.SUPPLY);
+        assertThat(splitter.splitClauses("Take 1 tablet PO BID x 7 days. Strength: 500 mg"))
+                .extracting(SigClause::kind)
+                .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.COUNSELING);
+        for (String note : List.of("Max. 8 tablets/day", "Maximum: 2 tablets per 24 hours.", "Total: 14 tablets",
+                "Strength: 500 mg")) {
+            assertThat(splitter.hasLaterSentenceDose("Take 1 tablet PO Q6H x 5 days. " + note)).as(note).isFalse();
+        }
+        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Take 2 tabs QHS x 7 days")).isTrue();
+        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 8 tablets/day. Take 2 tabs QHS"))
+                .isTrue();
+    }
+
+    @Test
     @DisplayName("should recognize the end of a course when stop is followed by an exclamation mark or semicolon")
     void shouldRecognizeTaperEnd_whenStopEndsWithOtherPunctuation() {
         for (String sig : List.of(

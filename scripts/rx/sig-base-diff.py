@@ -224,8 +224,11 @@ TEST_SUPPLY = words(r'\b(?:test\s+)?strips?\b|\blancets?\b|\bcuff\b|\bglucomet(?
                     r'(?:glucose|sugars?|bp|blood\s+pressure)\b')
 THEN_NON_DOSE = words(r'\bthen\s+(?:rinse|spit|gargle|stop|discontinue|swallow|wash|wipe|repeat|reassess)\b')
 LAB_THRESHOLD = words(r'\b(?:inr|a1c|hba1c|glucose|potassium|k|sbp|dbp|hr|bp)\s*(?:==?|!=|<=?|>=?)\s*(\d+(?:\.\d+)?)')
-LATER_SENTENCE_NOTE = words(SENTENCE_BREAK + r'\s*(?:max(?:imum)?\.?|total:?|strength:?|qty:?|quantity:?)'
-                            r'\s*\d+(?:\.\d+)?(?:\s*-\s*\d+)?\s*(?:tab(?:let)?s?|caps?(?:ule)?s?|puffs?|drops?|gtts?|units?|mg|ml)\b')
+NOTE_AMOUNT = r'\s*\d+(?:\.\d+)?(?:\s*-\s*\d+)?\s*(?:tab(?:let)?s?|caps?(?:ule)?s?|puffs?|drops?|gtts?|units?|mg|ml)\b'
+# A later sentence that is a ceiling, a total or the strength: "Max. 2 tablets", "Total: 14 tablets".
+LATER_SENTENCE_NOTE = words(SENTENCE_BREAK + r'\s*(?:max(?:imum)?\.?|total:?|strength:?)' + NOTE_AMOUNT)
+# A later supply line with a count: "Qty:30-60 tablets".
+LATER_SUPPLY_COUNT = words(SENTENCE_BREAK + r'\s*(?:qty:?|quantity:?)' + NOTE_AMOUNT)
 # The route codes the base parser chose among, by its priority order; PO also as "p.o." and "per os".
 ROUTE_WORD = {code: words(r'(?<![\w.])' + pattern + r'(?![\w])') for code, pattern in (
     ('PO', r'(?:po|p\.o\.|per\s+os|orally|by\s+mouth)'), ('SL', 'sl'), ('IM', 'im'), ('SC', 'sc'), ('PATCH', 'patch'),
@@ -1082,11 +1085,13 @@ rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or
                row.now['sites'] == '2' or (row.now['sites'] == '1' and row.now['route'].upper().replace('.', '') == 'OS'))}))
 
 rule('R2', 'A note in a later sentence with a number and a unit ("Max. 2 tablets per 24 hours", '
-     '"Total: 14 tablets", "Strength: 500 mg", "Qty: 10.0 mL") is read as a second dose: the route, '
-     'frequency and quantity are dropped, or an eye product gets the frequency clarification',
-     'Regression: the note limits or describes the course; it is not a dose. Fixed in Task 4.',
+     '"Total: 14 tablets", "Strength: 500 mg") is read as a second dose: the route, frequency and '
+     'quantity are dropped, or an eye product gets the frequency clarification',
+     'Regression: the note limits or describes the course; it is not a dose. Fixed in Task 4. A hold or '
+     'dose change written beside the note still withholds the schedule (B07); a supply line with a '
+     'count ("Qty:30-60 tablets") is N13.',
      '#7327 (fixed in Task 4)',
-     has(LATER_SENTENCE_NOTE),
+     lambda row: bool(LATER_SENTENCE_NOTE.search(row.sig)) and not HOLD_OR_CHANGE.search(row.sig),
      lambda row: frequency_dropped(row) or route_dropped(row)
      or (row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE),
      WITHHELD)
@@ -1157,15 +1162,17 @@ rule('N05', 'Defect: "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase
      and row.now['min'] != row.base['min'] and row.now['min'] not in written_numbers(row),
      merge(each(DOSE, lambda name: now_equals(name, lambda row: 1.0)), WITHHELD))
 
-rule('N06', 'Defect: a taper whose first step names two routes ("Inject ½ supp po b.i.d. PRN x 3 days, '
-     'then 2 tabs OD x 5 days") saves no route',
-     'Not intended; to be fixed. The base parser saved po; R3 covers a route that is replaced, this '
-     'row loses it.',
+rule('N06', 'Defect: a taper whose first step names two routes and ends "b.i.d. PRN" ("Inject ½ supp po '
+     'b.i.d. PRN x 3 days, then 2 tabs OD x 5 days") is read as two sentences with two doses: the `OD` '
+     'question of the second step is not asked',
+     'Not intended; to be fixed. "PRN" after "b.i.d." goes on with the same step, and the base parser '
+     'asked whether `OD` meant the right eye or once daily. Since Task 4 the first step\'s route is kept; '
+     'that it is the first written (supp) and not the base parser\'s po is R3.',
      '#7327 (to be scheduled)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and route_position(row, 'PO') is not None
      and route_position(row, 'SUPP') is not None,
-     route_dropped,
-     merge({'route': gone('route')}, messages(removes=(OD_MESSAGE,))))
+     lambda row: OD_MESSAGE in row.base['viol'] and OD_MESSAGE not in row.now['viol'],
+     messages(removes=(OD_MESSAGE,)))
 
 rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 tabs OD x 5 days" on a '
      'tablet product with no strength saves a dose of 1 and one 10-day schedule',
@@ -1260,6 +1267,20 @@ rule('N12', 'Defect: a taper whose first step is an amount in units with an `OU`
      and blank(row.base['clar']) and blank(row.now['clar']),
      merge({'freq': gone('freq'), 'dur': course_shortened,
             'findDur': either(gone('findDur'), findDur_follows_course)},
+           messages(adds=(STEP_MESSAGE,))))
+
+rule('N13', 'Defect: on an eye product, a supply line with a count after directions with no schedule '
+     '("Take as directed", then "Qty:30-60 tablets" on the next line) is read as a second dosing step: '
+     'the save asks for one supported frequency per step and no eye site is counted',
+     'Not intended; to be fixed. The count is a supply, not a dose; the base parser asked nothing and '
+     'counted one site. Task 4 made the later-sentence ceilings, totals and strengths notes (R2); '
+     'reading every supply line as a note instead moves about 250 other rows away from the base '
+     'parser\'s answers, so this needs its own change.',
+     '#7327 (to be scheduled)',
+     lambda row: is_eye_product(row) and bool(LATER_SUPPLY_COUNT.search(row.sig)),
+     lambda row: blank(row.base['freq']) and blank(row.now['freq'])
+     and row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE,
+     merge({'sites': lambda row: row.now['sites'] == '0' and row.base['sites'] != '0'},
            messages(adds=(STEP_MESSAGE,))))
 
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',

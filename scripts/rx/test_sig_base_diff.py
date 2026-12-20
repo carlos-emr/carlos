@@ -241,5 +241,27 @@ class SigBaseDiffTest(unittest.TestCase):
         # N12 says the course is the first step's: a course that is not written is not explained.
         self.assertEqual(self.classify_one(sig, base, dict(now, dur='5D', findDur='5')), ({}, 1))
 
+    def test_later_sentence_ceiling_beside_a_hold_is_the_hold(self):
+        sig = 'Take 1 tablet PO every 6 hours for 7 days. Maximum 4 tablets per day. Hold if HR < 60'
+        base = dict(PLAIN, freq='Q6H', qty='28', dur='7D', findDur='7')
+        now = dict(base, route='', freq='', qty='0', sites='0', whole='<null>')
+        # A hold anywhere withholds the schedule (B07); R2 is only the note read as a dose.
+        self.assertEqual(self.classify_one(sig, base, now), ({'B07': 1}, 0))
+        self.assertEqual(self.classify_one(sig.rsplit('.', 1)[0] + '.', base, now), ({'R2': 1}, 0))
+
+    def test_supply_count_on_an_eye_product_is_a_recorded_defect(self):
+        sig = 'Take as directed\\nQty:30-60 tablets Repeats:0'
+        step = ledger.STEP_MESSAGE
+        base = dict(NO_DOSE, meth='Take', ex='0/1', exmin='0/1', sites='1')
+        now = dict(base, sites='0', viol='[%s]' % step, clar=step)
+        rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, base, 'OPHTHALMIC SOLUTION')]),
+                                ledger.read_dump_lines([line(sig, now, 'OPHTHALMIC SOLUTION')]))
+        claims, _, unclassified = ledger.classify(rows)
+        self.assertEqual((len(claims['N13']), unclassified), (1, []))
+        # N13 says no eye site is counted: a second site is not explained.
+        rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, base, 'OPHTHALMIC SOLUTION')]),
+                                ledger.read_dump_lines([line(sig, dict(now, sites='2'), 'OPHTHALMIC SOLUTION')]))
+        self.assertEqual(len(ledger.classify(rows)[2]), 1)
+
 if __name__ == '__main__':
     unittest.main()

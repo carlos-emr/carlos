@@ -196,9 +196,15 @@ public final class ScheduleParser {
                 ? condition.end() : dosing.length();
         if ((afterDose < dosing.length() && hasSchedule(dosing.substring(afterDose)))
                 || splitter.hasConditionalRate(instructions, dosing.length(), instructions.length())
-                || splitter.findAdditionalDose(instructions, afterDose, instructions.length()) != null
-                || splitter.hasLaterSentenceDose(dosing)) {
+                || splitter.findAdditionalDose(instructions, afterDose, instructions.length()) != null) {
             return new ScheduleResult("", null, "", eyeContext ? CLARIFY_FREQUENCY : null);
+        }
+        if (splitter.hasLaterSentenceDose(dosing)) {
+            // Two sentences, two schedules: no single frequency can be multiplied. The route the
+            // first sentence names still applies to the course, as the base parser saved it.
+            String firstSentence = dosing.substring(0, splitter.firstSentenceBreak(dosing, 0, dosing.length()));
+            String route = readAdministration(instructions, firstSentence, eyeContext).route();
+            return new ScheduleResult(route, null, "", eyeContext ? CLARIFY_FREQUENCY : null);
         }
         ScheduleResult intermittent = readIntermittentSchedule(instructions, dosing, eyeContext);
         return intermittent != null ? intermittent : readAdministration(instructions, dosing, eyeContext);

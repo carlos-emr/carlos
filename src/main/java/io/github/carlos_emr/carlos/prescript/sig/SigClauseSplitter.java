@@ -70,8 +70,12 @@ public final class SigClauseSplitter {
     private static final Pattern LAB_ORDER_MEASUREMENT = Pattern.compile(
             "\\bblood\\h++(?:work|tests?)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern SENTENCE_PUNCTUATION = Pattern.compile("[;!?\\r\\n]|\\.(?=\\s|\\z)");
+    /**
+     * Abbreviations whose dot never ends a sentence: the dosing abbreviations ({@code p.o.},
+     * {@code tab.}) and {@code max.}, which opens a daily ceiling ({@code Max. 2 tablets per day}).
+     */
     private static final Pattern DOSING_ABBREVIATION = Pattern.compile(
-            "\\b(?:p\\.o|s\\.l|i\\.m|s\\.c|tabs?|caps?)\\z", Pattern.CASE_INSENSITIVE);
+            "\\b(?:p\\.o|s\\.l|i\\.m|s\\.c|tabs?|caps?|max)\\z", Pattern.CASE_INSENSITIVE);
     /**
      * The dotted schedule, site and time abbreviations the lexer reads as one token
      * ({@code b.i.d.}, {@code o.u.}, {@code p.r.n.}, {@code a.m.}), without their final dot.
@@ -271,6 +275,18 @@ public final class SigClauseSplitter {
     private static final Pattern LEADING_INLINE_SUPPLY =
             Pattern.compile("^" + SUPPLY + INLINE_SUPPLY, Pattern.CASE_INSENSITIVE);
 
+    /**
+     * A labelled note that opens a sentence: a ceiling ({@code Max.}, {@code Maximum:}), a total
+     * ({@code Total: 14 tablets}) or the product strength ({@code Strength: 500 mg}). It limits or
+     * describes the course and is not a dose, whatever number and unit follow it.
+     */
+    private static final Pattern LABELLED_NOTE = Pattern.compile(
+            "(?:(?<limit>max(?:imum)?+)|(?<total>total)|strength)\\h*+[.:]", Pattern.CASE_INSENSITIVE);
+
+    /** The clause kinds a later sentence must have to count as a second dose. */
+    private static final Set<ClauseKind> DOSE_KINDS =
+            Set.of(ClauseKind.ADMINISTRATION, ClauseKind.HOLD, ClauseKind.MODIFICATION);
+
     private static final Set<String> TAPER_END_MARKERS = Set.of("stop", "discontinue", "d/c", "dc");
 
     private final SigLexer lexer;
@@ -366,6 +382,11 @@ public final class SigClauseSplitter {
     private ClauseKind classifyClause(String slice, List<SigToken> tokens, boolean afterStepJoin) {
         if (afterStepJoin && isTaperEndMarker(slice)) {
             return ClauseKind.TAPER_END_MARKER;
+        }
+        Matcher label = LABELLED_NOTE.matcher(slice);
+        if (label.lookingAt()) {
+            return label.group("limit") != null ? ClauseKind.DAILY_LIMIT
+                    : label.group("total") != null ? ClauseKind.SUPPLY : ClauseKind.COUNSELING;
         }
         if (hasDoseHold(slice, 0, slice.length())) {
             return ClauseKind.HOLD;
@@ -736,15 +757,61 @@ public final class SigClauseSplitter {
 
     /**
      * Returns {@code true} when a second sentence inside {@code dosing} introduces an additional dose.
+     * A later sentence counts only when it is itself a dose, a hold or a dose change; a note with a
+     * number and a unit ({@code Max. 8 tablets/day}, {@code Total: 14 tablets},
+     * {@code Strength: 500 mg}) limits or describes the course and is not a second dose.
      *
      * @param dosing String dosing clause text
      * @return boolean {@code true} when a later sentence adds a dose
      */
     public boolean hasLaterSentenceDose(String dosing) {
         int sentenceBreak = firstSentenceBreak(dosing, 0, dosing.length());
-        return sentenceBreak >= 0
-                && hasSchedule(dosing.substring(0, sentenceBreak))
-                && findAdditionalDose(dosing, sentenceBreak + 1, dosing.length()) != null;
+        if (sentenceBreak < 0 || !hasSchedule(dosing.substring(0, sentenceBreak))) {
+            return false;
+        }
+        return hasDoseSentence(dosing, sentenceBreak + 1);
+    }
+
+    /**
+     * Returns {@code true} when {@code text} from {@code from} on holds an additional dose, a hold
+     * or a dose change ({@link #findAdditionalDose}) in a sentence that is itself a dose, a hold or
+     * a dose change. A dose-like number in a note sentence ({@code Max. 8 tablets/day}) is not one.
+     */
+    private boolean hasDoseSentence(String text, int from) {
+        int length = text.length();
+        int searchFrom = from;
+        int sentenceStart = from;
+        TextSpan dose;
+        while ((dose = findAdditionalDose(text, searchFrom, length)) != null) {
+            // The sentence that holds the dose's last character: a dose found at a sentence's
+            // opening punctuation (". 2 tabs") belongs to the sentence it opens.
+            int sentenceEnd = sentenceEnd(text, sentenceStart);
+            while (sentenceEnd < dose.end()) {
+                sentenceStart = sentenceEnd + 1;
+                sentenceEnd = sentenceEnd(text, sentenceStart);
+            }
+            if (isDoseSentence(text, sentenceStart, sentenceEnd)) {
+                return true;
+            }
+            if (sentenceEnd >= length) {
+                return false;
+            }
+            // Search on from the break, so a dose its punctuation opens is still found.
+            searchFrom = sentenceEnd;
+            sentenceStart = sentenceEnd + 1;
+        }
+        return false;
+    }
+
+    private int sentenceEnd(String text, int start) {
+        int next = firstSentenceBreak(text, start, text.length());
+        return next < 0 ? text.length() : next;
+    }
+
+    private boolean isDoseSentence(String text, int start, int end) {
+        String sentence = text.substring(start, end).strip();
+        List<SigToken> tokens = lexer.tokenize(sentence);
+        return !tokens.isEmpty() && DOSE_KINDS.contains(classifyClause(sentence, tokens, false));
     }
 
     /**
