@@ -52,7 +52,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-/** Exercise the legacy writer with updatable result sets. Only the Spring lookups and configuration are mocked. */
+/** Exercise the legacy writer with updatable result sets. Simulate the read-only flag H2 ignores. */
 @DisplayName("Rourke 2009 full-post history")
 @Tag("integration")
 @Tag("form")
@@ -476,16 +476,30 @@ class Rourke2009ChoiceHistoryIntegrationTest {
     }
 
     @Test
-    void shouldRefuseHistoryReadsWithoutTheWritableTransactionNeededForTheAppend() throws SQLException {
-        var post = submitted();
-        assertThat(keeper.getAutoCommit()).isTrue();
-        // An unrelated open transaction does not make this independent connection safe to use.
-        assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, post))
+    void shouldRefuseAManualConnectionWithoutASpringTransaction() throws SQLException {
+        // A local JDBC transaction alone must not satisfy the Spring transaction guard.
+        keeper.setAutoCommit(false);
+        assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, submitted()))
                 .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction");
+    }
+
+    @Test
+    void shouldRefuseAnAutoCommitConnectionEvenInsideASpringTransaction() throws SQLException {
+        assertThat(keeper.getAutoCommit()).isTrue();
         new TransactionTemplate(transactions).executeWithoutResult(status ->
-                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, post))
+                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(keeper, submitted()))
                         .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction"));
-        assertThat(jdbc.queryForObject(COUNT, Integer.class)).isEqualTo(3);
+    }
+
+    @Test
+    void shouldRefuseAReadOnlyConnectionInsideASpringTransaction() throws SQLException {
+        // H2 ignores setReadOnly. Isolate this condition from both transaction checks.
+        var readOnly = mock(Connection.class);
+        when(readOnly.getAutoCommit()).thenReturn(false);
+        when(readOnly.isReadOnly()).thenReturn(true);
+        new TransactionTemplate(transactions).executeWithoutResult(status ->
+                assertThatThrownBy(() -> Rourke2009ChoiceHistory.retained(readOnly, submitted()))
+                        .isInstanceOf(SQLException.class).hasMessageContaining("writable transaction"));
     }
 
     @Test
@@ -498,8 +512,12 @@ class Rourke2009ChoiceHistoryIntegrationTest {
 
     @Test
     void shouldNeverUseANewVisitSentinelAsThePatientIdentifier() {
+        // Even a matching chart and a request for a new visit must not admit patient zero.
+        assertThat(jdbc.update("INSERT INTO demographic VALUES (0)")).isOne();
         var post = submitted();
         post.setProperty(PATIENT, "0");
+        post.setProperty(FORM_ID, "0");
+        post.setProperty(ID, "0");
         assertRejected(post);
     }
 
