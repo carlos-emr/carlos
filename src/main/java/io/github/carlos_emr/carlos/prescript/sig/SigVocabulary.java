@@ -166,6 +166,7 @@ final class SigVocabulary {
 
     static final Pattern PER_OS_ROUTE = Pattern.compile("\\b(?:per\\s++os\\b|p\\.o\\.(?!\\w))", Pattern.CASE_INSENSITIVE);
 
+    // In the base parser's priority order: RouteResolver saves the first of these a step writes.
     static final String ROUTE_CODE_ALTERNATIVES = "PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|O\\.S\\.|O\\.U\\.|OD|OS|OU";
 
     static final Pattern ROUTE_END_PATTERN = Pattern.compile("\\s(" + ROUTE_CODE_ALTERNATIVES + ")$", Pattern.CASE_INSENSITIVE);

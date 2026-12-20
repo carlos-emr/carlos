@@ -46,7 +46,8 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 public final class ScheduleParser {
 
     /** Shared stateless default schedule parser instance. */
-    public static final ScheduleParser DEFAULT = new ScheduleParser(SigClauseSplitter.DEFAULT, EyeSiteResolver.DEFAULT);
+    public static final ScheduleParser DEFAULT = new ScheduleParser(
+            SigClauseSplitter.DEFAULT, EyeSiteResolver.DEFAULT, RouteResolver.DEFAULT);
 
     /**
      * Resolved schedule, route, and optional intermittent cycle for one dosing step.
@@ -166,16 +167,19 @@ public final class ScheduleParser {
 
     private final SigClauseSplitter splitter;
     private final EyeSiteResolver eyeResolver;
+    private final RouteResolver routeResolver;
 
     /**
-     * Creates a schedule parser backed by {@code splitter} and {@code eyeResolver}.
+     * Creates a schedule parser backed by {@code splitter}, {@code eyeResolver} and {@code routeResolver}.
      *
-     * @param splitter    SigClauseSplitter clause splitter
-     * @param eyeResolver EyeSiteResolver ophthalmic site resolver
+     * @param splitter      SigClauseSplitter clause splitter
+     * @param eyeResolver   EyeSiteResolver ophthalmic site resolver
+     * @param routeResolver RouteResolver written-route resolver
      */
-    public ScheduleParser(SigClauseSplitter splitter, EyeSiteResolver eyeResolver) {
+    public ScheduleParser(SigClauseSplitter splitter, EyeSiteResolver eyeResolver, RouteResolver routeResolver) {
         this.splitter = splitter == null ? SigClauseSplitter.DEFAULT : splitter;
         this.eyeResolver = eyeResolver == null ? EyeSiteResolver.DEFAULT : eyeResolver;
+        this.routeResolver = routeResolver == null ? RouteResolver.DEFAULT : routeResolver;
     }
 
     /**
@@ -473,7 +477,7 @@ public final class ScheduleParser {
         boolean hasOd = od.find();
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
         routeText = frenchAlternativesAsOr(routeText, !eyeContext);
-        String route = eyeResolver.readRoute(routeText);
+        String route = routeResolver.resolve(routeText);
         if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair)) {
             return new ScheduleResult("", null, "", CLARIFY_SEPARATE_EYES);
         }
@@ -530,7 +534,7 @@ public final class ScheduleParser {
             return new ScheduleResult(route, canMeanRightEye ? null : odToken,
                     canMeanRightEye ? "" : "OD", canMeanRightEye ? CLARIFY_OD : null);
         }
-        boolean namedEye = EyeSiteResolver.WRITTEN_EYE.matcher(dosing).find()
+        boolean namedEye = RouteResolver.WRITTEN_EYE.matcher(dosing).find()
                 || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
         if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
             return new ScheduleResult(route, frequency, code, null);

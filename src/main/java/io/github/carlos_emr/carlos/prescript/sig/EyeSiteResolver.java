@@ -38,7 +38,7 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 public final class EyeSiteResolver {
 
     /** Shared stateless default resolver instance. */
-    public static final EyeSiteResolver DEFAULT = new EyeSiteResolver(SigClauseSplitter.DEFAULT);
+    public static final EyeSiteResolver DEFAULT = new EyeSiteResolver(SigClauseSplitter.DEFAULT, RouteResolver.DEFAULT);
 
     /** Outcome of analyzing two separately named eye doses in one step. */
     public enum EyePair {
@@ -63,8 +63,6 @@ public final class EyeSiteResolver {
             Pattern.compile("\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b", Pattern.CASE_INSENSITIVE);
     // The eye-site codes OU, OS, O.U. and O.S. in capitals only: case-sensitive on purpose (see isEyeDirection).
     private static final Pattern CAPITAL_EYE_ABBREVIATION = Pattern.compile("(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])");
-    static final Pattern WRITTEN_EYE = Pattern.compile(
-            "\\b(right|left|both|each|per|r(?:t)?\\.?|l(?:t)?\\.?)\\s++eyes?\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern UNSPECIFIED_EYE = Pattern.compile(
             "\\b(?:one|other|affected|either|single|operated|treated)\\s++eye\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern OMITTED_EYE_NOUN = Pattern.compile(
@@ -136,14 +134,17 @@ public final class EyeSiteResolver {
     static final Pattern NON_EYE_PAIR = Pattern.compile("\\b(?:per|each)\\s++(?:ear|nostril)\\b", Pattern.CASE_INSENSITIVE);
 
     private final SigClauseSplitter splitter;
+    private final RouteResolver routeResolver;
 
     /**
-     * Creates an ophthalmic resolver backed by {@code splitter}.
+     * Creates an ophthalmic resolver backed by {@code splitter} and {@code routeResolver}.
      *
-     * @param splitter SigClauseSplitter clause splitter for isolating dosing steps
+     * @param splitter      SigClauseSplitter clause splitter for isolating dosing steps
+     * @param routeResolver RouteResolver written-route resolver
      */
-    public EyeSiteResolver(SigClauseSplitter splitter) {
+    public EyeSiteResolver(SigClauseSplitter splitter, RouteResolver routeResolver) {
         this.splitter = splitter == null ? SigClauseSplitter.DEFAULT : splitter;
+        this.routeResolver = routeResolver == null ? RouteResolver.DEFAULT : routeResolver;
     }
 
     /**
@@ -219,55 +220,6 @@ public final class EyeSiteResolver {
     }
 
     /**
-     * Extracts the route token from route-normalized text (excluding ambiguous {@code OD}, which
-     * {@link ScheduleParser} resolves).
-     *
-     * @param routeText String route-normalized dosing text
-     * @return String parsed route or {@code ""}
-     */
-    public String readRoute(String routeText) {
-        Matcher endCandidate = ROUTE_END_PATTERN.matcher(routeText);
-        if (endCandidate.find() && !OD_ABBREVIATION.matcher(endCandidate.group(1)).matches()) {
-            return endCandidate.group(1);
-        }
-        Matcher spaceCandidate = ROUTE_SPACE_PATTERN.matcher(routeText);
-        while (spaceCandidate.find()) {
-            if (!OD_ABBREVIATION.matcher(spaceCandidate.group(1)).matches()) {
-                return spaceCandidate.group(1);
-            }
-        }
-        String written = writtenEyeSite(routeText);
-        if (!written.isEmpty()) {
-            return written;
-        }
-        Matcher site = OTHER_EYE_ABBREVIATION.matcher(routeText);
-        if (!site.find()) {
-            return "";
-        }
-        String route = site.group();
-        return site.find() ? "" : route;
-    }
-
-    /**
-     * Maps written eye site wording ({@code right eye}, {@code left eye}, {@code both eyes},
-     * {@code each eye}) to {@code OD}, {@code OS}, or {@code OU}.
-     *
-     * @param text String text to inspect
-     * @return String {@code "OD"}, {@code "OS"}, {@code "OU"}, or {@code ""}
-     */
-    public String writtenEyeSite(String text) {
-        Matcher site = WRITTEN_EYE.matcher(text);
-        if (!site.find()) {
-            return "";
-        }
-        return switch (Character.toLowerCase(site.group(1).charAt(0))) {
-            case 'r' -> "OD";
-            case 'l' -> "OS";
-            default -> "OU";
-        };
-    }
-
-    /**
      * Returns {@code true} when multiple incompatible eye site abbreviations appear in {@code routeText}.
      *
      * @param routeText String route-normalized text
@@ -275,7 +227,7 @@ public final class EyeSiteResolver {
      * @return boolean {@code true} when conflicting eye sites exist
      */
     public boolean conflictingEyeSites(String routeText, EyePair pair) {
-        String site = pair == EyePair.EQUAL ? "OU" : writtenEyeSite(routeText);
+        String site = pair == EyePair.EQUAL ? "OU" : routeResolver.writtenEyeSite(routeText);
         Matcher abbreviations = OTHER_EYE_ABBREVIATION.matcher(routeText);
         while (abbreviations.find()) {
             String code = abbreviations.group().replace(".", "").toUpperCase(Locale.ROOT);
@@ -423,7 +375,7 @@ public final class EyeSiteResolver {
     public String inheritTaperContext(String segment, String method, String route) {
         boolean eyeSite = isEyeSite(route);
         String dosing = eyeSite ? splitter.dosingClause(segment) : segment;
-        if (namesRoute(dosing)) {
+        if (routeResolver.namesRoute(dosing)) {
             return segment;
         }
         if (eyeSite) {
@@ -455,24 +407,6 @@ public final class EyeSiteResolver {
         return text + segment.substring(dosing.length());
     }
 
-    /**
-     * Returns {@code true} when {@code instructions} explicitly states a route token or route word.
-     *
-     * @param instructions String step text
-     * @return boolean {@code true} if a route is named
-     */
-    public boolean namesRoute(String instructions) {
-        return ROUTE_END_PATTERN.matcher(instructions).find()
-                || ROUTE_SPACE_PATTERN.matcher(instructions).find()
-                || WRITTEN_EYE.matcher(instructions).find()
-                || OD_ABBREVIATION.matcher(instructions).find()
-                || OTHER_EYE_ABBREVIATION.matcher(instructions).find()
-                || hasNonOralWord(instructions)
-                || ORAL_CONTEXT.matcher(instructions).find()
-                || hasTopicalWording(instructions)
-                || wordsOf(instructions).stream().anyMatch(OTHER_ROUTE_WORDS::contains);
-    }
-
     private static boolean hasCapitalEyeAbbreviation(String text) {
         if (!CAPITAL_EYE_ABBREVIATION.matcher(text).find()) {
             return false;
@@ -487,7 +421,7 @@ public final class EyeSiteResolver {
         if (sites.find() && sites.find()) {
             return false;
         }
-        String route = readRoute(dose);
+        String route = routeResolver.resolve(dose);
         if (route.isEmpty() && OD_ABBREVIATION.matcher(dose).find()) {
             route = "OD";
         }
@@ -498,7 +432,7 @@ public final class EyeSiteResolver {
         if (PAIRED_SIDES.matcher(dosing).find()) {
             return true;
         }
-        Matcher written = WRITTEN_EYE.matcher(dosing);
+        Matcher written = RouteResolver.WRITTEN_EYE.matcher(dosing);
         if (written.find() && written.find()) {
             return true;
         }

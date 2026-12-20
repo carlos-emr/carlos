@@ -1166,8 +1166,8 @@ rule('N06', 'Defect: a taper whose first step names two routes and ends "b.i.d. 
      'b.i.d. PRN x 3 days, then 2 tabs OD x 5 days") is read as two sentences with two doses: the `OD` '
      'question of the second step is not asked',
      'Not intended; to be fixed. "PRN" after "b.i.d." goes on with the same step, and the base parser '
-     'asked whether `OD` meant the right eye or once daily. Since Task 4 the first step\'s route is kept; '
-     'that it is the first written (supp) and not the base parser\'s po is R3.',
+     'asked whether `OD` meant the right eye or once daily. Since Task 4 the first step\'s route is kept, '
+     'and since Task 5 it is the base parser\'s po (R3).',
      '#7327 (to be scheduled)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and route_position(row, 'PO') is not None
      and route_position(row, 'SUPP') is not None,

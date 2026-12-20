@@ -41,7 +41,7 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
  * Stateless top-level orchestrator for CARLOS prescription SIG parsing.
  *
  * <p>Coordinates {@link SigLexer}, {@link SigClauseSplitter}, {@link ScheduleParser},
- * {@link DoseParser}, {@link EyeSiteResolver}, and {@link DispenseCalculator} to transform
+ * {@link DoseParser}, {@link RouteResolver}, {@link EyeSiteResolver}, and {@link DispenseCalculator} to transform
  * free-text directions and an immutable {@link ProductContext} into an immutable {@link ParsedSig}
  * AST with zero mutation of prescription beans.
  *
