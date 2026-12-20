@@ -19,7 +19,7 @@ from profiles import PROFILES, rehearsal
 KIT = Path(__file__).resolve().parent
 REVIEW = "a0121b608931c8bae939538d31217d1a51f7d016b981d4466499b56f2f852ab9"
 PILOT = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0"
-PATCH = "6ff9cd1aac5e3d98eea8556e43961d7b58c0880e858a93f6063f43e755f2785e"
+PATCH = "617ad637b63a647a5e37672c063ba9bd1dd510ffc7ad7822276edbf421adb1d3"
 CATALOG = "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e"
 BUILD_INPUTS = (
     "pom.xml", "dependencies-lock.json", "jspc.xml", "src", "local_repo", "database/mysql/migration",
@@ -153,34 +153,44 @@ def copy_build_inputs(source, build):
 
 VIEW_SCRIPT = Path("src/main/webapp/js/native-forms/view.js")
 VIEW_JSP = Path("src/main/webapp/WEB-INF/jsp/form/structured")
+VIEW_SCRIPTS = {VIEW_SCRIPT.parent / script: pages for script, pages in {
+    "view.js": ("native.jsp", "specialized.jsp"),
+    "navigation.js": ("native.jsp", "specialized.jsp"),
+    "changes.js": ("native.jsp", "specialized.jsp"),
+    "native.js": ("native.jsp",),
+}.items()}
 
 
 def integrity(script):
     return b"sha384-" + base64.b64encode(hashlib.sha384(regular(script)).digest())
 
 
-def update_integrity(build, original):
-    """Retain subresource verification in the two detached views after patching their shared script."""
-    current = integrity(build / VIEW_SCRIPT)
-    require(current != original, "Missing read-only history component")
-    prefix = b'/js/native-forms/view.js" integrity="'
-    for jsp in ("native.jsp", "specialized.jsp"):
+def update_integrity(build, original, script=VIEW_SCRIPT):
+    """Verify each original page pin before updating the corresponding detached script."""
+    current = integrity(build / script)
+    require(current != original, f"Missing detached component change in {script.name}")
+    prefix = f'/js/native-forms/{script.name}" integrity="'.encode("ascii")
+    changes = {}
+    for jsp in VIEW_SCRIPTS[script]:
         page = build / VIEW_JSP / jsp
         markup = regular(page)
         require(markup.count(prefix) == 1 and markup.count(prefix + original + b'"') == 1,
                 "Unverified host view integrity")
-        page.write_bytes(markup.replace(prefix + original, prefix + current))
+        changes[page] = markup.replace(prefix + original, prefix + current)
+    for page, markup in changes.items():
+        page.write_bytes(markup)
 
 
 def assemble(source, build):
     copy_build_inputs(source, build)
-    original = integrity(build / VIEW_SCRIPT)
+    originals = {script: integrity(build / script) for script in VIEW_SCRIPTS}
     patch = regular(KIT / "wiring.patch")
     require(digest(patch) == PATCH, "Unverified host amendments")
     apply = ["git", "apply", "--no-index", "--whitespace=error"]
     subprocess.run([*apply, "--check", "-"], input=patch, cwd=build, check=True)
     subprocess.run([*apply, "-"], input=patch, cwd=build, check=True)
-    update_integrity(build, original)
+    for script, original in originals.items():
+        update_integrity(build, original, script)
     additions = KIT / "overlay"
     for origin in additions.rglob("*"):
         require(not origin.is_symlink(), "Unexpected link in overlay")

@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -40,6 +42,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -106,6 +110,69 @@ class NativeWideVisitRegistryUnitTest {
             assertThatThrownBy(() -> NativeFormRegistry.resolve(route, 555005, 734001))
                     .isInstanceOf(IOException.class);
         }
+    }
+
+    @Test
+    void shouldSelectOnlyTheRequestedPanel_whenOpeningLegacyAliases() {
+        var adapter = current.adapter();
+        for (int panel = 1; panel <= 4; panel++) {
+            assertThat(adapter.initialSpreadPanel("formrourke2009p" + panel)).hasValue(panel);
+        }
+        for (String route : List.of(VIEW, "formrourke2009p0", "formrourke2009p5", "formrourke2017p1")) {
+            assertThat(adapter.initialSpreadPanel(route)).isEmpty();
+        }
+        assertThat(NativeWideVisitPresentation.load().physicalWrap()).containsExactly("c_birthRemarks", "p1_pConcern2w");
+    }
+
+    @Test
+    void shouldPreserveSourceLineEndings_whenAppendingWrappedAnswers() {
+        var raw = NativeWideVisitSnapshotUnitTest.chart();
+        raw.put("ID", "5");
+        raw.put("c_birthRemarks", "old\nimport");
+        raw.put("p1_pConcern2w", "original\r\nvalue");
+        var prior = new NativeWideVisitSnapshot(17, 5, 5, new NativePartitionedStore.Source(raw, true),
+                NativeWideVisitSnapshotUnitTest.chart(), "Female");
+        var opening = prior.opening(current.bindings(), new HashMap<>());
+        var edited = prior.apply(current.bindings(), opening.fingerprint(), "999998",
+                Map.of("c_birthRemarks", "Reviewed after \r\nimport"));
+        assertThat(edited).containsEntry("c_birthRemarks", "Reviewed after \r\nimport")
+                .containsEntry("p1_pConcern2w", "original\r\nvalue");
+        assertThat(prior.selected().raw()).containsEntry("c_birthRemarks", "old\nimport")
+                .containsEntry("p1_pConcern2w", "original\r\nvalue");
+    }
+
+    @Test
+    void shouldOfferTheSamePatientShortcut_onlyWithExistingHistory() {
+        var profile = NativeWideVisitPresentation.load();
+        var context = new HashMap<String, Object>();
+        profile.addShortcut(context, Locale.CANADA, 17, List.of());
+        assertThat(context).isEmpty();
+        var history = List.of(new FormGrowth0To36Dao.Version(23, 17, null, null));
+        profile.addShortcut(context, Locale.CANADA, 17, history);
+        assertThat(context).containsEntry("linkedChartUrl", "/form/forwardshortcutname?formname=Growth%200-36m&demographic_no=17")
+                .containsEntry("linkedChartLabels", List.of("Growth Chart Available", "Growth Chart Avail",
+                        "Growth Chart Avail", "Growth Chart Avail"));
+        var localized = new HashMap<String, Object>();
+        profile.addShortcut(localized, Locale.CANADA_FRENCH, 17, history);
+        assertThat(localized).containsEntry("linkedChartLabels", List.of("Courbe de croissance disponible",
+                "Growth Chart Avail", "Growth Chart Avail", "Growth Chart Avail"));
+    }
+
+    @Test
+    void shouldRefuseInvalidLinkedChartHistory_beforeExposingAnyShortcut() {
+        var profile = NativeWideVisitPresentation.load();
+        var context = new HashMap<String, Object>();
+        var valid = new FormGrowth0To36Dao.Version(15, 17, null, null);
+        for (var invalid : List.of(new FormGrowth0To36Dao.Version(16, 18, null, null),
+                new FormGrowth0To36Dao.Version(0, 17, null, null),
+                new FormGrowth0To36Dao.Version(null, 17, null, null))) {
+            var history = List.of(valid, invalid);
+            assertThatThrownBy(() -> profile.addShortcut(context, Locale.CANADA, 17, history))
+                    .isInstanceOf(SecurityException.class);
+        }
+        assertThatThrownBy(() -> profile.addShortcut(context, Locale.CANADA, 17, null))
+                .isInstanceOf(StorageUnavailable.class);
+        assertThat(context).isEmpty();
     }
 
     @Test

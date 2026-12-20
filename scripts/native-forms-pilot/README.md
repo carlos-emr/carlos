@@ -36,7 +36,15 @@ The preparer has no database connection. It refuses an existing target, a change
 | Ordered SQL contract | `22e129ae8cf9562382509ec5b2a7d9db364380509b2f6e6d64debb8cb079b68a` |
 | BC OSCAR 19 physical contract | `2c4e10915db3370d58b84a536bb091133d58ffacd5f9b5cd4dda55715a164a84` |
 
-Expect 18 JUnit cases. The registry tests use the sibling staging directory, load exactly one route, check 1,217 field bindings, pin the historical release and refuse superseded writers. They compare the 176, 192, 214 and 242 placements on the four guides, account for all 414 bindings without direct placements and exercise each BC-only flag with a null, zero, one and an unrecognized value. The remaining cases cover snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
+Expect 22 JUnit cases. The registry tests use the sibling staging directory, load exactly one route, check 1,217 field bindings, pin the historical release and refuse superseded writers. They compare the 176, 192, 214 and 242 placements on the four guides, account for all 414 bindings without direct placements and exercise each BC-only flag with a null, zero, one and an unrecognized value. Additional cases cover aliases, chart ownership, translated shortcut labels, line endings, snapshots, continuation reports, physical targets and unrelated ledger behavior. A failed preparation may leave an incomplete directory. Keep the failure log and use a fresh target.
+
+## Combined guide behavior
+
+The detached profile in `overlay/src/main/resources/native-forms/rourke2009-spread.properties` lists the four aliases in guide order, the two fields with physical wrapping and a linked chart capability. The adapter verifies its checksum and the field bindings. The profile supplies no executable code, database query or URL. The licensed Questionnaire, combined editor, release identifier and original source rows stay unchanged.
+
+* Opening `formrourke2009p1` through `formrourke2009p4` scrolls horizontally to the requested panel after layout. All four guides share one canonical editor. The scroll keeps historical warnings in view.
+* A linked `formGrowth0_36` revision on the authorized chart adds a shortcut between the action buttons and graph links on both bars of every guide. The first guide uses the translated CARLOS message. The other guides display “Growth Chart Avail”. Confirm the shortcut opens the same patient. Check an empty history and a different chart as negative cases. The two graph links remain separate.
+* Only edited `c_birthRemarks` and `p1_pConcern2w` answers use browser-measured hard wrapping. The sparse patch carries CRLF and the reopened textarea displays LF. The standalone Chromium test compares both controls with legacy physical wrapping across widths and manual line breaks. No answer acquires a permanent request parameter.
 
 ## Guide III in historical reports
 
@@ -159,9 +167,10 @@ Sign in once through the local window. The harness checks the synthetic database
 * Every reopened row matches all 1,217 rendered answers. The archived 1,227 cells remain unchanged, including 14 SQL nulls and 124 empty strings.
 * Two edits preserve 1,211 and 1,222 untouched cells. A concurrent stale save returns HTTP 409. A new four-guide record opens at its generated revision. The first append must match the archived next ID. For a retained sequence of 799990 the expected three consecutive appends are 799990, 799991 and 799992. The harness verifies each actual allocation against the chart and ledger before reopening it. All earlier versions are locked. The ledger has four correct release pins and each physical table has three new rows.
 * Eleven PDF requests succeed. Preview contains unsaved notes and leaves stored values unchanged. Saved full reports include four template pages and seven labelled continuations for this vector. Check the two graph types, notes, dates, history and plotted values independently. Confirm that Guide III has all the printed labels and no text extraction warnings on historical and new visits.
+* The new record stores `Reviewed after \r\nimport` when the operator types `Reviewed after import`. Reopen the four legacy aliases against the read-only source. Verify alignment, source identity, all answers, and the absence of additional revisions.
 * An unknown record is refused. In the isolated test schema, a separate fault test can change the one profile from `READY` to `PREPARING` while no editor is active. Verify the same authorized GET returns HTTP 503, restore only that test profile, and confirm HTTP 200 and an unchanged revision count. End the trial on any discrepancy.
 
-## Detached verification and open differences
+## Earlier detached verification
 
 These synthetic checks used Java 25, MariaDB 11.8.10 and headless Chromium 154.0.8037.57. The host WAR before applying the detached overlay had SHA-256 `3f2d72f2ec0f303028aaa4f27e8401b43f7d7fe93a35172322979b71f1bf699b`. They do not authorize activation or change the clinical routes, licensed package or release catalog.
 
@@ -169,8 +178,7 @@ For the single-chart trial, run `ALTER TABLE formRourke2009 AUTO_INCREMENT=79999
 
 Two separate trials imported revisions 1 and 2 from fresh OSCAR 19.5036 Ontario and BC browser saves. After two edits and a new record, all 2,454 Ontario and 1,626 BC source cells were unchanged. The five blank captures matched stock CARLOS in each trial. Populated screens differed, including the read-only BC disclosure.
 
-* With an existing `formGrowth0_36` record on the Ontario chart, reopen Guide I. Stock CARLOS shows “Growth Chart Available”. The pilot omits that shortcut and retains both graph links.
-* Enter `Reviewed after import` in `c_birthRemarks`. Inspect the request, stored value and reopened text. Stock Ontario CARLOS inserted a carriage return and line feed before `import` with `wrap="physical"` and 17 columns. Both pilot profiles preserved the single line.
+* The earlier pilot omitted the conditional Growth Chart shortcut and kept `Reviewed after import` on one stored line. Stock Ontario CARLOS inserted a carriage return and line feed before `import` with `wrap="physical"` and 17 columns. These are regression cases for the combined guide checks above.
 * Across the three trials, Poppler 25.03.0 extracted all 33 PDFs (196 pages) without warnings. All 264 nonblank Guide III template lines appeared in every full report and preview. MuPDF 1.26.11 reported `invalid marked content and clip nesting` when extracting and rendering each of the 12 graph PDFs and each unchanged `GrowthChartRourke2009*.pdf` template. The eight added graph points in the two import trials were within 0.08 PDF points of expected positions. The graph warnings remain open.
 
 ## Limits and disposal

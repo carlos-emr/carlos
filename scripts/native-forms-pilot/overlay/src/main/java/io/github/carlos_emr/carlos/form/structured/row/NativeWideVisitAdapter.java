@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2009Record;
 import io.github.carlos_emr.carlos.form.NativeFormArchive;
@@ -34,6 +35,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -47,13 +49,13 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
     private static final NativePartition PARTITION = NativePartition.FOUR_VISITS;
     static final NativePartitionedStore.Contract CONTRACT = NativePartitionedStore.Contract.load(PARTITION,
             "/native-forms/rourke2009-columns.tsv", "22e129ae8cf9562382509ec5b2a7d9db364380509b2f6e6d64debb8cb079b68a");
-    private static final Set<String> ROUTES = Set.of(VIEW, "formrourke2009p1", "formrourke2009p2",
-            "formrourke2009p3", "formrourke2009p4");
+    private static final NativeWideVisitPresentation PRESENTATION = NativeWideVisitPresentation.load();
     private static final Set<String> HIDDEN = Set.of("ID", "demographic_no", "provider_no", "formCreated",
             "formEdited", "c_lastVisited", "c_famHistory", "p3_reachesOk", "p3_reachesNo", "p2_liquids6mNo");
 
     /** @return true if a superseded route must never reach the old writer */
-    public static boolean ownsRoute(String view) { return view != null && ROUTES.contains(view); }
+    public static boolean ownsRoute(String view) { return VIEW.equals(view) || view != null && PRESENTATION.aliases().contains(view); }
+    @Override public OptionalInt initialSpreadPanel(String view) { return PRESENTATION.initialPanel(view); }
     /** @return the single combined view that displays all four guides */
     public static String canonicalView() { return VIEW; }
     @Override public String family() { return "native-wide-visit"; }
@@ -111,6 +113,7 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
             }
             if (!targets.isEmpty()) throw new IOException("Incomplete conversions");
         }
+        PRESENTATION.verify(bindings, layout.path("pages").size());
         NativeWideVisitPdf.verify(definition);
     }
 
@@ -141,8 +144,14 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
 
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view) {
         if (!VIEW.equals(view)) throw new IllegalArgumentException("Invalid guide route");
-        var snapshot = transact(actor, d, patient, source, false, State::snapshot);
         var context = new HashMap<String, Object>();
+        var snapshot = transact(actor, d, patient, source, false, state -> {
+            // Same patient-scoped version query as the encounter's Growth 0–36m shortcut.
+            var history = SpringUtils.getBean(FormGrowth0To36Dao.class).findHistory(patient);
+            PRESENTATION.addShortcut(context, actor.getLocale(), patient, history);
+            return state.snapshot();
+        });
+        context.put("physicalWrap", PRESENTATION.physicalWrap());
         var workflow = d.asset("assets/workflow.json");
         var history = snapshot.selected().supplement();
         if (history.ancestor() > 0) context.put("historicalAnswers", history.entries(d.asset(NativeWideVisitPdf.LEGEND)));

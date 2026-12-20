@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from fixture import CONTRACT, fixture, partitions, schema, synthetic
-from prepare import (KIT, PATCH, PILOT, VIEW_JSP, VIEW_SCRIPT, copy_build_inputs, digest, integrity,
+from prepare import (KIT, PATCH, PILOT, VIEW_JSP, VIEW_SCRIPT, VIEW_SCRIPTS, copy_build_inputs, digest, integrity,
                      new_tree, pinned_data, regular, update_integrity, verify_inventory)
 from profiles import BC_CONTRACT, BC_SCHEMA, PROFILES, rehearsal, source_rows
 
@@ -116,7 +116,7 @@ class PilotPreparationTest(unittest.TestCase):
         pages = [self.temp / VIEW_JSP / n for n in ("native.jsp", "specialized.jsp")]
         for page in pages:
             page.write_bytes(b'<script src="/js/native-forms/view.js" integrity="' + before + b'"></script>')
-        with self.assertRaisesRegex(ValueError, "Missing read-only"):
+        with self.assertRaisesRegex(ValueError, "Missing detached component"):
             update_integrity(self.temp, before)
         script.write_bytes(b"after")
         update_integrity(self.temp, before)
@@ -125,6 +125,33 @@ class PilotPreparationTest(unittest.TestCase):
             self.assertNotIn(before, regular(page))
         with self.assertRaisesRegex(ValueError, "Unverified host view"):
             update_integrity(self.temp, before)
+
+    def test_detached_integrity_covers_every_changed_script_and_only_its_host_pages(self):
+        expected = {"view.js", "navigation.js", "changes.js", "native.js"}
+        self.assertEqual(expected, {script.name for script in VIEW_SCRIPTS})
+        (self.temp / VIEW_SCRIPT.parent).mkdir(parents=True)
+        (self.temp / VIEW_JSP).mkdir(parents=True)
+        for script, names in VIEW_SCRIPTS.items():
+            with self.subTest(script=script.name):
+                path = self.temp / script
+                path.write_bytes(b"original")
+                before = integrity(path)
+                path.write_bytes(b"patched")
+                expected_pages = ("native.jsp",) if script.name == "native.js" else ("native.jsp", "specialized.jsp")
+                self.assertEqual(expected_pages, names)
+                pages = [self.temp / VIEW_JSP / name for name in names]
+                markup = b'<script src="/js/native-forms/' + script.name.encode() + b'" integrity="' + before + b'"></script>'
+                for page in pages:
+                    page.write_bytes(markup)
+                pages[-1].write_bytes(markup * 2)
+                with self.assertRaisesRegex(ValueError, "Unverified host view"):
+                    update_integrity(self.temp, before, script)
+                pages[-1].write_bytes(markup)
+                for page in pages:
+                    self.assertEqual(markup, regular(page))
+                update_integrity(self.temp, before, script)
+                for page in pages:
+                    self.assertEqual(markup.replace(before, integrity(path)), regular(page))
 
     def test_source_inventories_are_disjoint_where_storage_differs(self):
         build = KIT / "overlay"

@@ -24,17 +24,23 @@ const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
+const {checkWrappedAnswers, checkCombinedGuide} = require('./presentation.cjs');
 
 // Chromium loads the actual detached script under SRI enforcement, with no route to a chart or network.
 assert.equal(process.argv.length, 3, 'Pass the detached rehearsal directory');
 const run = fs.realpathSync(process.argv[2]);
 const app = path.join(run, 'application/src/main/webapp');
-const js = '/js/native-forms/view.js';
-const source = fs.readFileSync(path.join(app, js));
-const expected = 'sha384-' + createHash('sha384').update(source).digest('base64');
-for (const name of ['native.jsp', 'specialized.jsp']) {
-  const jsp = fs.readFileSync(path.join(app, 'WEB-INF/jsp/form/structured', name), 'utf8');
-  assert(jsp.includes(js + '" integrity="' + expected + '"'));
+const sources = new Map();
+for (const file of ['view', 'navigation', 'changes', 'tools', 'native']) {
+  const js = '/js/native-forms/' + file + '.js';
+  const source = fs.readFileSync(path.join(app, js));
+  const expected = 'sha384-' + createHash('sha384').update(source).digest('base64');
+  for (const name of (file === 'native' ? ['native.jsp'] : ['native.jsp', 'specialized.jsp'])) {
+    const jsp = fs.readFileSync(path.join(app, 'WEB-INF/jsp/form/structured', name), 'utf8');
+    assert(jsp.includes(js + '" integrity="' + expected + '"'));
+  }
+  // The full entry point requires the installed editor. Check its pin here, run it in acceptance.cjs.
+  if (file !== 'native') sources.set(js, {source, expected});
 }
 
 // Derive the historical order independently from the licensed inventory. Never copy its wording into CARLOS.
@@ -109,12 +115,15 @@ async function main() {
     const origin = 'https://detached.invalid';
     await page.route('**/*', async route => {
       const request = route.request();
-      if (request.url() === origin + js) {
+      const js = new URL(request.url()).pathname;
+      if (request.url() === origin + js && sources.has(js)) {
+        const {source} = sources.get(js);
         return route.fulfill({body: source, contentType: 'application/javascript'});
       }
       if (request.url() === origin + '/') {
         const body = '<!doctype html><meta charset="utf-8"><aside id="warnings" hidden></aside>' +
-          '<script defer src="' + js + '" integrity="' + expected + '"></script>';
+          [...sources].map(([url, {expected}]) =>
+            '<script defer src="' + url + '" integrity="' + expected + '"></script>').join('');
         return route.fulfill({body, contentType: 'text/html'});
       }
       failures.push('Unexpected request');
@@ -162,8 +171,12 @@ async function main() {
     });
     assert.deepEqual(result, {hidden: true, visible: true, expanded: true, intact: true, literal: true, refused: 4, reset: true});
     await checkBcDisclosure(page);
+    const form = JSON.parse(fs.readFileSync(path.join(run, 'stage/rourke-2009/form.json'), 'utf8'));
+    await checkWrappedAnswers(page, form.fields);
+    await checkCombinedGuide(page);
     assert.deepEqual(failures, []);
     console.log('Passed 288 BC flags in four states, nine unresolved topics, four refusal cases and both host integrity checks.');
+    console.log('Passed 24 physical wrap comparisons, anonymous sparse controls, eight conditional shortcuts and four panel aliases.');
   } finally {
     await browser.close();
   }

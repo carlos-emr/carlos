@@ -179,7 +179,7 @@ async function initialize() {
   await login.close();
 }
 
-async function open(id, name, readOnly = false) {
+async function open(id, name, readOnly = false, panel = 0) {
   const page = await ctx.newPage();
   page.on('pageerror', err => evidence.errors.push('script ' + err.message.slice(0, 95)));
   page.on('console', m => {
@@ -191,9 +191,23 @@ async function open(id, name, readOnly = false) {
     if (d.type() !== 'confirm') evidence.errors.push('Unexpected dialog');
     return d.accept();
   });
-  const response = await page.goto(revisions.query(id, readOnly));
+  assert([0, 1, 2, 3, 4].includes(panel));
+  const endpoint = panel ? base + '/form/formrourke2009p' + panel : '';
+  const response = await page.goto(endpoint + revisions.query(id, readOnly));
   assert.equal(response.status(), 200, 'Unexpected GET ' + id + ' status ' + response.status());
-  return await verify(page, id, name, readOnly);
+  await verify(page, id, name, readOnly);
+  if (panel) {
+    const landing = await page.evaluate(number => {
+      const context = JSON.parse(document.getElementById('structured-data').dataset.payload).context;
+      const panels = document.querySelectorAll('#sheet > .form-grid');
+      const current = panels[number - 1].getBoundingClientRect();
+      const expected = Math.min(scrollX + current.left, document.documentElement.scrollWidth - innerWidth);
+      return {selected: context.initialSpreadPanel, panels: panels.length, top: scrollY,
+        aligned: Math.abs(scrollX - expected) <= 1, visible: current.left >= -1 && current.left < innerWidth};
+    }, panel);
+    assert.deepEqual(landing, {selected: panel, panels: 4, top: 0, aligned: true, visible: true});
+  }
+  return page;
 }
 
 async function verify(page, id, name, readOnly = false) {
@@ -214,6 +228,7 @@ async function verify(page, id, name, readOnly = false) {
       link: form.elements.namedItem('form_link').value,
       ro: d.readOnly,
       rendered: visible.length,
+      wrapped: [...document.querySelectorAll('#sheet textarea[wrap="hard"]')].map(node => node.dataset.binding).sort(),
       editable: visible.filter(e => !e.readOnly && !e.disabled).length,
       values: Object.fromEntries(visible
         .filter(e => e.dataset.binding && e.id === 'item-' + e.dataset.binding)
@@ -228,13 +243,17 @@ async function verify(page, id, name, readOnly = false) {
   const from = id ? row(id) : null;
   assert.equal(result.link, route + '.jsp');
   assert.equal(result.fields, 1217);
+  assert.deepEqual(result.wrapped, ['c_birthRemarks', 'p1_pConcern2w']);
   assert.equal(Object.keys(result.values).length, 1217);
   if (!id) assert.equal(Object.keys(result.values).filter(k => k.endsWith('NotDiscussed') && result.values[k] === true).length, 347);
   let compared = 0;
   if (from) for (const [k, v] of Object.entries(result.values)) {
     assert(Object.hasOwn(from, k), k);
-    const raw = from[k],
-      expected = typeof v === 'boolean' ? raw === '1' : (raw ?? '').replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3/$2/$1');
+    const raw = from[k];
+    const display = (raw ?? '').replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3/$2/$1');
+    // A textarea DOM value always exposes LF. Check the exact stored CRLF separately below.
+    const text = result.wrapped.includes(k) ? display.replaceAll('\r\n', '\n') : display;
+    const expected = typeof v === 'boolean' ? raw === '1' : text;
     assert.equal(v, expected, 'Rendered answer ' + k + ' differs');
     compared++;
   }
@@ -292,6 +311,8 @@ async function save(page, source, changes, stale = false) {
   const result = await pending;
   const command = new URLSearchParams(result.request().postData());
   const patch = JSON.parse(command.get('nativePatch'));
+  for (const key of ['c_birthRemarks', 'p1_pConcern2w']) assert(!command.has(key), 'Unexpected raw answer');
+  if (source === 0) assert.equal(patch.c_birthRemarks, 'Reviewed after \r\nimport');
   const info = {
     source,
     stale,
@@ -452,15 +473,18 @@ async function exercise() {
   await reportSaved(changed, 'latest');
   const page = await open(0, 'new');
   const created = await save(page, 0, {
+    c_birthRemarks: 'Reviewed after import',
     p1_pConcern1w: 'First visit',
     p2_pConcern4m: '4 months',
     p3_pConcern9m: '9 months',
     p4_pConcern18m: '18 months'
   });
   await page.close();
+  assert.equal(row(created).c_birthRemarks, 'Reviewed after \r\nimport');
   const ids = rows();
   assert.deepEqual(ids, [src, updated, changed, created]);
   for (const id of ids) await (await open(id, 'release-' + id, id !== latest())).close();
+  for (const panel of [1, 2, 3, 4]) await (await open(src, 'alias-' + panel, true, panel)).close();
   const wrong = await ctx.request.get(base + '/form/' + route + '?demographic_no=555005&formId=734000', {
     maxRedirects: 0
   });
