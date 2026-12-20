@@ -64,8 +64,8 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
     @Column(name = "subClassDateTime")
     private Date subClassDateTime;
 
-    @Column(name = "isActive", nullable = false)
-    private boolean isActive;
+    @Column(name = "isActive")
+    private Boolean isActive;
 
     @Column(name = "sendingFacilityId", length = 50)
     private String sendingFacilityId;
@@ -126,7 +126,7 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
     }
 
     public boolean isActive() {
-        return isActive;
+        return Boolean.TRUE.equals(isActive);
     }
 
     public void setActive(boolean active) {

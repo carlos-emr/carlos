@@ -130,7 +130,12 @@ public class OnMohFilesViewModelAssembler {
             }
 
             if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
-                unzipMessage = extractArchive(configuredDir, unzipFileName, locale, session);
+                if (effectiveFolder.directAccessPermitted()) {
+                    unzipMessage = extractArchive(configuredDir, unzipFileName, locale, session);
+                } else {
+                    unzipMessage = OnMohFileTransferService.formatLocalized(
+                            locale, "billing.moveMohFiles.error.invalidFolder");
+                }
             }
 
             entries = snapshotRegularFiles(configuredDir);

@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentReport;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentReportEntry;
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrConsentOverride;
 import io.github.carlos_emr.carlos.integration.dhdr.model.DhdrTransactionLog;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,6 +86,7 @@ public class DhdrConsentReportLoader {
      * @param demographicDao DemographicDao the patients' names and health card numbers
      * @param providerDao    ProviderDao the users' names
      */
+    @Autowired
     public DhdrConsentReportLoader(DhdrConsentOverrideDao overrideDao, DhdrTransactionLogDao logDao,
             DemographicDao demographicDao, ProviderDao providerDao) {
         this(overrideDao, logDao, demographicDao, providerDao, Clock.systemUTC(), ZoneId.systemDefault());

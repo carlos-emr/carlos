@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import java.util.Collections;
 import java.util.Date;
@@ -134,13 +135,16 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
      * @return String current {@code reportFile} value, or {@code null} when no row exists
      */
     public String reportFileForRepair(int id) {
-        TypedQuery<String> query = entityManager.createQuery(
-                "SELECT d.reportFile FROM HRMDocument d WHERE d.id = :id", String.class);
+        Query query = entityManager.createNativeQuery(
+                "SELECT reportFile FROM HRMDocument WHERE id = :id");
         applyLiveRepairProbeHints(query);
         query.setParameter("id", Integer.valueOf(id));
         query.setMaxResults(1);
-        List<String> rows = query.getResultList();
-        return rows.isEmpty() ? null : rows.get(0);
+        List<?> rows = query.getResultList();
+        if (rows.isEmpty() || rows.get(0) == null) {
+            return null;
+        }
+        return rows.get(0).toString();
     }
 
     /**
@@ -148,8 +152,7 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
      * to verify database and transaction admission even when the table is empty.
      */
     public void requireRepairAdmission() {
-        TypedQuery<Integer> query = entityManager.createQuery(
-                "SELECT d.id FROM HRMDocument d", Integer.class);
+        Query query = entityManager.createNativeQuery("SELECT id FROM HRMDocument");
         applyLiveRepairProbeHints(query);
         query.setMaxResults(1);
         query.getResultList();
@@ -324,7 +327,7 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         return query.getResultList();
     }
 
-    private static void applyLiveRepairProbeHints(TypedQuery<?> query) {
+    private static void applyLiveRepairProbeHints(Query query) {
         query.setHint("jakarta.persistence.cache.retrieveMode", CacheRetrieveMode.BYPASS);
         query.setHint("jakarta.persistence.cache.storeMode", CacheStoreMode.BYPASS);
         query.setHint("org.hibernate.cacheable", Boolean.FALSE);

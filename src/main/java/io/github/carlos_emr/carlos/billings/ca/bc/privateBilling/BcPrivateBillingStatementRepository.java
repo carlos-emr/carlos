@@ -128,6 +128,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "    GROUP BY billingmaster_no"
                     + ") bh ON bh.billingmaster_no = bm.billingmaster_no "
                     + "WHERE UPPER(b.billingtype) = 'PRI' "
+                    + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
                     + "  AND b.demographic_no = :demographicNo "
                     + "  AND br.id IS NULL "
@@ -158,9 +159,14 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "    GROUP BY billingmaster_no"
                     + ") bh ON bh.billingmaster_no = bm.billingmaster_no "
                     + "WHERE UPPER(b.billingtype) = 'PRI' "
+                    + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
                     + "  AND b.demographic_no = :demographicNo "
-                    + "  AND br.id = :recipientId "
+                    + "  AND COALESCE(br.name, '') = ("
+                    + "      SELECT COALESCE(br2.name, '') "
+                    + "      FROM bill_recipients br2 "
+                    + "      WHERE br2.id = :recipientId"
+                    + "  ) "
                     + "ORDER BY b.billing_date DESC, b.billing_no DESC";
 
     private static final String SQL_RECIPIENT_BY_ID =

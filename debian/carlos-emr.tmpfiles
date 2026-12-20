@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Runtime and state directories for CARLOS EMR.
 #
 # Declaring them here rather than creating them in postinst means they are also

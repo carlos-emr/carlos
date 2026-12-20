@@ -195,7 +195,18 @@ def write_json(path, value):
     if path.is_symlink():
         raise ValueError('Refusing to overwrite symlink coverage file: ' + str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
+    payload = json.dumps(value, indent=2) + '\n'
+    fd, tmp_name = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.tmp', dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(payload)
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 def archive_evidence(directory, raw):
@@ -399,5 +410,6 @@ def remove_sources(path, sources):
     directory = policy_directory(path, manifest['recordsDirectory'])
     for source in selected:
         source_path(source)
+    for source in selected:
         write_json(directory / (source + '.json'), {'schemaVersion': 1, 'kind': 'remove', 'path': source})
 

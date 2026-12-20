@@ -442,6 +442,33 @@ class OnMohFilesWorkflowUnitTest {
         }
     }
 
+    @Test
+    void shouldRejectArchiveAndUnzipMutations_forRestrictedFolders() throws Exception {
+        Path outboxFile = Files.writeString(outboxDir.resolve("pending.txt"), "OUTBOX");
+        Path sentZip = Files.write(sentDir.resolve("sent.zip"), createZipBytes("entry.txt", "SENT"));
+        Path archivedFile = Files.writeString(archiveDir.resolve("already.txt"), "ARCHIVE");
+
+        MockHttpServletRequest archiveOutbox = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
+        archiveOutbox.setParameter("folder", "outbox");
+        archiveOutbox.setParameter("mohFile", "pending.txt");
+        executeAction(archiveOutbox, new MockHttpServletResponse());
+        assertThat(Files.exists(outboxFile)).isTrue();
+        assertThat(Files.exists(archiveDir.resolve("pending.txt"))).isFalse();
+
+        MockHttpServletRequest archiveSelf = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
+        archiveSelf.setParameter("folder", "archive");
+        archiveSelf.setParameter("mohFile", "already.txt");
+        executeAction(archiveSelf, new MockHttpServletResponse());
+        assertThat(Files.exists(archivedFile)).isTrue();
+
+        MockHttpServletRequest unzipSent = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
+        unzipSent.setParameter("folder", "sent");
+        unzipSent.setParameter("unzipfile", "sent.zip");
+        executeAction(unzipSent, new MockHttpServletResponse());
+        assertThat(Files.exists(sentZip)).isTrue();
+        assertThat(Files.exists(sentDir.resolve("entry.txt.xml"))).isFalse();
+    }
+
     private static byte[] createZipBytes(String entryName, String content) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(out)) {

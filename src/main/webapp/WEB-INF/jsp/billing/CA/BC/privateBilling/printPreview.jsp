@@ -32,7 +32,7 @@
 <fmt:setLocale value="en_CA"/>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

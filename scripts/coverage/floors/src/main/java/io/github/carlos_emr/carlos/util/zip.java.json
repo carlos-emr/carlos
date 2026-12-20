@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/zip.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 96,
+    "executableLines": 100,
     "lines": 88.0952380952381,
     "instructions": 90.66666666666667,
     "branches": 100.0,
-    "sourceBlob": "0ae1e3fc87b30df3408835e6b0c9a77c16ce2864"
+    "sourceBlob": "457e6a0c42b1b48ecb3f5162a899a692614bd990"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "2f89726dc6215053c387da5fe8ac50b8f60e90befe0cf0742519f91d6e14044a"
 }

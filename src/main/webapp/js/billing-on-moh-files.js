@@ -63,6 +63,9 @@
         const filenameInput = document.getElementById('filename');
         const reportFolderInput = document.getElementById('reportFolder');
         const archiveForm = document.getElementById('mohArchiveForm');
+        const unzipForm = document.getElementById('mohUnzipForm');
+        const unzipFilenameInput = document.getElementById('unzipFilename');
+        const unzipFolderInput = document.getElementById('unzipFolder');
         const selectAll = document.getElementById('mohSelectAll');
 
         if (!app) {
@@ -116,6 +119,13 @@
                     const rawEncoded = link.dataset.filename || '';
                     const decoded = decodeUrlFilename(rawEncoded);
                     if (/\.zip$/i.test(decoded)) {
+                        if (unzipForm && unzipFilenameInput && unzipFolderInput) {
+                            unzipFilenameInput.value = decoded;
+                            unzipFolderInput.value = folderSelect ? folderSelect.value : 'inbox';
+                            await ensureFormCsrfToken(unzipForm);
+                            unzipForm.submit();
+                            return;
+                        }
                         showNotice('Archive (.zip) files must be unzipped before viewing.');
                         return;
                     }

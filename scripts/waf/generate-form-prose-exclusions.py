@@ -293,9 +293,9 @@ def collect():
 def render(groups):
     out = []
     # The generated file lives under debian/ and carries that tree's licence (debian/copyright:
-    # "Files: debian/*" is AGPL-3.0-only), which is why it differs from this script's own
+    # "Files: debian/*" is AGPL-3.0-or-later), which is why it differs from this script's own
     # GPL-2.0-or-later header ("Files: *").
-    out.append("# SPDX-License-Identifier: AGPL-3.0-only\n# Copyright (C) 2026 CARLOS Contributors\n#")
+    out.append("# SPDX-License-Identifier: AGPL-3.0-or-later\n# Copyright (C) 2026 CARLOS Contributors\n#")
     out.append("# GENERATED FILE — do not edit by hand. Regenerate with\n"
                "#     python3 scripts/waf/generate-form-prose-exclusions.py\n"
                "# after changing any JSP under src/main/webapp/WEB-INF/jsp/form.\n"
