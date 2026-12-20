@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/JSONAction.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 50.0,
+    "instructions": 48.33,
+    "branches": 60.0,
+    "sourceBlob": "cee55831be91e0e3c624c062c127794fbd18c9f9"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}
