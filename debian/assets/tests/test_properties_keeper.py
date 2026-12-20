@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """carlos-emr-properties-keeper keeps a managed carlos.properties link (or a regular file's inode)
 through carlos-ctl's settings writer (#6171).

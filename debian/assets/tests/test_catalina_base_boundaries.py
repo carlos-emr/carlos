@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Regression tests for CATALINA_BASE ownership, ReadWritePaths, postinst
 symlink hardening, and carlos-emr-tomcat fail-closed guards (issue #6679).

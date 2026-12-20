@@ -51,13 +51,13 @@ VERBATIM_EXEMPT_PATHS: frozenset[str] = frozenset({
     "src/main/resources/fonts/liberation/LICENSE.txt",
     "scripts/migration/o19/fixtures/PROVENANCE.md",
     "scripts/ci/check_gpl2_only_compliance.py",
+    "scripts/ci/cleanroom/tests/test_cleanroom_v2.py",
 })
 
 VERBATIM_EXEMPT_PREFIXES: tuple[str, ...] = (
     "docs/legal/relicensing/",
     "docs/security/cleanroom/",
     "docs/static/javadoc/",
-    "scripts/ci/cleanroom/",
 )
 
 # Known explicit GPL-2.0-only Tier C derivative file pending deletion in Batch 6a

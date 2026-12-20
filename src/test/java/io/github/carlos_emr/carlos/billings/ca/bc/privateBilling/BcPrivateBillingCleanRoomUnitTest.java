@@ -338,7 +338,7 @@ class BcPrivateBillingCleanRoomUnitTest {
     }
 
     @Test
-    void shouldDeclareExplicitSpringQualifiersAndCaseInsensitivePriQueries() throws Exception {
+    void shouldDeclareExplicitSpringQualifiers_withCaseInsensitivePriQueries() throws Exception {
         var actionCtor = BcPrivateBillingStatement2Action.class.getDeclaredConstructors()[0];
         var actionParams = actionCtor.getParameters();
         var demoQualifier = actionParams[3].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
@@ -364,11 +364,18 @@ class BcPrivateBillingCleanRoomUnitTest {
             field.setAccessible(true);
             String sql = (String) field.get(null);
             assertThat(sql).as(fieldName).contains("UPPER(b.billingtype) = 'PRI'");
+            assertThat(sql).as(fieldName).contains("b.status <> 'A'");
         }
+        var byRecipientField = BcPrivateBillingStatementRepository.class.getDeclaredField("SQL_LINE_ITEMS_BY_RECIPIENT");
+        byRecipientField.setAccessible(true);
+        String byRecipientSql = (String) byRecipientField.get(null);
+        assertThat(byRecipientSql)
+                .contains("COALESCE(br.name, '')")
+                .doesNotContain("AND br.id = :recipientId");
     }
 
     @Test
-    void shouldRecognizeOnAndTrueForCustomClinicInfoPreference() {
+    void shouldRecognizeOnAndTrue_forCustomClinicInfoPreference() {
         PropertyDao propertyDao = mock(PropertyDao.class);
         io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao sysPrefDao =
                 mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);

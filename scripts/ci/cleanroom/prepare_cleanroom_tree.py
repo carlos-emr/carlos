@@ -1104,6 +1104,14 @@ def prepare_track1_clean_base(
 ) -> dict:
     source_repo = source_repo.resolve()
     out_dir = out_dir.resolve()
+    protected_inputs = [source_repo]
+    if specs_dir is not None:
+        protected_inputs.append(specs_dir.resolve())
+    if char_tests_dir is not None:
+        protected_inputs.append(char_tests_dir.resolve())
+    for inp in protected_inputs:
+        if out_dir == inp or inp.is_relative_to(out_dir):
+            raise ValueError(f"Refusing to overwrite input path via --out-dir: {out_dir} overlaps {inp}")
     if validate_inventory:
         _validate_inventory_against_source(source_repo)
 
@@ -1121,9 +1129,9 @@ def prepare_track1_clean_base(
     all_main_stems = {p.stem for p in main_java_root.rglob("*.java")} if main_java_root.is_dir() else set()
     tracked_ignored = _list_tracked_gitignored_files(source_repo)
 
-    # 1. Export clean snapshot of source_repo HEAD (zero .git history!)
+    # 1. Export clean snapshot of resolved base_sha (zero .git history!)
     archive = subprocess.Popen(
-        ["git", "-C", str(source_repo), "archive", "--format=tar", "HEAD"],
+        ["git", "-C", str(source_repo), "archive", "--format=tar", base_sha],
         stdout=subprocess.PIPE,
         env=git_env,
     )
