@@ -42,6 +42,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -109,7 +110,7 @@ public class FrmRourke2009Record extends FrmRecord {
         if (chart == null) return props;
         props.setProperty("demographic_no", Integer.toString(patient));
         props.setProperty("c_pName", chart.getFormattedName());
-        props.setProperty("formCreated", LocalDate.now().format(GRAPH_DATE));
+        props.setProperty("formCreated", LocalDate.now(ZoneId.systemDefault()).format(GRAPH_DATE));
         var birth = UtilDateUtilities.calcDate(chart.getYearOfBirth(), chart.getMonthOfBirth(), chart.getDateOfBirth());
         props.setProperty(BIRTH_DATE, UtilDateUtilities.DateToString(birth, DISPLAY_DATE));
         String postal = chart.getPostal();
@@ -121,7 +122,7 @@ public class FrmRourke2009Record extends FrmRecord {
     public int saveFormRecord(Properties props) throws SQLException {
         String demographic_no = props.getProperty("demographic_no");
         String sql = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
-        FrmRecordHelp frmRec = new FrmRecordHelp();
+        var frmRec = new FrmRecordHelp(Set.of(), Rourke2009ChoiceHistory::retained);
         frmRec.setDateFormat(DISPLAY_DATE);
 
         return frmRec.saveFormRecord(props, sql, demographic_no);
@@ -151,7 +152,7 @@ public class FrmRourke2009Record extends FrmRecord {
             values.setProperty(key, value);
         });
         values.setProperty(BIRTH_DATE, birth.format(GRAPH_DATE));
-        values.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now())));
+        values.setProperty("c_Age", Long.toString(ChronoUnit.DAYS.between(birth, LocalDate.now(ZoneId.systemDefault()))));
         values.setProperty("__startDate", birth.plusYears(2).format(GRAPH_DATE));
         return values;
     }

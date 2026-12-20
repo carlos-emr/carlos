@@ -782,7 +782,8 @@
 <script type="text/javascript">
     let validationFailedMessage = 'Unable to autosave: Measurements must be numeric and observation dates for each measurement are required.';
     const unavailable = document.getElementById('unavailable-choices');
-    bindFormChoiceHistory(document.getElementById('frmP1'), unavailable);
+    bindFormChoiceHistory(document.getElementById('frmP1'), unavailable,
+        () => formsTimedAutosaver?.formChangedEvent());
     let formsTimedAutosaver = unavailable ? null : new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
 
     function onSave() {

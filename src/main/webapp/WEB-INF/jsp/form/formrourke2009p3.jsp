@@ -346,11 +346,11 @@
                 <tr>
                     <td valign="top"><input type="radio" id="p3_introCowMilk9mOk"
                                             name="p3_introCowMilk9mOk" onclick="onCheck(this,'p3_introCowMilk9m')"
-                        <%= props.getProperty("p3_cereal9mOk", "") %>></td>
+                        <%= props.getProperty("p3_introCowMilk9mOk", "") %>></td>
                     <td valign="top"><input type="radio" id="p3_introCowMilk9mOkConcerns"
                                             name="p3_introCowMilk9mOkConcerns"
                                             onclick="onCheck(this,'p3_introCowMilk9m')"
-                        <%= props.getProperty("p3_cereal9mOkConcerns", "") %>></td>
+                        <%= props.getProperty("p3_introCowMilk9mOkConcerns", "") %>></td>
                     <td>&nbsp;</td>
                     <td valign="top"><input type="radio" id="p3_introCowMilk9mNotDiscussed"
                                             name="p3_introCowMilk9mNotDiscussed"

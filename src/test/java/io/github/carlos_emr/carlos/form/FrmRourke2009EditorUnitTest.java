@@ -99,7 +99,7 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     void shouldLimitChartChanges_toWritableLatestRevision(int latest, boolean writable, boolean readable,
                                                           boolean refresh) throws SQLException {
         // Given a chart whose name, birth date and postal prefix have changed since the visit
-        var record = recordWithCurrentChart();
+        var form = recordWithCurrentChart();
         editorAccess(writable, readable);
         if (writable && readable) {
             when(createAndRegisterMock(Rourke2009DAO.class).latestRevision(PATIENT)).thenReturn(latest);
@@ -110,8 +110,8 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         stored.setProperty(POSTAL, "H0H");
         try (var readers = visits(stored)) {
             // When the same revision is opened for editing and for a historical report
-            var edit = record.getEditorRecord(actor, PATIENT, SOURCE);
-            var report = record.getFormRecord(actor, PATIENT, SOURCE);
+            var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
+            var report = form.getFormRecord(actor, PATIENT, SOURCE);
 
             // Then the report and its age axis always retain the recorded identity
             assertThat(edit).containsEntry(UPDATED, Boolean.toString(refresh))
@@ -129,12 +129,12 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should preserve a blank recorded birth date in a historical report")
     void shouldKeepBirthDateAbsent_whenSavedVisitHasNoDate() throws SQLException {
         // Given a historical visit with no recorded birth date
-        var record = recordWithCurrentChart();
+        var form = recordWithCurrentChart();
         var stored = new Properties();
         stored.setProperty(NAME, STORED_NAME);
         try (var readers = visits(stored)) {
             // When the report opens
-            var report = record.getFormRecord(actor, PATIENT, SOURCE);
+            var report = form.getFormRecord(actor, PATIENT, SOURCE);
 
             // Then the chart cannot silently supply a date or its derived age axis
             assertThat(report).containsEntry(NAME, STORED_NAME).doesNotContainKeys(BIRTH, START);
@@ -146,10 +146,10 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a missing visit instead of creating an apparent record from the chart")
     void shouldRejectMissingVisit_forSelectedPatient() {
         // Given no matching row for this chart
-        var record = recordWithCurrentChart();
+        var form = recordWithCurrentChart();
         try (var readers = visits(new Properties())) {
             // When history is requested, then the absent visit is visible to the caller
-            assertThatThrownBy(() -> record.getFormRecord(actor, PATIENT, SOURCE))
+            assertThatThrownBy(() -> form.getFormRecord(actor, PATIENT, SOURCE))
                     .isInstanceOf(SecurityException.class);
             assertThat(readers.constructed()).hasSize(1);
         }
@@ -159,10 +159,10 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should prefill a genuinely new visit from the chart")
     void shouldUseChartIdentity_forNewVisit() throws SQLException {
         // Given a current chart with a preferred name
-        var record = recordWithCurrentChart();
+        var form = recordWithCurrentChart();
 
         // When starting a new record
-        var fresh = record.getEditorRecord(actor, PATIENT, 0);
+        var fresh = form.getEditorRecord(actor, PATIENT, 0);
 
         // Then the original prefill is retained without an update prompt
         assertThat(fresh).containsEntry(NAME, CURRENT_NAME).containsEntry(BIRTH, CURRENT_DATE)
@@ -176,14 +176,14 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     void shouldSkipRefresh_withoutMatchingChart(Integer returnedPatient) throws SQLException {
         // Given a visit for patient 7 and no matching chart
         var other = returnedPatient == null ? null : new Demographic(returnedPatient, "Other", "Example");
-        var record = recordWithChart(other);
+        var form = recordWithChart(other);
         editorAccess(true, true);
         var stored = new Properties();
         stored.setProperty(NAME, STORED_NAME);
         stored.setProperty(BIRTH, STORED_DATE);
         try (var readers = visits(stored)) {
             // When the editor opens the selected visit
-            var edit = record.getEditorRecord(actor, PATIENT, SOURCE);
+            var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
 
             // Then the visit retains its own identity and no replacement is offered
             assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED)
@@ -196,7 +196,7 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should avoid an unnecessary update prompt when the chart matches the latest visit")
     void shouldKeepCurrentDetails_whenLatestVisitMatchesChart() throws SQLException {
         // Given the same name, birth date and postal prefix on the visit and chart
-        var record = recordWithCurrentChart();
+        var form = recordWithCurrentChart();
         editorAccess(true, true);
         when(createAndRegisterMock(Rourke2009DAO.class).latestRevision(PATIENT)).thenReturn(SOURCE);
         var stored = new Properties();
@@ -205,7 +205,7 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         stored.setProperty(POSTAL, CURRENT_PREFIX);
         try (var readers = visits(stored)) {
             // When the clinician opens the latest revision
-            var edit = record.getEditorRecord(actor, PATIENT, SOURCE);
+            var edit = form.getEditorRecord(actor, PATIENT, SOURCE);
 
             // Then no update banner is requested
             assertThat(edit).containsAllEntriesOf(stored).containsEntry(UPDATED, UNCHANGED);
@@ -217,10 +217,10 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should leave new visit details absent when the chart is unavailable")
     void shouldLeaveNewVisitUnpopulated_withoutChart() throws SQLException {
         // Given no demographic returned for the selected patient
-        var record = recordWithChart(null);
+        var form = recordWithChart(null);
 
         // When a new visit opens
-        var fresh = record.getEditorRecord(actor, PATIENT, 0);
+        var fresh = form.getEditorRecord(actor, PATIENT, 0);
 
         // Then no patient details or dates are manufactured
         assertThat(fresh).doesNotContainKeys(NAME, BIRTH, POSTAL, START, "demographic_no", "formCreated")
@@ -235,10 +235,10 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         // Given a missing, short or whitespace-padded postal code
         var chart = currentChart();
         chart.setPostal(postal);
-        var record = recordWithChart(chart);
+        var form = recordWithChart(chart);
 
         // When the clinician begins a visit
-        var fresh = record.getEditorRecord(actor, PATIENT, 0);
+        var fresh = form.getEditorRecord(actor, PATIENT, 0);
 
         // Then the remaining identity is still present
         assertThat(fresh).containsEntry(POSTAL, "").containsEntry(NAME, CURRENT_NAME).containsEntry(BIRTH, CURRENT_DATE);
@@ -249,13 +249,13 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
     @DisplayName("should append a new revision using the original date format and patient binding")
     void shouldPreserveLegacyAppend_whenSavingReviewedDetails() throws SQLException {
         // Given reviewed details for the selected patient
-        var record = recordWithCurrentChart();
-        var draft = record.getEditorRecord(actor, PATIENT, 0);
+        var form = recordWithCurrentChart();
+        var draft = form.getEditorRecord(actor, PATIENT, 0);
         String append = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
         try (var writers = mockConstruction(FrmRecordHelp.class, (writer, _) ->
                 when(writer.saveFormRecord(draft, append, "7")).thenReturn(43))) {
             // When the legacy editor saves
-            int saved = record.saveFormRecord(draft);
+            int saved = form.saveFormRecord(draft);
 
             // Then a new identifier is returned without changing how dates or patient identity are bound
             assertThat(saved).isEqualTo(43);

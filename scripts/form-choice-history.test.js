@@ -107,7 +107,9 @@ test('absent groups on saved records remain display hints until explicitly confi
         const elements = [hint, recorded];
         elements.namedItem = name => name === 'formId' ? {value: id} : null;
         const handlers = {};
-        bind({elements, addEventListener(event, listener) { handlers[event] = listener; }});
+        let confirmations = 0;
+        bind({elements, addEventListener(event, listener) { handlers[event] = listener; }},
+            null, () => { confirmations += 1; });
         hint.checked = true;
         function submit() {
             const formData = new FormData();
@@ -118,7 +120,11 @@ test('absent groups on saved records remain display hints until explicitly confi
         assert.equal(submit().has(recorded.name), true);
         assert.equal(submit().has(hint.name), id !== '42');
         assert.equal(hint.checked, true);
+        handlers.click({target: recorded});
+        assert.equal(confirmations, 0);
         handlers.click({target: hint});
+        handlers.click({target: hint});
+        assert.equal(confirmations, id === '42' ? 1 : 0);
         assert.equal(submit().has(hint.name), true);
         assert.equal(submit().has(hint.name), true);
         hint.checked = recorded.checked = false;
@@ -126,4 +132,64 @@ test('absent groups on saved records remain display hints until explicitly confi
         assert.equal(cleared.has(hint.name), false);
         assert.equal(cleared.get('__clearedChoices'), recorded.name);
     }
+});
+
+test('2009 combined guides submit first-visit defaults and keep saved empty groups unrecorded', () => {
+    const guides = path.join(web, 'WEB-INF/jsp/form');
+    const first = fs.readFileSync(path.join(guides, 'formrourke2009p1.jsp'), 'utf8');
+    const editor = fs.readFileSync(path.join(guides, 'formrourke2009complete.jsp'), 'utf8');
+    assert.match(first, /name="ID"\s+value="<%= props\.getProperty\("ID", "0"\) %>"/);
+    assert.match(first, /name="formId" value="<%=formId%>"/);
+    assert.match(editor, /\/share\/javascript\/forms\/form-choice-history\.js/);
+    assert.match(editor, /bindFormChoiceHistory\(document\.getElementById\('frmP1'\)\)/);
+    const initialize = editor.slice(editor.indexOf('function setDefaultValues()'), editor.indexOf('function initTextAreas()'));
+    for (const id of ['-1', '0', '42']) {
+        const saved = id === '42';
+        const handlers = {};
+        const elements = ['p1_breastFeeding1w', 'p1_formulaFeeding1w'].flatMap(group =>
+            ['Ok', 'OkConcerns', 'No', 'NotDiscussed'].map(suffix => {
+                const input = field(group + suffix, 'radio');
+                assert.ok(first.includes('name="' + input.name + '"'));
+                input.getAttributeNode = () => ({value: "onCheck(this,'" + group + "')"});
+                return input;
+            }));
+        elements.namedItem = key => key === 'formId' ? {value: id} : null;
+        const form = {elements, addEventListener(event, listener) { handlers[event] = listener; }};
+        const answer = elements[0];
+        const hint = elements.at(-1);
+        answer.checked = answer.defaultChecked = saved;
+        bind(form);
+        const document = {forms: [form], getElementById: key => elements.find(item => item.name === key)};
+        vm.runInNewContext(initialize + '\nsetDefaultValues();', {document, setColour() {}});
+        function post() {
+            const formData = new FormData();
+            for (const input of elements) if (input.checked) formData.set(input.name, 'on');
+            handlers.formdata({formData});
+            return formData;
+        }
+        assert.equal(hint.checked, true);
+        assert.equal(post().has(hint.name), !saved);
+        assert.equal(post().has(answer.name), saved);
+        assert.equal(post().get('__clearedChoices'), '');
+        handlers.click({target: hint});
+        assert.equal(post().has(hint.name), true);
+        answer.checked = false;
+        assert.equal(post().get('__clearedChoices'), saved ? answer.name : '');
+    }
+});
+test('all four 2009 guides restore each choice from the column the input actually posts', () => {
+    const bindings = new Map();
+    for (let page = 1; page <= 4; page++) {
+        const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/form/formrourke2009p' + page + '.jsp'), 'utf8');
+        const inputs = jsp.matchAll(/<input\s+type="(?:radio|checkbox)"[^>]*?\bname="(\w+)"[^>]*?props\.getProperty\("(\w+)"/g);
+        for (const [, name, column] of inputs) {
+            assert.equal(name, column, 'Guide ' + page + ' should populate ' + name + ' from its own column');
+            assert.equal(bindings.has(name), false);
+            bindings.set(name, column);
+        }
+    }
+    assert.equal(bindings.size, 1075);
+    const stored = new Set(['p3_cereal9mOk', 'p3_introCowMilk9mOkConcerns']);
+    const rendered = [...bindings].filter(([, column]) => stored.has(column)).map(([name]) => name);
+    assert.deepEqual(new Set(rendered), stored);
 });

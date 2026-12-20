@@ -35,12 +35,14 @@ function showFormChoiceHint(field, unanswered) {
  * A stored choice with no control must survive. Name only the choices cleared since opening.
  * Both save paths compare to the original revision until the page actually reloads.
  */
-function bindFormChoiceHistory(form, warning) {
+function bindFormChoiceHistory(form, warning, onConfirmHint) {
     const saved = Number(form.elements.namedItem('formId')?.value) > 0;
     const selected = new Set();
     form.addEventListener('click', ({target}) => {
-        // A clinician may explicitly click an already checked display hint.
-        if (isFormChoiceHint(target) && target.checked) selected.add(target.name);
+        if (!isFormChoiceHint(target) || !target.checked || selected.has(target.name)) return;
+        selected.add(target.name);
+        // Clicking an already checked hint fires neither input nor change.
+        if (saved && !target.defaultChecked) onConfirmHint?.();
     });
     form.addEventListener('formdata', event => {
         const fields = Array.from(form.elements);

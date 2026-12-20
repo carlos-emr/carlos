@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -63,6 +64,13 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRecordHelp {
+    /** Optional source read on the same connection as the legacy append. SQL NULL is distinct from zero. */
+    @FunctionalInterface
+    interface ChoiceHistory {
+        Map<String, Integer> retained(Connection connection, Properties submitted) throws SQLException;
+    }
+
+    private final ChoiceHistory history;
     private final Set<String> preservedText;
 
     public FrmRecordHelp() {
@@ -71,6 +79,11 @@ public class FrmRecordHelp {
 
     /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
     FrmRecordHelp(Set<String> preservedText) {
+        this(preservedText, (_, _) -> Map.of());
+    }
+
+    FrmRecordHelp(Set<String> preservedText, ChoiceHistory history) {
+        this.history = history;
         this.preservedText = Set.copyOf(preservedText);
     }
 
@@ -189,11 +202,16 @@ public class FrmRecordHelp {
 
         try (Connection connection = LegacyJdbcQuery.getConnection()) {
             LegacyJdbcQuery.TrustedSql saveSql = LegacyJdbcQuery.trustedSelectSql(sql);
+            var retained = history.retained(connection, props);
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
+                for (var entry : retained.entrySet()) {
+                    if (entry.getValue() == null) rs.updateNull(entry.getKey());
+                    else rs.updateInt(entry.getKey(), entry.getValue());
+                }
                 rs.insertRow();
                 insertedId = getLastInsertedId(connection);
                 String saveAsXml = CarlosProperties.getInstance().getProperty("save_as_xml", "false");
