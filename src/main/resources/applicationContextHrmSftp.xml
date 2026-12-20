@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GNU Affero General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Affero General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/beans/spring-beans.xsd"
+       default-lazy-init="true">
+
+    <!--
+      OntarioMD Health Report Manager (HRM) v4.3 SFTP transport, encrypted credential vault,
+      atomic ingestion pipeline, and background polling scheduler.
+
+      Every bean is lazy-init so non-Ontario (BC/generic) deployments and pre-Flyway Ontario
+      installations start cleanly without instantiating HRM transport beans, querying hrm_sftp_*
+      tables, or requiring encryption.util.secret.key at startup.
+    -->
+
+    <bean id="hrmClock"
+          class="java.time.Clock"
+          factory-method="systemUTC"
+          lazy-init="true"/>
+
+    <bean id="hrmFeatureAvailability"
+          class="io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability"
+          lazy-init="true"/>
+
+    <bean id="hrmSftpConfigDao"
+          class="io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao"
+          lazy-init="true"/>
+
+    <bean id="hrmPollLockDao"
+          class="io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollLockDao"
+          lazy-init="true"/>
+
+    <bean id="hrmPollRunDao"
+          class="io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao"
+          lazy-init="true"/>
+
+    <bean id="hrmPollItemDao"
+          class="io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao"
+          lazy-init="true"/>
+
+    <bean id="hrmAlertEventDao"
+          class="io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao"
+          lazy-init="true"/>
+
+    <bean id="hrmPayloadDecryptor"
+          class="io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor"
+          lazy-init="true"/>
+
+    <bean id="hrmSchemaValidator"
+          class="io.github.carlos_emr.carlos.integration.hrm.ingest.HrmSchemaValidator"
+          lazy-init="true"/>
+
+    <bean id="hrmDocumentStorageHelper"
+          class="io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDocumentStorageHelper"
+          lazy-init="true"/>
+
+    <bean id="hrmSftpClientFactory"
+          class="io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClientFactory"
+          lazy-init="true"/>
+
+    <bean id="hrmCredentialVaultService"
+          class="io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService"
+          lazy-init="true">
+        <constructor-arg ref="hrmSftpConfigDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="hrmClock"/>
+    </bean>
+
+    <bean id="hrmIngestionPipelineService"
+          class="io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionPipelineService"
+          lazy-init="true">
+        <constructor-arg ref="hrmPayloadDecryptor"/>
+        <constructor-arg ref="hrmSchemaValidator"/>
+        <constructor-arg ref="HRMDocumentDao"/>
+        <constructor-arg ref="HRMDocumentToDemographicDao"/>
+        <constructor-arg ref="HRMDocumentToProviderDao"/>
+        <constructor-arg ref="hrmFacilitySubClassRuleRepository"/>
+        <constructor-arg ref="HRMCategoryDao"/>
+        <constructor-arg ref="hrmRoutingService"/>
+        <constructor-arg ref="hrmDocumentStorageHelper"/>
+        <constructor-arg ref="transactionManager"/>
+        <constructor-arg ref="hrmClock"/>
+    </bean>
+
+    <bean id="hrmSftpPollingOrchestrator"
+          class="io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator"
+          lazy-init="true">
+        <constructor-arg ref="hrmFeatureAvailability"/>
+        <constructor-arg ref="hrmSftpConfigDao"/>
+        <constructor-arg ref="hrmPollLockDao"/>
+        <constructor-arg ref="hrmPollRunDao"/>
+        <constructor-arg ref="hrmPollItemDao"/>
+        <constructor-arg ref="hrmAlertEventDao"/>
+        <constructor-arg ref="hrmCredentialVaultService"/>
+        <constructor-arg ref="hrmIngestionPipelineService"/>
+        <constructor-arg ref="hrmSftpClientFactory"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="transactionManager"/>
+        <constructor-arg ref="hrmClock"/>
+    </bean>
+
+    <bean id="hrmSftpPollingScheduler"
+          class="io.github.carlos_emr.carlos.integration.hrm.schedule.HrmSftpPollingScheduler"
+          lazy-init="true"
+          init-method="start"
+          destroy-method="stop">
+        <constructor-arg ref="hrmFeatureAvailability"/>
+        <constructor-arg ref="hrmSftpPollingOrchestrator"/>
+        <constructor-arg ref="hrmClock"/>
+    </bean>
+
+</beans>
