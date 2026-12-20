@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibility.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 93.44,
+    "instructions": 96.36,
+    "branches": 88.1,
+    "sourceBlob": "e8bb69db3ceea7d7c0fca31538541545a9e34080"
+  },
+  "evidenceSha256": "7cb87843ae99d1a260f7be2ea4dc25765ccda43461542c5fae39e11b3dfedeae"
+}
