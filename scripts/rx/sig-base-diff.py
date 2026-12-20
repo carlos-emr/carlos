@@ -193,6 +193,11 @@ MEASUREMENT_CONDITION = words(r'\b(?:inr|sbp|dbp|hr|bp|glucose|a1c)\b[^.;]*?\b(?
 EYE_WORD = words(r'\beyes?\b')
 WORD_DOSE_BEFORE_FREQUENCY = words(r'\b(?:one|two|three|four)\s+(?:once|twice|three\s+times|daily|bid|tid|qid)\b')
 AND_FRACTION = words(r'\b\d+\s+and\s+\d+/\d+')
+# N02's wording: a unit an added dose is written in ("and 1 tab at night"), written against the
+# fraction ("1 and 1/2mL"). With a space ("1 and 1/2 tab"), or another unit ("1 and 1/2mg"), the mixed
+# number was always read as one amount; a frequency dropped there is a hold or dose change (B07) or an
+# intermittent course (B04, B05).
+AND_FRACTION_AGAINST_UNIT = words(r'\b\d+\s+and\s+\d+/\d+(?:tab|cap|puff|ml|unit)')
 TAKE_WITH_FOOD = words(r'\btake\s+with\s+food\b')
 DOTTED_EYE_CODE = words(r'(?<![\w.])o\.[us]\.')
 UPPER_EYE_CODE = re.compile(r'(?<![\w.])O\.?[US]\.?(?![\w])')
@@ -1122,12 +1127,13 @@ rule('N01', 'Defect: a dotted `O.U.` or `O.S.` on a product that is not an eye p
      lambda row: more_sites(row) or (quantity_doubled(row) and row.now['max'] == row.base['max']),
      MORE_SITES)
 
-rule('N02', 'Defect: a mixed number written with "and" ("1 and 1/2 mL") is read as a second dose: no '
-     'route or frequency',
-     'Not intended; to be fixed. "1 and 1/2 mL" is one amount, 1.5 mL; the base parser kept the '
-     'route and frequency.',
-     '#7327 (to be scheduled)',
-     has(AND_FRACTION),
+rule('N02', 'Defect: a mixed number written with "and" and its unit (tab, cap, puff, mL or unit) against the '
+     'fraction ("1 and 1/2mL") is read as a second dose: no route or frequency',
+     'Not intended. "1 and 1/2mL" is one amount, 1.5 mL; the base parser kept the route and frequency. '
+     'Fixed in Task 6b: the mixed number is read to its last digit, so the unit after it no longer reads '
+     'as an added dose ("and 1 tab at night").',
+     '#7327 (fixed in Task 6b)',
+     has(AND_FRACTION_AGAINST_UNIT),
      frequency_dropped,
      WITHHELD)
 
@@ -1176,9 +1182,11 @@ rule('N06', 'Defect: a taper whose first step names two routes and ends "b.i.d. 
 
 rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 tabs OD x 5 days" on a '
      'tablet product with no strength saves a dose of 1 and one 10-day schedule',
-     'Not intended; to be fixed. Neither step writes a dose of 1, and the two steps have different '
-     'doses and frequencies; the base parser asked for every step\'s dose, frequency and duration.',
-     '#7327 (to be scheduled)',
+     'Not intended. Neither step writes a dose of 1, and the two steps have different doses and '
+     'frequencies; the base parser asked for every step\'s dose, frequency and duration. Fixed in Task 6b '
+     'with N10, its cause: without a strength the first step\'s 0.25 mg is no dose, so the taper again '
+     'asks for every step\'s dose.',
+     '#7327 (fixed in Task 6b)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and bool(STRENGTH_AMOUNT.search(row.sig))
      and bool(COUNTED_METHOD.search(row.sig) or re.match(r'\s*inhale\b', row.sig, re.IGNORECASE)),
      lambda row: dose_gained(row) and row.now['min'] not in written_numbers(row)
@@ -1189,9 +1197,9 @@ rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 t
 
 rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read as the dose, and no '
      'course is read',
-     'Not intended; to be fixed. "Use 1 ou 2 drop orally 5/7 QID" doses 1 or 2 drops on five days '
-     'a week; the base parser read no dose.',
-     '#7327 (to be scheduled)',
+     'Not intended. "Use 1 ou 2 drop orally 5/7 QID" doses 1 or 2 drops on five days a week; the '
+     'base parser read no dose. Fixed in Task 6b: a fraction over seven is never a dose (B33).',
+     '#7327 (fixed in Task 6b)',
      lambda row: bool(DAYS_PER_WEEK_FRACTION.search(row.sig)),
      lambda row: any(abs(row.number(row.now, 'max') - int(found.group(1)) / 7) < 1e-6
                      for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig)),
@@ -1216,9 +1224,10 @@ rule('N09', 'Defect: a taper with a step in units and a later `OD` step ("Use 0.
 rule('N10', 'Defect: a mass amount in digits (mg or mcg) after `Inhale`, `Inject`, `Insert` or `Use` on a '
      'product with no strength in mass saves a dose of 1, or 1 to 2 for a range ("Use 0.25 mcg p.o.", '
      '"Inhale 5-10mg" on a tablet)',
-     'Not intended; to be fixed. Without a strength the amount cannot be counted (B26), so no dose '
-     'should be read. A mass is not a count: "1 mg" is a mass of 1 mg, not a count of 1.',
-     '#7327 (to be scheduled)',
+     'Not intended. Without a strength the amount cannot be counted (B26), so no dose should be read. '
+     'A mass is not a count: "1 mg" is a mass of 1 mg, not a count of 1. Fixed in Task 6b: after these '
+     'methods a mass is converted by the product strength only.',
+     '#7327 (fixed in Task 6b)',
      lambda row: bool(STRENGTH_AMOUNT.search(row.sig)) and not PRODUCT_STRENGTH.match(row.input['dosage'])
      and bool(COUNTED_METHOD.search(row.sig)),
      lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
@@ -1238,9 +1247,10 @@ def word_mass_dose(name):
 rule('N11', 'Defect: a mass amount written as a word ("two mg", "one mcg") after `Inhale`, `Inject`, '
      '`Insert` or `Use` saves that number as a count of the product, whatever its strength ("Insert two '
      'mg BID" of a 250 mg/5 mL suspension saves 2)',
-     'Not intended; to be fixed. A mass is not a count: it should be converted by the product strength '
-     '(B06) or, with no strength in mass, give no dose (B26).',
-     '#7327 (to be scheduled)',
+     'Not intended. A mass is not a count: it should be converted by the product strength (B06) or, '
+     'with no strength in mass, give no dose (B26). Fixed in Task 6b: after these methods "two mg" is '
+     'read as a mass, as "2 mg" is.',
+     '#7327 (fixed in Task 6b)',
      lambda row: bool(WORD_MASS.search(row.sig)) and bool(re.match(r'\s*(?:inhale|inject|insert|use)\b', row.sig,
                                                                    re.IGNORECASE)),
      lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
@@ -1595,6 +1605,34 @@ rule('B31', 'An amount in grams of a product whose strength is in milligrams is 
      lambda row: bool(GRAM_RANGE.search(row.sig)) and bool(MG_STRENGTH.match(row.input['dosage'])),
      lambda row: now_equals('max', gram_count(1))(row),
      {name: now_equals(name, gram_count(0 if name in ('min', 'exmin') else 1)) for name in DOSE})
+
+# A course written with x or for ("x 5/7", "for 3/7"), which both parsers read as days.
+COURSE_FRACTION = words(r'(?:\bx|\bfor)\s*\d+/7\b')
+
+
+def fraction_dose(side):
+    """The dose answer on ``side`` ('base' or 'now') is a fraction over seven (``5/7``)."""
+    return lambda row: any(abs(row.number(getattr(row, side), 'max') - int(found.group(1)) / 7) < 1e-6
+                           for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig))
+
+
+def days_per_week_not_a_course(row):
+    """"0D": the only course-like text is a fraction over seven with no x or for before it ("5/7 QID"),
+    which neither parser reads as a course ("Take 1 tab PO 3/7 BID" saves 0D on both)."""
+    return row.now['dur'] == '0D' and not COURSE_FRACTION.search(row.sig) and all(
+        DAYS_PER_WEEK_FRACTION.fullmatch(found.group(0)) for found in WRITTEN_COURSE.finditer(row.sig))
+
+
+rule('B33', 'A fraction over seven ("5/7", five days a week) is not the dose; written with no x or for '
+     'before the frequency it is not a course either',
+     'Intended (Task 6b, N08): "5/7" is the days-a-week or course shorthand, never an amount to '
+     'administer; the base parser read it as the dose where no other amount came before the frequency. '
+     'Neither parser reads "5/7 QID" as a course, so with the schedule read the course is 0D.',
+     '#7327',
+     has(DAYS_PER_WEEK_FRACTION),
+     lambda row: (fraction_dose('base')(row) and not fraction_dose('now')(row))
+     or (row.base['dur'] != row.now['dur'] and row.now['dur'] == '0D'),
+     merge(NO_DOSE, {'dur': days_per_week_not_a_course}, each(('whole', 'findDur'), gone)))
 
 rule('B01', '`ex` and `exmin` are `0/1`, were `null`, when no dose is read',
      'Representation only: an absent dose is now the exact amount zero. No quantity or duration '

@@ -86,6 +86,66 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo(quantity);
     }
 
+    // "1 and 1/2" is one amount even with its unit written against the fraction ("1/2mL"): it is
+    // not a second dose, so the route, frequency and quantity stay as the base parser saved them.
+    @ParameterizedTest(name = "{0} reads {4} {3}")
+    @CsvSource(delimiter = '|', value = {
+            "take 1 and 1/2mL orally every 12 hours prn x 30 days, check INR in 3 days | TABLET | 500.0mg | '' | Q12H | 1.5 | 90",
+            "Use 1 and 1/2mL SL BID prn for 1 week                                     | CAPSULE | 250.0mg | SL | BID | 0.0 | 0",
+            "Rub well in 1 and 1/2mL O.U. 3x/day x 2 wks                               | TABLET | 500.0mg | O.U. | TID | 1.5 | 0",
+            "Inject 1 and 1/2mL in the left eye every day x 1 m                        | CREAM | '' | OS | OD | 0.0 | 0"
+    })
+    void shouldReadOneAmount_whenAMixedNumberWithAndIsWrittenAgainstItsUnit(
+            String sig, String form, String dosage, String route, String frequency, float dose, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEqualTo(route);
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getTakeMax()).isEqualTo(dose);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // "5/7" is five days a week (or, after x or for, a course of five days): never a dose.
+    @ParameterizedTest(name = "{0} reads no dose from the fraction")
+    @CsvSource(delimiter = '|', value = {
+            "Use 1 ou 2 drop orally 5/7 QID      | TABLET | 500.0mg",
+            "Insert 1 IU to affected area 5/7 Q1H | CREAM  | ''",
+            "Take 3/7 daily                      | TABLET | 500.0mg",
+            "Apply thinly 5/7 BID                | CREAM  | ''"
+    })
+    void shouldReadNoDose_whenTheOnlyAmountIsADaysPerWeekFraction(String sig, String form, String dosage) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isZero();
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+
+    // After Inhale, Inject, Insert or Use, a mass (digits or a word) is a dose only when the
+    // product's strength in mass converts it; without one it is not counted as one unit.
+    @ParameterizedTest(name = "{0} ({1} {2}) reads {3} to {4}, quantity {5}")
+    @CsvSource(delimiter = '|', value = {
+            "Inhale 200 mcg BID x 30 days                                    | ''          | ''            | 0 | 0 | 0",
+            "Inject 5mg S.C. daily                                           | TABLET      | 1000.0iu      | 0 | 0 | 0",
+            "Inhale 5-10mg 3 times daily as needed 5/7                       | TABLET      | ''            | 0 | 0 | 0",
+            "Use 0.25 mcg p.o. every other day 5/7                           | TABLET      | ''            | 0 | 0 | 0",
+            "Inject 1 - 2 mcg SC Q4H x 10 days                               | ''          | ''            | 0 | 0 | 0",
+            "Inhale two mg per os three times a day as needed x 90 d or as directed | ''   | ''            | 0 | 0 | 0",
+            "Inhale one mcg in the affected eye q2week                       | CAPSULE     | 250.0mg       | 0 | 0 | 0",
+            "Insert two mg BID p.o. when needed x 5/7; then reassess         | SUSPENSION  | 250.0mg/5.0ml | 0 | 0 | 0",
+            "Inhale 200 mcg BID x 30 days                                    | AEROSOL     | 100.0mcg/act  | 2 | 2 | 120",
+            "Insert two mg PR BID x 7 days                                   | SUPPOSITORY | 1.0mg         | 2 | 2 | 28",
+            "Inject one mg SC daily x 7 days                                 | INJECTION   | 0.5mg         | 2 | 2 | 14"
+    })
+    void shouldConvertAMassOnlyByTheProductStrength_whenACountedMethodPrecedesIt(
+            String sig, String form, String dosage, float minimum, float maximum, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(minimum);
+        assertThat(rx.getTakeMax()).isEqualTo(maximum);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
     // The last three columns express the minimum and maximum administered amount over a
     // common denominator. Keep the expected arithmetic integral through the final ceiling.
     @ParameterizedTest(name = "{0} with {1} {2}")

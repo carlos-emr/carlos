@@ -263,5 +263,24 @@ class SigBaseDiffTest(unittest.TestCase):
                                 ledger.read_dump_lines([line(sig, dict(now, sites='2'), 'OPHTHALMIC SOLUTION')]))
         self.assertEqual(len(ledger.classify(rows)[2]), 1)
 
+    def test_mixed_number_with_and_is_a_defect_only_with_its_unit_against_the_fraction(self):
+        base = dict(PLAIN, min='1.5', max='1.5', ex='3/2', exmin='3/2', qty='42')
+        now = dict(base, route='', freq='', qty='0', sites='0', whole='<null>')
+        glued = 'Take 1 and 1/2mL PO BID x 14 days'
+        self.assertEqual(self.classify_one(glued, base, now), ({'N02': 1}, 0))
+        # With a space the mixed number was always one amount: the frequency goes for the hold (B07).
+        spaced = 'Take 1 and 1/2 tab PO BID x 14 days, hold if HR < 60'
+        self.assertEqual(self.classify_one(spaced, base, now), ({'B07': 1}, 0))
+
+    def test_fraction_over_seven_is_never_the_dose(self):
+        sig = 'Place 10 gtts in each eye 5/7 q2week'
+        base = dict(PLAIN, min='0.71428573', max='0.71428573', ex='5/7', exmin='5/7', qty='0')
+        now = dict(base, min='0.0', max='0.0', ex='0/1', exmin='0/1', findDur='<null>', whole='<null>')
+        self.assertEqual(self.classify_one(sig, base, now), ({'B33': 1}, 0))
+        # B33 says no dose is read from the fraction: another number read in its place is not explained.
+        self.assertEqual(self.classify_one(sig, base, dict(now, min='2.0', max='2.0', ex='2/1', exmin='2/1')),
+                         ({}, 1))
+
+
 if __name__ == '__main__':
     unittest.main()

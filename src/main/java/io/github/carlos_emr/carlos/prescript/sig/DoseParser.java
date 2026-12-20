@@ -101,6 +101,8 @@ public final class DoseParser {
         boolean topicalProduct;
         String route;
         String method;
+        /** The method is Inhale, Inject, Insert or Use, which the base parser did not read before a mass. */
+        boolean countedMethod;
         String takeMin;
         String takeMax;
         String amountMethod;
@@ -186,9 +188,16 @@ public final class DoseParser {
         if (!instructions.isEmpty()) {
             InstructionSegment segment = scanInstruction(instructions, route, ctx, frequencyStart, frequencyEnd);
             if (segment.productAmount == AmountKind.STRENGTH) {
-                String[] units = ctx.keepsTypedGramAmount(segment.productUnit)
-                        ? new String[] {segment.productMin, segment.productMax}
-                        : ctx.unitsPerDose(segment.productMin, segment.productMax, segment.productUnit);
+                // The base parser counted a mass with no product strength as one unit. After Inhale,
+                // Inject, Insert or Use, which it did not read before a mass, only the strength converts it.
+                String[] units;
+                if (ctx.keepsTypedGramAmount(segment.productUnit)) {
+                    units = new String[] {segment.productMin, segment.productMax};
+                } else if (segment.countedMethod) {
+                    units = ctx.unitsPerDoseByStrength(segment.productMin, segment.productMax, segment.productUnit);
+                } else {
+                    units = ctx.unitsPerDose(segment.productMin, segment.productMax, segment.productUnit);
+                }
                 takeMin = units[0];
                 takeMax = units[1];
             }
@@ -295,6 +304,7 @@ public final class DoseParser {
             Matcher m = methodPattern.matcher(instructions);
             if (m.find() && opensDose(instructions, m.start(), segment)) {
                 segment.method = instructions.substring(m.start(), m.end()).trim();
+                segment.countedMethod = methodPattern == COUNTED_METHOD_PATTERN;
                 scanAfterMethod(segment, instructions, m.end());
                 break;
             }
@@ -342,7 +352,16 @@ public final class DoseParser {
         if (setFractionAfterMethod(segment, instructions, amountStart)) {
             return;
         }
-        segment.amountMethod = findWordAmountAt(instructions, amountStart);
+        NumberToken word = findWordAmountAt(instructions, amountStart);
+        if (word == null) {
+            return;
+        }
+        // The base parser read a number word after Take, Apply, Rub well in or Instill as a count
+        // whatever unit followed it. After Inhale, Inject, Insert or Use "two mg" is a mass, as "2 mg" is.
+        if (segment.countedMethod && describesProduct(segment, instructions, word.end(), word.value(), word.value())) {
+            return;
+        }
+        segment.amountMethod = word.value();
     }
 
     private static void setRangeAfterMethod(InstructionSegment segment, String instructions, NumberRange range) {
@@ -387,7 +406,8 @@ public final class DoseParser {
         if (fraction == null) {
             return false;
         }
-        if (describesProduct(segment, instructions, amountStart + fraction.length(), fraction, fraction)) {
+        if (isDaysPerWeekFraction(fraction)
+                || describesProduct(segment, instructions, amountStart + fraction.length(), fraction, fraction)) {
             return true;
         }
         segment.amountFrequency = fraction;
@@ -614,13 +634,23 @@ public final class DoseParser {
 
     private static boolean isPlainDoseFraction(String instructions, NumberToken fraction) {
         ExactAmount amount = ExactAmount.parse(fraction.value());
-        if (amount.isZero() || amount.numerator().compareTo(amount.denominator()) >= 0
+        if (isDaysPerWeekFraction(fraction.value())
+                || amount.isZero() || amount.numerator().compareTo(amount.denominator()) >= 0
                 || amount.denominator().compareTo(LARGEST_DOSE_FRACTION_DENOMINATOR) > 0
                 || isDatedOrCompared(instructions, fraction.start())) {
             return false;
         }
         String previousWord = lowerCase(wordBefore(instructions, fraction.start()));
         return !("x".equals(previousWord) || "for".equals(previousWord));
+    }
+
+    /**
+     * Returns {@code true} for a fraction over seven ({@code 5/7}): the shorthand for days a week,
+     * or after {@code x} or {@code for} a course in days ({@link SigVocabulary#SHORTHAND_DURATION}).
+     * It is never a dose, so no dose is read from it.
+     */
+    private static boolean isDaysPerWeekFraction(String fraction) {
+        return fraction.endsWith("/7");
     }
 
     private static boolean followsConcentrationSeparator(String text, int amountStart) {
@@ -878,7 +908,7 @@ public final class DoseParser {
         return new NumberToken(wholeStart, end, numerator + "/" + denominator, true);
     }
 
-    private static String findWordAmountAt(String instructions, int amountStart) {
+    private static NumberToken findWordAmountAt(String instructions, int amountStart) {
         String word = wordAt(instructions, amountStart, instructions.length());
         if (word == null) {
             return null;
@@ -887,7 +917,8 @@ public final class DoseParser {
         if (wordEnd < instructions.length() && !Character.isWhitespace(instructions.charAt(wordEnd))) {
             return null;
         }
-        return WORD_NUMBERS.get(lowerCase(word));
+        String numeric = WORD_NUMBERS.get(lowerCase(word));
+        return numeric == null ? null : new NumberToken(amountStart, wordEnd, numeric, false);
     }
 
     private static String findWordAmountBefore(String instructions, int frequencyStart) {

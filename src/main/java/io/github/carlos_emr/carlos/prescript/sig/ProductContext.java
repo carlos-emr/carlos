@@ -184,6 +184,9 @@ public record ProductContext(
 
     /**
      * Converts a stated product strength or strength range into dispensable units per administration.
+     * Without a product strength in the same measure the lower bound is taken as one unit, as the
+     * base parser read a mass after Take, Apply, Rub well in or Instill
+     * ({@link #unitsPerDoseByStrength} does not).
      *
      * @param minText     String lower bound strength text
      * @param maxText     String upper bound strength text
@@ -191,6 +194,24 @@ public record ProductContext(
      * @return String[] two-element array {@code {minUnits, maxUnits}}, or {@code {"0", "0"}} when unconvertible
      */
     public String[] unitsPerDose(String minText, String maxText, String productUnit) {
+        return unitsPerDose(minText, maxText, productUnit, true);
+    }
+
+    /**
+     * Converts a stated strength or strength range into dispensable units per administration by the
+     * product's own strength only. Without a product strength in the same measure the amount cannot
+     * be counted: a mass is not a count, so {@code "1 mg"} is never one unit.
+     *
+     * @param minText     String lower bound strength text
+     * @param maxText     String upper bound strength text
+     * @param productUnit String strength unit text (e.g. {@code "mg"}, {@code "mcg"})
+     * @return String[] two-element array {@code {minUnits, maxUnits}}, or {@code {"0", "0"}} when unconvertible
+     */
+    public String[] unitsPerDoseByStrength(String minText, String maxText, String productUnit) {
+        return unitsPerDose(minText, maxText, productUnit, false);
+    }
+
+    private String[] unitsPerDose(String minText, String maxText, String productUnit, boolean oneUnitWithoutStrength) {
         ExactAmount statedMin = ExactAmount.parse(minText);
         ExactAmount statedMax = ExactAmount.parse(maxText);
         if (statedMax.compareValueTo(statedMin) < 0) {
@@ -208,7 +229,9 @@ public record ProductContext(
         ProductStrength product = singleStrength();
         if (product == null || !product.measure().measure().equals(statedUnit.measure())
                 || product.amount().signum() <= 0) {
-            return unitsWithoutProductStrength(statedMin, statedMax, Math.min(2, stepsPerUnit()));
+            return oneUnitWithoutStrength
+                    ? unitsWithoutProductStrength(statedMin, statedMax, Math.min(2, stepsPerUnit()))
+                    : new String[] {"0", "0"};
         }
         int steps = stepsPerUnit();
         BigDecimal productSize = product.amount().multiply(product.measure().size());

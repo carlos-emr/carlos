@@ -214,8 +214,10 @@ final class SigVocabulary {
     static final Pattern MIXED_HALF = Pattern.compile(
             "\\b(" + COUNT + ")\\s++and\\s++(?:a\\s++|one\\s++)?half\\b", Pattern.CASE_INSENSITIVE);
 
+    // A mixed number written with "and" ("1 and 1/2"). The unit may be written against the
+    // fraction ("1 and 1/2mL"), so the denominator ends at its last digit, not at a word boundary.
     static final Pattern MIXED_FRACTION = Pattern.compile(
-            "\\b" + COUNT + "\\h++and\\h++[0-9]++/[0-9]++\\b", Pattern.CASE_INSENSITIVE);
+            "\\b" + COUNT + "\\h++and\\h++[0-9]++/[0-9]++", Pattern.CASE_INSENSITIVE);
 
     static final Pattern WRITTEN_FRACTION = Pattern.compile(
             "\\b(?:one\\s++|a\\s++)?(half|quarter)\\b(?=\\s++(?:(?:of\\s++)?a\\s++)?(?:tab(?:let)?s?|capsules?|ml)\\b)",

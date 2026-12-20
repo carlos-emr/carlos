@@ -536,6 +536,62 @@ class SigParserUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "{0} keeps {1}")
+    @CsvSource(delimiter = '|', value = {
+            "Use 1 and 1/2mL SL BID prn for 1 week          | BID",
+            "take 1 and 1/2mL orally every 12 hours x 30 days | Q12H",
+            "Take 1 and 1/2 mL PO TID x 7 days              | TID"
+    })
+    void shouldKeepTheFrequency_whenAMixedNumberWithAndHasItsUnitAgainstTheFraction(String sig, String frequency) {
+        ParsedSig parsed = parser.parse(sig, new ProductContext("TABLET", "500.0mg", "", "", "", "", false));
+
+        assertThat(parsed.frequencyCode()).as(sig).isEqualTo(frequency);
+        assertThat(parsed.clarifications()).as(sig).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "Use 1 ou 2 drop orally 5/7 QID",
+            "Take 3/7 daily",
+            "Apply thinly 5/7 BID"
+    })
+    void shouldReadNoDose_whenTheAmountIsAFractionOverSeven(String sig) {
+        ParsedSig parsed = parser.parse(sig, new ProductContext("TABLET", "500.0mg", "", "", "", "", false));
+
+        assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.ZERO);
+        assertThat(parsed.maxDose()).as(sig).isEqualTo(ExactAmount.ZERO);
+    }
+
+    @ParameterizedTest(name = "{0} on {1} {2} reads {3} to {4}")
+    @CsvSource(delimiter = '|', value = {
+            "Inhale 200 mcg BID x 30 days   | ''          | ''           | 0 | 0",
+            "Inject 1-2 mg SC daily         | TABLET      | 1000.0iu     | 0 | 0",
+            "Inhale two mg TID x 7 days     | ''          | ''           | 0 | 0",
+            "Inject one mg SC daily         | INJECTION   | 0.5mg        | 2 | 2",
+            "Inhale 200 mcg BID x 30 days   | AEROSOL     | 100.0mcg/act | 2 | 2",
+            "Take 5 mg daily x 7 days       | TABLET      | ''           | 1 | 1",
+            "Take two mg daily x 7 days     | TABLET      | 500.0mg      | 2 | 2"
+    })
+    void shouldConvertAMassByTheProductStrengthOnly_whenTheMethodIsACountedMethod(
+            String sig, String form, String dosage, int minimum, int maximum) {
+        ParsedSig parsed = parser.parse(sig, new ProductContext(form, dosage, "", "", "", "", false));
+
+        // The last two rows are Take, which the base parser read: a mass with no strength is one unit,
+        // and a number word is a count whatever unit follows it. Both are kept as the base parser saved them.
+        assertThat(parsed.minDose().compareValueTo(ExactAmount.parse(String.valueOf(minimum)))).as(sig).isZero();
+        assertThat(parsed.maxDose().compareValueTo(ExactAmount.parse(String.valueOf(maximum)))).as(sig).isZero();
+    }
+
+    @Test
+    void shouldCountNoUnits_whenAProductHasNoStrengthAndOnlyItsStrengthMayConvert() {
+        ProductContext noStrength = new ProductContext("TABLET", "", "", "", "", "", false);
+        ProductContext strength = new ProductContext("TABLET", "5.0mg", "", "", "", "", false);
+
+        assertThat(noStrength.unitsPerDoseByStrength("5", "10", "mg")).containsExactly("0", "0");
+        assertThat(noStrength.unitsPerDose("5", "10", "mg")).containsExactly("1", "2");
+        assertThat(strength.unitsPerDoseByStrength("5", "10", "mg")).containsExactly("1", "2");
+    }
+
     /**
      * Long runs of on-phrases and counselling sentences return within the budget. Above {@code SigText.MAX_LENGTH} these directions are no longer parsed, so this test now exercises only the length bound; the scan tests are the families repeated up to the bound in {@code RxUtilComprehensiveParserUnitTest.WhitespaceRunsAndLengthBound}.
      */
