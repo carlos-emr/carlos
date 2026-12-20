@@ -10,7 +10,7 @@
     <inceptionYear>2024</inceptionYear>
     <licenses>
         <license>
-            <name>GPLv2</name>
+            <name>GPL-2.0-or-later</name>
             <url>https://www.gnu.org/licenses/gpl-2.0.txt</url>
         </license>
     </licenses>
