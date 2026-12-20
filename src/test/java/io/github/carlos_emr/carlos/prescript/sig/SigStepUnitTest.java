@@ -26,6 +26,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
@@ -45,7 +47,7 @@ class SigStepUnitTest {
     private static SigStep step(boolean laterSentenceDose, boolean eyeLaterSentenceDose) {
         return new SigStep(1, "Instill 1 drop OD BID x 7 days (14 drops). FAKE note",
                 "Instill 1 drop OD BID x 7 days (14 drops). FAKE note", EYE_DOSE,
-                false, laterSentenceDose, eyeLaterSentenceDose);
+                false, laterSentenceDose, eyeLaterSentenceDose, List.of());
     }
 
     @Test
@@ -69,8 +71,21 @@ class SigStepUnitTest {
 
     @Test
     void shouldRefuseAMissingText_forEveryTextComponent() {
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, null, "", EYE_DOSE, false, false, false));
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", null, EYE_DOSE, false, false, false));
-        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", null, false, false, false));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, null, "", EYE_DOSE, false, false, false, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", null, EYE_DOSE, false, false, false, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", null, false, false, false, List.of()));
+        assertThatNullPointerException().isThrownBy(() -> new SigStep(1, "", "", EYE_DOSE, false, false, false, null));
+    }
+
+    @Test
+    void shouldReadTheSitesStandingInAClause_forAClauseOfTheText() {
+        String text = "Instill 1 drop OU BID x 7 days. FAKE note OS";
+        List<SigToken> sites = SigLexer.DEFAULT.tokenize(text, new LexContext(true, true, false)).stream()
+                .filter(token -> token.kind() == SigToken.Kind.EYE_SITE).toList();
+        SigStep step = new SigStep(1, text, "Instill 1 drop OU BID x 7 days", EYE_DOSE, false, false, false, sites);
+
+        assertThat(step.eyeSites()).extracting(SigToken::normalized).containsExactly("OU", "OS");
+        assertThat(step.eyeSitesIn(step.dosing())).extracting(SigToken::normalized).containsExactly("OU");
+        assertThat(step.eyeSitesIn("Instill 1 drop    BID x 7 days")).isEmpty();
     }
 }

@@ -39,13 +39,18 @@ import java.util.Objects;
  *       single-step reading (schedule, dose, course, sites) reads it, and every offset it reports
  *       indexes this one string.</li>
  * </ul>
- * Rewriting fractions changes what some questions answer ({@code one and a half OU 2 tabs} names
- * the eye site {@code OU}; {@code 1 1/2 OU 2 tabs} is the French "1 1/2 or 2"), so the views are
- * not interchangeable. When the text holds no written fraction both views are the same step.
+ * Rewriting fractions changes what some questions answer (the non-uniform suggestion marker reads
+ * {@code and one half tablet} as written), so the views are not interchangeable. What each word is, an eye site, the
+ * French "or" or a plain word, is not one of those questions: it is read once, by the lexer, from
+ * {@link #administration()} ({@link #tokens()}), and both views carry the one answer (a French
+ * {@code ou} is written {@code or} in both, and each step's eye sites are the lexer's). When the text
+ * holds no written fraction both views are the same step.
  *
  * @param source         SigText the directions the document was read from
- * @param administration String the administration text with written fractions as numbers; the text
+ * @param administration String the administration text with written fractions as numbers, and each
+ *                       French {@code ou} the lexer read as {@code or} written {@code or}; the text
  *                       of {@link #reading()}
+ * @param tokens         List&lt;SigToken&gt; the tokens of {@code administration}, from one lexer pass
  * @param eyeContext     boolean {@code true} when ophthalmic rules apply
  * @param steps          List&lt;SigStep&gt; the taper segments of {@link #written()}, in reading order,
  *                       numbered from {@code 1}; one step when the text holds no taper join
@@ -53,11 +58,11 @@ import java.util.Objects;
  * @param reading        SigStep {@code administration}, read as one step
  * @since 2026-12-20
  */
-public record SigDocument(SigText source, String administration, boolean eyeContext, List<SigStep> steps,
-        SigStep written, SigStep reading) {
+public record SigDocument(SigText source, String administration, List<SigToken> tokens, boolean eyeContext,
+        List<SigStep> steps, SigStep written, SigStep reading) {
 
     /**
-     * Copies {@code steps} and checks that {@code reading} reads {@code administration}.
+     * Copies {@code tokens} and {@code steps}, and checks that {@code reading} reads {@code administration}.
      *
      * @throws NullPointerException     when any component is {@code null}
      * @throws IllegalArgumentException when {@code steps} is empty or {@code reading} does not read
@@ -68,6 +73,7 @@ public record SigDocument(SigText source, String administration, boolean eyeCont
         Objects.requireNonNull(administration, "administration");
         Objects.requireNonNull(written, "written");
         Objects.requireNonNull(reading, "reading");
+        tokens = List.copyOf(tokens);
         steps = List.copyOf(steps);
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("a document has at least one step");

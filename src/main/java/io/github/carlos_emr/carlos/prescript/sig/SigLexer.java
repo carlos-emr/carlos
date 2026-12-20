@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
@@ -38,8 +39,10 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
  *       a single {@link SigToken.Kind#MIXED_NUMBER} with improper-fraction normalization.</li>
  *   <li>{@code per os} emits {@link SigToken.Kind#ROUTE_CODE} ({@code PO}) rather than an
  *       ophthalmic {@code OS} site.</li>
- *   <li>French numeric {@code 1 ou 2} emits {@link SigToken.Kind#CONNECTOR} ({@code or}) rather
- *       than an ophthalmic {@code OU} site.</li>
+ *   <li>{@code ou}, {@code os}, {@code o.u.} and {@code o.s.} are decided here and nowhere else,
+ *       against the {@link LexContext} of the direction: the French {@code 1 ou 2} emits
+ *       {@link SigToken.Kind#CONNECTOR} ({@code or}), an eye site emits {@link SigToken.Kind#EYE_SITE},
+ *       and anything else a plain {@link SigToken.Kind#WORD} (see {@link #tokenize(String, LexContext)}).</li>
  *   <li>{@code 4 hr} emits {@link SigToken.Kind#TIME_UNIT}, whereas {@code HR} without a preceding
  *       number emits {@link SigToken.Kind#MEASUREMENT}.</li>
  *   <li>Dotted clinical abbreviations ({@code p.o.}, {@code b.i.d.}, {@code o.u.}, {@code tab.})
@@ -91,12 +94,36 @@ public final class SigLexer {
             DOTTED_ABBREVS.keySet().stream().mapToInt(String::length).max().orElse(0);
 
     /**
-     * Tokenizes {@code input} in a single left-to-right pass.
+     * Tokenizes {@code input} with no product and no eye wording ({@link LexContext#NONE}).
      *
      * @param input String raw prescription directions, possibly {@code null}
      * @return List&lt;SigToken&gt; immutable list of typed tokens with source spans
      */
     public List<SigToken> tokenize(String input) {
+        return tokenize(input, LexContext.NONE);
+    }
+
+    /**
+     * Tokenizes {@code input} in a single left-to-right pass.
+     *
+     * <p>{@code ou}, {@code os}, {@code o.u.} and {@code o.s.}, in any case, are read by one rule:
+     * <ol>
+     *   <li>Between two amounts, where the second is not an administration count
+     *       ({@code 1 OU 2 times daily} keeps its site): {@link SigToken.Kind#CONNECTOR}, normalised
+     *       {@code or}, when the spelling is lower case or when {@code context} has no eye evidence
+     *       ({@link LexContext#eyeEvidence()}).</li>
+     *   <li>Otherwise {@link SigToken.Kind#EYE_SITE} when {@code context} has eye evidence, or when
+     *       the drug form is blank and the spelling is capital or dotted.</li>
+     *   <li>Otherwise {@link SigToken.Kind#WORD}.</li>
+     * </ol>
+     *
+     * @param input   String raw prescription directions, possibly {@code null}
+     * @param context LexContext what is known of the direction and its product
+     * @return List&lt;SigToken&gt; immutable list of typed tokens with source spans
+     * @throws NullPointerException when {@code context} is {@code null}
+     */
+    public List<SigToken> tokenize(String input, LexContext context) {
+        Objects.requireNonNull(context, "context");
         if (input == null || input.isEmpty()) {
             return List.of();
         }
@@ -122,7 +149,7 @@ public final class SigLexer {
             } else if (isDigit(ch) || (ch == '.' && i + 1 < length && isDigit(input.charAt(i + 1)))) {
                 i = scanNumber(input, i, tokens);
             } else if (isWordStart(ch)) {
-                i = scanWord(input, i, tokens);
+                i = scanWord(input, i, tokens, context);
             } else {
                 String sym = normalizePunctuation(ch);
                 tokens.add(new SigToken(SigToken.Kind.PUNCTUATION, String.valueOf(ch), sym, i, i + 1));
@@ -250,9 +277,9 @@ public final class SigLexer {
         return afterWhole;
     }
 
-    private int scanWord(String input, int start, List<SigToken> tokens) {
+    private int scanWord(String input, int start, List<SigToken> tokens, LexContext context) {
         // 1. Try dotted clinical abbreviation first (p.o., b.i.d., o.u., o.d., top., a.m., p.m.)
-        int dottedEnd = tryScanDottedAbbrev(input, start, tokens);
+        int dottedEnd = tryScanDottedAbbrev(input, start, tokens, context);
         if (dottedEnd > start) {
             return dottedEnd;
         }
@@ -296,11 +323,9 @@ public final class SigLexer {
             return end;
         }
 
-        // 8. Context-sensitive disambiguation: French "1 ou 2" vs ophthalmic "OU". Only the lowercase
-        // spelling is decided here; whether "1 OU 2" is the alternative depends on the product and the
-        // rest of the direction, which EyeSiteResolver.resolveNumericAlternatives settles before parsing.
-        if ("ou".equals(lower) && raw.equals("ou") && previousIsNumeric(tokens) && nextIsNumeric(input, end)) {
-            tokens.add(new SigToken(SigToken.Kind.CONNECTOR, raw, "or", start, end));
+        // 8. Context-sensitive disambiguation: the French "1 ou 2", the eye sites OU and OS, or a word.
+        if (EYE_SITE_CODES.contains(lower)) {
+            tokens.add(eyeAbbreviation(input, start, end, raw, lower.toUpperCase(Locale.ROOT), context));
             return end;
         }
 
@@ -315,7 +340,7 @@ public final class SigLexer {
         return end;
     }
 
-    private int tryScanDottedAbbrev(String input, int start, List<SigToken> tokens) {
+    private int tryScanDottedAbbrev(String input, int start, List<SigToken> tokens, LexContext context) {
         int length = input.length();
         // Match sequences like p.o., b.i.d., t.i.d., q.i.d., o.d., o.s., o.u., p.r.n., s.l., i.m., s.c., top., a.m., p.m.
         // A run of letters and single dots is an abbreviation only when the whole run is one, so the
@@ -341,7 +366,10 @@ public final class SigLexer {
         String candidate = input.substring(start, i).toLowerCase(Locale.ROOT);
         DottedAbbrev abbrev = DOTTED_ABBREVS.get(candidate);
         if (abbrev != null && (i >= length || !Character.isLetterOrDigit(input.charAt(i)))) {
-            tokens.add(new SigToken(abbrev.kind(), input.substring(start, i), abbrev.normalized(), start, i));
+            String raw = input.substring(start, i);
+            tokens.add(abbrev.kind() == SigToken.Kind.EYE_SITE
+                    ? eyeAbbreviation(input, start, i, raw, abbrev.normalized(), context)
+                    : new SigToken(abbrev.kind(), raw, abbrev.normalized(), start, i));
             return i;
         }
         return start;
@@ -488,9 +516,6 @@ public final class SigLexer {
         if (FREQUENCY_WORDS.contains(lower)) {
             return new SigToken(SigToken.Kind.FREQUENCY_CODE, raw, lower.toUpperCase(Locale.ROOT), start, end);
         }
-        if (EYE_SITE_CODES.contains(lower)) {
-            return new SigToken(SigToken.Kind.EYE_SITE, raw, lower.toUpperCase(Locale.ROOT), start, end);
-        }
         if (ROUTE_CODES.contains(lower)) {
             return new SigToken(SigToken.Kind.ROUTE_CODE, raw, lower.toUpperCase(Locale.ROOT), start, end);
         }
@@ -562,24 +587,171 @@ public final class SigLexer {
         return improper + "/" + den;
     }
 
-    private static boolean previousIsNumeric(List<SigToken> tokens) {
-        return !tokens.isEmpty() && tokens.get(tokens.size() - 1).isNumeric();
+    /**
+     * Reads {@code ou}, {@code os}, {@code o.u.} or {@code o.s.} at {@code [start, end)} by the rule
+     * of {@link #tokenize(String, LexContext)}.
+     */
+    private static SigToken eyeAbbreviation(String input, int start, int end, String raw, String site,
+            LexContext context) {
+        boolean lowerCase = raw.equals(raw.toLowerCase(Locale.ROOT));
+        if ((lowerCase || !context.eyeEvidence()) && isBetweenAmounts(input, start, end, lowerCase)) {
+            return new SigToken(SigToken.Kind.CONNECTOR, raw, "or", start, end);
+        }
+        boolean capitalOrDotted = raw.equals(raw.toUpperCase(Locale.ROOT)) || raw.indexOf('.') >= 0;
+        if (context.eyeEvidence() || (context.blankForm() && capitalOrDotted)) {
+            return new SigToken(SigToken.Kind.EYE_SITE, raw, site, start, end);
+        }
+        return new SigToken(SigToken.Kind.WORD, raw, raw.toLowerCase(Locale.ROOT), start, end);
     }
 
-    private static boolean nextIsNumeric(String input, int pos) {
-        int next = skipHorizontalSpaces(input, pos);
-        if (next >= input.length()) {
+    /**
+     * Returns {@code true} when the word at {@code [start, end)} stands between two amounts, with
+     * spaces on both sides, and the second amount does not count administrations. A number that ends
+     * a word such as {@code B12} is a name, not an amount, unless {@code anyDigit} is set: before a
+     * lower-case {@code ou} any digit has always been the first amount.
+     */
+    private static boolean isBetweenAmounts(String input, int start, int end, boolean anyDigit) {
+        return start > 0 && isSpace(input.charAt(start - 1))
+                && endsWithAmount(input, start, anyDigit)
+                && startsWithAmount(input, end)
+                && !isAdministrationCountAt(input, end);
+    }
+
+    /**
+     * Returns {@code true} when the text before {@code end}, ignoring spaces, ends in an amount: a
+     * number, a vulgar fraction, or a written number from zero to ten.
+     */
+    private static boolean endsWithAmount(String input, int end, boolean anyDigit) {
+        int amountEnd = end;
+        while (amountEnd > 0 && isAmountSpace(input.charAt(amountEnd - 1))) {
+            amountEnd--;
+        }
+        if (amountEnd == 0) {
+            return false;
+        }
+        char last = input.charAt(amountEnd - 1);
+        if (isVulgarFraction(last)) {
+            return true;
+        }
+        if (isDigit(last)) {
+            if (anyDigit) {
+                return true;
+            }
+            int digitsStart = amountEnd - 1;
+            while (digitsStart > 0 && isDigit(input.charAt(digitsStart - 1))) {
+                digitsStart--;
+            }
+            return digitsStart == 0 || !Character.isLetter(input.charAt(digitsStart - 1));
+        }
+        return WORD_NUMBERS.containsKey(SigScan.lowerCase(SigScan.wordBefore(input, amountEnd)));
+    }
+
+    /**
+     * Returns {@code true} when one or more spaces at {@code pos} are followed by an amount: a digit
+     * (after an optional leading dot), a vulgar fraction, or a written number from zero to ten that
+     * is a whole word.
+     */
+    private static boolean startsWithAmount(String input, int pos) {
+        int next = skipSpaces(input, pos);
+        if (next == pos || next >= input.length()) {
             return false;
         }
         char c = input.charAt(next);
-        if (isDigit(c) || isVulgarFraction(c)) {
+        if (isVulgarFraction(c) || isDigit(c)) {
             return true;
         }
         if (c == '.') {
             return next + 1 < input.length() && isDigit(input.charAt(next + 1));
         }
-        return isWordStart(c)
-                && WORD_NUMBERS.containsKey(input.substring(next, scanWordEnd(input, next)).toLowerCase(Locale.ROOT));
+        int wordEnd = writtenNumberEnd(input, next);
+        return wordEnd > next && (wordEnd == input.length()
+                || !(isWordChar(input.charAt(wordEnd)) || input.charAt(wordEnd) == '\''));
+    }
+
+    /**
+     * Returns {@code true} when one or more spaces at {@code pos} are followed by an amount that
+     * counts administrations ({@code 2 times}, {@code 2x daily}), as opposed to a second dose amount
+     * ({@code 2 tabs}) or a course ({@code 2 x 10 days}).
+     */
+    private static boolean isAdministrationCountAt(String input, int pos) {
+        int length = input.length();
+        int i = skipSpaces(input, pos);
+        if (i == pos || i >= length) {
+            return false;
+        }
+        int countEnd = writtenNumberEnd(input, i);
+        if (countEnd == i) {
+            while (countEnd < length && isDigit(input.charAt(countEnd))) {
+                countEnd++;
+            }
+            if (countEnd == i) {
+                return false;
+            }
+            if (countEnd + 1 < length && input.charAt(countEnd) == '.' && isDigit(input.charAt(countEnd + 1))) {
+                countEnd += 2;
+                while (countEnd < length && isDigit(input.charAt(countEnd))) {
+                    countEnd++;
+                }
+            }
+        }
+        i = skipSpaces(input, countEnd);
+        if (input.regionMatches(true, i, "time", 0, 4)) {
+            int after = i + 4;
+            if (after < length && (input.charAt(after) == 's' || input.charAt(after) == 'S')) {
+                after++;
+            }
+            return after == length || !isWordChar(input.charAt(after));
+        }
+        if (i < length && (input.charAt(i) == 'x' || input.charAt(i) == 'X' || input.charAt(i) == '\u00d7')) {
+            int after = i + 1;
+            if (after < length && isAsciiLetter(input.charAt(after))) {
+                return false;
+            }
+            int next = skipSpaces(input, after);
+            return next >= length || !isDigit(input.charAt(next));
+        }
+        return false;
+    }
+
+    /** Returns the end of the written number from zero to ten that starts at {@code pos}, or {@code pos}. */
+    private static int writtenNumberEnd(String input, int pos) {
+        for (String word : WORD_NUMBERS.keySet()) {
+            if (input.regionMatches(true, pos, word, 0, word.length())) {
+                return pos + word.length();
+            }
+        }
+        return pos;
+    }
+
+    private static int skipSpaces(String input, int start) {
+        int i = start;
+        while (i < input.length() && isSpace(input.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    /** The horizontal white space of a regular expression's {@code \h}. */
+    private static boolean isSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\u00a0' || c == '\u1680' || c == '\u180e'
+                || (c >= '\u2000' && c <= '\u200a') || c == '\u202f' || c == '\u205f' || c == '\u3000';
+    }
+
+    /** The spaces skipped before a first amount. */
+    private static boolean isAmountSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\u00a0';
+    }
+
+    private static boolean isWordChar(char c) {
+        return isAsciiLetter(c) || isDigit(c) || c == '_';
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static boolean previousIsNumeric(List<SigToken> tokens) {
+        return !tokens.isEmpty() && tokens.get(tokens.size() - 1).isNumeric();
     }
 
     private static boolean matchesWordAt(String input, int start, String word) {

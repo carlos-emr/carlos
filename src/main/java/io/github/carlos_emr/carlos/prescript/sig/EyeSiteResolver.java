@@ -63,8 +63,6 @@ public final class EyeSiteResolver {
 
     private static final Pattern EYE_DIRECTION =
             Pattern.compile("\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b", Pattern.CASE_INSENSITIVE);
-    // The eye-site codes OU, OS, O.U. and O.S. in capitals only: case-sensitive on purpose (see isEyeDirection).
-    private static final Pattern CAPITAL_EYE_ABBREVIATION = Pattern.compile("(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])");
     private static final Pattern UNSPECIFIED_EYE = Pattern.compile(
             "\\b(?:one|other|affected|either|single|operated|treated)\\s++eye\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern OMITTED_EYE_NOUN = Pattern.compile(
@@ -143,63 +141,63 @@ public final class EyeSiteResolver {
     }
 
     /**
-     * Returns {@code true} when either {@code drugForm} or the dosing clause of any step of
-     * {@code instructions} identifies an ophthalmic direction. Eye wording ({@code eye},
-     * {@code drops}, {@code instill}) decides in any capitalization and on any product. An {@code OU}, {@code OS}, {@code O.U.} or
-     * {@code O.S.} abbreviation with no eye wording decides only when it is written in capitals and
-     * {@code drugForm} is blank ({@code null}, empty or whitespace): on a named product that is not
-     * an eye product, and in lower case, {@code ou} is French "or" and {@code os} is "mouth" (the
-     * base parser never counted the abbreviation alone as an eye direction).
+     * Returns {@code true} when {@code drugForm} names an eye product ({@code OPHTHALMIC SOLUTION},
+     * {@code EYE DROPS}).
+     *
+     * @param drugForm String product dosage form, possibly {@code null}
+     * @return boolean {@code true} for an eye product
+     */
+    public boolean isEyeProduct(String drugForm) {
+        return drugForm != null && EYE_DIRECTION.matcher(drugForm).find();
+    }
+
+    /**
+     * Returns {@code true} when {@code text} has eye wording ({@code eye}, {@code ophthalmic},
+     * {@code ocular}, {@code drops}, {@code gtts}, {@code instill}) in any capitalization.
+     *
+     * @param text String directions
+     * @return boolean {@code true} when eye wording is written
+     */
+    public boolean hasEyeWording(String text) {
+        return EYE_DIRECTION.matcher(text).find();
+    }
+
+    /**
+     * Returns {@code true} when either {@code drugForm} or the dosing clause of any step of the
+     * administration text {@code whole} identifies an ophthalmic direction. Eye wording
+     * ({@code eye}, {@code drops}, {@code instill}) decides in any capitalization and on any
+     * product. An eye site with no eye wording ({@link SigStep#eyeSites()}: the lexer has read the
+     * two letters as a site, not the French "or" of {@code 1 OU 2 tabs}) decides only when it is
+     * written in capitals ({@code OU}, {@code O.S.}) and {@code drugForm} is blank ({@code null},
+     * empty or whitespace): the base parser never counted the abbreviation alone as an eye direction.
      *
      * <p>The whole text is asked first: a step's dosing clause decides only when the whole text has
-     * eye wording or, where it decides, a capital abbreviation that is not a French alternative.
+     * eye wording or, where it decides, a capital eye site.
      *
-     * @param instructions String administration text, as written
-     * @param steps        List&lt;SigStep&gt; the taper steps of {@code instructions}
-     * @param drugForm     String product dosage form, possibly {@code null}
+     * @param whole    SigStep the administration text as written, read as one step
+     * @param steps    List&lt;SigStep&gt; the taper steps of {@code whole}
+     * @param drugForm String product dosage form, possibly {@code null}
      * @return boolean {@code true} when ophthalmic rules apply
      */
-    public boolean isEyeDirection(String instructions, List<SigStep> steps, String drugForm) {
-        if (drugForm != null && EYE_DIRECTION.matcher(drugForm).find()) {
+    public boolean isEyeDirection(SigStep whole, List<SigStep> steps, String drugForm) {
+        if (isEyeProduct(drugForm)) {
             return true;
         }
-        if (instructions == null || instructions.isEmpty()) {
+        String instructions = whole.text();
+        if (instructions.isEmpty()) {
             return false;
         }
-        boolean abbreviationDecides = drugForm == null || drugForm.isBlank();
-        if (!EYE_DIRECTION.matcher(instructions).find()
-                && !(abbreviationDecides && hasCapitalEyeAbbreviation(instructions))) {
+        boolean siteDecides = drugForm == null || drugForm.isBlank();
+        if (!hasEyeWording(instructions) && !(siteDecides && hasCapitalSite(whole.eyeSites()))) {
             return false;
         }
         for (SigStep step : steps) {
             String dosing = step.dosing();
-            if (EYE_DIRECTION.matcher(dosing).find()
-                    || (abbreviationDecides && hasCapitalEyeAbbreviation(dosing))) {
+            if (hasEyeWording(dosing) || (siteDecides && hasCapitalSite(step.eyeSitesIn(dosing)))) {
                 return true;
             }
         }
         return false;
-    }
-
-    /**
-     * Rewrites every French numeric alternative ({@code 1 ou 2 comprimes}) in {@code instructions}
-     * as {@code or} before any site is resolved, so an oral direction is never read as the
-     * both-eyes site {@code OU}. A lowercase {@code ou} between two amounts is always the
-     * alternative. {@code OU} in any other capitalization is the alternative only when neither
-     * {@code drugForm} nor the wording of {@code instructions} is ophthalmic, and the second amount
-     * is not an administration count ({@code 1 OU 2 times daily} keeps its eye site).
-     *
-     * @param instructions String administration text, possibly {@code null}
-     * @param drugForm     String product dosage form, possibly {@code null}
-     * @return String text of the same length with the alternatives written as {@code or}
-     */
-    public String resolveNumericAlternatives(String instructions, String drugForm) {
-        if (instructions == null || instructions.isEmpty()) {
-            return instructions;
-        }
-        boolean ophthalmic = (drugForm != null && EYE_DIRECTION.matcher(drugForm).find())
-                || EYE_DIRECTION.matcher(instructions).find();
-        return frenchAlternativesAsOr(instructions, !ophthalmic);
     }
 
     /**
@@ -219,17 +217,19 @@ public final class EyeSiteResolver {
     }
 
     /**
-     * Returns {@code true} when multiple incompatible eye site abbreviations appear in {@code routeText}.
+     * Returns {@code true} when {@code routeText} names two different eyes: two different eye sites,
+     * or an eye site that differs from the written eye wording ({@code right eye}) or from an equal
+     * pair of separate-eye doses.
      *
      * @param routeText String route-normalized text
      * @param pair      EyePair already-analyzed separate-eye pair state
+     * @param eyeSites  List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of {@code routeText}
      * @return boolean {@code true} when conflicting eye sites exist
      */
-    public boolean conflictingEyeSites(String routeText, EyePair pair) {
+    public boolean conflictingEyeSites(String routeText, EyePair pair, List<SigToken> eyeSites) {
         String site = pair == EyePair.EQUAL ? "OU" : routeResolver.writtenEyeSite(routeText);
-        Matcher abbreviations = OTHER_EYE_ABBREVIATION.matcher(routeText);
-        while (abbreviations.find()) {
-            String code = abbreviations.group().replace(".", "").toUpperCase(Locale.ROOT);
+        for (SigToken written : eyeSites) {
+            String code = written.normalized();
             if (!site.isEmpty() && !site.equals(code)) {
                 return true;
             }
@@ -244,14 +244,16 @@ public final class EyeSiteResolver {
      * total for validation. {@code SigParser} reads it once per step ({@link SigStep#eyeDose()}).
      *
      * @param firstStepDosing String the dosing clause of the first taper segment of the text
+     * @param eyeSites        List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of the text,
+     *                        whose spans index {@code firstStepDosing}
      * @return EyeDoseClause cleaned ophthalmic clause and optional course drop count
      */
-    public EyeDoseClause eyeDoseClause(String firstStepDosing) {
+    public EyeDoseClause eyeDoseClause(String firstStepDosing, List<SigToken> eyeSites) {
         String dosing = stripEndSeparators(firstStepDosing);
         Matcher warning = EXCLUDED_EYE.matcher(dosing);
         if (warning.find()) {
             String dose = dosing.substring(0, warning.start()).stripTrailing();
-            if (treatsOppositeEye(dose, warning.group(1))) {
+            if (treatsOppositeEye(dose, warning.group(1), SigToken.standingIn(eyeSites, dose))) {
                 dosing = dose;
             }
         }
@@ -371,7 +373,7 @@ public final class EyeSiteResolver {
         String segment = step.text();
         boolean eyeSite = isEyeSite(route);
         String dosing = eyeSite ? step.dosing() : segment;
-        if (routeResolver.namesRoute(dosing)) {
+        if (routeResolver.namesRoute(dosing, step.eyeSitesIn(dosing))) {
             return segment;
         }
         if (eyeSite) {
@@ -403,21 +405,21 @@ public final class EyeSiteResolver {
         return text + segment.substring(dosing.length());
     }
 
-    private static boolean hasCapitalEyeAbbreviation(String text) {
-        if (!CAPITAL_EYE_ABBREVIATION.matcher(text).find()) {
-            return false;
+    private static boolean hasCapitalSite(List<SigToken> eyeSites) {
+        for (SigToken site : eyeSites) {
+            if (site.text().equals(site.text().toUpperCase(Locale.ROOT))) {
+                return true;
+            }
         }
-        // "1 OU 2 tabs" alone is the French alternative, never the evidence that makes a direction ophthalmic.
-        String cleaned = frenchAlternativesAsOr(PER_OS_ROUTE.matcher(text).replaceAll(" "), true);
-        return CAPITAL_EYE_ABBREVIATION.matcher(cleaned).find();
+        return false;
     }
 
-    private boolean treatsOppositeEye(String dose, String excluded) {
+    private boolean treatsOppositeEye(String dose, String excluded, List<SigToken> eyeSites) {
         Matcher sites = EYE_SITE_MENTION.matcher(dose);
         if (sites.find() && sites.find()) {
             return false;
         }
-        String route = routeResolver.resolve(dose);
+        String route = routeResolver.resolve(dose, eyeSites);
         if (route.isEmpty() && OD_ABBREVIATION.matcher(dose).find()) {
             route = "OD";
         }

@@ -20,9 +20,9 @@ UNITS = dict(PLAIN, min='20.0', max='20.0', ex='20/1', exmin='20/1', route='', f
              findDur='30', whole='1')
 
 
-def line(sig, answers, form='TABLET'):
+def line(sig, answers, form='TABLET', dosage=''):
     """One dump line: the directions, seven input fields, then the answers."""
-    inputs = '\t'.join([sig, form, '', '', '', '', '', ''])
+    inputs = '\t'.join([sig, form, dosage, '', '', '', '', ''])
     return inputs + '\t=>\t' + ' '.join('%s=%s' % (name, answers[name]) for name in ledger.FIELDS)
 
 
@@ -232,14 +232,17 @@ class SigBaseDiffTest(unittest.TestCase):
                 self.assertEqual(len(ledger.classify(rows)[2]), 1)
 
     def test_units_taper_with_an_eye_code_on_a_tablet_is_a_recorded_defect(self):
-        sig = '10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days'
+        # Task 11 reads the `OU` as a word: the course is both steps' and nothing is asked (B35 the route,
+        # B03 the dose); what is left is the frequency, saved as none without B21's taper question (N12).
+        sig = '10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days. Refill x 2'
         base = dict(NO_DOSE, min='10.0', max='10.0', ex='10/1', exmin='10/1', route='OU', freq='Q8H', dur='14D',
                     durSpec='true', qty='217', findDur='14')
-        now = dict(NO_DOSE, ex='0/1', exmin='0/1', route='OU', dur='7D', durSpec='true',
-                   viol='[%s]' % ledger.STEP_MESSAGE, findDur='7')
-        self.assertEqual(self.classify_one(sig, base, now), ({'N12': 1}, 0))
-        # N12 says the course is the first step's: a course that is not written is not explained.
-        self.assertEqual(self.classify_one(sig, base, dict(now, dur='5D', findDur='5')), ({}, 1))
+        now = dict(base, min='0.0', max='0.0', ex='0/1', exmin='0/1', route='', freq='', qty='0')
+        claims, _, unclassified = self.classify_full(sig, base, now, 'TABLET', '500.0mg')
+        self.assertEqual((claims, unclassified), ({'N12': 1}, 0))
+        # Until Task 11 the step question came with it; N12 no longer explains that.
+        self.assertEqual(self.classify_full(sig, base, dict(now, viol='[%s]' % ledger.STEP_MESSAGE),
+                                            'TABLET', '500.0mg')[2], 1)
 
     def test_later_sentence_ceiling_beside_a_hold_is_the_hold(self):
         sig = 'Take 1 tablet PO every 6 hours for 7 days. Maximum 4 tablets per day. Hold if HR < 60'
@@ -304,6 +307,107 @@ class SigBaseDiffTest(unittest.TestCase):
         # Without a save blocker a withheld multiplier is not this rule's.
         unblocked = dict(base, viol='[]', clar='<null>')
         self.assertEqual(self.classify_one(sig, unblocked, dict(unblocked, sites='0')), ({}, 1))
+
+    def classify_full(self, sig, base, now, form='TABLET', dosage=''):
+        """(claims, shared, unclassified count) of one row, each map holding only the rules it names."""
+        rows = ledger.pair_rows(ledger.read_dump_lines([line(sig, base, form, dosage)]),
+                                ledger.read_dump_lines([line(sig, now, form, dosage)]))
+        claims, shared, unclassified = ledger.classify(rows)
+        return ({name: len(found) for name, found in claims.items() if found},
+                {name: len(found) for name, found in shared.items() if found}, len(unclassified))
+
+    # Task 11 rows: synthetic directions from the pinned set, with the answers the two parsers give.
+    STEP_BASE = dict(NO_DOSE, ex='1/2', exmin='1/2', min='0.5', max='0.5', meth='Rub well in', route='OS', dur='3M',
+                     durSpec='true', viol='[%s]' % ledger.STEP_MESSAGE, clar=ledger.STEP_MESSAGE, findDur='3')
+
+    def test_fixed_regressions_keep_their_own_rows_but_not_an_eye_code_read_as_a_word(self):
+        # R2: a route lost after a later-sentence note is still R2's; an `OU` on a cream is B35's.
+        sig = 'Take 1 tablet PO every 6 hours for 7 days. Maximum 4 tablets per day.'
+        base = dict(PLAIN, freq='Q6H', qty='28', dur='7D', findDur='7')
+        now = dict(base, route='', freq='', qty='0', sites='0', whole='<null>')
+        self.assertEqual(self.classify_one(sig, base, now), ({'R2': 1}, 0))
+        sig = 'Use half tab OU daily. Maximum 4 tablets per day.'
+        base = dict(NO_DOSE, ex='0/1', exmin='0/1', route='OU', freq='OD', dur='0D')
+        self.assertEqual(self.classify_full(sig, base, dict(base, route=''), 'CREAM')[0], {'B35': 1})
+        # R3: of two real routes, the one written first; `supp` saved in place of an `OS` word is B35's.
+        sig = 'Inject 1 mL SC or IM daily x 14 days'
+        self.assertEqual(self.classify_one(sig, dict(PLAIN, route='IM'), dict(PLAIN, route='SC')), ({'R3': 1}, 0))
+        sig = 'Rub well in 1 - 2 supp Q1Week OS'
+        self.assertEqual(self.classify_one(sig, dict(PLAIN, route='OS'), dict(PLAIN, route='supp')), ({'B35': 1}, 0))
+        # R1: a bare `os` counted as a second eye; N01: a dotted `O.U.` kept as the route and counted twice.
+        self.assertEqual(self.classify_one('Take 1 tab BID x 14 days os', dict(PLAIN, route=''),
+                                           dict(PLAIN, route='', sites='2')), ({'R1': 1}, 0))
+        self.assertEqual(self.classify_one('Take 1 tab O.U. BID x 14 days', dict(PLAIN, route='O.U.'),
+                                           dict(PLAIN, route='O.U.', sites='2')), ({'N01': 1}, 0))
+        # Neither takes a row whose `OS` or `O.U.` is now a word and no longer the route.
+        sig = 'Rub well in 1/2 capsule OS 3 times a week x 3 mo; then reassess'
+        now = dict(self.STEP_BASE, route='', freq='3 times weekly', qty='20', viol='[]', sites='1', clar='<null>',
+                   whole='140')
+        claims, shared, unclassified = self.classify_full(sig, self.STEP_BASE, now, 'SUSPENSION', '250.0mg/5.0ml')
+        self.assertNotIn('R1', claims)
+        self.assertEqual(unclassified, 0)
+        sig = 'Apply 1 ou 2 O.U. 3 times a week prn for 7 days'
+        base = dict(self.STEP_BASE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Apply', route='O.U.', dur='7D',
+                    prn='true', findDur='7')
+        now = dict(base, max='2.0', ex='2/1', route='', freq='3 times weekly', qty='6', viol='[]', sites='1',
+                   clar='<null>', whole='35')
+        claims, shared, unclassified = self.classify_full(sig, base, now)
+        self.assertNotIn('N01', claims)
+        self.assertEqual(unclassified, 0)
+
+    def test_eye_code_read_as_a_word_changes_only_the_route(self):
+        sig = 'Use half tab OU daily'
+        base = dict(NO_DOSE, ex='0/1', exmin='0/1', route='OU', freq='OD', dur='0D')
+        self.assertEqual(self.classify_full(sig, base, dict(base, route=''), 'CREAM'), ({'B35': 1}, {}, 0))
+        # A route code that is not written is not explained, nor is the abbreviation on an eye product.
+        self.assertEqual(self.classify_full(sig, base, dict(base, route='IM'), 'CREAM')[2], 1)
+        self.assertEqual(self.classify_full(sig, base, dict(base, route=''), 'OPHTHALMIC SOLUTION')[2], 1)
+        # A lower-case `ou` on a blank form is a word too; a capital `OU` there is still the eye.
+        self.assertEqual(self.classify_full(sig.lower(), dict(base, route='ou'), dict(base, route=''), '')[0],
+                         {'B35': 1})
+        self.assertEqual(self.classify_full(sig, base, dict(base, route=''), '')[2], 1)
+        # B35 explains no answer but the route.
+        self.assertEqual(self.classify_full(sig, base, dict(base, route='', freq=''), 'CREAM')[2], 1)
+
+    def test_eye_code_read_as_a_word_reads_the_schedule_the_step_question_withheld(self):
+        sig = 'Give 1 1/2 tab. OS every other day for 10 days then stop'
+        base = dict(NO_DOSE, viol='[%s]' % ledger.STEP_MESSAGE, clar=ledger.STEP_MESSAGE)
+        now = dict(NO_DOSE, ex='0/1', exmin='0/1', dur='10D', durSpec='true', findDur='10')
+        claims, shared, unclassified = self.classify_full(sig, base, now, 'TABLET', '500.0mg')
+        self.assertEqual((claims, shared, unclassified), ({'B01': 1}, {'B36': 1}, 0))
+        # Not on an eye product, and not a course the directions do not write.
+        self.assertEqual(self.classify_full(sig, base, now, 'OPHTHALMIC SOLUTION', '500.0mg')[2], 1)
+        self.assertEqual(self.classify_full(sig, base, dict(now, dur='5D', findDur='5'), 'TABLET', '500.0mg')[2], 1)
+        # A frequency is read only where the base parser withheld it beside the step question.
+        sig = 'Rub well in 1/2 capsule OS 3 times a week x 3 mo; then reassess'
+        now = dict(self.STEP_BASE, route='', freq='3 times weekly', qty='20', viol='[]', sites='1', clar='<null>',
+                   whole='140')
+        claims, shared, unclassified = self.classify_full(sig, self.STEP_BASE, now, 'SUSPENSION', '250.0mg/5.0ml')
+        self.assertEqual(unclassified, 0)
+        self.assertIn('B36', shared)
+        no_question = dict(self.STEP_BASE, viol='[]', clar='<null>')
+        claims, shared, _ = self.classify_full(sig, no_question, dict(now, viol='[]', clar='<null>'), 'SUSPENSION',
+                                               '250.0mg/5.0ml')
+        self.assertNotIn('B36', claims)
+        self.assertNotIn('B36', shared)
+
+    def test_eye_code_read_as_a_word_takes_no_per_eye_dose_in_units(self):
+        # On a tablet the ordinary reading of an amount in IU is 1 (1 to 2 for a range), as N10 records.
+        sig = 'take one and a half international units OS 4 times a day x 90 d'
+        base = dict(PLAIN, min='1.5', max='1.5', ex='3/2', exmin='3/2', meth='take', route='OS', freq='QID',
+                    dur='90D', qty='540', findDur='90', whole='5')
+        now = dict(base, min='1.0', max='1.0', ex='1/1', exmin='1/1', route='', qty='360', whole='7')
+        self.assertEqual(self.classify_full(sig, base, now), ({'B35': 1}, {'B36': 1}, 0))
+        self.assertEqual(self.classify_full(sig, base, dict(now, min='2.0', max='2.0', ex='2/1', exmin='2/1'))[2], 1)
+        # On a liquid product it is no dose, and nothing is counted.
+        sig = 'Take .5 IU O.S. od prn x 7 day'
+        base = dict(PLAIN, min='0.5', max='0.5', ex='0.5/1', exmin='0.5/1', meth='Take', route='O.S.', freq='OD',
+                    dur='7D', prn='true', qty='4', findDur='7', whole='60')
+        now = dict(base, min='0.0', max='0.0', ex='0/1', exmin='0/1', route='', qty='0', whole='<null>')
+        self.assertEqual(self.classify_full(sig, base, now, 'SOLUTION', '100.0unit/ml'), ({'B35': 1}, {'B36': 1}, 0))
+        one = dict(now, min='1.0', max='1.0', ex='1/1', exmin='1/1')
+        self.assertEqual(self.classify_full(sig, base, one, 'SOLUTION', '100.0unit/ml')[2], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

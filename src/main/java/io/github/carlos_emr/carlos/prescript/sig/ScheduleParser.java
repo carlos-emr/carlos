@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.IntermittentCourse;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -514,10 +515,13 @@ public final class ScheduleParser {
         dosing = dosing.replace('(', ' ').replace(')', ' ').replace('\u00d7', 'x');
         Matcher od = OD_ABBREVIATION.matcher(dosing);
         boolean hasOd = od.find();
-        String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
-        routeText = frenchAlternativesAsOr(routeText, !eyeContext);
-        String route = routeResolver.resolve(routeText);
-        if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair)) {
+        // The oral wording is read as the code PO, padded to its own length so that routeText keeps
+        // the offsets of dosing, which the lexer's eye sites index.
+        String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing)
+                .replaceAll(oral -> " PO" + " ".repeat(Math.max(1, oral.group().length() - 3)));
+        List<SigToken> eyeSites = step.eyeSitesIn(dosing);
+        String route = routeResolver.resolve(routeText, eyeSites);
+        if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair, eyeSites)) {
             return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
         }
         if (NON_EYE_PAIR.matcher(dosing).find()) {
@@ -559,10 +563,10 @@ public final class ScheduleParser {
         if (!hasOd) {
             return new ScheduleResult(route, frequency, code == null ? "" : code, null);
         }
-        return resolveOdAbbreviation(dosing, routeText, route, frequency, code, od, eyeContext);
+        return resolveOdAbbreviation(dosing, eyeSites, route, frequency, code, od, eyeContext);
     }
 
-    private ScheduleResult resolveOdAbbreviation(String dosing, String routeText, String route,
+    private ScheduleResult resolveOdAbbreviation(String dosing, List<SigToken> eyeSites, String route,
             TextSpan frequency, String code, Matcher od, boolean eyeContext) {
         TextSpan odToken = new TextSpan(od.start(), od.end());
         if (od.find()) {
@@ -573,8 +577,7 @@ public final class ScheduleParser {
             return new ScheduleResult(route, canMeanRightEye ? null : odToken,
                     canMeanRightEye ? "" : "OD", canMeanRightEye ? SigClarification.OD : null);
         }
-        boolean namedEye = WRITTEN_EYE.matcher(dosing).find()
-                || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
+        boolean namedEye = WRITTEN_EYE.matcher(dosing).find() || !eyeSites.isEmpty();
         if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
             return new ScheduleResult(route, frequency, code, null);
         }

@@ -1,0 +1,49 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+/**
+ * What the lexer needs to know about a direction to decide what {@code ou}, {@code os},
+ * {@code o.u.} and {@code o.s.} are: the French "or", an eye site, or a plain word (see
+ * {@link SigLexer#tokenize(String, LexContext)}).
+ *
+ * @param eyeForm    boolean {@code true} when the drug form is an eye product, or when the text is a
+ *                   step of a direction already read as an eye direction
+ * @param eyeWording boolean {@code true} when the whole direction has eye wording ({@code eye},
+ *                   {@code ophthalmic}, {@code ocular}, {@code drops}, {@code gtts}, {@code instill})
+ * @param blankForm  boolean {@code true} when no drug form is known, so nothing says what the product is
+ * @since 2026-12-20
+ */
+public record LexContext(boolean eyeForm, boolean eyeWording, boolean blankForm) {
+
+    /** No product and no eye wording: an abbreviation is an eye site only when nothing else can say so. */
+    public static final LexContext NONE = new LexContext(false, false, false);
+
+    /**
+     * Whether something other than the abbreviation itself makes the direction an eye direction.
+     *
+     * @return boolean {@code true} for an eye product or eye wording
+     */
+    public boolean eyeEvidence() {
+        return eyeForm || eyeWording;
+    }
+}

@@ -407,4 +407,57 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     void shouldAskNothing_whenOuJoinsTwoFrequenciesOnATablet() {
         assertThat(RxUtil.eyeDirectionClarification("Take 1 tab PO BID ou TID for 10 days", "TABLET")).isNull();
     }
+
+    @Test
+    void shouldSaveNoRoute_whenOuIsAWordOnATablet() {
+        Prescription rx = prescription("Take 1 tablet twice daily for 7 days ou as directed", "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getQuantity()).isEqualTo("14");
+    }
+
+    // An "OS" on a tablet is a word, not an eye site, so it asks no step question and the written
+    // course is read (#7327).
+    @Test
+    void shouldAskNoStepQuestion_whenOsIsAWordOnATablet() {
+        Prescription rx = prescription("Give 1 1/2 tab. OS every other day for 10 days then stop", "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getPolicyViolations()).doesNotContain(STEP_QUESTION);
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getDuration()).isEqualTo("10");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+    }
+
+    // A units taper with "OU" on a tablet: the course is both steps' and no step question is asked;
+    // the quantity stays withheld, as units and tablets do not add up to one count (#7327).
+    @Test
+    void shouldReadTheWholeTaperCourse_whenOuIsAWordInAUnitsTaperOnATablet() {
+        Prescription rx = prescription("10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days. Refill x 2",
+                "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getPolicyViolations()).isEmpty();
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getDuration()).isEqualTo("14");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+        assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+
+    // The same directions without the abbreviation read these doses: an amount in IU or mEq on a
+    // tablet is read by the ordinary rules, not kept as a dose for each eye (#7327).
+    @ParameterizedTest(name = "{0} reads {3}")
+    @DisplayName("should read an amount in units the way the same directions without OU or OS read it, "
+            + "since on a tablet the abbreviation is not an eye site")
+    @CsvSource(delimiter = '|', value = {
+            "take one and a half international units OS 4 times a day x 90 d | ''      | QID | 1.0 | 360",
+            "2 mEq OU TID until finished                                     | 500.0mg | TID | 1.0 | 0"
+    })
+    void shouldReadTheOrdinaryDose_whenOuOrOsIsAWordBesideAnAmountInUnits(
+            String sig, String dosage, String frequency, float dose, String quantity) {
+        Prescription rx = prescription(sig, "TABLET", dosage);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getTakeMax()).isEqualTo(dose);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
 }

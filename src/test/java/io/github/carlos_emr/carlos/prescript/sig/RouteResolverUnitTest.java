@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -50,23 +52,71 @@ class RouteResolverUnitTest {
         "Take 1 tab BID                    | ''"
     })
     void shouldResolveRoute_byThePriorityChain(String text, String route) {
-        assertThat(RouteResolver.DEFAULT.resolve(text)).isEqualTo(route);
+        assertThat(RouteResolver.DEFAULT.resolve(text, List.of())).isEqualTo(route);
     }
 
     @ParameterizedTest(name = "{0} resolves to {1}")
     @CsvSource(delimiter = '|', value = {
         // Each pair writes the lower-ranked code first.
-        "Use 1 OU SUPP daily             | SUPP",
         "Use 1 SUPP INH daily            | INH",
         "Use 1 INH TOP. daily            | TOP.",
         "Use 1 TOP. PATCH daily          | PATCH",
-        "Use 1 IM SL daily               | SL",
-        "Instill 1 drop OU OS daily      | OS",
-        "Instill 1 drop OS O.U. daily    | O.U.",
-        "Instill 1 drop O.U. O.S. daily  | O.S."
+        "Use 1 IM SL daily               | SL"
     })
     void shouldResolveRoute_forEveryAdjacentPairOfTheOrder(String text, String route) {
-        assertThat(RouteResolver.DEFAULT.resolve(text)).isEqualTo(route);
+        assertThat(RouteResolver.DEFAULT.resolve(text, List.of())).isEqualTo(route);
+    }
+
+    /**
+     * The order the base parser tried the route codes in, with the eye sites {@code OU} and
+     * {@code OS} left to the lexer's tokens: {@code OD} and {@code O.D.} stay last, and are never the
+     * route here (the schedule parser decides between right eye and once daily).
+     */
+    @Test
+    void shouldKeepTheBasePriorityOrder_forTheRouteCodesLeft() {
+        assertThat(SigVocabulary.ROUTE_CODE_ALTERNATIVES).isEqualTo("PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|OD");
+        String everyCode = "Use 1 OD O.D. SUPP INH TOP. PATCH SC IM SL PO daily";
+        for (String expected : List.of("PO", "SL", "IM", "SC", "PATCH", "TOP.", "INH", "SUPP")) {
+            assertThat(RouteResolver.DEFAULT.resolve(everyCode, List.of())).as(everyCode).isEqualTo(expected);
+            everyCode = everyCode.replace(" " + expected + " ", " ");
+        }
+        assertThat(RouteResolver.DEFAULT.resolve(everyCode, List.of())).as(everyCode).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} resolves to {1}")
+    @CsvSource(delimiter = '|', value = {
+        // A route code outranks an eye site; an eye site outranks written eye wording.
+        "Use 1 OU SUPP daily               | SUPP",
+        "Instill 1 drop OU in right eye    | OU",
+        // The first site as written; the same site twice is still that site.
+        "Instill 1 drop OS BID             | OS",
+        "Instill 1 drop o.u. BID           | o.u.",
+        "Instill 1 drop OS, BID            | OS",
+        "Instill 1 drop OU BID, OU         | OU",
+        // Two different sites written: no route.
+        "Instill 1 drop OU OS daily        | ''",
+        "Instill 1 drop OS O.U. daily      | ''",
+        "Instill 1 drop O.U. O.S. daily    | ''",
+        "Instill 1 drop OS, OU, BID        | ''"
+    })
+    void shouldResolveEyeSite_fromTheLexersTokens(String text, String route) {
+        assertThat(RouteResolver.DEFAULT.resolve(text, eyeSites(text))).isEqualTo(route);
+    }
+
+    @Test
+    void shouldSaveNoEyeSite_whenTheLexerReadNone() {
+        String text = "Take 1 tab BID ou as directed";
+
+        assertThat(eyeSites(text)).isNotEmpty();
+        assertThat(RouteResolver.DEFAULT.resolve(text, List.of())).isEmpty();
+        assertThat(RouteResolver.DEFAULT.namesRoute(text, List.of())).isFalse();
+        assertThat(RouteResolver.DEFAULT.namesRoute(text, eyeSites(text))).isTrue();
+    }
+
+    /** The eye sites the lexer reads in {@code text} on an eye product. */
+    private static List<SigToken> eyeSites(String text) {
+        return SigLexer.DEFAULT.tokenize(text, new LexContext(true, true, false)).stream()
+                .filter(token -> token.kind() == SigToken.Kind.EYE_SITE).toList();
     }
 
     @ParameterizedTest(name = "{0} resolves to {1}")
@@ -79,13 +129,10 @@ class RouteResolverUnitTest {
         // The case written is the case returned.
         "Take 1 tab po bid                    | po",
         "Instill 1 drop in the left eye BID   | OS",
-        "Instill 1 drop in both eyes BID      | OU",
-        // A single site abbreviation before punctuation is still the site; two are not.
-        "Instill 1 drop OS, BID               | OS",
-        "Instill 1 drop OS, OU, BID           | ''"
+        "Instill 1 drop in both eyes BID      | OU"
     })
     void shouldResolveRoute_forEndCodesExclusionsAndFallbacks(String text, String route) {
-        assertThat(RouteResolver.DEFAULT.resolve(text)).isEqualTo(route);
+        assertThat(RouteResolver.DEFAULT.resolve(text, List.of())).isEqualTo(route);
     }
 
     @ParameterizedTest(name = "{0} names a route: {1}")
@@ -98,7 +145,7 @@ class RouteResolverUnitTest {
         "Take 1 tab BID                 | false"
     })
     void shouldReportNamedRoute_forRouteCodesAndWords(String text, boolean named) {
-        assertThat(RouteResolver.DEFAULT.namesRoute(text)).isEqualTo(named);
+        assertThat(RouteResolver.DEFAULT.namesRoute(text, List.of())).isEqualTo(named);
     }
 
     @Test

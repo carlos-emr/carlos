@@ -21,10 +21,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -158,29 +161,15 @@ final class SigVocabulary {
     static final Pattern OTHER_EYE_ABBREVIATION =
             Pattern.compile("(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])", Pattern.CASE_INSENSITIVE);
 
-    /**
-     * The two letters {@code ou} with another amount after them (digits, a leading-dot decimal, a
-     * vulgar fraction, or a written number). The amount before them is checked in code
-     * ({@link #endsWithAmount}), which keeps this pattern free of a variable-width lookbehind.
-     */
-    private static final Pattern OU_BEFORE_AMOUNT = Pattern.compile(
-            "(?<=\\h)(?i:ou)(?=\\h++(?:\\.?[0-9]|[\u00bc-\u00be]"
-                    + "|(?i:zero|one|two|three|four|five|six|seven|eight|nine|ten)(?![\\w'])))");
-
-    /**
-     * An amount that counts administrations ({@code 2 times}, {@code 2x daily}), as opposed to a
-     * second dose amount ({@code 2 tabs}) or a course ({@code 2 x 10 days}).
-     */
-    private static final Pattern ADMINISTRATION_COUNT_AHEAD = Pattern.compile(
-            "\\h++" + COUNT + "\\h*+(?:times?\\b|[x\u00d7](?![a-z])(?!\\h*+[0-9]))", Pattern.CASE_INSENSITIVE);
-
     static final Pattern ORAL_CONTEXT = Pattern.compile(
             "\\b(?:by\\s++mouth|orally|per\\s++os|p\\.o\\.)(?!\\w)", Pattern.CASE_INSENSITIVE);
 
     static final Pattern PER_OS_ROUTE = Pattern.compile("\\b(?:per\\s++os\\b|p\\.o\\.(?!\\w))", Pattern.CASE_INSENSITIVE);
 
-    // In the base parser's priority order: RouteResolver saves the first of these a step writes.
-    static final String ROUTE_CODE_ALTERNATIVES = "PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|O\\.S\\.|O\\.U\\.|OD|OS|OU";
+    // In the base parser's priority order: RouteResolver saves the first of these a step writes. The
+    // eye sites OU and OS are not here: whether the two letters are an eye site is SigLexer's answer,
+    // and RouteResolver reads the sites from its tokens.
+    static final String ROUTE_CODE_ALTERNATIVES = "PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|OD";
 
     static final Pattern ROUTE_END_PATTERN = Pattern.compile("\\s(" + ROUTE_CODE_ALTERNATIVES + ")$", Pattern.CASE_INSENSITIVE);
 
@@ -506,86 +495,133 @@ final class SigVocabulary {
     }
 
     /**
-     * Rewrites the French alternative in {@code 1 ou 2 comprimes} as the English {@code or} it
-     * means, so that the two letters are never read as the both-eyes abbreviation {@code OU} and the
-     * two amounts are read as one dose range. The result has the same length as {@code text}, so
-     * offsets into either string agree.
+     * Returns {@code text} with written fractions as numbers ({@code one and a half} as
+     * {@code 1 1/2}, {@code ½} as {@code  1/2}, {@code half a tab} as {@code 1/2 a tab}), and where
+     * each character of the result was written in {@code text}.
      *
-     * <p>A lowercase {@code ou} between two amounts is always the alternative. Any other
-     * capitalization ({@code 1 OU 2 TABS}) is rewritten only when {@code anyCapitalization} is set,
-     * which the caller does when nothing else makes the direction ophthalmic, and only when the
-     * second amount is not an administration count: {@code 1 OU 2 times daily} keeps its eye site.
-     *
-     * @param text              String directions, possibly {@code null}
-     * @param anyCapitalization boolean {@code true} to rewrite {@code OU} and {@code Ou} as well
-     * @return String {@code text} with every numeric alternative written as {@code or}
+     * @param text String administration text as written
+     * @return FractionText the text with fractions as numbers
      */
-    static String frenchAlternativesAsOr(String text, boolean anyCapitalization) {
-        if (text == null) {
-            return null;
-        }
-        Matcher ou = OU_BEFORE_AMOUNT.matcher(text);
-        StringBuilder rewritten = null;
-        while (ou.find()) {
-            boolean lowercase = text.charAt(ou.start()) == 'o' && text.charAt(ou.start() + 1) == 'u';
-            if (!endsWithAmount(text, ou.start(), lowercase)) {
-                continue;
-            }
-            if (!lowercase && (!anyCapitalization
-                    || ADMINISTRATION_COUNT_AHEAD.matcher(text).region(ou.end(), text.length()).lookingAt())) {
-                continue;
-            }
-            if (rewritten == null) {
-                rewritten = new StringBuilder(text);
-            }
-            rewritten.setCharAt(ou.start(), 'o');
-            rewritten.setCharAt(ou.start() + 1, 'r');
-        }
-        return rewritten == null ? text : rewritten.toString();
+    static FractionText normalizeFractions(String text) {
+        FractionText mixed = FractionText.written(text).rewrite(MIXED_HALF.matcher(text),
+                match -> convertWordToNumerical(match.group(1)) + " 1/2");
+        FractionText vulgar = mixed.withVulgarFractionsAsNumbers();
+        return vulgar.rewrite(WRITTEN_FRACTION.matcher(vulgar.text()),
+                match -> "half".equalsIgnoreCase(match.group(1)) ? "1/2" : "1/4");
     }
 
     /**
-     * Returns {@code true} when the text before {@code end} (ignoring spaces) ends in an amount:
-     * a number, a vulgar fraction, or a written number from zero to ten. Unless {@code anyDigit}
-     * is set, a number that is the tail of a word such as {@code B12} is a name, not an amount.
-     * A lowercase {@code ou} passes {@code anyDigit}, as any digit before it has always sufficed.
+     * Administration text with written fractions as numbers, and for each of its offsets the offset
+     * in the text as written that it was read from: an offset outside a rewritten fraction maps to
+     * the same character, one inside maps to where the fraction starts.
      */
-    private static boolean endsWithAmount(String text, int end, boolean anyDigit) {
-        int amountEnd = end;
-        while (amountEnd > 0 && isHorizontalSpace(text.charAt(amountEnd - 1))) {
-            amountEnd--;
-        }
-        if (amountEnd == 0) {
-            return false;
-        }
-        char last = text.charAt(amountEnd - 1);
-        if (last >= '\u00bc' && last <= '\u00be') {
-            return true;
-        }
-        if (isDigit(last)) {
-            if (anyDigit) {
-                return true;
-            }
-            int start = amountEnd - 1;
-            while (start > 0 && isDigit(text.charAt(start - 1))) {
-                start--;
-            }
-            return start == 0 || !Character.isLetter(text.charAt(start - 1));
-        }
-        return WORD_NUMBERS.containsKey(lowerCase(wordBefore(text, amountEnd)));
-    }
+    static final class FractionText {
 
-    private static boolean isHorizontalSpace(char c) {
-        return c == ' ' || c == '\t' || c == '\u00a0';
-    }
+        private final String text;
+        private final int[] writtenOffsets;
 
-    static String normalizeFractions(String text) {
-        String normalized = MIXED_HALF.matcher(text)
-                .replaceAll(m -> convertWordToNumerical(m.group(1)) + " 1/2")
-                .replace("\u00bd", " 1/2")
-                .replace("\u00bc", " 1/4")
-                .replace("\u00be", " 3/4");
-        return WRITTEN_FRACTION.matcher(normalized)
-                .replaceAll(m -> "half".equalsIgnoreCase(m.group(1)) ? "1/2" : "1/4");
+        private FractionText(String text, int[] writtenOffsets) {
+            this.text = text;
+            this.writtenOffsets = writtenOffsets;
+        }
+
+        private static FractionText written(String text) {
+            int[] offsets = new int[text.length() + 1];
+            for (int i = 0; i < offsets.length; i++) {
+                offsets[i] = i;
+            }
+            return new FractionText(text, offsets);
+        }
+
+        /** The text with fractions as numbers. */
+        String text() {
+            return text;
+        }
+
+        /**
+         * Returns the offset in the text as written of {@code offset} into {@link #text()}.
+         *
+         * @param offset int an offset into {@link #text()}, from {@code 0} to its length
+         * @return int the offset in the text as written
+         */
+        int writtenOffset(int offset) {
+            return writtenOffsets[offset];
+        }
+
+        /** Replaces every match of {@code matcher}, which reads {@link #text()}, as {@code Matcher.replaceAll} would. */
+        private FractionText rewrite(Matcher matcher, Function<MatchResult, String> replacement) {
+            if (!matcher.find()) {
+                return this;
+            }
+            Builder out = new Builder(text.length());
+            int copied = 0;
+            do {
+                out.copy(this, copied, matcher.start());
+                out.insert(replacement.apply(matcher), writtenOffsets[matcher.start()]);
+                copied = matcher.end();
+            } while (matcher.find());
+            out.copy(this, copied, text.length());
+            return out.build(writtenOffsets[text.length()]);
+        }
+
+        private FractionText withVulgarFractionsAsNumbers() {
+            Builder out = new Builder(text.length());
+            int copied = 0;
+            for (int i = 0; i < text.length(); i++) {
+                String number = switch (text.charAt(i)) {
+                    case '\u00bd' -> " 1/2";
+                    case '\u00bc' -> " 1/4";
+                    case '\u00be' -> " 3/4";
+                    default -> null;
+                };
+                if (number != null) {
+                    out.copy(this, copied, i);
+                    out.insert(number, writtenOffsets[i]);
+                    copied = i + 1;
+                }
+            }
+            if (copied == 0) {
+                return this;
+            }
+            out.copy(this, copied, text.length());
+            return out.build(writtenOffsets[text.length()]);
+        }
+
+        private static final class Builder {
+            private final StringBuilder text;
+            private int[] offsets;
+
+            Builder(int capacity) {
+                text = new StringBuilder(capacity + 8);
+                offsets = new int[capacity + 9];
+            }
+
+            void copy(FractionText from, int start, int end) {
+                for (int i = start; i < end; i++) {
+                    add(from.text.charAt(i), from.writtenOffsets[i]);
+                }
+            }
+
+            void insert(String replacement, int writtenOffset) {
+                for (int i = 0; i < replacement.length(); i++) {
+                    add(replacement.charAt(i), writtenOffset);
+                }
+            }
+
+            private void add(char c, int writtenOffset) {
+                if (text.length() + 1 >= offsets.length) {
+                    offsets = Arrays.copyOf(offsets, offsets.length * 2);
+                }
+                offsets[text.length()] = writtenOffset;
+                text.append(c);
+            }
+
+            FractionText build(int writtenEnd) {
+                int length = text.length();
+                int[] result = Arrays.copyOf(offsets, length + 1);
+                result[length] = writtenEnd;
+                return new FractionText(text.toString(), result);
+            }
+        }
     }
 }

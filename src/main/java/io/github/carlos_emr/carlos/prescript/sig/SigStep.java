@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import io.github.carlos_emr.carlos.prescript.sig.EyeSiteResolver.EyeDoseClause;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -50,20 +51,35 @@ import java.util.Objects;
  * @param laterSentenceDose     boolean {@code true} when a later sentence of {@code dosing} adds a dose
  * @param eyeLaterSentenceDose  boolean {@code true} when a later sentence of the eye-dose clause adds a
  *                              dose: the question an eye direction's schedule asks of the clause it reads
+ * @param eyeSites              List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens the lexer
+ *                              read in {@code text}, in reading order, their spans indexing {@code text}
  * @since 2026-12-20
  */
 public record SigStep(int index, String text, String dosing, EyeDoseClause eyeDose,
-        boolean endMarker, boolean laterSentenceDose, boolean eyeLaterSentenceDose) {
+        boolean endMarker, boolean laterSentenceDose, boolean eyeLaterSentenceDose, List<SigToken> eyeSites) {
 
     /**
-     * Ensures no text is {@code null}.
+     * Ensures no text is {@code null}, and copies {@code eyeSites}.
      *
-     * @throws NullPointerException when {@code text}, {@code dosing} or {@code eyeDose} is {@code null}
+     * @throws NullPointerException when {@code text}, {@code dosing}, {@code eyeDose} or {@code eyeSites} is {@code null}
      */
     public SigStep {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(dosing, "dosing");
         Objects.requireNonNull(eyeDose, "eyeDose");
+        eyeSites = List.copyOf(Objects.requireNonNull(eyeSites, "eyeSites"));
+    }
+
+    /**
+     * The eye sites written in {@code clause}, a clause of {@link #text()} that starts where it
+     * starts ({@link #dosing()}, the eye-dose clause, a first sentence, or one of them with a
+     * region set aside as spaces): every site that ends inside the clause and still stands there.
+     *
+     * @param clause String a clause of {@link #text()} with the same offsets
+     * @return List&lt;SigToken&gt; the eye sites of {@code clause}, in reading order
+     */
+    public List<SigToken> eyeSitesIn(String clause) {
+        return SigToken.standingIn(eyeSites, clause);
     }
 
     /**

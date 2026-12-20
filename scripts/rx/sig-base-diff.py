@@ -330,6 +330,95 @@ def first_written_route_saved(row):
     return base_at is not None and now_at is not None and now_at < base_at
 
 
+EYE_CODE_SPELLING = re.compile(r'o\.?[us]\.?', re.IGNORECASE)
+
+
+def base_route_is_eye_code(row):
+    """The base parser saved an `ou` or `os` spelling as the route: ou, os, o.u., o.s. in any case, with
+    the trailing full stop it kept ("OU.")."""
+    return bool(EYE_CODE_SPELLING.fullmatch(row.base['route']))
+
+
+def eye_code_is_a_word(row):
+    """Since Task 11 the lexer reads the saved `ou` or `os` as a word, not a route: the base route is such
+    a spelling on a named product that is not an eye product, or a lower-case one on a blank drug form.
+    Shared by B35 and by the rules (R2, R3) that must not take its rows."""
+    if not base_route_is_eye_code(row):
+        return False
+    if row.form != '':
+        return not is_eye_product(row)
+    return row.base['route'] == row.base['route'].lower()
+
+
+def eye_code_route_replaced(row):
+    """The route is now none, or another route code written in the directions."""
+    now = row.now['route']
+    if now == '':
+        return True
+    return not EYE_CODE_SPELLING.fullmatch(now) and route_position(row, now) is not None
+
+
+def eye_code_read_as_a_word(row):
+    """B35's change: the saved `ou` or `os` (``eye_code_is_a_word``) is no longer the route. The fixed
+    regressions R1, R2, R3 and N01 exclude these rows: their cause is not a note, a route order or a site
+    count but the abbreviation read as a word, while a row that keeps its eye-code route is still theirs."""
+    return eye_code_is_a_word(row) and eye_code_route_replaced(row)
+
+
+def eye_code_written_as_a_word(row):
+    """B35's rows, and the rows whose base parser read the `ou` or `os` as an eye site without saving it
+    as the route (an `OU` or `OS` on a named product that is not an eye product, no eye wording)."""
+    return eye_code_is_a_word(row) or eye_code_on_other_product(row)
+
+
+def beside_the_step_question(row):
+    """The base parser asked its per-eye step question ("one supported administration frequency for each
+    dosing step"), which withheld the schedule."""
+    return STEP_MESSAGE in row.base['viol']
+
+
+def read_beside_the_step_question(name):
+    """The base answer was withheld beside the per-eye step question; the answer now is a read one."""
+    return lambda row: beside_the_step_question(row) and read(name)(row)
+
+
+# An amount in a unit a product is not counted in: units, IU or mEq ("1/2 to 1 IU", "2 mEq", "one and a
+# half international units").
+UNCOUNTED_UNIT_AMOUNT = words(r'(?<![\w.,/#-])(?:(' + COUNT + r')\s+and\s+a\s+half|(' + COUNT + r')(?:\s*(?:-|to|or)\s*('
+                              + COUNT + r'))?)\s*(?:units?|iu|international\s+units?|meq)\b')
+LIQUID_PRODUCT = words(r'\b(?:solution|suspension|syrup|liquid|elixir|emulsion)\b')
+
+
+def uncounted_unit_dose(row):
+    """(lower, upper) of the first amount written in units, IU or mEq; None when there is none."""
+    found = UNCOUNTED_UNIT_AMOUNT.search(row.sig)
+    if found is None:
+        return None
+    if found.group(1):
+        whole = count_value(found.group(1))
+        return None if whole is None else (round(whole + 0.5, 6),) * 2
+    lower = count_value(found.group(2))
+    upper = count_value(found.group(3)) if found.group(3) else lower
+    return None if lower is None or upper is None else (round(lower, 6), round(upper, 6))
+
+
+def ordinary_unit_dose(name):
+    """B36's dose: the base parser saved the amount written in units, IU or mEq as a per-eye dose; read by
+    the ordinary rules it is no dose for a liquid product, and otherwise 1, or 1 to 2 for a range, as N10
+    records for a mass amount (``mass_range_dose``)."""
+    index = 0 if name in ('min', 'exmin') else 1
+
+    def effect(row):
+        written = uncounted_unit_dose(row)
+        if written is None or amount(row.base[name]) is None or round(amount(row.base[name]), 6) != written[index]:
+            return False
+        if LIQUID_PRODUCT.search(row.form):
+            return blank(row.now[name])
+        expected = 1.0 if index == 0 or written[0] == written[1] else 2.0
+        return amount(row.now[name]) == expected
+    return effect
+
+
 def quantity_doubled(row):
     """The quantity counts two sites where the base counted one: twice the base quantity, or in a taper
     (whose rounding is of the sum) exactly the taper's quantity for both eyes."""
@@ -1078,7 +1167,7 @@ rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or
      'appears',
      'Regression: outside eye directions `ou` is French "or" and `os` is "mouth". Fixed in Task 3.',
      '#7327 (fixed in Task 3)',
-     lambda row: not EYE_PRODUCT.search(row.sig)
+     lambda row: not EYE_PRODUCT.search(row.sig) and not eye_code_read_as_a_word(row)
      and ((row.form != '' and not is_eye_product(row) and bool(BARE_OU_OS.search(outside_french_or(row))))
           or (row.form == '' and bool(LOWER_OU_OS.search(outside_french_or(row))))),
      lambda row: more_sites(row) or eye_clarification_added(row)
@@ -1096,7 +1185,8 @@ rule('R2', 'A note in a later sentence with a number and a unit ("Max. 2 tablets
      'dose change written beside the note still withholds the schedule (B07); a supply line with a '
      'count ("Qty:30-60 tablets") is N13.',
      '#7327 (fixed in Task 4)',
-     lambda row: bool(LATER_SENTENCE_NOTE.search(row.sig)) and not HOLD_OR_CHANGE.search(row.sig),
+     lambda row: bool(LATER_SENTENCE_NOTE.search(row.sig)) and not HOLD_OR_CHANGE.search(row.sig)
+     and not eye_code_read_as_a_word(row),
      lambda row: frequency_dropped(row) or route_dropped(row)
      or (row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE),
      WITHHELD)
@@ -1106,7 +1196,8 @@ rule('R3', 'Two routes written ("SC or IM", "1 patch SL", "2 supp INH"): the fir
      'INH, SUPP, then the eye codes); a prescriber reading the saved route expects the same. Fixed in '
      'Task 5.',
      '#7327 (fixed in Task 5)',
-     lambda row: not (row.base['route'].lower() == 'ou' and FRENCH_OR.search(row.sig)),
+     lambda row: not (row.base['route'].lower() == 'ou' and FRENCH_OR.search(row.sig))
+     and not eye_code_read_as_a_word(row),
      first_written_route_saved,
      {'route': first_written_route_saved})
 
@@ -1123,7 +1214,7 @@ rule('N01', 'Defect: a dotted `O.U.` or `O.S.` on a product that is not an eye p
      'an eye site only on a blank drug form.',
      '#7327 (fixed in Task 3)',
      lambda row: row.form != '' and not is_eye_product(row) and not EYE_PRODUCT.search(row.sig)
-     and bool(DOTTED_EYE_CODE.search(row.sig)),
+     and bool(DOTTED_EYE_CODE.search(row.sig)) and not eye_code_read_as_a_word(row),
      lambda row: more_sites(row) or (quantity_doubled(row) and row.now['max'] == row.base['max']),
      MORE_SITES)
 
@@ -1274,21 +1365,20 @@ def eye_code_on_other_product(row):
         and bool(BARE_OU_OS.search(row.sig) or DOTTED_EYE_CODE.search(row.sig))
 
 
-rule('N12', 'Defect: a taper whose first step is an amount in units with an `OU` or `OS` route, on a '
-     'named product that is not an eye product ("10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days" '
-     'on a tablet): no frequency, the course is the first step\'s, and the save asks for one supported '
-     'frequency per step though the step writes one',
-     'Not intended; to be fixed. Withholding the quantity is right (the base parser added units and '
-     'tablets into one quantity, B21\'s reason), but the step question comes only from reading the '
-     'saved route as an eye site, which the abbreviation is not on this product (Task 3).',
-     '#7327 (to be scheduled)',
+rule('N12', 'Defect: a taper whose first step is an amount in units with an `OU` or `OS`, on a named product '
+     'that is not an eye product ("10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days" on a tablet): no '
+     'frequency is saved and nothing is asked, though each step writes its own frequency',
+     'Not intended; to be scheduled. Until Task 11 the save also asked for one supported frequency per step '
+     'and read only the first step\'s course, because the saved route was read as an eye site; Task 11 '
+     'reads the abbreviation as a word (B35, B36), so the course is both steps\' and nothing is asked. What '
+     'is left: the steps differ in unit and frequency (units every 8 hours, then 1 tablet daily), so no one '
+     'frequency is saved, but B21\'s taper question, which says why, is not asked. The same directions '
+     'without the abbreviation read the same way.',
+     '#7327 (partly fixed in Task 11; to be scheduled)',
      lambda row: eye_code_on_other_product(row) and bool(TAPER_JOIN.search(row.sig))
      and bool(TYPED_UNITS.search(row.sig)),
-     lambda row: frequency_dropped(row) and message_added((STEP_MESSAGE,))(row)
-     and blank(row.base['clar']) and blank(row.now['clar']),
-     merge({'freq': gone('freq'), 'dur': course_shortened,
-            'findDur': either(gone('findDur'), findDur_follows_course)},
-           messages(adds=(STEP_MESSAGE,))))
+     lambda row: frequency_dropped(row) and blank(row.now['clar']) and row.now['viol'] == '[]',
+     {'freq': gone('freq')})
 
 rule('N13', 'Defect: on an eye product, a supply line with a count after directions with no schedule '
      '("Take as directed", then "Qty:30-60 tablets" on the next line) is read as a second dosing step: '
@@ -1683,6 +1773,43 @@ rule('B01', '`ex` and `exmin` are `0/1`, were `null`, when no dose is read',
      {'ex': lambda row: row.base['ex'] == 'null/null' and row.now['ex'] == '0/1',
       'exmin': lambda row: row.base['exmin'] == '<null>' and row.now['exmin'] == '0/1'})
 
+rule('B35', '`ou` or `os` as a word is not a route: on a named product that is not an eye product, or in '
+     'lower case on a blank drug form, the saved `OU`, `OS`, `O.U.` or `O.S.` becomes no route, or the other '
+     'route code written',
+     'Intended (Task 11): the SIG lexer alone decides whether `ou` or `os` is an eye site, the French '
+     '"or" or a plain word. With no eye product and no eye wording it is not an eye site, so it cannot '
+     'be the route; the base parser saved it by its route priority order. Declared last, so it takes no '
+     'row from an earlier rule.',
+     '#7327',
+     eye_code_is_a_word,
+     eye_code_route_replaced,
+     {'route': eye_code_route_replaced})
+
+rule('B36', 'On a product that is not an eye product, directions with `ou` or `os` are read by the ordinary '
+     'rules, not the eye rules: no per-eye step question, the schedule is read, and an amount in units, IU or '
+     'mEq is not a per-eye dose',
+     'Intended (Task 11): a word cannot be "not an eye site" for the route (B35) and still an eye site for '
+     'the step question or the dose. The same directions without the abbreviation already read this way on '
+     'the base parser. The base parser asked for one frequency per step, and kept the written amount in '
+     'units as a dose for each eye, only because it read the abbreviation as an eye site. Read by the '
+     'ordinary rules, that amount is no dose for a liquid product and 1, or 1 to 2 for a range, otherwise '
+     '(the base parser\'s reading that N10 records for a mass amount). Declared last, so it takes no row '
+     'from an earlier rule.',
+     '#7327',
+     eye_code_written_as_a_word,
+     lambda row: message_removed((STEP_MESSAGE,))(row)
+     or any(ordinary_unit_dose(name)(row) for name in DOSE if name in row.changed),
+     merge(messages(removes=(STEP_MESSAGE,)),
+           {'viol': lambda row: beside_the_step_question(row) and bool(TAPER_JOIN.search(row.sig))
+                                and message_added((TAPER_MESSAGE,))(row)},
+           {name: read_beside_the_step_question(name)
+            for name in ('freq', 'sites', 'dur', 'durSpec', 'findDur', 'qty', 'whole', 'meth')},
+           {name: ordinary_unit_dose(name) for name in DOSE},
+           # The count follows the dose: none with no dose, the row's own count with a dose of 1 or 1 to 2.
+           {name: lambda row, name=name: any(ordinary_unit_dose(dose)(row) for dose in DOSE)
+            and (gone(name)(row) if LIQUID_PRODUCT.search(row.form) else read(name)(row))
+            for name in ('qty', 'whole', 'findDur')}))
+
 
 
 def cell(text):
@@ -1836,3 +1963,4 @@ def main(argv=None):
 
 if __name__ == '__main__':
     sys.exit(main())
+

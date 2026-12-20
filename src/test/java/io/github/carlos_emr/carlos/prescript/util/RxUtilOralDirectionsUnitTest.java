@@ -162,12 +162,13 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
     }
 
     // "1 and 1/2" is one amount even with its unit written against the fraction ("1/2mL"): it is
-    // not a second dose, so the route, frequency and quantity stay as the base parser saved them.
+    // not a second dose, so the frequency and quantity stay as the base parser saved them. "O.U."
+    // on a tablet is a word, not a route (#7327), so no route is saved from it.
     @ParameterizedTest(name = "{0} reads {4} {3}")
     @CsvSource(delimiter = '|', value = {
             "take 1 and 1/2mL orally every 12 hours prn x 30 days, check INR in 3 days | TABLET | 500.0mg | '' | Q12H | 1.5 | 90",
             "Use 1 and 1/2mL SL BID prn for 1 week                                     | CAPSULE | 250.0mg | SL | BID | 0.0 | 0",
-            "Rub well in 1 and 1/2mL O.U. 3x/day x 2 wks                               | TABLET | 500.0mg | O.U. | TID | 1.5 | 0",
+            "Rub well in 1 and 1/2mL O.U. 3x/day x 2 wks                               | TABLET | 500.0mg | ''   | TID | 1.5 | 0",
             "Inject 1 and 1/2mL in the left eye every day x 1 m                        | CREAM | '' | OS | OD | 0.0 | 0"
     })
     void shouldReadOneAmount_whenAMixedNumberWithAndIsWrittenAgainstItsUnit(

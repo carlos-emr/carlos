@@ -359,6 +359,29 @@ class SigArchitectureUnitTest {
         assertThat(found).as("non-private Pattern fields outside SigVocabulary").isEmpty();
     }
 
+    /**
+     * Whether {@code ou}, {@code os}, {@code o.u.} or {@code o.s.} is an eye site, the French "or"
+     * or a plain word is decided once, by {@link SigLexer}; no other class keeps a second answer,
+     * and the route codes the route patterns match leave the two eye sites to the lexer's tokens.
+     */
+    @Test
+    void shouldDecideEyeAbbreviations_inSigLexerOnly() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path file : packageSources()) {
+            String source = Files.readString(file, StandardCharsets.UTF_8);
+            for (String retired : List.of("frenchAlternativesAsOr", "resolveNumericAlternatives",
+                    "hasEyeAbbreviation", "hasCapitalEyeAbbreviation", "OU_BEFORE_AMOUNT", "ADMINISTRATION_COUNT_AHEAD")) {
+                if (source.contains(retired)) {
+                    found.add(file.getFileName() + " names " + retired);
+                }
+            }
+        }
+        List<String> routeCodes = List.of(SigVocabulary.ROUTE_CODE_ALTERNATIVES.replace("\\.", "").split("\\|"));
+
+        assertThat(found).as("second answers to what ou and os are").isEmpty();
+        assertThat(routeCodes).as("route codes the route patterns match").doesNotContain("OS", "OU");
+    }
+
     @Test
     void shouldBlankCommentsAndStrings_forTheSourceScan() {
         String source = "/** {@link #dosingClause(String)} */ int a = f(\"dosingClause(\", '\\'');"

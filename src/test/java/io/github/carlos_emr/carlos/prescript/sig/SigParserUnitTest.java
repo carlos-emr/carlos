@@ -48,17 +48,20 @@ class SigParserUnitTest {
     private final SigParser parser = SigParser.DEFAULT;
 
     /**
-     * Reads {@code text} as one step the way {@code SigParser} does: its dosing clause, the
-     * eye-dose clause of its first taper segment, its end marker and its later-sentence doses.
+     * Reads {@code text} as one step the way {@code SigParser} does: its eye sites as the lexer reads
+     * them in {@code context}, its dosing clause, the eye-dose clause of its first taper segment, its
+     * end marker and its later-sentence doses.
      */
-    private static SigStep step(String text) {
+    private static SigStep step(String text, LexContext context) {
         SigClauseSplitter splitter = SigClauseSplitter.DEFAULT;
+        List<SigToken> eyeSites = SigLexer.DEFAULT.tokenize(text, context).stream()
+                .filter(token -> token.kind() == SigToken.Kind.EYE_SITE).toList();
         String dosing = splitter.dosingClause(text);
         List<String> segments = splitter.splitTaperSteps(text);
         EyeSiteResolver.EyeDoseClause eyeDose = EyeSiteResolver.DEFAULT.eyeDoseClause(
-                segments.size() == 1 ? dosing : splitter.dosingClause(segments.get(0)));
+                segments.size() == 1 ? dosing : splitter.dosingClause(segments.get(0)), eyeSites);
         return new SigStep(1, text, dosing, eyeDose, splitter.isTaperEndMarker(text),
-                splitter.hasLaterSentenceDose(dosing), splitter.hasLaterSentenceDose(eyeDose.text()));
+                splitter.hasLaterSentenceDose(dosing), splitter.hasLaterSentenceDose(eyeDose.text()), eyeSites);
     }
 
     @Test
@@ -167,18 +170,6 @@ class SigParserUnitTest {
         assertThat(blankForm.suggestedQuantity()).isEqualTo(20);
     }
 
-    @Test
-    @DisplayName("should rewrite only an OU that stands between two amounts, keeping every offset")
-    void shouldRewriteOnlyNumericAlternatives_whenOuIsReadAsFrench() {
-        assertThat(SigVocabulary.frenchAlternativesAsOr(null, true)).isNull();
-        assertThat(SigVocabulary.frenchAlternativesAsOr("1 ou 2 tabs", false)).isEqualTo("1 or 2 tabs");
-        assertThat(SigVocabulary.frenchAlternativesAsOr("1 OU 2 TABS", true)).isEqualTo("1 or 2 TABS");
-        for (String unchanged : List.of("ou 2 tabs daily", " OU 2 gtts", "1 OU 2 times daily", "1 gtt OU daily")) {
-            assertThat(SigVocabulary.frenchAlternativesAsOr(unchanged, true)).as(unchanged).isSameAs(unchanged);
-        }
-        // Without the caller's word that nothing is ophthalmic, only the lowercase spelling is rewritten.
-        assertThat(SigVocabulary.frenchAlternativesAsOr("1 OU 2 TABS", false)).isEqualTo("1 OU 2 TABS");
-    }
 
     @Test
     @DisplayName("should keep OU as both eyes when the number after it counts administrations or the product is ophthalmic")
@@ -609,25 +600,28 @@ class SigParserUnitTest {
     }
 
     /**
-     * The eye context is read from the administration text as written, and the dose from the same
-     * text with its written fractions as numbers: written as numbers, "1 1/2 OU 2" would be the
-     * French alternative "1 1/2 or 2", and the direction would not be an eye direction.
+     * What {@code OU} is between two amounts is the lexer's one answer, read from the administration
+     * text with its written fractions as numbers: "one and a half OU 2 tabs" on a blank form is the
+     * French alternative "1 1/2 or 2", as its digit spelling is, not an eye site.
      */
     @Test
-    void shouldReadTheEyeContextAsWritten_whenAFractionIsWrittenInWords() {
-        ParsedSig parsed = parser.parse("Take one and a half OU 2 tabs daily x 7 days", ProductContext.ofForm(""));
+    void shouldReadOuAsItsDigitSpellingIs_whenAFractionIsWrittenInWords() {
+        ParsedSig words = parser.parse("Take one and a half OU 2 tabs daily x 7 days", ProductContext.ofForm(""));
+        ParsedSig digits = parser.parse("Take 1 1/2 OU 2 tabs daily x 7 days", ProductContext.ofForm(""));
 
-        assertThat(parsed.route()).isEqualTo("OU");
-        assertThat(parsed.maxDose().compareValueTo(ExactAmount.parse("1.5"))).isZero();
-        assertThat(parsed.dispensingSites()).isEqualTo(2);
-        assertThat(parsed.suggestedQuantity()).isEqualTo(21);
+        assertThat(words.route()).isEmpty();
+        assertThat(words.minDose().compareValueTo(ExactAmount.parse("1.5"))).isZero();
+        assertThat(words.maxDose().compareValueTo(ExactAmount.parse("2"))).isZero();
+        assertThat(words.dispensingSites()).isEqualTo(1);
+        assertThat(words.suggestedQuantity()).isEqualTo(14);
+        assertThat(words).usingRecursiveComparison().ignoringFields("rawText").isEqualTo(digits);
     }
 
     @Test
     @DisplayName("should read the dose against the written route and frequency when a hold withholds the schedule")
     void shouldKeepTheWrittenDose_whenAHoldWithholdsTheSchedule() {
         String sig = "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60";
-        SigStep step = step(sig);
+        SigStep step = step(sig, new LexContext(true, true, false));
         String dosing = step.scheduleDosing(true);
         ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step, true,
                 SigClauseSplitter.DEFAULT.firstSentenceBreak(dosing, 0, dosing.length()));

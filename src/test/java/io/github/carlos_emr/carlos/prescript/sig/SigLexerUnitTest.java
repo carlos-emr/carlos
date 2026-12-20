@@ -25,6 +25,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -45,6 +47,78 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 class SigLexerUnitTest {
 
     private final SigLexer lexer = SigLexer.DEFAULT;
+
+    /** Directions with eye wording ({@code instill}, {@code drop}) on a product that is not named. */
+    private static final LexContext EYE_WORDING = new LexContext(false, true, true);
+
+    /**
+     * The one rule for {@code ou}, {@code os}, {@code o.u.} and {@code o.s.}: between two amounts it
+     * is the French "or" when written in lower case or when nothing makes the direction an eye
+     * direction; otherwise it is an eye site on an eye product, beside eye wording, or in capitals or
+     * dotted on a blank drug form; anything else is a plain word.
+     */
+    @ParameterizedTest(name = "{0} / eyeForm={1} eyeWording={2} blankForm={3} gives {4}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 ou 2 tabs daily     | false | false | false | CONNECTOR",
+        "1 OU 2 TABS                | false | false | true  | CONNECTOR",
+        "1 OU 2 times daily         | false | false | true  | EYE_SITE",
+        "1 OU BID x 7 days          | false | false | true  | EYE_SITE",
+        "1 ou BID x 7 days          | false | false | true  | WORD",
+        "Instill 1 drop ou bid      | true  | false | false | EYE_SITE",
+        "Take 1 tab BID ou TID      | false | false | false | WORD",
+        "matin ou soir              | false | false | false | WORD"
+    })
+    void shouldClassifyOu_byProductAndSpelling(String text, boolean eyeForm, boolean eyeWording, boolean blankForm,
+            SigToken.Kind kind) {
+        List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text, new LexContext(eyeForm, eyeWording, blankForm));
+        assertThat(tokens).filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(kind);
+    }
+
+    /**
+     * What "between two amounts" means: spaces on both sides, an amount before (a number that is not
+     * the tail of a word such as {@code B12}, unless the spelling is lower case) and after, and the
+     * second amount not a count of administrations ({@code 2 times}, {@code 2x daily}) though it may
+     * start a course ({@code 2 x 10 days}).
+     */
+    @ParameterizedTest(name = "{0} reads ou as or: {1}")
+    @CsvSource(delimiter = '|', value = {
+        "1 ou 2 tabs                 | true",
+        "1 OU 2 TABS                 | true",
+        "1 Ou 2 tabs                 | true",
+        "1 O.U. 2 tabs               | true",
+        "one OU two tabs             | true",
+        "\u00bd OU 1 tab            | true",
+        "1 OU .5 tab                 | true",
+        "1 OU 2 x 10 days            | true",
+        "B12 ou 2 tabs               | true",
+        "B12 OU 2 tabs               | false",
+        "1 OU 2 times daily          | false",
+        "1 OU 2x daily               | false",
+        "1 OU two times daily        | false",
+        "ou 2 tabs daily             | false",
+        "1 gtt OU daily              | false",
+        "1OU 2 tabs                  | false",
+        "1 OU 2tabs                  | true",
+        "1 OU twice daily            | false"
+    })
+    void shouldReadOuAsOr_onlyBetweenTwoAmounts(String text, boolean frenchOr) {
+        List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text, LexContext.NONE);
+
+        assertThat(tokens.stream().anyMatch(t -> t.kind() == SigToken.Kind.CONNECTOR && t.normalized().equals("or")))
+                .as(text).isEqualTo(frenchOr);
+    }
+
+    @Test
+    void shouldKeepTheCapitalSiteBetweenAmounts_whenTheDirectionHasEyeEvidence() {
+        LexContext eyeProduct = new LexContext(true, false, false);
+
+        assertThat(SigLexer.DEFAULT.tokenize("1 OU 2 drops daily", eyeProduct))
+                .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.EYE_SITE);
+        assertThat(SigLexer.DEFAULT.tokenize("1 ou 2 drops daily", eyeProduct))
+                .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.CONNECTOR);
+        assertThat(SigLexer.DEFAULT.tokenize("Take 1 os 2 tabs daily", LexContext.NONE))
+                .filteredOn(t -> t.lower().equals("os")).extracting(SigToken::normalized).containsExactly("or");
+    }
 
     @Nested
     @DisplayName("Lexical disambiguation")
@@ -103,7 +177,7 @@ class SigLexerUnitTest {
                 assertThat(t.normalized()).isEqualTo("PO");
             });
 
-            List<SigToken> leftEye = lexer.tokenize("Instill 1 drop OS BID");
+            List<SigToken> leftEye = lexer.tokenize("Instill 1 drop OS BID", EYE_WORDING);
             assertThat(leftEye).anySatisfy(t -> {
                 assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
                 assertThat(t.normalized()).isEqualTo("OS");
@@ -119,7 +193,7 @@ class SigLexerUnitTest {
                 assertThat(t.normalized()).isEqualTo("or");
             });
 
-            List<SigToken> ophthalmic = lexer.tokenize("Instill 1 drop OU BID");
+            List<SigToken> ophthalmic = lexer.tokenize("Instill 1 drop OU BID", EYE_WORDING);
             assertThat(ophthalmic).anySatisfy(t -> {
                 assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
                 assertThat(t.normalized()).isEqualTo("OU");
@@ -144,7 +218,7 @@ class SigLexerUnitTest {
             }
 
             // "twice" is not an amount, so nothing here says the two letters are a conjunction.
-            assertThat(lexer.tokenize("Instill 1 ou twice daily")).anySatisfy(t -> {
+            assertThat(lexer.tokenize("Instill 1 ou twice daily", EYE_WORDING)).anySatisfy(t -> {
                 assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
                 assertThat(t.normalized()).isEqualTo("OU");
             });

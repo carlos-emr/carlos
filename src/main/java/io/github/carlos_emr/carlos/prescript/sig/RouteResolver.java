@@ -30,8 +30,8 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
  * Resolves the written route of one dosing step ({@code PO}, {@code SL}, {@code IM}, {@code SC},
- * {@code PATCH}, {@code TOP.}, {@code INH}, {@code SUPP} and the eye sites), and says whether a
- * step names a route at all.
+ * {@code PATCH}, {@code TOP.}, {@code INH}, {@code SUPP} and the eye sites the lexer read), and
+ * says whether a step names a route at all.
  *
  * @since 2026-12-20
  */
@@ -42,9 +42,10 @@ public final class RouteResolver {
 
     /**
      * The route codes in the order the base parser tried them ({@code PO, SL, IM, SC, PATCH, TOP.,
-     * INH, SUPP, O.D., O.S., O.U., OD, OS, OU}), read from {@code ROUTE_CODE_ALTERNATIVES} so that
-     * every code the route patterns match has a rank. When a step writes two codes, the earlier one
-     * here is the route.
+     * INH, SUPP, O.D., OD}), read from {@code ROUTE_CODE_ALTERNATIVES} so that every code the route
+     * patterns match has a rank. When a step writes two codes, the earlier one here is the route.
+     * The eye sites {@code OU} and {@code OS} are not codes here: whether the two letters are an eye
+     * site is the lexer's answer ({@link SigLexer#tokenize(String, LexContext)}).
      */
     private static final List<String> ROUTE_PRIORITY =
             List.of(ROUTE_CODE_ALTERNATIVES.replace("\\.", ".").split("\\|"));
@@ -53,14 +54,17 @@ public final class RouteResolver {
      * Returns the route written in route-normalized text, excluding the ambiguous {@code OD} (right
      * eye or once daily), which {@link ScheduleParser} resolves. A code that ends the text is taken
      * first; otherwise, of the codes followed by whitespace, the one first in the base parser's
-     * priority order ({@code PO, SL, IM, SC, PATCH, TOP., INH, SUPP}, then the eye sites), not the
-     * one written first. Written eye wording, then a single eye-site abbreviation before
-     * punctuation, are the fallbacks.
+     * priority order ({@code PO, SL, IM, SC, PATCH, TOP., INH, SUPP}), not the one written first.
+     * Then the eye sites the lexer read in the text: the first as written, or no route when two
+     * different sites are written ({@code OU} and {@code OS}). Written eye wording
+     * ({@code right eye}) is the last fallback.
      *
      * @param routeText String route-normalized dosing text
+     * @param eyeSites  List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of {@code routeText},
+     *                  whose spans index it
      * @return String the route as written, or {@code ""}
      */
-    public String resolve(String routeText) {
+    public String resolve(String routeText, List<SigToken> eyeSites) {
         Matcher endCandidate = ROUTE_END_PATTERN.matcher(routeText);
         if (endCandidate.find() && !OD_ABBREVIATION.matcher(endCandidate.group(1)).matches()) {
             return endCandidate.group(1);
@@ -69,16 +73,31 @@ public final class RouteResolver {
         if (!prioritized.isEmpty()) {
             return prioritized;
         }
-        String written = writtenEyeSite(routeText);
-        if (!written.isEmpty()) {
-            return written;
+        if (!eyeSites.isEmpty()) {
+            SigToken first = eyeSites.get(0);
+            for (SigToken site : eyeSites) {
+                if (!site.normalized().equals(first.normalized())) {
+                    return "";
+                }
+            }
+            return writtenWithFullStop(first, routeText);
         }
-        Matcher site = OTHER_EYE_ABBREVIATION.matcher(routeText);
-        if (!site.find()) {
-            return "";
-        }
-        String route = site.group();
-        return site.find() ? "" : route;
+        return writtenEyeSite(routeText);
+    }
+
+    /**
+     * The eye site as written, with a full stop written against it and closing it ({@code OU.} at
+     * the end of a sentence), as the base parser saved it.
+     */
+    private static String writtenWithFullStop(SigToken site, String routeText) {
+        int end = site.end();
+        boolean fullStop = end < routeText.length() && routeText.charAt(end) == '.'
+                && (end + 1 == routeText.length() || !isWordCharOrDot(routeText.charAt(end + 1)));
+        return fullStop && site.text().indexOf('.') < 0 ? site.text() + "." : site.text();
+    }
+
+    private static boolean isWordCharOrDot(char c) {
+        return c == '.' || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     /**
@@ -126,14 +145,15 @@ public final class RouteResolver {
      * Returns {@code true} when {@code instructions} explicitly states a route token or route word.
      *
      * @param instructions String step text
+     * @param eyeSites     List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of {@code instructions}
      * @return boolean {@code true} if a route is named
      */
-    public boolean namesRoute(String instructions) {
+    public boolean namesRoute(String instructions, List<SigToken> eyeSites) {
         return ROUTE_END_PATTERN.matcher(instructions).find()
                 || ROUTE_SPACE_PATTERN.matcher(instructions).find()
                 || WRITTEN_EYE.matcher(instructions).find()
                 || OD_ABBREVIATION.matcher(instructions).find()
-                || OTHER_EYE_ABBREVIATION.matcher(instructions).find()
+                || !eyeSites.isEmpty()
                 || hasNonOralWord(instructions)
                 || ORAL_CONTEXT.matcher(instructions).find()
                 || hasTopicalWording(instructions)

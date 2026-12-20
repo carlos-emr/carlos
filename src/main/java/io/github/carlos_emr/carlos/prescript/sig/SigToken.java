@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -54,7 +56,7 @@ public record SigToken(Kind kind, String text, String normalized, int start, int
         FREQUENCY_CODE,
         /** Recognized route abbreviation or phrase ({@code PO}, {@code per os}, {@code SL}, {@code IM}, {@code TOP.}). */
         ROUTE_CODE,
-        /** Unambiguous ophthalmic site code ({@code OS}, {@code O.S.}, {@code OU}, {@code O.U.}). */
+        /** Ophthalmic site code ({@code OS}, {@code O.S.}, {@code OU}, {@code O.U.}) the lexer read as an eye site, not the French "or" or a plain word. */
         EYE_SITE,
         /** Unit of time ({@code hr}, {@code hours}, {@code min}, {@code days}, {@code weeks}, {@code months}). */
         TIME_UNIT,
@@ -116,5 +118,24 @@ public record SigToken(Kind kind, String text, String normalized, int start, int
      */
     public int length() {
         return end - start;
+    }
+
+    /**
+     * Returns the tokens of {@code tokens} that lie in {@code clause}, a clause of the text they were
+     * read from that starts where it starts (a dosing clause, a first sentence, or one of them with a
+     * region set aside as spaces): each token that ends inside the clause and still stands there.
+     *
+     * @param tokens List&lt;SigToken&gt; tokens whose spans index the text {@code clause} starts
+     * @param clause String the clause
+     * @return List&lt;SigToken&gt; the tokens of {@code clause}, in their order
+     */
+    public static List<SigToken> standingIn(List<SigToken> tokens, String clause) {
+        List<SigToken> standing = new ArrayList<>(tokens.size());
+        for (SigToken token : tokens) {
+            if (token.end <= clause.length() && clause.startsWith(token.text, token.start)) {
+                standing.add(token);
+            }
+        }
+        return List.copyOf(standing);
     }
 }
