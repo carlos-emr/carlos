@@ -253,7 +253,7 @@ function legacyVisit(year, id) {
       return links.filter(link => link.hidden);
     },
     dataset: {savedReport: 'Only saved entries. Continue?', pendingSave: 'Wait here', failedSave: 'Please retry', staleAutosave: 'Stale autosave', staleSave: 'Stale save',
-      newerEdits: 'Newer edits', unconfirmedSave: 'Not confirmed', savedForm: 'Saved'},
+      newerEdits: 'Newer edits', reloadChart: 'Reload the chart', unconfirmedSave: 'Not confirmed', savedForm: 'Saved'},
     addEventListener(name, fn) {
       const earlier = handlers[name];
       handlers[name] = event => { earlier?.(event); fn(event); };
@@ -354,6 +354,7 @@ test('manual Save and Save and Exit reload the confirmed visit when a newer meas
       f.manual[0].respond(exit ? {action: 'exit', patient: 555005, formId: 18} : saved(year, 18));
       await settle();
       assert.deepEqual(f.refreshes, [[true, '555005']]);
+      assert.equal(f.status.innerText, 'Newer edits');
       assert.equal(f.manual[0].body.get(height.name), '52');
       assert.equal(height.value, '53');
       assert.deepEqual([...f.exits, ...f.redirects], []);
@@ -362,6 +363,57 @@ test('manual Save and Save and Exit reload the confirmed visit when a newer meas
       assertReload(f, year, 18, appointment);
     }
   }
+});
+
+test('a chart refresh failure keeps the confirmed visit and warns without losing the later edit', async () => {
+  for (const year of [2017, 2020]) {
+    for (const action of ['save', 'exit']) {
+      for (const unavailable of [undefined, () => { throw new Error('Chart unavailable'); }]) {
+        const f = legacyVisit(year, 12);
+        f.ctx.window.refreshEncounterForms = unavailable;
+        f.note.value = 'Submitted';
+        const pending = f.saver.submitManual(action);
+        f.note.value = 'Later edit';
+        f.manual[0].respond(action === 'save' ? saved(year, 18) : {action, patient: 555005, formId: 18});
+        await pending;
+
+        assert.equal(f.status.role, 'alert');
+        assert.equal(f.status.innerText, 'Newer edits Reload the chart');
+        assert.equal(f.form.inert, false);
+        assert.equal(f.warns(), true);
+        assert.equal(f.intervals.size, 0);
+        assert.deepEqual([...f.redirects, ...f.exits, ...f.requests], []);
+        assertReload(f, year, 18, '455');
+        assert.equal(f.manual[0].body.get('note'), 'Submitted');
+        assert.equal(f.note.value, 'Later edit');
+
+        f.ctx.onSave();
+        assert.equal(f.manual[1].body.get('formId'), '18');
+        assert.equal(f.manual[1].body.get('note'), 'Later edit');
+        f.manual[1].respond(saved(year, 19));
+        await settle();
+        assert.equal(f.redirects.length, 1);
+      }
+    }
+  }
+});
+
+test('an unavailable chart and hidden notice produce one alert with all saved draft advice', async () => {
+  const f = legacyVisit(2017, 12);
+  const alerts = [];
+  f.status.getClientRects = () => [];
+  f.ctx.window.alert = text => alerts.push(text);
+  delete f.ctx.window.refreshEncounterForms;
+  f.ctx.history.replaceState = () => { throw new Error('Browser refused'); };
+  f.ctx.onSaveExit();
+  f.note.value = 'Later edit';
+  f.manual[0].respond({action: 'exit', patient: 555005, formId: 18});
+  await settle();
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /^Newer edits.*Reload could open an older revision.*Reload the chart$/);
+  assert.equal(f.snapshot().get('formId'), '18');
+  assert.equal(f.note.value, 'Later edit');
+  assert.equal(f.warns(), true);
 });
 
 test('a timed save on a redisplayed visit keeps the forward route and the confirmed revision', () => {
@@ -756,7 +808,7 @@ test('both legacy editors load the pinned revision component after the shared ti
     ['form/form-completion.js', '?v=2'],
     ['js/native-forms/tools.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=3'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=4'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {

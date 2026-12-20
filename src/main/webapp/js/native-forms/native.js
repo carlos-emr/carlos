@@ -420,7 +420,7 @@
             return direct || (context.pageNumber && !confirmPage) || window.confirm(action === 'saveExit'
                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?');
         }
-        function retainDraft(formId, edits) {
+        function retainDraft({formId, patient}, edits) {
             // A manual receipt consumes this editor. Keep subsequent values available
             // outside the inert form, including answers from other pages.
             retainedDraft = true;
@@ -447,6 +447,13 @@
             status.hidden = true;
             status.after(recovery);
             recovery.scrollIntoView({block: 'nearest'});
+            // The editor has been consumed. A chart refresh failure cannot undo the receipt.
+            try {
+                window.refreshEncounterForms(window, String(patient));
+            } catch {
+                list.before(element('p', 'mt-2 mb-0 fw-semibold',
+                    'Could not refresh the chart. Reload the chart to see the saved revision.'));
+            }
         }
         async function saveForm(action, page) {
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
@@ -478,12 +485,7 @@
             }
             if (Object.hasOwn(result, 'error')) return saveUnconfirmed(result.error);
             const edits = laterAnswers();
-            if (edits.length) {
-                retainDraft(result.formId, edits);
-                // Staying on the draft bypasses the normal Save and Exit completion pages.
-                window.refreshEncounterForms(window, String(result.patient));
-                return;
-            }
+            if (edits.length) return retainDraft(result, edits);
             clearInterval(timer);
             leaving = true;
             showReceipt(result);

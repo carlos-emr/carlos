@@ -110,7 +110,7 @@
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=2" integrity="sha384-PRX9Z26lfsRLRHrtq+29B1xF6Z0rjMpiznr8K4uZBN0uxtYNGcUMO/E4t8cIS/zz"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js?v=2" integrity="sha384-aTaN+WbtXztUnuZGkdl6tM0V0fdn4PlS/4hKFIGNMRQraPoPX0hDCgJqLpT4tNwN"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=3" integrity="sha384-6IvtXEKaRftS1GvUccH3XntmiESLXF9jXr/7r6JWxzs0cIdD1owU4wNePAiIZ6Tc"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=4" integrity="sha384-RSOyCafsGTszZKMNG0xaviMgnIEky7YmIFQDiCh3hOmwwBSrSv2MJa7ij6ipv7GJ"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
     <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
     </title>
@@ -794,11 +794,13 @@
 <fmt:message key="error.nativeForm.staleEditor" var="staleSaveMessage"/>
 <fmt:message key="error.nativeForm.unconfirmedSave" var="unconfirmedSaveMessage"/>
 <fmt:message key="error.nativeForm.newerEdits" var="newerEditsMessage"/>
+<fmt:message key="chartspace.layout.reload" var="reloadChartMessage"/>
 <fmt:message key="error.nativeForm.savedForm" var="savedFormMessage"/>
 <form id="frmP1" name="frmP1"
       data-stale-save="<carlos:encode value='${staleSaveMessage}' context='htmlAttribute'/>"
       data-unconfirmed-save="<carlos:encode value='${unconfirmedSaveMessage}' context='htmlAttribute'/>"
       data-newer-edits="<carlos:encode value='${newerEditsMessage}' context='htmlAttribute'/>"
+      data-reload-chart="<carlos:encode value='${reloadChartMessage}' context='htmlAttribute'/>"
       data-saved-form="<carlos:encode value='${savedFormMessage}' context='htmlAttribute'/>"
       data-saved-report="<carlos:encode value='${savedReportMessage}' context='htmlAttribute'/>"
       data-pending-save="<carlos:encode value='${pendingSaveMessage}' context='htmlAttribute'/>"

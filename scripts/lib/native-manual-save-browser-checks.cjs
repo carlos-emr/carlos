@@ -315,22 +315,30 @@ function savedLocation(id, appointment = true) {
         (appointment ? '&appointmentNo=21' : '');
 }
 
-async function delayedDraft(browser, mount, control, outcome) {
+async function delayedDraft(browser, mount, control, outcome, chart = 'available') {
     const {page, close, post, requests} = await open(browser, mount);
     const later = 'Unsaved later note <&> É';
     const receipt = control === exit ? exited : saved;
     const {promise, resolve} = Promise.withResolvers();
     try {
-        await page.evaluate(() => {
-            const refresh = window.refreshEncounterForms;
+        await page.evaluate(mode => {
             window.chartEvents = [];
+            window.close = () => window.chartEvents.push(['close']);
+            if (mode === 'missing') {
+                // Simulate the shared completion script failing to load.
+                delete window.encounterTarget;
+                delete window.refreshEncounterForms;
+                delete window.completeEncounterForm;
+                return;
+            }
+            const refresh = window.refreshEncounterForms;
             window.refreshEncounterForms = (popup, patient) => {
                 window.chartEvents.push(['refresh', popup === window, patient]);
+                if (mode === 'throws') throw new Error('Chart refresh failed');
                 refresh(popup, patient);
             };
             window.completeEncounterForm = () => window.chartEvents.push(['complete']);
-            window.close = () => window.chartEvents.push(['close']);
-        });
+        }, chart);
         await post(async route => {
             await promise;
             if (outcome === 'unavailable') return route.fulfill({status: 503, body: ''});
@@ -350,7 +358,11 @@ async function delayedDraft(browser, mount, control, outcome) {
             assert.equal(await page.locator('[name=formId]').inputValue(), '100');
             assert.equal(await page.locator('[name=structuredEditor]').inputValue(), '');
             assert.equal(page.url(), savedLocation(100));
-            assert.deepEqual(await page.evaluate(() => window.chartEvents), [['refresh', true, '42']]);
+            assert.deepEqual(await page.evaluate(() => window.chartEvents), chart === 'missing' ? [] : [['refresh', true, '42']]);
+            assert.equal(await page.locator('#status').isVisible(), false);
+            const warning = recovery.getByText('Could not refresh the chart. Reload the chart to see the saved revision.', {exact: true});
+            if (chart === 'available') assert.equal(await warning.count(), 0);
+            else assert(await warning.isVisible());
         } else {
             await page.locator('#native-form:not([inert])').waitFor();
             await page.locator('#status.alert-danger').filter({hasText: /Could not confirm the save/}).waitFor();
@@ -592,8 +604,12 @@ module.exports = async function manualSaveChecks(browser, mount) {
         for (const outcome of ['confirmed', 'unavailable', 'wrong-patient']) {
             await delayedDraft(browser, mount, control, outcome);
         }
+        for (const chart of ['missing', 'throws']) {
+            await delayedDraft(browser, mount, control, 'confirmed', chart);
+        }
     }
     console.log('PASS retained drafts refresh the same chart once after confirmed Save or Save and Exit');
+    console.log('PASS chart refresh failures keep confirmed drafts locked with their later answers and a visible warning');
     await autosaveHistory(browser, mount);
     await blockedHistory(browser, mount);
     console.log('PASS untouched preset save and print unload guard, missing receipt, exact retry and preview failure');

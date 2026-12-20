@@ -306,9 +306,14 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         clearInterval(this.intervalId);
         if (!snapshot.acknowledge(result.formId)) {
             this.changed = true;
-            this.announce(messages.newerEdits + this.updateLocation(result.formId));
-            // The acknowledged visit belongs in the chart even while the draft stays open.
-            window.refreshEncounterForms(window, String(result.patient));
+            let notice = messages.newerEdits + this.updateLocation(result.formId);
+            // A missing chart helper cannot invalidate the receipt or discard the draft.
+            try {
+                window.refreshEncounterForms(window, String(result.patient));
+            } catch {
+                notice += ' ' + messages.reloadChart;
+            }
+            this.announce(notice);
             return;
         }
         this.changed = false;

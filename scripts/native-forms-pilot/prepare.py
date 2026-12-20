@@ -154,7 +154,7 @@ def copy_build_inputs(source, build):
 VIEW_SCRIPT = Path("src/main/webapp/js/native-forms/view.js")
 VIEW_JSP = Path("src/main/webapp/WEB-INF/jsp/form/structured")
 VIEW_TOOLS = VIEW_SCRIPT.parent / "tools.js"
-SCRIPT_VERSIONS = {"native.js": b"?v=3", "tools.js": b"?v=2"}
+SCRIPT_VERSIONS = {"native.js": b"?v=4", "tools.js": b"?v=2"}
 SHARED_VIEWS = ("native.jsp", "specialized.jsp")
 VIEW_SCRIPTS = {VIEW_SCRIPT.parent / script: pages for script, pages in {
     "view.js": SHARED_VIEWS,

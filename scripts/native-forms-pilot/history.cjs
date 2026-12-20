@@ -31,7 +31,7 @@ assert.equal(process.argv.length, 3, 'Pass the detached rehearsal directory');
 const run = fs.realpathSync(process.argv[2]);
 const app = path.join(run, 'application/src/main/webapp');
 const sources = new Map();
-const versions = new Map([['native', '?v=3'], ['tools', '?v=2']]);
+const versions = new Map([['native', '?v=4'], ['tools', '?v=2']]);
 for (const file of ['view', 'navigation', 'changes', 'tools', 'native']) {
   const js = '/js/native-forms/' + file + '.js';
   const url = js + (versions.get(file) ?? '');
