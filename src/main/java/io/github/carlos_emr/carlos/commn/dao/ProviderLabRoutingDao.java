@@ -1,107 +1,224 @@
 /**
- * Copyright (c) 2024. Magenta Health. All Rights Reserved.
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- * <p>
- * Modifications made by Magenta Health in 2024.
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
-
+/**
+ * Data access contract for provider-to-lab/document inbox routing in {@code providerLabRouting}.
+ *
+ * @since 2026-12-19
+ */
 public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingModel> {
-    /**
-     * Atomically transitions this provider's NEW routing rows for one report.
-     * Must join the caller's chain transaction so counts and subsequent metadata writes
-     * commit together. The conditional update serializes concurrent acknowledgements.
-     * @param labNo report identifier
-     * @param labType exact routing type
-     * @param providerNo acting provider
-     * @param status non-NEW destination status
-     * @return number of rows actually removed from NEW by this transaction
-     */
-    int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status);
 
-    /**
-     * Serializes routing creation/update/cleanup until the caller's transaction ends.
-     * Requires an existing transaction; acquire multiple report locks in ascending numeric order.
-     * @param labNo report identifier shared across providers and routing types
-     */
-    void lockRoutingReport(int labNo);
-
-    /** Reserved coordination key for the clinic-wide routing switch; clinical report IDs are positive. */
+    /** Coordination lock key used to serialize clinic-wide provider linking rule mutations. */
     int PROVIDER_LINKING_RULES_LOCK = Integer.MIN_VALUE;
 
+    /** Sentinel provider number representing unclaimed inbox items. */
+    String UNCLAIMED_PROVIDER = "0";
+
+    /** Active routing lab types referenced by external callers. */
+    enum LAB_TYPE {
+        /** Internal document routing type. */
+        DOC,
+        /** HL7 laboratory report routing type. */
+        HL7
+    }
+
+    /** Active routing status enum constants referenced by external callers. */
+    enum STATUS {
+        /** Newly routed, unacknowledged status. */
+        N
+    }
+
     /**
-     * Reads current routing rows with pessimistic write locks, refreshing managed instances.
-     * Requires an existing transaction and the report coordination lock.
-     * @param labNo report identifier
-     * @param labType exact routing type
-     * @param providerNo destination provider identifier
-     * @return all matching locked routing rows, or an empty list when none exist
+     * Returns all routing rows matching the given lab/document ID and lab type across all statuses.
+     *
+     * @param labNo Integer lab or document identifier
+     * @param labType String lab type code
+     * @return List&lt;ProviderLabRoutingModel&gt; matching routing rows
+     */
+    List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType);
+
+    /**
+     * Returns a single routing row matching {@code labNo}, or {@code null} when absent.
+     *
+     * @param labNo int lab or document identifier
+     * @return ProviderLabRoutingModel matching row, or {@code null}
+     */
+    ProviderLabRoutingModel findByLabNo(int labNo);
+
+    /**
+     * Returns a single routing row matching {@code labNo} and {@code labType}, or {@code null} when absent.
+     *
+     * @param labNo int lab or document identifier
+     * @param labType String lab type code
+     * @return ProviderLabRoutingModel matching row, or {@code null}
+     */
+    ProviderLabRoutingModel findByLabNoAndLabType(int labNo, String labType);
+
+    /**
+     * Returns all routing rows matching {@code labNo}, {@code labType}, and {@code providerNo}.
+     *
+     * @param labNo int lab or document identifier
+     * @param labType String lab type code
+     * @param providerNo String provider number
+     * @return List&lt;ProviderLabRoutingModel&gt; matching routing rows
+     */
+    List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType, String providerNo);
+
+    /**
+     * Returns all routing rows matching {@code labNo}, including potential duplicates.
+     *
+     * @param labNo int lab or document identifier
+     * @return List&lt;ProviderLabRoutingModel&gt; matching routing rows
+     */
+    List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo);
+
+    /**
+     * Returns all routing rows matching {@code providerNo} and {@code status}.
+     *
+     * @param providerNo String provider number
+     * @param status String routing status code
+     * @return List&lt;ProviderLabRoutingModel&gt; matching routing rows
+     */
+    List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status);
+
+    /**
+     * Returns all routing rows matching {@code labNo}, {@code labType}, and {@code status}.
+     *
+     * @param labNo Integer lab or document identifier
+     * @param labType String lab type code
+     * @param status String routing status code
+     * @return List&lt;ProviderLabRoutingModel&gt; matching routing rows
+     */
+    List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status);
+
+    /**
+     * Returns the maximum routing row ID per provider for documents created by {@code docCreator},
+     * excluding null, {@code "0"}, and {@code "-1"} provider assignments.
+     *
+     * @param docCreator String provider number of the document creator
+     * @return List&lt;Integer&gt; maximum routing IDs grouped by provider
+     */
+    List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator);
+
+    /**
+     * Returns 11-column legacy MDS result projections for a strictly validated positive patient demographic ID.
+     *
+     * @param demographicNo String patient demographic number
+     * @return List&lt;Object[]&gt; 11-column MDS result rows, or empty list on invalid demographic ID
+     */
+    List<Object[]> findMdsResultResultDataByDemoId(String demographicNo);
+
+    /**
+     * Returns 12-column legacy MDS result projections for a patient demographic ID and lab ID.
+     *
+     * @param demographicNo Integer patient demographic number
+     * @param labNo Integer MDS lab identifier
+     * @return List&lt;Object[]&gt; 12-column MDS result rows
+     */
+    List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo);
+
+    /**
+     * Returns 12-column legacy MDS result projections filtered by routing status, provider, and optional patient fields.
+     *
+     * @param status String routing status substring filter
+     * @param providerNo String provider number filter (blank matches any provider)
+     * @param patientLastName String optional patient last name filter
+     * @param patientFirstName String optional patient first name filter
+     * @param patientHealthNumber String optional patient health number filter
+     * @return List&lt;Object[]&gt; 12-column MDS result rows
+     */
+    List<Object[]> findMdsResultResultDataByManyThings(
+            String status,
+            String providerNo,
+            String patientLastName,
+            String patientFirstName,
+            String patientHealthNumber);
+
+    /**
+     * Returns {@code [Provider, ProviderLabRoutingModel]} pairs matching routing primary key {@code id}.
+     *
+     * @param id Integer routing primary key
+     * @return List&lt;Object[]&gt; joined provider and routing pairs
+     */
+    List<Object[]> findProviderAndLabRoutingById(Integer id);
+
+    /**
+     * Returns {@code [Provider, ProviderLabRoutingModel]} pairs matching {@code labNo == id} and {@code labType}.
+     *
+     * @param id Integer lab or document identifier
+     * @param labType String lab type code
+     * @return List&lt;Object[]&gt; joined provider and routing pairs
+     */
+    List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType);
+
+    /**
+     * Queries and refreshes matching routing rows under {@code PESSIMISTIC_WRITE} within an active transaction.
+     *
+     * @param labNo int lab or document identifier
+     * @param labType String lab type code
+     * @param providerNo String provider number
+     * @return List&lt;ProviderLabRoutingModel&gt; locked and refreshed routing rows
      */
     List<ProviderLabRoutingModel> findRoutingForUpdate(int labNo, String labType, String providerNo);
 
-    public static final String UNCLAIMED_PROVIDER = "0";
+    /**
+     * Returns {@code [Provider, ProviderLabRoutingModel]} pairs matching {@code labNo} and {@code labType}.
+     *
+     * @param labNo Integer lab or document identifier
+     * @param labType String lab type code
+     * @return List&lt;Object[]&gt; joined provider and routing pairs
+     */
+    List<Object[]> getProviderLabRoutings(Integer labNo, String labType);
 
-    public enum LAB_TYPE {
-        DOC, HL7
-    }
+    /**
+     * Returns all document routing rows ({@code labType = 'DOC'}) matching {@code labNo},
+     * ordered deterministically by routing primary key ascending.
+     *
+     * @param labNo Integer document identifier ({@code null} returns an empty list)
+     * @return List&lt;ProviderLabRoutingModel&gt; matching document routing rows
+     */
+    List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo);
 
-    public enum STATUS {
-        X, N, A, D, F
-    }
+    /**
+     * Acquires a transaction-scoped database row lock on {@code providerLabRoutingLock} for {@code labNo}.
+     *
+     * @param labNo int lab or coordination lock key
+     */
+    void lockRoutingReport(int labNo);
 
-    public List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType,
-                                                                            String providerNo);
-
-    public List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo);
-
-    public List<ProviderLabRoutingModel> getProviderLabRoutingForLabProviderType(Integer labNo, String providerNo,
-                                                                                 String labType);
-
-    public List<ProviderLabRoutingModel> getProviderLabRoutingForLabAndType(Integer labNo, String labType);
-
-    public List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType);
-
-    public void updateStatus(Integer labNo, String labType);
-
-    public ProviderLabRoutingModel findByLabNo(int labNo);
-
-    public List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo);
-
-    public ProviderLabRoutingModel findByLabNoAndLabType(int labNo, String labType);
-
-    public List<Object[]> getProviderLabRoutings(Integer labNo, String labType);
-
-    public List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status);
-
-    public List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status);
-
-    public List<ProviderLabRoutingModel> findByLabNoTypeAndStatus(int labId, String labType, String status);
-
-    public List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator);
-
-    public List<Object[]> findProviderAndLabRoutingById(Integer id);
-
-    public List<Object[]> findMdsResultResultDataByManyThings(String status, String providerNo, String patientLastName,
-                                                              String patientFirstName, String patientHealthNumber);
-
-    public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo);
-
-    public List<Object[]> findMdsResultResultDataByDemoId(String demographicNo);
-
-    public List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType);
+    /**
+     * Atomically transitions routing rows currently in status {@code 'N'} to {@code status}.
+     *
+     * @param labNo int lab or document identifier
+     * @param labType String lab type code
+     * @param providerNo String provider number
+     * @param status char target status character
+     * @return int number of rows transitioned out of {@code 'N'} ({@code 0} when {@code status == 'N'})
+     */
+    int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status);
 }

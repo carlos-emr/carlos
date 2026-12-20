@@ -332,9 +332,9 @@ class InboxAcknowledgeNotificationRegressionTest {
                 .contains("clearedFromNew += providerLabRoutingDao.transitionNewRoutingRows(")
                 .as("the count must come from the conditional transition itself")
                 .doesNotContain("return 1 + olderLabNos.size();");
-        assertThat(read(Path.of("src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDaoImpl.java")))
+        assertThat(read(Path.of("src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java")))
                 .as("only rows in the NEW state are in a total the badge is counting")
-                .contains("and x.providerNo=?3 and x.status='N'")
+                .contains("AND r.providerNo = :providerNo AND r.status = :newStatus")
                 .contains(".executeUpdate()");
     }
 
