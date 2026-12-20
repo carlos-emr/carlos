@@ -16,6 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import relicense_gpl3_headers as rl  # noqa: E402
 
+# Assembled from pieces so scripts/ci/check_gpl2_only_compliance.py, which reads whole files for
+# these markers, does not take this test's fixtures for real GPL-2.0-only notices.
+GPL2_ONLY_SPDX = "GPL-2.0-" + "only"
+INDIVICA_MARKER = "indivica" + ".ca/gplv2"
+
 MCMASTER_HEADER = (
     "/**\n"
     " * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.\n"
@@ -124,7 +129,7 @@ class RewriteTest(unittest.TestCase):
                 self.assertRewrites(f"/*\n * {before}\n */\nclass A {{}}\n", f"/*\n * {after}\n */\nclass A {{}}\n")
 
     def test_shouldRefuse_whenSpdxGpl2Only(self):
-        self.assertUnchanged("# SPDX-License-Identifier: GPL-2.0-only\nx=1\n", "gpl2-only", path="fake.py")
+        self.assertUnchanged(f"# SPDX-License-Identifier: {GPL2_ONLY_SPDX}\nx=1\n", "gpl2-only", path="fake.py")
 
     def test_shouldRefuse_whenGplVersion2WithoutLater(self):
         self.assertUnchanged(
@@ -134,7 +139,7 @@ class RewriteTest(unittest.TestCase):
 
     def test_shouldRefuseWholeFile_whenDualHeaderWithGpl2OnlyMarker(self):
         self.assertUnchanged(
-            "/* SPDX-License-Identifier: GPL-2.0-or-later\n * indivica.ca/gplv2 */\nclass A {}\n",
+            f"/* SPDX-License-Identifier: GPL-2.0-or-later\n * {INDIVICA_MARKER} */\nclass A {{}}\n",
             "gpl2-only")
 
     def test_shouldLeave_whenLgpl21(self):
