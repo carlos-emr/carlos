@@ -50,8 +50,10 @@ public final class ScheduleParser {
     /**
      * Resolved schedule, route, and optional intermittent cycle for one dosing step.
      *
-     * <p>Spans are offsets in the dosing text the schedule was read from: the dosing clause of the
-     * instructions, or their eye-dose clause in an ophthalmic context.
+     * <p>Spans are offsets in the dosing text the schedule was read from: the step's dosing clause,
+     * or its eye-dose clause in an ophthalmic context ({@link SigStep#scheduleDosing(boolean)}).
+     * Both are prefixes of the step's text, with parenthesised supply notes blanked to spaces, so a
+     * span also indexes the step's text.
      *
      * @param route             String resolved route or ophthalmic site
      * @param frequencySpan     TextSpan where the saved frequency is written, or {@code null} when no
@@ -210,18 +212,20 @@ public final class ScheduleParser {
     }
 
     /**
-     * Reads route, frequency, intermittent cycle, and any clarification for {@code instructions}.
+     * Reads route, frequency, intermittent cycle, and any clarification for {@code step}, from the
+     * clause its schedule is read from ({@link SigStep#scheduleDosing(boolean)}).
      *
-     * @param instructions String administration text (optionally fraction-normalized)
-     * @param eyeContext   boolean {@code true} when ophthalmic rules apply
-     * @return ScheduleResult resolved schedule
+     * @param step       SigStep the step, with the dosing clauses its document derived
+     * @param eyeContext boolean {@code true} when ophthalmic rules apply
+     * @return ScheduleResult resolved schedule; its spans index {@code step.scheduleDosing(eyeContext)}
      */
-    public ScheduleResult readSchedule(String instructions, boolean eyeContext) {
-        String dosing = eyeContext ? eyeResolver.eyeDoseClause(instructions).text() : splitter.dosingClause(instructions);
+    public ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
+        String instructions = step.text();
+        String dosing = step.scheduleDosing(eyeContext);
         if (splitter.hasDoseHold(instructions, 0, instructions.length())
                 || splitter.hasDoseModification(instructions, 0, instructions.length())) {
             return ScheduleResult.withheld(eyeContext ? SigClarification.FREQUENCY : null,
-                    readWrittenSchedule(instructions, dosing, eyeContext));
+                    readWrittenSchedule(step, dosing, eyeContext));
         }
         TextSpan condition = splitter.findMeasurementCondition(dosing);
         int afterDose = condition != null && hasSchedule(dosing.substring(0, condition.start()))
@@ -231,20 +235,20 @@ public final class ScheduleParser {
                 || splitter.findAdditionalDose(instructions, afterDose, instructions.length()) != null) {
             return new ScheduleResult("", null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
-        if (splitter.hasLaterSentenceDose(dosing)) {
+        if (step.scheduleHasLaterSentenceDose(eyeContext)) {
             // Two sentences, two schedules: no single frequency can be multiplied. The route the
             // first sentence names still applies to the course, as the base parser saved it.
             String firstSentence = dosing.substring(0, splitter.firstSentenceBreak(dosing, 0, dosing.length()));
-            String route = readAdministration(instructions, firstSentence, eyeContext).route();
+            String route = readAdministration(step, firstSentence, eyeContext).route();
             return new ScheduleResult(route, null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
-        return readWrittenSchedule(instructions, dosing, eyeContext);
+        return readWrittenSchedule(step, dosing, eyeContext);
     }
 
     /** Reads the written route and frequency of {@code dosing}, intermittent cycles included. */
-    private ScheduleResult readWrittenSchedule(String instructions, String dosing, boolean eyeContext) {
-        ScheduleResult intermittent = readIntermittentSchedule(instructions, dosing, eyeContext);
-        return intermittent != null ? intermittent : readAdministration(instructions, dosing, eyeContext);
+    private ScheduleResult readWrittenSchedule(SigStep step, String dosing, boolean eyeContext) {
+        ScheduleResult intermittent = readIntermittentSchedule(step, dosing, eyeContext);
+        return intermittent != null ? intermittent : readAdministration(step, dosing, eyeContext);
     }
 
     /**
@@ -253,16 +257,17 @@ public final class ScheduleParser {
      * A strength restated in product units ({@code 10 mg (1 tablet PO BID)}) is one dose, not a
      * supply count, unless the known product strength contradicts it.
      *
-     * @param instructions String normalized instructions
-     * @param schedule     ScheduleResult parsed schedule
-     * @param product      ProductContext staged product, whose strength checks a restated dose
+     * @param step     SigStep the step, whose dosing clause the schedule's spans index
+     * @param schedule ScheduleResult parsed schedule
+     * @param product  ProductContext staged product, whose strength checks a restated dose
      * @return boolean {@code true} when a separate parenthesized dose is detected
      */
-    public boolean hasSeparateParenthesizedDose(String instructions, ScheduleResult schedule, ProductContext product) {
-        if (instructions.indexOf('(') < 0 || schedule.frequencySpan() == null || eyeResolver.isEyeSite(schedule.route())) {
+    public boolean hasSeparateParenthesizedDose(SigStep step, ScheduleResult schedule, ProductContext product) {
+        if (step.text().indexOf('(') < 0 || schedule.frequencySpan() == null
+                || eyeResolver.isEyeSite(schedule.route())) {
             return false;
         }
-        String dosing = splitter.dosingClause(instructions);
+        String dosing = step.dosing();
         if (hasDoseInParentheses(dosing, schedule.frequencySpan(), product)) {
             return true;
         }
@@ -409,23 +414,23 @@ public final class ScheduleParser {
         };
     }
 
-    private ScheduleResult readIntermittentSchedule(String instructions, String dosing, boolean eyeContext) {
+    private ScheduleResult readIntermittentSchedule(SigStep step, String dosing, boolean eyeContext) {
         Matcher days = DAYS_PER_WEEK.matcher(dosing);
         if (days.find()) {
-            return readDaysPerWeekSchedule(instructions, dosing, days, eyeContext);
+            return readDaysPerWeekSchedule(step, dosing, days, eyeContext);
         }
         if (ON_OFF_MARKER.matcher(dosing).find()) {
-            return readOnOffSchedule(instructions, dosing, eyeContext);
+            return readOnOffSchedule(step, dosing, eyeContext);
         }
         if (EVERY_OTHER_WEEK_MARKER.matcher(dosing).find()) {
-            return readEveryOtherWeekSchedule(instructions, dosing, eyeContext);
+            return readEveryOtherWeekSchedule(step, dosing, eyeContext);
         }
         return null;
     }
 
-    private ScheduleResult readDaysPerWeekSchedule(String instructions, String dosing, Matcher days, boolean eyeContext) {
+    private ScheduleResult readDaysPerWeekSchedule(SigStep step, String dosing, Matcher days, boolean eyeContext) {
         String withoutDayUnit = days.replaceAll(match -> " ".repeat(match.group().length()));
-        ScheduleResult schedule = readAdministration(instructions, withoutDayUnit, eyeContext);
+        ScheduleResult schedule = readAdministration(step, withoutDayUnit, eyeContext);
         if (schedule.clarification() != null) {
             return schedule;
         }
@@ -443,10 +448,10 @@ public final class ScheduleParser {
         return clarifyIntermittent(dosing, schedule.route(), eyeContext);
     }
 
-    private ScheduleResult readOnOffSchedule(String instructions, String dosing, boolean eyeContext) {
+    private ScheduleResult readOnOffSchedule(SigStep step, String dosing, boolean eyeContext) {
         Matcher onOff = ON_OFF_COURSE.matcher(dosing);
         String withoutOnOff = onOff.find() ? replaceRegionWithSpaces(dosing, onOff.start(), onOff.end()) : dosing;
-        ScheduleResult schedule = readAdministration(instructions, withoutOnOff, eyeContext);
+        ScheduleResult schedule = readAdministration(step, withoutOnOff, eyeContext);
         if (schedule.clarification() != null) {
             return schedule;
         }
@@ -472,10 +477,10 @@ public final class ScheduleParser {
         return clarifyIntermittent(dosing, schedule.route(), eyeContext);
     }
 
-    private ScheduleResult readEveryOtherWeekSchedule(String instructions, String dosing, boolean eyeContext) {
+    private ScheduleResult readEveryOtherWeekSchedule(SigStep step, String dosing, boolean eyeContext) {
         String withoutMarker = EVERY_OTHER_WEEK_MARKER.matcher(dosing)
                 .replaceAll(match -> " ".repeat(match.group().length()));
-        ScheduleResult schedule = readAdministration(instructions, withoutMarker, eyeContext);
+        ScheduleResult schedule = readAdministration(step, withoutMarker, eyeContext);
         if (schedule.clarification() != null) {
             return schedule;
         }
@@ -500,7 +505,7 @@ public final class ScheduleParser {
         return clarifyIntermittent(dosing, schedule.route(), eyeContext);
     }
 
-    private ScheduleResult readAdministration(String instructions, String dosing, boolean eyeContext) {
+    private ScheduleResult readAdministration(SigStep step, String dosing, boolean eyeContext) {
         EyePair pair = eyeContext ? eyeResolver.separateEyeDoses(dosing) : EyePair.NONE;
         if (pair == EyePair.UNSUPPORTED) {
             return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
@@ -519,7 +524,7 @@ public final class ScheduleParser {
         }
         if (pair == EyePair.EQUAL) {
             route = "OU";
-        } else if (eyeContext && eyeResolver.dispensingSites(instructions, true) == 0) {
+        } else if (eyeContext && eyeResolver.dispensingSites(step, true) == 0) {
             return new ScheduleResult(route, null, "", SigClarification.ALLOCATION);
         }
         boolean eyeOrOd = hasOd || eyeContext || eyeResolver.isEyeSite(route);

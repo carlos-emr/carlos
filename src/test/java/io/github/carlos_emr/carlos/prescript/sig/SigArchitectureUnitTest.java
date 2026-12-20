@@ -36,7 +36,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -65,6 +67,9 @@ class SigArchitectureUnitTest {
     private static final List<String> REGEX_TYPES = List.of(
             "java.util.regex.Pattern", "java.util.regex.Matcher", "java.util.regex.MatchResult");
     private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
+    /** The segmentation questions a document answers once: a call of any of them, by name. */
+    private static final Pattern SEGMENTATION_CALL = Pattern.compile(
+            "\\b(administrationText|splitTaperSteps|isTaperEndMarker|hasLaterSentenceDose|dosingClause)\\s*+\\(");
 
     private static List<Path> packageSources() throws IOException {
         try (Stream<Path> list = Files.list(SIG_PACKAGE)) {
@@ -180,5 +185,82 @@ class SigArchitectureUnitTest {
 
         assertThat(packageSources()).isNotEmpty();
         assertThat(found).as("imports outside the JDK and the package").isEmpty();
+    }
+
+    /**
+     * Where the administration text, the taper steps, a step's dosing clause, its end marker and
+     * its later-sentence dose are derived is decided once per document, in {@code SigParser}
+     * ({@code SigDocument}); a component that splits the text again could split it differently.
+     * Comments and string literals are blanked first, so a Javadoc link that names a method is not a call.
+     */
+    @Test
+    void shouldSegmentOncePerDocument_inSigParserOnly() throws IOException {
+        List<String> found = new ArrayList<>();
+        Set<String> calledBySigParser = new LinkedHashSet<>();
+        for (Path file : packageSources()) {
+            String name = file.getFileName().toString();
+            if (name.equals("SigClauseSplitter.java")) {
+                continue;
+            }
+            Matcher call = SEGMENTATION_CALL.matcher(codeOnly(Files.readString(file, StandardCharsets.UTF_8)));
+            while (call.find()) {
+                if (name.equals("SigParser.java")) {
+                    calledBySigParser.add(call.group(1));
+                } else {
+                    found.add(name + " calls " + call.group(1));
+                }
+            }
+        }
+
+        assertThat(found).as("segmentation calls outside SigParser and SigClauseSplitter").isEmpty();
+        assertThat(calledBySigParser).as("segmentation calls found in SigParser.java").containsExactlyInAnyOrder(
+                "administrationText", "splitTaperSteps", "isTaperEndMarker", "hasLaterSentenceDose", "dosingClause");
+    }
+
+    @Test
+    void shouldBlankCommentsAndStrings_forTheSourceScan() {
+        String source = "/** {@link #dosingClause(String)} */ int a = f(\"dosingClause(\", '\\'');"
+                + " // splitTaperSteps(x)\n /* isTaperEndMarker( */ g.hasLaterSentenceDose(d);";
+
+        String code = codeOnly(source);
+
+        assertThat(code).doesNotContain("dosingClause", "splitTaperSteps", "isTaperEndMarker")
+                .contains("g.hasLaterSentenceDose(d);").hasSameSizeAs(source);
+    }
+
+    /**
+     * Returns {@code source} with every comment, string literal and character literal replaced by
+     * spaces (line breaks kept), so only code is left to scan.
+     */
+    private static String codeOnly(String source) {
+        StringBuilder code = new StringBuilder(source);
+        int i = 0;
+        while (i < source.length()) {
+            char c = source.charAt(i);
+            int end;
+            if (source.startsWith("//", i)) {
+                end = source.indexOf('\n', i);
+                end = end < 0 ? source.length() : end;
+            } else if (source.startsWith("/*", i)) {
+                end = source.indexOf("*/", i + 2);
+                end = end < 0 ? source.length() : end + 2;
+            } else if (c == '"' || c == '\'') {
+                end = i + 1;
+                while (end < source.length() && source.charAt(end) != c) {
+                    end += source.charAt(end) == '\\' ? 2 : 1;
+                }
+                end = Math.min(end + 1, source.length());
+            } else {
+                i++;
+                continue;
+            }
+            for (int j = i; j < end; j++) {
+                if (code.charAt(j) != '\n') {
+                    code.setCharAt(j, ' ');
+                }
+            }
+            i = end;
+        }
+        return code.toString();
     }
 }

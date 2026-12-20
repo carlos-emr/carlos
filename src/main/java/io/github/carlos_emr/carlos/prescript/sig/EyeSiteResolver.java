@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -38,7 +39,7 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 public final class EyeSiteResolver {
 
     /** Shared stateless default resolver instance. */
-    public static final EyeSiteResolver DEFAULT = new EyeSiteResolver(SigClauseSplitter.DEFAULT, RouteResolver.DEFAULT);
+    public static final EyeSiteResolver DEFAULT = new EyeSiteResolver(RouteResolver.DEFAULT);
 
     /** Outcome of analyzing two separately named eye doses in one step. */
     public enum EyePair {
@@ -133,35 +134,37 @@ public final class EyeSiteResolver {
     private static final Pattern DROP_UNIT = Pattern.compile("(?<![a-z])(?:drops?|gtts?)\\b", Pattern.CASE_INSENSITIVE);
     static final Pattern NON_EYE_PAIR = Pattern.compile("\\b(?:per|each)\\s++(?:ear|nostril)\\b", Pattern.CASE_INSENSITIVE);
 
-    private final SigClauseSplitter splitter;
     private final RouteResolver routeResolver;
 
     /**
-     * Creates an ophthalmic resolver backed by {@code splitter} and {@code routeResolver}.
+     * Creates an ophthalmic resolver backed by {@code routeResolver}. The resolver splits no text:
+     * the steps and dosing clauses it reads come from the {@link SigDocument} of the parse.
      *
-     * @param splitter      SigClauseSplitter clause splitter for isolating dosing steps
      * @param routeResolver RouteResolver written-route resolver
-     * @throws NullPointerException when any component is {@code null}
+     * @throws NullPointerException when {@code routeResolver} is {@code null}
      */
-    public EyeSiteResolver(SigClauseSplitter splitter, RouteResolver routeResolver) {
-        this.splitter = Objects.requireNonNull(splitter, "splitter");
+    public EyeSiteResolver(RouteResolver routeResolver) {
         this.routeResolver = Objects.requireNonNull(routeResolver, "routeResolver");
     }
 
     /**
-     * Returns {@code true} when either {@code drugForm} or any dosing step in {@code instructions}
-     * identifies an ophthalmic direction. Eye wording ({@code eye}, {@code drops}, {@code instill})
-     * decides in any capitalization and on any product. An {@code OU}, {@code OS}, {@code O.U.} or
+     * Returns {@code true} when either {@code drugForm} or the dosing clause of any step of
+     * {@code instructions} identifies an ophthalmic direction. Eye wording ({@code eye},
+     * {@code drops}, {@code instill}) decides in any capitalization and on any product. An {@code OU}, {@code OS}, {@code O.U.} or
      * {@code O.S.} abbreviation with no eye wording decides only when it is written in capitals and
      * {@code drugForm} is blank ({@code null}, empty or whitespace): on a named product that is not
      * an eye product, and in lower case, {@code ou} is French "or" and {@code os} is "mouth" (the
      * base parser never counted the abbreviation alone as an eye direction).
      *
-     * @param instructions String administration text
+     * <p>The whole text is asked first: a step's dosing clause decides only when the whole text has
+     * eye wording or, where it decides, a capital abbreviation that is not a French alternative.
+     *
+     * @param instructions String administration text, as written
+     * @param steps        List&lt;SigStep&gt; the taper steps of {@code instructions}
      * @param drugForm     String product dosage form, possibly {@code null}
      * @return boolean {@code true} when ophthalmic rules apply
      */
-    public boolean isEyeDirection(String instructions, String drugForm) {
+    public boolean isEyeDirection(String instructions, List<SigStep> steps, String drugForm) {
         if (drugForm != null && EYE_DIRECTION.matcher(drugForm).find()) {
             return true;
         }
@@ -173,8 +176,8 @@ public final class EyeSiteResolver {
                 && !(abbreviationDecides && hasCapitalEyeAbbreviation(instructions))) {
             return false;
         }
-        for (String step : splitter.splitTaperSteps(instructions)) {
-            String dosing = splitter.dosingClause(step);
+        for (SigStep step : steps) {
+            String dosing = step.dosing();
             if (EYE_DIRECTION.matcher(dosing).find()
                     || (abbreviationDecides && hasCapitalEyeAbbreviation(dosing))) {
                 return true;
@@ -241,16 +244,15 @@ public final class EyeSiteResolver {
     }
 
     /**
-     * Isolates one ophthalmic dosing step, setting aside an opposite-eye warning and capturing
-     * any trailing parenthesized course drop total for validation.
+     * Isolates one ophthalmic dosing step from the dosing clause of a text's first taper segment,
+     * setting aside an opposite-eye warning and capturing any trailing parenthesized course drop
+     * total for validation. {@code SigParser} reads it once per step ({@link SigStep#eyeDose()}).
      *
-     * @param instructions String administration text
+     * @param firstStepDosing String the dosing clause of the first taper segment of the text
      * @return EyeDoseClause cleaned ophthalmic clause and optional course drop count
      */
-    public EyeDoseClause eyeDoseClause(String instructions) {
-        Matcher nextStep = TAPER_SEPARATOR.matcher(instructions);
-        String dosing = splitter.dosingClause(nextStep.find() ? instructions.substring(0, nextStep.start()) : instructions);
-        dosing = stripEndSeparators(dosing);
+    public EyeDoseClause eyeDoseClause(String firstStepDosing) {
+        String dosing = stripEndSeparators(firstStepDosing);
         Matcher warning = EXCLUDED_EYE.matcher(dosing);
         if (warning.find()) {
             String dose = dosing.substring(0, warning.start()).stripTrailing();
@@ -312,15 +314,12 @@ public final class EyeSiteResolver {
      * dose, {@code 1} for unilateral or allocated-total doses, or {@code 0} when amounts conflict
      * or a non-eye pair ({@code each ear}, {@code each nostril}) is written.
      *
-     * @param directions String administration directions
+     * @param step       SigStep the step whose eye-dose clause ({@link SigStep#eyeDose()}) is read
      * @param eyeContext boolean {@code true} when ophthalmic rules apply
      * @return int {@code 0}, {@code 1}, or {@code 2}
      */
-    public int dispensingSites(String directions, boolean eyeContext) {
-        if (directions == null) {
-            return 1;
-        }
-        String dosing = eyeDoseClause(directions).text();
+    public int dispensingSites(SigStep step, boolean eyeContext) {
+        String dosing = step.eyeDose().text();
         if (NON_EYE_PAIR.matcher(dosing).find()) {
             return 0;
         }
@@ -368,14 +367,15 @@ public final class EyeSiteResolver {
      * that segment omits them, returning {@code null} when an eye-site taper introduces an
      * unspecified eye ({@code one eye}) or ambiguous shortened side.
      *
-     * @param segment String taper step text
-     * @param method  String method from the first step
-     * @param route   String route or {@code "each eye"} from the previous step
+     * @param step   SigStep taper step, whose text has its trailing commas set aside
+     * @param method String method from the first step
+     * @param route  String route or {@code "each eye"} from the previous step
      * @return String context-enriched step text, or {@code null} when inheritance is unsafe
      */
-    public String inheritTaperContext(String segment, String method, String route) {
+    public String inheritTaperContext(SigStep step, String method, String route) {
+        String segment = step.text();
         boolean eyeSite = isEyeSite(route);
-        String dosing = eyeSite ? splitter.dosingClause(segment) : segment;
+        String dosing = eyeSite ? step.dosing() : segment;
         if (routeResolver.namesRoute(dosing)) {
             return segment;
         }

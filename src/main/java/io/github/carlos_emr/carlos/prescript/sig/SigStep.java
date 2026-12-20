@@ -1,0 +1,90 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import io.github.carlos_emr.carlos.prescript.sig.EyeSiteResolver.EyeDoseClause;
+
+import java.util.Objects;
+
+/**
+ * One text a parse reads as a dosing step, with the views of it that the clause splitter derives,
+ * computed once by {@code SigParser} so that no later stage splits the text again.
+ *
+ * <p>A step is usually one taper segment of a {@link SigDocument} ({@code 1 tab BID x 7 days}
+ * of {@code 1 tab BID x 7 days then 1 tab OD x 7 days}). A document also reads its whole
+ * administration text as one step (index {@code 0}); such a text may hold a taper join, so its
+ * eye-dose clause is read from its first segment, as the eye reading has always read it.
+ *
+ * <p>Every offset a schedule or dose reading of this step reports indexes {@link #text()} or a
+ * clause of it ({@link #dosing()}, {@link #eyeDose()}), never another string.
+ *
+ * @param index                 int position of the step in its document, from {@code 1}; {@code 0} for
+ *                              a whole administration text read as one step
+ * @param text                  String the step's text
+ * @param dosing                String the dosing clause of {@code text} (supply notes, monitoring and
+ *                              non-dosing clauses set aside)
+ * @param eyeDose               EyeDoseClause the eye-dose clause of the first segment of {@code text}:
+ *                              its dosing clause with an opposite-eye warning and a trailing course drop
+ *                              count set aside
+ * @param endMarker             boolean {@code true} when the step only closes a course ({@code stop},
+ *                              {@code d/c})
+ * @param laterSentenceDose     boolean {@code true} when a later sentence of {@code dosing} adds a dose
+ * @param eyeLaterSentenceDose  boolean {@code true} when a later sentence of the eye-dose clause adds a
+ *                              dose: the question an eye direction's schedule asks of the clause it reads
+ * @since 2026-12-20
+ */
+public record SigStep(int index, String text, String dosing, EyeDoseClause eyeDose,
+        boolean endMarker, boolean laterSentenceDose, boolean eyeLaterSentenceDose) {
+
+    /**
+     * Ensures no text is {@code null}.
+     *
+     * @throws NullPointerException when {@code text}, {@code dosing} or {@code eyeDose} is {@code null}
+     */
+    public SigStep {
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(dosing, "dosing");
+        Objects.requireNonNull(eyeDose, "eyeDose");
+    }
+
+    /**
+     * The clause a schedule of this step is read from: the eye-dose clause for an eye direction,
+     * else the dosing clause.
+     *
+     * @param eyeContext boolean {@code true} when ophthalmic rules apply
+     * @return String the clause the schedule reads
+     */
+    public String scheduleDosing(boolean eyeContext) {
+        return eyeContext ? eyeDose.text() : dosing;
+    }
+
+    /**
+     * Whether a later sentence of the clause the schedule reads ({@link #scheduleDosing(boolean)})
+     * adds a dose, so no single frequency can be read.
+     *
+     * @param eyeContext boolean {@code true} when ophthalmic rules apply
+     * @return boolean {@link #eyeLaterSentenceDose()} for an eye direction, else {@link #laterSentenceDose()}
+     */
+    public boolean scheduleHasLaterSentenceDose(boolean eyeContext) {
+        return eyeContext ? eyeLaterSentenceDose : laterSentenceDose;
+    }
+}

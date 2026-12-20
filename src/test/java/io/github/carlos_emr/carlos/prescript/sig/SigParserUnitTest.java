@@ -47,6 +47,20 @@ class SigParserUnitTest {
 
     private final SigParser parser = SigParser.DEFAULT;
 
+    /**
+     * Reads {@code text} as one step the way {@code SigParser} does: its dosing clause, the
+     * eye-dose clause of its first taper segment, its end marker and its later-sentence doses.
+     */
+    private static SigStep step(String text) {
+        SigClauseSplitter splitter = SigClauseSplitter.DEFAULT;
+        String dosing = splitter.dosingClause(text);
+        List<String> segments = splitter.splitTaperSteps(text);
+        EyeSiteResolver.EyeDoseClause eyeDose = EyeSiteResolver.DEFAULT.eyeDoseClause(
+                segments.size() == 1 ? dosing : splitter.dosingClause(segments.get(0)));
+        return new SigStep(1, text, dosing, eyeDose, splitter.isTaperEndMarker(text),
+                splitter.hasLaterSentenceDose(dosing), splitter.hasLaterSentenceDose(eyeDose.text()));
+    }
+
     @Test
     void shouldParseStandardOralPrescriptionIntoCalculableAst() {
         ParsedSig sig = parser.parse("Take 1 tablet PO BID x 14 days", ProductContext.EMPTY);
@@ -594,11 +608,26 @@ class SigParserUnitTest {
         assertThat(strength.unitsPerDoseByStrength("5", "10", "mg")).containsExactly("1", "2");
     }
 
+    /**
+     * The eye context is read from the administration text as written, and the dose from the same
+     * text with its written fractions as numbers: written as numbers, "1 1/2 OU 2" would be the
+     * French alternative "1 1/2 or 2", and the direction would not be an eye direction.
+     */
+    @Test
+    void shouldReadTheEyeContextAsWritten_whenAFractionIsWrittenInWords() {
+        ParsedSig parsed = parser.parse("Take one and a half OU 2 tabs daily x 7 days", ProductContext.ofForm(""));
+
+        assertThat(parsed.route()).isEqualTo("OU");
+        assertThat(parsed.maxDose().compareValueTo(ExactAmount.parse("1.5"))).isZero();
+        assertThat(parsed.dispensingSites()).isEqualTo(2);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(21);
+    }
+
     @Test
     @DisplayName("should read the dose against the written route and frequency when a hold withholds the schedule")
     void shouldKeepTheWrittenDose_whenAHoldWithholdsTheSchedule() {
         String sig = "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60";
-        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(sig, true);
+        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step(sig), true);
         ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
 
         assertThat(schedule.route()).isEmpty();
