@@ -375,6 +375,19 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getPolicyViolations()).containsExactly(STEP_QUESTION);
     }
 
+    // A dose after "b.i.d. PRN" is a second step: the eye product's directions ask for one frequency
+    // per step, as they did before "PRN" continued the sentence.
+    @Test
+    void shouldAskForEachStepsFrequency_whenAnEyeDoseFollowsAsNeededAfterBid() {
+        String sig = "Take 1 tab b.i.d. PRN Instill 2 drops OU at bedtime";
+        Prescription rx = prescription(sig, FORM, "");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getPolicyViolations()).containsExactly(STEP_QUESTION);
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
     // A supply range on its own line ("Qty:30-60 tablets") is not a second dose, so directions with
     // no schedule ask nothing and count one site, as the base parser did. One supply count after a
     // colon ("Qty:30 tabs") still reads as a dose, as it did in the base parser.

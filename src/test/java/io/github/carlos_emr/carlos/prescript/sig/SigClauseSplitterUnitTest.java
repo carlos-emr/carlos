@@ -170,6 +170,19 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
+    @DisplayName("should end the sentence after a dotted abbreviation when a dose follows the as-needed word")
+    void shouldEndSentence_whenADoseFollowsAsNeededAfterADottedAbbreviation() {
+        for (String sig : List.of("Take 1 tab b.i.d. PRN Take 2 tabs at bedtime x 7 days",
+                "Take 1 tab b.i.d. PRN Instill 2 drops OU at bedtime",
+                "Take 1 tab b.i.d. prn take 2 tabs at bedtime x 7 days")) {
+            assertThat(splitter.firstSentenceBreak(sig, 0, sig.length())).as(sig).isEqualTo(sig.indexOf(". "));
+            assertThat(splitter.hasLaterSentenceDose(sig)).as(sig).isTrue();
+        }
+        String asNeededAtEnd = "Take 1 tab b.i.d. PRN";
+        assertThat(splitter.firstSentenceBreak(asNeededAtEnd, 0, asNeededAtEnd.length())).isEqualTo(-1);
+    }
+
+    @Test
     @DisplayName("should read a supply range after a label as a supply, and one amount after a colon as a dose")
     void shouldFindNoAdditionalDose_whenALabelOpensASupplyRange() {
         String range = "Take as directed\nQty:30-60 tablets Repeats:0";
@@ -179,12 +192,23 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    @DisplayName("should end a labelled note at its first comma, so a dose after it is a later dose")
+    @DisplayName("should read a dose after a labelled note's comma only when it starts with an administration verb")
     void shouldFindLaterSentenceDose_whenADoseFollowsALabelledNoteAfterAComma() {
         assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4 tabs/day, take 2 tabs at bedtime"))
                 .isTrue();
-        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4 tabs/day, with food")).isFalse();
-        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4 tabs/day; with food")).isFalse();
+        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4,000 mg/day; take 2 tabs at bedtime"))
+                .isTrue();
+        for (String sig : List.of(
+                "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, with food",
+                "Take 1 tab PO BID x 7 days. Max. 4 tabs/day; with food",
+                "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, 1 tab at a time",
+                "Take 1 tab PO BID x 7 days. Max. 8 tablets/day, 2 tablets per dose",
+                "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, 2 tabs at bedtime",
+                "Take 1-2 tabs PO Q6H PRN pain x 5 days. Max. 4,000 mg/day",
+                "Take 1-2 tabs PO Q6H PRN pain x 5 days. Max: 4,000 mg per day",
+                "Take 1 tab PO BID x 7 days. Total: 1,000 tablets")) {
+            assertThat(splitter.hasLaterSentenceDose(sig)).as(sig).isFalse();
+        }
     }
 
     @Test

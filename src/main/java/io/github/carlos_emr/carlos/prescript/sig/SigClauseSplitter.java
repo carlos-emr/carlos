@@ -290,8 +290,11 @@ public final class SigClauseSplitter {
     private static final Pattern LABELLED_NOTE = Pattern.compile(
             "(?:(?<limit>max(?:imum)?+)|(?<total>total)|strength)\\h*+[.:]", Pattern.CASE_INSENSITIVE);
 
-    /** The comma or semicolon that ends a labelled note inside its sentence. */
-    private static final Pattern NOTE_END = Pattern.compile("[,;]");
+    /**
+     * A comma or semicolon inside a labelled note's sentence after which a dose may start. A comma
+     * between digits groups a number ({@code Max. 4,000 mg/day}) and is never one.
+     */
+    private static final Pattern NOTE_END = Pattern.compile(";|(?<![0-9]),|,(?![0-9])");
 
     /** The clause kinds a later sentence must have to count as a second dose. */
     private static final Set<ClauseKind> DOSE_KINDS =
@@ -526,8 +529,9 @@ public final class SigClauseSplitter {
     /**
      * Returns {@code true} when the text after an abbreviation's dot carries on the same
      * instruction: it starts in lowercase or with a number, and does not open another dose
-     * ({@code take 2 tabs}, {@code 2 tabs at bedtime}), or it is "as needed" in any case
-     * ({@code b.i.d. PRN x 3 days}).
+     * ({@code take 2 tabs}, {@code 2 tabs at bedtime}), or it is "as needed" in any case and what
+     * follows "as needed" does not open another dose ({@code b.i.d. PRN x 3 days}, but not
+     * {@code b.i.d. PRN Take 2 tabs at bedtime}).
      */
     private static boolean continuesInstruction(String text, int start, int limit) {
         int next = start;
@@ -537,10 +541,19 @@ public final class SigClauseSplitter {
         if (next >= limit) {
             return false;
         }
+        Matcher asNeeded = AS_NEEDED_WORD.matcher(text).region(next, limit);
+        if (asNeeded.lookingAt()) {
+            // "PRN" goes on with the step, unless what follows it opens another dose
+            // ("b.i.d. PRN Take 2 tabs at bedtime").
+            int after = asNeeded.end();
+            while (after < limit && (text.charAt(after) == ' ' || text.charAt(after) == '\t')) {
+                after++;
+            }
+            return after >= limit || !DOSE_AFTER_NOTE.matcher(text).region(after, limit).lookingAt();
+        }
         char first = text.charAt(next);
-        return ((Character.isLowerCase(first) || isDigit(first))
-                && !DOSE_AFTER_NOTE.matcher(text).region(next, limit).lookingAt())
-                || AS_NEEDED_WORD.matcher(text).region(next, limit).lookingAt();
+        return (Character.isLowerCase(first) || isDigit(first))
+                && !DOSE_AFTER_NOTE.matcher(text).region(next, limit).lookingAt();
     }
 
     /**
@@ -824,13 +837,25 @@ public final class SigClauseSplitter {
         String sentence = text.substring(start, end).strip();
         Matcher label = LABELLED_NOTE.matcher(sentence);
         if (label.lookingAt()) {
-            // A labelled note runs to its first comma or semicolon; what follows it is read on its own
-            // ("Max. 4 tabs/day, take 2 tabs at bedtime").
+            // A labelled note runs on after a comma or semicolon ("Max. 4 tabs/day, 1 tab at a time")
+            // unless what follows starts as a dose does, with an administration verb: then that part
+            // is read on its own ("Max. 4 tabs/day, take 2 tabs at bedtime").
             Matcher noteEnd = NOTE_END.matcher(sentence).region(label.end(), sentence.length());
-            if (!noteEnd.find()) {
+            Matcher verb = LEADING_ADMIN_VERB.matcher(sentence);
+            int doseStart = -1;
+            while (doseStart < 0 && noteEnd.find()) {
+                int after = noteEnd.end();
+                while (after < sentence.length() && Character.isWhitespace(sentence.charAt(after))) {
+                    after++;
+                }
+                if (verb.region(after, sentence.length()).lookingAt()) {
+                    doseStart = after;
+                }
+            }
+            if (doseStart < 0) {
                 return false;
             }
-            sentence = sentence.substring(noteEnd.end()).strip();
+            sentence = sentence.substring(doseStart);
         }
         List<SigToken> tokens = lexer.tokenize(sentence);
         return !tokens.isEmpty() && DOSE_KINDS.contains(classifyClause(sentence, tokens, false));

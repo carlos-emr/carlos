@@ -77,8 +77,11 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO Q6H prn x 5 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
             "Take 1 tab PO BID x 7 days. Take 2 tabs QHS x 7 days            | PO | '' | 0",
-            // A labelled note runs to its first comma: a dose after it is a second dose.
+            // A labelled note runs on after a comma unless what follows starts with an administration
+            // verb: then it is a second dose.
             "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, with food          | PO | BID | 14",
+            "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, 1 tab at a time    | PO | BID | 14",
+            "Take 1 tab PO BID x 7 days. Max. 8 tablets/day, 2 tablets per dose | PO | BID | 14",
             "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, take 2 tabs at bedtime | PO | '' | 0"
     })
     void shouldKeepTheSchedule_whenALaterSentenceIsANote(String sig, String route, String frequency, String quantity) {
@@ -87,6 +90,36 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getRoute()).isEqualTo(route);
         assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // A comma between digits groups a number ("4,000"): it never ends the note, so the schedule
+    // stays as the base parser saved it.
+    @ParameterizedTest(name = "{0} keeps {1} {2}, sites {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1-2 tabs PO Q6H PRN pain x 5 days. Max. 4,000 mg/day      | PO | Q6H | 0",
+            "Take 1-2 tabs PO Q6H PRN pain x 5 days. Max: 4,000 mg per day  | PO | Q6H | 0",
+            "Take 1 tab PO BID x 7 days. Total: 1,000 tablets               | PO | BID | 1"
+    })
+    void shouldKeepTheSchedule_whenANoteGroupsANumberWithAComma(String sig, String route, String frequency, int sites) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getRoute()).isEqualTo(route);
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(sites);
+    }
+
+    // "PRN" after "b.i.d." goes on with the step only when no dose follows it: a second dose after
+    // it withholds the frequency and quantity, whatever the case of "PRN".
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tab b.i.d. PRN Take 2 tabs at bedtime x 7 days",
+            "Take 1 tab b.i.d. prn take 2 tabs at bedtime x 7 days"})
+    void shouldWithholdTheSchedule_whenADoseFollowsAsNeededAfterBid(String sig) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
     }
 
     private static final String OD_QUESTION =
