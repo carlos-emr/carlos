@@ -1617,6 +1617,11 @@ def fraction_dose(side):
                            for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig))
 
 
+def base_fraction_dose_gone(name):
+    """The answer is absent, on a row where the base parser read the fraction over seven as the dose."""
+    return lambda row: fraction_dose('base')(row) and gone(name)(row)
+
+
 def days_per_week_not_a_course(row):
     """"0D": the only course-like text is a fraction over seven with no x or for before it ("5/7 QID"),
     which neither parser reads as a course ("Take 1 tab PO 3/7 BID" saves 0D on both)."""
@@ -1632,8 +1637,10 @@ rule('B33', 'A fraction over seven ("5/7", five days a week) is not the dose; wr
      '#7327',
      has(DAYS_PER_WEEK_FRACTION),
      lambda row: (fraction_dose('base')(row) and not fraction_dose('now')(row))
-     or (row.base['dur'] != row.now['dur'] and row.now['dur'] == '0D'),
-     merge(NO_DOSE, {'dur': days_per_week_not_a_course}, each(('whole', 'findDur'), gone)))
+     or (row.base['dur'] != row.now['dur'] and days_per_week_not_a_course(row)),
+     # The dose and the counts from it go only where the base parser read the fraction as the dose.
+     merge(each(DOSE, base_fraction_dose_gone), {'dur': days_per_week_not_a_course},
+           each(('whole', 'findDur'), base_fraction_dose_gone)))
 
 rule('B01', '`ex` and `exmin` are `0/1`, were `null`, when no dose is read',
      'Representation only: an absent dose is now the exact amount zero. No quantity or duration '

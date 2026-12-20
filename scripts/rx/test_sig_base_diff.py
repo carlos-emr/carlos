@@ -281,6 +281,20 @@ class SigBaseDiffTest(unittest.TestCase):
         self.assertEqual(self.classify_one(sig, base, dict(now, min='2.0', max='2.0', ex='2/1', exmin='2/1')),
                          ({}, 1))
 
+    def test_fraction_over_seven_does_not_explain_another_dose_dropped(self):
+        sig = 'Take 2 tabs 5/7 QID'
+        # The base parser read "2 tabs" as the dose, not the fraction, and saved no course.
+        base = dict(PLAIN, min='2.0', max='2.0', ex='2/1', exmin='2/1', freq='QID', dur='0', durSpec='false',
+                    qty='0', findDur='7', whole='7')
+        now = dict(base, min='0.0', max='0.0', ex='0/1', exmin='0/1', dur='0D', findDur='<null>', whole='<null>')
+        row = ledger.pair_rows(ledger.read_dump_lines([line(sig, base)]), ledger.read_dump_lines([line(sig, now)]))[0]
+        b33 = next(found for found in ledger.RULES if found['id'] == 'B33')
+        # B33 explains the 0D course (the fraction before the frequency is not a course), never the lost dose.
+        self.assertEqual(sorted(ledger.explained_fields(b33, row)), ['dur'])
+        # "x 5/7" is a course both parsers read: a 0D course there is not explained either.
+        course = ledger.pair_rows(ledger.read_dump_lines([line('Take 2 tabs QID x 5/7', base)]),
+                                  ledger.read_dump_lines([line('Take 2 tabs QID x 5/7', now)]))[0]
+        self.assertEqual(ledger.explained_fields(b33, course), set())
 
 if __name__ == '__main__':
     unittest.main()
