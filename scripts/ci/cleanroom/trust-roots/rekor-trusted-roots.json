@@ -85,6 +85,23 @@
         "batch-8b2-r22"
       ],
       "retiredAt": "2026-12-19T20:20:48Z"
+    },
+    "track1-roleb-r23-pubkey.pem": {
+      "sha256": "72c3c03decf65a22919cf6bc0506512981a43c121ab3d0d0cf8829d06d11dd28",
+      "status": "active",
+      "enrolledAt": "2026-12-19T23:59:20Z",
+      "allowedPackageDirs": [
+        "track1-pr1",
+        "track1-pr2",
+        "track1-pr3",
+        "track1-pr4"
+      ],
+      "allowedStems": [
+        "pr1-r23",
+        "pr2-r23",
+        "pr3-r23",
+        "pr4-r23"
+      ]
     }
   }
 }
