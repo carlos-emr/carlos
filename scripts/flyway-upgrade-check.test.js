@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 // Proposal: an install of any published release must be able to upgrade to this branch.
 // Released migrations are listed in scripts/flyway-released-migrations.txt (see its header).
 const assert = require('node:assert/strict');

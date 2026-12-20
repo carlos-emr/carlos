@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/gate/ViewDecision2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 80.0,
-    "instructions": 68.18181818181819,
-    "branches": 75.0,
-    "missedLines": [
-      104
-    ],
-    "missedBranchLines": [
-      103
-    ],
-    "executableLines": 5,
-    "sourceBlob": "52e7b70d61ffb6c42dc655cc5651bdcf4af613b6"
+    "executableLines": 26,
+    "lines": 88.46,
+    "instructions": 87.88,
+    "branches": 93.75,
+    "sourceBlob": "8954338191d8f0aff99fef9c55de96bb69173606"
   },
-  "evidenceSha256": "9214864187a3d65f697f1d2fec2242d5cf0a229e5b94598d3abc8d0bac2c56d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

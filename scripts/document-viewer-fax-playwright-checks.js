@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The document viewer's Fax: a stored PDF document goes to the shared fax cover page, and Cancel discards it. Send is never
  * pressed, so nothing can leave the host.

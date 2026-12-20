@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 110,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4e6432708858e11fc31db2488a3250b3dad64e8d"
+    "sourceBlob": "e2227f81dba993bcb53372685c33e724897c383a"
   },
-  "evidenceSha256": "52d28d5d5594f49f5243676c8f4fe3c90768b589311d4192b45e87b3593deb9d"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

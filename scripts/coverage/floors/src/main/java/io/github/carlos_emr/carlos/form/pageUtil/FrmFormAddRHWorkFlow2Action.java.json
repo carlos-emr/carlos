@@ -3,9 +3,9 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormAddRHWorkFlow2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 25.0,
-    "instructions": 31.03448275862069,
-    "branches": 50.0,
+    "lines": 95.24,
+    "instructions": 95.1,
+    "branches": 75.0,
     "missedLines": [
       74,
       75,

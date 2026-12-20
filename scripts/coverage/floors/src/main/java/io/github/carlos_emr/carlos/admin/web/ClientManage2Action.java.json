@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ClientManage2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 145,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fc4c5fe5d02139bc30178c3081ed5282ef2d3fbf"
+    "sourceBlob": "38bd7941b1e61dcac684492015633e3d54f1aef9"
   },
-  "evidenceSha256": "46271c1a159dd4881cd452f0d24623da5decc1c3178ebbbf9d536c691fbd4f6b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

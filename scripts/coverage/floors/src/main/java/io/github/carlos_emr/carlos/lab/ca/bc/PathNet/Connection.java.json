@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/Connection.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 1.92,
+    "instructions": 1.19,
+    "branches": 0.0,
+    "sourceBlob": "7e7564b36a436f80d458abe5c9e27fd6ec978c5b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * rx-card-options — the options a prescriber sets under a staged card's "more" link, saved and
  * read back.

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 /*
  * scripts/page-health-patient-hubs-playwright-checks.js requires each Master Record hub to offer a

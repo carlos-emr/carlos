@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * A vaccine given elsewhere. The prevention form's "Completed externally" status (given_ext) with an outside provider's
  * name is recorded by no other check: prevention-print fills an outside name for a vaccine given here.

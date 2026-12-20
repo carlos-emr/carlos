@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementPrint.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 310,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      391,
-      427,
-      428,
-      429,
-      430,
-      432,
-      433,
-      482
-    ],
-    "missedBranchLines": [
-      195,
-      390,
-      391,
-      428,
-      480,
-      481,
-      654
-    ],
-    "executableLines": 108,
-    "sourceBlob": "a838d3cb47243d4477ba04dae5e7cef39135e042"
+    "sourceBlob": "3b8e43076e9b5132fb9b549876b1e10372698622"
   },
-  "evidenceSha256": "ad667dcafe2cc2ce37dfc449c0a435cbc068b38b83e43033f6ad89e55f939129"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

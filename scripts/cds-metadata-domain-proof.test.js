@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 const test = require('node:test'),assert=require('node:assert/strict');
 const {createCdsMetadataProver,verifyMetadataPage}=require('./lib/cds-metadata-domain-proof');
 const id='12345678-1234-4234-8234-123456789abc',owner='web-77';

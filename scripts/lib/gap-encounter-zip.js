@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 // Minimal stored/deflated ZIP fixtures, so browser checks need no external ZIP tool.
 const zlib = require('node:zlib');

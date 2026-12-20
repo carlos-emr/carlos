@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Issue #5090 (BC installs only): legacy BC form fields that never came back after a save, each because of the page's
  * markup rather than its encoding.

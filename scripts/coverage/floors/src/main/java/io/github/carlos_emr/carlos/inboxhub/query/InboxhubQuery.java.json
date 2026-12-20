@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/inboxhub/query/InboxhubQuery.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 145,
+    "lines": 66.21,
+    "instructions": 66.86,
+    "branches": 50.0,
+    "sourceBlob": "10a999d79d26ae8044dc8eed868a2c2353001695"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

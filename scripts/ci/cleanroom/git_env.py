@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Self-contained sanitized Git subprocess environment for Clean-Room v2 tooling."""
 from __future__ import annotations
 

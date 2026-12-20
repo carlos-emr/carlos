@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Authoritative Track 1 + Option B (r2.1) inventory, Tier B/C partition, and F1/F6 clean-room rules."""
 from __future__ import annotations
 

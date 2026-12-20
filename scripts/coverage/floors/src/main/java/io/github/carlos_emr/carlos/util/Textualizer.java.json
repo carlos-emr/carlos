@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/Textualizer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 105,
+    "lines": 76.19,
+    "instructions": 80.88,
+    "branches": 76.83,
+    "sourceBlob": "0731c586b109bb0a879da4c07a8aeeba69238eb6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

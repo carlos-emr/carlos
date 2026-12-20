@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS23Dao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 24,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "59858c69ea50cc1f91d1b0d96f06c9fbcb2577df"
+    "sourceBlob": "4ce3b267d3103f4d0950e60c66d73b256891fdae"
   },
-  "evidenceSha256": "4228a6a332674d95ee6170f1f34bd3a52a2a65bfc3b2f6128c5f29084b3a5a15"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

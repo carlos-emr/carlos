@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleScopeRefusedException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "046b4e260bc5bb406262d72517e350da52d134e3"
+    "sourceBlob": "d404c0261d36b4ebb9a1bbb9b4128f586e3f8c7b"
   },
-  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

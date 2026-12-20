@@ -3,9 +3,9 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 57.142857142857146,
+    "lines": 67.24,
     "instructions": 73.01587301587301,
-    "branches": 50.0,
+    "branches": 56.67,
     "missedLines": [
       120,
       130,

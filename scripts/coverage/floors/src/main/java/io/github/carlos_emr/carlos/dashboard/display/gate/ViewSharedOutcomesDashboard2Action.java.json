@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/display/gate/ViewSharedOutcomesDashboard2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 87.5,
+    "sourceBlob": "3509e94df0c5430215e1720ddad9823a1342f05d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

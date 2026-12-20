@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * gap-provider-security-add-validation — the REFUSALS of Administration ▸ User Management ▸ Add a
  * Login Record (admin/ViewSecurityAddARecord ▸ admin/SecurityAddSecurity).

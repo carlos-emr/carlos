@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/BlockStatus.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 6,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "a54a8f8ba71b426cba5d982e2a259bc7c25c40e0"
+    "sourceBlob": "dcbe7f7b5e7f7fe102ebaeda17c48e42d94bf7f6"
   },
-  "evidenceSha256": "c209d117df01099f8dbfa10ec405e73ca45b171e88528d0b23d23b5880894990"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

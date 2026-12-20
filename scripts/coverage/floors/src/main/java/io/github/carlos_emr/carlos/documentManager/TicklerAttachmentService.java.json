@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/TicklerAttachmentService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 339,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 50.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      378,
-      379,
-      454,
-      455
-    ],
-    "executableLines": 4,
-    "sourceBlob": "f9f59f9d6ed95a76133da70af9f7816b7aafc974"
+    "branches": 76.47,
+    "sourceBlob": "555cae0bad41e4cd0673b2e74e759fcbee683d57"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

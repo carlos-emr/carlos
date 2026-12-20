@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptForm.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 156,
+    "lines": 25.64,
+    "instructions": 29.35,
+    "branches": 0.0,
+    "sourceBlob": "efa2412fec4dfe5732f2efdf7152e840338c7532"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

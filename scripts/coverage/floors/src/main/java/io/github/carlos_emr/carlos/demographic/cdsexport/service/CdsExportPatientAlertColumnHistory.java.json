@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientAlertColumnHistory.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 15,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "07824e7248d45dd67459cb893b26a51bd7faaf73"
+    "sourceBlob": "f91346a042d5e7b792194ceeed344cabc8918ae9"
   },
-  "evidenceSha256": "5068c59dbf9bac28a0a47206dc4f76aa3bb40118dfe4fe47e170286dea7470ce"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

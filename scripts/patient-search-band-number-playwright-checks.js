@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Patient search by First Nations band (status) number: the "Band Number" mode of the search page,
  * offered only with FIRST_NATIONS_MODULE=true. patient-search-modes covers every other mode and leaves

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgSendDocument.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 90.91,
+    "instructions": 90.85,
+    "branches": 77.27,
+    "sourceBlob": "2712662e483cf91fbd5ab8ac7bbd46d5bd8cd71d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

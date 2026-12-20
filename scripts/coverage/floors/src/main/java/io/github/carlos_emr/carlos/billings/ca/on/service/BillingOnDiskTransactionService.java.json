@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnDiskTransactionService.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.0,
-    "instructions": 90.38461538461539,
-    "branches": 53.57142857142857,
-    "sourceBlob": "90fdfa4075747cafe146c805ade81bbc29d1142c"
+    "executableLines": 43,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "aa391e8e0179b686c3a7921ecf86876ceafd1cc2"
   },
-  "evidenceSha256": "7badfbabd422284593176da3c485d2640feefc45d6b557caac9534c280d637ab"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

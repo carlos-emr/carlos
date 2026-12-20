@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /**
  * Unit tests for src/main/webapp/share/javascript/dobSearchKeyword.js, the
  * patient search DOB formatter/validator (issue #3956). Run with:

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 61,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d340ed387f355773083544c97aaf8fd600673b97"
+    "sourceBlob": "b5aedca80eeefd71060c30f95661436da6e874b6"
   },
-  "evidenceSha256": "30f42704310a2da1e29423259a59c5d7f3eabefe1b99449d266d71fe75687c84"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 
 // Rx "Add an Allergy" dialogue failure handling (#3355, #3488): a refused dialogue request is

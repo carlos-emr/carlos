@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationRetainedAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 80,
+    "lines": 85.0,
+    "instructions": 88.97435897435898,
+    "branches": 70.83333333333333,
+    "sourceBlob": "6ab76fc166eb08b123624fb55ded6049a81a1ea8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

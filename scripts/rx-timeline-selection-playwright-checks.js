@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Timeline Drug Profile > select multiple products > reduce/clear selection.
 const h=require('./lib/playwright-harness');
 const ui=require('./lib/playwright-ui');

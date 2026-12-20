@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Issue #4433: a customized flowsheet keeps its flowsheet-level decision support and its header.
 //
 // User path: Master Record ▸ E-Chart ▸ Measurements ▸ CDM Indicators ▸ Recommendations; the flowsheet

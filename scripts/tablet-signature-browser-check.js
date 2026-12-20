@@ -1,4 +1,4 @@
-/** Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/** Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 'use strict';
 
 // Exercise the shipped pad and jQuery in Chromium: a rejected/redirected upload must

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewLookupListsManageLookupLists2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "465e2c40559a50e65ddc1365ec4e9c311f6003ae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

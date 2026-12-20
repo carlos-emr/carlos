@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 46,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 18,
-    "sourceBlob": "ddb1bb0ee53909640dd67ab447ccaa67e48d9cf6"
+    "sourceBlob": "e5cf8acc501a41f3ca62fcd22aa2f9fe116ac22b"
   },
-  "evidenceSha256": "d52bab919b0f938c2346ce363b7ef4a9a85eeda13f6579b06fedb52145624bba"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

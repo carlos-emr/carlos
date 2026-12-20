@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Consultations > choose owned consultant > Search > referral/appointment date
 // and Include Completed, or the overdue referrals' Add Tickler control.
 const h = require('./lib/playwright-harness');

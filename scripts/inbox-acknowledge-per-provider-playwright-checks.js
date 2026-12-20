@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Acknowledging an HL7 lab that two providers hold is one provider's review, not the lab's (coverage plan:
  * inbox-acknowledge-per-provider).

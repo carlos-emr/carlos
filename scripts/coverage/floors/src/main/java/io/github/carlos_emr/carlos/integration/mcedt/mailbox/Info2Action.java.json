@@ -3,37 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Info2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 132,
     "lines": 74.50980392156863,
     "instructions": 73.37883959044369,
     "branches": 58.69565217391305,
-    "missedLines": [
-      129,
-      169,
-      178,
-      179,
-      187,
-      188,
-      190,
-      191,
-      192,
-      195,
-      196,
-      197,
-      198
-    ],
-    "missedBranchLines": [
-      140,
-      142,
-      168,
-      175,
-      177,
-      184,
-      186,
-      190,
-      191
-    ],
-    "executableLines": 51,
-    "sourceBlob": "85af79d5bae23c3347c9b142ef874a0985e1f6a2"
+    "sourceBlob": "01548da0f3e333dc3b7e03e848d50b6a02895273"
   },
-  "evidenceSha256": "2b8543f8762aa74f40f1607f082917377e1d2af714a0d81718eb41aed7387648"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

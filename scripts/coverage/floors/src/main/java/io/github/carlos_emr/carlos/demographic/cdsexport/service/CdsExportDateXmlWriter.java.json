@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDateXmlWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 87.5,
+    "instructions": 80.0,
+    "branches": 77.78,
+    "sourceBlob": "de197a52315ae9bcdc0100202359b22a1a5217ee"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

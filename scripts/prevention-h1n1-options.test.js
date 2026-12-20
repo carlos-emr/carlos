@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * The H1N1 option checks (issue #5279 sections 1-5) name the form's categories and boxes. These tests hold those
  * names to AddPreventionData.jsp's h1n1 layout and to AddPrevention2Action, so an option added, renamed or no longer

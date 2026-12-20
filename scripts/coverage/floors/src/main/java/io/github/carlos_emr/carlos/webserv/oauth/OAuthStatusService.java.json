@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthStatusService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 17.14,
+    "instructions": 13.92,
+    "branches": 0.0,
+    "sourceBlob": "07c68f01a17b69871b0aaeb2fdbc1e2606ad8535"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportHeldPatientDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 100.0,
+    "instructions": 89.58333333333333,
+    "branches": 50.0,
+    "sourceBlob": "0319eb0e97b545b96f8d982f0d38b149184c99cd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

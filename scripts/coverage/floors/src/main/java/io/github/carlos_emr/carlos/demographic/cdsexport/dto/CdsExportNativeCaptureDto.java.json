@@ -3,9 +3,9 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportNativeCaptureDto.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.9090909090909,
-    "instructions": 93.93939393939394,
-    "branches": 61.666666666666664,
+    "lines": 90.91,
+    "instructions": 93.94,
+    "branches": 61.67,
     "missedLines": [
       43,
       51,

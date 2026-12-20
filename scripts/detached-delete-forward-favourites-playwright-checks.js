@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Forward dialog: removing a forwarding favourite (detached-delete risk sweep, issue #4129).
  * User path: Schedule > Search > Master Record > E-Chart > Documents entry (showDocument popup)

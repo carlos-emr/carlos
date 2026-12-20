@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 const assert=require('node:assert/strict');
 /** Reconcile only the observed owned iframe refusal, after UI and no-write assertions. */

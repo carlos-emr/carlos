@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 186,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 92.85714285714286,
-    "sourceBlob": "57aaf8d865e7fdfc1f2162475ee9a5c76b4be1cf"
+    "sourceBlob": "4a242573ff266e708b437571d01f5e8b06a893e9"
   },
-  "evidenceSha256": "c83f62c89274ebc2e4e70727499f3960e88163ce5c5018ee7e6cc2fd276962d9"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

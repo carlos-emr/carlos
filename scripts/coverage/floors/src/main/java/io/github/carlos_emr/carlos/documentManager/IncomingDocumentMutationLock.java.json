@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocumentMutationLock.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 73,
+    "lines": 100.0,
+    "instructions": 95.36,
+    "branches": 90.0,
+    "sourceBlob": "ed699382da3aecdcc560a4070d7f7f246faf62de"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicalProgramReferral.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.05970149253731,
+    "executableLines": 67,
+    "lines": 88.06,
     "instructions": 87.83068783068784,
     "branches": 62.5,
-    "sourceBlob": "e5f1e1b052ada265018f784a0f6ce81baf0dc0ae"
+    "sourceBlob": "ed9696f3ae9ff17585b9854c9c8123d31c772d9c"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

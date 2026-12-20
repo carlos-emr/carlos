@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsultationRequestExtArchive.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 63.64,
+    "instructions": 57.69,
+    "branches": 100.0,
+    "sourceBlob": "87b88c1ea0339d63515322c2d38d0c808f2f93f6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

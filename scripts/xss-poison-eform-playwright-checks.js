@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup walk of the eForm lists, groups and managers.
 // User path: Administration > Manage eForms (list, Edit), eForm Groups (group view, Delete group
 // confirmation modal), Patient-independent eForm; Master Record > eForms (current list, Add eForm,

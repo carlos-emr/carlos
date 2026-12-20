@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportReconciliationDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 90.91,
+    "instructions": 89.25,
+    "branches": 67.74193548387096,
+    "sourceBlob": "ea111a2954c9f55e913edb076781c9029c8e8ac7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/FaxJob.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 89,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "8366a94671519101d3e6bcdc52d7826b5a1da99a"
+    "sourceBlob": "015e869ec6ece4d455007b2e8e7e297de3600fec"
   },
-  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

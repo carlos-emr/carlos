@@ -5,7 +5,7 @@
   "floor": {
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 55.55555555555556,
+    "branches": 75.0,
     "missedLines": [
       117,
       118,

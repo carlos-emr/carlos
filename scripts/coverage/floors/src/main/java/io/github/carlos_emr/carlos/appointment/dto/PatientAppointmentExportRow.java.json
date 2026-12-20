@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/dto/PatientAppointmentExportRow.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3295e8d29580f553d5ea9229d51ae25a66a99fb8"
+    "sourceBlob": "434e2f36df7e9b8fef6d2224f89fcc78aeace94c"
   },
-  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

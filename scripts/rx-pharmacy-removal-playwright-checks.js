@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Remove the primary/all preferred pharmacies, return to prescribing, then
 // save/preview. Existing ordering tests stop at the management list.
 const h=require('./lib/playwright-harness');

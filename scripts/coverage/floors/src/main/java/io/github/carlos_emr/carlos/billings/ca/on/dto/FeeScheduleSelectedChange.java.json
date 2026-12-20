@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/FeeScheduleSelectedChange.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 22,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "85061831a89f8e782777b86737453aaf6174228c"
+    "sourceBlob": "6027d8d74745d16a5d358b79b11b9bbb965f3a84"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

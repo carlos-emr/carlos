@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportReportContextPlanner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 195,
+    "lines": 83.58974358974359,
+    "instructions": 80.44397463002115,
+    "branches": 67.79661016949153,
+    "sourceBlob": "d5f7ac595147dfb36bd832ef86e05df7ed1b9e1c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

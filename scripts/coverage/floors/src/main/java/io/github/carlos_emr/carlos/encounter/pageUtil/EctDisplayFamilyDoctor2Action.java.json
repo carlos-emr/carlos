@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayFamilyDoctor2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 71.42857142857143,
-    "instructions": 60.869565217391305,
+    "executableLines": 7,
+    "lines": 71.43,
+    "instructions": 60.87,
     "branches": 100.0,
-    "sourceBlob": "4359c8109acb93dc3d375b616ccf25c56c3b70b3"
+    "sourceBlob": "f0764cf9c4b5954b780706681cb0d7adda658fdb"
   },
-  "evidenceSha256": "425c45706ca5840b25e9dc37de8f3d0c1e822e0b8baf43a9fc9107db63bcdd1b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

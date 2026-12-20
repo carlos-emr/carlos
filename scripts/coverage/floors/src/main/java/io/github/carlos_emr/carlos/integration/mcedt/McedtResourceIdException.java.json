@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/McedtResourceIdException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "113f8cb8335b5ebab7c9d3879a4618af13e3c7da"
+    "sourceBlob": "a490fde4e4649f0a2575afc4a44449073129b503"
   },
-  "evidenceSha256": "f697bd19cf7c8fa4e06bcde21943eb511bf39df7bcb5a2f1501ec1b4939ee089"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

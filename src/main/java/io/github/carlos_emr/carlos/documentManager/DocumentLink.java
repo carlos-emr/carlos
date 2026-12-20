@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -20,7 +20,7 @@
  * https://github.com/carlos-emr/carlos
  *
  * Portions adapted from open-osp/Open-O commit cbc04aa297 ("filter only valid URL's"),
- * Colcamex Resources Inc, GPL-2.0-or-later.
+ * Colcamex Resources Inc, GPL-3.0-or-later.
  */
 package io.github.carlos_emr.carlos.documentManager;
 

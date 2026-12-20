@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Exercise the installed lab patient-search form and its real prepared query.
 // Only the runWorkflow-owned FAKE patient is changed; it is removed on exit.
 const h = require('./lib/playwright-harness');

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLEditWaitingListName2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 98,
+    "lines": 31.63,
+    "instructions": 30.94,
+    "branches": 9.26,
+    "sourceBlob": "eebb9076974387218e7687df8d677ac2bc8804bd"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

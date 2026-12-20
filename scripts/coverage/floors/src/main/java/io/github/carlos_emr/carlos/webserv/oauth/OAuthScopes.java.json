@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 269,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 20,
-    "sourceBlob": "87aca8d6c56546e93b61615663f620872f09cc67"
+    "sourceBlob": "5b634f1c355eb2056debca111bc6d0aaf579166e"
   },
-  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

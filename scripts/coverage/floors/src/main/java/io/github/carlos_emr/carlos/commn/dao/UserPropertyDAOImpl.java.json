@@ -3,40 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 129,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      95,
-      96,
-      102,
-      104,
-      105,
-      106,
-      114,
-      115,
-      116,
-      118,
-      119,
-      120,
-      121,
-      122,
-      123,
-      124,
-      125,
-      126,
-      128
-    ],
-    "missedBranchLines": [
-      62,
-      95,
-      96,
-      115,
-      119,
-      125
-    ],
-    "executableLines": 48,
-    "sourceBlob": "ecb9640c2c048f34e13ba4f3133dfc92c62988a6"
+    "sourceBlob": "586af9ab6f36fa3c11447df4a430931a509fac36"
   },
-  "evidenceSha256": "2b8543f8762aa74f40f1607f082917377e1d2af714a0d81718eb41aed7387648"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

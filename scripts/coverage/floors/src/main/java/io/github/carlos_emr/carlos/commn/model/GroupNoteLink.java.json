@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/GroupNoteLink.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 73.91,
+    "instructions": 66.15,
+    "branches": 0.0,
+    "sourceBlob": "6ed9c9ec7c5078acb6b261795cae5ab805671477"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

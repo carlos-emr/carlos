@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DataExport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 62.07,
+    "instructions": 62.86,
+    "branches": 100.0,
+    "sourceBlob": "5a9f3db2a3e6763cef54a80f95e606990c09708e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

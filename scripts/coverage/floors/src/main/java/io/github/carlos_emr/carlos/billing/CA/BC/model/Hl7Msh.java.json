@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/Hl7Msh.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 64,
+    "lines": 76.56,
+    "instructions": 71.33,
+    "branches": 100.0,
+    "sourceBlob": "e69abef0b0d235affaa98c9066dbce4040e4ff0e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportStatementWaitReadSupport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 317,
+    "lines": 88.96,
+    "instructions": 88.24,
+    "branches": 76.61,
+    "sourceBlob": "b86e63707ccfb081fe82410be17817f7d96f0e96"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

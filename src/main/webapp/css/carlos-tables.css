@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Shared rules for the JSTL tables that replaced displaytag (#5472). Sort links, the paging
  * banner (span.pagebanner, span.pagelinks) and empty-list text use displaytag's own markup and

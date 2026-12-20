@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanSequenceDAO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 73.33,
+    "instructions": 69.31,
+    "branches": 50.0,
+    "sourceBlob": "b056eac584863c23fd86ba0f1f0106492a2e96c0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

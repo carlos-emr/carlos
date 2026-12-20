@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementSearchBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 44.44,
+    "instructions": 46.77,
+    "branches": 100.0,
+    "sourceBlob": "9d820c6b9a4f7651af87becc283135bc1b702a44"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingShortcutPg2ViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 124,
+    "lines": 73.39,
+    "instructions": 80.8,
+    "branches": 94.44,
+    "sourceBlob": "30ad734f2e34954179ce6e932b2fa8bb792ba29e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAppointmentOccurrenceService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 348,
+    "lines": 95.1219512195122,
+    "instructions": 96.16639477977162,
+    "branches": 64.59627329192547,
+    "sourceBlob": "07cf79de0a05e726daee616454dce192f93a7692"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

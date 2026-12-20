@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroups2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 63.53,
+    "instructions": 64.67391304347827,
+    "branches": 61.224489795918366,
+    "sourceBlob": "874fa2fc90c410bdf48248c18a78513da4e42f39"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

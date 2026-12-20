@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAppointmentRetainedAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 92.85714285714286,
+    "instructions": 92.93286219081273,
+    "branches": 67.6470588235294,
+    "sourceBlob": "6dec4228d7f02bdecb91cc66d413407831ff7d9d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

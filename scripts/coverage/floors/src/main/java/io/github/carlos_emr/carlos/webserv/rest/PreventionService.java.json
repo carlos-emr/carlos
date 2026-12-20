@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/PreventionService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 88.89,
+    "instructions": 84.55,
+    "branches": 100.0,
+    "sourceBlob": "6532dfc1cbeda43676b7b9a133dcaf54d8a76f91"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportTargetSafetyService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 195,
+    "lines": 79.75460122699387,
+    "instructions": 80.22440392706872,
+    "branches": 59.75609756097561,
+    "sourceBlob": "dc84326fabebcd5e5f80830d5e6bf8292810e052"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

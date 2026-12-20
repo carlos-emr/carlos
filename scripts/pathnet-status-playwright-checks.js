@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Requires legacy BC tables and PATHNET_LABS=yes in a disposable installation.
 // Exercise the real Hibernate projection and patient lab list with owned labs.
 // Three owned PathNet messages: one with a final (F) result, one with a preliminary (P) result and one

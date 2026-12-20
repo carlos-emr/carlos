@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormsService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 37.93,
+    "instructions": 50.42,
+    "branches": 100.0,
+    "sourceBlob": "ae1cbdfaa8c271970f0eecdc80eace0e592171c9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

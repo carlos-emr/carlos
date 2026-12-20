@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/PrintClientLabLabel2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 94.59,
+    "instructions": 95.49,
+    "branches": 93.75,
+    "sourceBlob": "85b83983646106c596dd14fe28d4b8abcdfb5380"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

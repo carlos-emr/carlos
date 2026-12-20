@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteLinkDAO.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "4c1d7b23a32d24fd0825b4c402b2618e8126f22e"
+    "sourceBlob": "eb65d2267e8ff9f28296f703ee744e8639f24b4b"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

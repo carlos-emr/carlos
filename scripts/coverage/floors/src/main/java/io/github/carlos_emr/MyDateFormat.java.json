@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/MyDateFormat.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 253,
+    "lines": 47.83,
+    "instructions": 43.39,
+    "branches": 35.38,
+    "sourceBlob": "3449daedd23af8f1c71c82610ad108c0cad5f916"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

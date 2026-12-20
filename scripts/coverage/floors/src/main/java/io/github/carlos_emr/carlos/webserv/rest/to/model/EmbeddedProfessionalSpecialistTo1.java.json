@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EmbeddedProfessionalSpecialistTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 80,
+    "lines": 93.75,
+    "instructions": 95.0,
+    "branches": 100.0,
+    "sourceBlob": "76afc0a4d2a4ea82b898f0cf5561717a9ab982f7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

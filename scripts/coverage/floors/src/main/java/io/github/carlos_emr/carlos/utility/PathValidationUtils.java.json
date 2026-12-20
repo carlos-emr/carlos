@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/PathValidationUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 401,
+    "lines": 81.3,
+    "instructions": 82.8,
+    "branches": 100.0,
+    "sourceBlob": "b8631bbb3c50dcb63f0ff9d815c3d736c3b54a07"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Form.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 162,
+    "lines": 20.37,
+    "instructions": 21.34,
+    "branches": 9.26,
+    "sourceBlob": "1d1594762504ce14ad4f9874ce3377efe900bcc4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

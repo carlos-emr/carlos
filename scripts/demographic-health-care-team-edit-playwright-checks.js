@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Health Care Team: a new external professional added through the panel's search, then that member's Edit.
  * gap-records-health-care-team-panel covers Add and Remove of an internal provider only.

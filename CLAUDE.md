@@ -836,7 +836,10 @@ public Example2Action(SomeManager someManager) {
 - **New Files**: Use CARLOS project header (see `docs/copyright-header-carlos.md`)
 - **Modified Files**: Preserve all existing headers; optionally add modification notice for functional changes
 - **Never Remove**: Existing copyright notices - this violates GPL
-- **Never Change GPL Version**: Preserve GPL2, GPL2+, GPL3, etc. exactly as-is in each file
+- **Never Change GPL Version**: Preserve GPL2, GPL3, GPL3+, etc. exactly as-is in each file. On
+  `release/2026.08` the former GPL-2.0-or-later notices were deliberately moved to GPL-3.0-or-later;
+  new files use `GPL-3.0-or-later`, and `python3 scripts/legal/relicense_gpl3_headers.py --check` must
+  pass. Never change a GPL-2.0-only notice.
 - **Attribution**: See `NOTICE.md` for full project attribution and heritage documentation
 
 ## Healthcare Integration Standards

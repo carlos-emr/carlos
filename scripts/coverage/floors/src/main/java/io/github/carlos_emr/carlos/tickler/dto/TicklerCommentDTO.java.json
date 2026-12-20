@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/tickler/dto/TicklerCommentDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 20.51,
+    "instructions": 17.8,
+    "branches": 0.0,
+    "sourceBlob": "b5beffef53c9043cbe801d1cc3d32b92f543c44d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

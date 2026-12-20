@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Verify export coverage rulings and their exact canonical physical-schema binding.
 
 New tables require an explicit ruling. This tool never guesses patient ownership,

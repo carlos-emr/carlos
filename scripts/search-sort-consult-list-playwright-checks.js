@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The Consultations list: filters, every sortable header, and paging at the 100-row edge (wave 7, search-sort).
  * User path: Schedule > Consultations (encounter/ViewConsultation) > Start / End dates, "Search on" radios, Include

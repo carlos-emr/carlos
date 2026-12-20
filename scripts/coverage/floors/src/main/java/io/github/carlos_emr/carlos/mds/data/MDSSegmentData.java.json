@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSSegmentData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 120,
+    "lines": 92.5,
+    "instructions": 92.6,
+    "branches": 79.17,
+    "sourceBlob": "f8d7827c5bac3226e39ece68235e40af2d983ba3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ResourceStorage.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 36.67,
+    "instructions": 38.16,
+    "branches": 100.0,
+    "sourceBlob": "7f6c36ed50e458f980c9895c61fa9cc838d1de1e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

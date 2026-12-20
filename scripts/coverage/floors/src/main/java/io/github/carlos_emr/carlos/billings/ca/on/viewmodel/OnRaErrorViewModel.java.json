@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/OnRaErrorViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 93.55,
+    "instructions": 84.15,
+    "branches": 66.67,
+    "sourceBlob": "e4557f34b5cc9af6b15963ec12284c8dc9674fee"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

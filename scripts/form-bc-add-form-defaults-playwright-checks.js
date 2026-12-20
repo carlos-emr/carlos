@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Issue #5051 (BC installs only): a new BC install offers the current antenatal record, BC-AR 2020, in the E-Chart's
  * Forms menu, not the older BC-AR and BC-AR 2007. bc/V1.0.59.4 makes that change while the four BC antenatal rows

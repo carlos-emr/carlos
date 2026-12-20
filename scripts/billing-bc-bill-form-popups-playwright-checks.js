@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * BC billing popups: the bill form's diagnosis reference and referral-doctor search, and the private receipt's
  * bill-to address book. The other BC bill checks fill the codes by hand or through the fee and diagnosis searches;

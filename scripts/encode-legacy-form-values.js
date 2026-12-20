@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Codemod for issue #5090: encode every saved value a legacy encounter-form page prints back into its
 // boxes, for the context it is printed in (see scripts/lib/legacy-form-encoding.js for the rules).
 //

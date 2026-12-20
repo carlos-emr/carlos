@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -63,7 +63,7 @@
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <fmt:message key="demographic.demographicswipe.confirmReplace" var="replaceMessage"/>
     <fmt:message key="demographic.demographicswipe.cannotApply" var="cannotApply"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/card-confirm.js" integrity="sha384-dnCL+op+b8tSTUp/CtBXI7Tzc2C8fJFHuOnvACYIy+pxju97SetBaozfnV0c0zyy"
+    <script src="${pageContext.request.contextPath}/js/demographic/card-confirm.js" integrity="sha384-4ps0RhexwtPh2KJWHRipXs4MrLB70MtCGByGcqeA86nfztzrAvOPGQQVuJs2JFbb"
                 data-cannot-apply="${carlos:forHtmlAttribute(cannotApply)}"
                 data-replace-message="${carlos:forHtmlAttribute(replaceMessage)}"></script>
     <style>

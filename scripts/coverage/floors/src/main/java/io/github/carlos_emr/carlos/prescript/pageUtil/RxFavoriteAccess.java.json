@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteAccess.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 100.0,
+    "instructions": 97.53,
+    "branches": 88.89,
+    "sourceBlob": "caf93ff953af54b53126a29842cb1790fecddf25"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

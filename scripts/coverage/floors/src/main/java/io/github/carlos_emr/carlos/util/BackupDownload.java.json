@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/BackupDownload.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 49,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      82
-    ],
-    "executableLines": 9,
-    "sourceBlob": "6946c48d79cf782fea8e0bd64fa1506e233a7588"
+    "sourceBlob": "02441d63fc8da2336c39a8774a456162225ead1c"
   },
-  "evidenceSha256": "51b87908912c3ee157ecbfa20e9bd086db8a86bae0990805255d8893a0ac34dd"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

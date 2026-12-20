@@ -69,7 +69,7 @@ const formScripts = [
 ];
 
 test('the form host pins every external script and the form stylesheet to the shipped bytes', () => {
-    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js', ...formScripts, 'js/native-forms/native.js?v=3']);
+    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js?v=2', ...formScripts, 'js/native-forms/native.js?v=3']);
 });
 
 test('the specialized host independently pins every shared and specialized asset to the shipped bytes', () => {

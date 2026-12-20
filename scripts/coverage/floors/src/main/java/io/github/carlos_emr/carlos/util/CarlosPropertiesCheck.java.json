@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/CarlosPropertiesCheck.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 83.33,
+    "instructions": 75.0,
+    "branches": 44.44,
+    "sourceBlob": "af8b07aaa0a38a3b75cd516210e266fc314379b9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

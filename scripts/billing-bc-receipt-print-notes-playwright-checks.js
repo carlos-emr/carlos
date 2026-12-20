@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * The BC private bill receipt's Print and Print With Notes (billReceipt.jsp). Both print the receipt; Print switches
  * the print stylesheet to billReceiptPrint.css, which leaves out the Billing Notes box, and Print With Notes to

@@ -3,10 +3,11 @@
   "path": "src/main/java/db/migration/common/V1_0_59_72__Convert_phone_numbers.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 27,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1953ec1e5ac3d083d55ecf69113ec019e4e56e60"
+    "sourceBlob": "ded8cd492f19ed6c513be76d035373e4eb7b7f1c"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

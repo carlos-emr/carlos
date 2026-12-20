@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // The layout editor's saving (chartspace-editor.js): what an answer that arrives late may still
 // change, and what is waited for before the template editor is left.
 const assert = require('node:assert/strict');

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 # Modified by the CARLOS EMR Project in 2026 to preserve the missing Date
 # Received on documents imported from OSCAR 19.

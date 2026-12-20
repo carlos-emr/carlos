@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 // Install listeners on the controls present in this rendering, including JSP fragments.
 // A body load event is delivered to window.
 (function () {

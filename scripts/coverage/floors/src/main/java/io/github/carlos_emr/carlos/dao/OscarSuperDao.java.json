@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dao/OscarSuperDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 8.7,
+    "instructions": 5.41,
+    "branches": 0.0,
+    "sourceBlob": "3c3d357e002570366adce50d5428b63089671d76"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

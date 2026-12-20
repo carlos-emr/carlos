@@ -3,21 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockAction.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 89,
     "lines": 100.0,
     "instructions": 98.95615866388309,
     "branches": 95.45454545454545,
-    "missedLines": [
-      96,
-      97,
-      210
-    ],
-    "missedBranchLines": [
-      187,
-      191,
-      209
-    ],
-    "executableLines": 89,
-    "sourceBlob": "d4debf7f888b5b0c209c9a7e03a6246c72979af0"
+    "sourceBlob": "cb6a12977411d3244f69c3e4eca3d8850ae1e50c"
   },
-  "evidenceSha256": "ad667dcafe2cc2ce37dfc449c0a435cbc068b38b83e43033f6ad89e55f939129"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

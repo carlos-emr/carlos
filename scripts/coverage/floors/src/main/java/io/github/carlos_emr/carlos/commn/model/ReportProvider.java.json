@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ReportProvider.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 75.0,
+    "instructions": 73.68,
+    "branches": 100.0,
+    "sourceBlob": "05c171add1dac2d369b09043b40b844ca60f0bcb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

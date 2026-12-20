@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Log in through the UI, then exercise the legacy pharmacy JSON search contract.
 // This is an authenticated endpoint regression, not a pharmacy editor UI test.
 // The newer fax picker uses literal LIKE matching; it must not change this

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgEncounterPdfComposer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 69,
     "lines": 98.55072463768116,
-    "instructions": 96.49805447470817,
+    "instructions": 96.5,
     "branches": 100.0,
-    "sourceBlob": "6cfd4fd0557a1444053f37acb2e6d6f9576a44f6"
+    "sourceBlob": "102304b9fbad6b2853dc5e5a610518af1a3942fe"
   },
-  "evidenceSha256": "e72058bf1ccb95bd937c561fbe1941d76b04da2c1fb10d9f7aa0b2bf60f6afaf"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

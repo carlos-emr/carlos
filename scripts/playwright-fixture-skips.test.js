@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Issue #4412: four browser checks failed on a freshly installed package for want
  * of a fixture the install never had. A missing fixture is a SKIP (exit 2, #3313)

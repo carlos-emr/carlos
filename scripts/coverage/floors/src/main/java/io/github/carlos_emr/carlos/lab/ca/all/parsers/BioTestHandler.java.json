@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/BioTestHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 351,
+    "lines": 15.95,
+    "instructions": 15.94,
+    "branches": 9.42,
+    "sourceBlob": "ca949a5567f593f58b67c4b6b822a787816dbc78"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/ExistingAppointmentFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 14,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1c5e010b57b0907e2d011f6e11467b8643f45e31"
+    "sourceBlob": "e867354b3f2f68b007982cef782a6c2248039bb2"
   },
-  "evidenceSha256": "93d5e7fc9cce4b0fd791c3bdd430ca7a7f8e22eb73df5e65e94b007dc17c32e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

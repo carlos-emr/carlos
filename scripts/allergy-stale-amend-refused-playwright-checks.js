@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Issue #4410 item 1: an amendment of an allergy that is no longer active is refused, and the
  * clinician keeps their entries and is told to review the current list.

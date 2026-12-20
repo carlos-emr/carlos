@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/UploadLoginText2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 121,
+    "lines": 88.43,
+    "instructions": 86.72,
+    "branches": 72.86,
+    "sourceBlob": "b5d3a9857146e5b0bef329b0c2e41f1e8cbb3511"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * The edit popup's "No show" and "Cancel Appt" buttons. Both post the form to appointment/UpdateRecord
  * with buttoncancel set, a branch of AppointmentUpdateRecord2Action that changes only the status.

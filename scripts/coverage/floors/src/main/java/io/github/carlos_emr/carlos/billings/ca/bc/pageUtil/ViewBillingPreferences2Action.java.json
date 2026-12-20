@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingPreferences2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 107,
+    "lines": 72.9,
+    "instructions": 74.32,
+    "branches": 42.86,
+    "sourceBlob": "e153ae53012d7281e0d8afc6b45cd7e8d5e9f0db"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

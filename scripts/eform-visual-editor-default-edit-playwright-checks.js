@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Administration ▸ Forms/eForms ▸ Manage eForms: the Edit pencil opens the Visual eForm Editor for a
  * form the visual editor owns, pre-loaded and inside the Administration panel, and keeps the HTML

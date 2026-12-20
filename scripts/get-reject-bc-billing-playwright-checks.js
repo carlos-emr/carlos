@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * GET-rejection sweep, BC billing (issue #4439, task 3). Every BC billing write must refuse a GET or HEAD before it
  * changes anything: the session cookie is SameSite=Lax and CSRFGuard checks only POSTs, so a write that runs on a GET

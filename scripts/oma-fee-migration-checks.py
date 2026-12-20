@@ -6,7 +6,7 @@ Run from a checkout with a MariaDB account allowed to create/drop test databases
 Set MYSQL_DEFAULTS_FILE to an existing client option file when credentials are needed.
 Only a newly created, randomly named database is changed; it is removed on completion.
 """
-# Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
 import os
 from pathlib import Path
 import re

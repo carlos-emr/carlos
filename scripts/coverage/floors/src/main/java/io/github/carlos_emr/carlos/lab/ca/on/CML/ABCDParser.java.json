@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/ABCDParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 297,
+    "lines": 84.18,
+    "instructions": 83.88,
+    "branches": 62.79,
+    "sourceBlob": "38734aaa9d05637313d8570b5143896b09b8e386"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

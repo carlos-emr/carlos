@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/FullPathReWrite.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 67,
+    "lines": 92.54,
+    "instructions": 95.14,
+    "branches": 97.14,
+    "sourceBlob": "0547f76b7684d5199b273ac51c346b18591435ba"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

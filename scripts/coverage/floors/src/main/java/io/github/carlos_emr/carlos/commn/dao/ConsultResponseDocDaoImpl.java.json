@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultResponseDocDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 36,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "a87249e0ef781b65b3d15843d70ce77e60dc3b8d"
+    "sourceBlob": "13e1cb2cfb121234e6ef094902d020d83aad1a94"
   },
-  "evidenceSha256": "5a271bf5f1e243f5dfdc2175847cf9d7584af12bfb243f12a9e8161eb2f114a6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

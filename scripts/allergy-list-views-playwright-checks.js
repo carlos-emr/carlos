@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // allergy-list-views: the allergy list's Active / All / Inactive views and Reactivate.
 // User path: E-Chart ▸ Allergies (rx/showAllergy) ▸
 //   1. the default Active view lists the active allergy only, with its Inactivate and Modify links;

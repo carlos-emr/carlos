@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicListSearch.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 83.33,
+    "instructions": 84.62,
+    "branches": 59.09,
+    "sourceBlob": "bcf714e09c9327e75118d210122fb19098313383"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

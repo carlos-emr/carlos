@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/JointAdmissionDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 13,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "53e767ba61152c91aa7dbc11a83c5890c4296ad1"
+    "sourceBlob": "8000927790a3807d6231f46d22da39597597cf16"
   },
-  "evidenceSha256": "270f7262acedf209090f843d19daef9ec922b3dcf44e072a591b7701e3e4ee15"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

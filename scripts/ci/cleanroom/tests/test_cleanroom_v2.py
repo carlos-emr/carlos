@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Unit tests for Clean-Room v2 tooling (Batch 0, r2.1 Option B)."""
 from __future__ import annotations
 

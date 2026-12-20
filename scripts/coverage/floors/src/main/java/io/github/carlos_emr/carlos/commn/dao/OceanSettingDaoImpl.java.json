@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OceanSettingDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 96.3,
+    "instructions": 94.9,
+    "branches": 62.5,
+    "sourceBlob": "a8ceafbde47f49ca5e732a882643a8a7d4253905"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

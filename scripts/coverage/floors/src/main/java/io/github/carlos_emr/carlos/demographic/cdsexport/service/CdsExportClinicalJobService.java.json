@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicalJobService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 82,
+    "lines": 97.6470588235294,
+    "instructions": 97.0059880239521,
+    "branches": 67.86,
+    "sourceBlob": "50806f983f9d55a1499337376f531ecc393e3da4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

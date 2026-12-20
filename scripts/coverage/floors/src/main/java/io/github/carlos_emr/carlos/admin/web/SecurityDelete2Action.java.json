@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityDelete2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 59,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6e346a2c8cf0e63236ff286c8deaa3149fd76d8a"
+    "sourceBlob": "7686c9f5b1a32857fcbbb4a81cb1c53484194026"
   },
-  "evidenceSha256": "180c705a3a770686c933b547ae129ce95c46a1cbd087546fe47e8f24b8b46eee"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

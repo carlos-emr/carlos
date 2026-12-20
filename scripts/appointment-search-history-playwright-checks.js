@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Appointment search and appointment history, entered the way a clinician does:
  *   Schedule ▸ provider column header ▸ "S" (Search view) ▸ appointment/appointmentsearch

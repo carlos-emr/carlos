@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicAccessory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 62.5,
+    "instructions": 65.0,
+    "branches": 100.0,
+    "sourceBlob": "91d5069ab2d1c9b7b612131a6658155e53ce2678"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

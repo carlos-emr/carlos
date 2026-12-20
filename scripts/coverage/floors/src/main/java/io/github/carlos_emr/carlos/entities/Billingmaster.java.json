@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/entities/Billingmaster.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 276,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7c1d9c30b832e55ba077911064cfa96781a02d74"
+    "sourceBlob": "f5a9de5ea67d8594fd1825f066dabb9765e6218e"
   },
-  "evidenceSha256": "53f202a7960a3cc605fa6569b0290717ce19c4a3d461646bc6cab8b3e1fe23c3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

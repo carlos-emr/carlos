@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentTextBoxes2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 91.11,
+    "instructions": 91.84,
+    "branches": 92.86,
+    "sourceBlob": "84ed443e82546aeb3af446fdd2d6f1f67065ccb7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

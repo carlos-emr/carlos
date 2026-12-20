@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CdsEmbeddedLabDocument.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 89,
+    "lines": 100.0,
+    "instructions": 98.7,
+    "branches": 89.71,
+    "sourceBlob": "2a665aae802407552d2ff52c0b10a02af2727bf8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

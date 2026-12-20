@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctSaveEncounter2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "d8d5ccea308e43486c930dc4e38fa0dc45ba6be9",
-    "lines": 21.428571428571427,
-    "instructions": 14.838709677419354,
-    "branches": 27.272727272727273
+    "executableLines": 179,
+    "lines": 44.13,
+    "instructions": 42.2,
+    "branches": 53.52,
+    "sourceBlob": "d73ebadd39db6b4a01cc9a48b9dd9594e2516404"
   },
-  "evidenceSha256": "e899ecfb32e3881c56bb3277fa710b661a1ba480b90fcecf672b3f5e3af8fead"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

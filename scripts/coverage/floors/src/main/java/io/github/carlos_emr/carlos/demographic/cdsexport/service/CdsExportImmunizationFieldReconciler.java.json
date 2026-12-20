@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 356,
+    "lines": 92.7,
+    "instructions": 93.85,
+    "branches": 76.61016949152543,
+    "sourceBlob": "5f7856919be1219dc9b9d53a0819f94690a79b38"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

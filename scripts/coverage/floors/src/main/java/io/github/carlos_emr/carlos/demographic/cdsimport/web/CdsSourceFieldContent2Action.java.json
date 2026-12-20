@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsSourceFieldContent2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 89.47,
+    "instructions": 92.31,
+    "branches": 80.0,
+    "sourceBlob": "9b5c953cc5973d7de5546c3e7f9604ff9e820c16"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

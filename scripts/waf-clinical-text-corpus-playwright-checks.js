@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Real clinical prose saves through the packaged front door on every route that has a prose WAF
  * exclusion (coverage plan: waf-clinical-text-corpus).

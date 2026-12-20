@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerRisk.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 28,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 4,
-    "sourceBlob": "1f3e710dc93ad780002294eefb77411c64495d89"
+    "sourceBlob": "b36b452aea53782db5b5186b17625c77c0772da9"
   },
-  "evidenceSha256": "8c95903a71867ca128e099c6625f73b0e14e802a0c4e5ae309730aa1e3c5c9e0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

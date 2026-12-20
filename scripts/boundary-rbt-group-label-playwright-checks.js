@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Special characters in a Report by Template group name (wave 6, boundary values).
  * User path: Schedule > Administration > Reports > Report by Template > Template Groups > type a group name > Add Group.

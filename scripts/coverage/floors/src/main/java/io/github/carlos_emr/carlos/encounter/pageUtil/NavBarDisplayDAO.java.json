@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/NavBarDisplayDAO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 214,
+    "lines": 66.82,
+    "instructions": 67.02,
+    "branches": 34.85,
+    "sourceBlob": "71b0ffe7dfbc29ea01096774ace8e9afba26359a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

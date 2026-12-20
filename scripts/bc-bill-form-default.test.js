@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // The BC bill form chooses its billing form (the code table) from default_view, the clinic's Billing Settings and the
 // provider's preference. The packaged default_view is the Ontario form code MFP, which no BC install has, so on a new
 // BC install none of them named a form, the bill carried none, and the form's reload after choosing the billing

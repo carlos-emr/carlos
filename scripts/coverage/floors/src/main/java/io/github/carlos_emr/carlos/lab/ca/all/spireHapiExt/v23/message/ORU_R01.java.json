@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/spireHapiExt/v23/message/ORU_R01.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 30.0,
+    "instructions": 22.22,
+    "branches": 0.0,
+    "sourceBlob": "b2ba00c5c7b9bce8afb7f854e7ef4fedf68c76f2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

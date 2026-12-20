@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/ConversionUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 96.55,
+    "instructions": 98.1,
+    "branches": 94.44,
+    "sourceBlob": "25b55f5582aac8c2c87bf1b9c6340d6bc6aa622e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

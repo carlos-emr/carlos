@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Read-only, offline Ontario V03 outgoing claim checks for solo physicians.
 
 Use python3 -I scripts/ohip_outgoing.py FILE_OR_DIRECTORY

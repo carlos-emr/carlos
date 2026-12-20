@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Schedule > Report > Waiting List > patient row Make Appointment > Flip View
 // > free slot > Add. Navigation variants use Next Month or the provider picker.
 // MANUALLY_CLEANUP_WL=yes must mirror that optional server property, as in

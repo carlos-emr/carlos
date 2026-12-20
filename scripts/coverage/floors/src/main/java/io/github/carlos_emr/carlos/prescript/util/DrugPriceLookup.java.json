@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugPriceLookup.java",
   "kind": "floor",
   "floor": {
-    "lines": 50.0,
-    "instructions": 50.0,
+    "executableLines": 69,
+    "lines": 88.41,
+    "instructions": 83.74,
     "branches": 100.0,
-    "sourceBlob": "cd209ff88cd05200ac045b856ad5f95d41036c6f"
+    "sourceBlob": "d4e5c3ab6de9c9349152c98ca96e087043bb52e8"
   },
-  "evidenceSha256": "f755970f411b0ac096c337a665b6d94d61c6576249f5517c7857006ea54a71f7"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

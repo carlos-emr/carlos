@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 151,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 72.22222222222223,
-    "sourceBlob": "08b86c9199f91fdd54f2165ce85c3cccf5dd4c0b"
+    "branches": 75.0,
+    "sourceBlob": "a03599970280417b625f4ae086902277c0a07e1d"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

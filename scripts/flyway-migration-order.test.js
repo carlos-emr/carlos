@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 // Proposal: databases built from this branch must be able to take every later migration.
 // Merge order is kept in scripts/flyway-merge-order.txt (see its header).
 const assert = require('node:assert/strict');

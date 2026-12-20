@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/AcceptableUseAgreementManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 126,
+    "lines": 57.14,
+    "instructions": 62.98,
+    "branches": 53.85,
+    "sourceBlob": "6d4eae4454b253d9a9754fcaa99fef6cb8ad948b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

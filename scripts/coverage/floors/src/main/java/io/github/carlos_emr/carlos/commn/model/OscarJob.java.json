@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/OscarJob.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 85.29,
+    "instructions": 84.15,
+    "branches": 100.0,
+    "sourceBlob": "9e95e5f6df3eeba831ef94afb654b669854c3f70"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

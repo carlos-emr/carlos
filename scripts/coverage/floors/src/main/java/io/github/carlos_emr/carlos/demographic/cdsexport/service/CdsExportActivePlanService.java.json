@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportActivePlanService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 96.55172413793103,
+    "instructions": 97.54601226993866,
+    "branches": 86.67,
+    "sourceBlob": "1a107eec4809b7fd39e1a480f3bcc9eedfb32199"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

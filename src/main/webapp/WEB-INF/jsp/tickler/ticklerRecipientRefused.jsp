@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%--
 Purpose: Machine-readable refusal of a Tickler recipient that is no longer active.
 Features: HTTP 400 and the tickler-recipient-refused marker let ticklerAdd.jsp

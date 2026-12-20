@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PreviewPatientLetter2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.81818181818181,
-    "instructions": 85.53719008264463,
+    "executableLines": 66,
+    "lines": 81.82,
+    "instructions": 85.54,
     "branches": 63.333333333333336,
-    "sourceBlob": "4e7d64274da982b6adb0ad7965f25670336d9817"
+    "sourceBlob": "64b77d9abdc6958961f147176e7c546de9ccc180"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }
