@@ -10,6 +10,7 @@ name:LICENSE*                      # licence texts, not notices
 name:COPYING*                      # licence texts, not notices
 src/main/webapp/gpl.txt            # licence text
 src/main/webapp/GPL-pt_BR.txt      # licence text
+src/main/webapp/lgpl.txt           # licence text
 docs/archive/3RDPARTYLICENSES      # third-party licence texts
 docs/legal/relicensing/*           # relicensing records quote earlier licences verbatim
 docs/security/cleanroom/*          # sealed clean-room records (owner decision 5)
