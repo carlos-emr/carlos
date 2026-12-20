@@ -1284,7 +1284,9 @@ rule('N13', 'Defect: on an eye product, a supply line with a count after directi
            messages(adds=(STEP_MESSAGE,))))
 
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',
-     'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye.',
+     'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye. '
+     'When another route code is written before a dotted `p.o.` ("2 supp p.o."), the base parser saved '
+     'that code; `PO` is saved now because PO comes first in the base priority order (Task 5).',
      'PR #7327 item 3',
      lambda row: bool(DOTTED_PO.search(row.sig) or PER_OS.search(row.sig)),
      lambda row: row.now['route'].upper() == 'PO' and row.base['route'].upper() != 'PO',
