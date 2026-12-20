@@ -95,6 +95,10 @@
                            onclick="return openHrmReportWindow('${carlos:forHtmlAttribute(reportUrl)}');">
                             ${carlos:forHtml(doc.reportType)}
                         </a>
+                        <c:set var="eNotif" value="${requestScope.hrmENotificationsById[doc.id]}"/>
+                        <c:if test="${not empty eNotif && eNotif.eNotification()}">
+                            <span class="badge text-bg-info ms-1"><fmt:message key="hrm.enotification.badge"/></span>
+                        </c:if>
                     </td>
                     <td>${carlos:forHtml(doc.description)}</td>
                     <td>${carlos:forHtml(doc.reportStatus)}</td>
