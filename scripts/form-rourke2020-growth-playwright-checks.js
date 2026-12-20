@@ -580,6 +580,7 @@ async function workflow(s, { select = validatePin(), sex = PATIENT_SEX, birthDat
         const body = await response.body();
         await route.fulfill({ response, body });
         seen.push({ status: response.status(), type: response.headers()['content-type'] || '',
+          revision: new URL(route.request().url()).searchParams.get('formId'),
           disposition: response.headers()['content-disposition'] || '', body });
       } catch (error) {
         seen.push({ status: 0, type: '', body: Buffer.alloc(0), error: error.message.split('\n')[0] });
@@ -1111,9 +1112,14 @@ async function workflow(s, { select = validatePin(), sex = PATIENT_SEX, birthDat
     const graphName = name => (name === 'length' ? 'Length and Weight' : 'Head Circumference');
     const fetchGraph = async name => {
       const answer = await answerTo(entry, isFormAnswer, () => links[name].click({ noWaitAfter: true }));
-      const url = await claims.reaching(() => links[name].evaluate(a => (a.getAttribute('onclick').match(/'([^']*\/form\/formname\?[^']*)'/) || [])[1]));
-      claims.precondition(url, 'the graph link carries no address');
-      return { body: assertPdf(answer, `the ${graphName(name)} graph`), url };
+      const address = await claims.reaching(() => links[name].getAttribute('data-graph-url'));
+      claims.precondition(address, 'the graph link carries no address');
+      const revision = await page.locator('form#frmP1 [name="formId"]').inputValue();
+      h.assert(answer.revision === revision && Number(revision) > 0,
+        'the graph request should use the confirmed form revision');
+      const url = new URL(address, page.url());
+      url.searchParams.set('formId', revision);
+      return { body: assertPdf(answer, `the ${graphName(name)} graph`), url: url.href };
     };
     await conclude(entry, 'graph', async () => {
       await openTab(page, 0);

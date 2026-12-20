@@ -190,13 +190,23 @@ function legacyVisit(year, id) {
   const tools = fs.readFileSync(path.join(web, 'js/native-forms/tools.js'), 'utf8');
   const shared = name => fs.readFileSync(path.join(web, 'share/javascript/forms', name + '.js'), 'utf8');
   const section = (start, end) => jsp.slice(jsp.indexOf(start), jsp.indexOf(end, jsp.indexOf(start)));
+  const setup = section('function init() {', '\n        }').replaceAll(/<%=.*?%>/g, '') + '\n}';
   const actions = (section('function reset()', 'function checkMeasures()') +
+    section('function resetDate(textbox)', 'var ageUnits') + setup +
     section('let validationFailedMessage =', 'let limitRowsTextAreas =')).replaceAll(/<fmt:message [^>]*\/>/g, 'Confirm')
     .replaceAll('<%=request.getContextPath()%>', '/carlos').replaceAll('<%=project_home%>', 'carlos');
   const handlers = {};
   const requests = [], history = [], manual = [], graphs = [], popups = [], redirects = [], exits = [];
   const status = {getClientRects: () => [{}], setAttribute(key, value) { this[key] = value; }};
   const note = {name: 'note', type: 'text', value: 'First'};
+  const prompts = [], changes = [];
+  const links = Array.from({length: 8}, () => ({hidden: id <= 0}));
+  const spaces = id <= 0 ? links.map(() => ({remove() { this.removed = true; }})) : [];
+  const date = {name: 'p1_date1w', type: 'text', value: '07/04/2026',
+    dispatchEvent(event) {
+      changes.push([event.type, event.bubbles]);
+      if (event.bubbles) handlers[event.type](event);
+    }};
   const choice = (name, checked) => ({name, type: 'radio', value: 'on', defaultChecked: checked, checked});
   const hint = choice('p2_eyesNotDiscussed', false);
   hint.checked = true;
@@ -207,7 +217,7 @@ function legacyVisit(year, id) {
     ['demographic_no', '555005'], ['appointmentNo', '455'], ['csrf', 'fake+&='], ['flag', 'a'], ['flag', 'b']]) {
     fields.push({name, type: 'hidden', value});
   }
-  fields.push(note, hint, no, prior);
+  fields.push(note, hint, no, prior, date);
   fields.namedItem = name => fields.find(field => field.name === name);
   class Snapshot extends FormData {
     constructor() {
@@ -220,7 +230,13 @@ function legacyVisit(year, id) {
   }
   const location = {origin: 'https://example.invalid', assign: url => redirects.push(url)};
   const form = {elements: fields, action: '/original',
-    dataset: {pendingSave: 'Wait here', failedSave: 'Please retry', staleAutosave: 'Stale autosave', staleSave: 'Stale save',
+    openSaved: true,
+    querySelectorAll(selector) {
+      if (selector === '[data-graph-placeholder]') return spaces.filter(space => !space.removed);
+      assert.equal(selector, '[data-saved-graph][hidden]');
+      return links.filter(link => link.hidden);
+    },
+    dataset: {savedReport: 'Only saved entries. Continue?', pendingSave: 'Wait here', failedSave: 'Please retry', staleAutosave: 'Stale autosave', staleSave: 'Stale save',
       newerEdits: 'Newer edits', unconfirmedSave: 'Not confirmed', savedForm: 'Saved'},
     addEventListener(name, fn) { handlers[name] = fn; },
     dispatchEvent(event) { return event.type === 'submit' && event.cancelable && !this.cancel; },
@@ -259,18 +275,25 @@ function legacyVisit(year, id) {
   const progress = {};
   const ctx = vm.createContext({
     document: {forms: {0: form, frmP1: form}, baseURI: 'https://example.invalid/carlos/form/',
-      getElementById: key => ({frmP1: form, rourkeSaveStatus: progress})[key], getElementsByName: () => [status]},
-    location, SubmitEvent: Event,
-    window: {location, addEventListener(name, callback) { handlers[name] = callback; },
+      getElementById: key => ({frmP1: form, rourkeSaveStatus: progress, p1_date1w: date})[key], getElementsByName: () => [status]},
+    location, Event, SubmitEvent: Event,
+    setDefaultValues() {}, calcAge() {}, calcDefaultCurUnit() {}, adjustSizes() {},
+    window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
       open: (...args) => { popups.push(args); }, history: {replaceState: (...args) => history.push(args)}},
     checkMeasures: () => true, confirm: () => true, popPage: url => graphs.push(new URL(url)),
     setInterval() {}, clearInterval() {}, FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
   });
   const saver = vm.runInContext([tools, shared('forms-timed-autosave'), shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
+  ctx.init();
+  const warns = () => {
+    const event = new Event('beforeunload', {cancelable: true});
+    saver.promptSaveBeforeClose(event);
+    return event.defaultPrevented;
+  };
   const graph = () => ctx.onGraph('/form?formId=' + id + '&__cfgfile=a&__cfgfile=b', 'growth');
   return {form, prior, no, hint, note, handlers, saver, requests, history, manual, graphs, popups, status, ctx,
-    redirects, exits, graph, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
+    redirects, exits, graph, links, spaces, date, changes, prompts, warns, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -382,7 +405,115 @@ for (const year of [2017, 2020]) {
     assert.deepEqual(f.redirects, []);
     assert.equal(f.saver.changed, false);
   });
+
+  test('Rourke ' + year + ' retains a visit date cleared during save and confirms opening a saved report or graph', () => {
+    const f = legacyVisit(year, 0);
+    assert.ok(f.links.every(link => link.hidden));
+    f.edit();
+    f.submit();
+    assert.equal(f.requests[0].body.get('p1_date1w'), '07/04/2026');
+    if (year === 2020) f.ctx.resetDateUsingID('p1_date1w');
+    else f.ctx.resetDate(f.date);
+    assert.deepEqual(f.changes, [['change', true]]);
+    assert.equal(f.date.value, '');
+    f.requests[0].answer(18);
+    assert.equal(f.saver.changed, true);
+    assert.equal(f.warns(), true);
+    assert.ok(f.links.every(link => !link.hidden));
+    assert.ok(f.spaces.every(space => space.removed));
+    f.form.openSaved = false;
+    assert.equal(f.ctx.onPrint(), false);
+    f.graph();
+    assert.deepEqual(f.prompts, [f.form.dataset.savedReport, f.form.dataset.savedReport]);
+    assert.equal(f.form.action, '/original');
+    assert.deepEqual([...f.popups, ...f.graphs], []);
+    f.form.openSaved = true;
+    assert.equal(f.ctx.onPrint(), true);
+    f.graph();
+    assert.equal(f.graphs[0].searchParams.get('formId'), '18');
+    assert.equal(f.prompts.length, 4);
+    assert.equal(f.warns(), true);
+    f.submit();
+    assert.equal(f.requests[1].body.get('p1_date1w'), '');
+    f.requests[1].answer(19);
+    f.handlers.keydown(new Event('keydown'));
+    assert.equal(f.warns(), false);
+    assert.equal(f.ctx.onPrint(), true);
+    f.graph();
+    assert.equal(f.graphs[1].searchParams.get('formId'), '19');
+    assert.equal(f.prompts.length, 4);
+  });
+
+  test('Rourke ' + year + ' detects silent clinical changes during and after timed saves', () => {
+    const f = legacyVisit(year, 12);
+    f.edit();
+    f.submit();
+    f.date.value = '';
+    f.prior.checked = false;
+    f.requests[0].answer(13);
+    assert.equal(f.saver.changed, true);
+    assert.equal(f.warns(), true);
+    f.submit();
+    assert.equal(f.requests[1].body.get('__clearedChoices'), f.prior.name);
+    assert.equal(f.requests[1].body.get('p1_date1w'), '');
+    f.form.elements.namedItem('csrf').value = 'renewed';
+    f.requests[1].answer(14);
+    assert.equal(f.warns(), false);
+    f.note.value = 'Silent entry';
+    f.saver.timerIncrement();
+    f.saver.timerIncrement();
+    assert.equal(f.requests[2].body.get('note'), 'Silent entry');
+    assert.equal(f.requests[2].body.get('formId'), '14');
+    f.requests[2].answer(15);
+    assert.equal(f.warns(), false);
+    f.date.value = '08/04/2026';
+    assert.equal(f.warns(), true);
+  });
 }
+
+test('only confirmed saves expose new visit graphs, including when a manual exit retains recent edits', async () => {
+  const refused = legacyVisit(2017, 0);
+  refused.edit();
+  refused.submit();
+  refused.requests[0].answer(13, '?formId=14');
+  assert.ok(refused.links.every(link => link.hidden));
+  assert.ok(refused.spaces.every(space => !space.removed));
+  const f = legacyVisit(2020, 0);
+  f.ctx.onSaveExit();
+  f.note.value = 'Recent entry';
+  f.manual[0].respond({action: 'exit', patient: 555005, formId: 18});
+  await settle();
+  assert.ok(f.links.every(link => !link.hidden));
+  assert.ok(f.spaces.every(space => space.removed));
+  assert.deepEqual(f.exits, []);
+  f.graph();
+  assert.equal(f.prompts.length, 1);
+  assert.equal(f.graphs[0].searchParams.get('formId'), '18');
+  assert.equal(f.warns(), true);
+});
+
+test('the date shortcuts synchronize Flatpickr and send one bubbling change per clear', () => {
+  for (const year of [2017, 2020]) {
+    const f = legacyVisit(year, 12);
+    let closed = 0;
+    f.date._flatpickr = {
+      setDate(value, fire) {
+        assert.equal(value, null);
+        assert.equal(fire, true);
+        f.date.value = '';
+        f.date.dispatchEvent(new Event('change', {bubbles: true}));
+      },
+      close() { closed++; },
+    };
+    if (year === 2020) {
+      f.ctx.resetDateUsingID('p1_date1w');
+      f.ctx.resetDateUsingID('p1_date1w');
+    } else f.ctx.resetDate(f.date);
+    assert.equal(closed, 1);
+    assert.deepEqual(f.changes, [['change', true]]);
+    assert.equal(f.warns(), true);
+  }
+});
 
 function assertRetained(f, message) {
   const data = f.snapshot();

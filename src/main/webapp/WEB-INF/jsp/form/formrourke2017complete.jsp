@@ -117,7 +117,7 @@
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js" integrity="sha384-/BBVfEDQbeMxjNQxCpr3xEShNY/BR/ch2+UTzEBaEJXNVxudQi7oo1Euqnkr6bG9"></script>
     <script type="text/javascript"
-            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=3"></script>
+            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=4"></script>
     <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=3"></script>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->
@@ -287,7 +287,7 @@
         }
 
         function onGraph(url, name) {
-            if (formsTimedAutosaver?.actionPending()) return false;
+            if (formsTimedAutosaver?.reportBlocked()) return false;
             if (checkMeasures()) {
                 const graph = new URL(url, document.baseURI);
                 graph.searchParams.set('formId', document.forms.frmP1.elements.namedItem('formId').value);
@@ -302,7 +302,7 @@
         }
 
         function onPrintAll() {
-            if (formsTimedAutosaver?.actionPending()) return false;
+            if (formsTimedAutosaver?.reportBlocked()) return false;
             const notice = document.getElementById('unavailable-print');
             if (notice && !window.confirm(notice.textContent)) return false;
 
@@ -380,6 +380,7 @@
                 if (confirm("Are you sure you want to change " + weight + " pounds to " + weightM + "kg?")) {
                     //document.forms[0].c_ppWt.value = weightM;
                     obj.value = weightM;
+                    obj.dispatchEvent(new Event('change', {bubbles: true}));
                 }
             }
         }
@@ -399,6 +400,7 @@
                 height = Math.round((feet * 30.48 + inch * 2.54) * 10) / 10;
                 if (confirm("Are you sure you want to change " + feet + " feet " + inch + " inch(es) to " + height + "cm?")) {
                     obj.value = height;
+                    obj.dispatchEvent(new Event('change', {bubbles: true}));
                 }
             } else {
                 alert("You must enter height in feet'inches format for conversion")
@@ -420,6 +422,7 @@
                 var mth = date.getMonth() + 1;
                 textbox.value = date.getDate() + "/" + mth + "/" + date.getFullYear();
             }
+            textbox.dispatchEvent(new Event('change', {bubbles: true}));
         }
 
 
@@ -716,6 +719,8 @@
 
             //adjust height of divs/tables so they align properly
             adjustSizes();
+            // The opening state includes the hints assigned above.
+            if (formsTimedAutosaver) formsTimedAutosaver.matchesSaved = formsTimedAutosaver.captureControls();
 
             var updated = "<%=props.getProperty("updated","")%>";
             if (updated == "true") {
@@ -750,6 +755,7 @@
 <body onload="init()">
 
 <fmt:message key="error.nativeForm.staleAutosave" var="staleAutosaveMessage"/>
+<fmt:message key="error.nativeForm.savedReport" var="savedReportMessage"/>
 <fmt:message key="error.nativeForm.pendingSave" var="pendingSaveMessage"/>
 <fmt:message key="error.nativeForm.failedSave" var="failedSaveMessage"/>
 <fmt:message key="error.nativeForm.staleEditor" var="staleSaveMessage"/>
@@ -761,6 +767,7 @@
       data-unconfirmed-save="<carlos:encode value='${unconfirmedSaveMessage}' context='htmlAttribute'/>"
       data-newer-edits="<carlos:encode value='${newerEditsMessage}' context='htmlAttribute'/>"
       data-saved-form="<carlos:encode value='${savedFormMessage}' context='htmlAttribute'/>"
+      data-saved-report="<carlos:encode value='${savedReportMessage}' context='htmlAttribute'/>"
       data-pending-save="<carlos:encode value='${pendingSaveMessage}' context='htmlAttribute'/>"
       data-failed-save="<carlos:encode value='${failedSaveMessage}' context='htmlAttribute'/>"
       data-stale-autosave="<carlos:encode value='${staleAutosaveMessage}' context='htmlAttribute'/>"

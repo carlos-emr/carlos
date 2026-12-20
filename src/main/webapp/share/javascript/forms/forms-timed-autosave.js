@@ -39,7 +39,7 @@ class FormsTimedAutosave {
 
     timerIncrement() {
         this.idleTime += 1;
-        if (this.idleTime > 1 && this.changed) {
+        if (this.idleTime > 1 && this.hasEdits()) {
             this.saveForm();
         }
     }
@@ -55,7 +55,7 @@ class FormsTimedAutosave {
     }
 
     promptSaveBeforeClose(event) {
-        if (this.changed || this.manualPending) {
+        if (this.manualPending || this.hasEdits()) {
             event.preventDefault();
             event.returnValue = true; // any non-null return value causes browser to prompt user
         }
@@ -74,14 +74,13 @@ class FormsTimedAutosave {
     }
 
     sendSnapshot() {
-        const sentVersion = this.changeVersion;
         const httpRequest = new XMLHttpRequest();
         const formData = new FormData(this.formElement);
-        const acknowledge = this.captureRevision?.(formData);
+        const acknowledge = this.prepareRevision(formData);
         formData.append('submit', 'autosaveAjax');
 
         // bind events
-        let onSendRequestSuccessEvent = event => this.onSendRequestSuccess(event, sentVersion, acknowledge);
+        let onSendRequestSuccessEvent = event => this.onSendRequestSuccess(event, acknowledge);
         httpRequest.addEventListener('load', onSendRequestSuccessEvent);
         let onSendRequestErrorEvent = this.onSendRequestError.bind(this);
         httpRequest.addEventListener('error', onSendRequestErrorEvent);
@@ -101,8 +100,49 @@ class FormsTimedAutosave {
     }
 
     formChangedEvent(event) {
+        // Keyboard navigation and activating Print do not edit an answer.
+        if (this.captureRevision && event?.type === 'keydown') return;
         this.changeVersion += 1;
         this.changed = true;
+    }
+
+    // Shortcuts and imports can assign values directly, without an input event.
+    // Compare only named answer controls. Do not serialize FormData again: its
+    // choice filters intentionally omit unconfirmed defaults.
+    captureControls() {
+        const fields = Array.from(this.formElement.elements)
+            .filter(field => field.name && !['hidden', 'button', 'submit', 'reset'].includes(field.type))
+            .map(field => [field, field.value, field.checked]);
+        const version = this.changeVersion;
+        return () => version === this.changeVersion &&
+            fields.every(([field, value, checked]) => field.value === value && field.checked === checked);
+    }
+
+    hasEdits() {
+        if (!this.changed && this.matchesSaved && !this.matchesSaved()) this.changed = true;
+        return this.changed;
+    }
+
+    prepareRevision(data) {
+        const version = this.changeVersion;
+        if (!this.captureRevision) return () => this.changeVersion === version;
+        const unchanged = this.captureControls();
+        const apply = this.captureRevision(data);
+        // Only a validated receipt can advance the controls and reveal saved reports.
+        return id => {
+            apply(id);
+            this.matchesSaved = unchanged;
+            for (const space of this.formElement.querySelectorAll('[data-graph-placeholder]')) space.remove();
+            for (const link of this.formElement.querySelectorAll('[data-saved-graph][hidden]')) {
+                link.hidden = false;
+            }
+            return unchanged();
+        };
+    }
+
+    reportBlocked() {
+        if (this.actionPending()) return true;
+        return this.hasEdits() && !window.confirm(this.formElement.dataset.savedReport);
     }
 
     // A timed writer returns a query for the current editor. Reject ambiguous
@@ -119,7 +159,7 @@ class FormsTimedAutosave {
             && (!params.has('formname') || params.get('formname') === field('form_class'));
     }
 
-    onSendRequestSuccess(event, sentVersion, acknowledge) {
+    onSendRequestSuccess(event, acknowledge) {
         const stale = event.target.status === 409 && event.target.getResponseHeader('X-Native-Reopen') === '1';
         if (stale && this.captureRevision) return this.stopWrites(this.formElement.dataset.staleAutosave);
         if (stale && this.showAdvice(this.formElement.dataset?.staleAutosave)) {
@@ -136,12 +176,10 @@ class FormsTimedAutosave {
             if (!data || data.success !== true || !Number.isSafeInteger(data.newFormId) || data.newFormId <= 0
                 || typeof data.newNewUrl !== 'string' || !data.newNewUrl
                 || typeof data.formAutosaveDate !== 'string' || !data.formAutosaveDate) throw new Error('Autosave failed');
-            if (acknowledge && !this.validRevision(data)) throw new Error('Invalid autosave revision');
+            if (this.captureRevision && !this.validRevision(data)) throw new Error('Invalid autosave revision');
             window.history.replaceState({fromId: data['newFormId']}, '', data['newNewUrl']);
-            acknowledge?.(data.newFormId);
+            this.changed = !acknowledge(data.newFormId);
             this.lastsavedDateString = data['formAutosaveDate'];
-            // Edits made while this snapshot was in flight still need saving.
-            if (this.changeVersion === sentVersion) this.changed = false;
             this.setMessageDivs(`Autosaved at ${this.lastsavedDateString}${this.changed ? '. New changes are still unsaved.' : ''}`);
             this.saving = false;
         } catch (error) {
@@ -189,15 +227,8 @@ class FormsTimedAutosave {
             if (params.getAll(name).length !== 1 || !params.get(name)) throw new Error('Missing form identity');
             expected.set(name, params.get(name));
         }
-        const version = this.changeVersion;
-        // An asynchronous measurement import can also write directly to a control.
-        const entries = Array.from(form.elements)
-            .filter(field => !['hidden', 'button', 'submit', 'reset'].includes(field.type))
-            .map(field => [field, field.value, field.checked]);
-        const unchanged = () => this.changeVersion === version &&
-            entries.every(([field, value, checked]) => field.value === value && field.checked === checked);
-        return {endpoint, url: endpoint + '?submit=' + action, params, expected, unchanged,
-            acknowledge: this.captureRevision(data)};
+        return {endpoint, url: endpoint + '?submit=' + action, params, expected,
+            acknowledge: this.prepareRevision(data)};
     }
 
     static manualReceipt(request, snapshot) {
@@ -248,9 +279,7 @@ class FormsTimedAutosave {
     finishManual(snapshot, result) {
         const messages = this.formElement.dataset;
         clearInterval(this.idleInterval);
-        const unchanged = snapshot.unchanged();
-        snapshot.acknowledge(result.formId);
-        if (!unchanged) {
+        if (!snapshot.acknowledge(result.formId)) {
             this.changed = true;
             this.announce(messages.newerEdits);
             return;
