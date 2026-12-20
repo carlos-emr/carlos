@@ -74,6 +74,14 @@ public class HrmSchemaValidator {
             "http://www.oracle.com/xml/jaxp/properties/maxElementDepth"
     };
 
+    private static final String[] JDK_XML_LIMIT_VALUES = {
+            "1000",
+            "50000000",
+            "50000000",
+            "1000",
+            "100"
+    };
+
     private static volatile Schema cachedSchema;
 
     /**
@@ -182,12 +190,12 @@ public class HrmSchemaValidator {
         spf.setNamespaceAware(true);
 
         XMLReader reader = spf.newSAXParser().getXMLReader();
-        // DOCTYPE is unconditionally disallowed above (blocking all custom entity definitions /
-        // billion-laughs), so JDK 25 XML character/entity limits can safely be raised for
+        // DOCTYPE is unconditionally disallowed above (blocking custom entity definitions /
+        // billion-laughs), while finite JAXP bounds prevent depth/attribute abuse yet permit
         // legitimate multi-megabyte Base64 binary clinical attachments.
-        for (String property : JDK_XML_LIMIT_PROPERTIES) {
+        for (int i = 0; i < JDK_XML_LIMIT_PROPERTIES.length; i++) {
             try {
-                reader.setProperty(property, "0");
+                reader.setProperty(JDK_XML_LIMIT_PROPERTIES[i], JDK_XML_LIMIT_VALUES[i]);
             } catch (SAXNotRecognizedException | SAXNotSupportedException ignored) {
                 // Ignore properties unsupported by an alternate SAX implementation.
             }

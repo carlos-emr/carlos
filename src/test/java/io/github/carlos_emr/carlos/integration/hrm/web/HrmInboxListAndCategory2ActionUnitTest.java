@@ -171,7 +171,7 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEqualTo("{}");
         verify(hrmDocumentDao, never()).merge(any());
 
-        // Locked patient chart refuses category update
+        // Locked patient chart refuses category update with uniform 200 {} (no existence oracle)
         HRMDocumentToDemographic lockedLink = new HRMDocumentToDemographic();
         lockedLink.setDemographicNo(500);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(77))).thenReturn(List.of(lockedLink));
@@ -182,7 +182,8 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("hrmDocumentId", "77");
         request.setParameter("categoryId", "5");
         newAction().execute();
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEqualTo("{}");
         verify(hrmDocumentDao, never()).merge(any());
 
         // Authorized update mutates category and returns mnemonic:name
@@ -328,5 +329,89 @@ class HrmInboxListAndCategory2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> newAction().execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("(_hrm)");
+    }
+
+    @Test
+    void shouldFailClosedWith403_whenNonAdminSessionHasNoProviderNumber() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.hrm", "r", null)).thenReturn(false);
+        loggedInInfo.setLoggedInProvider(new Provider());
+
+        request.setMethod("GET");
+        request.setParameter("draw", "1");
+        newAction().execute();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verify(hrmDocumentDao, never()).query(
+                nullable(String.class), anyBoolean(), anyBoolean(), anyBoolean(),
+                anyInt(), anyInt(), nullable(String.class), nullable(String.class));
+    }
+
+    @Test
+    void shouldReachMatchingRowsBeyondFirstPage_whenReportClassOrENotificationFilterIsActive() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(true);
+
+        HRMDocument doc1 = new HRMDocument();
+        doc1.setId(1);
+        doc1.setClassName("Medical Records Report");
+        doc1.setSubClassName("Routine Note");
+        doc1.setSourceFacility("FAKE");
+
+        HRMDocument doc2 = new HRMDocument();
+        doc2.setId(2);
+        doc2.setClassName("Medical Records Report");
+        doc2.setSubClassName("Discharge Summary");
+        doc2.setSourceFacility("FAKE");
+
+        HRMDocument doc3 = new HRMDocument();
+        doc3.setId(3);
+        doc3.setClassName("Diagnostic Imaging Report");
+        doc3.setSubClassName("ADT^A01 eNotification");
+        doc3.setSourceFacility("CHRIS");
+
+        HRMDocument doc4 = new HRMDocument();
+        doc4.setId(4);
+        doc4.setClassName("Diagnostic Imaging Report");
+        doc4.setSubClassName("ADT^A03 eNotification");
+        doc4.setSourceFacility("CHRIS");
+
+        // Total DB rows = 4; page size = 1; matching rows sit at DB indices 2 and 3 (beyond page 1!)
+        when(hrmDocumentDao.queryForCount(isNull(), eq(false), eq(false), eq(false),
+                eq(0), eq(1), nullable(String.class), eq("DESC")))
+                .thenReturn(4L);
+        when(hrmDocumentDao.query(isNull(), eq(false), eq(false), eq(false),
+                eq(0), eq(4), nullable(String.class), eq("DESC")))
+                .thenReturn(List.of(doc1, doc2, doc3, doc4));
+
+        // Page 1 (start=0, length=1) reaches doc3
+        request.setMethod("GET");
+        request.setParameter("providerNo", "ALL");
+        request.setParameter("start", "0");
+        request.setParameter("length", "1");
+        request.setParameter("draw", "5");
+        request.setParameter("reportClass", "Diagnostic Imaging Report");
+        request.setParameter("eNotificationOnly", "true");
+        newAction().execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        JsonNode page1 = JSON.readTree(response.getContentAsString());
+        assertThat(page1.path("recordsFiltered").asLong()).isEqualTo(2L);
+        assertThat(page1.path("data")).hasSize(1);
+        assertThat(page1.path("data").get(0).path("id").asInt()).isEqualTo(3);
+
+        // Page 2 (start=1, length=1) reaches doc4
+        response = new MockHttpServletResponse();
+        servletCtxMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("start", "1");
+        request.setParameter("draw", "6");
+        newAction().execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        JsonNode page2 = JSON.readTree(response.getContentAsString());
+        assertThat(page2.path("recordsFiltered").asLong()).isEqualTo(2L);
+        assertThat(page2.path("data")).hasSize(1);
+        assertThat(page2.path("data").get(0).path("id").asInt()).isEqualTo(4);
     }
 }

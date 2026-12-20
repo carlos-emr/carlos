@@ -154,6 +154,8 @@ public class HrmIngestionPipelineService {
         try {
             validatedFilename = HrmRemoteFilenameValidator.validateRemoteFilename(rawFilename);
         } catch (HrmSftpException e) {
+            logger.warn("HRM pollRun={} rejected invalid remote filename hash={} category={}",
+                    pollRunId, filenameHash, e.getCategory());
             return new HrmIngestionResult(
                     Outcome.STORAGE_FAILED, null, null, filenameHash, null, false, e.getCategory().name());
         }

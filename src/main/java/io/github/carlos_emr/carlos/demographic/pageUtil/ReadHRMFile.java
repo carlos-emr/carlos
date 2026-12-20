@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportContent;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportsReceived;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportsReceived.OBRContent;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.TransactionInformation;
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -38,7 +39,9 @@ import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -75,14 +78,18 @@ import org.xml.sax.helpers.XMLFilterImpl;
  * Clean-room OntarioMD HRM 1.1.2 export reader preserving binary ABI compatibility with
  * {@link DemographicExportAction42Action}.
  *
- * <p>Provides XXE-hardened SAX/JAXB parsing with JDK 25 entity limits, incremental streaming
- * Base64 {@code <Content>/<Media>} spooling into validated files inside {@code mediaSpoolDirectory},
+ * <p>Provides XXE-hardened SAX/JAXB parsing with JDK 25 entity limits, bounded 25 MiB file
+ * reading with {@link PathValidationUtils} path validation, incremental streaming Base64
+ * {@code <Content>/<Media>} spooling into validated files inside {@code mediaSpoolDirectory},
  * corrected {@code <OBRContent>} index bounds checking ({@code o} vs {@code obr.size()}), and
  * null-safe {@link DateFullOrPartial} conversion.</p>
  *
  * @since 2026-12-20
  */
 public class ReadHRMFile {
+
+    /** Maximum permitted HRM XML file size (25 MiB) enforced before reading bytes. */
+    public static final int MAX_HRM_FILE_BYTES = HrmPayloadDecryptor.DEFAULT_MAX_PAYLOAD_BYTES;
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -130,20 +137,44 @@ public class ReadHRMFile {
         List<TransactionInformation> parsedTransactions = Collections.emptyList();
 
         if (hrmFile == null || hrmFile.isBlank()) {
-            this.unreadable = true;
+            this.unreadable = false;
             this.reportsReceived = parsedReports;
             this.transactionInformation = parsedTransactions;
             return;
         }
 
-        if (mediaSpoolDirectory != null && !mediaSpoolDirectory.isDirectory()) {
+        File validatedSpoolDir = null;
+        if (mediaSpoolDirectory != null) {
+            try {
+                validatedSpoolDir = PathValidationUtils.validateConfiguredDirectory(
+                        mediaSpoolDirectory.getPath(), "HRM media spool directory");
+            } catch (SecurityException e) {
+                this.unreadable = true;
+                this.reportsReceived = parsedReports;
+                this.transactionInformation = parsedTransactions;
+                return;
+            }
+        }
+
+        File validatedInputFile;
+        try {
+            validatedInputFile = validateInputFilePath(hrmFile);
+        } catch (SecurityException e) {
             this.unreadable = true;
+            this.reportsReceived = parsedReports;
+            this.transactionInformation = parsedTransactions;
+            logger.warn("Rejected unsafe HRM export file path");
+            return;
+        }
+
+        Path path = validatedInputFile.toPath();
+        if (!Files.exists(path)) {
+            this.unreadable = false;
             this.reportsReceived = parsedReports;
             this.transactionInformation = parsedTransactions;
             return;
         }
 
-        Path path = Path.of(hrmFile);
         if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
             this.unreadable = true;
             this.reportsReceived = parsedReports;
@@ -152,7 +183,10 @@ public class ReadHRMFile {
         }
 
         try {
-            OmdCds root = parseHardened(path, mediaSpoolDirectory);
+            if (Files.size(path) > MAX_HRM_FILE_BYTES) {
+                throw new IOException("HRM export file exceeds 25 MiB size limit");
+            }
+            OmdCds root = parseHardened(path, validatedSpoolDir);
             PatientRecord record = root == null ? null : root.getPatientRecord();
             if (record == null) {
                 discardMediaFiles();
@@ -314,14 +348,14 @@ public class ReadHRMFile {
         }
         HashMap<String, String> map = new HashMap<>();
         if (report.getMedia() != null) {
-            putIfNotNull(map, "media", report.getMedia().value());
+            putIfNotNull(map, "media", report.getMedia().toString());
         }
         if (report.getFormat() != null) {
-            putIfNotNull(map, "format", report.getFormat().value());
+            putIfNotNull(map, "format", report.getFormat().toString());
         }
         putIfNotNull(map, "fileextension&version", report.getFileExtensionAndVersion());
         if (report.getClazz() != null) {
-            putIfNotNull(map, "class", report.getClazz().value());
+            putIfNotNull(map, "class", report.getClazz().toString());
         }
         putIfNotNull(map, "subclass", report.getSubClass());
         putIfNotNull(map, "reviewingohipphysicianid", report.getReviewingOHIPPhysicianId());
@@ -442,10 +476,12 @@ public class ReadHRMFile {
     private OmdCds parseHardened(Path path, File mediaSpoolDirectory)
             throws IOException, SAXException, ParserConfigurationException, JAXBException {
         try {
-            return unmarshalFromStream(Files.newInputStream(path), mediaSpoolDirectory);
+            return unmarshalFromStream(
+                    new BoundedInputStream(Files.newInputStream(path), MAX_HRM_FILE_BYTES),
+                    mediaSpoolDirectory);
         } catch (JAXBException | SAXException | IOException primaryFailure) {
             // Fall back to ISO-8859-1 transcoding only when the source file contains non-UTF-8 bytes.
-            byte[] rawBytes = Files.readAllBytes(path);
+            byte[] rawBytes = readBoundedBytes(path, MAX_HRM_FILE_BYTES);
             if (isValidUtf8(rawBytes)) {
                 throw primaryFailure;
             }
@@ -457,11 +493,16 @@ public class ReadHRMFile {
 
     private OmdCds unmarshalFromStream(InputStream rawStream, File mediaSpoolDirectory)
             throws IOException, SAXException, ParserConfigurationException, JAXBException {
+        MediaSpoolingXmlFilter spoolFilter = null;
         try (InputStream input = rawStream) {
             XMLReader hardenedReader = createHardenedXmlReader();
-            XMLReader activeReader = mediaSpoolDirectory != null
-                    ? new MediaSpoolingXmlFilter(hardenedReader, mediaSpoolDirectory, spooledMediaFiles)
-                    : hardenedReader;
+            XMLReader activeReader;
+            if (mediaSpoolDirectory != null) {
+                spoolFilter = new MediaSpoolingXmlFilter(hardenedReader, mediaSpoolDirectory, spooledMediaFiles);
+                activeReader = spoolFilter;
+            } else {
+                activeReader = hardenedReader;
+            }
 
             SAXSource saxSource = new SAXSource(activeReader, new InputSource(input));
             Unmarshaller unmarshaller = getOrInitContext().createUnmarshaller();
@@ -470,6 +511,48 @@ public class ReadHRMFile {
                 throw new JAXBException("Unexpected HRM XML root element");
             }
             return omdCds;
+        } finally {
+            if (spoolFilter != null) {
+                spoolFilter.close();
+            }
+        }
+    }
+
+    private static File validateInputFilePath(String hrmFile) {
+        if (hrmFile.indexOf('\0') >= 0 || containsTraversalSegment(hrmFile)) {
+            throw new SecurityException("Unsafe HRM export file path rejected");
+        }
+        File rawFile = new File(hrmFile).getAbsoluteFile();
+        File parentDir = rawFile.getParentFile();
+        if (parentDir == null) {
+            return PathValidationUtils.resolveTrustedPath(rawFile, "HRM export file");
+        }
+        File validatedParent = PathValidationUtils.resolveTrustedPath(parentDir, "HRM export parent directory");
+        return PathValidationUtils.validateExistingPath(rawFile, validatedParent);
+    }
+
+    private static boolean containsTraversalSegment(String rawPath) {
+        String normalized = rawPath.replace('\\', '/');
+        for (String segment : normalized.split("/")) {
+            if ("..".equals(segment)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static byte[] readBoundedBytes(Path path, int maxBytes) throws IOException {
+        if (Files.size(path) > maxBytes) {
+            throw new IOException("HRM export file exceeds maximum permitted byte size");
+        }
+        try (InputStream bounded = new BoundedInputStream(Files.newInputStream(path), maxBytes);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int read;
+            while ((read = bounded.read(buf)) != -1) {
+                out.write(buf, 0, read);
+            }
+            return out.toByteArray();
         }
     }
 
@@ -534,11 +617,50 @@ public class ReadHRMFile {
     }
 
     /**
+     * InputStream wrapper enforcing a strict upper byte bound so oversized or growing files
+     * can never be buffered unboundedly.
+     */
+    private static final class BoundedInputStream extends FilterInputStream {
+
+        private final long maxBytes;
+        private long totalRead;
+
+        private BoundedInputStream(InputStream in, long maxBytes) {
+            super(in);
+            this.maxBytes = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+            if (value != -1) {
+                totalRead++;
+                if (totalRead > maxBytes) {
+                    throw new IOException("HRM export stream exceeded maximum permitted byte size");
+                }
+            }
+            return value;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int count = super.read(b, off, len);
+            if (count > 0) {
+                totalRead += count;
+                if (totalRead > maxBytes) {
+                    throw new IOException("HRM export stream exceeded maximum permitted byte size");
+                }
+            }
+            return count;
+        }
+    }
+
+    /**
      * Streaming SAX filter that intercepts {@code <ReportsReceived>/<Content>/<Media>} Base64
      * character streams and decodes them incrementally into validated files inside
      * {@code spoolDirectory}, preventing large binary attachments from being buffered on heap.
      */
-    private static final class MediaSpoolingXmlFilter extends XMLFilterImpl {
+    private static final class MediaSpoolingXmlFilter extends XMLFilterImpl implements AutoCloseable {
 
         private static final int BASE64_CHUNK_BYTES = 4096;
 
@@ -552,7 +674,6 @@ public class ReadHRMFile {
         private OutputStream activeStream;
         private final byte[] base64Buffer = new byte[BASE64_CHUNK_BYTES];
         private int base64BufferPos;
-        private long decodedBytesWritten;
 
         private MediaSpoolingXmlFilter(XMLReader parent, File spoolDirectory, Map<Integer, File> spooledFiles) {
             super(parent);
@@ -577,6 +698,8 @@ public class ReadHRMFile {
             if (inReportsReceived && inContent && "Media".equals(elementName) && !spoolingMedia) {
                 openSpoolFile();
                 spoolingMedia = true;
+                // Forward empty <Media/> start/end to JAXB so content.getMedia() is byte[0], never null.
+                super.startElement(uri, localName, qName, atts);
                 return;
             }
             if (!spoolingMedia) {
@@ -610,6 +733,7 @@ public class ReadHRMFile {
             String elementName = resolveLocalName(localName, qName);
             if (spoolingMedia && "Media".equals(elementName)) {
                 finishSpoolFile();
+                super.endElement(uri, localName, qName);
                 return;
             }
             if (spoolingMedia) {
@@ -624,14 +748,41 @@ public class ReadHRMFile {
             super.endElement(uri, localName, qName);
         }
 
+        @Override
+        public void close() {
+            boolean aborted = activeStream != null || spoolingMedia;
+            if (activeStream != null) {
+                try {
+                    activeStream.close();
+                } catch (IOException ignored) {
+                    // Best-effort FD cleanup on parse failure.
+                } finally {
+                    activeStream = null;
+                }
+            }
+            if (aborted && activeSpoolFile != null) {
+                try {
+                    Files.deleteIfExists(activeSpoolFile.toPath());
+                } catch (IOException ignored) {
+                    // Best-effort temp file cleanup on parse failure.
+                }
+                spooledFiles.remove(Integer.valueOf(currentReportIndex));
+            }
+            activeSpoolFile = null;
+            spoolingMedia = false;
+            base64BufferPos = 0;
+        }
+
         private void openSpoolFile() throws SAXException {
             String safeName = "hrm_media_" + UUID.randomUUID() + "_" + currentReportIndex + ".bin";
             try {
                 activeSpoolFile = PathValidationUtils.validatePath(safeName, spoolDirectory);
+                // Register immediately so any parse failure cleans up the file deterministically.
+                spooledFiles.put(Integer.valueOf(currentReportIndex), activeSpoolFile);
                 activeStream = new BufferedOutputStream(Files.newOutputStream(activeSpoolFile.toPath()));
                 base64BufferPos = 0;
-                decodedBytesWritten = 0L;
             } catch (IOException | SecurityException e) {
+                close();
                 throw new SAXException("Failed to initialize HRM media spool file", e);
             }
         }
@@ -646,7 +797,6 @@ public class ReadHRMFile {
                         : Arrays.copyOf(base64Buffer, base64BufferPos);
                 byte[] decoded = Base64.getDecoder().decode(chunk);
                 activeStream.write(decoded);
-                decodedBytesWritten += decoded.length;
                 base64BufferPos = 0;
             } catch (IllegalArgumentException | IOException e) {
                 closeAndFailSpool("Failed to decode or write streamed HRM Base64 media");
@@ -659,41 +809,28 @@ public class ReadHRMFile {
                 if (activeStream != null) {
                     activeStream.flush();
                     activeStream.close();
+                    activeStream = null;
                 }
-                if (decodedBytesWritten > 0L && activeSpoolFile != null) {
-                    spooledFiles.put(Integer.valueOf(currentReportIndex), activeSpoolFile);
-                } else if (activeSpoolFile != null) {
-                    Files.deleteIfExists(activeSpoolFile.toPath());
-                }
+                // Valid 0-byte <Media></Media> spool files remain registered in spooledFiles.
             } catch (IOException e) {
                 closeAndFailSpool("Failed to finalize HRM media spool file");
             } finally {
+                if (activeStream != null) {
+                    try {
+                        activeStream.close();
+                    } catch (IOException ignored) {
+                        // Best-effort FD cleanup.
+                    }
+                    activeStream = null;
+                }
                 spoolingMedia = false;
-                activeStream = null;
                 activeSpoolFile = null;
                 base64BufferPos = 0;
-                decodedBytesWritten = 0L;
             }
         }
 
         private void closeAndFailSpool(String message) throws SAXException {
-            if (activeStream != null) {
-                try {
-                    activeStream.close();
-                } catch (IOException ignored) {
-                    // Best-effort cleanup before rethrowing.
-                }
-            }
-            if (activeSpoolFile != null) {
-                try {
-                    Files.deleteIfExists(activeSpoolFile.toPath());
-                } catch (IOException ignored) {
-                    // Best-effort cleanup before rethrowing.
-                }
-            }
-            spoolingMedia = false;
-            activeStream = null;
-            activeSpoolFile = null;
+            close();
             throw new SAXException(message);
         }
 

@@ -152,34 +152,45 @@ public class JschHrmSftpClient implements HrmSftpClient {
         int cap = maxFiles > 0 ? maxFiles : DEFAULT_MAX_FILES_PER_POLL;
         try {
             Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(safeDir);
-            List<HrmRemoteFile> files = new ArrayList<>();
-            if (entries != null) {
-                for (ChannelSftp.LsEntry entry : entries) {
-                    if (entry == null) {
-                        continue;
-                    }
-                    String name = entry.getFilename();
-                    if (name == null || ".".equals(name) || "..".equals(name)) {
-                        continue;
-                    }
-                    SftpATTRS attrs = entry.getAttrs();
-                    if (attrs == null || attrs.isDir() || attrs.isLink()) {
-                        continue;
-                    }
-                    HrmRemoteFilenameValidator.validateRemoteFilename(name);
-                    files.add(new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime()));
-                }
-            }
-            files.sort(Comparator.comparing(HrmRemoteFile::filename));
-            if (files.size() > cap) {
-                return List.copyOf(files.subList(0, cap));
-            }
-            return List.copyOf(files);
-        } catch (HrmSftpException e) {
-            throw e;
+            return collectListedFiles(entries, cap);
         } catch (SftpException e) {
             throw new HrmSftpException(Category.DIRECTORY_ERROR, "Failed to list remote HRM directory", e);
         }
+    }
+
+    /**
+     * Collects regular file entries from a raw SFTP directory listing without aborting the whole
+     * poll when an individual entry carries an invalid filename; invalid filenames are isolated
+     * and recorded as per-file failures by {@code HrmIngestionPipelineService} before any download
+     * or remote deletion is attempted.
+     *
+     * @param entries Iterable raw JSch directory entries
+     * @param cap     int positive maximum entry count
+     * @return List deterministically sorted {@link HrmRemoteFile} descriptors
+     */
+    static List<HrmRemoteFile> collectListedFiles(Iterable<ChannelSftp.LsEntry> entries, int cap) {
+        List<HrmRemoteFile> files = new ArrayList<>();
+        if (entries != null) {
+            for (ChannelSftp.LsEntry entry : entries) {
+                if (entry == null) {
+                    continue;
+                }
+                String name = entry.getFilename();
+                if (name == null || ".".equals(name) || "..".equals(name)) {
+                    continue;
+                }
+                SftpATTRS attrs = entry.getAttrs();
+                if (attrs == null || attrs.isDir() || attrs.isLink()) {
+                    continue;
+                }
+                files.add(new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime()));
+            }
+        }
+        files.sort(Comparator.comparing(HrmRemoteFile::filename));
+        if (files.size() > cap) {
+            return List.copyOf(files.subList(0, cap));
+        }
+        return List.copyOf(files);
     }
 
     @Override

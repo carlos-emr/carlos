@@ -58,14 +58,15 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
     }
 
     /**
-     * Atomically attempts to acquire or renew a time-bounded lease lock for {@code ownerNode}.
+     * Atomically attempts to acquire a time-bounded lease lock for {@code ownerNode}.
      *
-     * <p>Succeeds when the lock row does not exist yet (creating it), when {@code owner_node}
-     * is null, when the prior lease has expired ({@code expires_at <= now}), or when
-     * {@code ownerNode} already holds the lease.</p>
+     * <p>Succeeds strictly when the lock row does not exist yet (creating it), when {@code owner_node}
+     * is null/blank, or when the prior lease has expired ({@code expires_at <= now}). Active
+     * non-expired leases are always rejected, even from the same node, so concurrent scheduled
+     * and manual polls on the same node cannot overlap.</p>
      *
      * @param lockName      String lock name (e.g. {@link HrmPollLock#DEFAULT_LOCK_NAME})
-     * @param ownerNode     String node identifier acquiring the lease
+     * @param ownerNode     String per-run lease token ({@code ownerNodeId:UUID}) acquiring the lease
      * @param now           Instant current UTC timestamp
      * @param leaseDuration Duration positive lease TTL
      * @param auditUser     String audit user identifier (e.g. provider number or {@code "SYSTEM"})
@@ -100,8 +101,7 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
 
         boolean unowned = lock.getOwnerNode() == null || lock.getOwnerNode().isBlank();
         boolean expired = lock.getExpiresAt() == null || !lock.getExpiresAt().isAfter(now);
-        boolean sameOwner = ownerNode.equals(lock.getOwnerNode());
-        if (!unowned && !expired && !sameOwner) {
+        if (!unowned && !expired) {
             return false;
         }
 

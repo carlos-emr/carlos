@@ -215,7 +215,10 @@ class HrmSftpPollingOrchestratorUnitTest {
         assertThat(savedAlerts)
                 .extracting(HrmAlertEvent::getAlertType)
                 .containsExactly(AlertType.DECRYPT_FAILURE.name());
-        verify(lockDao).releaseLease(anyString(), eq("test-node-1"), any(), eq("SYSTEM"));
+        org.mockito.ArgumentCaptor<String> acquiredToken = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(lockDao).tryAcquireLease(anyString(), acquiredToken.capture(), any(), any(), eq("SYSTEM"));
+        assertThat(acquiredToken.getValue()).matches("^test-node-1:[0-9a-f-]{36}$");
+        verify(lockDao).releaseLease(anyString(), eq(acquiredToken.getValue()), any(), eq("SYSTEM"));
     }
 
     @Test

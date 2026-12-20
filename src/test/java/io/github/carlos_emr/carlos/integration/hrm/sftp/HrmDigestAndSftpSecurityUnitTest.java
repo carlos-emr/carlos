@@ -24,12 +24,17 @@ package io.github.carlos_emr.carlos.integration.hrm.sftp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.jcraft.jsch.ChannelSftp;
 import com.jcraft.jsch.HostKeyRepository;
+import com.jcraft.jsch.SftpATTRS;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -111,5 +116,44 @@ class HrmDigestAndSftpSecurityUnitTest {
         assertThat(repo.check("hrm.example.invalid", fakeServerKey)).isEqualTo(HostKeyRepository.OK);
         assertThat(repo.check("hrm.example.invalid", "DIFFERENT-KEY".getBytes(StandardCharsets.UTF_8)))
                 .isEqualTo(HostKeyRepository.CHANGED);
+    }
+
+    @Test
+    void shouldIsolateInvalidRemoteFilenames_whenCollectingListedSftpFiles() {
+        SftpATTRS regularAttrs = mock(SftpATTRS.class);
+        when(regularAttrs.isDir()).thenReturn(false);
+        when(regularAttrs.isLink()).thenReturn(false);
+        when(regularAttrs.getSize()).thenReturn(128L);
+        when(regularAttrs.getMTime()).thenReturn(1700000000);
+
+        SftpATTRS dirAttrs = mock(SftpATTRS.class);
+        when(dirAttrs.isDir()).thenReturn(true);
+
+        SftpATTRS linkAttrs = mock(SftpATTRS.class);
+        when(linkAttrs.isLink()).thenReturn(true);
+
+        ChannelSftp.LsEntry dot = mock(ChannelSftp.LsEntry.class);
+        when(dot.getFilename()).thenReturn(".");
+        ChannelSftp.LsEntry badEntry = mock(ChannelSftp.LsEntry.class);
+        when(badEntry.getFilename()).thenReturn("../escape.enc");
+        when(badEntry.getAttrs()).thenReturn(regularAttrs);
+        ChannelSftp.LsEntry goodEntry = mock(ChannelSftp.LsEntry.class);
+        when(goodEntry.getFilename()).thenReturn("valid_report.enc");
+        when(goodEntry.getAttrs()).thenReturn(regularAttrs);
+        ChannelSftp.LsEntry subdir = mock(ChannelSftp.LsEntry.class);
+        when(subdir.getFilename()).thenReturn("subdir");
+        when(subdir.getAttrs()).thenReturn(dirAttrs);
+        ChannelSftp.LsEntry symlink = mock(ChannelSftp.LsEntry.class);
+        when(symlink.getFilename()).thenReturn("symlink.enc");
+        when(symlink.getAttrs()).thenReturn(linkAttrs);
+
+        List<HrmRemoteFile> listed = JschHrmSftpClient.collectListedFiles(
+                List.of(dot, subdir, symlink, goodEntry, badEntry), 50);
+
+        // Both regular entries are returned without throwing so the pipeline isolates badEntry
+        // as a per-file failure while still ingesting goodEntry.
+        assertThat(listed)
+                .extracting(HrmRemoteFile::filename)
+                .containsExactly("../escape.enc", "valid_report.enc");
     }
 }

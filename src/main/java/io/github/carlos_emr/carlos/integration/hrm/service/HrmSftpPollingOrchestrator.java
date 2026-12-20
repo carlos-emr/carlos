@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -77,6 +78,7 @@ public class HrmSftpPollingOrchestrator {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String SYSTEM_AUDIT_USER = "SYSTEM";
     private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
+    private static final int MAX_LEASE_TOKEN_LENGTH = 128;
 
     private final HrmFeatureAvailability featureAvailability;
     private final HrmSftpConfigDao configDao;
@@ -281,13 +283,15 @@ public class HrmSftpPollingOrchestrator {
                     "HRM_SFTP_DISABLED", "HRM SFTP polling is currently disabled");
         }
 
-        // 3. Acquire cluster-safe distributed lease lock.
+        // 3. Acquire cluster-safe distributed lease lock with a unique per-run token so
+        // concurrent scheduled and manual polls on the same node cannot overlap.
+        String leaseToken = buildLeaseToken(ownerNodeId);
         boolean leaseAcquired = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
                 pollLockDao.tryAcquireLease(
-                        HrmPollLock.DEFAULT_LOCK_NAME, ownerNodeId, startedAt, leaseDuration, auditUser))));
+                        HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, startedAt, leaseDuration, auditUser))));
         if (!leaseAcquired) {
             return persistTerminalRun(triggerType, triggeredByProvider, startedAt, RunStatus.SKIPPED_LOCKED,
-                    "LEASE_HELD", "Another node currently holds the HRM SFTP poll lease", auditUser);
+                    "LEASE_HELD", "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
         }
 
         HrmPollRun run = inNewTransaction(() -> {
@@ -309,12 +313,19 @@ public class HrmSftpPollingOrchestrator {
             Instant releaseTime = clock.instant();
             try {
                 inNewTransaction(() -> Boolean.valueOf(
-                        pollLockDao.releaseLease(HrmPollLock.DEFAULT_LOCK_NAME, ownerNodeId, releaseTime, auditUser)));
+                        pollLockDao.releaseLease(HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, releaseTime, auditUser)));
             } catch (RuntimeException releaseEx) {
                 logger.warn("Unable to release HRM SFTP poll lease for run={}; lease will expire automatically",
                         run.getId());
             }
         }
+    }
+
+    static String buildLeaseToken(String nodeId) {
+        String suffix = ":" + UUID.randomUUID();
+        int maxPrefixLen = Math.max(1, MAX_LEASE_TOKEN_LENGTH - suffix.length());
+        String prefix = nodeId.length() <= maxPrefixLen ? nodeId : nodeId.substring(0, maxPrefixLen);
+        return prefix + suffix;
     }
 
     private HrmPollRun runUnderLease(HrmPollRun run, String auditUser) {
@@ -329,16 +340,28 @@ public class HrmSftpPollingOrchestrator {
 
         try (HrmDecryptedCredentials creds = credentials;
              HrmSftpClient sftpClient = sftpClientFactory.create()) {
-            HrmSftpConnectionSpec spec = new HrmSftpConnectionSpec(
-                    creds.getSftpHost(),
-                    creds.getSftpPort(),
-                    creds.getSftpUsername(),
-                    creds.getKnownHostsEntry(),
-                    creds.getHostKeyFingerprint(),
-                    creds.copySshPrivateKeyBytes(),
-                    creds.copySshPassphraseBytes(),
-                    HrmSftpConnectionSpec.DEFAULT_CONNECT_TIMEOUT_MS,
-                    HrmSftpConnectionSpec.DEFAULT_SOCKET_TIMEOUT_MS);
+            byte[] privateKeyCopy = creds.copySshPrivateKeyBytes();
+            byte[] passphraseCopy = creds.copySshPassphraseBytes();
+            HrmSftpConnectionSpec spec;
+            try {
+                spec = new HrmSftpConnectionSpec(
+                        creds.getSftpHost(),
+                        creds.getSftpPort(),
+                        creds.getSftpUsername(),
+                        creds.getKnownHostsEntry(),
+                        creds.getHostKeyFingerprint(),
+                        privateKeyCopy,
+                        passphraseCopy,
+                        HrmSftpConnectionSpec.DEFAULT_CONNECT_TIMEOUT_MS,
+                        HrmSftpConnectionSpec.DEFAULT_SOCKET_TIMEOUT_MS);
+            } finally {
+                if (privateKeyCopy != null) {
+                    Arrays.fill(privateKeyCopy, (byte) 0);
+                }
+                if (passphraseCopy != null) {
+                    Arrays.fill(passphraseCopy, (byte) 0);
+                }
+            }
 
             List<HrmRemoteFile> remoteFiles;
             try {

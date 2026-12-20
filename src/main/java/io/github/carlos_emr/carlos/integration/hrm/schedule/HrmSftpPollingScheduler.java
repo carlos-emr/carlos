@@ -108,6 +108,15 @@ public class HrmSftpPollingScheduler {
     }
 
     /**
+     * Returns whether the background HRM polling daemon thread is currently active.
+     *
+     * @return boolean {@code true} when started and running
+     */
+    public boolean isRunning() {
+        return running.get();
+    }
+
+    /**
      * Evaluates whether a scheduled HRM SFTP poll is due and executes it if enabled.
      * Never throws so the background executor thread stays healthy across transient faults.
      */

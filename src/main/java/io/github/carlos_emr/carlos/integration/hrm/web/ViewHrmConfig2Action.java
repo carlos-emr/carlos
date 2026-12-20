@@ -70,7 +70,7 @@ public class ViewHrmConfig2Action extends ActionSupport {
             "SAVED", "POLL_COMPLETED", "ALERT_ACKED", "ALERT_NOT_FOUND", "INVALID_ALERT");
 
     private static final Set<String> ALLOWED_POLL_STATUSES = Set.of(
-            "SUCCESS", "PARTIAL_FAILURE", "FAILED", "SKIPPED_LOCKED", "DISABLED", "RUNNING");
+            "SUCCESS", "PARTIAL", "FAILED", "SKIPPED_LOCKED", "DISABLED", "RUNNING");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;

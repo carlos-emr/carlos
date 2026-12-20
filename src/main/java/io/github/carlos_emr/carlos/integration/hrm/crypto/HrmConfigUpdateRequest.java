@@ -42,6 +42,7 @@ public final class HrmConfigUpdateRequest {
     private int pollIntervalMinutes = 30;
     private int maxFileSizeBytes = HrmPayloadDecryptor.DEFAULT_MAX_PAYLOAD_BYTES;
     private String knownHostsEntry;
+    private boolean clearKnownHosts;
     private String hostKeyFingerprint;
     private String sshPrivateKeyPem;
     private String sshPassphrase;
@@ -113,6 +114,14 @@ public final class HrmConfigUpdateRequest {
 
     public void setKnownHostsEntry(String knownHostsEntry) {
         this.knownHostsEntry = knownHostsEntry;
+    }
+
+    public boolean isClearKnownHosts() {
+        return clearKnownHosts;
+    }
+
+    public void setClearKnownHosts(boolean clearKnownHosts) {
+        this.clearKnownHosts = clearKnownHosts;
     }
 
     public String getHostKeyFingerprint() {

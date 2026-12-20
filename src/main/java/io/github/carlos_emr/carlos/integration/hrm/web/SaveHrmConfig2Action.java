@@ -153,6 +153,8 @@ public class SaveHrmConfig2Action extends ActionSupport {
         req.setMaxFileSizeBytes(maxSize);
 
         req.setKnownHostsEntry(HrmAdminSupport.trimToNull(request.getParameter("knownHostsEntry")));
+        req.setClearKnownHosts(
+                "true".equalsIgnoreCase(HrmAdminSupport.trimToEmpty(request.getParameter("clearKnownHosts"))));
         req.setHostKeyFingerprint(HrmAdminSupport.trimToNull(request.getParameter("hostKeyFingerprint")));
         req.setDeleteRemoteAfterCommit(
                 "true".equalsIgnoreCase(HrmAdminSupport.trimToEmpty(request.getParameter("deleteRemoteAfterCommit"))));

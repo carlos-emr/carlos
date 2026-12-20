@@ -157,13 +157,18 @@ public class HrmCredentialVaultService {
         config.setRemoteDirectory(HrmRemoteFilenameValidator.normalizeRemoteDirectory(request.getRemoteDirectory()));
         config.setPollIntervalMinutes(request.getPollIntervalMinutes());
         config.setMaxFileSizeBytes(request.getMaxFileSizeBytes());
-        config.setKnownHostsEntry(trimToNull(request.getKnownHostsEntry()));
+        if (request.isClearKnownHosts()) {
+            config.setKnownHostsEntry(null);
+        } else if (hasText(request.getKnownHostsEntry())) {
+            config.setKnownHostsEntry(request.getKnownHostsEntry().trim());
+        }
         config.setHostKeyFingerprint(trimToNull(request.getHostKeyFingerprint()));
         config.setDeleteRemoteAfterCommit(request.isDeleteRemoteAfterCommit());
         config.setOutageAlertThreshold(request.getOutageAlertThreshold());
         config.setDemoMatchingMode(normalizeDemoMatchingMode(request.getDemoMatchingMode()));
 
         // Resolve passphrase update first so SSH private key decryption check can use the effective passphrase.
+        boolean passphraseChangedOrCleared = request.isClearSshPassphrase() || hasText(request.getSshPassphrase());
         String effectivePlainPassphrase = null;
         if (request.isClearSshPassphrase()) {
             config.setEncryptedSshPassphrase(null);
@@ -179,6 +184,12 @@ public class HrmCredentialVaultService {
             String trimmedPem = request.getSshPrivateKeyPem().trim();
             validateSshPrivateKeyInMemory(trimmedPem, effectivePlainPassphrase);
             config.setEncryptedSshPrivateKey(encryptSecret(trimmedPem, "SSH private key"));
+        } else if (passphraseChangedOrCleared && hasText(config.getEncryptedSshPrivateKey())) {
+            // Re-validate the stored SSH private key against the updated/cleared passphrase so
+            // mismatched passphrase updates fail closed before persisting.
+            String storedPem = decryptRequiredEncryptedSecret(
+                    config.getEncryptedSshPrivateKey(), "SSH private key");
+            validateSshPrivateKeyInMemory(storedPem, effectivePlainPassphrase);
         }
 
         if (hasText(request.getAesDecryptionKeyHex())) {

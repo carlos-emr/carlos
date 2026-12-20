@@ -260,7 +260,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" for="hrm-max-size"><fmt:message key="hrm.admin.config.label.maxFileSizeBytes"/></label>
-                                <input id="hrm-max-size" name="maxFileSizeBytes" type="number" min="1024" max="26214400"
+                                <input id="hrm-max-size" name="maxFileSizeBytes" type="number" min="1048576" max="52428800"
                                        class="form-control form-control-sm" value="${carlos:forHtmlAttribute(vault.maxFileSizeBytes())}"/>
                             </div>
                             <div class="col-md-4 d-flex align-items-end">
@@ -279,6 +279,10 @@
                                 <label class="form-label" for="hrm-known-hosts"><fmt:message key="hrm.admin.config.label.knownHostsEntry"/></label>
                                 <textarea id="hrm-known-hosts" name="knownHostsEntry" rows="2" class="form-control form-control-sm"
                                           placeholder="host ssh-ed25519 AAAA..."></textarea>
+                                <div class="form-check mt-1">
+                                    <input id="hrm-clear-known-hosts" name="clearKnownHosts" value="true" type="checkbox" class="form-check-input"/>
+                                    <label class="form-check-label small" for="hrm-clear-known-hosts"><fmt:message key="hrm.admin.config.label.clearKnownHosts"/></label>
+                                </div>
                             </div>
                         </div>
                     </section>

@@ -132,4 +132,15 @@
         <constructor-arg ref="hrmClock"/>
     </bean>
 
+    <!--
+      Eager SmartLifecycle bootstrapper: starts hrmSftpPollingScheduler automatically on
+      Ontario (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread
+      no-op on BC and generic installations.
+    -->
+    <bean id="hrmSftpPollingBootstrap"
+          class="io.github.carlos_emr.carlos.integration.hrm.schedule.HrmSftpPollingBootstrap"
+          lazy-init="false">
+        <constructor-arg ref="hrmFeatureAvailability"/>
+    </bean>
+
 </beans>

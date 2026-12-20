@@ -78,6 +78,7 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
     private static final int DEFAULT_PAGE_LENGTH = 25;
     private static final int MAX_PAGE_LENGTH = 500;
     private static final int MAX_COUNT_SCAN_ROWS = 500;
+    private static final int MAX_FILTERED_SCAN_ROWS = 5000;
 
     private static final Map<String, String> DATATABLES_SORT_COLUMNS = Map.of(
             "patient_dob", "dob",
@@ -229,7 +230,8 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
 
         if (!HRMReportAccess.mayReadReport(
                 securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, hrmDocumentId)) {
-            writeJson(response, HttpServletResponse.SC_FORBIDDEN, JSON.createObjectNode());
+            // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
+            writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
             return NONE;
         }
 
@@ -318,6 +320,10 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
         String effectiveProviderNo;
         if (!isAdmin) {
             effectiveProviderNo = trimToNull(loggedInInfo.getLoggedInProviderNo());
+            if (effectiveProviderNo == null) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "Provider identity required");
+                return NONE;
+            }
         } else if (requestedProviderNo == null || "ALL".equalsIgnoreCase(requestedProviderNo)) {
             effectiveProviderNo = null;
         } else {
@@ -329,28 +335,7 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
         boolean demographicUnmatched = "true".equalsIgnoreCase(safe(request.getParameter("demographicUnmatched")));
         String reportClassFilter = trimToNull(request.getParameter("reportClass"));
         boolean eNotificationOnly = "true".equalsIgnoreCase(safe(request.getParameter("eNotificationOnly")));
-
-        List<HRMDocument> pageRows = hrmDocumentDao.query(
-                effectiveProviderNo,
-                providerUnmatched,
-                noSignOff,
-                demographicUnmatched,
-                start.intValue(),
-                effectiveLength,
-                orderColumn,
-                orderDirection);
-        if (pageRows == null) {
-            pageRows = List.of();
-        }
-        long rawCount = hrmDocumentDao.queryForCount(
-                effectiveProviderNo,
-                providerUnmatched,
-                noSignOff,
-                demographicUnmatched,
-                start.intValue(),
-                effectiveLength,
-                orderColumn,
-                orderDirection);
+        boolean hasExtraFilter = reportClassFilter != null || eNotificationOnly;
 
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
                 HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
@@ -358,46 +343,119 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
         Map<Integer, String> categoryLabelCache = new HashMap<>();
         SimpleDateFormat dateFormat = new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT);
         ArrayNode dataArray = JSON.createArrayNode();
-        int hiddenLockedCount = 0;
-        int excludedByExtraFilters = 0;
+        long visibleCount;
 
-        for (HRMDocument doc : pageRows) {
-            if (doc == null) {
-                continue;
+        if (hasExtraFilter) {
+            // Scan ordered DAO pages sequentially so matching reportClass/eNotificationOnly rows
+            // beyond DB page 1 remain reachable at their true filtered DataTables offsets.
+            long rawCount = hrmDocumentDao.queryForCount(
+                    effectiveProviderNo,
+                    providerUnmatched,
+                    noSignOff,
+                    demographicUnmatched,
+                    0,
+                    effectiveLength,
+                    orderColumn,
+                    orderDirection);
+            long scanCap = Math.min(Math.max(0L, rawCount), MAX_FILTERED_SCAN_ROWS);
+            int batchChunk = Math.min(MAX_PAGE_LENGTH, Math.max(effectiveLength, 100));
+            long matchedIndex = 0L;
+            int dbOffset = 0;
+            while (dbOffset < scanCap) {
+                int fetchSize = (int) Math.min(batchChunk, scanCap - dbOffset);
+                List<HRMDocument> batch = hrmDocumentDao.query(
+                        effectiveProviderNo,
+                        providerUnmatched,
+                        noSignOff,
+                        demographicUnmatched,
+                        dbOffset,
+                        fetchSize,
+                        orderColumn,
+                        orderDirection);
+                if (batch == null || batch.isEmpty()) {
+                    break;
+                }
+                for (HRMDocument doc : batch) {
+                    if (doc == null) {
+                        continue;
+                    }
+                    Collection<HRMDocumentToDemographic> links = resolveDemographicLinks(doc);
+                    if (!accessFilter.test(links)) {
+                        continue;
+                    }
+                    boolean patientLinked = hasLinkedDemographic(links);
+                    HrmENotificationMetadata eNotif = HrmENotificationClassifier.classify(doc, patientLinked);
+                    if (reportClassFilter != null && !matchesReportClass(doc, reportClassFilter)) {
+                        continue;
+                    }
+                    if (eNotificationOnly && !eNotif.eNotification()) {
+                        continue;
+                    }
+                    if (matchedIndex >= start.intValue() && dataArray.size() < effectiveLength) {
+                        dataArray.add(buildRowJson(doc, links, patientLinked, eNotif, categoryLabelCache, dateFormat));
+                    }
+                    matchedIndex++;
+                }
+                dbOffset += batch.size();
+                if (batch.size() < fetchSize) {
+                    break;
+                }
             }
-            Collection<HRMDocumentToDemographic> links = resolveDemographicLinks(doc);
-            if (!accessFilter.test(links)) {
-                hiddenLockedCount++;
-                continue;
+            visibleCount = matchedIndex;
+        } else {
+            List<HRMDocument> pageRows = hrmDocumentDao.query(
+                    effectiveProviderNo,
+                    providerUnmatched,
+                    noSignOff,
+                    demographicUnmatched,
+                    start.intValue(),
+                    effectiveLength,
+                    orderColumn,
+                    orderDirection);
+            if (pageRows == null) {
+                pageRows = List.of();
             }
-            boolean patientLinked = hasLinkedDemographic(links);
-            HrmENotificationMetadata eNotif = HrmENotificationClassifier.classify(doc, patientLinked);
-            if (reportClassFilter != null && !matchesReportClass(doc, reportClassFilter)) {
-                excludedByExtraFilters++;
-                continue;
+            long rawCount = hrmDocumentDao.queryForCount(
+                    effectiveProviderNo,
+                    providerUnmatched,
+                    noSignOff,
+                    demographicUnmatched,
+                    start.intValue(),
+                    effectiveLength,
+                    orderColumn,
+                    orderDirection);
+
+            int hiddenLockedCount = 0;
+            for (HRMDocument doc : pageRows) {
+                if (doc == null) {
+                    continue;
+                }
+                Collection<HRMDocumentToDemographic> links = resolveDemographicLinks(doc);
+                if (!accessFilter.test(links)) {
+                    hiddenLockedCount++;
+                    continue;
+                }
+                boolean patientLinked = hasLinkedDemographic(links);
+                HrmENotificationMetadata eNotif = HrmENotificationClassifier.classify(doc, patientLinked);
+                dataArray.add(buildRowJson(doc, links, patientLinked, eNotif, categoryLabelCache, dateFormat));
             }
-            if (eNotificationOnly && !eNotif.eNotification()) {
-                excludedByExtraFilters++;
-                continue;
-            }
-            dataArray.add(buildRowJson(doc, links, patientLinked, eNotif, categoryLabelCache, dateFormat));
+
+            visibleCount = computeNonLeakingCount(
+                    rawCount,
+                    pageRows.size(),
+                    dataArray.size(),
+                    hiddenLockedCount,
+                    0,
+                    effectiveProviderNo,
+                    providerUnmatched,
+                    noSignOff,
+                    demographicUnmatched,
+                    null,
+                    false,
+                    orderColumn,
+                    orderDirection,
+                    accessFilter);
         }
-
-        long visibleCount = computeNonLeakingCount(
-                rawCount,
-                pageRows.size(),
-                dataArray.size(),
-                hiddenLockedCount,
-                excludedByExtraFilters,
-                effectiveProviderNo,
-                providerUnmatched,
-                noSignOff,
-                demographicUnmatched,
-                reportClassFilter,
-                eNotificationOnly,
-                orderColumn,
-                orderDirection,
-                accessFilter);
 
         if (!dataArray.isEmpty()) {
             LogAction.addLogSynchronous(loggedInInfo, LogConst.READ, LogConst.CON_HRM);
