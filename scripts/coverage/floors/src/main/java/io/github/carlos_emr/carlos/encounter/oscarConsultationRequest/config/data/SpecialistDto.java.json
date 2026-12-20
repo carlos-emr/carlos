@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/data/SpecialistDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "bdbbe1d18a45c0cc92c5e1a58f927daec268eb19"
+  },
+  "evidenceSha256": "283ec8085f9e99d45a76b61c6173ba1bbfa3cc23b0934f5ebb7eb740ff9bc2f9"
+}

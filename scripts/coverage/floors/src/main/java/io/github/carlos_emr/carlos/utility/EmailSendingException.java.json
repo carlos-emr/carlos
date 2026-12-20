@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/EmailSendingException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 25.0,
+    "instructions": 25.0,
+    "branches": 100.0,
+    "sourceBlob": "2298e05c62f18d6fd74923526196554c70b8624c"
+  },
+  "evidenceSha256": "283ec8085f9e99d45a76b61c6173ba1bbfa3cc23b0934f5ebb7eb740ff9bc2f9"
+}

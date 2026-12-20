@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/JsDateSerializer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 6.25,
+    "instructions": 4.84,
+    "branches": 0.0,
+    "sourceBlob": "39b4097ec893d6d4861db69bc53eeda6fd2ba3ee"
+  },
+  "evidenceSha256": "283ec8085f9e99d45a76b61c6173ba1bbfa3cc23b0934f5ebb7eb740ff9bc2f9"
+}

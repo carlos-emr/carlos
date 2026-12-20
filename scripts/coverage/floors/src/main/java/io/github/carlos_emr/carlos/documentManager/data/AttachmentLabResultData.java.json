@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/data/AttachmentLabResultData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 52.0,
+    "instructions": 54.29,
+    "branches": 100.0,
+    "sourceBlob": "46b2c2fd272da4eeb4e63873e5c01f4097f9e08c"
+  },
+  "evidenceSha256": "283ec8085f9e99d45a76b61c6173ba1bbfa3cc23b0934f5ebb7eb740ff9bc2f9"
+}

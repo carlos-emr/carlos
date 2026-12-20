@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/DynamicWSS4JInInterceptor.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 406,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b2f1d3f14d03e7d2f8cc0807cb3ff66eb991c7b2"
+    "sourceBlob": "4b4b98c159275d61a2e5f3b4615796d50a89743c"
   },
-  "evidenceSha256": "a906b78f9871ed48be483c2339eac6ba642f39aca195bc519347b1faf4289e4f"
+  "evidenceSha256": "283ec8085f9e99d45a76b61c6173ba1bbfa3cc23b0934f5ebb7eb740ff9bc2f9"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/TransformAttachmentCiphertext.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 5.88,
+    "instructions": 4.84,
+    "branches": 0.0,
+    "sourceBlob": "6f7745878812a2d667df540785cd45fb5024bda8"
+  },
+  "evidenceSha256": "283ec8085f9e99d45a76b61c6173ba1bbfa3cc23b0934f5ebb7eb740ff9bc2f9"
+}
