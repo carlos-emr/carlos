@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.CompletedWeeksCalculator;
 import io.github.carlos_emr.carlos.form.structured.service.FormSubmissionValidator;
+import io.github.carlos_emr.carlos.form.structured.service.InitialRadioChoices;
 import io.github.carlos_emr.carlos.form.structured.service.LegacyPatchService;
 import io.github.carlos_emr.carlos.form.structured.service.LegacyPatchService.ColumnEdit;
 import io.github.carlos_emr.carlos.form.structured.service.LegacyPatchService.ExtensionEdit;
@@ -103,6 +104,7 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         if (!pending.isEmpty()) throw new IllegalArgumentException("Unknown native edit");
         var policy = new LegacyPatchService(columns, flags, bindings.groups(), edition.noteKeys);
         var candidate = policy.apply(values, fingerprint(), expected, edits);
+        candidate = withInitialChoices(bindings, posted.keySet(), candidate);
         FormSubmissionValidator.validate(bindings, values, candidate, source == 0,
                 "true".equals(posted.get(CONFIRMED_INCOMPLETE)), edition.noteKeys);
         String start = candidate.columns().get(START_OF_GESTATION);
@@ -111,6 +113,16 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
             CompletedWeeksCalculator.calculate(parseDate(start), parseDate(birth));
         }
         return new Revision(candidate, retained);
+    }
+
+    /** A first save posts each untouched Not Discussed selection as one positive child row. */
+    private LegacyFormValues withInitialChoices(FormBindings bindings, Set<String> posted, LegacyFormValues candidate) {
+        var initial = InitialRadioChoices.forNewRecord(bindings, source, posted,
+                key -> !candidate.flags().containsKey(key));
+        if (initial.isEmpty()) return candidate;
+        var flags = new HashMap<>(candidate.flags());
+        initial.forEach(key -> flags.put(key, true));
+        return new LegacyFormValues(candidate.columns(), flags, candidate.extensions());
     }
 
     private void checkHeaders(FormBindings bindings, String expected, Map<String, String> posted) {

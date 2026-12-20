@@ -5,7 +5,8 @@ The `rourke-2017` package supplies the licensed guide, screen, label, reference 
 ## Read and append contract
 
 * Resolve the installed manifest through the host catalogue and use the saved revision’s pin when present. For a historical record require the requested patient and exact `formRourke2017.ID`. Read every column, including stored identity and form creation date. Only a new record receives chart defaults.
-* Scope flags by the exact `formRourke2017` discriminator and form ID. Keep absent rows, SQL null, true, false, unknown names and unusual numeric values distinct. Display suggestions without writing them. A changed radio group must submit every member and at most one true value.
+* Scope flags by the exact `formRourke2017` discriminator and form ID. Keep absent rows, SQL null, true, false, unknown names and unusual numeric values distinct. A changed radio group must submit every member and at most one true value.
+* On the first save of a new 2017 visit, retain the initial **Not discussed** selections that the original editor submitted. A fresh visit has 434 of these. The 2020 edition has 450. Opening the form makes no write. A clinician's explicit choice or clear takes precedence. An edit of an existing record never fills in an absent or empty group. Test both a new visit for a patient with prior visits and a text-only edit of an imported revision.
 * Bind `c_startOfGestation` to `start_of_gestation`. Keep `p3_immunization` and `p4_immunization` in `native_form_note` under the exact form class, demographic, new native ID and note key. Never synthesize missing answers from an older record. Values already lost by an old installation require an independent source for recovery.
 * Recheck access, editor, patient, selected ID and latest-revision fingerprint. Append one new parent, flags and notes in the host receipt transaction. Reread the candidate and compare all values before commit. A schema mismatch, storage failure or altered value aborts the transaction. MyISAM source dumps cannot provide atomic multi-table writes. Import into the verified CARLOS InnoDB schema first, preserving keys and values.
 * A captured CDS data summary includes both revision notes. Match form class, patient and form ID. Keep orphans detached and refuse printing a chart with supplemental notes if its report package is unavailable.
@@ -21,7 +22,7 @@ The guide uses four US Letter sheets. The package stores 1700 × 2200 pixel coor
 | Positive and concern choices | 868 | 434 groups with one check or one cross. Five additional compound marks use the licensed mappings. |
 | Clinical scalars without direct placements | 57 | Show their labels before printing when populated. An Apgar value of zero is an answer. The unset code `-1` is excluded. |
 | Other clinical selections | 49 | Warn for each checked classification, exposure or explicit No without a dedicated paper symbol. |
-| Not discussed | 434 | Blank on paper. Keep the distinction between an on-screen suggestion and a stored response in the native record. |
+| Not discussed | 434 | Blank on paper. A stored selection appears in the print coverage notice. A suggestion for an absent historical group stays unrecorded. |
 | Postal metadata | 1 | `c_fsa` is demographic routing information. |
 | Total | **1505** | Each control has a defined handling rule. |
 

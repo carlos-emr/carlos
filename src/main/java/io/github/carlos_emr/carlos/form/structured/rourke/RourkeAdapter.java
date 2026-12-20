@@ -201,12 +201,21 @@ public final class RourkeAdapter implements NativeFormAdapter {
         if (!pending.isEmpty() || !notes.isEmpty()) throw new IOException("Missing visit grid bindings");
     }
 
+    /** An initial selection can only record the existing Not Discussed response. */
+    static void verifyFlag(RourkeEdition edition, FormBindings.Field field) throws IOException {
+        String key = field.key();
+        if (key.length() > 50 || edition.types.containsKey(column(key)) || edition.noteKeys.contains(key)) {
+            throw new IOException("Invalid native flag");
+        }
+        if (field.semantics().emptyHint() && !key.endsWith("NotDiscussed")) {
+            throw new IOException("Unexpected initial discussion selection");
+        }
+    }
+
     private static void verifyField(RourkeEdition edition, FormBindings.Field field, String key,
                                     java.util.Set<String> notes, java.util.Set<String> pending) throws IOException {
         if (field.kind().flag()) {
-            if (key.length() > 50 || edition.types.containsKey(column(key)) || edition.noteKeys.contains(key)) {
-                throw new IOException("Invalid native flag");
-            }
+            verifyFlag(edition, field);
             return;
         }
         if (notes.remove(key)) {
