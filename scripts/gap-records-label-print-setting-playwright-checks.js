@@ -71,13 +71,14 @@ async function workflow(s) {
     h.assert(blocks[0].top === 30, 'The first label does not start at the typed Top offset');
     const tops = blocks.map(block => block.top);
     h.assert(tops.every((top, index) => index === 0 || top > tops[index - 1]), 'Label blocks are not stacked downward without overlap');
-    // The sheet's own layout rule (demographicprintdemographic.jsp): the copies of one type step by height + gap/2 and each
-    // later type starts at Top + (copies of the earlier types) * (height + gap). Top 30, height 150, gap 10, copies 2 / 3 / 1.
+    // The sheet's own layout rule (demographicprintdemographic.jsp): every label, whether another copy of the same type or
+    // the first of a later type, starts one height + gap below the previous one, so label N starts at Top + N * (height +
+    // gap). Copies of one type stepped by only height + gap/2 until #7276. Top 30, height 150, gap 10, copies 2 / 3 / 1.
     const typed = { top: 30, height: 150, gap: 10 };
     const expectedTops = [];
     let before = 0;
     for (const copies of [2, 3, 1]) {
-      for (let i = 0; i < copies; i++) expectedTops.push(typed.top + before * (typed.height + typed.gap) + i * (typed.height + typed.gap / 2));
+      for (let i = 0; i < copies; i++) expectedTops.push(typed.top + before * (typed.height + typed.gap) + i * (typed.height + typed.gap));
       before += copies;
     }
     h.assert(JSON.stringify(tops) === JSON.stringify(expectedTops),

@@ -228,13 +228,13 @@ async function stepD8(s) {
       }
       const rows = await readDrilldown(dashboard, id);
       if (JSON.stringify(rows.map(row => row.id).sort()) !== JSON.stringify([...ids].sort())) failures.push(key + ' drill-down has the wrong roster');
-      // D8-2 preserves label order: an in-window, non-refused prevention
-      // still displays Eligible here. Its diagnosis exclusion changes the plot.
-      if (key === 'breast' && !rows.some(row => row.id === roster.breast && row.status === 'Eligible')) {
-        failures.push('breast drill-down changed the preserved status order');
+      // An in-window, non-refused prevention with a registry exclusion: since ac53d625886 the drill-down's status
+      // checks exclusions first, so it reads Ineligible, agreeing with the plot it is counted in.
+      if (key === 'breast' && !rows.some(row => row.id === roster.breast && row.status === 'Ineligible')) {
+        failures.push('breast drill-down does not show the excluded patient as Ineligible');
       }
       if (key === 'colorectal') {
-        if (!rows.some(row => row.id === roster.colorectal && row.status === 'Eligible')) failures.push('colorectal drill-down changed the preserved status order');
+        if (!rows.some(row => row.id === roster.colorectal && row.status === 'Ineligible')) failures.push('colorectal drill-down does not show the excluded patient as Ineligible');
         if (!rows.some(row => row.id === roster.colonoscopy && Number(row.grace) === Number(grace))) failures.push('colonoscopy Sept 30 omitted the six-month grace interval');
       }
       if (key === 'childhood' && !rows.some(row => row.id === roster.childhood && row.code === 'G538A')) {

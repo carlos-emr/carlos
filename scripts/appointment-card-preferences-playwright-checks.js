@@ -66,6 +66,13 @@ async function workflow(s) {
     appointmentCardPhone: '613-555-0171',
     appointmentCardFax: '613-555-0172',
   };
+  // Since #7174 contact properties are stored in E.164 and shown in the readable form, so the
+  // database is compared with these and the printed card with `saved`.
+  const stored = {
+    appointmentCardName: saved.appointmentCardName,
+    appointmentCardPhone: '+16135550171',
+    appointmentCardFax: '+16135550172',
+  };
   const property = name => sql.value(`SELECT COALESCE(MAX(value),'') FROM property WHERE provider_no=${owner} AND name=${h.sqlString(name)}`);
 
   const context = await h.newContext(s.context.browser(), config);
@@ -92,7 +99,7 @@ async function workflow(s) {
     if (reloadsSchedule) {
       await schedule.waitForFunction(() => !window.__beforePreferenceSave && document.readyState === 'complete', null, { timeout: TIMEOUT });
     }
-    for (const [name, value] of Object.entries(saved)) {
+    for (const [name, value] of Object.entries(stored)) {
       h.assert(property(name) === value, `Save All stored ${JSON.stringify(property(name))} as ${name}, not ${JSON.stringify(value)}`);
     }
   });
@@ -102,7 +109,8 @@ async function workflow(s) {
   let cardAppointment = '';
   await s.step('Edit Appointment ▸ Print Card opens the card of the owned appointment and prints it', async () => {
     const [[clinicPhone, clinicFax]] = sql.rows('SELECT COALESCE(clinic_phone,\'\'),COALESCE(clinic_fax,\'\') FROM clinic ORDER BY clinic_no LIMIT 1');
-    h.assert(clinicPhone !== saved.appointmentCardPhone && clinicFax !== saved.appointmentCardFax,
+    h.assert(![saved.appointmentCardPhone, stored.appointmentCardPhone].includes(clinicPhone)
+      && ![saved.appointmentCardFax, stored.appointmentCardFax].includes(clinicFax),
       'The clinic row already holds the FAKE card phone or fax, so the card could not tell them apart');
     const link = schedule.locator(`a.apptLink[onclick*="appointment_no=${appointmentNo}&"], a.apptLink[onclick*="appointment_no=${appointmentNo}'"]`).first();
     await link.waitFor({ timeout: TIMEOUT });

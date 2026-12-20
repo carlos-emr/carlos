@@ -45,8 +45,8 @@
  */
 
 // Issue #2689: the form now asks for the first role, with nothing preselected, and
-// the login is created with exactly that role (and the OSCAR program membership the
-// Assign Role page would write), so a fresh login reaches the schedule at once.
+// the login is created with exactly that role, so a fresh login reaches the schedule at once.
+// Programs are forced off in this release (#7199), so no program membership is written.
 // Issue #3701's denial path is kept for a login whose role is later removed: it is
 // refused with an explanation, and the confirmation's role-assignment link restores
 // access. Cleanup includes the facility/program memberships created by these steps.
@@ -570,15 +570,12 @@ async function run() {
     const createdRoles = rows(`SELECT role_name, COALESCE(activeyn, 0) FROM secUserRole WHERE provider_no='${escapeSql(providerNo)}'`);
     assert(createdRoles.length === 1 && createdRoles[0][0] === 'doctor' && createdRoles[0][1] === '1',
       `Creating the login must grant exactly the chosen doctor role: ${JSON.stringify(createdRoles)}`);
-    // The same membership Assign Role to Provider writes for new case management.
-    const oscarProgram = sql(`SELECT id FROM program WHERE name='OSCAR' ORDER BY id LIMIT 1`);
-    if (oscarProgram) {
-      const doctorRoleNo = sql(`SELECT role_no FROM secRole WHERE role_name='doctor'`);
-      const membership = rows(`SELECT role_id FROM program_provider`
-        + ` WHERE provider_no='${escapeSql(providerNo)}' AND program_id=${Number(oscarProgram)}`);
-      assert(membership.length === 1 && membership[0][0] === doctorRoleNo,
-        `The new login's OSCAR program membership must carry the doctor role: ${JSON.stringify(membership)}`);
-    }
+    // Since #7199 CarlosProperties forces program=off whatever is configured, so
+    // ProviderLoginCreationService no longer writes the case-management program membership
+    // (it would go to the program named CARLOS while programs are on). No membership in any program.
+    const membership = rows(`SELECT program_id FROM program_provider WHERE provider_no='${escapeSql(providerNo)}'`);
+    assert(membership.length === 0,
+      `Creating the login must not write a program membership while programs are off: ${JSON.stringify(membership)}`);
     await verifyNewProviderLogin(browser, username, false);
     result.steps.push('new login created with the explicitly chosen doctor role reached the schedule');
 

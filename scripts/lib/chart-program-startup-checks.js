@@ -15,15 +15,21 @@ function startupCases(program) {
   }))];
 }
 
+// A chart context token signs patient:program:nonce, one nonce per window (#7276).
 function requireOwnedForm(form, patient, provider, program) {
+  const fields = form ? Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8').split(':') : [];
   h.assert(form && form.patient === patient && form.provider === provider && form.csrf
-    && Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8') === `${patient}:${program}`
+    && fields.length === 3 && fields[0] === String(patient) && fields[1] === String(program) && fields[2] !== ''
     && ['0', '-1'].includes(form.note), 'Startup form is not the expected owned empty-note chart');
 }
 
-/** Real first-chart startup, including the supported provider with no programs. */
+/**
+ * Real first-chart startup, for a provider with a configured program and for one with none. Programs are
+ * forced off since #7199, so both start in program 0 whatever program the provider holds or the URL names.
+ */
 async function checkChartProgramStartup(s, { fixture, program, role, facility, sharedState }) {
   const { sql, config, marker } = s;
+  const captured = '0';
   for (const [kind, chosen] of [['configured', String(program)], ['programless', '0']]) {
     const login = fixture.addLogin('doctor');
     const owner = `${marker}-${kind === 'configured' ? 'SC' : 'SP'}`;
@@ -139,7 +145,7 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
         let failure;
         let form;
         const file = `${evidenceDir}/${index}.json`;
-        const proof = { kind, selection: test.label, patient, provider: login.providerNo, expectedProgram: chosen };
+        const proof = { kind, selection: test.label, patient, provider: login.providerNo, expectedProgram: captured };
         const save = () => fs.writeFileSync(file, JSON.stringify(proof, null, 2) + '\n', { mode: 0o600 });
         save();
         try {
@@ -157,7 +163,7 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
               note: String(editor.elements.noteId?.value), token: String(editor.elements.chartContext?.value || ''),
               csrf: window.CarlosAjax?.getCsrfToken() };
           });
-          requireOwnedForm(form, patient, login.providerNo, chosen);
+          requireOwnedForm(form, patient, login.providerNo, captured);
           h.assert(await page.locator('#caseManagementEntryForm textarea').count() > 0,
             'Native startup did not create its actual note editor');
           assertPatientStateUnchanged(baseline, readPatientState(sql, patient), `${kind}/${test.label} startup`);
@@ -176,7 +182,7 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
                 csrf: window.CarlosAjax?.getCsrfToken() };
             });
             if (form) {
-              requireOwnedForm(form, patient, login.providerNo, chosen);
+              requireOwnedForm(form, patient, login.providerNo, captured);
               const sessions = (await reader.context.cookies(config.baseUrl.href)).filter(cookie => cookie.name === 'JSESSIONID');
               h.assert(sessions.length === 1 && sessions[0].value, 'Startup cleanup has no unique authenticated session');
               const sessionIds = new Set([sessions[0].value, sessions[0].value.split('.')[0]]);
@@ -198,8 +204,11 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
               } finally { await release.dispose(); }
               h.assert(locks().length === 0, 'Startup owned lock survived its acknowledged release');
               assertPatientStateUnchanged(baseline, readPatientState(sql, patient), 'Startup lock cleanup');
-              h.assert(JSON.stringify(metadata()) === JSON.stringify(stagedMetadata)
-                && JSON.stringify(sharedState()) === sharedBefore, 'Startup cleanup changed program/default policy');
+              const sharedAfter = sharedState();
+              const changed = [JSON.stringify(metadata()) !== JSON.stringify(stagedMetadata) && 'provider metadata',
+                ...Object.keys(sharedAfter).filter(key => JSON.stringify(sharedAfter[key])
+                  !== JSON.stringify(JSON.parse(sharedBefore)[key]))].filter(Boolean);
+              h.assert(changed.length === 0, `Startup cleanup changed program/default policy (${changed.join(', ')})`);
               const same = await page.evaluate(expected => {
                 const editor = document.forms.caseManagementEntryForm;
                 if (!editor || String(window.demographicNo) !== expected.patient || String(window.providerNo) !== expected.provider

@@ -375,8 +375,13 @@ async function checkFamily(context, recorder, fid, family, previousLetter) {
         expected.push([family.textMarker, `${family.label} marker`, true]);
       }
       if (family.textFromPopupLabel && popupLabel) {
-        // The lab's test name as the popup showed it (e.g. "URINALYSIS"), without the date.
-        expected.push([popupLabel.replace(/\s+\d{4}-\d{2}-\d{2}.*$/, '').trim(), `${family.label} name`, false]);
+        // The lab's test name as the popup showed it (e.g. "URINALYSIS"), without the date. Since
+        // #7368 the popup also names the attachment id ("URINALYSIS (HL7:162)"), which the PDF does
+        // not print: drop exactly that " (<type:id>)" suffix.
+        const labName = popupLabel.replace(/\s+\d{4}-\d{2}-\d{2}.*$/, '').trim();
+        const idSuffix = ` (${value})`;
+        expected.push([(labName.endsWith(idSuffix) ? labName.slice(0, -idSuffix.length) : labName).trim(),
+          `${family.label} name`, false]);
       }
       if (family.attachPreviousLetter && previousLetter && value === String(previousLetter.fdid)) {
         expected.push([previousLetter.marker, 'attached letter marker', true]);

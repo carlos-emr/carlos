@@ -36,6 +36,8 @@ const { createOwnedBillingPhysician } = require('./lib/owned-billing-physician')
 const FORM_ROUTE = '/billing/CA/ON/ManageBillingform';
 const LOCATION_ROUTE = '/billing/CA/ON/ManageBillingLocation';
 const PRIVATE_ROUTE = '/billing/CA/ON/ViewBillingONEditPrivateCode';
+/** The label a Manage Billing Form result popup carries while it closes itself (see h.excuseAbandonedScriptLoads). */
+const CLOSING_POPUP = 'billing-on-admin-config-closing-popup';
 
 /** Letters-only token: the dx text search strips digits from what is typed. */
 function lettersOnly(marker) {
@@ -467,12 +469,16 @@ async function workflow(s) {
         const search = await s.popup(correction, correction.locator(`a[onclick="scScriptAttach('${target}')"]`), 'code-attach');
         try {
           await search.locator(`#servicecode input[type="checkbox"][name="code_${codeA}"]`).check();
+          const since = s.recorder.requestFailures.length;
           const closed = search.waitForEvent('close', { timeout: 10000 });
           closed.catch(() => {});
           await search.locator('#servicecode input[name="update"][value="Confirm"]').click();
           await closed.catch(() => {});
           h.assert(s.recorder.pageErrors.every(entry => entry.label !== 'code-attach'), 'the attach page raised a script error');
           h.assert(search.isClosed(), 'Confirm did not close the search popup');
+          // Confirm closes the popup while the logout broadcast script LogoutBroadcastFilter adds (#7156)
+          // may still be loading; Chromium reports that abandoned load as ERR_ABORTED.
+          h.excuseAbandonedScriptLoads(s.recorder, since, 'code-attach');
           h.assert(await correction.locator(`input[name="${target}"]`).inputValue() === codeA,
             'the chosen code was not written back into the selected correction row');
           h.assert(await correction.locator(`input[name="${other}"]`).inputValue() === codeB,
@@ -538,16 +544,27 @@ async function workflow(s) {
       return panel;
     };
     const popupPost = async (route, click) => {
-      const opened = s.context.waitForEvent('page', { timeout: 20000 });
+      const since = s.recorder.requestFailures.length;
+      // Labelled apart as soon as it opens, so only this popup's abandoned loads can be excused below.
+      const opened = s.context.waitForEvent('page', { timeout: 20000 })
+        .then(page => { h.relabelStrictPage(page, CLOSING_POPUP); return page; });
       const response = posted(route);
       await click();
       const popup = await opened;
+      let closedItself = popup.isClosed();
       try {
         const answer = await response;
         h.assert(answer.status() === 200, `${route.split('/').pop()} answered HTTP ${answer.status()}`);
       } finally {
-        if (!popup.isClosed()) await popup.waitForEvent('close', { timeout: 5000 }).catch(() => popup.close());
+        if (!popup.isClosed()) {
+          closedItself = await popup.waitForEvent('close', { timeout: 5000 }).then(() => true, () => false);
+          if (!closedItself) await popup.close();
+        } else closedItself = true;
       }
+      // The result page closes itself (self.close()) while the logout broadcast script that
+      // LogoutBroadcastFilter adds (#7156) may still be loading; Chromium reports that abandoned
+      // load as ERR_ABORTED. A popup the check had to close itself is not excused.
+      if (closedItself) h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_POPUP);
     };
     await attempt('Manage Billing Form ▸ bill type Change', async () => {
       const panel = await managePanel();

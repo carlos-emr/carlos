@@ -429,8 +429,12 @@ async function workflow(s, { select = validatePin() } = {}) {
     claims.precondition(hosts[action.key], 'the page flow recorded no page for the form');
     const response = await authenticatedProbe({context: who.context, config: s.config}, hosts[action.key],
       {allowSecurityErrorRedirect: true});
-    claims.precondition(response.status() === 302 && /securityError/.test(response.headers().location || ''),
-      `the page that hosts the ${action.title} form answered HTTP ${response.status()} to the doctor login, not a redirect to /securityError`);
+    // A JSP-side check redirects to /securityError; an action that refuses itself answers 403, as the Show All
+    // Institutions action has since #6970 (it now demands _admin or _admin.consult read).
+    const redirected = response.status() === 302 && /securityError/.test(response.headers().location || '');
+    const forbidden = response.status() === 403 && hasApplicationHeader(response);
+    claims.precondition(redirected || forbidden,
+      `the page that hosts the ${action.title} form answered HTTP ${response.status()} to the doctor login, not a redirect to /securityError or the application's 403`);
   }
 
   for (const kind of ['restricted', 'doctor']) {

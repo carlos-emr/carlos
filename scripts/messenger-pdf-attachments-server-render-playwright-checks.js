@@ -39,6 +39,8 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { csrfToken, watchFrontDoor } = require('./lib/front-door-checks');
 
 const TIMEOUT = 30000;
+/** The label the attachment window carries while Attach closes it (see h.excuseAbandonedScriptLoads). */
+const CLOSING_WINDOW = 'messenger-pdf-attachments-closing-window';
 const compact = text => text.replace(/\s+/g, '');
 
 function pdfText(bytes) {
@@ -208,6 +210,8 @@ async function workflow(s) {
       if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/messenger/Doc2PDF')) posts.push(request.postData() || '');
     };
     const since = s.recorder.requestFailures.length;
+    // Labelled apart so that only the closing window's abandoned loads can be excused below.
+    h.relabelStrictPage(chooser, CLOSING_WINDOW);
     s.context.on('request', onRequest);
     try {
       await Promise.all([
@@ -218,13 +222,9 @@ async function workflow(s) {
     // Wait for the refreshed compose page first: by then the closed window's request events
     // have all been delivered, so the clean-up below cannot miss a late abort.
     await compose.locator('#pdf-attachment-indicator').waitFor({ state: 'visible', timeout: TIMEOUT });
-    // The result page closes its own window at once, which cancels that page's csrfguard
-    // script load; consume exactly those aborts, nothing else.
-    for (let i = s.recorder.requestFailures.length - 1; i >= since; i--) {
-      const entry = s.recorder.requestFailures[i];
-      if (entry.resourceType === 'script' && entry.errorText === 'net::ERR_ABORTED'
-        && new URL(entry.url).pathname.endsWith('/csrfguard')) s.recorder.requestFailures.splice(i, 1);
-    }
+    // The result page closes its own window at once, which abandons that page's script loads
+    // (csrfguard, and since #7156 the logout broadcast script); excuse only those proven abandoned.
+    h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
     h.assert(posts.length === 1, `Attach made ${posts.length} Doc2PDF requests instead of one`);
     const body = new URLSearchParams(posts[0]);
     h.assert(JSON.stringify(body.getAll('item')) === JSON.stringify(keys)

@@ -260,6 +260,11 @@ async function workflow(s) {
           h.assert(empty.length === 1 && empty[0].text === PURGE_EMPTY_ALERT, 'The empty-date alert did not fire exactly once');
           const cancelled = await h.withExpectedDialogs(admin, async () => {
             await purge.locator('#dateBegin').fill(today);
+            // The form renders on open since #6133, and focusing the date opens its flatpickr calendar
+            // over Purge. Close it as a clinician would, by clicking outside it (with allowInput the
+            // calendar ignores Escape in the field), then press Purge.
+            await purge.locator('h3').first().click();
+            await purge.locator('.flatpickr-calendar.open').waitFor({state: 'hidden', timeout: TIMEOUT});
             await purge.locator('input[type="submit"]').click();
             await purge.locator('#dateBegin').waitFor({timeout: TIMEOUT});
           }, {accept: false});

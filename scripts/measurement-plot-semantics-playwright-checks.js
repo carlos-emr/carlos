@@ -94,7 +94,8 @@ async function workflow(s) {
         &&(await row.innerText()).includes('in kg'),'History date, value or kg instruction differs from the fixture');
     }
     h.assert(await history.locator('input[type="date"],input[type="range"],select').count()===0,'Native range controls changed; extend coverage before accepting');
-    for(const label of ['Print','Close','Delete','Plot'])h.assert(await history.getByRole('button',{name:label,exact:true}).count()===1,'Native history control is missing: '+label);
+    // History pages its rows since #6337, so its print button is "Print Page" (it prints the page shown).
+    for(const label of ['Print Page','Close','Delete','Plot'])h.assert(await history.getByRole('button',{name:label,exact:true}).count()===1,'Native history control is missing: '+label);
     output=graph.inspect(await capture('five'));
     console.log('  '+JSON.stringify(graph.verifySeries(output,OBSERVATIONS)));
   });

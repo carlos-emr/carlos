@@ -10,7 +10,9 @@ const { waitUntil } = require('./concurrency-support');
 const q = h.sqlString;
 const positive = value => /^[1-9]\d*$/.test(String(value));
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
-const LOCK_COLUMNS = 'id,provider_no,demographic_no,note_id,session_id,lock_acquired,ip_address';
+// Lock identity and ownership, not lock_acquired: open editors renew their lease every 45 seconds and every
+// save renews it (#7014), so the timestamp moves without any change to who holds which note.
+const LOCK_COLUMNS = 'id,provider_no,demographic_no,note_id,session_id,ip_address';
 
 function assertCompactIdentity(request, { baseUrl, patient, provider, note, token }) {
   const actual = new URL(request.url());
@@ -263,6 +265,26 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
   reader = await signIn(s, writer); s.cleanup(() => reader.context.close());
   reader.context.on('page', page => h.wireStrictPage(page, 'compact-history', s.recorder, { baseline: [] }));
   const tokens = [];
+  // Native entry selects this provider's last unsigned note. Programs are forced off since #7199, so both
+  // windows list A and B and would both select B; each window takes its own note before the next opens, so
+  // the two editors hold distinct locks as they did when each program listed only its own note.
+  const selectOwnNote = async (index, note) => {
+    if (await charts[index].locator('#caseManagementEntryForm [name="noteId"]').inputValue() !== note.id) {
+      const response = charts[index].waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
+        && new URLSearchParams(response.request().postData() || '').get('method') === 'edit');
+      const dialogs = await h.withExpectedDialogs(charts[index], async () => {
+        await charts[index].locator(`#edit${note.id}`).click();
+        h.assert((await response).status() === 200, 'The owned note did not open in its native editor');
+      }, { accept: true });
+      h.assert(dialogs.length <= 1 && dialogs.every(dialog => dialog.type === 'confirm'
+        && dialog.text === 'You have started to edit this note in another window.\nDo you wish to continue?'),
+      'Native Edit raised an unexpected dialog');
+    }
+    await charts[index].waitForFunction(id => document.forms.caseManagementEntryForm.elements.noteId.value === id, note.id);
+    await charts[index].waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation && window.issueUpdatesPending === 0);
+    await charts[index].evaluate(() => clearAutoSaveTimer());
+  };
   try {
     for (const program of programs) {
       const page = await reader.context.newPage(); charts.push(page);
@@ -272,6 +294,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
       await page.evaluate(() => clearAutoSaveTimer());
       tokens.push(await page.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue());
+      await selectOwnNote(charts.length - 1, [a, b][charts.length - 1]);
     }
     const historyUrl = (patient, issueIds, token) => h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
       method: 'issuehistory', demographicNo: patient, issueIds, ...(token ? { chartContext: token } : {}),
@@ -305,12 +328,14 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
           text: await page.locator('body').innerText() }, { status: 200, allowed, forbidden });
       } finally { await page.close(); unchanged(before, 'Native issue-history popup'); }
     };
-    await s.step('the chart issue-history function opens readable cross-program history and refuses hidden or mixed reporter roles', async () => {
+    // Programs are forced off since #7199: both charts are program 0 and no note is filtered by program or
+    // reporter role, so every issue's history is readable from either window. The record lock still refuses.
+    await s.step('the chart issue-history function opens each issue\'s own history whatever program or reporter role stored it, and refuses a locked record', async () => {
       await nativeHistory(0, visibleIssue.catalog, [cross.body], [hidden.body, a.body, b.body]);
-      for (const selected of [hiddenIssue.catalog, `${visibleIssue.catalog},${hiddenIssue.catalog}`]) {
-        assertIssueHistory(await apiHistory(reader.context, patients[0].id, selected, tokens[0]),
-          { status: 403, forbidden: notes.map(note => note.body) });
-      }
+      assertIssueHistory(await apiHistory(reader.context, patients[0].id, hiddenIssue.catalog, tokens[0]),
+        { status: 200, allowed: [hidden.body], forbidden: [cross.body, a.body, b.body, counter.body] });
+      assertIssueHistory(await apiHistory(reader.context, patients[0].id, `${visibleIssue.catalog},${hiddenIssue.catalog}`, tokens[0]),
+        { status: 200, allowed: [cross.body, hidden.body], forbidden: [a.body, b.body, counter.body] });
       await nativeHistory(1, hiddenIssue.catalog, [hidden.body], [cross.body, a.body, b.body]);
       await nativeHistory(0, visibleIssue.catalog, [cross.body], [hidden.body]);
       const record = await signIn(s, recordLogin);
@@ -322,24 +347,7 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       } finally { await record.context.close(); }
     });
     await s.step('a native compact save advances its selected lock while a second same-patient editor remains saveable', async () => {
-      for (const [index, note] of [a, b].entries()) {
-        // Native entry can already select this provider's last unsigned note.
-        if (await charts[index].locator('#caseManagementEntryForm [name="noteId"]').inputValue() !== note.id) {
-          const response = charts[index].waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'edit');
-          const dialogs = await h.withExpectedDialogs(charts[index], async () => {
-            await charts[index].locator(`#edit${note.id}`).click();
-            h.assert((await response).status() === 200, 'The owned note did not open in its native editor');
-          }, { accept: true });
-          h.assert(dialogs.length <= 1 && dialogs.every(dialog => dialog.type === 'confirm'
-            && dialog.text === 'You have started to edit this note in another window.\nDo you wish to continue?'),
-          'Native Edit raised an unexpected dialog');
-        }
-        await charts[index].waitForFunction(id => document.forms.caseManagementEntryForm.elements.noteId.value === id, note.id);
-        await charts[index].waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation && window.issueUpdatesPending === 0);
-        await charts[index].evaluate(() => clearAutoSaveTimer());
-      }
+      for (const [index, note] of [a, b].entries()) await selectOwnNote(index, note);
       const locksBefore = lockRows();
       const sessions = (await reader.context.cookies(config.baseUrl.href)).filter(cookie => cookie.name === 'JSESSIONID');
       h.assert(sessions.length === 1 && sessions[0].value, 'The two editors have no unique authenticated session');
@@ -350,15 +358,17 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
       const lockA = ownLock(a)[0]; const lockB = ownLock(b)[0];
       const originalA = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${a.id}`));
       const originalB = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${b.id}`));
-      // Model real per-program backups after both editors are loaded; A must consume
-      // only A's backup, and the second patient's protected backup never participates.
+      // Per-program backups written after both editors loaded. Since #7199 both charts are program 0, which keeps
+      // clinic drafts per editor: a save consumes only the draft its own editor opened, and neither editor opened
+      // one, so every backup (A's, B's and the second patient's) must survive both saves unchanged.
       for (const note of [a, b, counter]) h.insertId(sql, `INSERT INTO casemgmt_tmpsave
         (demographic_no,provider_no,program_id,note,note_id,update_date)
         VALUES (${note.patient.id},${q(writer.providerNo)},${note.program},${q(`${note.body} protected backup`)},${note.id},NOW())`,
       'owned compact/history backup');
-      const otherDrafts = () => sql.rows(`SELECT * FROM casemgmt_tmpsave WHERE demographic_no=${patients[0].id}
-        AND provider_no=${q(writer.providerNo)} AND program_id=${programs[1]} ORDER BY id`);
-      const bDraftBefore = JSON.stringify(otherDrafts());
+      const ownedBackups = () => sql.rows(`SELECT * FROM casemgmt_tmpsave WHERE demographic_no=${patients[0].id}
+        AND provider_no=${q(writer.providerNo)} ORDER BY id`);
+      const backupsBefore = JSON.stringify(ownedBackups());
+      h.assert(JSON.parse(backupsBefore).length === 2, 'The two per-editor backups were not staged');
       const beforeWrites = state();
       const originalNotes = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE demographic_no=${patients[0].id} ORDER BY note_id`));
       const addedNotes = [];
@@ -456,12 +466,11 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
           const newLocks = afterRetirement.filter(row => !priorIds.has(row[0]));
           h.assert(newLocks.length <= 1 && newLocks.every(row => row[1] === writer.providerNo && row[2] === patients[0].id
             && row[3] === '0' && sessionsOwned.has(row[4])), 'Native New Note added an unrelated editor lock');
-          h.assert(JSON.stringify(otherDrafts()) === bDraftBefore
-            && sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patients[0].id}
-              AND provider_no=${q(writer.providerNo)} AND program_id=${programs[0]}`) === '0'
-            && JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE demographic_no=${patients[0].id}
+          h.assert(JSON.stringify(ownedBackups()) === backupsBefore,
+            'A compact save consumed a backup its editor did not open');
+          h.assert(JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE demographic_no=${patients[0].id}
               AND note_id<>${id} ORDER BY note_id`)) === originalNotes,
-          'A compact save consumed B backup or changed another note/history row');
+          'A compact save changed another note/history row');
           assertProtectedEditorState(beforeWrites, state());
         }, { accept: true });
         h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && dialogs[0].text === switchWarning,
@@ -488,9 +497,10 @@ async function checkCompactSaveAndIssueHistory(s, { fixture }) {
         AND demographic_no=${patients[0].id} AND program_no=${q(b.program)} AND note=${q(bText)}`) === '1'
         && JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${b.id}`)) === originalB,
       'B full Save lost its own text/program/history after A compact saved');
-      h.assert(otherDrafts().length === 0 && JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note
+      h.assert(JSON.stringify(ownedBackups()) === backupsBefore, 'B full Save consumed a backup its editor did not open');
+      h.assert(JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note
         WHERE demographic_no=${patients[0].id} AND note_id NOT IN (${addedNotes.join(',')}) ORDER BY note_id`)) === originalNotes,
-      'B full Save retained its consumed backup or changed another historical note');
+      'B full Save changed another historical note');
       assertProtectedEditorState(beforeWrites, state());
       await charts[1].evaluate(() => clearAutoSaveTimer());
     });

@@ -397,9 +397,27 @@ async function runStampCreateWarning(context, csrfToken) {
 
 async function runStampUpdate(context, csrfToken) {
   const label = 'stamp-update';
+  // Since #7199 an update must carry the edit version its form was rendered with (the hidden
+  // consultationVersion field), or the action refuses it with 409 as a stale edit. Read it from
+  // the request's own edit form, as a clinician's browser would post it.
+  const versionPage = await context.newPage();
+  wirePage(versionPage, `${label}:version`);
+  let consultationVersion;
+  try {
+    await openConsultationRequest(versionPage, unsignedRequestId, `${label}:version`);
+    const versions = await versionPage.locator('#EctConsultationFormRequest2Form input[name="consultationVersion"]')
+      .evaluateAll((inputs) => inputs.map((input) => input.value));
+    if (versions.length !== 1 || !/^[0-9a-f]{64}$/.test(versions[0])) {
+      throw new Error(`${label}: the edit form does not carry exactly one consultationVersion; got ${versions.length}`);
+    }
+    consultationVersion = versions[0];
+  } finally {
+    await versionPage.close();
+  }
   const response = await postConsultation(context, {
     submission: 'Update Consultation Request',
     requestId: unsignedRequestId,
+    consultationVersion,
     demographicNo: consultDemoNo,
     service: consultServiceId,
     specialist: consultSpecialistId,
@@ -411,6 +429,9 @@ async function runStampUpdate(context, csrfToken) {
   }, csrfToken, label);
 
   const finalUrl = response.url();
+  if (response.status() >= 400) {
+    throw new Error(`${label}: consultation update answered HTTP ${response.status()}`);
+  }
   if (finalUrl.includes('signatureNotApplied=1')) {
     throw new Error(
       `${label}: stamp was not applied on update — redirect URL contains signatureNotApplied=1: ${finalUrl}`,

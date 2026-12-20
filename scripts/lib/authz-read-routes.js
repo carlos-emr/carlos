@@ -156,7 +156,6 @@ const DENIED = {
     'admin/labForwardingRules',
     'administration',
     'administration/index',
-    'casemgmt/ViewAttachClient',
     'casemgmt/ViewClientNeverInTheProgramError',
     'casemgmt/ViewExpired',
     'casemgmt/ViewGroupNoteSelectAction',

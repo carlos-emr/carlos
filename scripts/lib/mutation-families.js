@@ -916,9 +916,11 @@ function measurementSave(s) {
       if (!group.isClosed()) await group.close().catch(() => {});
       return captured;
     },
+    // The Vitals form's one-time submission token (#7199) was spent by the UI's own save, so a replay carrying it is
+    // answered 409 as a repeat and writes nothing; replays drop it (a tokenless save is accepted as a legacy caller).
     aim(captured, tag) {
       h.assert(this.commentsField && captured.body.has(this.commentsField), 'The captured measurement save carries no comments field');
-      return { overrides: { [this.commentsField]: prefix + tag } };
+      return { overrides: { [this.commentsField]: prefix + tag, carlosFormSubmission: null } };
     },
   };
 }

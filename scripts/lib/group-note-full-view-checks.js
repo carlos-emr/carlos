@@ -279,8 +279,10 @@ async function checkGroupNoteFullView(s, { fixture }) {
     return session;
   };
   const snapshot = () => ({
+    // Lock identity and ownership, not lock_acquired: the open chart renews its lease every 45 seconds (#7014).
     patients: patients.map(patient => ({ ...readPatientState(sql, patient.id),
-      locks: sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient.id} ORDER BY id`) })),
+      locks: sql.rows(`SELECT id,session_id,ip_address,provider_no,note_id,demographic_no FROM casemgmt_note_lock
+        WHERE demographic_no=${patient.id} ORDER BY id`) })),
     links: sql.rows(`SELECT * FROM GroupNoteLink WHERE id=${linkId}`),
     program: sql.rows(`SELECT * FROM program WHERE id=${program}`),
     memberships: sql.rows(`SELECT * FROM program_provider WHERE program_id=${program} ORDER BY id`),
@@ -425,7 +427,10 @@ async function checkGroupNoteFullView(s, { fixture }) {
         });
         h.assert(form && form.patient === patients[0].id && form.provider === allowed.providerNo && form.csrf
           && (!chartToken || form.token === chartToken)
-          && Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8') === `${patients[0].id}:${program}`
+          // Programs are forced off since #7199: the chart is captured in program 0 whatever program it was
+          // opened with; the token signs patient:program:nonce (#7276).
+          && /^([1-9]\d*):0:[A-Za-z0-9_-]{22}$/.exec(Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8'))?.[1]
+            === patients[0].id
           && /^(?:0|-1|[1-9]\d*)$/.test(form.note), 'Owned group chart retirement identity changed');
         if (!['0', '-1'].includes(form.note)) h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note
           WHERE note_id=${form.note} AND demographic_no=${form.patient}`) === '1', 'Retirement note belongs to another patient');

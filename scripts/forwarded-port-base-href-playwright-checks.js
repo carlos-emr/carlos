@@ -49,8 +49,8 @@ const MEASUREMENT_ROUTE = '/encounter/oscarMeasurements/';
 
 // Read-only view gates whose page carried the Host-derived base, need no request parameters and
 // exist in every province. Measured against a packaged install: each answers 200 and renders.
+// ViewNewMeasurementMap left the sample in #7156: its page dropped <base href> for context-path URLs.
 const SAMPLE_PAGES = [
-  'encounter/oscarMeasurements/ViewNewMeasurementMap',
   'encounter/oscarMeasurements/ViewNewHistoryIndex',
   'admin/ViewJobTypes',
   'admin/ViewUpdateDrugref',
