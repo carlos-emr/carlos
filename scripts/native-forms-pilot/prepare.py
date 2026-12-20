@@ -154,7 +154,7 @@ def copy_build_inputs(source, build):
 VIEW_SCRIPT = Path("src/main/webapp/js/native-forms/view.js")
 VIEW_JSP = Path("src/main/webapp/WEB-INF/jsp/form/structured")
 VIEW_TOOLS = VIEW_SCRIPT.parent / "tools.js"
-VERSIONED_SCRIPTS = {"native.js", "tools.js"}
+SCRIPT_VERSIONS = {"native.js": b"?v=3", "tools.js": b"?v=2"}
 SHARED_VIEWS = ("native.jsp", "specialized.jsp")
 VIEW_SCRIPTS = {VIEW_SCRIPT.parent / script: pages for script, pages in {
     "view.js": SHARED_VIEWS,
@@ -171,7 +171,7 @@ def integrity(script):
 def verified_reference(markup, script, pin):
     """Require one exact script URL and pin, rejecting a second, stale URL as well."""
     path = f"/js/native-forms/{script.name}".encode("ascii")
-    version = b"?v=2" if script.name in VERSIONED_SCRIPTS else b""
+    version = SCRIPT_VERSIONS.get(script.name, b"")
     prefix = path + version + b'" integrity="'
     require(markup.count(path) == 1 and prefix + pin + b'"' in markup, "Unverified host view integrity")
     return prefix
