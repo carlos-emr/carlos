@@ -1,35 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 69.04761904761905,
-    "instructions": 74.01129943502825,
-    "branches": 100.0,
-    "missedLines": [
-      214,
-      222,
-      271,
-      272,
-      279,
-      280,
-      292,
-      293,
-      398,
-      467,
-      495,
-      513,
-      543
-    ],
-    "missedBranchLines": [
-      179,
-      265,
-      266,
-      270,
-      278
-    ],
-    "executableLines": 42,
-    "sourceBlob": "18fab1205f9f6037f988822984b8bcb701aafa73"
-  },
-  "evidenceSha256": "51b87908912c3ee157ecbfa20e9bd086db8a86bae0990805255d8893a0ac34dd"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java"
 }
