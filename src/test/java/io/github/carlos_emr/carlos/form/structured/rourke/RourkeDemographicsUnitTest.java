@@ -127,6 +127,27 @@ class RourkeDemographicsUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource(RourkeEdition.class)
+    void explicitFixedWidthEditsMatchCharReadbackAfterValidatingTheOriginalWidth(RourkeEdition edition) {
+        var source = baseline(edition);
+        var fields = bindings(edition);
+        var manual = edits();
+        manual.put(FSA, "K1 ");
+        var fingerprint = source.fingerprint();
+        var result = source.patch(fields, fingerprint, manual, CHANGES);
+        assertThat(result.values().columns()).containsEntry(FSA, "K1");
+        assertThat(source.values().columns()).containsEntry(FSA, "X9X");
+        assertThat(RourkeSchema.normalize(edition, FSA, " A ")).isEqualTo(" A");
+        assertThat(RourkeSchema.normalize(edition, FSA, "   ")).isEmpty();
+        assertThat(RourkeSchema.normalize(edition, FSA, "A\t ")).isEqualTo("A\t");
+        assertThat(RourkeSchema.normalize(edition, FSA, "A\u00a0 ")).isEqualTo("A\u00a0");
+        assertThat(RourkeSchema.normalize(edition, NAME, "Example ")).isEqualTo("Example ");
+        manual.put(FSA, "K1A ");
+        assertThatThrownBy(() -> source.patch(fields, fingerprint, manual, CHANGES))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void chartAndRevisionMustStillMatchAtSave() {
         var source = baseline(RourkeEdition.GUIDE_2017);

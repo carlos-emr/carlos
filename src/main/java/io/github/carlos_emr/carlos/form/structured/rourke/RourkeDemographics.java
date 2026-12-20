@@ -53,7 +53,7 @@ public final class RourkeDemographics {
         var birth = birthDate(chart);
         if (birth != null) updates.put(BIRTH, RourkeSchema.DISPLAY_DATE.format(birth));
         String postal = Objects.toString(chart.getPostal(), "").replaceAll("\\s+", "");
-        if (postal.length() >= 6 && postal.substring(0, 3).matches("[A-Za-z0-9]{3}")) {
+        if (postal.length() >= 6) {
             updates.put(FSA, postal.substring(0, 3));
         }
         updates.entrySet().removeIf(entry -> entry.getValue().equals(previous.apply(entry.getKey())));

@@ -48,6 +48,19 @@ public final class FieldValueRules {
     private FieldValueRules() {}
 
     /**
+     * Match MariaDB CHAR read-back after validating the full submitted width. Only ordinary
+     * trailing spaces are padding. Never apply this to text, VARCHAR or imported raw values.
+     *
+     * @param value a validated edit of a fixed-width character column
+     * @return the value that a subsequent read of the column will return
+     */
+    public static String withoutFixedPadding(String value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == ' ') end--;
+        return value.substring(0, end);
+    }
+
+    /**
      * Check requiredness, option membership, length and scalar format. Null is allowed for
      * optional fields. Empty text is allowed when optional. An empty select value must be listed.
      * @param field scalar binding

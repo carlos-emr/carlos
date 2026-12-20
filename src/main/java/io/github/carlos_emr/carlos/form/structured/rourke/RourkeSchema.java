@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
+import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
+
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -185,6 +187,7 @@ final class RourkeSchema {
             if (value.getBytes(StandardCharsets.UTF_8).length > limit) throw new IllegalArgumentException("Note too long");
         } else {
             checkSingleLine(type, value);
+            if (type.startsWith("char(")) return FieldValueRules.withoutFixedPadding(value);
         }
         return value;
     }

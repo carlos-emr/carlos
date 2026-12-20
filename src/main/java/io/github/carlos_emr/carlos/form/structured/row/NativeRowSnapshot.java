@@ -346,20 +346,16 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     }
 
     private String storageValue(String key, NativeRowForm.Column column, FormBindings.Field field, String value) {
-        // MariaDB removes only trailing U+0020 padding from CHAR. Match its read-back for valid
-        // edits, leaving overlong values for the usual width rejection and untouched columns intact.
-        if (column.type().startsWith("char(") && column.fits(value)) {
-            int end = value.length();
-            while (end > 0 && value.charAt(end - 1) == ' ') end--;
-            return value.substring(0, end);
-        }
         if (form == NativeRowForm.LETTERHEAD && NativeRowReferral.KEY.equals(key)) {
             if (!referralAccess) throw new SecurityException("Referral picker unavailable");
             value = NativeRowReferral.number(value);
         }
         if ("time".equals(column.type())) value = NativeNewbornWorkflow.time(value);
         String rule = form.dates.get(key);
-        return rule == null ? value : storageDate(column, field, value, rule);
+        if (rule != null) return storageDate(column, field, value, rule);
+        // Leave over-width input intact for the ordinary rejection during validation.
+        return column.type().startsWith("char(") && column.fits(value)
+                ? FieldValueRules.withoutFixedPadding(value) : value;
     }
 
     private String storageDate(NativeRowForm.Column column, FormBindings.Field field, String value, String rule) {
