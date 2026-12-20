@@ -20,14 +20,23 @@
 package io.github.carlos_emr.carlos.form.structured.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.model.rehab.FormCESD;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -39,19 +48,32 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("form")
 @Tag("integration")
 @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
 class NativeRehabWorkflowIntegrationTest {
+    private static final String WORKFLOW = "assets/workflow.json";
+    private static final String SCORING = "assets/scoring.json";
+
     private static Definition definition(String name) throws IOException {
         Path root = Path.of(System.getProperty("carlos.forms.test.root"), name);
         var routes = new ObjectMapper().readTree(Files.readString(root.resolve("assets/routes.json")));
         var type = RehabStudyForms.forFormClass(routes.required("formClass").textValue()).orElseThrow();
         try (var stream = Files.newInputStream(root.resolve("form.json"))) {
             var assets = new HashMap<String, String>();
-            var workflow = Files.readString(root.resolve("assets/workflow.json"));
-            assets.put("assets/workflow.json", workflow);
+            var workflow = Files.readString(root.resolve(WORKFLOW));
+            assets.put(WORKFLOW, workflow);
+            var scoring = root.resolve(SCORING);
+            if (Files.isRegularFile(scoring)) assets.put(SCORING, Files.readString(scoring));
             for (var variant : new ObjectMapper().readTree(workflow).path("sourceSpecificHistory")) {
                 assets.put(variant.textValue(), Files.readString(root.resolve(variant.textValue())));
             }
@@ -61,6 +83,11 @@ class NativeRehabWorkflowIntegrationTest {
             new RehabAdapter().verify(definition);
             return definition;
         }
+    }
+
+    private static Definition variant(Definition form, String layout, Map<String, String> assets) {
+        return new Definition(form.family(), form.view(), form.formClass(), form.table(), form.bindings(),
+                form.digest(), form.title(), layout, assets, null, form.views());
     }
 
     private static RehabSnapshot fresh(Definition definition) {
@@ -93,6 +120,89 @@ class NativeRehabWorkflowIntegrationTest {
         var source = fresh(form);
         assertThat(RehabWorkflow.read(form).context()).containsKey("rehab");
         assertThat(save(form, source, Map.of())).isEqualTo(source.values());
+    }
+
+    @Test void verifiesTheConfiguredCesdScoreUnderThePatientLockBeforeWriting() throws IOException {
+        var form = definition("cesd");
+        var actor = mock(LoggedInInfo.class);
+        var forms = mock(RehabStudyFormDao.class);
+        var demographics = mock(DemographicManager.class);
+        var security = mock(SecurityInfoManager.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        when(demographics.getDemographic(actor, 42)).thenReturn(new Demographic());
+        var service = new RehabStudyFormService(forms, demographics, security);
+        var opening = service.openStructured(actor, form, 42, 0);
+        var fields = new HashMap<>(Map.of("studyID", opening.studyId(), "formCreated", opening.created(),
+                "submit", "save", "confirmedIncomplete", "", "Q1Most", "on", "Q4Rare", "on", "score", "5"));
+        var incorrect = new RehabSubmission(opening.fingerprint(), fields);
+        assertThatThrownBy(() -> service.saveStructured(actor, form, 42, 0, incorrect))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Incorrect calculated score");
+        verify(forms).lockAndFindEditsSince(eq(FormCESD.class), eq(42), any());
+        verify(forms, never()).persist(any());
+
+        // The first item scores three for Most. The fourth is reverse coded and scores three for Rare.
+        fields.put("score", "6");
+        var retry = new RehabSubmission(opening.fingerprint(), fields);
+        doAnswer(call -> {
+            var row = call.getArgument(0, FormCESD.class);
+            assertThat(ReflectionTestUtils.getField(row, "score")).isEqualTo("6");
+            assertThat(ReflectionTestUtils.getField(row, "q1Most")).isEqualTo((byte) 1);
+            assertThat(ReflectionTestUtils.getField(row, "q4Rare")).isEqualTo((byte) 1);
+            ReflectionTestUtils.setField(row, "id", 17);
+            return null;
+        }).when(forms).persist(any());
+        assertThat(service.saveStructured(actor, form, 42, 0, retry)).isEqualTo(17);
+        verify(forms).flush();
+    }
+
+    @Test void requiresTheCalculateButtonAndItsMatchingScoreDefinition() throws IOException {
+        var form = definition("cesd");
+        assertThat(NativeFormScore.configured(form)).isPresent();
+        var display = new ObjectMapper().readTree(form.json());
+        var buttons = display.findParents("target").stream()
+                .filter(node -> "calculate".equals(node.path("kind").textValue())).toList();
+        assertThat(buttons).hasSize(1);
+        var button = (ObjectNode) buttons.getFirst();
+        button.put("target", "Q1Most");
+        var misdirected = variant(form, display.toString(), form.assets());
+        assertThatThrownBy(() -> NativeFormScore.verify(misdirected)).isInstanceOf(IllegalArgumentException.class);
+        button.put("kind", "span");
+        var missing = variant(form, display.toString(), form.assets());
+        assertThatThrownBy(() -> NativeFormScore.verify(missing)).isInstanceOf(IllegalArgumentException.class);
+        var unconfigured = variant(form, form.json(), Map.of());
+        assertThatThrownBy(() -> NativeFormScore.verify(unconfigured)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void rejectsUnknownCalculationsBeforeAnyQuestionnaireIsOpened() throws IOException {
+        var form = definition("grip-strength");
+        var workflow = form.asset(WORKFLOW);
+        var calculation = (ObjectNode) workflow.at("/calculations/0");
+        calculation.put("operation", "median");
+        var unsupported = variant(form, form.json(), Map.of(WORKFLOW, workflow.toString()));
+        assertThatThrownBy(() -> RehabWorkflow.read(unsupported)).isInstanceOf(IOException.class)
+                .hasRootCauseMessage("Unknown calculation");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NaN", "1e2", "."})
+    void rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String entered) throws IOException {
+        var form = definition("grip-strength");
+        var source = fresh(form);
+        var incomplete = Map.of("dom1", entered, "dom2", "2", "domAvg", "");
+        assertThatThrownBy(() -> save(form, source, incomplete)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Expected a finite decimal");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-2147483649", "2147483648"})
+    void rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String entered) throws IOException {
+        var form = definition("caregiver");
+        var source = fresh(form);
+        var input = Map.of("SRBScore", entered);
+        assertThatThrownBy(() -> save(form, source, input)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Expected a whole number");
     }
 
     @Test void independentlyChecksRoundedMeansAndUntouchedHistoricalScores() throws Exception {
@@ -128,9 +238,9 @@ class NativeRehabWorkflowIntegrationTest {
         var history = Files.readString(root.resolve("assets/history-5036.json"));
         var parser = new FormBindingParser();
         var variant = parser.project(new ObjectMapper().readTree(history));
-        var workflow = (com.fasterxml.jackson.databind.node.ObjectNode) current.asset("assets/workflow.json");
+        var workflow = (ObjectNode) current.asset(WORKFLOW);
         workflow.put("form", current.bindings().id()).put("edition", current.bindings().edition());
-        var assets = Map.of("assets/workflow.json", workflow.toString(), "assets/history-5036.json", history);
+        var assets = Map.of(WORKFLOW, workflow.toString(), "assets/history-5036.json", history);
         var packageForm = new Definition(current.family(), current.view(), current.formClass(), current.table(),
                 current.bindings(), current.digest(), current.title(), current.json(), assets, null, current.views());
         var historical = new Definition(current.family(), current.view(), current.formClass(), current.table(),
@@ -144,13 +254,13 @@ class NativeRehabWorkflowIntegrationTest {
 
     @Test void rejectsUnreachableGuideStepsAndMissingTemporaryScoreSlots() throws Exception {
         var form = definition("fdi-function");
-        var workflow = form.asset("assets/workflow.json");
+        var workflow = form.asset(WORKFLOW);
         var pages = (com.fasterxml.jackson.databind.node.ArrayNode) workflow.at("/guide/sections/0/pages");
         var second = pages.get(1);
         pages.set(1, pages.get(2));
         pages.set(2, second);
         var reordered = new Definition(form.family(), form.view(), form.formClass(), form.table(), form.bindings(),
-                form.digest(), form.title(), form.json(), Map.of("assets/workflow.json", workflow.toString()),
+                form.digest(), form.title(), form.json(), Map.of(WORKFLOW, workflow.toString()),
                 null, form.views());
         assertThatThrownBy(() -> new RehabAdapter().verify(reordered)).isInstanceOf(IOException.class);
         var missing = new Definition(form.family(), form.view(), form.formClass(), form.table(), form.bindings(),

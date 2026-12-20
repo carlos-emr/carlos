@@ -399,6 +399,37 @@ class NativeOrderWorkflowUnitTest {
     }
 
     @Test
+    void retiredLetterheadsStayVisibleUntilAClinicianSelectsAnAvailableReplacement() {
+        var form = NativeRowForm.LAB_2010;
+        var fields = NativeRowStorageIntegrationTest.bindings(form);
+        var directory = List.of(new NativeLetterheads.Entry("14", "Clinician", "Clinic", "New address", "City", "A1A 1A1"));
+        var imported = order(form);
+        imported.put(form.primary, "8");
+        imported.put(NativeLetterheads.FIELD, "15");
+        imported.put("clinicAddress", "Recorded address");
+        var saved = new NativeRowSnapshot(form, 11, 8, 8, imported, Map.of(), false, false,
+                Map.of(), 1, NativeInrLabs.NONE, directory);
+        var opened = saved.opening();
+        assertEquals(Map.of(NativeLetterheads.FIELD, directory), opened.context().get("choiceLists"));
+        assertEquals("15", opened.values().columns().get(NativeLetterheads.FIELD));
+        assertEquals("unrecognized", opened.issues().get(NativeLetterheads.FIELD));
+
+        var untouched = saved.apply(fields, Map.of("aci", "Other edit"), "123");
+        assertEquals("Recorded address", untouched.get("clinicAddress"));
+        assertEquals("15", untouched.get(NativeLetterheads.FIELD));
+        var unavailable = Map.of(NativeLetterheads.FIELD, "15");
+        assertThrows(IllegalArgumentException.class, () -> saved.apply(fields, unavailable, "123"));
+        var replacement = saved.apply(fields, Map.of(NativeLetterheads.FIELD, "14"), "123");
+        directory.getFirst().details().forEach((key, value) -> assertEquals(value, replacement.get(key)));
+        assertEquals("14", replacement.get(NativeLetterheads.FIELD));
+        assertEquals(imported, saved.raw());
+
+        var reopened = new NativeRowSnapshot(form, 11, 8, 8, replacement, Map.of(), false, false,
+                Map.of(), 1, NativeInrLabs.NONE, directory);
+        assertFalse(reopened.opening().issues().containsKey(NativeLetterheads.FIELD));
+    }
+
+    @Test
     void letterheadSelectionUsesOnlyTheServerDirectory() {
         var choices = List.of(new NativeLetterheads.Entry("14", "Clinician", "", "Address", "City", "Postal"));
         var candidate = new HashMap<String, String>();

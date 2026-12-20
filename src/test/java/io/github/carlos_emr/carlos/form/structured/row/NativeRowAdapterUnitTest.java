@@ -26,7 +26,10 @@ import io.github.carlos_emr.carlos.form.structured.service.NativeOpeningDate;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDate;
 import java.time.Month;
@@ -164,6 +167,54 @@ class NativeRowAdapterUnitTest {
         assertThrows(IllegalArgumentException.class, () -> row.apply(fields, Map.of(), "abc"));
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "1234567"})
+    void everyRevisionRequiresAValidAuthorEvenWithoutClinicalEdits(String provider) {
+        var row = fresh(NativeRowForm.POSITION_HAZARD);
+        var fields = bindings(row.form());
+        Map<String, String> unchanged = Map.of();
+        var failure = assertThrows(IllegalArgumentException.class, () -> row.apply(fields, unchanged, provider));
+        assertEquals("Missing native author", failure.getMessage());
+    }
+
+    @Test
+    void positionHazardRevisionsKeepTheAuthorOfTheFirstAssessment() {
+        var row = fresh(NativeRowForm.POSITION_HAZARD);
+        var fields = bindings(row.form());
+        var submitted = row.apply(fields, Map.of("Lead", "Y"), "000137");
+        assertEquals("000137", submitted.get("formCreatedBy"));
+        submitted.put(row.form().primary, "8");
+        var saved = new NativeRowSnapshot(row.form(), 12, 8, 8, submitted, Map.of());
+        var updated = saved.apply(fields, Map.of("Lead", "N"), "246");
+        assertEquals("000137", updated.get("formCreatedBy"));
+        assertEquals("N", updated.get("Lead"));
+        assertEquals("Y", saved.raw().get("Lead"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"12,0,8", "13,8,8", "12,7,8", "12,8,7", "12,-1,8", "0,8,8"})
+    void cannotTreatAStoredRowAsNewOrUseAnotherPatientOrRevision(int patient, int source, int latest) {
+        var draft = fresh(NativeRowForm.SELF_ASSESSMENT);
+        var form = draft.form();
+        var stored = new HashMap<>(draft.raw());
+        stored.put(form.primary, "8");
+        Map<String, String> details = Map.of();
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeRowSnapshot(form, patient, source, latest, stored, details));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 2})
+    void singlePageRecordsRejectMissingAndOutOfRangePageNumbers(int page) {
+        var draft = fresh(NativeRowForm.SELF_ASSESSMENT);
+        var form = draft.form();
+        var raw = draft.raw();
+        Map<String, String> empty = Map.of();
+        assertThrows(IllegalArgumentException.class,
+                () -> new NativeRowSnapshot(form, 12, 0, 0, raw, empty, false, false, empty, page));
+    }
+
     @Test
     void illegalEditsAreRejectedBeforeAnyStorageCall() {
         var row = fresh(NativeRowForm.SELF_ASSESSMENT);
@@ -224,6 +275,8 @@ class NativeRowAdapterUnitTest {
         assertEquals("2004/02/09", values.get("dateOfBirth"));
         assertEquals("2024/02/29", values.get("date_invoice"));
         assertEquals("2024/02/29", values.get("date_signature"));
+        var cleared = fresh.apply(fields, Map.of("amountBilled", ""), "00123");
+        assertEquals("", cleared.get("amountBilled"));
         var edits = Map.of("date_service", "2024/02/29", "amountBilled", "0001.50");
         var saved = fresh.apply(fields, edits, "00123");
         assertEquals("2024-02-29", saved.get("date_service"));
@@ -322,6 +375,7 @@ class NativeRowAdapterUnitTest {
         var stored = new HashMap<>(row.raw());
         stored.put("ID", "9");
         stored.put("status3rd26", "hIgH");
+        stored.put("statusCon1", null);
         stored.put("statusCon0", "coMPLETED");
         stored.put("status3rd30", "Delayed");
         stored.put("date3rd26", "2020-02-29");
@@ -329,12 +383,15 @@ class NativeRowAdapterUnitTest {
         var loaded = new NativeRowSnapshot(row.form(), 12, 9, 9, stored, NativeRowPrefill.details(row.form(), stored));
         var display = loaded.opening();
         assertEquals("High", display.values().columns().get("status3rd26"));
+        assertNull(display.values().columns().get("statusCon1"));
+        assertFalse(display.issues().containsKey("statusCon1"));
         assertEquals("Completed", display.values().columns().get("statusCon0"));
         assertEquals("29/02/2020", display.values().columns().get("date3rd26"));
         assertTrue(display.issues().containsKey("status3rd30"));
         var changed = loaded.apply(fields, Map.of("dateCon0", "31/12/2025", "status3rd2a1", "Delayed"), "9");
         assertEquals("2025-12-31", changed.get("dateCon0"));
         assertEquals("hIgH", changed.get("status3rd26"));
+        assertNull(changed.get("statusCon1"));
         assertEquals("coMPLETED", changed.get("statusCon0"));
         assertEquals("Delayed", changed.get("status3rd30"));
         assertEquals("Preserve the original address", changed.get("c_address"));

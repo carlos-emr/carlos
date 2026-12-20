@@ -64,6 +64,19 @@ class NativeAntenatalWorkflowUnitTest {
         return new NativeRowSnapshot(form, 22, 0, 0, raw, Map.of(), false, false, Map.of(), 1);
     }
 
+    @Test
+    void previewWithoutASelectedPageCannotBeSubmittedAndRetainsAnInvalidHeightForReview() {
+        var fields = bindings(LATEST);
+        var row = sample(LATEST, 0, Map.of("pg2_ht1", "-2"));
+        var opening = row.opening();
+        assertEquals("-2", opening.values().columns().get("pg2_ht1"));
+        assertEquals("unrecognized", opening.issues().get("pg2_ht1"));
+        Map<String, String> noEdits = Map.of();
+        var failure = assertThrows(IllegalArgumentException.class, () -> row.apply(fields, noEdits, "123"));
+        assertEquals("Select an approved native page", failure.getMessage());
+        assertEquals("-2", row.raw().get("pg2_ht1"));
+    }
+
     private static final String BIRTH = "pg1_dateOfBirth";
 
     private static NativeRowSnapshot birthDraft(NativeRowForm form, String year, String month, String day) {
