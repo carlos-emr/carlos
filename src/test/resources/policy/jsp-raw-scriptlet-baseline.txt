@@ -9,7 +9,6 @@
 9	0	src/main/webapp/WEB-INF/jsp/admin/billingSettings.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/billingreferralAdmin.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/clinicAdmin.jsp
-5	0	src/main/webapp/WEB-INF/jsp/admin/clinicNbrManage.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/configureEmail.jsp
 19	0	src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp
 13	0	src/main/webapp/WEB-INF/jsp/admin/demographicmergerecord.jsp
@@ -44,12 +43,12 @@
 20	3	src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp
 9	0	src/main/webapp/WEB-INF/jsp/admin/providerRole.jsp
 6	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp
-12	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp
+10	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/providersearchrecordshtm.jsp
 14	1	src/main/webapp/WEB-INF/jsp/admin/providersearchresults.jsp
 6	0	src/main/webapp/WEB-INF/jsp/admin/providertemplate.jsp
 5	0	src/main/webapp/WEB-INF/jsp/admin/providerupdate.jsp
-15	0	src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp
+14	0	src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp
 4	1	src/main/webapp/WEB-INF/jsp/admin/resourcebaseurl.jsp
 8	0	src/main/webapp/WEB-INF/jsp/admin/securityaddarecord.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/securityaddsecurity.jsp
@@ -105,7 +104,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingDigUpdate.jsp
 15	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingEditCode.jsp
 6	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp
-7	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp
+5	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReferCodeSearch.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReferCodeUpdate.jsp
@@ -130,7 +129,6 @@
 6	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/manageSVCDXAssoc.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp
 14	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/onSearch3rdBillAddr.jsp
-2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/settleBG.jsp
@@ -144,7 +142,6 @@
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
-1	0	src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 7	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
@@ -228,7 +225,6 @@
 18	0	src/main/webapp/WEB-INF/jsp/documentManager/documentBrowser.jsp
 13	0	src/main/webapp/WEB-INF/jsp/documentManager/documentMutationScripts.jspf
 26	0	src/main/webapp/WEB-INF/jsp/documentManager/documentReport.jsp
-13	0	src/main/webapp/WEB-INF/jsp/documentManager/documentUploader.jsp
 17	0	src/main/webapp/WEB-INF/jsp/documentManager/editDocument.jsp
 8	0	src/main/webapp/WEB-INF/jsp/documentManager/html5AddDocuments.jsp
 33	0	src/main/webapp/WEB-INF/jsp/documentManager/incomingDocs.jsp
@@ -472,8 +468,6 @@
 51	0	src/main/webapp/WEB-INF/jsp/form/graphHeadCirc.jsp
 95	0	src/main/webapp/WEB-INF/jsp/form/graphLengthWeight.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
-4	0	src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
-113	0	src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 101	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 57	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
@@ -494,7 +488,6 @@
 14	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
 4	0	src/main/webapp/WEB-INF/jsp/lab/LinkReq.jsp
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
-1	0	src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp
 10	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 5	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
 2	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
@@ -513,14 +506,11 @@
 3	0	src/main/webapp/WEB-INF/jsp/oscarMDS/CreateLab.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp
-8	1	src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp
 8	0	src/main/webapp/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
-45	0	src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
 1	0	src/main/webapp/WEB-INF/jsp/oscarMDS/Search.jsp
 37	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
-3	0	src/main/webapp/WEB-INF/jsp/oscarMDS/Split.jsp
 6	0	src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp
 91	0	src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
@@ -682,7 +672,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/scratch/index.jsp
 20	3	src/main/webapp/WEB-INF/jsp/share/CalendarPopup.jsp
 1	0	src/main/webapp/WEB-INF/jsp/share/templates/patient.jspf
-4	0	src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp
 9	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp
 9	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerAttachmentsPanel.jspf
 41	2	src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp

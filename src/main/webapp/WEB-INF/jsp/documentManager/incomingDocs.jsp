@@ -345,11 +345,12 @@
 
 
     .multiPage {
-        background-color: RED;
-        color: WHITE;
-        font-weight: bold;
-        padding: 0px 5px;
-        font-size: medium;
+        background-color: #dc3545;
+        color: #ffffff;
+        font-weight: 600;
+        padding: 0.15rem 0.45rem;
+        border-radius: 0.25rem;
+        font-size: 0.85em;
     }
 
     .topalign {

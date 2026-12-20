@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.92233009708738,
-    "instructions": 87.46312684365782,
+    "executableLines": 28,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5533ca3d5d6c70ec509f6951699fc328cd2cef2c"
+    "sourceBlob": "9e72106391f7034dd89465aaf41252821c925cab"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "f09a05c39f5148796d7491f79f2304c4b853dbd48c4d1867c31d76ae880411a3"
 }

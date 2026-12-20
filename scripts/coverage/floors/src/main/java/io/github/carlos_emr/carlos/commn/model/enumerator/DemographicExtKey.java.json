@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DemographicExtKey.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fa68d4b8e67d82ee96536c62623c43568e1e25af"
+  },
+  "evidenceSha256": "fccd3e55107b95ebaa486c1657bc9cfa3f56f488feb22c3c61f17d5bd8639866"
+}

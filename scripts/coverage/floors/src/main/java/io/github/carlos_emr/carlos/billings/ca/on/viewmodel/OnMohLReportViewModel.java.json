@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/OnMohLReportViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 88.24,
+    "branches": 50.0,
+    "sourceBlob": "3df1d66275f4ae967b09c3cc97bb321c76f6230a"
+  },
+  "evidenceSha256": "fccd3e55107b95ebaa486c1657bc9cfa3f56f488feb22c3c61f17d5bd8639866"
+}

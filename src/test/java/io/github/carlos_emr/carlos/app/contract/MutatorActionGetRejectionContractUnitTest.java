@@ -39,7 +39,7 @@ import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.actions.DelEForm2Action;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action;
-import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action;
+import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroup2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroup2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
@@ -219,7 +219,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
                         "_measurement", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUpload2Action",
                         "_edoc", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
@@ -434,7 +434,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // a method=cancel body param). Registered explicitly — the encounter package is not
                 // scanned.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action",
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
                         "_con",
                         "r"),
                 // Ocean eReferral attach/edit queues patient records for an external service;
@@ -442,7 +442,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // GET/HEAD before auth. Registered explicitly (the encounter package is not
                 // scanned).
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",
+                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action",
                         "_con",
                         "w"),
                 // Legacy encounter editor save (#4673): appends an eChart revision and signs or
@@ -659,7 +659,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRF
                 // token at all until the gate was added. The gate runs before authorization.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2Action",
+                        "io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action",
                         "_hrm",
                         "w"),
                 // --- lab ---
@@ -811,7 +811,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action",
                         "_edoc",
                         "w"),
                 Arguments.of(
@@ -1047,7 +1047,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // params exist.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFiles2Action",
                     // Ontario third-party payments window (#7154 C1): listing and viewing payments
                     // permit GET; method=savePayment and method=deletePayment write and need POST,
                     // refused before any DAO call. Covered by conditionalMethodMutators() and
@@ -1419,7 +1419,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBC2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFiles2Action",
                     // Ontario payments window (#7154 C1), conditional mutator above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",
@@ -1455,14 +1455,14 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only
                     // (unconditional mutator, #4515).
                     "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
-                    // encounter slice: EctConsultationFormFax2Action queues PHI faxes; the
+                    // encounter slice: ConsultationFaxSubmit2Action queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
                     // explicitly.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action",
-                    // encounter slice: ERefer2Action queues attachments for Ocean eReferral (issue
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
+                    // encounter slice: OceanEReferralAttachment2Action queues attachments for Ocean eReferral (issue
                     // #3867).
-                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",
+                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action",
                     // encounter slice: EctSaveEncounter2Action writes the legacy editor's eChart
                     // revision (#4673).
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounter2Action",
@@ -2178,8 +2178,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
-        if (actionClass.equals(ERefer2Action.class)) {
-            return new ERefer2Action(
+        if (actionClass.equals(OceanEReferralAttachment2Action.class)) {
+            return new OceanEReferralAttachment2Action(
                     securityInfoManager,
                     (DocumentAttachmentManager)
                             autoMocks.computeIfAbsent(

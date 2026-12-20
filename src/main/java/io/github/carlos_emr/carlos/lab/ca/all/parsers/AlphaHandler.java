@@ -1,700 +1,710 @@
 /**
- * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- * <p>
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
- * This software was written for the
- * Department of Family Medicine
- * McMaster University
- * Hamilton
- * Ontario, Canada
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
-import java.util.ArrayList;
-
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.Logger;
-
 import ca.uhn.hl7v2.HL7Exception;
+import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
-import ca.uhn.hl7v2.model.Structure;
 import ca.uhn.hl7v2.model.Type;
-import ca.uhn.hl7v2.model.v22.segment.OBX;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import org.apache.logging.log4j.Logger;
 
-public class AlphaHandler extends DefaultGenericHandler implements MessageHandler {
+/**
+ * Clean-room HL7 v2.2 and v2.3 {@code ORU_R01} laboratory result parser for Alpha Laboratories
+ * ({@code "ALPHA"}) messages.
+ *
+ * <p>Supports embedded document ({@code ED}) observations through
+ * {@link #getOBXSegment(int, int)}, exposes {@link #getObxSetId(int, int)} for display pages,
+ * enforces v2.2 {@code FORM} suppression and deleted-{@code OBR-25} header filtering, and
+ * never logs patient demographics or raw HL7 payload content.</p>
+ *
+ * @since 2026-12-19
+ */
+public class AlphaHandler extends DefaultGenericHandler {
 
-    Logger logger = MiscUtils.getLogger();
-    ca.uhn.hl7v2.model.v22.message.ORU_R01 msg22 = null;
-    ca.uhn.hl7v2.model.v23.message.ORU_R01 msg23 = null;
-    String version = null;
+    private static final Logger LOG = MiscUtils.getLogger();
+    private static final String MSG_TYPE_ALPHA = "ALPHA";
+    private static final String HL7_V22 = "2.2";
 
+    private ca.uhn.hl7v2.model.v22.message.ORU_R01 msgV22;
+    private ca.uhn.hl7v2.model.v23.message.ORU_R01 msgV23;
+    private String version = "";
 
+    /**
+     * Creates a new Alpha Laboratories HL7 message parser.
+     */
+    public AlphaHandler() {
+        super();
+    }
+
+    /**
+     * Parses an Alpha HL7 v2.2 or v2.3 {@code ORU_R01} message body and initializes inherited
+     * {@code terser}, {@code segmentNames}, and {@code obrGroups}.
+     *
+     * @param hl7Body String raw HL7 message text
+     * @throws HL7Exception if HAPI cannot parse the message structure
+     */
+    @Override
+    public void init(String hl7Body) throws HL7Exception {
+        msgV22 = null;
+        msgV23 = null;
+        version = "";
+
+        String normalized = normalizeSegments(hl7Body == null ? "" : hl7Body);
+        Parser parser = new PipeParser();
+        parser.setValidationContext(new NoValidation());
+
+        Message parsed = parser.parse(normalized);
+        this.msg = parsed;
+        this.terser = new Terser(parsed);
+        this.segmentNames = GenericSegmentNames.of(this.terser.getFinder().getRoot());
+        this.version = safeTerser("/.MSH-12");
+        if (this.version.isEmpty() && parsed.getVersion() != null) {
+            this.version = parsed.getVersion().trim();
+        }
+
+        if (parsed instanceof ca.uhn.hl7v2.model.v22.message.ORU_R01 v22) {
+            this.msgV22 = v22;
+        } else if (parsed instanceof ca.uhn.hl7v2.model.v23.message.ORU_R01 v23) {
+            this.msgV23 = v23;
+        } else {
+            LOG.warn("AlphaHandler received unexpected HL7 structure for version {}", this.version);
+        }
+
+        this.obrGroups = buildObrGroups();
+    }
+
+    /**
+     * Returns the lab message type key {@code "ALPHA"}.
+     *
+     * @return String {@code "ALPHA"}
+     */
+    @Override
+    public String getMsgType() {
+        return MSG_TYPE_ALPHA;
+    }
+
+    /**
+     * Returns the parsed HL7 version string (e.g., {@code "2.2"} or {@code "2.3"}).
+     *
+     * @return String HL7 version identifier
+     */
     public String getVersion() {
         return version;
     }
 
-
     /**
-     * Creates a new instance of AlphaHandler
+     * Returns the number of {@code ORDER_OBSERVATION} groups in the parsed message.
+     *
+     * @return int OBR count
      */
-    public AlphaHandler() {
-    }
-
-
-    public void init(String hl7Body) throws HL7Exception {
-        //super.init(hl7Body);
-        Parser p = new PipeParser();
-        p.setValidationContext(new NoValidation());
-
-        // force parsing as a generic message by changing the message structure
-        // hl7Body = hl7Body.replaceAll("R01", "");
-        version = p.parse(hl7Body.replaceAll("\n", "\r\n")).getVersion();
-        if (version.equals("2.2")) {
-            msg22 = (ca.uhn.hl7v2.model.v22.message.ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
-        } else {
-            msg23 = (ca.uhn.hl7v2.model.v23.message.ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
-        }
-
-        if (version.equals("2.2")) {
-            terser = new Terser(msg22);
-        } else {
-            terser = new Terser(msg23);
-        }
-        // The inherited comment and NTE lookups read the segment names built here, not in super.init.
-        segmentNames = GenericSegmentNames.of(terser.getFinder().getRoot());
-
-
-        int obrCount = getOBRCount();
-
-        int obrNum;
-        boolean obrFlag;
-        String segmentName;
-        String[] segments = terser.getFinder().getRoot().getNames();
-        obrGroups = new ArrayList<ArrayList<Segment>>();
-
-        /*
-         *  Fill the OBX array list for use by future methods
-         */
-        for (int i = 0; i < obrCount; i++) {
-            ArrayList<Segment> obxSegs = new ArrayList<Segment>();
-
-            obrNum = i + 1;
-            obrFlag = false;
-
-            for (int k = 0; k < segments.length; k++) {
-
-                segmentName = segments[k].substring(0, 3);
-
-                if (obrFlag && segmentName.equals("OBX")) {
-
-                    // make sure to count all of the obx segments in the group
-                    Structure[] segs = terser.getFinder().getRoot().getAll(segments[k]);
-                    for (int l = 0; l < segs.length; l++) {
-                        Segment obxSeg = (Segment) segs[l];
-                        obxSegs.add(obxSeg);
-                    }
-
-                } else if (obrFlag && segmentName.equals("OBR")) {
-                    break;
-                } else if (segments[k].equals("OBR" + obrNum) || (obrNum == 1 && segments[k].equals("OBR"))) {
-                    obrFlag = true;
-                }
-
-            }
-            obrGroups.add(obxSegs);
-        }
-
-        debugMSHAndPid();
-    }
-
-    public String getObxSetId(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(Terser.get(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 1, 0, 1, 1)));
-
-            } else {
-                return (getString(Terser.get(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 1, 0, 1, 1)));
-
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx set id", e);
-            return ("");
-        }
-    }
-
-    public String getAlphaReqNum() {
-        try {
-            return (getString(terser.get("/.PID-2")));
-        } catch (Exception e) {
-            return ("");
-        }
-    }
-
-    public String getClientRef() {
-        try {
-            return (getString(terser.get("/.PID-3")));
-        } catch (Exception e) {
-            return ("");
-        }
-    }
-
-    /**
-     * Retrieve the possible segment headers from the OBX fields
-     */
-    public ArrayList<String> getHeaders() {
-        int i;
-        int arraySize;
-
-        ArrayList<String> headers = new ArrayList<String>();
-        String currentHeader;
-
-        try {
-            if (version.equals("2.2")) {
-                for (i = 0; i < msg22.getPATIENT_RESULT().getORDER_OBSERVATIONReps(); i++) {
-                    if (Terser.get(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR(), 25, 0, 1, 2) == null || !Terser.get(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR(), 25, 0, 1, 2).equals("D")) {
-                        currentHeader = getObservationHeader(i, 0);
-                        arraySize = headers.size();
-                        if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
-                            headers.add(currentHeader);
-                        }
-                    }
-                }
-            } else {
-                for (i = 0; i < msg23.getRESPONSE().getORDER_OBSERVATIONReps(); i++) {
-
-                    currentHeader = getObservationHeader(i, 0);
-                    arraySize = headers.size();
-                    if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
-                        headers.add(currentHeader);
-                    }
-
-                }
-            }
-            return (headers);
-        } catch (Exception e) {
-            logger.error("Could not create header list", e);
-
-            return (null);
-        }
-
-    }
-
+    @Override
     public int getOBRCount() {
-        try {
-            if (version.equals("2.2")) {
-                return (msg22.getPATIENT_RESULT().getORDER_OBSERVATIONReps());
-            } else {
-                return (msg23.getRESPONSE().getORDER_OBSERVATIONReps());
-            }
-        } catch (Exception e) {
-            return (0);
+        if (msgV22 != null) {
+            return msgV22.getPATIENT_RESULT().getORDER_OBSERVATIONReps();
         }
-
-
+        if (msgV23 != null) {
+            return msgV23.getRESPONSE().getORDER_OBSERVATIONReps();
+        }
+        return 0;
     }
 
-
-    public String getObservationHeader(int i, int j) {
-        try {
-            //return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getUniversalServiceIdentifier().getAlternateIdentifier().getValue()));
-            if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR().getUniversalServiceID().getText().getValue()));
-
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getUniversalServiceIdentifier().getAlternateIdentifier().getValue()));
-
-            }
-        } catch (Exception e) {
-            return ("");
-        }
-    }
-
-    /*
-     *  OBX METHODS
+    /**
+     * Returns the number of observations in {@code ORDER_OBSERVATION(i)}, returning {@code 0}
+     * when the sole observation has a null {@code OBX-3.2} text placeholder.
+     *
+     * @param i int zero-based OBR index
+     * @return int effective OBX count
      */
+    @Override
     public int getOBXCount(int i) {
-        int count = 0;
-        try {
-            if (version.equals("2.2")) {
-                count = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATIONReps();
-                // if count is 1 there may only be an nte segment and no obx segments so check
-                if (count == 1) {
-                    String test = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(0).getOBX().getObservationIdentifier().getText().getValue();
-                    if (test == null)
-                        count = 0;
-                }
-            } else {
-                count = msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps();
-                // if count is 1 there may only be an nte segment and no obx segments so check
-                if (count == 1) {
-                    String test = msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(0).getOBX().getObservationIdentifier().getText().getValue();
-                    if (test == null)
-                        count = 0;
-                }
+        int rawCount = rawObservationCount(i);
+        if (rawCount == 1) {
+            Segment single = getOBXSegment(i, 0);
+            if (single == null || getRawField(single, 3, 0, 2, 1) == null) {
+                return 0;
             }
-
-        } catch (Exception e) {
-            logger.error("Error retrieving obx count", e);
-            count = 0;
         }
-        return count;
+        return rawCount;
     }
 
+    /**
+     * Returns the HAPI {@code OBX} {@link Segment} for {@code ORDER_OBSERVATION(i).OBSERVATION(j)}.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return Segment underlying OBX segment, or {@code null} when out of range
+     */
+    @Override
+    public Segment getOBXSegment(int i, int j) {
+        if (i < 0 || j < 0 || i >= getOBRCount() || j >= rawObservationCount(i)) {
+            return null;
+        }
+        if (msgV22 != null) {
+            return msgV22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
+        }
+        if (msgV23 != null) {
+            return msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
+        }
+        return null;
+    }
+
+    /**
+     * Returns {@code OBX-1} (Set ID) for the requested observation.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String set identifier or {@code ""}
+     */
+    public String getObxSetId(int i, int j) {
+        return getString(getRawField(getOBXSegment(i, j), 1, 0, 1, 1));
+    }
+
+    /**
+     * Returns the observation header ({@code OBR-4.2} for v2.2, {@code OBR-4.4} for v2.3).
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String observation header or {@code ""}
+     */
+    @Override
+    public String getObservationHeader(int i, int j) {
+        Segment obr = getOBRSegment(i);
+        if (obr == null) {
+            return "";
+        }
+        int component = isV22() ? 2 : 4;
+        return getString(getRawField(obr, 4, 0, component, 1));
+    }
+
+    /**
+     * Collects non-duplicate consecutive observation headers across all OBR groups,
+     * omitting deleted/superseded v2.2 OBR entries where {@code OBR-25.1.2 == "D"}.
+     *
+     * @return ArrayList of observation header labels in encounter order
+     */
+    @Override
+    public ArrayList<String> getHeaders() {
+        ArrayList<String> headers = new ArrayList<>();
+        String previous = null;
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            if (isV22() && isDeletedV22Obr(i)) {
+                continue;
+            }
+            String header = getObservationHeader(i, 0);
+            if (!header.equals(previous)) {
+                headers.add(header);
+                previous = header;
+            }
+        }
+        return headers;
+    }
+
+    /**
+     * Returns the first non-empty {@code OBR-3.1} accession number across all OBR groups.
+     *
+     * @return String accession number or {@code ""}
+     */
+    @Override
+    public String getAccessionNum() {
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            String acc = getString(getRawField(getOBRSegment(i), 3, 0, 1, 1));
+            if (!acc.isEmpty()) {
+                return acc;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Returns {@code PID-3} (Patient Identifier).
+     *
+     * @return String client reference or {@code ""}
+     */
+    @Override
+    public String getClientRef() {
+        return getString(safeTerser("/.PID-3"));
+    }
+
+    /**
+     * Returns {@code OBX-3.1} observation identifier.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String observation identifier or {@code ""}
+     */
+    @Override
     public String getOBXIdentifier(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue()));
-
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue()));
-
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx identifier", e);
-            return ("");
-        }
+        return getString(getRawField(getOBXSegment(i, j), 3, 0, 1, 1));
     }
 
+    /**
+     * Returns {@code OBX-2} observation value type.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String value type or {@code ""}
+     */
+    @Override
+    public String getOBXValueType(int i, int j) {
+        return getString(getRawField(getOBXSegment(i, j), 2, 0, 1, 1));
+    }
+
+    /**
+     * Returns {@code OBX-3.2} observation name, applying v2.2 {@code CE} and {@code FORM}
+     * sibling suppression rules when parsing HL7 v2.2 messages.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String observation display name or {@code ""}
+     */
+    @Override
     public String getOBXName(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                OBX obx = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
-                if (!obx.getValueType().getValue().equals("CE") && !oBXHasForm(i, j))
-                    return (getString(obx.getObservationIdentifier().getText().getValue()));
-                else
-                    return "";
-
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getText().getValue()));
-
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx name", e);
-            return ("");
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
         }
+        if (isV22()) {
+            String valueType = getOBXValueType(i, j);
+            if ("CE".equals(valueType)) {
+                return "";
+            }
+            if (!"FT".equals(valueType) && hasMatchingFormSibling(i, getOBXIdentifier(i, j))) {
+                return "";
+            }
+        }
+        return getString(getRawField(obx, 3, 0, 2, 1));
     }
 
+    /**
+     * Returns {@code OBX-3.3} long observation name, applying v2.2 {@code FORM} rules when applicable.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String observation long name or {@code ""}
+     */
     @Override
     public String getOBXNameLong(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                OBX obx = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
-                if (!obx.getValueType().getValue().equals("CE") && !obx.getValueType().getValue().equals("FT") && !oBXHasForm(i, j) ||
-                        obx.getValueType().getValue().equals("FT") && oBXHasForm(i, j)) {
-                    return (getString(obx.getObservationIdentifier().getComponent(2).toString()));
-                } else {
-                    return "";
-                }
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getComponent(2).toString()));
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx name", e);
-            return ("");
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
         }
-    }
-
-    public String getOBXValueType(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getValueType().getValue();
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getValueType().getValue()));
-
+        if (isV22()) {
+            String valueType = getOBXValueType(i, j);
+            boolean isFormFt = "FT".equals(valueType) && "FORM".equals(getString(getRawField(obx, 3, 0, 5, 1)));
+            boolean isUnreplacedRegular = !"CE".equals(valueType)
+                    && !"FT".equals(valueType)
+                    && !hasMatchingFormSibling(i, getOBXIdentifier(i, j));
+            if (!isFormFt && !isUnreplacedRegular) {
+                return "";
             }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx name", e);
-            return ("");
         }
+        return getString(getRawField(obx, 3, 0, 3, 1));
     }
-
-    public String getRequestDate(int i) {
-        try {
-            if (version.equals("2.2")) {
-                return formatDateTime(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR().getRequestedDateTimeNotused().getTimeOfAnEvent().getValue());
-            } else {
-                return formatDateTime(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getRequestedDateTime().getTimeOfAnEvent().getValue());
-            }
-        } catch (Exception e) {
-            logger.error("Error getRequestDate", e);
-            return ("");
-        }
-    }
-
 
     /**
-     * When the Test Source = ”FORM”, then REPLACE all previous  NM and ST results with the FT results.
-     * When the Test Source is not "FORM", then APPEND the FT results to the previous results.
-     **/
-    public boolean oBXHasForm(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                if (msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getValueType().getValue().equals("FT")) {
-                    return false;
-                }
-                String testCode = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue();
-                for (int k = 0; k < getOBXCount(i); k++) {
-                    OBX obx = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(k).getOBX();
-                    if (testCode.contains(obx.getObservationIdentifier().getIdentifier().getValue()) && obx.getValueType().getValue().equals("FT") && obx.getObservationIdentifier().getComponent(5) != null && obx.getObservationIdentifier().getComponent(5).toString().equals("FORM")) {
-                        return true;
-                    }
-                }
-                return false;
-            } else {
-                return (false);
-
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx name", e);
-            return (false);
-        }
-    }
-
-    /** The OBX segment for the {@link MessageHandler} ED.5/ED.4 accessors; see {@link EdObservationValue}. */
+     * Returns {@code OBX-5.1} observation value.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String observation result or {@code ""}
+     */
     @Override
-    public Segment getOBXSegment(int i, int j) throws Exception {
-        return "2.2".equals(version)
-                ? msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX()
-                : msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
-    }
-
     public String getOBXResult(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(Terser.get(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
-
-            } else {
-                return (getString(Terser.get(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
-
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx result", e);
-            return ("");
-        }
+        return getString(getRawField(getOBXSegment(i, j), 5, 0, 1, 1));
     }
 
+    /**
+     * Returns {@code OBX-7} component 2 reference range.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String reference range or {@code ""}
+     */
+    @Override
     public String getOBXReferenceRange(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(Terser.get(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 7, 0, 2, 1)));
-            } else {
-                //return(getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getReferencesRange().getValue()));
-                return (getString(Terser.get(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 7, 0, 2, 1)));
-
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx reference range", e);
-            return ("");
-        }
+        return getString(getRawField(getOBXSegment(i, j), 7, 0, 2, 1));
     }
 
+    /**
+     * Returns {@code OBX-6.1} units.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String units or {@code ""}
+     */
+    @Override
     public String getOBXUnits(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getUnits().getIdentifier().getValue()));
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getUnits().getIdentifier().getValue()));
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx units", e);
-            return ("");
-        }
+        return getString(getRawField(getOBXSegment(i, j), 6, 0, 1, 1));
     }
 
+    /**
+     * Returns {@code OBX-11} observation result status.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String result status or {@code ""}
+     */
+    @Override
     public String getOBXResultStatus(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationResultStatus().getValue()));
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservResultStatus().getValue()));
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx results status", e);
-            return ("");
-        }
+        return getString(getRawField(getOBXSegment(i, j), 11, 0, 1, 1));
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public int getOBXFinalResultCount() {
-        try {
-            int obrCount = getOBRCount();
-            int obxCount;
-            int count = 0;
-            for (int i = 0; i < obrCount; i++) {
-                obxCount = getOBXCount(i);
-                for (int j = 0; j < obxCount; j++) {
-                    String status = getOBXResultStatus(i, j);
-                    if (status.equalsIgnoreCase("F") || status.equalsIgnoreCase("C"))
-                        count++;
-                }
-            }
-
-
-            String orderStatus = getOrderStatus();
-            // add extra so final reports are always the ordered as the latest except
-            // if the report has been changed in which case that report should be the latest
-            if (orderStatus.equalsIgnoreCase("F"))
-                count = count + 100;
-            else if (orderStatus.equalsIgnoreCase("C"))
-                count = count + 150;
-
-            return count;
-        } catch (Exception e) {
-            logger.error("Error retrieving obx final result count", e);
-            return (0);
-        }
-
-    }
-
-    public String getTimeStamp(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return formatDateTime(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue());
-            } else {
-                return formatDateTime(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue());
-            }
-        } catch (Exception e) {
-            return ("");
-        }
-    }
-
-    public boolean isOBXAbnormal(int i, int j) {
-        try {
-            if (getOBXAbnormalFlag(i, j).equals("H") || getOBXAbnormalFlag(i,
-                    j).equals("L") || getOBXAbnormalFlag(i, j).equals("HH") ||
-                    getOBXAbnormalFlag(i, j).equals("LL"))
-                return (true);
-            else
-                return (false);
-
-        } catch (Exception e) {
-            return (false);
-        }
-    }
-
+    /**
+     * Returns {@code OBX-8} repetition 0 abnormal flag.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String abnormal flag or {@code ""}
+     */
+    @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
-            } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx abnormal flag", e);
-            return ("");
-        }
+        return getString(getRawField(getOBXSegment(i, j), 8, 0, 1, 1));
     }
 
-    public int getOBXCommentCount(int i, int j) {
-        try {
-            if (version.equals("2.2")) {
-                return (msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getField(7).length - 1);
-            } else {
-                return (msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTEReps());
-            }
-        } catch (Exception e) {
-            logger.error("Error retrieving obx comment count", e);
-            return (0);
-        }
-
+    /**
+     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)}.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return boolean {@code true} when abnormal
+     */
+    @Override
+    public boolean isOBXAbnormal(int i, int j) {
+        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
     }
 
-    public String getOBXComment(int i, int j, int k) {
-        try {
-            if (version.equals("2.2")) {
-                Type[] field = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getField(7);
-                if (field.length > 1) {
-                    String range = field[k + 1].toString();
-                    return (getString(range));
-                } else {
-                    return "";
-                }
-            } else {
-                // Some HL7 sources include reserved characters in NTE comments -- concatenate sub-components to compensate
-                String obxComment = getString(Terser.get(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k), 3, 0, 1, 1)) + " " +
-                        getString(Terser.get(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k), 3, 0, 2, 1)).trim();
-
-                return (obxComment);
-            }
-
-
-        } catch (Exception e) {
-            return ("");
-        }
+    /**
+     * Returns formatted {@code OBR(i)-6} request date/time.
+     *
+     * @param i int zero-based OBR index
+     * @return String formatted timestamp or {@code ""}
+     */
+    @Override
+    public String getRequestDate(int i) {
+        return safeFormatDateTime(getRawField(getOBRSegment(i), 6, 0, 1, 1));
     }
 
-    public String getAccessionNum() {
-        try {
-            int obrCount;
-            String accessionNum;
-            if (version.equals("2.2")) {
-                obrCount = msg22.getPATIENT_RESULT().getORDER_OBSERVATIONReps();
-                accessionNum = getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(0).getOBR().getFillerOrderNumber().getUniqueFillerId().getValue());
-            } else {
-                obrCount = msg23.getRESPONSE().getORDER_OBSERVATIONReps();
-                accessionNum = getString(msg23.getRESPONSE().getORDER_OBSERVATION(0).getOBR().getFillerOrderNumber().getEntityIdentifier().getValue());
-            }
-
-            // if accessionNum can't be found in the OBR record of the first observation,
-            //  look for it in subsequent observation records
-            if (StringUtils.isNotEmpty(accessionNum)) {
-                return (accessionNum);
-            }
-
-            for (int j = 1; j < obrCount; j++) {
-                if (version.equals("2.2")) {
-                    accessionNum = getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(j).getOBR().getFillerOrderNumber().getUniqueFillerId().getValue());
-                } else {
-                    accessionNum = getString(msg23.getRESPONSE().getORDER_OBSERVATION(j).getOBR().getFillerOrderNumber().getEntityIdentifier().getValue());
-                }
-                if (StringUtils.isNotEmpty(accessionNum)) {
-                    return (accessionNum);
-                }
-            }
-            // haven't found an accessionNum
-            return ("");
-
-        } catch (Exception e) {
-
-            logger.error("Could not return accession number", e);
-            return ("");
-        }
+    /**
+     * Returns formatted {@code OBR(i)-7} observation date/time.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return String formatted timestamp or {@code ""}
+     */
+    @Override
+    public String getTimeStamp(int i, int j) {
+        return safeFormatDateTime(getRawField(getOBRSegment(i), 7, 0, 1, 1));
     }
 
-    public String getOrderStatus() {
-        // Alpha status: F - Final, P - Preliminary, C - Changed, R - Reprint
-
-        try {
-            String status = "F";
-            int obrCount;
-            if (version.equals("2.2")) {
-                obrCount = msg22.getPATIENT_RESULT().getORDER_OBSERVATIONReps();
-                for (int i = 0; i < obrCount; i++) {
-                    if (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR().getResultStatus().getValue()).equals("P"))
-                        status = "P";
-                }
-            } else {
-                obrCount = msg23.getRESPONSE().getORDER_OBSERVATIONReps();
-                for (int i = 0; i < obrCount; i++) {
-                    if (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getResultStatus().getValue()).equals("P"))
-                        status = "P";
-                }
-            }
-
-
-            return (status);
-        } catch (Exception e) {
-            logger.error("Exception retrieving order status", e);
-            return ("");
-        }
-
-    }
-
+    /**
+     * Returns the first non-empty {@code OBR-7} timestamp across all OBR groups, falling back to
+     * {@code MSH-7}.
+     *
+     * @return String formatted service date/time or {@code ""}
+     */
+    @Override
     public String getServiceDate() {
-        try {
-            if (version.equals("2.2")) {
-                String srvcDate = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(0).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue();
-
-                if (srvcDate != null) {
-                    return (formatDateTime(srvcDate));
-                }
-
-                // if srvcDate can't be found in the OBR record of the first observation,
-                //  look for it in subsequent observation records
-                int obrCount = msg22.getPATIENT_RESULT().getORDER_OBSERVATIONReps();
-                for (int j = 1; j < obrCount; j++) {
-                    srvcDate = msg22.getPATIENT_RESULT().getORDER_OBSERVATION(j).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue();
-                    if (srvcDate != null) {
-                        return (formatDateTime(srvcDate));
-                    }
-                }
-                // haven't found a srvcDate in the OBR - use MSH date instead
-                return (formatDateTime(msg22.getMSH().getDateTimeOfMessage().getTimeOfAnEvent().getValue()));
-            } else {
-                String srvcDate = msg23.getRESPONSE().getORDER_OBSERVATION(0).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue();
-
-                if (srvcDate != null) {
-                    return (formatDateTime(srvcDate));
-                }
-
-                // if srvcDate can't be found in the OBR record of the first observation,
-                //  look for it in subsequent observation records
-                int obrCount = msg23.getRESPONSE().getORDER_OBSERVATIONReps();
-                for (int j = 1; j < obrCount; j++) {
-                    srvcDate = msg23.getRESPONSE().getORDER_OBSERVATION(j).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue();
-                    if (srvcDate != null) {
-                        return (formatDateTime(srvcDate));
-                    }
-                }
-                // haven't found a srvcDate in the OBR - use MSH date instead
-                return (formatDateTime(msg23.getMSH().getDateTimeOfMessage().getTimeOfAnEvent().getValue()));
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            String raw = getRawField(getOBRSegment(i), 7, 0, 1, 1);
+            if (raw != null && !raw.isBlank()) {
+                return safeFormatDateTime(raw);
             }
-        } catch (Exception e) {
-            return ("");
         }
+        return safeFormatDateTime(safeTerser("/.MSH-7"));
     }
 
+    /**
+     * Returns {@code "P"} when any OBR carries {@code OBR-25 == "P"}, otherwise {@code "F"}.
+     *
+     * @return String {@code "P"} or {@code "F"}
+     */
+    @Override
+    public String getOrderStatus() {
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            if ("P".equals(getString(getRawField(getOBRSegment(i), 25, 0, 1, 1)))) {
+                return "P";
+            }
+        }
+        return "F";
+    }
+
+    /**
+     * Counts observations with status {@code "F"} or {@code "C"} (case-insensitive) plus
+     * the order-status offset ({@code +100} when {@link #getOrderStatus()} equals {@code "F"}).
+     *
+     * @return int weighted final result count
+     */
+    @Override
+    public int getOBXFinalResultCount() {
+        int finalCount = 0;
+        int obrCount = getOBRCount();
+        for (int i = 0; i < obrCount; i++) {
+            int obxCount = getOBXCount(i);
+            for (int j = 0; j < obxCount; j++) {
+                String status = getOBXResultStatus(i, j);
+                if (status != null) {
+                    String normalized = status.toUpperCase(Locale.ROOT);
+                    if ("F".equals(normalized) || "C".equals(normalized)) {
+                        finalCount++;
+                    }
+                }
+            }
+        }
+        if ("F".equals(getOrderStatus())) {
+            finalCount += 100;
+        }
+        return finalCount;
+    }
+
+    /**
+     * Returns the observation comment count ({@code OBX-7} extra repetitions in v2.2,
+     * attached {@code NTE} count in v2.3).
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @return int comment count
+     */
+    @Override
+    public int getOBXCommentCount(int i, int j) {
+        if (i < 0 || j < 0 || i >= getOBRCount() || j >= rawObservationCount(i)) {
+            return 0;
+        }
+        if (isV22()) {
+            Segment obx = getOBXSegment(i, j);
+            if (obx == null) {
+                return 0;
+            }
+            try {
+                Type[] reps = obx.getField(7);
+                return Math.max(0, reps.length - 1);
+            } catch (HL7Exception e) {
+                LOG.debug("Unable to read OBX-7 repetition count at ({}, {})", i, j, e);
+                return 0;
+            }
+        }
+        if (msgV23 != null) {
+            return msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTEReps();
+        }
+        return 0;
+    }
+
+    /**
+     * Returns the {@code k}-th comment for observation {@code (i, j)}.
+     *
+     * @param i int zero-based OBR index
+     * @param j int zero-based OBX index
+     * @param k int zero-based comment index
+     * @return String comment text or {@code ""}
+     */
+    @Override
+    public String getOBXComment(int i, int j, int k) {
+        if (k < 0 || k >= getOBXCommentCount(i, j)) {
+            return "";
+        }
+        if (isV22()) {
+            return getString(getRawField(getOBXSegment(i, j), 7, k + 1, 1, 1));
+        }
+        if (msgV23 != null) {
+            Segment nte = msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k);
+            String part1 = getString(getRawField(nte, 3, 0, 1, 1));
+            String part2 = getString(getRawField(nte, 3, 0, 1, 2));
+            if (part1.isEmpty()) {
+                return part2;
+            }
+            if (part2.isEmpty()) {
+                return part1;
+            }
+            return (part1 + " " + part2).trim();
+        }
+        return "";
+    }
+
+    /**
+     * Returns patient-level {@code NTE} comment for v2.3 ({@code ""} for v2.2).
+     *
+     * @return String patient NTE comment or {@code ""}
+     */
+    @Override
     public String getNteForPID() {
+        if (msgV23 == null) {
+            return "";
+        }
         try {
-            if (version.equals("2.2")) {
-                return ("");
-            } else {
-                return (getString(msg23.getRESPONSE().getPATIENT().getNTE().getComment(0).getValue()));
+            var patient = msgV23.getRESPONSE().getPATIENT();
+            if (patient.getNTEReps() == 0) {
+                return "";
             }
-        } catch (Exception e) {
-            logger.error("Could not return NTE of Patient", e);
-            return ("");
+            return getString(getRawField(patient.getNTE(0), 3, 0, 1, 1));
+        } catch (RuntimeException e) {
+            LOG.debug("Unable to read patient-level NTE segment", e);
+            return "";
         }
     }
 
-
-    public String getMsgType() {
-        return ("ALPHA");
+    @Override
+    protected String getString(String retrieve) {
+        if (retrieve == null) {
+            return "";
+        }
+        return retrieve.trim().replace("\\.br\\", "<br />");
     }
 
-    public void debugMSHAndPid() {
+    private boolean isV22() {
+        return msgV22 != null || HL7_V22.equals(version);
+    }
 
-        StringBuilder sb = new StringBuilder();
+    private Segment getOBRSegment(int i) {
+        if (i < 0 || i >= getOBRCount()) {
+            return null;
+        }
+        if (msgV22 != null) {
+            return msgV22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBR();
+        }
+        if (msgV23 != null) {
+            return msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBR();
+        }
+        return null;
+    }
 
-        sb.append("\n");
-        sb.append("getPatientLocation:" + getPatientLocation() + "\n");
-        sb.append("Msg Date:" + getMsgDate() + "\n");
-        sb.append("\n");
-        sb.append("First Name:" + getFirstName() + "\n");
-        sb.append("Last Name:" + getLastName() + "\n");
-        sb.append("DOB:" + getDOB() + "\n");
-        sb.append("Sex:" + getSex() + "\n");
-        sb.append("HIN:" + getHealthNum() + "\n");
-        sb.append("Phone:" + getHomePhone() + "\n");
-        sb.append("Alpha reqNo:" + getAlphaReqNum() + "\n");
-        sb.append("Alpha client ref#:" + getClientRef() + "\n");
-        sb.append("OBR Count=" + getOBRCount());
-        sb.append("obxCount=" + getOBXCount(0));
-        logger.debug(sb.toString());
+    private int rawObservationCount(int i) {
+        if (i < 0 || i >= getOBRCount()) {
+            return 0;
+        }
+        if (msgV22 != null) {
+            return msgV22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATIONReps();
+        }
+        if (msgV23 != null) {
+            return msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps();
+        }
+        return 0;
+    }
+
+    private boolean isDeletedV22Obr(int i) {
+        Segment obr = getOBRSegment(i);
+        return "D".equals(getString(getRawField(obr, 25, 0, 1, 2)));
+    }
+
+    private boolean hasMatchingFormSibling(int obrIndex, String identifier) {
+        if (identifier == null || identifier.isEmpty()) {
+            return false;
+        }
+        int total = rawObservationCount(obrIndex);
+        for (int idx = 0; idx < total; idx++) {
+            Segment sibling = getOBXSegment(obrIndex, idx);
+            if (sibling == null) {
+                continue;
+            }
+            if ("FT".equals(getString(getRawField(sibling, 2, 0, 1, 1)))
+                    && "FORM".equals(getString(getRawField(sibling, 3, 0, 5, 1)))) {
+                String siblingId = getString(getRawField(sibling, 3, 0, 1, 1));
+                if (!siblingId.isEmpty() && identifier.contains(siblingId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private ArrayList<ArrayList<Segment>> buildObrGroups() {
+        int obrCount = getOBRCount();
+        ArrayList<ArrayList<Segment>> groups = new ArrayList<>(obrCount);
+        for (int i = 0; i < obrCount; i++) {
+            int obsCount = rawObservationCount(i);
+            ArrayList<Segment> obxList = new ArrayList<>(obsCount);
+            for (int j = 0; j < obsCount; j++) {
+                Segment obx = getOBXSegment(i, j);
+                if (obx != null) {
+                    obxList.add(obx);
+                }
+            }
+            groups.add(obxList);
+        }
+        return groups;
+    }
+
+    private String safeTerser(String path) {
+        if (terser == null) {
+            return "";
+        }
+        try {
+            String value = terser.get(path);
+            return value == null ? "" : value.trim();
+        } catch (HL7Exception | RuntimeException e) {
+            return "";
+        }
+    }
+
+    private static String getRawField(Segment segment, int field, int rep, int component, int subcomponent) {
+        if (segment == null) {
+            return null;
+        }
+        try {
+            return Terser.get(segment, field, rep, component, subcomponent);
+        } catch (HL7Exception | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private String safeFormatDateTime(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String digits = raw.trim();
+        if (digits.length() > 14) {
+            digits = digits.substring(0, 14);
+        }
+        String pattern;
+        String outputPattern;
+        if (digits.length() >= 14) {
+            pattern = "yyyyMMddHHmmss";
+            outputPattern = "yyyy-MM-dd HH:mm:ss";
+        } else if (digits.length() >= 12) {
+            digits = digits.substring(0, 12);
+            pattern = "yyyyMMddHHmm";
+            outputPattern = "yyyy-MM-dd HH:mm";
+        } else if (digits.length() >= 8) {
+            digits = digits.substring(0, 8);
+            pattern = "yyyyMMdd";
+            outputPattern = "yyyy-MM-dd";
+        } else {
+            return "";
+        }
+        Date parsed = UtilDateUtilities.StringToDate(digits, pattern);
+        return parsed == null ? "" : UtilDateUtilities.DateToString(parsed, outputPattern);
     }
 }

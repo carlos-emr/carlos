@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/gate/ViewSplit2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 94.0,
+    "instructions": 96.47,
+    "branches": 83.33,
+    "sourceBlob": "2aaec20d58f3730357fdc9dd06a02e158f9bcff0"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

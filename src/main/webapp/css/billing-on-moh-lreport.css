@@ -1,0 +1,61 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+@media print {
+    .noprint {
+        display: none !important;
+    }
+}
+
+.moh-report {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.4;
+    color: #212529;
+}
+
+.moh-report-header {
+    border-bottom: 2px solid #dee2e6;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+}
+
+.moh-report-meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0.5rem 0;
+}
+
+.moh-report-meta dt {
+    font-weight: 600;
+}
+
+.moh-report-meta dd {
+    margin: 0;
+}
+
+.moh-report-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 0.75rem;
+    margin-bottom: 1.25rem;
+}
+
+.moh-report-table th,
+.moh-report-table td {
+    border: 1px solid #ced4da;
+    padding: 0.4rem 0.6rem;
+    text-align: left;
+}
+
+.moh-report-table thead th,
+.moh-report-table tfoot th,
+.moh-report-table tfoot td {
+    background-color: #f8f9fa;
+    font-weight: 600;
+}
+
+.moh-report-numeric {
+    text-align: right;
+}

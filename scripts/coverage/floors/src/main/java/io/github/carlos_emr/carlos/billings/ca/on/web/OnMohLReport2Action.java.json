@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohLReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 90.24,
+    "instructions": 90.67,
+    "branches": 86.36,
+    "sourceBlob": "1057b3aa0aab288b946c456a0360ed0dfd4f8726"
+  },
+  "evidenceSha256": "fccd3e55107b95ebaa486c1657bc9cfa3f56f488feb22c3c61f17d5bd8639866"
+}

@@ -330,7 +330,7 @@
       "sources": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachUnavailableConsultUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationAttachmentsNotIncludedUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPrintPacket2ActionUnitTest.java"
       ],
       "implementation": "Add persisted attachment/permission interleavings under the consultation lock and real preview/print/fax packet assertions, using capture-only fax fixtures.",
       "cases": "Unavailable FORM/HRM rows retained on unrelated saves; deliberate visible removal works; new hidden/foreign attachment refused; regional restrictions; permissions change between picker and submit; missing reports; localized omission notice in every output; no hidden ID/title/type/count disclosure.",
@@ -403,7 +403,7 @@
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsExtDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValuesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparatorUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/web/LabDisplayHelperUnitTest.java",
@@ -12944,10 +12944,8 @@
     "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java": {
       "reason": "The HRM attachment list, history and inbox must retain the identity of each report, validate its linked patients and keep incomplete or unfiled reports individually selectable.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilAttachmentHistoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilPatientAccessUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -12960,10 +12958,8 @@
     "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionService.java": {
       "reason": "The HRM attachment list, history and inbox must retain the identity of each report, validate its linked patients and keep incomplete or unfiled reports individually selectable.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilAttachmentHistoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilPatientAccessUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -12976,10 +12972,8 @@
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
       "reason": "The HRM attachment list, history and inbox must retain the identity of each report, validate its linked patients and keep incomplete or unfiled reports individually selectable.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilAttachmentHistoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilPatientAccessUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -15157,7 +15151,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResults.java": {
       "reason": "Pins the inbox document page reporting skipped rows explicitly and refusing silent partial results for legacy callers (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/InboxManagerImplUnitTest.java"
       ],
       "checks": [
@@ -15171,7 +15165,7 @@
       "reason": "Pins the default readDocumentResults adapter used by inbox callers whose DAO lacks the explicit-omission read.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -15183,7 +15177,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java": {
       "reason": "Pins inbox document reads keeping later valid rows, reporting malformed (non-numeric, overlong) and missing rows as omissions, and failing instead of returning an empty page on query errors (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -15805,7 +15799,7 @@
       "reason": "Pins the inbox failing visibly (HTTP 500, no partial category totals) when counts cannot be populated, and flagging a separate completeness notice when document rows were omitted (#6135).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -16135,7 +16129,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java": {
       "reason": "Pins the consultation PDF printing a whole fax-header logo larger than the old 256 KiB buffer and a small logo at its exact size (#3027).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreatorImageReadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreatorUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -18498,10 +18492,8 @@
     "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp": {
       "reason": "The HRM report viewer answers 404 for a report id that names no report (decided by the page; the Display gate forwards such an id without reading it), reads nothing past the missing row, writes nothing for it when the inbox includes it inline, and still refuses a locked patient's report before reading it; it lists validated report versions newest first with an explicit Unknown date and an unavailable alert for skipped ids (HrmVersionService and the kept packaged hrm-version-history check).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportViewerJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDisplayReport2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmBatch7DisplayAndNavbarCleanRoomUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportViewerPatientAccessJspRegressionTest.java",
         "scripts/hrm-version-history-playwright-checks.js"
       ],
       "checks": [
@@ -18584,7 +18576,7 @@
     "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp": {
       "reason": "The classic inbox index renders the documents-incomplete warning once, as a role=alert banner above the inbox in the page's language (English, French), when inboxDocumentsIncomplete is TRUE, and none when it is FALSE or absent. Rendered with the attribute set by the test: prepareForIndexPage, the only route to this page, never sets it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/InboxIndexJspIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/inbox/DmsInboxManageViewModelCleanRoomUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java"
       ],
       "checks": [
@@ -20749,7 +20741,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFaxForm.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
@@ -20764,7 +20756,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
@@ -20779,7 +20771,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
@@ -20794,7 +20786,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtil.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],

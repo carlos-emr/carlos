@@ -88,10 +88,16 @@ class EctDisplayHRM2ActionUnitTest {
         reports.add(report(34, "FAKE-REPORT-UNLISTED", "2026-01-04", null));
 
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
+                     mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
              MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
+                    .thenReturn(security);
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
+                    .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, "1", true)).thenReturn(reports);
-            EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action(security, readLog));
+            EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action());
             doReturn("Hospital Reports").when(action).getText(anyString());
             NavBarDisplayDAO section = new NavBarDisplayDAO();
 
@@ -102,11 +108,11 @@ class EctDisplayHRM2ActionUnitTest {
                 urls.put(section.getItem(i).getTitle(), section.getItem(i).getURL());
             }
             assertThat(urls).hasSize(4);
-            assertThat(urls.get("*FAKE-REPORT-REVISED*"))
-                    .contains("/hospitalReportManager/Display?id=31&segmentID=31&demographicNo=1&duplicateLabIds=12,15');");
-            assertThat(urls.get("*FAKE-REPORT-SINGLE*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
-            assertThat(urls.get("*FAKE-REPORT-ODD*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
-            assertThat(urls.get("*FAKE-REPORT-UNLISTED*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
+            assertThat(urls.get("FAKE-REPORT-REVISED"))
+                    .contains("/hospitalReportManager/Display?id=31&segmentID=31&demographicNo=1&duplicateLabIds=12,15");
+            assertThat(urls.get("FAKE-REPORT-SINGLE")).contains("&demographicNo=1").doesNotContain("duplicateLabIds");
+            assertThat(urls.get("FAKE-REPORT-ODD")).contains("&demographicNo=1").doesNotContain("duplicateLabIds");
+            assertThat(urls.get("FAKE-REPORT-UNLISTED")).contains("&demographicNo=1").doesNotContain("duplicateLabIds");
         }
     }
 
@@ -115,8 +121,7 @@ class EctDisplayHRM2ActionUnitTest {
     void shouldCarryEarlierVersionIds_inReportListLink() throws IOException {
         String jsp = Files.readString(REPORT_LIST, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("&duplicateLabIds=<carlos:encode value='<%= (String) curhrmdoc.get(\"duplicateLabIds\") %>'"
-                + " context=\"uriComponent\"/>', 'HRM Report'); return false;\"");
+        assertThat(jsp).contains("&duplicateLabIds=${carlos:forUriComponent(doc.duplicateLabIds)}");
     }
 
     @Test

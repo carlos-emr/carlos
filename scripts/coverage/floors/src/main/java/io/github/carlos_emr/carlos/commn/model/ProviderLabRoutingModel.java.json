@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderLabRoutingModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 97.56,
+    "instructions": 95.62,
+    "branches": 75.0,
+    "sourceBlob": "ac12a9c01221a2bd500f4c337a658436b20d0f14"
+  },
+  "evidenceSha256": "fccd3e55107b95ebaa486c1657bc9cfa3f56f488feb22c3c61f17d5bd8639866"
+}

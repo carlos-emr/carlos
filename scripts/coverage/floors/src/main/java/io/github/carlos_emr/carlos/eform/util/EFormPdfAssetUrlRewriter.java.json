@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfAssetUrlRewriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 204,
+    "lines": 83.33,
+    "instructions": 83.14,
+    "branches": 52.56,
+    "sourceBlob": "21ed8bc836edc7a9b30549c24f8d464056dbe3e1"
+  },
+  "evidenceSha256": "f09a05c39f5148796d7491f79f2304c4b853dbd48c4d1867c31d76ae880411a3"
+}

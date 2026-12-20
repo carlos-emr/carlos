@@ -16,9 +16,12 @@ const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signa
   .replace(/<%[\s\S]*?%>/g, '')
   .replace(/<fmt:(?:setLocale|setBundle)\b[^>]*\/>/g, '')
   .replace(/<fmt:message\b[^>]*\bvar="[^"]+"[^>]*\/>/g, '')
+  .replace(/<c:if\s+test="\$\{(?:not empty requestScope\.bundleLocale|requestScope\.eformSignatureEnabled)\}">/g, '')
+  .replace(/<\/c:if>/g, '')
+  .replaceAll('${carlos:forJavaScript(pageContext.request.contextPath)}', '')
   .replaceAll('${carlos:forJavaScript(signatureNotShownNote)}', 'Saved signature cannot be shown.')
   .replaceAll('${carlos:forJavaScript(signatureNotAddedNote)}', 'New signature could not be added.');
-assert.doesNotMatch(control, /<%|<fmt:|\$\{/, 'Unrendered server expression in the signature library fixture');
+assert.doesNotMatch(control, /<%|<fmt:|<c:|\$\{/, 'Unrendered server expression in the signature library fixture');
 
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'],

@@ -40,8 +40,6 @@ public final class EFormViewRoutes {
                     new Route("/WEB-INF/jsp/eform/attachEform.jsp", Privilege.EFORM_READ)),
             Map.entry("eform/displayAttachedFiles",
                     new Route("/WEB-INF/jsp/eform/displayAttachedFiles.jsp", Privilege.EFORM_READ)),
-            Map.entry("eform/efmformapconfig_lookup",
-                    new Route("/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp", Privilege.EFORM_READ)),
             Map.entry("eform/efmformrtl_templates", RICH_TEXT_LETTER_TEMPLATE_ROUTE),
             Map.entry("eform/efmformrtl_templates.jsp", RICH_TEXT_LETTER_TEMPLATE_ROUTE),
             Map.entry("eform/efmformmanager",

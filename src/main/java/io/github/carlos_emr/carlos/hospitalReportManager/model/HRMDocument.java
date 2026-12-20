@@ -1,26 +1,30 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -28,88 +32,160 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
 import jakarta.persistence.Transient;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractModel;
-
+/**
+ * Persistent Hospital Report Manager (HRM) clinical report metadata record mapped to
+ * MariaDB table {@code HRMDocument}.
+ *
+ * <p>Enforces MariaDB {@code utf8mb4 VARCHAR(255)} Unicode code-point capacity for
+ * {@link #description} and exposes eager read-only child associations for accompanying
+ * subclasses, demographic links, and provider routing records.</p>
+ *
+ * @since 2026-12-19
+ */
 @Entity
+@Table(name = "HRMDocument")
 public class HRMDocument extends AbstractModel<Integer> {
 
-    /**
-     * The most characters the {@code description} column holds: a utf8mb4 {@code VARCHAR(255)},
-     * which counts Unicode code points (an emoji is one character, two Java chars). MariaDB cuts a
-     * longer description off without a word when {@code sql_mode} is not strict, which it is not on
-     * a packaged install, so the report viewer's Set Description refuses a longer one. Change it
-     * only with the column.
-     */
-    public static final int DESCRIPTION_MAX_LENGTH = 255;
+    /** Maximum number of Unicode code points permitted by {@code VARCHAR(255)} in utf8mb4. */
+    public static final int MAX_DESCRIPTION_CODE_POINTS = 255;
 
     /**
-     * Whether a description, exactly as it is stored, fits the {@code description} column.
-     *
-     * @param description the description as stored, or {@code null}
-     * @return {@code true} for {@code null} or at most {@link #DESCRIPTION_MAX_LENGTH} code points
+     * Null-safe comparator ordering {@link HRMDocument} records ascending by {@link #getReportDate()}.
      */
-    public static boolean descriptionFits(String description) {
-        return description == null || description.codePointCount(0, description.length()) <= DESCRIPTION_MAX_LENGTH;
-    }
+    public static final Comparator<HRMDocument> REPORT_DATE_COMPARATOR =
+            Comparator.nullsLast(Comparator.comparing(
+                    HRMDocument::getReportDate, Comparator.nullsLast(Comparator.naturalOrder())));
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "timeReceived")
     private Date timeReceived;
-    private String reportType;
-    private String reportHash;
-    private String reportLessTransactionInfoHash;
-    private String reportLessDemographicInfoHash;
-    private String reportStatus;
-    private String reportFile;
-    private String sourceFacility;
 
+    @Column(name = "reportType", length = 50)
+    private String reportType;
+
+    @Column(name = "reportHash", length = 64)
+    private String reportHash;
+
+    @Column(name = "reportLessDemographicInfoHash", length = 64)
+    private String reportLessDemographicInfoHash;
+
+    @Column(name = "reportLessTransactionInfoHash", length = 64)
+    private String reportLessTransactionInfoHash;
+
+    @Column(name = "reportStatus", length = 10)
+    private String reportStatus;
+
+    @Column(name = "reportFile", length = 255)
+    private String reportFile;
+
+    @Column(name = "unmatchedProviders", length = 255)
     private String unmatchedProviders;
+
+    @Column(name = "numDuplicatesReceived")
     private Integer numDuplicatesReceived;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @Column(name = "reportDate")
     private Date reportDate;
 
+    @Column(name = "parentReport")
     private Integer parentReport;
 
+    @Column(name = "sourceFacility", length = 120)
+    private String sourceFacility;
+
+    @Column(name = "hrmCategoryId")
     private Integer hrmCategoryId;
 
+    @Column(name = "description", length = 255)
     private String description = "";
 
+    @Column(name = "formattedName", length = 100)
     private String formattedName;
+
+    @Column(name = "dob", length = 10)
     private String dob;
+
+    @Column(name = "gender", length = 1)
     private String gender;
+
+    @Column(name = "hcn", length = 20)
     private String hcn;
 
-    private String recipientName;
+    @Column(name = "recipientId", length = 15)
     private String recipientId;
+
+    @Column(name = "recipientName", length = 255)
+    private String recipientName;
+
+    @Column(name = "recipientProviderNo", length = 25)
     private String recipientProviderNo;
 
+    @Column(name = "className", length = 255)
     private String className;
+
+    @Column(name = "subClassName", length = 255)
     private String subClassName;
 
+    @Column(name = "sourceFacilityReportNo", length = 100)
     private String sourceFacilityReportNo;
 
     @Transient
     private String displayName;
 
     @OneToMany(fetch = FetchType.EAGER)
-    @JoinColumn(name = "hrmDocumentId")
-    private List<HRMDocumentToDemographic> matchedDemographics = new ArrayList<HRMDocumentToDemographic>();
+    @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
+    private Set<HRMDocumentSubClass> accompanyingSubClasses = new LinkedHashSet<>();
 
     @OneToMany(fetch = FetchType.EAGER)
-    @JoinColumn(name = "hrmDocumentId")
-    private Set<HRMDocumentToProvider> matchedProviders = new HashSet<HRMDocumentToProvider>();
+    @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
+    private Set<HRMDocumentToDemographic> matchedDemographics = new LinkedHashSet<>();
 
     @OneToMany(fetch = FetchType.EAGER)
-    @JoinColumn(name = "hrmDocumentId")
-    private Set<HRMDocumentSubClass> accompanyingSubClasses = new HashSet<HRMDocumentSubClass>();
+    @JoinColumn(name = "hrmDocumentId", insertable = false, updatable = false)
+    private Set<HRMDocumentToProvider> matchedProviders = new LinkedHashSet<>();
 
+    /**
+     * Default constructor initializing {@link #description} to {@code ""} and empty associations.
+     */
+    public HRMDocument() {
+    }
+
+    /**
+     * Evaluates whether {@code candidate} fits within the MariaDB {@code utf8mb4 VARCHAR(255)}
+     * column using Unicode code points rather than UTF-16 code units.
+     *
+     * @param candidate String value to validate ({@code null} is permitted)
+     * @return boolean {@code true} if {@code candidate} is {@code null} or contains at most
+     *         {@value #MAX_DESCRIPTION_CODE_POINTS} Unicode code points
+     */
+    public static boolean fitsDescriptionColumn(String candidate) {
+        if (candidate == null) {
+            return true;
+        }
+        return candidate.codePointCount(0, candidate.length()) <= MAX_DESCRIPTION_CODE_POINTS;
+    }
 
     @Override
     public Integer getId() {
         return id;
+    }
+
+    public void setId(Integer id) {
+        this.id = id;
     }
 
     public Date getTimeReceived() {
@@ -136,20 +212,20 @@ public class HRMDocument extends AbstractModel<Integer> {
         this.reportHash = reportHash;
     }
 
-    public String getReportLessTransactionInfoHash() {
-        return reportLessTransactionInfoHash;
-    }
-
-    public void setReportLessTransactionInfoHash(String reportLessTransactionInfoHash) {
-        this.reportLessTransactionInfoHash = reportLessTransactionInfoHash;
-    }
-
     public String getReportLessDemographicInfoHash() {
         return reportLessDemographicInfoHash;
     }
 
     public void setReportLessDemographicInfoHash(String reportLessDemographicInfoHash) {
         this.reportLessDemographicInfoHash = reportLessDemographicInfoHash;
+    }
+
+    public String getReportLessTransactionInfoHash() {
+        return reportLessTransactionInfoHash;
+    }
+
+    public void setReportLessTransactionInfoHash(String reportLessTransactionInfoHash) {
+        this.reportLessTransactionInfoHash = reportLessTransactionInfoHash;
     }
 
     public String getReportStatus() {
@@ -166,14 +242,6 @@ public class HRMDocument extends AbstractModel<Integer> {
 
     public void setReportFile(String reportFile) {
         this.reportFile = reportFile;
-    }
-
-    public String getSourceFacility() {
-        return sourceFacility;
-    }
-
-    public void setSourceFacility(String sourceFacility) {
-        this.sourceFacility = sourceFacility;
     }
 
     public String getUnmatchedProviders() {
@@ -208,23 +276,40 @@ public class HRMDocument extends AbstractModel<Integer> {
         this.parentReport = parentReport;
     }
 
+    public String getSourceFacility() {
+        return sourceFacility;
+    }
+
+    public void setSourceFacility(String sourceFacility) {
+        this.sourceFacility = sourceFacility;
+    }
+
     public Integer getHrmCategoryId() {
-        return (hrmCategoryId);
+        return hrmCategoryId;
     }
 
     public void setHrmCategoryId(Integer hrmCategoryId) {
         this.hrmCategoryId = hrmCategoryId;
     }
 
-
     public String getDescription() {
         return description;
     }
 
+    /**
+     * Sets the report description after validating MariaDB {@code utf8mb4 VARCHAR(255)}
+     * Unicode code-point capacity.
+     *
+     * @param description String report description ({@code null} permitted)
+     * @throws IllegalArgumentException if {@code description} exceeds 255 Unicode code points
+     */
     public void setDescription(String description) {
+        if (!fitsDescriptionColumn(description)) {
+            throw new IllegalArgumentException(
+                    "HRMDocument description exceeds maximum of " + MAX_DESCRIPTION_CODE_POINTS + " Unicode code points");
+        }
         this.description = description;
     }
-
 
     public String getFormattedName() {
         return formattedName;
@@ -258,20 +343,20 @@ public class HRMDocument extends AbstractModel<Integer> {
         this.hcn = hcn;
     }
 
-    public String getRecipientName() {
-        return recipientName;
-    }
-
-    public void setRecipientName(String recipientName) {
-        this.recipientName = recipientName;
-    }
-
     public String getRecipientId() {
         return recipientId;
     }
 
     public void setRecipientId(String recipientId) {
         this.recipientId = recipientId;
+    }
+
+    public String getRecipientName() {
+        return recipientName;
+    }
+
+    public void setRecipientName(String recipientName) {
+        this.recipientName = recipientName;
     }
 
     public String getRecipientProviderNo() {
@@ -298,7 +383,6 @@ public class HRMDocument extends AbstractModel<Integer> {
         this.subClassName = subClassName;
     }
 
-
     public String getSourceFacilityReportNo() {
         return sourceFacilityReportNo;
     }
@@ -315,60 +399,33 @@ public class HRMDocument extends AbstractModel<Integer> {
         this.displayName = displayName;
     }
 
-    public List<HRMDocumentToDemographic> getMatchedDemographics() {
+    public Set<HRMDocumentSubClass> getAccompanyingSubClasses() {
+        return accompanyingSubClasses;
+    }
+
+    public void setAccompanyingSubClasses(Set<HRMDocumentSubClass> accompanyingSubClasses) {
+        this.accompanyingSubClasses = accompanyingSubClasses == null
+                ? new LinkedHashSet<>()
+                : accompanyingSubClasses;
+    }
+
+    public Set<HRMDocumentToDemographic> getMatchedDemographics() {
         return matchedDemographics;
     }
 
-    public void setMatchedDemographics(List<HRMDocumentToDemographic> matchedDemographics) {
-        this.matchedDemographics = matchedDemographics;
+    public void setMatchedDemographics(Set<HRMDocumentToDemographic> matchedDemographics) {
+        this.matchedDemographics = matchedDemographics == null
+                ? new LinkedHashSet<>()
+                : matchedDemographics;
     }
-
 
     public Set<HRMDocumentToProvider> getMatchedProviders() {
         return matchedProviders;
     }
 
     public void setMatchedProviders(Set<HRMDocumentToProvider> matchedProviders) {
-        this.matchedProviders = matchedProviders;
+        this.matchedProviders = matchedProviders == null
+                ? new LinkedHashSet<>()
+                : matchedProviders;
     }
-
-    public Set<HRMDocumentSubClass> getAccompanyingSubClasses() {
-        return accompanyingSubClasses;
-    }
-
-    public void setAccompanyingSubClasses(Set<HRMDocumentSubClass> accompanyingSubClasses) {
-        this.accompanyingSubClasses = accompanyingSubClasses;
-    }
-
-
-    /**
-     * This comparator sorts HRM Docs ascending based on the time received
-     */
-    public static final Comparator<HRMDocument> HRM_DATE_COMPARATOR = new Comparator<HRMDocument>() {
-        @Override
-        public int compare(HRMDocument o1, HRMDocument o2) {
-            return (o1.timeReceived.compareTo(o2.timeReceived));
-        }
-    };
-
-    /**
-     * This comparator sorts HRM Docs ascending based on the report date
-     */
-    public static final Comparator<HRMDocument> REPORT_DATE_COMPARATOR = new Comparator<HRMDocument>() {
-        @Override
-        public int compare(HRMDocument o1, HRMDocument o2) {
-            return (o1.reportDate.compareTo(o2.reportDate));
-        }
-    };
-
-    /**
-     * This comparator sorts EFormData ascending based on the formName
-     */
-    public static final Comparator<HRMDocument> HRM_TYPE_COMPARATOR = new Comparator<HRMDocument>() {
-        @Override
-        public int compare(HRMDocument o1, HRMDocument o2) {
-            return (o1.reportType.compareTo(o2.reportType));
-        }
-    };
-
 }

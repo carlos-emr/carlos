@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterPdfRenderer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 457,
+    "lines": 83.59,
+    "instructions": 85.72,
+    "branches": 58.47,
+    "sourceBlob": "1c75e5449555d7b4846acfe0b25a2dbaf3b86bdb"
+  },
+  "evidenceSha256": "f09a05c39f5148796d7491f79f2304c4b853dbd48c4d1867c31d76ae880411a3"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/service/ApConfigLookupService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 76.47,
+    "instructions": 81.35,
+    "branches": 67.31,
+    "sourceBlob": "c01c4b89461ba32fd22913526d15e3ec628ecdde"
+  },
+  "evidenceSha256": "f09a05c39f5148796d7491f79f2304c4b853dbd48c4d1867c31d76ae880411a3"
+}

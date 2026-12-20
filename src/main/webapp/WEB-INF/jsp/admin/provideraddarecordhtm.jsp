@@ -411,17 +411,14 @@
                         <td colspan="3">
                             <select name="xml_p_nbr">
                                 <%
-                                    ClinicNbrDao clinicNbrDAO = (ClinicNbrDao) SpringUtils.getBean(ClinicNbrDao.class);
-                                    List<ClinicNbr> nbrList = clinicNbrDAO.findAll();
-                                    Iterator<ClinicNbr> nbrIter = nbrList.iterator();
-                                    while (nbrIter.hasNext()) {
-                                        ClinicNbr tempNbr = nbrIter.next();
-                                        String valueString = tempNbr.getNbrValue() + " | " + tempNbr.getNbrString();
+                                    ClinicNbrDao clinicNbrDao = SpringUtils.getBean(ClinicNbrDao.class);
+                                    ArrayList<ClinicNbr> clinicNbrs = clinicNbrDao.findAll();
+                                    for (ClinicNbr nbr : clinicNbrs) {
+                                        String nbrValue = nbr.getNbrValue() != null ? nbr.getNbrValue() : "";
+                                        String nbrLabel = nbrValue + " | " + (nbr.getNbrString() != null ? nbr.getNbrString() : "");
                                 %>
-                                <option value="<%=tempNbr.getNbrValue()%>"><%=valueString%>
-                                </option>
-                                <%}%>
-
+                                <option value="<carlos:encode value='<%= nbrValue %>' context="htmlAttribute"/>"><carlos:encode value='<%= nbrLabel %>' context="html"/></option>
+                                <% } %>
                             </select>
                         </td>
                     </tr>

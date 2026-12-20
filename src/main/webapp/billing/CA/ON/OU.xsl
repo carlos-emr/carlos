@@ -1,86 +1,132 @@
-<?xml version="1.0" encoding="ISO-8859-1"?>
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+  SPDX-License-Identifier: GPL-2.0-or-later
+
+  Clean-room XSLT 1.0 stylesheet rendering Ontario MOH Outside-Use / Service Detail (OU) XML reports.
+-->
 <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+    <xsl:output method="html" encoding="UTF-8" indent="yes"/>
 
-<xsl:template match="/">
-<html>
-<body>
-	<table border="0" width="100%" cellspacing="1" cellpadding="2" id="Title">
-		<tr>
-			<td class="Header1">
-				<xsl:value-of select="REPORT/REPORT-DTL/REPORT-NAME"/>
-			</td>
-		</tr>
-	</table>
-	<P></P>
+    <xsl:template match="/">
+        <article class="moh-report moh-report-ou">
+            <xsl:if test="REPORT/REPORT-DTL">
+                <header class="moh-report-header">
+                    <h1>
+                        <xsl:value-of select="REPORT/REPORT-DTL/REPORT-NAME"/>
+                    </h1>
+                    <dl class="moh-report-meta">
+                        <xsl:if test="normalize-space(REPORT/REPORT-DTL/REPORT-ID) != ''">
+                            <dt>Report ID</dt>
+                            <dd><xsl:value-of select="REPORT/REPORT-DTL/REPORT-ID"/></dd>
+                        </xsl:if>
+                        <xsl:if test="normalize-space(REPORT/REPORT-DTL/REPORT-DATE) != ''">
+                            <dt>Report Date</dt>
+                            <dd><xsl:value-of select="REPORT/REPORT-DTL/REPORT-DATE"/></dd>
+                        </xsl:if>
+                        <xsl:if test="normalize-space(REPORT/REPORT-DTL/REPORT-PERIOD-START) != ''">
+                            <dt>Period Start</dt>
+                            <dd><xsl:value-of select="REPORT/REPORT-DTL/REPORT-PERIOD-START"/></dd>
+                        </xsl:if>
+                        <xsl:if test="normalize-space(REPORT/REPORT-DTL/REPORT-PERIOD-END) != ''">
+                            <dt>Period End</dt>
+                            <dd><xsl:value-of select="REPORT/REPORT-DTL/REPORT-PERIOD-END"/></dd>
+                        </xsl:if>
+                    </dl>
+                </header>
+            </xsl:if>
 
-	<table border="0" width="100%" cellspacing="0" cellpadding="1" id="Report-ID" style="font-family:Arial;font-size:10pt">
-		<tr>
-			<td width="25%" align="left"  class="dataBlack">REPORT ID</td>
-			<td  class="dataBlack"> : <xsl:value-of select="REPORT/REPORT-DTL/REPORT-ID"/></td>
-		</tr>
-		<tr>
-			<td width="25%" align="left" valign="top"  class="dataBlack">REPORT DATE</td>
-			<td  class="dataBlack"> : <xsl:value-of select="REPORT/REPORT-DTL/REPORT-DATE"/></td>
-		</tr>
-		<tr>
-			<td width="25%" align="left" valign="top"  class="dataBlack">REPORT PERIOD</td>
-			<td  class="dataBlack"> : <xsl:value-of select="REPORT/REPORT-DTL/REPORT-PERIOD-START"/> TO 
-			<xsl:value-of select="REPORT/REPORT-DTL/REPORT-PERIOD-END"/></td>
-		</tr>
-	</table>
+            <xsl:for-each select="REPORT/GROUP">
+                <section class="moh-report-group">
+                    <xsl:if test="GROUP-DTL">
+                        <h2>Group Details</h2>
+                        <dl class="moh-report-meta">
+                            <xsl:if test="normalize-space(GROUP-DTL/GROUP-NAME) != ''">
+                                <dt>Group Name</dt>
+                                <dd><xsl:value-of select="GROUP-DTL/GROUP-NAME"/></dd>
+                            </xsl:if>
+                            <xsl:if test="normalize-space(GROUP-DTL/GROUP-ID) != ''">
+                                <dt>Group ID</dt>
+                                <dd><xsl:value-of select="GROUP-DTL/GROUP-ID"/></dd>
+                            </xsl:if>
+                            <xsl:if test="normalize-space(GROUP-DTL/GROUP-TYPE) != ''">
+                                <dt>Group Type</dt>
+                                <dd><xsl:value-of select="GROUP-DTL/GROUP-TYPE"/></dd>
+                            </xsl:if>
+                        </dl>
+                    </xsl:if>
 
-	<p></p>
-	<table border="0" width="100%" cellspacing="0" cellpadding="1" id="Group-ID">
-		<tr>
-			<td width="25%" align="left" valign="top"  class="dataBlack">GROUP (<xsl:value-of select="REPORT/GROUP/GROUP-DTL/GROUP-TYPE"/>)</td>
-			<td  class="dataBlack"> : <xsl:value-of select="REPORT/GROUP/GROUP-DTL/GROUP-ID"/> - <xsl:value-of select="REPORT/GROUP/GROUP-DTL/GROUP-NAME"/></td>
-		</tr>
-	</table>
-	<p></p>
-	
-	<table border="0" width="100%" cellspacing="0" cellpadding="1" id="Provider-ID">
-		<tr>
-			<td width="25%" align="left" valign="top" class="dataBlack">PHYSICIAN</td>
-			<td class="dataBlack"> : <xsl:value-of select="REPORT/GROUP/PROVIDER/PROVIDER-DTL/PROVIDER-NUMBER"/> - 
-				<xsl:value-of select="REPORT/GROUP/PROVIDER/PROVIDER-DTL/PROVIDER-LAST-NAME"/>, 
-				<xsl:value-of select="REPORT/GROUP/PROVIDER/PROVIDER-DTL/PROVIDER-FIRST-NAME"/> 
-				<xsl:value-of select="REPORT/GROUP/PROVIDER/PROVIDER-DTL/PROVIDER-MIDDLE-NAME"/>
-			</td>
-		</tr>
-	</table>
-	<p></p>
-	
-	<table border="0" width="100%" cellspacing="0" cellpadding="2" ID="Member" >
-		<tr>
-	   		<th width="12%" align="left" valign="top">LAST NAME</th>
-			<th width="12%" align="left" valign="top">FIRST NAME</th>
-			<th width="10%" align="left" valign="top">HEALTH NUMBER</th>
-			<th width="10%" align="left" valign="top">DATE OF BIRTH</th>
-			<th width="5%" align="left" valign="top">SEX CODE</th>
-			<th width="10%" align="left" valign="top">SERVICE DATE</th>
-			<th width="6%" align="left" valign="top">FEE CODE</th>
-			<th width="25%" align="left" valign="top">DESCRIPTION</th>
-			<th width="10%" align="left" valign="top">FEE PAID</th>
-	    </tr>
-		<xsl:for-each select="REPORT/GROUP/PROVIDER/PATIENT">
-			<xsl:for-each select="./SERVICE-DTL1">
-	        	<tr>
-		        	<td width="12%" align="left" valign="top" class="dataBlack"> <xsl:value-of select="../PATIENT-DTL/PATIENT-LAST-NAME"/></td>
-		            <td width="12%" align="left" valign="top" class="dataBlack"> <xsl:value-of select="../PATIENT-DTL/PATIENT-FIRST-NAME"/></td>
-		            <td width="10%" align="left" valign="top" class="dataBlack"> <xsl:value-of select="../PATIENT-DTL/PATIENT-HEALTH-NUMBER"/></td>
-		            <td width="10%" align="left" valign="top" class="dataBlack"> <xsl:value-of select="../PATIENT-DTL/PATIENT-BIRTHDATE"/></td>
-		            <td width="5%"  align="left" valign="top" class="dataBlack"> <xsl:value-of select="../PATIENT-DTL/PATIENT-SEX"/></td>
-		            <td width="10%" align="left" valign="top" class="dataBlack"> <xsl:value-of select="./SERVICE-DATE"/></td>
-		            <td width="6%"  align="left" valign="top" class="dataBlack"> <xsl:value-of select="./SERVICE-CODE"/></td>
-		            <td width="25%" align="left" valign="top" class="dataBlack"> <xsl:value-of select="./SERVICE-DESCRIPTION"/></td>
-		            <td width="10%" align="left" valign="top" class="dataBlack">$ <xsl:value-of select="./SERVICE-AMT"/></td>
-				</tr>
-			</xsl:for-each>
-		</xsl:for-each>
-	</table>
-	<p></p>
-</body>
-</html>
+                    <xsl:for-each select="PROVIDER">
+                        <section class="moh-report-provider">
+                            <xsl:if test="PROVIDER-DTL">
+                                <h3>Physician</h3>
+                                <dl class="moh-report-meta">
+                                    <xsl:if test="normalize-space(PROVIDER-DTL/PROVIDER-NUMBER) != ''">
+                                        <dt>Provider Number</dt>
+                                        <dd><xsl:value-of select="PROVIDER-DTL/PROVIDER-NUMBER"/></dd>
+                                    </xsl:if>
+                                    <dt>Provider Name</dt>
+                                    <dd>
+                                        <xsl:value-of select="PROVIDER-DTL/PROVIDER-LAST-NAME"/>
+                                        <xsl:if test="normalize-space(PROVIDER-DTL/PROVIDER-FIRST-NAME) != ''">
+                                            <xsl:text>, </xsl:text>
+                                            <xsl:value-of select="PROVIDER-DTL/PROVIDER-FIRST-NAME"/>
+                                        </xsl:if>
+                                        <xsl:if test="normalize-space(PROVIDER-DTL/PROVIDER-MIDDLE-NAME) != ''">
+                                            <xsl:text> </xsl:text>
+                                            <xsl:value-of select="PROVIDER-DTL/PROVIDER-MIDDLE-NAME"/>
+                                        </xsl:if>
+                                    </dd>
+                                </dl>
+                            </xsl:if>
 
-</xsl:template>
+                            <xsl:if test="PATIENT/SERVICE-DTL1">
+                                <table class="moh-report-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Patient</th>
+                                            <th scope="col">Health Number</th>
+                                            <th scope="col">Birth Date</th>
+                                            <th scope="col">Sex</th>
+                                            <th scope="col">Service Date</th>
+                                            <th scope="col">Service Code</th>
+                                            <th scope="col">Service Description</th>
+                                            <th scope="col" class="moh-report-numeric">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <xsl:for-each select="PATIENT">
+                                            <xsl:for-each select="SERVICE-DTL1">
+                                                <tr>
+                                                    <td>
+                                                        <xsl:value-of select="../PATIENT-DTL/PATIENT-LAST-NAME"/>
+                                                        <xsl:if test="normalize-space(../PATIENT-DTL/PATIENT-FIRST-NAME) != ''">
+                                                            <xsl:text>, </xsl:text>
+                                                            <xsl:value-of select="../PATIENT-DTL/PATIENT-FIRST-NAME"/>
+                                                        </xsl:if>
+                                                    </td>
+                                                    <td><xsl:value-of select="../PATIENT-DTL/PATIENT-HEALTH-NUMBER"/></td>
+                                                    <td><xsl:value-of select="../PATIENT-DTL/PATIENT-BIRTHDATE"/></td>
+                                                    <td><xsl:value-of select="../PATIENT-DTL/PATIENT-SEX"/></td>
+                                                    <td><xsl:value-of select="SERVICE-DATE"/></td>
+                                                    <td><xsl:value-of select="SERVICE-CODE"/></td>
+                                                    <td><xsl:value-of select="SERVICE-DESCRIPTION"/></td>
+                                                    <td class="moh-report-numeric">
+                                                        <xsl:if test="normalize-space(SERVICE-AMT) != ''">
+                                                            <xsl:text>$</xsl:text>
+                                                            <xsl:value-of select="SERVICE-AMT"/>
+                                                        </xsl:if>
+                                                    </td>
+                                                </tr>
+                                            </xsl:for-each>
+                                        </xsl:for-each>
+                                    </tbody>
+                                </table>
+                            </xsl:if>
+                        </section>
+                    </xsl:for-each>
+                </section>
+            </xsl:for-each>
+        </article>
+    </xsl:template>
 </xsl:stylesheet>

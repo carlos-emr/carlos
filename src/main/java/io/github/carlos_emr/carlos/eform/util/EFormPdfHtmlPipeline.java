@@ -1,0 +1,183 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.eform.util;
+
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.model.EFormValue;
+import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.util.List;
+import org.apache.logging.log4j.Logger;
+import org.jsoup.nodes.Document;
+
+/**
+ * Orchestrates the 9-stage eForm browser PDF HTML composition pipeline cleanly across focused
+ * CARLOS MVC collaborators.
+ *
+ * @since 2026-12-19
+ */
+final class EFormPdfHtmlPipeline {
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final String LETTER_VAR_NAME = "Letter";
+    private static final String SIGNATURE_CODE_MARKER = "${oscar_signature_code}";
+
+    private EFormPdfHtmlPipeline() {
+    }
+
+    /**
+     * Loads the saved eForm and its stored field values by {@code formDataId} and executes the
+     * full 9-stage composition pipeline.
+     *
+     * @param formDataId     saved eForm data identifier
+     * @param rawContextPath servlet context path (possibly {@code ""} or {@code null})
+     * @param renderToken    browser render token, or {@code null} on session renders
+     * @return finalized HTML ready for browser PDF capture
+     * @throws IllegalStateException when composition fails closed (e.g., missing HTML or invalid signature)
+     */
+    static String compose(
+            int formDataId,
+            String rawContextPath,
+            EFormRenderTokenService.RenderToken renderToken) {
+        EForm eForm = new EForm(String.valueOf(formDataId));
+        EFormValueDao eFormValueDao = SpringUtils.getBean(EFormValueDao.class);
+        List<EFormValue> storedValues = eFormValueDao.findByFormDataId(formDataId);
+        return compose(formDataId, eForm, storedValues, rawContextPath, renderToken);
+    }
+
+    /**
+     * Executes the 9-stage composition pipeline against an already-loaded {@link EForm} and value
+     * list.
+     *
+     * @param formDataId     saved eForm data identifier
+     * @param eForm          loaded {@link EForm}
+     * @param storedValues   stored {@link EFormValue} entries (nullable; coalesced to empty)
+     * @param rawContextPath servlet context path (possibly {@code ""} or {@code null})
+     * @param renderToken    browser render token, or {@code null} on session renders
+     * @return finalized HTML ready for browser PDF capture
+     * @throws IllegalStateException when composition fails closed
+     */
+    static String compose(
+            int formDataId,
+            EForm eForm,
+            List<EFormValue> storedValues,
+            String rawContextPath,
+            EFormRenderTokenService.RenderToken renderToken) {
+        try {
+            List<EFormValue> values = storedValues == null ? List.of() : storedValues;
+            String effectiveContextPath = EFormRenderLoopbackSupport.resolveEffectiveContextPath(rawContextPath);
+
+            // Stage 1: Rich Text Letter whole-document replacement & hardening
+            EFormValue letterValue = findFirstValueByName(values, LETTER_VAR_NAME);
+            if (letterValue != null) {
+                String letterHtml = EFormRichTextLetterSanitizer.buildLetterDocument(
+                        letterValue.getVarValue(), effectiveContextPath);
+                eForm.setFormHtml(letterHtml);
+            }
+
+            // Stage 2: Stored HTML presence check
+            String initialHtml = eForm.getFormHtml();
+            if (initialHtml == null) {
+                throw new IllegalStateException("Saved eForm HTML is absent");
+            }
+            boolean originallyHadDoctype = hasDoctypeDeclaration(initialHtml);
+
+            // Stage 3: Saved-view context & normalization strictly after Letter replacement
+            eForm.setContextPath(effectiveContextPath);
+            eForm.enableRenderNormalization();
+            eForm.setFdid(String.valueOf(formDataId));
+            String html = eForm.getFormHtml();
+            if (html == null) {
+                throw new IllegalStateException("Normalized eForm HTML is absent");
+            }
+
+            // Stage 4: Signature image splicing (fail-closed on missing geometry or invalid URL)
+            html = EFormPdfSignatureSplicer.spliceSignatures(html, values, effectiveContextPath);
+
+            // Stage 5: DOM-scoped legacy URL & image-marker rewrites preserving DOCTYPE/Quirks Mode
+            html = EFormAssetReferences.normalizeBareAssetReferences(html);
+            Document document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(html);
+            if (!originallyHadDoctype) {
+                removeSynthesizedDoctype(document);
+            }
+            EFormPdfAssetUrlRewriter.rewriteDocument(document, effectiveContextPath);
+
+            // Stage 6: Passive renderer view profile & interactive script stripping
+            EFormPdfPassiveViewProfile.apply(document, eForm, formDataId, effectiveContextPath);
+            html = document.outerHtml().replace(SIGNATURE_CODE_MARKER, "");
+
+            // Stage 7: Legacy measurement history embedding (never widens AP keys)
+            EFormRenderTokenService.RenderGrant grant =
+                    EFormRenderTokenService.getInstance().peek(renderToken);
+            html = LegacyMeasurementHistory.embed(
+                    html, eForm, grant != null && grant.allowsMeasurementHistory());
+
+            // Stage 8: Render grant population (assets, provider stamps, APCache keys)
+            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, renderToken);
+
+            // Stage 9: Finalization
+            eForm.setFormHtml(html);
+            eForm.setNowDateTime();
+            return html;
+        } catch (IllegalStateException e) {
+            logger.error("eForm PDF HTML composition failed closed: stack={}",
+                    RenderLogRedaction.stackSummary(e));
+            throw e;
+        } catch (RuntimeException e) {
+            logger.error("eForm PDF HTML composition error: type={} stack={}",
+                    e.getClass().getName(), RenderLogRedaction.stackSummary(e));
+            throw new IllegalStateException("eForm PDF HTML composition failed", e);
+        }
+    }
+
+    private static EFormValue findFirstValueByName(List<EFormValue> values, String targetName) {
+        for (EFormValue value : values) {
+            if (value != null && targetName.equals(value.getVarName())) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasDoctypeDeclaration(String html) {
+        if (html == null) {
+            return false;
+        }
+        String trimmed = html.stripLeading();
+        return trimmed.regionMatches(true, 0, "<!doctype", 0, "<!doctype".length());
+    }
+
+    private static void removeSynthesizedDoctype(Document document) {
+        List<org.jsoup.nodes.Node> toRemove = new java.util.ArrayList<>();
+        for (org.jsoup.nodes.Node child : document.childNodes()) {
+            if (child instanceof org.jsoup.nodes.DocumentType) {
+                toRemove.add(child);
+            }
+        }
+        for (org.jsoup.nodes.Node node : toRemove) {
+            node.remove();
+        }
+    }
+}

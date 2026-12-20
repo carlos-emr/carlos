@@ -249,7 +249,7 @@ public class Download2Action extends ActionSupport {
                     CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
             for (DownloadData d : downloadResult.getData()) {
                 // Keep the ministry filename EXACTLY as delivered (bare description). Ontario MOH
-                // consumers parse it positionally — BillingLegacyReport2Action selects its stylesheet
+                // consumers parse it positionally — OnMohLReport2Action selects its stylesheet
                 // on substring(2,4)=="OU", BillingDocumentErrorReportUpload2Action dispatches on
                 // startsWith("L") — so a <resourceID>_ prefix silently breaks both, and userDownload()
                 // writes the bare name anyway (one resource under two names). validatePath re-confines

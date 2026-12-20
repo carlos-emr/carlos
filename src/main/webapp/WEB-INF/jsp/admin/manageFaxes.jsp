@@ -90,7 +90,7 @@
     <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-TkXT+Sh7TOXhUn5tyKI2sWMHjr968zl0HgsyUeuBNQKCmKt4KefJts1p5EnykrkC"
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-EjJSRR8D5uXXugHv6nxRhRge6MsXfW8YSkIdZImdJtU+T2T96inwoF3NBnG/8Lj2"
             data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
             data-extension-notice="${carlos:forHtmlAttribute(manageFaxesExtensionText)}"
             data-resend-prompt="${carlos:forHtmlAttribute(manageFaxesResendPromptText)}"
