@@ -91,7 +91,7 @@ public interface InboxResultsDao {
      * @param acknowledgedSince Date optional inclusive lower bound on routing {@code timestamp}
      * @return InboxDocumentResults hydrated items and omitted row count
      */
-    InboxDocumentResults readDocumentResults(
+    default InboxDocumentResults readDocumentResults(
             String providerNo,
             String demographicNo,
             String patientFirstName,
@@ -105,5 +105,23 @@ public interface InboxResultsDao {
             Boolean isAbnormal,
             Date startDate,
             Date endDate,
-            Date acknowledgedSince);
+            Date acknowledgedSince) {
+        return new InboxDocumentResults(
+                populateDocumentResultsData(
+                        providerNo,
+                        demographicNo,
+                        patientFirstName,
+                        patientLastName,
+                        patientHealthNumber,
+                        status,
+                        isPaged,
+                        page,
+                        pageSize,
+                        mixLabsAndDocs,
+                        isAbnormal,
+                        startDate,
+                        endDate,
+                        acknowledgedSince),
+                0);
+    }
 }

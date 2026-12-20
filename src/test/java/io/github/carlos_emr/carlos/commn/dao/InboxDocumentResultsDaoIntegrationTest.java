@@ -139,18 +139,21 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
         assertThat(hydratedMatched.lastUpdateDate).isEqualTo("2026-11-11");
         assertThat(hydratedMatched.abn).isTrue();
         assertThat(hydratedMatched.resultStatus).isEqualTo("A");
+        assertThat(hydratedMatched.acknowledgedStatus).isEqualTo("A");
 
         LabResultData hydratedUnmatched = all.items().get(1);
         assertThat(hydratedUnmatched.isMatchedToPatient).isFalse();
         assertThat(hydratedUnmatched.patientName).isEqualTo("Not, Assigned");
         assertThat(hydratedUnmatched.discipline).isNull();
         assertThat(hydratedUnmatched.description).isNull();
+        assertThat(hydratedUnmatched.acknowledgedStatus).isEqualTo("N");
 
-        // 2. Unmatched mode ("0")
+        // 2. Unmatched mode ("0") MUST set acknowledgedStatus = "U"
         List<LabResultData> unmatchedOnly = inboxResultsDao.populateDocumentResultsData(
                 provider, "0", "", "", "", "", false, 0, 10, false, null, null, null, null);
         assertThat(unmatchedOnly).extracting(LabResultData::getSegmentID)
                 .containsExactly(String.valueOf(unmatchedDoc.getDocumentNo()));
+        assertThat(unmatchedOnly.get(0).acknowledgedStatus).isEqualTo("U");
 
         // 3. Single patient mode & invalid demographic string short-circuit
         List<LabResultData> patientOnly = inboxResultsDao.populateDocumentResultsData(
@@ -223,6 +226,20 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
                 "720001", null, "", "", "", "N", false, 0, 10, false, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasCauseInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    void shouldDelegateReadDocumentResultsToPopulate_whenMinimalInboxResultsDaoImplemented() {
+        LabResultData stubItem = new LabResultData(LabResultData.DOCUMENT);
+        stubItem.segmentID = "42";
+        InboxResultsDao minimalDao = (providerNo, demographicNo, firstName, lastName, hin, status,
+                isPaged, page, pageSize, mixLabsAndDocs, isAbnormal, startDate, endDate, acknowledgedSince) ->
+                List.of(stubItem);
+
+        InboxDocumentResults results = minimalDao.readDocumentResults(
+                "720001", null, "", "", "", "", false, 0, 10, false, null, null, null, null);
+        assertThat(results.omittedRows()).isZero();
+        assertThat(results.items()).containsExactly(stubItem);
     }
 
     private Demographic createPatient(String providerNo, String firstName, String lastName, String hin) {

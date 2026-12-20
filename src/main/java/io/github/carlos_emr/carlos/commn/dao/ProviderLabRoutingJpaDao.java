@@ -268,6 +268,24 @@ public class ProviderLabRoutingJpaDao
      * {@inheritDoc}
      */
     @Override
+    public List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo) {
+        if (labNo == null) {
+            return List.of();
+        }
+        TypedQuery<ProviderLabRoutingModel> query = entityManager.createQuery(
+                "SELECT r FROM ProviderLabRoutingModel r "
+                        + "WHERE r.labNo = :labNo AND r.labType = :labType "
+                        + "ORDER BY r.id ASC",
+                ProviderLabRoutingModel.class);
+        query.setParameter("labNo", labNo);
+        query.setParameter("labType", LAB_TYPE.DOC.name());
+        return query.getResultList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     @SuppressWarnings("unchecked")
     @NativeSql({"providerLabRouting", "mdsMSH", "mdsPID", "mdsPV1", "mdsZFR", "mdsOBR", "mdsZRG"})
     public List<Object[]> findMdsResultResultDataByManyThings(

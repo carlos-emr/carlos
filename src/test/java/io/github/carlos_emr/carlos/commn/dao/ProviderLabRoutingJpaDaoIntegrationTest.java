@@ -161,6 +161,24 @@ class ProviderLabRoutingJpaDaoIntegrationTest extends CarlosTestBase {
         assertThat(providerLabRoutingDao.findProviderAndLabRoutingById(hl7Route.getId())).hasSize(1);
         assertThat(providerLabRoutingDao.findProviderAndLabRoutingByIdAndLabType(81001, "HL7")).hasSize(1);
         assertThat(providerLabRoutingDao.getProviderLabRoutings(81001, "HL7")).hasSize(1);
+
+        // getProviderLabRoutingDocuments: DOC-only, ordered by id ASC, excludes HL7, empty on null
+        ProviderLabRoutingModel sameIdHl7 = new ProviderLabRoutingModel(
+                "710001", doc.getDocumentNo(), "N", "", new Date(), "HL7");
+        entityManager.persist(sameIdHl7);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<ProviderLabRoutingModel> docRoutes =
+                providerLabRoutingDao.getProviderLabRoutingDocuments(doc.getDocumentNo());
+        assertThat(docRoutes)
+                .extracting(ProviderLabRoutingModel::getId)
+                .containsExactly(docRoute.getId(), unclaimedDocRoute.getId());
+        assertThat(docRoutes)
+                .extracting(ProviderLabRoutingModel::getLabType)
+                .containsOnly("DOC");
+        assertThat(providerLabRoutingDao.getProviderLabRoutingDocuments(81001)).isEmpty();
+        assertThat(providerLabRoutingDao.getProviderLabRoutingDocuments(null)).isEmpty();
     }
 
     @Test

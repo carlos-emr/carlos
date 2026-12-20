@@ -297,6 +297,50 @@ class OnMohFilesWorkflowUnitTest {
     }
 
     @Test
+    void shouldOmitShellScriptsFromListingAndRejectDownloadWithHttp400WithoutAudit_whenShOrUppercaseShPresent()
+            throws Exception {
+        Files.writeString(inboxDir.resolve("valid.txt"), "ok", StandardCharsets.UTF_8);
+        Files.writeString(inboxDir.resolve("helper.sh"), "#!/bin/sh\n", StandardCharsets.UTF_8);
+        Files.writeString(inboxDir.resolve("DEPLOY.SH"), "#!/bin/sh\n", StandardCharsets.UTF_8);
+
+        MockHttpServletRequest listReq = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
+        MockHttpServletResponse listResp = new MockHttpServletResponse();
+        assertThat(executeAction(listReq, listResp)).isEqualTo(ActionSupport.SUCCESS);
+        OnMohFilesViewModel vm = (OnMohFilesViewModel) listReq.getAttribute(OnMohFiles2Action.VIEW_MODEL_ATTR);
+        assertThat(vm.getFiles())
+                .extracting(OnMohFilesViewModel.MohFileEntryDto::getDisplayName)
+                .containsExactly("valid.txt");
+
+        for (String shFile : new String[] {"helper.sh", "DEPLOY.SH"}) {
+            MockHttpServletRequest dlReq = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
+            dlReq.setParameter("folder", "inbox");
+            dlReq.setParameter("download", shFile);
+            MockHttpServletResponse dlResp = new MockHttpServletResponse();
+
+            List<String> auditEvents = new ArrayList<>();
+            try (MockedStatic<ServletActionContext> servletMock = mockStatic(ServletActionContext.class);
+                 MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
+                 MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
+                servletMock.when(ServletActionContext::getRequest).thenReturn(dlReq);
+                servletMock.when(ServletActionContext::getResponse).thenReturn(dlResp);
+                loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                        .thenReturn(loggedInInfo);
+                logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
+                        .thenAnswer(inv -> {
+                            auditEvents.add(inv.getArgument(2));
+                            return null;
+                        });
+
+                OnMohFiles2Action action = new OnMohFiles2Action(security, transferService, assembler);
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            }
+
+            assertThat(dlResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(auditEvents).isEmpty();
+        }
+    }
+
+    @Test
     void shouldArchiveRawDisplayNameWithoutUrlDecodingAndRefuseOverwriteCollision_whenPostArchiveExecuted()
             throws Exception {
         String rawPlusName = "batch+file%20name.txt";

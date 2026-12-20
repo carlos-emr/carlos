@@ -196,6 +196,15 @@ public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingMod
     List<Object[]> getProviderLabRoutings(Integer labNo, String labType);
 
     /**
+     * Returns all document routing rows ({@code labType = 'DOC'}) matching {@code labNo},
+     * ordered deterministically by routing primary key ascending.
+     *
+     * @param labNo Integer document identifier ({@code null} returns an empty list)
+     * @return List&lt;ProviderLabRoutingModel&gt; matching document routing rows
+     */
+    List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo);
+
+    /**
      * Acquires a transaction-scoped database row lock on {@code providerLabRoutingLock} for {@code labNo}.
      *
      * @param labNo int lab or coordination lock key

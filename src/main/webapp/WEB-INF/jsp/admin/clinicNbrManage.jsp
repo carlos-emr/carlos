@@ -86,7 +86,8 @@
                             </select>
                         </div>
                         <input type="submit" class="btn btn-outline-danger"
-                               value="${carlos:forHtmlAttribute(removeSelectedLabel)}">
+                               value="${carlos:forHtmlAttribute(removeSelectedLabel)}"
+                               onclick="return removeCode(this);">
                     </form>
                 </div>
             </div>
@@ -115,7 +116,8 @@
                                    class="form-control" autocomplete="off">
                         </div>
                         <input type="submit" class="btn btn-primary"
-                               value="${carlos:forHtmlAttribute(addNewCodeLabel)}">
+                               value="${carlos:forHtmlAttribute(addNewCodeLabel)}"
+                               onclick="return addCode(this);">
                     </form>
                 </div>
             </div>

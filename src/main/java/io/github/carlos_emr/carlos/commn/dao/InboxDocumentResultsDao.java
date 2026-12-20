@@ -269,7 +269,8 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             }
 
             List<Object[]> rows = query.getResultList();
-            return hydrateRows(rows, singlePatientId, normalizedProvider, useReceivedCreated);
+            boolean unscopedPatient = (trimmedDemo == null);
+            return hydrateRows(rows, unscopedPatient, normalizedProvider, useReceivedCreated);
         } catch (PersistenceException | DataAccessException e) {
             throw new IllegalStateException("Failed to read inbox document results", e);
         }
@@ -277,7 +278,7 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
 
     private InboxDocumentResults hydrateRows(
             List<Object[]> rows,
-            Integer singlePatientId,
+            boolean unscopedPatient,
             String normalizedProvider,
             boolean useReceivedCreated) {
         DocumentDao docDao = resolveDocumentDao();
@@ -310,7 +311,7 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             LabResultData item = new LabResultData(LabResultData.DOCUMENT);
             item.labType = LabResultData.DOCUMENT;
             item.segmentID = String.valueOf(documentNo);
-            if (singlePatientId == null && !"0".equals(normalizedProvider)) {
+            if (unscopedPatient && !"0".equals(normalizedProvider)) {
                 item.acknowledgedStatus = routingStatus;
             } else {
                 item.acknowledgedStatus = "U";

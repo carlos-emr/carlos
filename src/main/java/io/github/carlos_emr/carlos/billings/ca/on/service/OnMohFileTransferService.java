@@ -110,7 +110,12 @@ public class OnMohFileTransferService {
             HttpServletResponse response) throws IOException {
         if (folder == null
                 || !folder.directAccessPermitted()
-                || !filenameValidator.isValidFilename(downloadFileName)) {
+                || !filenameValidator.isValidFilename(downloadFileName)
+                || isShellScriptFilename(downloadFileName)) {
+            if (isShellScriptFilename(downloadFileName)) {
+                logger.warn("Rejected shell script Ontario MOH download request for folder {}",
+                        folder != null ? folder.folderCode() : "unknown");
+            }
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid download request.");
             return;
         }
@@ -320,5 +325,9 @@ public class OnMohFileTransferService {
             }
         }
         return builder.toString();
+    }
+
+    private static boolean isShellScriptFilename(String filename) {
+        return filename != null && filename.trim().toLowerCase(Locale.ROOT).endsWith(".sh");
     }
 }

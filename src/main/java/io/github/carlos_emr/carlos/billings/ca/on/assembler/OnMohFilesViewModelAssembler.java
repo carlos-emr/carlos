@@ -187,7 +187,7 @@ public class OnMohFilesViewModelAssembler {
                     return;
                 }
                 String name = fileNamePath.toString();
-                if (name.startsWith(".")) {
+                if (name.startsWith(".") || name.toLowerCase(Locale.ROOT).endsWith(".sh")) {
                     return;
                 }
                 try {

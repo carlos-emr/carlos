@@ -75,7 +75,9 @@
         return payload;
     }
 
-    function initClinicNbrManage() {
+    let inFlight = false;
+
+    function resolveElements() {
         const app = document.getElementById('clinicNbrManageApp');
         const removeForm = document.getElementById('clinicNbrRemoveForm');
         const addForm = document.getElementById('clinicNbrAddForm');
@@ -84,75 +86,129 @@
         const descInput = document.getElementById('nbr_string');
 
         if (!app || !removeForm || !addForm || !select || !valueInput || !descInput) {
+            return null;
+        }
+        const endpoint = app.dataset.endpoint || removeForm.getAttribute('action') || '';
+        return {
+            removeForm: removeForm,
+            addForm: addForm,
+            select: select,
+            valueInput: valueInput,
+            descInput: descInput,
+            endpoint: endpoint
+        };
+    }
+
+    async function handleRemove() {
+        if (inFlight) {
+            return;
+        }
+        const els = resolveElements();
+        if (!els) {
+            return;
+        }
+        clearFeedback();
+        const selectedId = els.select.value;
+        if (!selectedId) {
+            showFeedback('Please select a clinic NBR code to remove.', true);
+            return;
+        }
+        inFlight = true;
+        setControlsDisabled(true);
+        try {
+            const payload = await submitMutation(els.endpoint, {
+                method: 'remove',
+                nbr: selectedId
+            });
+            if (payload.success === true) {
+                const targetId = String(payload.nbr);
+                Array.from(els.select.options).forEach(function (option) {
+                    if (option.value === targetId) {
+                        option.remove();
+                    }
+                });
+                showFeedback('Removed selected clinic NBR code.', false);
+            } else {
+                showFeedback(payload.error || 'Could not remove selected clinic NBR code.', true);
+            }
+        } catch (err) {
+            showFeedback(err && err.message ? err.message : 'Unable to remove clinic NBR code.', true);
+        } finally {
+            inFlight = false;
+            setControlsDisabled(false);
+        }
+    }
+
+    async function handleAdd() {
+        if (inFlight) {
+            return;
+        }
+        const els = resolveElements();
+        if (!els) {
+            return;
+        }
+        clearFeedback();
+        inFlight = true;
+        setControlsDisabled(true);
+        try {
+            const payload = await submitMutation(els.endpoint, {
+                method: 'add',
+                nbr: els.valueInput.value,
+                nbrDesc: els.descInput.value
+            });
+            if (payload.success === true) {
+                const option = document.createElement('option');
+                const optionId = String(payload.id);
+                const nbrText = payload.nbr != null ? String(payload.nbr) : '';
+                const descText = payload.nbrDesc != null ? String(payload.nbrDesc) : '';
+                option.value = optionId;
+                option.textContent = nbrText + ' | ' + descText;
+                els.select.appendChild(option);
+                els.select.value = optionId;
+                els.valueInput.value = '';
+                els.descInput.value = '';
+                showFeedback('Added new clinic NBR code.', false);
+            } else {
+                showFeedback(payload.error || 'Could not add clinic NBR code.', true);
+            }
+        } catch (err) {
+            showFeedback(err && err.message ? err.message : 'Unable to add clinic NBR code.', true);
+        } finally {
+            inFlight = false;
+            setControlsDisabled(false);
+        }
+    }
+
+    window.addCode = function addCode() {
+        void handleAdd();
+        return false;
+    };
+
+    window.removeCode = function removeCode() {
+        void handleRemove();
+        return false;
+    };
+
+    function initClinicNbrManage() {
+        const els = resolveElements();
+        if (!els) {
             return;
         }
 
-        const endpoint = app.dataset.endpoint || removeForm.getAttribute('action') || '';
-
-        removeForm.addEventListener('submit', async function (event) {
+        els.removeForm.addEventListener('submit', function (event) {
             event.preventDefault();
-            clearFeedback();
-            const selectedId = select.value;
-            if (!selectedId) {
-                showFeedback('Please select a clinic NBR code to remove.', true);
-                return;
-            }
-            setControlsDisabled(true);
-            try {
-                const payload = await submitMutation(endpoint, {
-                    method: 'remove',
-                    nbr: selectedId
-                });
-                if (payload.success === true) {
-                    const targetId = String(payload.nbr);
-                    Array.from(select.options).forEach(function (option) {
-                        if (option.value === targetId) {
-                            option.remove();
-                        }
-                    });
-                    showFeedback('Removed selected clinic NBR code.', false);
-                } else {
-                    showFeedback(payload.error || 'Could not remove selected clinic NBR code.', true);
-                }
-            } catch (err) {
-                showFeedback(err && err.message ? err.message : 'Unable to remove clinic NBR code.', true);
-            } finally {
-                setControlsDisabled(false);
-            }
+            void handleRemove();
         });
 
-        addForm.addEventListener('submit', async function (event) {
+        els.addForm.addEventListener('submit', function (event) {
             event.preventDefault();
-            clearFeedback();
-            setControlsDisabled(true);
-            try {
-                const payload = await submitMutation(endpoint, {
-                    method: 'add',
-                    nbr: valueInput.value,
-                    nbrDesc: descInput.value
-                });
-                if (payload.success === true) {
-                    const option = document.createElement('option');
-                    const optionId = String(payload.id);
-                    const nbrText = payload.nbr != null ? String(payload.nbr) : '';
-                    const descText = payload.nbrDesc != null ? String(payload.nbrDesc) : '';
-                    option.value = optionId;
-                    option.textContent = nbrText + ' | ' + descText;
-                    select.appendChild(option);
-                    select.value = optionId;
-                    valueInput.value = '';
-                    descInput.value = '';
-                    showFeedback('Added new clinic NBR code.', false);
-                } else {
-                    showFeedback(payload.error || 'Could not add clinic NBR code.', true);
-                }
-            } catch (err) {
-                showFeedback(err && err.message ? err.message : 'Unable to add clinic NBR code.', true);
-            } finally {
-                setControlsDisabled(false);
-            }
+            void handleAdd();
         });
     }
 
-    document.addEventListener('DOMContentLoaded', initClinicNbrManage);
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initClinicNbrManage);
+    } else {
+        initClinicNbrManage();
+    }
 }());
