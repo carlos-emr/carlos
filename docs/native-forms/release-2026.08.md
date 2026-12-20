@@ -10,6 +10,20 @@ See the [repeated installation and recovery checks](replay-and-recovery.md) for 
 
 Use [OSCAR 19 Stable 2026](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/) for current comparisons. The stable branch, the build 5040 manifest and the June 13 release record identify the same source revision. Track the application and schema independently. A 19.5036 application on a 5040 database is an earlier compatibility test.
 
+### Stable 2026 reference server
+
+The build 5040 WAR from the June package matched the published SHA-256 digest `d6d9cf7dcd06d814de967e3d2342f7acff501bacafcde48f48d1b93610a8071b`. Its application classes were missing and `WEB-INF/lib/xmlParserAPIs-2.0.2.jar` was empty. Installing this archive alone did not produce a runnable reference. Keep the original artifact immutable and identify the executable reconstruction in every comparison.
+
+The isolated reference combined the following inputs.
+
+* The packaged JSPs, reports, configuration and libraries, omitting only the zero-byte JAR from the expanded web application.
+* All 4,134 unmodified Java sources from the pinned Stable commit, compiled by JDK 25.0.3 with `--release 8 -g -proc:none -encoding UTF-8`. The compiler used the 391 packaged libraries plus the provided Servlet 2.5 and JSP 2.1 APIs. It produced 4,669 class files. The class archive digest was `ef9cb1b27e48ccaad358213cfa641140145f5df6d582efbfb541d94258764f35`.
+* A disposable regional database. Check the 5,405 preserved files and the 4,669 compiled classes against their manifests after startup. Retain the original SQL export before adding supplemental fixtures. Keep actual browser submissions, SQL fixtures and test-only configuration in separate results.
+
+The deployed Ontario application registered Rourke 2017. New and follow-up browser saves each wrote 434 “Not Discussed” flags and reopened the original revisions. The Rourke 2009 combined screen saved and reopened both visits with 347 selections each. The separate guide files are includes. Their direct URLs returned HTTP 500 even though all four guides opened within the combined screen. The original Rourke without a year and Rourke 2006 are also present. Rourke 2020 requires the CARLOS comparator. Stable had no corresponding native registry entry, application classes, table or JSP.
+
+All 55 Ontario lab shortcuts were opened by name. The Stable application selected 209 checkboxes across 47 shortcuts. The original CARLOS application selected none. Verify field names alongside the 119 text inputs. Back and reload returned the initial AHEf and Fatigue presets after deliberately interrupted requests. This observation concerns the defaults only. Confirm a save by checking the resulting record in the database and reopening it.
+
 ### Earlier capture set
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
