@@ -313,6 +313,7 @@
             reporting = true;
             let id = '';
             let reopen = false;
+            let reloadWarning = '';
             const summary = () => {
                 let result;
                 if (id) result = 'Saved revision ' + id + '. ';
@@ -323,7 +324,7 @@
             };
             const notify = (text, error) => {
                 if (reopen) stop(summary() + text);
-                else message(summary() + text, error);
+                else message(summary() + text + reloadWarning, error || Boolean(reloadWarning));
                 status.scrollIntoView({block: 'nearest'});
             };
             try {
@@ -347,6 +348,9 @@
                     header('formId').value = saved;
                     header('structuredEditor').value = reopen ? '' : editor;
                     changes.acknowledge(snapshot);
+                    // The save is confirmed even if the PDF fails. Newer edits stay pending.
+                    unconfirmed = false;
+                    reloadWarning = NativeTools.updateSavedLocation(form);
                 }
                 const issue=result.getResponseHeader('X-Native-Report-Issue');
                 if (issue && result.status === 422) {
@@ -488,8 +492,9 @@
             for (const key of tools.reportKeys) context[key] = result[key];
             for (const footer of form.querySelectorAll('.native-actions')) footer.replaceWith(view.footer(actions));
             changes.acknowledge(snapshot);
+            const reloadWarning = NativeTools.updateSavedLocation(form);
             if (!form.inert) message('Autosaved at ' + new Date().toLocaleTimeString() +
-                (changes.pending.size ? '. New changes are still unsaved.' : ''));
+                (changes.pending.size ? '. New changes are still unsaved.' : '') + reloadWarning, Boolean(reloadWarning));
         }
         async function autosave() {
             if (++idle < 2 || sending || autosaving || form.inert || !changes.pending.size ||
@@ -499,13 +504,15 @@
             patch.value = JSON.stringify(snapshot.patch);
             try {
                 const result = await NativeTools.post(form.getAttribute('action'), new FormData(form), true);
-                if (!Number.isSafeInteger(result.formId) || result.formId <= 0) throw new Error('Invalid saved revision');
+                if (!Number.isSafeInteger(result.formId) || result.formId <= 0 || result.formId > 2147483647 ||
+                        String(result.formId) === header('formId').value) throw new Error('Invalid saved revision');
                 if (result.reopenRequired === true) {
                     header('formId').value = String(result.formId);
                     header('structuredEditor').value = '';
                     changes.acknowledge(snapshot);
                     stop('Autosaved revision ' + result.formId + '. Reopen the chart to continue.' +
-                        (changes.pending.size ? ' Later edits on this screen are unsaved. Keep this window open for reference.' : ''));
+                        (changes.pending.size ? ' Later edits on this screen are unsaved. Keep this window open for reference.' : '') +
+                        NativeTools.updateSavedLocation(form));
                     return;
                 }
                 applyAutosave(result, snapshot);

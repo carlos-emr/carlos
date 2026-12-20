@@ -165,6 +165,7 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
         document.getElementById('structured-data').dataset.payload = data;
         const form = document.getElementById('native-form');
         form.elements.namedItem('demographic_no').value = '42';
+        form.elements.namedItem('form_link').value = 'sample.jsp';
         form.elements.namedItem('formId').value = '99';
         if (studyID !== undefined) form.elements.namedItem('studyID').value = studyID;
         form.elements.namedItem('structuredEditor').value = 'fixture';

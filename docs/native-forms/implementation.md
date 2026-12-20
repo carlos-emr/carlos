@@ -29,6 +29,10 @@ If the connection fails or the response is unexpected, the open tab retains the 
 
 The draft lives in the open form. Closing, reloading or losing the tab can discard unconfirmed entries. There is no cross-chart draft cache.
 
+After a confirmed autosave or Save and Print, Reload opens the saved revision. The editor replaces the current history entry with the standard CARLOS form link, chart number, revision and optional appointment. No answers or editor tokens go into history. A preview or an unconfirmed request leaves the current address unchanged. If the browser rejects the address update, the editor displays the save confirmation and directs the clinician to reopen the saved form from the chart.
+
+A confirmed Save and Print clears the warning from a previous interrupted Save, even when PDF generation fails. Edits made while printing stay on the screen and still trigger the unsaved changes warning.
+
 ## Vascular Tracker examination details
 
 On Vascular Tracker, the examination dates and comments describe the group. Opening an examination section makes these four shared fields available on an editable worksheet, even with diabetes and peripheral vascular disease clear. The results still depend on their diagnoses. Changing a shared date updates that group's date columns. Changing only a comment preserves the dates. An unrelated edit must preserve any differences between the original member values. Saving an inactive group must never create a measurement for it.

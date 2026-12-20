@@ -98,6 +98,26 @@ class NativeTools {
     static post(url, params, autosave = false) {
         return NativeTools.request(url, params, {autosave});
     }
+    // A committed in-place save must reload its revision, even on a newly opened form.
+    // Only the existing chart route belongs in history. Never copy the draft or editor token.
+    static updateSavedLocation(form) {
+        try {
+            const endpoint = NativeTools.local(form.getAttribute('action'));
+            if (!endpoint.endsWith('/form/formname')) throw new Error('Invalid save endpoint');
+            const url = new URL('forwardname', location.origin + endpoint);
+            for (const name of ['form_link', 'demographic_no', 'formId', 'appointmentNo']) {
+                const input = form.elements.namedItem(name);
+                if (!input && name === 'appointmentNo') continue;
+                if (!input?.value || name !== 'form_link' && !/^[1-9]\d*$/.test(input.value))
+                    throw new Error('Invalid saved chart reference');
+                url.searchParams.set(name, input.value);
+            }
+            history.replaceState(null, '', url);
+            return '';
+        } catch {
+            return ' Reload could open an older revision. Reopen the saved form from the chart.';
+        }
+    }
     static request(url, params, {autosave = false, pdf = false, manual = false}) {
         return new Promise((resolve, reject) => {
             const request = new XMLHttpRequest();

@@ -53,7 +53,16 @@ function sample({sparse = true, autosave = false, paged = false}) {
 async function open(browser, mount, options = {}) {
     let respond;
     const requests = [];
-    const {page, close} = await mount(browser, sample(options), {
+    const payload = sample(options);
+    if (options.saveAndPrint) {
+        payload.definition.actions.push('browserPrint');
+        payload.context.reportAction = 'printall';
+        payload.context.geometry = {
+            format: 1, navigation: {mode: 'single', surface: 'compact', actionPosition: 'both', actionAlign: 'left'},
+            pages: [{items: payload.definition.pages[0].items}]
+        };
+    }
+    const {page, close} = await mount(browser, payload, {
         deliverSubmit: true, clock: options.autosave, dismiss: options.dismiss,
         xhr: route => {
             const reply = respond;
@@ -67,7 +76,6 @@ async function open(browser, mount, options = {}) {
     await page.evaluate(path => {
         const form = document.getElementById('native-form');
         form.setAttribute('action', path);
-        form.elements.namedItem('form_link').value = 'sample.jsp';
         form.elements.namedItem('form_class').value = 'Sample';
     }, endpoint);
     // Install CARLOS's real guard after page load so the submit capture hook must provide the token.
@@ -271,6 +279,129 @@ async function replay(browser, mount) {
     }
 }
 
+function savedLocation(id, appointment = true) {
+    return origin + '/clinic/form/forwardname?form_link=sample.jsp&demographic_no=42&formId=' + id +
+        (appointment ? '&appointmentNo=21' : '');
+}
+
+async function autosaveHistory(browser, mount) {
+    for (const source of ['0', '99']) {
+        const {page, close, requests} = await open(browser, mount, {autosave: true});
+        try {
+            const length = await page.evaluate(id => {
+                const fields = document.getElementById('native-form').elements;
+                fields.namedItem('formId').value = id;
+                if (id === '99') fields.namedItem('appointmentNo').remove();
+                return history.length;
+            }, source);
+            const answers = [
+                {formId: 100, structuredEditor: 'second'},
+                {formId: 101, structuredEditor: 'third'},
+                {formId: 101, structuredEditor: 'stale'}
+            ];
+            await page.route(origin + endpoint, route => route.fulfill({json: answers.shift()}));
+            for (const id of [100, 101]) {
+                if (id === 101) await page.locator('#item-note').fill('Second edit');
+                await page.clock.runFor(20001);
+                await page.waitForFunction(expected => document.querySelector('[name=formId]').value === expected, String(id));
+                assert.equal(page.url(), savedLocation(id, source === '0'));
+                assert.deepEqual(await page.evaluate(() => [history.length, history.state]), [length, null]);
+                assert(await unloadAllowed(page));
+            }
+            await page.locator('#item-note').fill('Still pending');
+            await page.clock.runFor(20001);
+            await page.getByText(/Could not confirm autosave/).waitFor();
+            await page.clock.runFor(60001);
+            assert.equal(requests.length, 3);
+            assert(requests.every(request => request.headers()['x-native-autosave'] === '1'));
+            const sent = requests.map(request => new URLSearchParams(request.postData()));
+            assert.deepEqual(sent.map(data => data.get('formId')), [source, '100', '101']);
+            assert.deepEqual(sent.map(data => data.get('structuredEditor')), ['fixture', 'second', 'third']);
+            assert.equal(page.url(), savedLocation(101, source === '0'));
+            assert.equal(await page.locator('[name=structuredEditor]').inputValue(), 'third');
+            assert.equal(await page.locator('#item-note').inputValue(), 'Still pending');
+            assert.equal(await unloadAllowed(page), false);
+        } finally {
+            await close();
+        }
+    }
+}
+
+async function blockedHistory(browser, mount) {
+    const {page, close, requests} = await open(browser, mount, {autosave: true});
+    let release;
+    const waiting = new Promise(resolve => {release = resolve;});
+    try {
+        await page.evaluate(() => {
+            history.replaceState = () => {throw new DOMException('Unavailable', 'SecurityError');};
+        });
+        await page.route(origin + endpoint, async route => {
+            await waiting;
+            return route.fulfill({json: {formId: 100, structuredEditor: 'second'}});
+        });
+        const pending = page.waitForRequest(origin + endpoint);
+        await page.clock.runFor(20001);
+        await pending;
+        await page.locator('#item-note').fill('Later');
+        release();
+        const status = page.locator('#status.alert-danger');
+        await status.waitFor();
+        assert.match(await status.textContent(), /Autosaved at .*New changes are still unsaved.*Reload could open an older revision.*Reopen the saved form from the chart/);
+        assert.equal(await page.locator('[name=formId]').inputValue(), '100');
+        assert.equal(await page.locator('[name=structuredEditor]').inputValue(), 'second');
+        assert.equal(await page.locator('#item-note').inputValue(), 'Later');
+        assert.equal(page.url(), origin + '/form/launch');
+        assert.equal(await unloadAllowed(page), false);
+        assert.equal(requests.length, 1);
+    } finally {
+        release();
+        await close();
+    }
+}
+
+async function saveAndPrintAfterInterruption(browser, mount) {
+    const editor = '11111111-2222-4333-8444-555555555555';
+    const headers = {'X-Native-Form-Id': '100', 'X-Native-Editor': editor};
+    const pdf = {contentType: 'application/pdf', body: '%PDF-1.7\nsynthetic\n%%EOF'};
+    for (const {response, later, expected} of [
+        {response: {...pdf, headers}, expected: /Saved revision 100.*PDF ready/},
+        {response: {status: 500, body: '', headers}, expected: /Saved revision 100.*unavailable/},
+        {response: {...pdf, headers}, later: true, expected: /Saved revision 100.*Changes remain unsaved.*PDF ready/},
+        {response: pdf, expected: /Save could not be confirmed.*unavailable/}
+    ]) {
+        const {page, close, requests, post} = await open(browser, mount, {saveAndPrint: true});
+        try {
+            await post(route => route.abort('internetdisconnected'));
+            await retained(page);
+            await page.route(origin + endpoint, route => route.fulfill(response));
+            await page.evaluate(edit => {
+                window.open = () => null;
+                document.querySelector('[data-action=browserPrint]').click();
+                if (edit) {
+                    const note = document.getElementById('item-note');
+                    note.value = 'Later';
+                    note.dispatchEvent(new Event('input', {bubbles: true}));
+                }
+            }, later);
+            await page.locator('#status').filter({hasText: expected}).waitFor();
+            assert.equal(requests.length, 2);
+            const printed = new URLSearchParams(requests[1].postData());
+            assert.equal(printed.get('submit'), 'printall');
+            assert.equal(printed.get('structuredEditor'), 'fixture');
+            assert.deepEqual(JSON.parse(printed.get('nativePatch')), {note: draft, flag: true});
+            const confirmed = Boolean(response.headers);
+            assert.equal(page.url(), confirmed ? savedLocation(100) : origin + '/form/launch');
+            assert.equal(await page.locator('[name="formId"]').inputValue(), confirmed ? '100' : '99');
+            assert.equal(await page.locator('[name="structuredEditor"]').inputValue(), confirmed ? editor : 'fixture');
+            assert.equal(await page.locator('#item-note').inputValue(), later ? 'Later' : draft);
+            assert.equal(await unloadAllowed(page), confirmed && !later,
+                'Only an acknowledged revision with no newer edits may leave without a warning');
+        } finally {
+            await close();
+        }
+    }
+}
+
 async function blockedClose(browser, mount) {
     const {page, close, requests, post} = await open(browser, mount, {sparse: false});
     try {
@@ -311,6 +442,10 @@ module.exports = async function manualSaveChecks(browser, mount) {
     await failures(browser, mount);
     await timeout(browser, mount);
     await replay(browser, mount);
+    await saveAndPrintAfterInterruption(browser, mount);
     await blockedClose(browser, mount);
-    console.log('PASS manual save cancellation, unavailable or invalid receipts, timeout, exact retry, navigation and blocked close');
+    await autosaveHistory(browser, mount);
+    await blockedHistory(browser, mount);
+    console.log('PASS autosave and print revision history, stale replies, appointment context and unavailable history');
+    console.log('PASS manual save cancellation, unavailable or invalid receipts, timeout, exact retry, navigation, save and print, and blocked close');
 };
