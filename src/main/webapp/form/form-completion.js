@@ -25,38 +25,67 @@
         return identities.length > 0 && identities.every(function (value) { return patientId(value) === patient; });
     }
 
-    function refreshChart(opener, patient) {
-        if (opener.location.pathname.endsWith('/encounter/ViewFormlist')) {
-            opener.location.reload();
+    function refreshPanel(opener, patient, context, panel, completed) {
+        if (!opener.document.getElementById(panel)) return;
+        if (typeof opener.loadDiv !== 'function' || typeof context !== 'string') {
+            completed(false);
             return;
         }
-        var context = typeof opener.ctx === 'string' ? opener.ctx : opener.encounterConfig && opener.encounterConfig.ctx;
-        if (typeof opener.loadDiv !== 'function' || typeof context !== 'string') return;
-        ['forms', 'measurements'].forEach(function (panel) {
-            try {
-                if (!opener.document.getElementById(panel)) return;
-                var route = panel === 'forms' ? 'displayForms' : 'displayMeasurements';
-                var url = new URL(context + '/encounter/' + route, opener.location.href);
-                if (url.origin !== opener.location.origin) return;
-                url.searchParams.set('demographicNo', patient);
-                url.searchParams.set('cmd', panel);
-                // Match the chart's own popup-close reloads; without it the panel renders every
-                // row in its expanded state instead of the usual first six.
-                url.searchParams.set('numToDisplay', '6');
-                if (opener.Colour && opener.Colour[panel]) url.searchParams.set('hC', opener.Colour[panel]);
-                opener.loadDiv(panel, url.href, 0);
-            } catch (ignored) {
-                // Refresh is optional on legacy charts; one unavailable panel must not prevent closing.
-            }
-        });
+        var route = panel === 'forms' ? 'displayForms' : 'displayMeasurements';
+        var url = new URL(context + '/encounter/' + route, opener.location.href);
+        if (url.origin !== opener.location.origin) {
+            completed(false);
+            return;
+        }
+        url.searchParams.set('demographicNo', patient);
+        url.searchParams.set('cmd', panel);
+        // Match the chart's normal collapsed view of the first six entries.
+        url.searchParams.set('numToDisplay', '6');
+        if (opener.Colour && opener.Colour[panel]) url.searchParams.set('hC', opener.Colour[panel]);
+        // loadDiv returns false even on dispatch. Its fourth argument reports the outcome.
+        opener.loadDiv(panel, url.href, 0, completed);
     }
 
-    function refreshEncounterForms(formWindow, demographicNo) {
+    function refreshChart(opener, patient, onFailure) {
+        if (opener.location.pathname.endsWith('/encounter/ViewFormlist')) {
+            opener.location.reload();
+            return true;
+        }
+        var context = typeof opener.ctx === 'string' ? opener.ctx : opener.encounterConfig && opener.encounterConfig.ctx;
+        var dispatching = true;
+        var failed = false;
+        function completed(ok) {
+            if (ok !== false || failed) return;
+            failed = true;
+            if (!dispatching && typeof onFailure === 'function') onFailure();
+        }
+        ['forms', 'measurements'].forEach(function (panel) {
+            try {
+                refreshPanel(opener, patient, context, panel, completed);
+            } catch (ignored) {
+                // Still try the other panel. The form has already been saved.
+                completed(false);
+            }
+        });
+        dispatching = false;
+        return !failed;
+    }
+
+    // No matching chart is a no-op. Return false for an immediate failure so the
+    // caller can combine its notices. Report a later failure at most once.
+    function refreshEncounterForms(formWindow, demographicNo, onFailure) {
         try {
             var patient = patientId(demographicNo);
             var opener = formWindow.opener;
-            if (patient && opener && !opener.closed && isOwnChart(opener, patient)) refreshChart(opener, patient);
-        } catch (ignored) { /* Closed, cross-origin or navigated opener. */ }
+            if (!patient || !opener || opener.closed || !isOwnChart(opener, patient)) return undefined;
+        } catch (ignored) {
+            return undefined; // Closed, cross-origin or navigated opener.
+        }
+        try {
+            return refreshChart(opener, patient, onFailure);
+        } catch (ignored) {
+            return false;
+        }
     }
 
     // Capture the editor before the popup waits for the trailing logout script.

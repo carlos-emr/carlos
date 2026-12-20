@@ -301,7 +301,7 @@ function legacyVisit(year, id) {
     setDefaultValues() {}, calcAge() {}, calcDefaultCurUnit() {}, adjustSizes() {},
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
-      refreshEncounterForms: (source, ...args) => { refreshes.push([source === ctx.window, ...args]); },
+      refreshEncounterForms: (source, patient) => { refreshes.push([source === ctx.window, patient]); },
       open: (...args) => { popups.push(args); }, history: browserHistory},
     confirm: () => true, popPage: url => graphs.push(new URL(url)),
     setInterval(callback) { intervals.add(callback); return callback; },
@@ -395,6 +395,76 @@ test('a chart refresh failure keeps the confirmed visit and warns without losing
         assert.equal(f.redirects.length, 1);
       }
     }
+  }
+});
+
+function attachChart(visit, loadDiv) {
+  const popup = visit.ctx.window;
+  popup.refreshEncounterForms = require('../src/main/webapp/form/form-completion').refreshEncounterForms;
+  popup.opener = {
+    ctx: '/carlos', demographicNo: 555005,
+    location: new URL('https://example.invalid/carlos/encounter/?demographicNo=555005'),
+    document: {querySelectorAll: () => [], getElementById: () => ({})},
+    loadDiv,
+  };
+}
+
+test('both visit editors keep the receipt and later edits when the real panel loader fails', async () => {
+  for (const year of [2017, 2020]) {
+    for (const action of ['save', 'exit']) {
+      for (const mode of ['throw', 'delayed failure', 'success']) {
+        const f = legacyVisit(year, 12);
+        const callbacks = [];
+        attachChart(f, (panel, url, limit, complete) => {
+          callbacks.push(complete);
+          if (mode === 'throw') throw new Error('Dispatch failed');
+          return false;
+        });
+        f.note.value = 'Submitted';
+        const pending = f.saver.submitManual(action);
+        f.note.value = 'Later edit';
+        f.manual[0].respond(action === 'save' ? saved(year, 18) : {action, patient: 555005, formId: 18});
+        await pending;
+        assert.equal(callbacks.length, 2);
+        const warning = 'Newer edits Reload the chart';
+        assert.equal(f.status.innerText, mode === 'throw' ? warning : 'Newer edits');
+        for (const done of callbacks) done(mode === 'success');
+        assert.equal(f.status.innerText, mode === 'success' ? 'Newer edits' : warning);
+        assert.equal(f.status.role, 'alert');
+        assertReload(f, year, 18, '455');
+        assert.equal(f.manual.length, 1);
+        assert.equal(f.manual[0].body.get('note'), 'Submitted');
+        assert.equal(f.note.value, 'Later edit');
+        assert.equal(f.warns(), true);
+        assert.equal(f.form.inert, false);
+        assert.equal(f.intervals.size, 0);
+        assert.deepEqual([...f.redirects, ...f.exits, ...f.requests], []);
+      }
+    }
+  }
+});
+
+test('an older chart response cannot replace advice from a later manual save attempt', async () => {
+  for (const outcome of ['saved', 'draft', 'cancelled', 'unconfirmed']) {
+    const f = legacyVisit(2017, 12);
+    const callbacks = [];
+    attachChart(f, (panel, url, limit, complete) => callbacks.push(complete));
+    const first = f.saver.submitManual('save');
+    f.note.value = 'Later edit';
+    f.manual[0].respond(saved(2017, 18));
+    await first;
+    assert.equal(f.status.innerText, 'Newer edits');
+    assert.equal(callbacks.length, 2);
+    f.form.cancel = outcome === 'cancelled';
+    const pending = f.saver.submitManual('save');
+    if (outcome === 'draft') f.note.value = 'Latest edit';
+    if (!f.form.cancel) f.manual[1].respond(outcome === 'unconfirmed' ? {} : saved(2017, 19));
+    await pending;
+    const message = f.status.innerText;
+    callbacks[0](false);
+    assert.equal(f.status.innerText, message);
+    assert.equal(f.snapshot().get('formId'), ['saved', 'draft'].includes(outcome) ? '19' : '18');
+    assert.equal(f.manual.length, f.form.cancel ? 1 : 2);
   }
 });
 
@@ -805,10 +875,10 @@ test('a measurement changed during a confirmed manual save stays editable on the
 
 test('both legacy editors load the pinned revision component after the shared timer and before use', () => {
   const assets = [
-    ['form/form-completion.js', '?v=2'],
+    ['form/form-completion.js', '?v=3'],
     ['js/native-forms/tools.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=4'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=5'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {

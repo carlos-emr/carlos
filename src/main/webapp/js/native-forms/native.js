@@ -448,12 +448,15 @@
             status.after(recovery);
             recovery.scrollIntoView({block: 'nearest'});
             // The editor has been consumed. A chart refresh failure cannot undo the receipt.
+            const warn = () => list.before(element('p', 'mt-2 mb-0 fw-semibold',
+                'Could not refresh the chart. Reload the chart to see the saved revision.'));
+            let refreshed;
             try {
-                window.refreshEncounterForms(window, String(patient));
+                refreshed = window.refreshEncounterForms(window, String(patient), warn);
             } catch {
-                list.before(element('p', 'mt-2 mb-0 fw-semibold',
-                    'Could not refresh the chart. Reload the chart to see the saved revision.'));
+                refreshed = false;
             }
+            if (refreshed === false) warn();
         }
         async function saveForm(action, page) {
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;

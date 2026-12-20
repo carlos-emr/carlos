@@ -315,30 +315,92 @@ function savedLocation(id, appointment = true) {
         (appointment ? '&appointmentNo=21' : '');
 }
 
+const panelModes = ['panel-throws', 'panel-error', 'panel-ok', 'chart-switched'];
+
+// Leave the mounted form-completion.js intact. Only the opener and its chart loader are synthetic.
+function installPanelOpener(mode) {
+    const doc = document.implementation.createHTMLDocument();
+    const note = doc.createElement('textarea');
+    note.name = 'caseNote_note';
+    note.value = 'Untouched chart draft';
+    doc.body.append(note);
+    for (const id of ['forms', 'measurements']) {
+        const panel = doc.createElement('div');
+        panel.id = id;
+        panel.textContent = id;
+        doc.body.append(panel);
+    }
+    window.chartEvents = [];
+    window.close = () => window.chartEvents.push(['close']);
+    window.panelCompletions = [];
+    window.opener = {
+        closed: false, ctx: '/clinic', demographicNo: '42', document: doc,
+        location: new URL('/clinic/encounter/encounter?demographicNo=42', window.location.href),
+        loadDiv(panel, url, limit, complete) {
+            window.chartEvents.push([panel, url, limit]);
+            if (mode === 'panel-throws') throw new Error('Chart panel dispatch failed');
+            window.panelCompletions.push(complete);
+            // newCaseManagementView.js.jsp returns false even when it queues the request.
+            return false;
+        }
+    };
+}
+
+async function setupDraftChart(page, chart) {
+    if (panelModes.includes(chart)) return page.evaluate(installPanelOpener, chart);
+    await page.evaluate(mode => {
+        window.chartEvents = [];
+        window.close = () => window.chartEvents.push(['close']);
+        if (mode === 'missing') {
+            // Simulate the shared completion script failing to load.
+            delete window.encounterTarget;
+            delete window.refreshEncounterForms;
+            delete window.completeEncounterForm;
+            return;
+        }
+        const refresh = window.refreshEncounterForms;
+        window.refreshEncounterForms = (popup, patient, ...args) => {
+            window.chartEvents.push(['refresh', popup === window, patient]);
+            if (mode === 'throws') throw new Error('Chart refresh failed');
+            return refresh(popup, patient, ...args);
+        };
+        window.completeEncounterForm = () => window.chartEvents.push(['complete']);
+    }, chart);
+}
+
+async function checkDraftRefresh(page, recovery, chart) {
+    const warning = recovery.getByText('Could not refresh the chart. Reload the chart to see the saved revision.', {exact: true});
+    if (chart === 'panel-error' || chart === 'panel-ok') {
+        assert.equal(await warning.count(), 0);
+        assert.deepEqual(await page.evaluate(() => window.panelCompletions.map(cb => typeof cb)), ['function', 'function']);
+        // Deliver both callbacks in reverse order, after the receipt is visible.
+        await page.evaluate(ok => {
+            for (const complete of window.panelCompletions.toReversed()) complete(ok);
+        }, chart === 'panel-ok');
+    }
+    const events = await page.evaluate(() => window.chartEvents);
+    if (panelModes.includes(chart)) {
+        assert.deepEqual(events, chart === 'chart-switched' ? [] : [
+            ['forms', origin + '/clinic/encounter/displayForms?demographicNo=42&cmd=forms&numToDisplay=6', 0],
+            ['measurements', origin + '/clinic/encounter/displayMeasurements?demographicNo=42&cmd=measurements&numToDisplay=6', 0]
+        ]);
+        assert.deepEqual(await page.evaluate(() => Array.from(window.opener.document.querySelectorAll('textarea, div'),
+            node => node.value ?? node.textContent)), ['Untouched chart draft', 'forms', 'measurements']);
+    } else {
+        assert.deepEqual(events, chart === 'missing' ? [] : [['refresh', true, '42']]);
+    }
+    const failed = ['missing', 'throws', 'panel-throws', 'panel-error'].includes(chart);
+    assert.equal(await warning.count(), Number(failed));
+    if (failed) assert(await warning.isVisible());
+}
+
 async function delayedDraft(browser, mount, control, outcome, chart = 'available') {
     const {page, close, post, requests} = await open(browser, mount);
     const later = 'Unsaved later note <&> É';
     const receipt = control === exit ? exited : saved;
     const {promise, resolve} = Promise.withResolvers();
     try {
-        await page.evaluate(mode => {
-            window.chartEvents = [];
-            window.close = () => window.chartEvents.push(['close']);
-            if (mode === 'missing') {
-                // Simulate the shared completion script failing to load.
-                delete window.encounterTarget;
-                delete window.refreshEncounterForms;
-                delete window.completeEncounterForm;
-                return;
-            }
-            const refresh = window.refreshEncounterForms;
-            window.refreshEncounterForms = (popup, patient) => {
-                window.chartEvents.push(['refresh', popup === window, patient]);
-                if (mode === 'throws') throw new Error('Chart refresh failed');
-                refresh(popup, patient);
-            };
-            window.completeEncounterForm = () => window.chartEvents.push(['complete']);
-        }, chart);
+        await setupDraftChart(page, chart);
         await post(async route => {
             await promise;
             if (outcome === 'unavailable') return route.fulfill({status: 503, body: ''});
@@ -348,21 +410,24 @@ async function delayedDraft(browser, mount, control, outcome, chart = 'available
         assert(await page.locator('#native-form').evaluate(form => form.inert));
         await page.locator('#item-note').evaluate((field, note) => { field.value = note; }, later);
         assert.deepEqual(await page.evaluate(() => window.chartEvents), []);
+        if (chart === 'chart-switched') {
+            // The patient in the URL changed while the request was pending. The global is stale.
+            await page.evaluate(() => window.opener.location.searchParams.set('demographicNo', '43'));
+        }
         resolve();
         const recovery = page.locator('#native-retained-draft');
         if (outcome === 'confirmed') {
             await recovery.waitFor();
+            await checkDraftRefresh(page, recovery, chart);
+            assert(await recovery.isVisible());
+            assert(await recovery.locator('dd pre').isVisible());
             assert.match(await recovery.textContent(), /Saved revision 100.*Later changes may still be unsaved/);
             assert.deepEqual(await recovery.locator('dd pre').allTextContents(), [later]);
             assert(await page.locator('#native-form').evaluate(form => form.inert));
             assert.equal(await page.locator('[name=formId]').inputValue(), '100');
             assert.equal(await page.locator('[name=structuredEditor]').inputValue(), '');
             assert.equal(page.url(), savedLocation(100));
-            assert.deepEqual(await page.evaluate(() => window.chartEvents), chart === 'missing' ? [] : [['refresh', true, '42']]);
             assert.equal(await page.locator('#status').isVisible(), false);
-            const warning = recovery.getByText('Could not refresh the chart. Reload the chart to see the saved revision.', {exact: true});
-            if (chart === 'available') assert.equal(await warning.count(), 0);
-            else assert(await warning.isVisible());
         } else {
             await page.locator('#native-form:not([inert])').waitFor();
             await page.locator('#status.alert-danger').filter({hasText: /Could not confirm the save/}).waitFor();
@@ -604,7 +669,7 @@ module.exports = async function manualSaveChecks(browser, mount) {
         for (const outcome of ['confirmed', 'unavailable', 'wrong-patient']) {
             await delayedDraft(browser, mount, control, outcome);
         }
-        for (const chart of ['missing', 'throws']) {
+        for (const chart of ['missing', 'throws', ...panelModes]) {
             await delayedDraft(browser, mount, control, 'confirmed', chart);
         }
     }

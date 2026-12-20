@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {parseFragment} = require('parse5');
-const {completeEncounterForm, encounterTarget} = require('../src/main/webapp/form/form-completion');
+const {completeEncounterForm, encounterTarget, refreshEncounterForms} = require('../src/main/webapp/form/form-completion');
 
 function fixture({globalId = '123', query = '?demographicNo=123', hidden = ['123'], legacy = false} = {}) {
   const actions = [];
@@ -222,17 +222,78 @@ test('Save and Exit refreshes only the owning patient Forms list and never reloa
 });
 
 test('ordinary Save refreshes the owning chart without closing the form or changing its draft', () => {
-  const {refreshEncounterForms} = require('../src/main/webapp/form/form-completion');
   for (const patient of ['123', '456']) {
     const f = fixture();
-    refreshEncounterForms(f.popup, patient);
+    assert.equal(refreshEncounterForms(f.popup, patient), patient === '123' ? true : undefined);
     assert.equal(f.editor.value, 'Existing draft');
     assert.deepEqual(f.actions.map(action => action[0]), patient === '123' ? ['refresh', 'refresh'] : []);
   }
 });
 
+test('a failed chart dispatch still tries the other panel and reports only the immediate failure', () => {
+  for (const first of ['throw', 'callback', 'both']) {
+    const f = fixture();
+    const panels = [];
+    let later;
+    let warnings = 0;
+    f.opener.loadDiv = (panel, url, limit, complete) => {
+      panels.push(panel);
+      if (panel === 'forms') {
+        if (first !== 'throw') complete(false);
+        if (first !== 'callback') throw new Error('Panel unavailable');
+      } else {
+        later = complete;
+      }
+      return false;
+    };
+    assert.equal(refreshEncounterForms(f.popup, '123', () => warnings++), false);
+    assert.deepEqual(panels, ['forms', 'measurements']);
+    later(false);
+    assert.equal(warnings, 0);
+    assert.equal(f.editor.value, 'Existing draft');
+    assert.deepEqual(f.actions, []);
+  }
+});
+
+test('a later chart error is reported once even if both requests fail', () => {
+  for (const results of [[true, true], [true, false], [false, true], [false, false]]) {
+    const f = fixture();
+    const callbacks = [];
+    let warnings = 0;
+    f.opener.loadDiv = (panel, url, limit, complete) => {
+      callbacks.push(complete);
+      return false; // Normal CARLOS dispatch.
+    };
+    assert.equal(refreshEncounterForms(f.popup, '123', () => warnings++), true);
+    assert.equal(warnings, 0);
+    assert.equal(callbacks.length, 2);
+    callbacks[1](results[1]);
+    callbacks[0](results[0]);
+    assert.equal(warnings, results.includes(false) ? 1 : 0);
+    assert.deepEqual(f.actions, []);
+  }
+});
+
+test('only a matching chart can fail refresh, including a refused Forms list reload', () => {
+  for (const condition of ['missing', 'closed', 'inaccessible', 'navigated', 'missing loader', 'bad origin', 'reload']) {
+    const f = fixture();
+    if (condition === 'missing') f.popup.opener = null;
+    if (condition === 'closed') f.opener.closed = true;
+    if (condition === 'inaccessible') Object.defineProperty(f.opener, 'document', {get() { throw new Error('Denied'); }});
+    if (condition === 'navigated') f.opener.location.search = '?demographicNo=456';
+    if (condition === 'missing loader') delete f.opener.loadDiv;
+    if (condition === 'bad origin') f.opener.ctx = 'https://elsewhere.invalid';
+    if (condition === 'reload') {
+      f.opener.location.pathname = '/clinic/encounter/ViewFormlist';
+      f.opener.location.reload = () => { throw new Error('Reload denied'); };
+    }
+    const matching = ['missing loader', 'bad origin', 'reload'].includes(condition);
+    assert.equal(refreshEncounterForms(f.popup, '123'), matching ? false : undefined, condition);
+    assert.deepEqual(f.actions, []);
+  }
+});
+
 test('the legacy chart refresh uses encounterConfig and rejects conflicting configured patients', () => {
-  const {refreshEncounterForms} = require('../src/main/webapp/form/form-completion');
   for (const patient of ['123', '456']) {
     const f = fixture({globalId: undefined, query: '', hidden: []});
     delete f.opener.ctx;
@@ -245,7 +306,7 @@ test('the legacy chart refresh uses encounterConfig and rejects conflicting conf
 
 test('the generic Save and Exit page supplies either legacy or BC-AR patient parameter to the shared completion helper', () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/close.jsp'), 'utf8');
-  assert.match(page, /defer src="[^"]+\/form\/form-completion\.js\?v=2"/);
+  assert.match(page, /defer src="[^"]+\/form\/form-completion\.js\?v=3"/);
   assert.match(page, /defer src="[^"]+\/js\/completeEncounterPopup\.js\?v=2"/);
   assert.match(page, /data-demographic-no="\$\{carlos:forHtmlAttribute\(/);
   const f = fixture();

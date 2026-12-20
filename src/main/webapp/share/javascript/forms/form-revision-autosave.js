@@ -27,6 +27,7 @@
 class RevisionedFormAutosave extends FormsTimedAutosave {
     #editVersion = 0;
     #reviewRequired = false;
+    #manualAttempt = 0;
     manualPending = false;
     saveBlocked = '';
 
@@ -271,6 +272,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
 
     async submitManual(action, restore) {
         if (this.manualBlocked()) return;
+        this.#manualAttempt++;
         const form = this.formElement;
         this.saving = true;
         this.manualPending = true;
@@ -306,14 +308,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         clearInterval(this.intervalId);
         if (!snapshot.acknowledge(result.formId)) {
             this.changed = true;
-            let notice = messages.newerEdits + this.updateLocation(result.formId);
-            // A missing chart helper cannot invalidate the receipt or discard the draft.
-            try {
-                window.refreshEncounterForms(window, String(result.patient));
-            } catch {
-                notice += ' ' + messages.reloadChart;
-            }
-            this.announce(notice);
+            this.announceRetainedDraft(result);
             return;
         }
         this.changed = false;
@@ -326,6 +321,24 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             // The save was acknowledged even if the window could not close or navigate.
             this.announce(messages.savedForm);
         }
+    }
+
+    announceRetainedDraft(result) {
+        const messages = this.formElement.dataset;
+        const notice = messages.newerEdits + this.updateLocation(result.formId);
+        const warning = notice + ' ' + messages.reloadChart;
+        const attempt = this.#manualAttempt;
+        const warnLater = () => {
+            // A late panel response must never replace advice from a subsequent save.
+            if (this.#manualAttempt === attempt && !this.saving && !this.saveBlocked) this.announce(warning);
+        };
+        let refreshed;
+        try {
+            refreshed = window.refreshEncounterForms(window, String(result.patient), warnLater);
+        } catch {
+            refreshed = false;
+        }
+        this.announce(refreshed === false ? warning : notice);
     }
 
     announce(message) {
