@@ -20,6 +20,8 @@
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
@@ -42,10 +44,14 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 @Tag("integration")
 @Tag("form")
@@ -99,6 +105,30 @@ class NativeFormRourke2020IntegrationTest {
         assets.put("assets/print.json", layout.toString());
         return new Definition("native-row-and-flags", EDITION.view, EDITION.form, EDITION.table,
                 BINDINGS, "0".repeat(64), "Example", "{}", assets, null, List.of(EDITION.view));
+    }
+
+    @Test
+    void recordPrintUsesTheSelectedReleaseAndOnlyTheRequestedRevisionAndPages() throws IOException {
+        var definition = syntheticReport(3);
+        var actor = mock(LoggedInInfo.class);
+        var historical = new Properties();
+        historical.setProperty("c_birthDate", "07/08/2020");
+        historical.setProperty("p3_immunization", "Recorded visit");
+        historical.setProperty("p4_immunization", "Other visit");
+        var output = new ByteArrayOutputStream();
+        try (var selection = mockStatic(RourkeAdapter.class)) {
+            selection.when(() -> RourkeAdapter.selected2020(actor, 7, 42)).thenReturn(Optional.of(definition));
+            selection.when(() -> RourkeAdapter.report(actor, definition, 7, 42)).thenReturn(historical);
+            var record = mock(FrmRourke2020Record.class, CALLS_REAL_METHODS);
+            record.PrintJasperPdf(output, actor, 7, 42, List.of(3));
+        }
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            assertEquals(2, pdf.getNumberOfPages());
+            String text = new PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("07/08/2020"));
+            assertTrue(text.contains("Recorded visit"));
+            assertFalse(text.contains("Other visit"));
+        }
     }
 
     @Test

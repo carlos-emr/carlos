@@ -71,15 +71,21 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
                 .getResultList().isEmpty();
     }
 
+    /** A boxed ID must load the same recorded choices as a primitive ID. */
     @Override
     public FormRourke2020 find(int id) {
+        return find(Integer.valueOf(id));
+    }
+
+    @Override
+    public FormRourke2020 find(Object id) {
         // get form
         FormRourke2020 form = super.find(id);
         if (form == null) return null;
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
-        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findAllForForm(form);
+        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findRourkeChoices(form);
         form.setBooleanValueMap(booleanValueMap);
 
         return form;

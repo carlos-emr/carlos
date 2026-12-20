@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
+import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -83,6 +84,9 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         Properties props = new Properties();
 
         Demographic demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
+        if (existingID > 0 && (demo == null || !Integer.valueOf(demographicNo).equals(demo.getDemographicNo()))) {
+            throw new SecurityException("Selected chart unavailable");
+        }
         Date dob = null;
         boolean updated = false;
 
@@ -108,12 +112,12 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
                 Rourke2017Dao rourke2017Dao = SpringUtils.getBean(Rourke2017Dao.class);
                 FormRourke2017 form = rourke2017Dao.find(existingID);
-                if (form == null || form.getDemographicNo() != demographicNo) {
+                if (form == null || !Integer.valueOf(demographicNo).equals(form.getDemographicNo())) {
                     throw new SecurityException("Exact form revision unavailable");
                 }
                 props = form.toProperties();
                 dob = form.getC_birthDate();
-                if (editing && Integer.valueOf(demographicNo).equals(demo.getDemographicNo())
+                if (editing && !props.containsKey("__unavailableChoices")
                         && Integer.valueOf(existingID).equals(rourke2017Dao.latestRevision(demographicNo))) {
                     var changes = RourkeDemographics.changes(demo, props::getProperty);
                     props.putAll(changes);
@@ -153,6 +157,8 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         FormRourke2017 newForm = new FormRourke2017(props);
         newForm.createBooleanValueMapFromFormProperties(props);
         Rourke2017Dao rourke2017Dao = SpringUtils.getBean(Rourke2017Dao.class);
+        newForm.preserveBooleanValues(props, rourke2017Dao::find, FormRourke2017Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
         rourke2017Dao.saveEntity(newForm);
 
         return newForm.getId();
@@ -178,7 +184,9 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
         if (existingID == 0) {
             return props;
         } else {
-            if (!LENGTH_GRAPH.equals(graphType) && !HEAD_CIRCUMFERENCE_GRAPH.equals(graphType)) {
+            String requestedGraph = graphType;
+            boolean lengthGraph = LENGTH_GRAPH.equals(requestedGraph);
+            if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
                 throw new IllegalArgumentException("Unknown growth graph");
             }
             Properties saved = getFormRecord(loggedInInfo, demographicNo, existingID);
@@ -215,7 +223,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                 if (page.isEmpty()) continue;
                 int graphicPage = page.getAsInt();
 
-                if (graphType.equals(FrmRourke2017Record.HEAD_CIRCUMFERENCE_GRAPH)) {
+                if (!lengthGraph) {
                     for (Measurement mWt : measurementsWt) {
                         if (mWt.getDateObserved() != null) {
                             mDateWt = mWt.getDateObserved();
@@ -230,7 +238,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                             break;
                         }
                     }
-                } else if (graphType.equals(FrmRourke2017Record.LENGTH_GRAPH)) {
+                } else {
                     date = UtilDateUtilities.DateToString(mDateHt, "dd/MM/yyyy");
 
                     //name = elementName_num_section_page
@@ -242,7 +250,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
             }
 
 
-            if (graphType.equals(FrmRourke2017Record.LENGTH_GRAPH)) {
+            if (lengthGraph) {
                 for (Measurement m : measurementsWt) {
                     if (m.getDateObserved() != null) {
                         mDateWt = m.getDateObserved();
@@ -292,6 +300,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
     @Override
     public void PrintJasperPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo,
                                Integer formId, List<Integer> pagesToPrint) {
+        if (demographicNo == null || formId == null) throw new IllegalArgumentException("Missing record identity");
         try {
             if (loggedInInfo != null) {
                 var release = RourkeAdapter.selected(loggedInInfo, demographicNo, formId);

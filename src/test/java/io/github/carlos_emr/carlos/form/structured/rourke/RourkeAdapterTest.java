@@ -108,6 +108,19 @@ class RourkeAdapterTest {
         assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, post));
     }
 
+    @Test void rejectsUnrecognizedFlagsAndChartKeysAndRedactsBothVersions() {
+        var before = prior();
+        var fingerprint = before.fingerprint();
+        var posted = submission();
+        var result = before.patch(BINDINGS, fingerprint, posted);
+        assertEquals("RourkeSnapshot[redacted]", before.toString());
+        assertEquals("Revision[redacted]", result.toString());
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, posted,
+                Map.of("c_birthRemarks", "Not a chart field")));
+        posted.put("a", "7");
+        assertThrows(IllegalArgumentException.class, () -> before.patch(BINDINGS, fingerprint, posted));
+    }
+
     @Test void datesAreCivilAndLimitsAreEnforcedBeforeSql() {
         assertEquals(161, TYPES.size());
         assertEquals("29/02/2024", normalize("c_startOfGestation", "2024-02-29"));

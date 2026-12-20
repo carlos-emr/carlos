@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
+import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
@@ -95,7 +96,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         var props = form.toProperties();
         Date dob = form.getC_birthDate();
         boolean updated = false;
-        if (editing && dao.isLatestActiveRevision(patient, source)) {
+        if (editing && !props.containsKey("__unavailableChoices") && dao.isLatestActiveRevision(patient, source)) {
             var changes = RourkeDemographics.changes(chart, props::getProperty);
             props.putAll(changes);
             updated = !changes.isEmpty();
@@ -152,6 +153,8 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
         FormRourke2020 newForm = new FormRourke2020(props);
         newForm.createBooleanValueMapFromFormProperties(props);
         Rourke2020Dao rourke2020Dao = SpringUtils.getBean(Rourke2020Dao.class);
+        newForm.preserveBooleanValues(props, rourke2020Dao::find, FormRourke2020Constants.BOOLEAN_FIELD_NAMES,
+                FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
         rourke2020Dao.saveEntity(newForm);
 
         return newForm.getId();
@@ -188,7 +191,9 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     public Properties getGraph(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
         var props = new Properties();
         if (existingID == 0) return props;
-        if (!LENGTH_GRAPH.equals(graphType) && !HEAD_CIRCUMFERENCE_GRAPH.equals(graphType)) {
+        String requestedGraph = graphType;
+        boolean lengthGraph = LENGTH_GRAPH.equals(requestedGraph);
+        if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
             throw new IllegalArgumentException("Unknown growth graph");
         }
         var saved = savedGrowthRecord(loggedInInfo, demographicNo, existingID);
@@ -215,7 +220,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             if (page.isEmpty()) continue;
             int graphicPage = page.getAsInt();
 
-            if (graphType.equals(FrmRourke2020Record.HEAD_CIRCUMFERENCE_GRAPH)) {
+            if (!lengthGraph) {
                 for (Measurement mWt : measurementsWt) {
                     if (mWt.getDateObserved() != null) {
                         mDateWt = mWt.getDateObserved();
@@ -230,7 +235,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
                         break;
                     }
                 }
-            } else if (graphType.equals(FrmRourke2020Record.LENGTH_GRAPH)) {
+            } else {
                 date = UtilDateUtilities.DateToString(mDateHt, "dd/MM/yyyy");
 
                 //name = elementName_num_section_page
@@ -241,7 +246,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             ++idx;
         }
 
-        if (graphType.equals(FrmRourke2020Record.LENGTH_GRAPH)) {
+        if (lengthGraph) {
             for (Measurement m : measurementsWt) {
                 if (m.getDateObserved() != null) {
                     mDateWt = m.getDateObserved();
@@ -288,8 +293,11 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     @Override
     public void PrintJasperPdf(OutputStream os, LoggedInInfo loggedInInfo, Integer demographicNo,
                                Integer formId, List<Integer> pagesToPrint) {
+        if (demographicNo == null || formId == null) {
+            throw new IllegalArgumentException("Missing record identity");
+        }
         try {
-            if (formId != null && formId > 0) {
+            if (formId > 0) {
                 var release = RourkeAdapter.selected2020(loggedInInfo, demographicNo, formId);
                 if (release.isPresent()) {
                     var definition = release.get();

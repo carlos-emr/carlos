@@ -4,7 +4,9 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
+import io.github.carlos_emr.carlos.form.model.FormValuePK;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +77,23 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowOnlyRecordedIdentityWhenAnUnsupportedChoiceMakesTheEditorReadOnly() {
+        try (var selection = mockStatic(RourkeAdapter.class)) {
+            var example = new Legacy(selection);
+            example.editorAccess(true, true);
+            assertThat(example.editor()).containsEntry(UPDATED, "true");
+            var key = new FormValuePK(FormRourke2020.FORM_TABLE, SOURCE, "p1_breastFeeding1wNo");
+            example.row.getBooleanValueMap().put(key.getFieldName(), FormBooleanValue.recorded(key, 7));
+            var readOnly = example.editor();
+            assertRecorded(readOnly);
+            assertThat(readOnly).containsEntry("__unavailableChoices", "true")
+                    .containsEntry("__unavailableFields", key.getFieldName())
+                    .containsEntry(key.getFieldName(), "").isEqualTo(example.history());
+            verify(example.dao, never()).saveEntity(example.row);
+        }
+    }
+
+    @Test
     void shouldKeepInstalledRevisionsOnTheSelectedReportPath() {
         var actor = mock(LoggedInInfo.class);
         var charts = createAndRegisterMock(DemographicManager.class);
@@ -100,6 +120,32 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
             example.row.setcFsa("K1A");
             assertThat(example.editor()).isEqualTo(example.history()).containsEntry(UPDATED, "false");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0})
+    void shouldUseChartDefaultsOnlyForANewRecordPrint(int newRecord) throws IOException {
+        var actor = mock(LoggedInInfo.class);
+        registerChart(actor);
+        var output = new ByteArrayOutputStream();
+        new FrmRourke2020Record().PrintJasperPdf(output, actor, PATIENT, newRecord, List.of(1));
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Example, Sam", "08/01/2020");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({",42", "7,"})
+    void shouldNeverPrintAnUnidentifiedRequest(Integer patient, Integer revision) {
+        var actor = mock(LoggedInInfo.class);
+        createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(DemographicExtDao.class);
+        var record = new FrmRourke2020Record();
+        var output = new ByteArrayOutputStream();
+        var pages = List.of(1);
+        assertThatThrownBy(() -> record.PrintJasperPdf(output, actor, patient, revision, pages))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(output.size()).isZero();
     }
 
     @Test
@@ -176,6 +222,7 @@ class FrmRourke2020RecordUnitTest extends CarlosUnitTestBase {
         var actor = mock(LoggedInInfo.class);
         var chart = registerChart(actor);
         var record = new FrmRourke2020Record();
+        assertThat(record.getGraph(actor, PATIENT, 0)).isEmpty();
         assertThat(record.getEditorRecord(actor, PATIENT, 0)).containsEntry(NAME, "Example, Sam")
                 .containsEntry(BIRTH, "08/01/2020").containsEntry(FSA, "K1A")
                 .containsEntry(START, "08/01/2022").containsEntry(UPDATED, "false")

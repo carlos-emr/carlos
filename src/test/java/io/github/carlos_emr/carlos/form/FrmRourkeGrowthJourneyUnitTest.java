@@ -176,6 +176,34 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void onlyPairsMeasurementsTakenTogetherAndUsesCreationDateWhenMissing(int edition) {
+        var height = point("2021-02-02", "73");
+        height.setDateObserved(null);
+        height.setCreateDate(Date.valueOf("2021-02-02"));
+        var weight = point("2021-02-02", "9");
+        weight.setDateObserved(null);
+        weight.setCreateDate(Date.valueOf("2021-02-02"));
+        when(measures.findByType(7, "Ht")).thenReturn(List.of(height, point("2021-05-10", "76")));
+        when(measures.findByType(7, "Wt")).thenReturn(List.of(point("2021-02-01", "8"), weight));
+        try (var forms = mockStatic(EctFormData.class)) {
+            forms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", "formGrowth0_36"))
+                    .thenReturn(new EctFormData.PatientForm[0]);
+            var record = recordFor(edition);
+            record.setGraphType("HEAD_CIRC");
+            assertThat(record.getGraph(null, 7, 42))
+                    .containsEntry("xVal_0_1_0", "73").containsEntry("yVal_0_1_0", "9")
+                    .doesNotContainKeys("xVal_1_1_0", "yVal_1_1_0");
+            record.setGraphType("LENGTH");
+            assertThat(record.getGraph(null, 7, 42))
+                    .containsEntry("xVal_0_1_0", "02/02/2021").containsEntry("xVal_3_0_0", "02/02/2021")
+                    .containsEntry("yVal_3_0_0", "9");
+            record.setGraphType("INVALID");
+            assertThatThrownBy(() -> record.getGraph(null, 7, 42)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test
     void fallsBackOnlyForMissingBirthAndRejectsInvalidInput() {
         when(historical.findGrowthMeasurements(7, 43)).thenReturn(Map.of("p4_date48m", "2023-02-29"));

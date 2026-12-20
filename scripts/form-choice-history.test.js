@@ -1,0 +1,89 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const web = path.join(__dirname, '../src/main/webapp');
+const source = fs.readFileSync(path.join(web, 'share/javascript/forms/form-choice-history.js'), 'utf8');
+const bind = vm.runInNewContext(source + '\nbindFormChoiceHistory');
+
+function field(name, type, handler) {
+    const attributes = new Map([['onclick', handler]]);
+    return {name, type, style: {}, defaultChecked: false, disabled: false, checked: false,
+        setAttribute: (key, value) => attributes.set(key, value), getAttribute: key => attributes.get(key)};
+}
+
+function open(elements, warning) {
+    let submit;
+    bind({elements, addEventListener(event, listener) {
+        assert.equal(event, 'formdata');
+        submit = listener;
+    }}, warning);
+    return () => {
+        const formData = new FormData();
+        submit({formData});
+        return formData.get('__clearedChoices');
+    };
+}
+
+test('full post names deliberate clears and retains the opening revision across autosaves', () => {
+    const prior = field('questionNo', 'radio');
+    const replacement = field('questionYes', 'radio');
+    const extra = field('second', 'checkbox');
+    const inactive = field('hidden', 'checkbox');
+    prior.defaultChecked = prior.checked = extra.defaultChecked = extra.checked = inactive.defaultChecked = true;
+    inactive.disabled = true;
+    const submit = open([prior, replacement, extra, inactive, field('notes', 'text')]);
+    assert.equal(submit(), '');
+    prior.checked = extra.checked = false;
+    replacement.checked = true;
+    assert.equal(submit(), 'questionNo second');
+    assert.equal(submit(), 'questionNo second');
+    extra.checked = true;
+    assert.equal(submit(), 'questionNo');
+    prior.checked = true;
+    replacement.checked = false;
+    assert.equal(submit(), '');
+});
+
+test('an unsupported original code identifies the control and preserves readable answers and print', () => {
+    const unsupported = field('review', 'radio');
+    const answer = field('answer', 'checkbox');
+    answer.checked = true;
+    const notes = field('notes', 'textarea');
+    const save = field('', 'button', 'return onSaveExit();');
+    const print = field('', 'button', 'return onPrintAll();');
+    const submit = open([unsupported, answer, notes, save, print],
+        {id: 'warning', dataset: {fields: 'review'}});
+    assert.equal(submit(), '');
+    assert.equal(unsupported.getAttribute('aria-invalid'), 'true');
+    assert.equal(unsupported.getAttribute('aria-describedby'), 'warning');
+    assert.equal(unsupported.disabled, true);
+    assert.equal(answer.getAttribute('aria-invalid'), undefined);
+    assert.equal(answer.checked, true);
+    assert.equal(answer.disabled, true);
+    assert.equal(notes.readOnly, true);
+    assert.equal(save.disabled, true);
+    assert.equal(print.disabled, false);
+});

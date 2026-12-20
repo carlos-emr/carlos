@@ -65,14 +65,21 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
         return query.getResultList();
     }
 
+    /** The inherited primitive overload loads the parent only. Both entry points need its selections. */
+    @Override
+    public FormRourke2017 find(int id) {
+        return find(Integer.valueOf(id));
+    }
+
     @Override
     public FormRourke2017 find(Object id) {
         // get form
         FormRourke2017 form = super.find(id);
+        if (form == null) return null;
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);
-        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findAllForForm(form);
+        HashMap<String, FormBooleanValue> booleanValueMap = formBooleanValueDao.findRourkeChoices(form);
         form.setBooleanValueMap(booleanValueMap);
 
         return form;

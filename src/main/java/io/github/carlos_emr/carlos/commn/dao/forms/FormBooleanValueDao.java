@@ -31,9 +31,10 @@
 package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
-import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.form.model.BooleanValueForm;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
+import io.github.carlos_emr.carlos.form.model.FormValuePK;
+import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.Query;
 import java.util.HashMap;
@@ -57,6 +58,26 @@ public class FormBooleanValueDao extends AbstractDaoImpl<FormBooleanValue> {
             results.put(booleanValue.getId().getFieldName(), booleanValue);
         }
 
+        return results;
+    }
+
+    /** Detached values for the two legacy Rourke editors. Never coerce an unusual code to checked. */
+    public HashMap<String, FormBooleanValue> findRourkeChoices(BooleanValueForm form) {
+        // A JDBC Boolean read can coerce every nonzero value to true. Read the actual legacy code.
+        var query = entityManager.createNativeQuery("""
+                SELECT field_name, CAST(value AS DECIMAL(4,0)) FROM form_boolean_value
+                WHERE form_name = :table AND form_id = :source
+                """);
+        query.setParameter("table", form.getFormTable());
+        query.setParameter("source", form.getId());
+        var results = new HashMap<String, FormBooleanValue>();
+        for (Object item : query.getResultList()) {
+            Object[] row = (Object[]) item;
+            var key = new FormValuePK(form.getFormTable(), form.getId(), (String) row[0]);
+            if (results.putIfAbsent(key.getFieldName(), FormBooleanValue.recorded(key, (Number) row[1])) != null) {
+                throw new IllegalStateException("Duplicate recorded selection");
+            }
+        }
         return results;
     }
 }

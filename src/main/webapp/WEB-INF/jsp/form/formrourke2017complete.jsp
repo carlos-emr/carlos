@@ -51,6 +51,8 @@
     }
 %>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -114,6 +116,7 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script type="text/javascript"
             src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js"></script>
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js"></script>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
@@ -294,6 +297,8 @@
         }
 
         function onPrintAll() {
+            const notice = document.getElementById('unavailable-print');
+            if (notice && !window.confirm(notice.textContent)) return false;
 
             document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=rourke2017printCfgPg1&__cfgfile=rourke2017printCfgPg2&__cfgfile=rourke2017printCfgPg3&__cfgfile=rourke2017printCfgPg4&__template=rourke2017";
             document.forms["frmP1"].action += "&submit=printAllJasperReport";
@@ -500,6 +505,7 @@
         //set as default "not discussed" for all radio buttons if no value is set for a group
         //e.g. if no value is found for p3_formulaFeeding9m then set p3_formulaFeeding9mNotDiscussed to checked
         function setDefaultValues() {
+            const empty = new Set(document.getElementById('frmP1').dataset.emptyChoices.split(' '));
             var currentElem;
             var currentgroup;
             var notDiscussed;
@@ -522,7 +528,7 @@
                             if (currentgroup != currentElem) {
                                 if (!isChecked) {
                                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                                    if (notDiscussed != null) {
+                                    if (notDiscussed != null && !empty.has(currentgroup)) {
                                         notDiscussed.checked = true;
                                         setColour(notDiscussed);
                                     }
@@ -542,7 +548,7 @@
                 //capture last element if necessary
                 if (!isChecked) {
                     notDiscussed = document.getElementById(currentgroup + "NotDiscussed");
-                    if (notDiscussed != null) {
+                    if (notDiscussed != null && !empty.has(currentgroup)) {
                         notDiscussed.checked = true;
                     }
                 }
@@ -737,7 +743,15 @@
 </head>
 <body onload="init()">
 
-<form id="frmP1" name="frmP1" action="${pageContext.request.contextPath}/form/formname" method="post">
+<form id="frmP1" name="frmP1"
+      data-empty-choices="<carlos:encode value='${frmProperties.__emptyChoices}' context='htmlAttribute'/>"
+      action="${pageContext.request.contextPath}/form/formname" method="post">
+    <c:if test="${frmProperties.__unavailableChoices eq 'true'}">
+        <div id="unavailable-choices" role="alert" data-fields="<carlos:encode value='${frmProperties.__unavailableFields}' context='htmlAttribute'/>">
+            <fmt:message key="form.rourke.unavailableChoices"/>
+        </div>
+        <span id="unavailable-print" hidden><fmt:message key="form.rourke.printUnavailableChoices"/></span>
+    </c:if>
     <div id="rourke2017-tabs">
         <ul id="tab-list">
             <li><a href="#tab-cp1"><fmt:message key="form.rourke.pageI"/></a></li>
@@ -767,9 +781,12 @@
 <form id="graph" method="post" action=""></form>
 <script type="text/javascript">
     let validationFailedMessage = 'Unable to autosave: Measurements must be numeric and observation dates for each measurement are required.';
-    let formsTimedAutosaver = new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
+    const unavailable = document.getElementById('unavailable-choices');
+    bindFormChoiceHistory(document.getElementById('frmP1'), unavailable);
+    let formsTimedAutosaver = unavailable ? null : new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
 
     function onSave() {
+        if (unavailable) return false;
         if (checkMeasures()) {
             reset();
             document.getElementById("frmP1").action += "?submit=save";
@@ -784,6 +801,7 @@
     }
 
     function onSaveExit() {
+        if (unavailable) return false;
         if (checkMeasures()) {
             reset();
             document.getElementById("frmP1").action += "?submit=exit";

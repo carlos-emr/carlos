@@ -30,7 +30,13 @@
 
 package io.github.carlos_emr.carlos.form.model;
 
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.IntFunction;
 
 public interface BooleanValueForm {
 
@@ -41,4 +47,65 @@ public interface BooleanValueForm {
     void setBooleanValueMap(Map<String, FormBooleanValue> booleanValueMap);
 
     String getFormTable();
+
+    Integer getDemographicNo();
+
+    private static Map<String, String> groups(String[] names, String[] suffixes) {
+        var groups = new HashMap<String, String>();
+        for (String name : names) {
+            for (String suffix : suffixes) groups.put(name + suffix, name);
+        }
+        return groups;
+    }
+
+    /** Keep missing choices unanswered, and never use a stored field name to replace scalar patient data. */
+    default void projectBooleanValues(Properties props, String[] names, String[] suffixes) {
+        var groups = groups(names, suffixes);
+        var empty = new TreeSet<String>();
+        var unavailable = new TreeSet<String>();
+        for (var entry : getBooleanValueMap().entrySet()) {
+            String key = entry.getKey();
+            String group = groups.get(key);
+            var flag = entry.getValue();
+            if (flag.unsupported()) props.setProperty("__unavailableChoices", "true");
+            if (group == null || props.containsKey(key)) continue;
+            props.setProperty(key, Boolean.TRUE.equals(flag.getValue()) ? "checked='checked'" : "");
+            if (flag.getValue() == null) empty.add(group);
+            if (flag.unsupported()) unavailable.add(key);
+        }
+        if (!empty.isEmpty()) props.setProperty("__emptyChoices", String.join(" ", empty));
+        if (!unavailable.isEmpty()) {
+            props.setProperty("__unavailableFields", String.join(" ", unavailable));
+        }
+    }
+
+    /** Full HTML posts omit unchecked fields. Never infer that an omitted, unrendered choice was cleared. */
+    default void preserveBooleanValues(Properties props, IntFunction<? extends BooleanValueForm> load,
+                                       String[] names, String[] suffixes) {
+        String revision = props.getProperty("formId");
+        if (revision == null || revision.isBlank()) return;
+        int id = Integer.parseInt(revision);
+        if (id <= 0) return;
+        var source = load.apply(id);
+        if (source == null || !Integer.valueOf(id).equals(source.getId()) || !getFormTable().equals(source.getFormTable())
+                || getDemographicNo() == null || !getDemographicNo().equals(source.getDemographicNo())) {
+            throw new SecurityException("Exact form revision unavailable");
+        }
+        var groups = groups(names, suffixes);
+        // Already-open legacy pages have no marker and submit the original full set of checked choices.
+        String marker = props.getProperty("__clearedChoices");
+        Set<String> cleared = marker == null ? groups.keySet() : Set.copyOf(Arrays.asList(marker.split(" ")));
+        for (var entry : source.getBooleanValueMap().entrySet()) {
+            String key = entry.getKey();
+            var flag = entry.getValue();
+            if (flag.unsupported()) {
+                throw new IllegalStateException("Review the original recorded choices before editing");
+            }
+            // Ancillary imported fields have no controls. Never take their values from the request.
+            if (!groups.containsKey(key) || !Boolean.TRUE.equals(flag.getValue()) || !cleared.contains(key)) {
+                var copy = new FormBooleanValue(getFormTable(), getId(), key, flag.getValue());
+                getBooleanValueMap().putIfAbsent(key, copy);
+            }
+        }
+    }
 }
