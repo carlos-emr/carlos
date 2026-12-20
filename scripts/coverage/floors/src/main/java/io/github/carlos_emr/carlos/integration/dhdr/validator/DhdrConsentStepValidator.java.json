@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/validator/DhdrConsentStepValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 100.0,
+    "instructions": 99.39,
+    "branches": 98.78,
+    "sourceBlob": "ae7981c4a2fbd46d275bc93266f51a67cbe8f41f"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

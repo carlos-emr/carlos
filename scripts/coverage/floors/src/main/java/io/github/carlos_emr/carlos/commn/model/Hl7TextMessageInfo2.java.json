@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextMessageInfo2.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 42.86,
+    "instructions": 48.39,
+    "branches": 100.0,
+    "sourceBlob": "552f8eb696855aeca9f38e9f07853794aa2022c0"
+  },
+  "evidenceSha256": "fccd3e55107b95ebaa486c1657bc9cfa3f56f488feb22c3c61f17d5bd8639866"
+}

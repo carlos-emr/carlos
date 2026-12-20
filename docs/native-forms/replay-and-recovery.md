@@ -101,7 +101,7 @@ GROUP BY d.form_table, t.TABLE_NAME, t.TABLE_TYPE, t.ENGINE
 ORDER BY d.form_table;
 ```
 
-For a missing registration, compare the original clinic's approved form registry and deployment configuration before attempting a restore. Confirm the exact controller route, table schema, privileges and visibility in the isolated target. Common migration 1.0.59.88 supplies an absent Personal Invoice table. Verify an existing clinic-specific Invoice schema independently. Do not create a placeholder route, bypass import restrictions or overwrite an existing table.
+For a missing registration, compare the original clinic's approved form registry and deployment configuration before attempting a restore. Confirm the exact controller route, table schema, privileges and visibility in the isolated target. Common migration 1.0.59.90 supplies an absent Personal Invoice table. Verify an existing clinic-specific Invoice schema independently. Do not create a placeholder route, bypass import restrictions or overwrite an existing table.
 
 Test the approved ZIP on a clean copy, compare every field using the legacy XML conventions and repeat the import to check duplicate handling. Test a failed entry and ensure the whole transaction rolls back. Keep an independent database backup. Legacy XML can collapse SQL nulls to empty text and cannot reconstruct all version pins, receipts, study links, Rh workflows or linked clinical events. This is a separate recovery path from an OSCAR database transfer. A full clinic restore remains a release requirement.
 

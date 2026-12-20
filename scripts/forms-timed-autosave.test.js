@@ -5,6 +5,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {createHash} = require('node:crypto');
+const webapp = path.join(__dirname, '../src/main/webapp');
+const revisionComponent = fs.readFileSync(path.join(webapp, 'share/javascript/forms/form-revision-autosave.js'), 'utf8');
 
 function send(entries) {
   const form = { entries, addEventListener() {} };
@@ -73,7 +76,12 @@ function autosaveSession({ staleAutosave, visible = true, reopen = false } = {})
     URLSearchParams, XMLHttpRequest: Request,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/forms-timed-autosave.js'), 'utf8'), context);
-  const saver = vm.runInContext("new FormsTimedAutosave('form', 10000, '/form/formname', () => true, '', 'status', true)", context);
+  // A plain form uses the upstream timer. A legacy editor with stale-window
+  // advice uses the extension, even when it has no revision callback.
+  vm.runInContext(revisionComponent, context);
+  const saver = vm.runInContext(staleAutosave || reopen
+    ? "new RevisionedFormAutosave({formId: 'form', interval: 10000, endpoint: '/form/formname', validate: () => true, invalidMessage: '', status: 'status'})"
+    : "new FormsTimedAutosave('form', 10000, '/form/formname', () => true, '', 'status', true)", context);
   const edit = () => listeners.change(new Event('change'));
   const input = () => listeners.input(new Event('input'));
   const warns = () => {
@@ -246,7 +254,10 @@ function legacyVisit(year, id) {
     },
     dataset: {savedReport: 'Only saved entries. Continue?', pendingSave: 'Wait here', failedSave: 'Please retry', staleAutosave: 'Stale autosave', staleSave: 'Stale save',
       newerEdits: 'Newer edits', unconfirmedSave: 'Not confirmed', savedForm: 'Saved'},
-    addEventListener(name, fn) { handlers[name] = fn; },
+    addEventListener(name, fn) {
+      const earlier = handlers[name];
+      handlers[name] = event => { earlier?.(event); fn(event); };
+    },
     dispatchEvent(event) { return event.type === 'submit' && event.cancelable && !this.cancel; },
     setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; }};
   class Request {
@@ -267,10 +278,10 @@ function legacyVisit(year, id) {
       if (key === 'X-Native-Reopen' && this.reopen) return '1';
       return null;
     }
-    answer(newFormId, newNewUrl = '?formId=' + newFormId, statusCode = 200) {
+    answer(newFormId, newNewUrl = '?formId=' + newFormId, statusCode = 200, formAutosaveDate = '10:00 AM') {
       this.status = statusCode;
       this.reopen = statusCode === 409;
-      this.responseText = JSON.stringify({success: true, newFormId, newNewUrl, formAutosaveDate: '10:00 AM'});
+      this.responseText = JSON.stringify({success: true, newFormId, newNewUrl, formAutosaveDate});
       this.listeners.load({target: this});
     }
     respond(receipt, status = 200, mime = 'application/json; charset=UTF-8') {
@@ -292,7 +303,7 @@ function legacyVisit(year, id) {
     confirm: () => true, popPage: url => graphs.push(new URL(url)),
     setInterval() {}, clearInterval() {}, FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
   });
-  const saver = vm.runInContext([tools, shared('forms-timed-autosave'), shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
+  const saver = vm.runInContext([tools, shared('forms-timed-autosave'), revisionComponent, shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
   ctx.init();
   const warns = () => {
     const event = new Event('beforeunload', {cancelable: true});
@@ -555,8 +566,8 @@ function assertRetained(f, message) {
   assert.deepEqual([...f.history, ...f.redirects, ...f.exits], []);
 }
 
-function dirtyVisit() {
-  const f = legacyVisit(2020, 12);
+function dirtyVisit(year = 2020) {
+  const f = legacyVisit(year, 12);
   f.prior.checked = false;
   f.note.value = 'Keep this';
   f.edit();
@@ -565,7 +576,7 @@ function dirtyVisit() {
 
 test('invalid or stale timed acknowledgements leave both the revision and the pending clear intact', () => {
   for (const args of [[13, '?formId=12'], [13, '?formId=13&formId=13'], [13, '?other=13'], [2147483648],
-    [0], [13.5], ['13'], [13, 'https://example.invalid/?formId=13'], [13, '?formId=13', 409],
+    [11], [12], [13, '?formId=13', 200, '  '], [0], [13.5], ['13'], [13, 'https://example.invalid/?formId=13'], [13, '?formId=13', 409],
     [13, '?formId=13&demographic_no=555006'], [13, '?formId=13&formname=Rourke2017']]) {
     const f = dirtyVisit();
     f.submit();
@@ -590,7 +601,7 @@ test('manual cancellation before POST restores unsaved edits and permits a retry
 test('conflict and uncertain manual responses leave the form open with no further writes', async () => {
   const ok = saved(2020, 13);
   const invalid = [
-    req => req.respond({...ok, formId: 12}), req => req.respond({...ok, formId: '13'}),
+    req => req.respond(saved(2020, 11)), req => req.respond({...ok, formId: 12}), req => req.respond({...ok, formId: '13'}),
     req => req.respond({...ok, patient: 555006}), req => req.respond({...ok, action: 'exit'}),
     req => req.respond({...ok, redirect: ok.redirect + '&formId=13'}),
     req => req.respond({...ok, redirect: '//other.invalid' + ok.redirect}),
@@ -639,4 +650,97 @@ test('a measurement changed during a confirmed manual save stays editable on the
   f.manual[1].respond(saved(2020, 14));
   await settle();
   assert.deepEqual(f.redirects, [saved(2020, 14).redirect]);
+});
+
+test('both legacy editors load the pinned revision component after the shared timer and before use', () => {
+  const assets = [
+    ['form/form-completion.js', ''],
+    ['js/native-forms/tools.js', ''],
+    ['share/javascript/forms/forms-timed-autosave.js', '?v=5'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=1'],
+    ['share/javascript/forms/form-choice-history.js', '?v=3'],
+  ];
+  for (const year of [2017, 2020]) {
+    const source = fs.readFileSync(path.join(webapp, 'WEB-INF/jsp/form/formrourke' + year + 'complete.jsp'), 'utf8');
+    const tags = Array.from(source.matchAll(/<script\b[^>]*\bsrc="[^"]+"[^>]*>/g));
+    let previous = -1;
+    for (const [name, version] of assets) {
+      const matching = tags.filter(([tag]) => tag.includes('/' + name));
+      assert.equal(matching.length, 1, name);
+      const entry = matching[0];
+      assert.ok(entry.index > previous && entry.index < source.indexOf('new RevisionedFormAutosave('), name);
+      previous = entry.index;
+      const hash = createHash('sha384').update(fs.readFileSync(path.join(webapp, name))).digest('base64');
+      assert.ok(entry[0].includes('/' + name + version + '"'), name);
+      assert.ok(entry[0].includes('integrity="sha384-' + hash + '"'), name);
+      if (version) assert.doesNotMatch(entry[0], /\b(?:async|defer)\b/);
+    }
+    assert.doesNotMatch(source, /new FormsTimedAutosave\(/);
+  }
+});
+
+test('keyboard navigation stays clean and acknowledged timers use the shared formId history key', () => {
+  for (const year of [2017, 2020]) {
+    const f = legacyVisit(year, 12);
+    f.handlers.keydown(new Event('keydown'));
+    f.saver.timerIncrement();
+    f.saver.timerIncrement();
+    assert.equal(f.requests.length, 0);
+    assert.equal(f.warns(), false);
+    f.note.value = 'Changed';
+    f.handlers.input(new Event('input'));
+    f.saver.timerIncrement();
+    assert.equal(f.requests.length, 1);
+    f.handlers.keydown(new Event('keydown'));
+    f.requests[0].answer(13);
+    assert.equal(f.warns(), false);
+    assert.deepEqual({...f.history[0][0]}, {formId: 13});
+    assert.equal(f.saver.lastSavedTime, '10:00 AM');
+    assert.equal(f.saver.lastsavedDateString, f.saver.lastSavedTime);
+  }
+});
+
+test('both revision-aware editors keep unconfirmed timed writes for review without retrying', () => {
+  for (const year of [2017, 2020]) {
+    for (const event of ['error', 'abort', 'timeout']) {
+      const f = dirtyVisit(year);
+      f.submit();
+      f.requests[0].listeners[event]();
+      f.saver.timerIncrement();
+      f.saver.timerIncrement();
+      assert.equal(f.requests.length, 1);
+      assert.equal(f.warns(), true);
+      assertRetained(f, 'Not confirmed');
+    }
+  }
+});
+
+test('an unavailable storage response preserves the draft and shows the localized CARLOS notice', async () => {
+  for (const year of [2017, 2020]) {
+    for (const manual of [true, false]) {
+      const f = dirtyVisit(year);
+      const advice = 'Les tables du formulaire sont indisponibles.';
+      f.ctx.DOMParser = class {
+        parseFromString(body, type) {
+          assert.equal(type, 'text/html');
+          assert.equal(body, 'FAKE unavailable storage page');
+          return {querySelector(selector) {
+            assert.match(selector, /#native-form-storage/);
+            return {textContent: advice};
+          }};
+        }
+      };
+      if (manual) f.ctx.onSave();
+      else f.submit();
+      const request = manual ? f.manual[0] : f.requests[0];
+      request.status = 503;
+      request.mime = 'text/html; charset=UTF-8';
+      request.responseText = 'FAKE unavailable storage page';
+      if (manual) request.onload();
+      else request.listeners.load();
+      await settle();
+      assert.equal(f.warns(), true);
+      assertRetained(f, advice);
+    }
+  }
 });

@@ -34,12 +34,15 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -50,13 +53,11 @@ import java.time.ZoneId;
 
 import jakarta.persistence.Query;
 
-import java.util.Base64;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo2;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.CarlosProperties;
@@ -223,36 +224,73 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return (getSingleResultOrNull(query));
     }
 
+    /**
+     * Finds all non-ExcellerisON labs sharing a non-empty accession number with the lab whose stored
+     * Base64-encoded HL7 payload matches {@code hl7msg}.
+     *
+     * @param hl7msg String raw HL7 message payload to match; {@code null} returns an empty list
+     * @return List of {@link Hl7TextMessageInfo} rows ordered ascending by observation date and lab number
+     * @since 2026-12-19
+     */
+    @NativeSql({"hl7TextInfo", "hl7TextMessage"})
+    @SuppressWarnings("unchecked")
     @Override
     public List<Hl7TextMessageInfo> getMatchingLabs(String hl7msg) {
-        String sql = "SELECT a.lab_no as id, m2.message, a.lab_no AS lab_no_A, b.lab_no AS lab_no_B, a.obr_date as labDate_A, b.obr_date as labDate_B FROM hl7TextInfo a, hl7TextInfo b, hl7TextMessage m2 WHERE m2.lab_id = a.lab_no AND COALESCE(m2.type,'') <> 'ExcellerisON' AND a.accessionNum !='' AND a.accessionNum=b.accessionNum AND b.lab_no IN ( SELECT lab_id FROM hl7TextMessage WHERE message=?1 ) ORDER BY a.obr_date, a.lab_no";
-        Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo.class);
-        try {
-            query.setParameter(1, (new String(Base64.getEncoder().encode(hl7msg.getBytes(MiscUtils.DEFAULT_UTF8_ENCODING)), MiscUtils.DEFAULT_UTF8_ENCODING)));
-        } catch (UnsupportedEncodingException e) {
-
-            MiscUtils.getLogger().error("Error setting query parameter hl7msg ", e);
+        if (hl7msg == null) {
+            return List.of();
         }
-
-        @SuppressWarnings("unchecked")
-        List<Hl7TextMessageInfo> labs = query.getResultList();
-        return labs;
-
+        String encodedMessage = Base64.getEncoder().encodeToString(hl7msg.getBytes(StandardCharsets.UTF_8));
+        String sql = """
+                SELECT matched.lab_no AS id,
+                       matched.obr_date AS labDate_A,
+                       anchor.obr_date AS labDate_B,
+                       matched.lab_no AS lab_no_A,
+                       anchor.lab_no AS lab_no_B,
+                       matched_msg.message AS message
+                FROM hl7TextInfo matched
+                INNER JOIN hl7TextMessage matched_msg ON matched.lab_no = matched_msg.lab_id
+                INNER JOIN hl7TextInfo anchor ON matched.accessionNum = anchor.accessionNum
+                INNER JOIN hl7TextMessage anchor_msg ON anchor.lab_no = anchor_msg.lab_id
+                WHERE anchor_msg.message = :encodedMessage
+                  AND matched.accessionNum IS NOT NULL
+                  AND matched.accessionNum <> ''
+                  AND COALESCE(matched_msg.type, '') <> 'ExcellerisON'
+                ORDER BY matched.obr_date, matched.lab_no
+                """;
+        Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo.class);
+        query.setParameter("encodedMessage", encodedMessage);
+        return query.getResultList();
     }
 
+    /**
+     * Finds all non-ExcellerisON labs with the given accession number.
+     *
+     * @param accession String accession number to look up; {@code null} returns {@code null}
+     * @return List of {@link Hl7TextMessageInfo2} rows ordered ascending by observation date and lab number,
+     *         or {@code null} when {@code accession} is {@code null}
+     * @since 2026-12-19
+     */
+    @NativeSql({"hl7TextInfo", "hl7TextMessage"})
+    @SuppressWarnings("unchecked")
     @Override
     public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo(String accession) {
-        if (accession != null) {
-            String sql = "SELECT a.lab_no as id,  m2.message,  a.lab_no AS lab_no_A,  a.obr_date as labDate_A  FROM hl7TextInfo a, hl7TextMessage m2  WHERE m2.lab_id = a.lab_no AND COALESCE(m2.type,'') <> 'ExcellerisON' AND a.accessionNum = ?1 ORDER BY a.obr_date, a.lab_no";
-            Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo2.class);
-
-            query.setParameter(1, accession);
-
-            @SuppressWarnings("unchecked")
-            List<Hl7TextMessageInfo2> labs = query.getResultList();
-            return labs;
+        if (accession == null) {
+            return null;
         }
-        return null;
+        String sql = """
+                SELECT info.lab_no AS id,
+                       info.obr_date AS labDate_A,
+                       info.lab_no AS lab_no_A,
+                       msg.message AS message
+                FROM hl7TextInfo info
+                INNER JOIN hl7TextMessage msg ON info.lab_no = msg.lab_id
+                WHERE info.accessionNum = :accession
+                  AND COALESCE(msg.type, '') <> 'ExcellerisON'
+                ORDER BY info.obr_date, info.lab_no
+                """;
+        Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo2.class);
+        query.setParameter("accession", accession);
+        return query.getResultList();
     }
 
     @Override
@@ -296,30 +334,33 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus() {
-        String sql = "SELECT x FROM Hl7TextInfo x";
-        Query query = entityManager.createQuery(sql);
-
-        @SuppressWarnings("unchecked")
-        List<Hl7TextInfo> labs = query.getResultList();
-
-        return labs;
+        return entityManager.createQuery("SELECT h FROM Hl7TextInfo h", Hl7TextInfo.class)
+                .getResultList();
     }
 
     @Override
     public void updateResultStatusByLabId(String resultStatus, int labNumber) {
-        Query query = entityManager.createQuery("update " + modelClass.getName() + " x set x.resultStatus = ?1 where x.labNumber = ?2");
-        query.setParameter(1, resultStatus);
-        query.setParameter(2, labNumber);
-        query.executeUpdate();
+        entityManager.createQuery(
+                "UPDATE Hl7TextInfo h SET h.resultStatus = :resultStatus WHERE h.labNumber = :labNumber")
+                .setParameter("resultStatus", resultStatus)
+                .setParameter("labNumber", labNumber)
+                .executeUpdate();
     }
 
+    /**
+     * Updates the clinician-assigned label for every {@link Hl7TextInfo} row matching the given lab number.
+     *
+     * @param label String label text to store
+     * @param labNumber int lab number identifying target records
+     * @since 2026-12-19
+     */
     @Override
-    public void createUpdateLabelByLabNumber(String label, int lab_no) {
-        String sql = "update Hl7TextInfo x set x.label=?1 where x.labNumber=?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, label);
-        query.setParameter(2, lab_no);
-        query.executeUpdate();
+    public void createUpdateLabelByLabNumber(String label, int labNumber) {
+        entityManager.createQuery(
+                "UPDATE Hl7TextInfo h SET h.label = :label WHERE h.labNumber = :labNumber")
+                .setParameter("label", label)
+                .setParameter("labNumber", labNumber)
+                .executeUpdate();
     }
 
     @SuppressWarnings("unchecked")
@@ -419,266 +460,151 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return findLabAndDocsViaMagic(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, isPaged, page, pageSize, mixLabsAndDocs, isAbnormal, searchProvider, patientSearch, startDate, endDate, null);
     }
 
-    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6, apart from the
-    // Normal/Abnormal predicate, which every shape now takes from abnormalFilterSql (#6926; the
-    // fragments it replaced built the same conditions inline).
-    // #5483 changes only encoding elsewhere in this file; restructuring this
-    // permission-sensitive SQL builder needs its own behavior-preservation review.
     @SuppressWarnings({"unchecked", "java:S3776"})
     @NativeSql({"hl7TextInfo", "providerLabRouting", "ctl_document", "demographic"})
     @Override
     public List<Object[]> findLabAndDocsViaMagic(String providerNo, String demographicNo, String patientFirstName, String patientLastName, String patientHealthNumber, String status, boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal, boolean searchProvider, boolean patientSearch, Date startDate, Date endDate, Date acknowledgedSince) {
-        String sql;
+        SystemPreferencesDao prefsDao = SpringUtils.getBean(SystemPreferencesDao.class);
+        SystemPreferences datePref = prefsDao != null
+                ? prefsDao.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType)
+                : null;
+        boolean useReceivedCreated = datePref != null && "receivedCreated".equals(datePref.getValue());
+        String activeDateCol = useReceivedCreated ? "msg.created" : "info.obr_date";
 
-        SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
-        String dateSearchType = "serviceObservation";
-
-        SystemPreferences systemPreferences = systemPreferencesDao.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
-        if (systemPreferences != null) {
-            if (systemPreferences.getValue() != null && !systemPreferences.getValue().isEmpty()) {
-                dateSearchType = systemPreferences.getValue();
+        String trimmedDemo = demographicNo == null ? null : demographicNo.trim();
+        if (trimmedDemo != null && trimmedDemo.isEmpty()) {
+            trimmedDemo = null;
+        }
+        boolean unmatchedMode = "0".equals(trimmedDemo);
+        Integer singlePatientId = null;
+        if (trimmedDemo != null && !unmatchedMode) {
+            singlePatientId = parsePositiveDemographicId(trimmedDemo);
+            if (singlePatientId == null) {
+                return Collections.emptyList();
             }
         }
 
-        String dateSql = "";
-
-        //Checks if the startDate is null, if it isn't then creates the dateSQL for the startDate
-        if (startDate != null) {
-            if (dateSearchType.equals("receivedCreated")) {
-                dateSql += " AND message.created >= :startDate";
-            } else {
-                dateSql += " AND info.obr_date >= :startDate";
+        if (isPaged) {
+            int safePage = page == null ? 0 : page;
+            int safePageSize = pageSize == null ? 20 : pageSize;
+            if (safePage < 0 || safePageSize < 0) {
+                throw new IllegalArgumentException("Invalid pagination parameters");
+            }
+            if (safePageSize == 0) {
+                return Collections.emptyList();
             }
         }
 
-        //Checks if the endDate is null, if it isn't then creates the dateSQL for the endDate
-        if (endDate != null) {
-            if (dateSearchType.equals("receivedCreated")) {
-                dateSql += " AND message.created < :endDate";
-            } else {
-                dateSql += " AND info.obr_date < :endDate";
-            }
+        StringBuilder sql = new StringBuilder(
+                "SELECT MAX(info.label), info.lab_no, MAX(info.sex), MAX(info.health_no), "
+                        + "MAX(info.result_status), MAX(").append(activeDateCol).append("), "
+                + "MAX(info.priority), MAX(info.requesting_client), MAX(info.discipline), "
+                + "MAX(info.last_name), MAX(info.first_name), MAX(info.report_status), "
+                + "MAX(info.accessionNum), MAX(info.final_result_count), MAX(plr.status) "
+                + "FROM hl7TextInfo info "
+                + "JOIN providerLabRouting plr ON plr.lab_no = info.lab_no AND plr.lab_type = 'HL7' ");
+
+        if (useReceivedCreated) {
+            sql.append("JOIN hl7TextMessage msg ON msg.lab_id = info.lab_no ");
         }
 
-        // Acknowledging stamps the routing row, so the acknowledgement bound sits on the routing
-        // row (alias plr in every subquery that reads one), never on the lab's own dates: a lab
-        // acknowledged today stays listed however old its result is.
-        String acknowledgedSinceSql = acknowledgedSince == null ? "" : " AND plr.timestamp >= :acknowledgedSince ";
-        String routingStatusSql = ("".equals(status) ? " IS NOT NULL " : " = :status ") + acknowledgedSinceSql;
-        String andRoutingStatusSql = " AND plr.status " + routingStatusSql;
-        // A lab has one routing row per provider it is routed to (a forwarding rule adds one), and
-        // only the provider filter narrows that to one row per lab. So every shape groups by lab:
-        // otherwise an Any provider search lists the lab once per routing row (#5016). With Any
-        // provider and All statuses, the routing status shown is then one of the lab's rows.
-        String oneRowPerLabSql = " GROUP BY info.lab_no ";
-        // The Normal/Abnormal choice, one fragment for every shape. The two shapes that list one
-        // patient's labs once applied none, so a provider filtering a patient's inbox to Abnormal
-        // saw every lab (#6926).
-        String abnormalSql = abnormalFilterSql(isAbnormal);
+        Map<String, Object> params = new LinkedHashMap<>();
 
-        if (mixLabsAndDocs) {
-            if ("0".equals(demographicNo)) {
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status, "
-                        + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + ", info.priority, info.requesting_client, info.discipline, info.last_name, " +
-                        " info.first_name, info.report_status,  info.accessionNum, info.final_result_count, plr.status "
-                        + " FROM patientLabRouting plr2"
-                        + " RIGHT JOIN providerLabRouting plr ON plr.lab_no = plr2.lab_no AND plr2.lab_type = 'HL7'"
-                        + " RIGHT JOIN hl7TextInfo info ON plr.lab_no = info.lab_no "
-                        + (dateSearchType.equals("receivedCreated") ? " RIGHT JOIN hl7TextMessage message ON plr.lab_no = message.lab_id" : "")
-                        + " WHERE plr.lab_type = 'HL7'"
-                        + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
-                        + " AND plr.status" + routingStatusSql
-                        + abnormalSql
-                        + dateSql
-                        + " AND (plr2.demographic_no IS NULL OR plr2.demographic_no = '0')"
-                        + oneRowPerLabSql
-                        + " ORDER BY plr.id DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            } else if (demographicNo != null && !"".equals(demographicNo)) {
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status,"
-                        + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date") + ", info.priority, info.requesting_client, info.discipline, info.last_name, "
-                        + " info.first_name, info.report_status,  info.accessionNum, info.final_result_count, X.status "
-                        + " FROM hl7TextInfo info, " + (dateSearchType.equals("receivedCreated") ? " hl7TextMessage message, " : "")
-                        + " (SELECT * FROM "
-                        + " (SELECT DISTINCT plr.id, plr.lab_type, plr.lab_no, plr.status FROM providerLabRouting plr, ctl_document cd "
-                        + " WHERE 	"
-                        + " (cd.module_id = :demographicNo "
-                        + "	AND cd.document_no = plr.lab_no"
-                        + "	AND plr.lab_type = 'DOC'  	"
-                        + " AND plr.status" + routingStatusSql
-                        + (searchProvider ? " AND plr.provider_no = :providerNo )" : " )")
-                        + " ORDER BY id DESC) AS Y"
-                        + " UNION"
-                        + " SELECT * FROM"
-                        + " (SELECT DISTINCT plr.id, plr.lab_type, plr.lab_no, plr.status  FROM providerLabRouting plr, patientLabRouting plr2"
-                        + " WHERE"
-                        + "	plr.lab_type = 'HL7' AND plr2.lab_type = 'HL7'"
-                        + andRoutingStatusSql
-                        + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
-                        + " 	AND plr.lab_no = plr2.lab_no AND plr2.demographic_no = :demographicNo "
-                        + " ORDER BY id DESC) AS Z"
-                        + " ORDER BY id DESC"
-                        + " ) AS X "
-                        + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
-                        + dateSql
-                        + abnormalSql
-                        + oneRowPerLabSql
-                        + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            } else if (patientSearch) { // N
-                // Patient-search columns are COALESCEd: a NULL HIN or name (uninsured, newborn,
-                // out-of-province or imported patients) never satisfies LIKE, so a blank search
-                // field ("%%") would otherwise drop those patients from every Inbox search.
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status," + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date")
-                        + ", info.priority, info.requesting_client, info.discipline, info.last_name, info.first_name, info.report_status, info.accessionNum, info.final_result_count, Z.status "
-                        + " FROM hl7TextInfo info, " + (dateSearchType.equals("receivedCreated") ? " hl7TextMessage message, " : "")
-                        + " 	(SELECT * FROM "
-                        + "			(SELECT DISTINCT plr.id, plr.lab_type, plr.lab_no, plr.status, d.demographic_no "
-                        + "				FROM providerLabRouting plr, ctl_document cd, demographic d "
-                        + "				WHERE "
-                        + " COALESCE(d.first_name, '') like :patientFirstName AND COALESCE(d.last_name, '') like :patientLastName AND COALESCE(d.hin, '') like :patientHealthNumber "
-                        + "					AND cd.module_id = d.demographic_no 	AND cd.document_no = plr.lab_no	AND plr.lab_type = 'DOC' "
-                        + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
-                        + " 		) AS X "
-                        + " 		UNION "
-                        + "			(SELECT DISTINCT plr.id, plr.lab_type, plr.lab_no, plr.status, d.demographic_no "
-                        + "				FROM providerLabRouting plr, patientLabRouting plr2, demographic d" + (isAbnormal != null ? ", hl7TextInfo info " : " ")
-                        + "				WHERE COALESCE(d.first_name, '') like :patientFirstName AND COALESCE(d.last_name, '') like :patientLastName AND COALESCE(d.hin, '') like :patientHealthNumber "
-                        + "					AND	plr.lab_type = 'HL7' AND plr2.lab_type = 'HL7' "
-                        + (isAbnormal != null ? " AND plr.lab_no = info.lab_no" + abnormalSql : " ")
-                        + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
-                        + " 				AND plr.lab_no = plr2.lab_no AND plr2.demographic_no = d.demographic_no "
-                        + " 		) "
-                        + " 		UNION "
-                        + " 		(SELECT DISTINCT plr.id, plr.lab_type, plr.lab_no, plr.status, NULL AS demographic_no "
-                        + " 			FROM providerLabRouting plr, hl7TextInfo info "
-                        + " WHERE COALESCE(info.first_name, '') like :patientFirstName AND COALESCE(info.last_name, '') like :patientLastName AND COALESCE(info.health_no, '') like :patientHealthNumber "
-                        + " 				AND plr.lab_type = 'HL7' AND plr.lab_no = info.lab_no "
-                        + abnormalSql
-                        + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
-                        + " 				AND plr.lab_no NOT IN (SELECT DISTINCT lab_no FROM patientLabRouting WHERE lab_type = 'HL7' AND demographic_no != 0) "
-                        + " 		) "
-                        + " 		ORDER BY id DESC "
-                        + " 	) AS Z "
-                        + " WHERE Z.lab_type = 'HL7' and Z.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " and message.lab_id = info.lab_no " : "")
-                        + dateSql
-                        + oneRowPerLabSql
-                        + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            } else { // N
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status," + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date") + ", info.priority, " +
-                        "info.requesting_client, info.discipline, info.last_name, info.first_name, info.report_status,  info.accessionNum, info.final_result_count, plr.status "
-                        + " FROM hl7TextInfo info "
-                        + " LEFT JOIN providerLabRouting plr ON plr.lab_no = info.lab_no "
-                        + (dateSearchType.equals("receivedCreated") ? " LEFT JOIN hl7TextMessage message ON message.lab_id = info.lab_no" : "")
-                        + (!status.equals("") ? " WHERE plr.status = :status AND plr.lab_type = 'HL7' " : " WHERE plr.lab_type = 'HL7'")
-                        + acknowledgedSinceSql
-                        + (searchProvider ? " AND plr.provider_no = :providerNo " : "") + " AND plr.lab_no = info.lab_no "
-                        + abnormalSql
-                        + dateSql
-                        + oneRowPerLabSql
-                        + " ORDER BY plr.id DESC, " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC"
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            }
+        if (unmatchedMode) {
+            sql.append("LEFT JOIN patientLabRouting pat ON pat.lab_no = info.lab_no AND pat.lab_type = 'HL7' ");
+        } else if (singlePatientId != null) {
+            sql.append("JOIN patientLabRouting pat ON pat.lab_no = info.lab_no AND pat.lab_type = 'HL7' ");
+        } else if (patientSearch) {
+            sql.append("LEFT JOIN patientLabRouting pat "
+                    + "ON pat.lab_no = info.lab_no AND pat.lab_type = 'HL7' AND pat.demographic_no <> 0 "
+                    + "LEFT JOIN demographic d ON d.demographic_no = pat.demographic_no ");
+        }
+
+        sql.append("WHERE 1 = 1");
+
+        if (searchProvider) {
+            sql.append(" AND plr.provider_no = :providerNo");
+            params.put("providerNo", providerNo == null ? "" : providerNo);
+        }
+
+        if (status != null && !status.isEmpty()) {
+            sql.append(" AND plr.status = :status");
+            params.put("status", status);
         } else {
-            if ("0".equals(demographicNo)) { // Unmatched labs
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status," + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date") + ", info.priority, " +
-                        "info.requesting_client, info.discipline, info.last_name, info.first_name, info.report_status,  info.accessionNum, info.final_result_count, plr.status "
-                        + " FROM patientLabRouting plr2"
-                        + " RIGHT JOIN providerLabRouting plr ON plr.lab_no = plr2.lab_no AND plr2.lab_type = 'HL7'"
-                        + " RIGHT JOIN hl7TextInfo info ON plr.lab_no = info.lab_no"
-                        + (dateSearchType.equals("receivedCreated") ? " RIGHT JOIN hl7TextMessage message ON plr.lab_no = message.lab_id" : "")
-                        + " WHERE plr.lab_type = 'HL7'"
-                        + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
-                        + andRoutingStatusSql
-                        + abnormalSql
-                        + dateSql
-                        + " AND (plr2.demographic_no IS NULL OR plr2.demographic_no = '0')"
-                        + oneRowPerLabSql
-                        + " ORDER BY plr.id DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            } else if (demographicNo != null && !"".equals(demographicNo)) {
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status," + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date") + ", info.priority, " +
-                        "info.requesting_client, info.discipline, info.last_name, info.first_name, info.report_status,  info.accessionNum, info.final_result_count, X.status "
-                        + " FROM hl7TextInfo info, " + (dateSearchType.equals("receivedCreated") ? " hl7TextMessage message, " : "")
-                        + " (SELECT DISTINCT plr.id,plr.lab_no, plr.lab_type,  plr.status, d.demographic_no "
-                        + " FROM providerLabRouting plr, patientLabRouting plr2, demographic d "
-                        + " WHERE 	(d.demographic_no = :demographicNo "
-                        + " 		AND plr.lab_no = plr2.lab_no AND plr2.demographic_no = d.demographic_no "
-                        + " 		AND plr.lab_type = 'HL7' AND plr2.lab_type = 'HL7' "
-                        + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
-                        + " 		) "
-                        + " ORDER BY plr.id DESC "
-                        + " ) AS X "
-                        + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
-                        + dateSql
-                        + abnormalSql
-                        + oneRowPerLabSql
-                        + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            } else if (patientSearch) { // A
-                // Patient-search columns are COALESCEd: a NULL HIN or name (uninsured, newborn,
-                // out-of-province or imported patients) never satisfies LIKE, so a blank search
-                // field ("%%") would otherwise drop those patients from every Inbox search.
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status," + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date") + ", info.priority, " +
-                        "info.requesting_client, info.discipline, info.last_name, info.first_name, info.report_status, info.accessionNum, info.final_result_count, Z.status "
-                        + " FROM hl7TextInfo info, " + (dateSearchType.equals("receivedCreated") ? " hl7TextMessage message, " : "")
-                        + " 	(SELECT * FROM "
-                        + " 		(SELECT DISTINCT plr.id, plr.lab_type, plr.status, plr.lab_no, d.demographic_no "
-                        + " 			FROM providerLabRouting plr, patientLabRouting plr2, demographic d "
-                        + " WHERE COALESCE(d.first_name, '') like :patientFirstName AND COALESCE(d.last_name, '') like :patientLastName AND COALESCE(d.hin, '') like :patientHealthNumber "
-                        + " 				AND plr.lab_no = plr2.lab_no AND plr2.demographic_no = d.demographic_no "
-                        + " 				AND plr.lab_type = 'HL7' AND plr2.lab_type = 'HL7' "
-                        + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
-                        + " 		) AS X "
-                        + " 		UNION "
-                        + " 		(SELECT DISTINCT plr.id, plr.lab_type, plr.status, plr.lab_no, NULL AS demographic_no "
-                        + " 			FROM providerLabRouting plr, hl7TextInfo info "
-                        + " WHERE COALESCE(info.first_name, '') like :patientFirstName AND COALESCE(info.last_name, '') like :patientLastName AND COALESCE(info.health_no, '') like :patientHealthNumber "
-                        + " 				AND plr.lab_type = 'HL7' AND plr.lab_no = info.lab_no "
-                        + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
-                        + " 				AND plr.lab_no NOT IN (SELECT DISTINCT lab_no FROM patientLabRouting WHERE lab_type = 'HL7' AND demographic_no != 0) "
-                        + " 		) "
-                        + " 		ORDER BY id DESC "
-                        + " 	) AS Z "
-                        + " WHERE Z.lab_type = 'HL7' and Z.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
-                        + dateSql
-                        + abnormalSql
-                        + oneRowPerLabSql
-                        + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            } else { // A
-                sql = " SELECT info.label, info.lab_no, info.sex, info.health_no, info.result_status," + (dateSearchType.equals("receivedCreated") ? " message.created" : "info.obr_date") + ", info.priority, " +
-                        "info.requesting_client, info.discipline, info.last_name, info.first_name, info.report_status,  info.accessionNum, info.final_result_count, plr.status "
-                        + " FROM providerLabRouting plr, hl7TextInfo info " + (dateSearchType.equals("receivedCreated") ? ", hl7TextMessage message " : "")
-                        + " WHERE plr.status " + routingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
-                        + "   AND lab_type = 'HL7' and info.lab_no = plr.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
-                        + dateSql
-                        + abnormalSql
-                        + oneRowPerLabSql
-                        + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
-                        + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
-            }
+            sql.append(" AND plr.status IS NOT NULL");
         }
 
-        Query query = entityManager.createNativeQuery(sql);
+        sql.append(abnormalFilterSql(isAbnormal));
 
-        // Inbox bounds are calendar dates. Date-only ISO bounds also match legacy date-only
-        // obr_date values; an exclusive next-day bound includes every time on the end day.
-        // Calendar arithmetic avoids assuming every local day lasts 24 hours.
-        // Setting parameters for the query based on the presence of placeholders in the SQL string
-        if (startDate != null && sql.contains(":startDate")) query.setParameter("startDate", inboxCalendarDate(startDate).toString());
-        if (endDate != null && sql.contains(":endDate")) query.setParameter("endDate", inboxCalendarDate(endDate).plusDays(1).toString());
-        if (providerNo != null && sql.contains(":providerNo")) query.setParameter("providerNo", providerNo);
-        if (status != null && sql.contains(":status")) query.setParameter("status", status);
-        // A timestamp, not a string: the routing column is a TIMESTAMP and the bound is an instant.
-        if (acknowledgedSince != null && sql.contains(":acknowledgedSince")) query.setParameter("acknowledgedSince", new java.sql.Timestamp(acknowledgedSince.getTime()));
-        if (demographicNo != null && sql.contains(":demographicNo")) query.setParameter("demographicNo", demographicNo);
-        if (patientFirstName != null && sql.contains(":patientFirstName")) query.setParameter("patientFirstName", "%" + patientFirstName + "%");
-        if (patientLastName != null && sql.contains(":patientLastName")) query.setParameter("patientLastName", "%" + patientLastName + "%");
-        if (patientHealthNumber != null && sql.contains(":patientHealthNumber")) query.setParameter("patientHealthNumber", "%" + patientHealthNumber + "%");
+        if (unmatchedMode) {
+            sql.append(" AND (pat.demographic_no IS NULL OR pat.demographic_no = 0)");
+        } else if (singlePatientId != null) {
+            sql.append(" AND pat.demographic_no = :demographicNo");
+            params.put("demographicNo", singlePatientId);
+        } else if (patientSearch) {
+            String firstPattern = "%" + (patientFirstName == null ? "" : patientFirstName.toLowerCase(Locale.ROOT)) + "%";
+            String lastPattern = "%" + (patientLastName == null ? "" : patientLastName.toLowerCase(Locale.ROOT)) + "%";
+            String hinPattern = "%" + (patientHealthNumber == null ? "" : patientHealthNumber.toLowerCase(Locale.ROOT)) + "%";
+            sql.append(" AND ("
+                    + "(d.demographic_no IS NOT NULL "
+                    + "AND LOWER(COALESCE(d.first_name, '')) LIKE :patientFirstName "
+                    + "AND LOWER(COALESCE(d.last_name, '')) LIKE :patientLastName "
+                    + "AND LOWER(COALESCE(d.hin, '')) LIKE :patientHealthNumber) "
+                    + "OR "
+                    + "(pat.demographic_no IS NULL "
+                    + "AND LOWER(COALESCE(info.first_name, '')) LIKE :patientFirstName "
+                    + "AND LOWER(COALESCE(info.last_name, '')) LIKE :patientLastName "
+                    + "AND LOWER(COALESCE(info.health_no, '')) LIKE :patientHealthNumber)"
+                    + ")");
+            params.put("patientFirstName", firstPattern);
+            params.put("patientLastName", lastPattern);
+            params.put("patientHealthNumber", hinPattern);
+        }
 
+        if (startDate != null) {
+            LocalDate startLocal = inboxCalendarDate(startDate);
+            sql.append(" AND ").append(activeDateCol).append(" >= :startDate");
+            params.put("startDate", useReceivedCreated
+                    ? Timestamp.valueOf(startLocal.atStartOfDay())
+                    : startLocal.toString());
+        }
+        if (endDate != null) {
+            LocalDate endExclusiveLocal = inboxCalendarDate(endDate).plusDays(1);
+            sql.append(" AND ").append(activeDateCol).append(" < :endDate");
+            params.put("endDate", useReceivedCreated
+                    ? Timestamp.valueOf(endExclusiveLocal.atStartOfDay())
+                    : endExclusiveLocal.toString());
+        }
+        if (acknowledgedSince != null) {
+            sql.append(" AND plr.timestamp >= :acknowledgedSince");
+            params.put("acknowledgedSince", new Timestamp(acknowledgedSince.getTime()));
+        }
+
+        sql.append(" GROUP BY info.lab_no ORDER BY MAX(")
+                .append(activeDateCol)
+                .append(") DESC, info.lab_no DESC");
+
+        Query query = entityManager.createNativeQuery(sql.toString());
+        params.forEach(query::setParameter);
+        if (isPaged) {
+            int safePage = page == null ? 0 : page;
+            int safePageSize = pageSize == null ? 20 : pageSize;
+            query.setFirstResult(safePage * safePageSize);
+            query.setMaxResults(safePageSize);
+        }
         return query.getResultList();
+    }
+
+    private static Integer parsePositiveDemographicId(String raw) {
+        if (raw == null || !raw.matches("\\d{1,10}")) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(raw);
+            return value > 0 ? value : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
     }
 
     /**

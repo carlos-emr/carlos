@@ -328,16 +328,20 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should check the patient on the lookup page before it writes or reads any key")
+    @DisplayName("should check the patient in ApConfigLookup2Action before reading any key and keep lookup JSP scriptlet-free")
     void shouldCheckThePatientFirst_onTheLookupPage() throws java.io.IOException {
-        String page = java.nio.file.Files.readString(
-                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp"));
-        int check = page.indexOf("ApCacheLookupParameterResolver.mayReadPatient(securityInfoManager, loggedInInfo, demographic_no)");
+        String action = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookup2Action.java"));
+        int check = action.indexOf("ApCacheLookupParameterResolver.mayReadPatient(");
         assertThat(check)
                 .isPositive()
-                .isLessThan(page.indexOf("<input type=\"hidden\""))
-                .isLessThan(page.indexOf("request.getParameterValues(\"key\")"));
-        assertThat(page.indexOf("resolveDemographicNo(request)")).isLessThan(check);
-        assertThat(page.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
+                .isLessThan(action.indexOf("request.getParameterValues(\"key\")"))
+                .isLessThan(action.indexOf("lookupService.lookup("));
+        assertThat(action.indexOf("resolveDemographicNo(request)")).isLessThan(action.lastIndexOf("ApCacheLookupParameterResolver.mayReadPatient("));
+        assertThat(action.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
+
+        String page = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp"));
+        assertThat(page).doesNotContain("<% ").doesNotContain("<%=").doesNotContain("request.getParameter");
     }
 }

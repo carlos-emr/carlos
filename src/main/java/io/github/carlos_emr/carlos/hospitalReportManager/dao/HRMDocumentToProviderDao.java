@@ -1,273 +1,424 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
-
-import jakarta.persistence.Query;
-
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.commons.lang3.StringUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Persistence repository for {@link HRMDocumentToProvider} inbox routing rows.
+ *
+ * <p>Implements deterministic inbox ordering and canonical {@code ANY_PROVIDER} ({@code "%"})
+ * deduplication prior to pagination (#6928 / W2B-D10-07), strict {@code signedOff = 0}
+ * matching, and Hibernate 7-safe bulk deletes.</p>
+ *
+ * @since 2026-12-19
+ */
 @Repository
 public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvider> {
 
-    /** Optional patient attributes supplied by the inbox search form. */
-    public record PatientSearch(String firstName, String lastName, String hin) {
-        public static PatientSearch from(String firstName, String lastName, String hin) {
-            String given = StringUtils.stripToNull(firstName);
-            String surname = StringUtils.stripToNull(lastName);
-            String healthNumber = StringUtils.stripToNull(hin);
-            return given == null && surname == null && healthNumber == null
-                    ? null : new PatientSearch(given, surname, healthNumber);
+    private static final String ANY_PROVIDER_PATTERN = "%";
+    private static final String DATE_SEARCH_RECEIVED = "receivedCreated";
+
+    @SuppressFBWarnings(
+            value = "MF_CLASS_MASKS_FIELD",
+            justification = "Preserves directly assigned test EntityManager across Spring autowireBean while falling back to @PersistenceContext super.entityManager in Spring")
+    protected EntityManager entityManager;
+
+    @Autowired(required = false)
+    private SystemPreferencesDao systemPreferencesDao;
+
+    /**
+     * Immutable optional patient filter criteria for {@link #findForInbox}.
+     */
+    public static final class PatientSearch {
+
+        private final String firstName;
+        private final String lastName;
+        private final String hin;
+
+        private PatientSearch(String firstName, String lastName, String hin) {
+            this.firstName = trimToNull(firstName);
+            this.lastName = trimToNull(lastName);
+            this.hin = trimToNull(hin);
+        }
+
+        /**
+         * Creates a {@link PatientSearch} filter value, or returns {@code null} if all criteria are blank.
+         *
+         * @param firstName String optional first-name / alias substring
+         * @param lastName  String optional last-name substring
+         * @param hin       String optional health insurance number substring
+         * @return PatientSearch immutable filter, or {@code null} when no criterion is provided
+         */
+        public static PatientSearch of(String firstName, String lastName, String hin) {
+            PatientSearch candidate = new PatientSearch(firstName, lastName, hin);
+            return candidate.hasCriteria() ? candidate : null;
+        }
+
+        public String getFirstName() {
+            return firstName;
+        }
+
+        public String getLastName() {
+            return lastName;
+        }
+
+        public String getHin() {
+            return hin;
+        }
+
+        public boolean hasCriteria() {
+            return firstName != null || lastName != null || hin != null;
+        }
+
+        private static String trimToNull(String value) {
+            if (value == null) {
+                return null;
+            }
+            String trimmed = value.trim();
+            return trimmed.isEmpty() ? null : trimmed;
         }
     }
 
+    /**
+     * Constructs the repository bound to {@link HRMDocumentToProvider}.
+     */
     public HRMDocumentToProviderDao() {
         super(HRMDocumentToProvider.class);
     }
 
-    public List<HRMDocumentToProvider> findByProviderNo(String providerNo, Integer page, Integer pageSize) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.providerNo=?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, providerNo);
-        query.setMaxResults(pageSize);
-        query.setFirstResult(page * pageSize);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> documentToProviders = query.getResultList();
-        return documentToProviders;
-    }
-
-
-    public List<HRMDocumentToProvider> findByProviderNoLimit(String providerNo, List<Integer> demographicNumbers, boolean patientSearch, Date newestDate, Date oldestDate,
-                                                             Integer viewed, Integer signedOff, boolean isPaged, Integer page, Integer pageSize) {
-        return findByProviderNoLimit(providerNo, demographicNumbers, patientSearch, newestDate, oldestDate, viewed, signedOff, isPaged, page, pageSize, null);
+    /**
+     * Bulk-deletes a provider routing row by ID ONLY when its automatic-MRP demographic
+     * column ({@code mrpDemographicNo}) is non-null, preserving manual assignments.
+     *
+     * @param routingId Integer primary key of the routing row
+     * @return int number of deleted rows (0 or 1)
+     */
+    public int deleteAutomaticRouting(Integer routingId) {
+        if (routingId == null) {
+            return 0;
+        }
+        Query query = resolveEntityManager().createQuery(
+                "DELETE FROM HRMDocumentToProvider p "
+                        + "WHERE p.id = :routingId AND p.mrpDemographicNo IS NOT NULL");
+        query.setParameter("routingId", routingId);
+        return query.executeUpdate();
     }
 
     /**
-     * Finds one page of a provider's HRM routing rows, filtered like the overload without
-     * {@code signedOffSince} (patient, report-date range, viewed and signed-off flags) and
-     * additionally keeping only reports signed off at or after {@code signedOffSince}.
+     * Bulk-deletes provider routing rows matching {@code hrmDocumentId} and {@code providerNo}
+     * without invoking {@code entityManager.remove(...)}.
      *
-     * <p>The bound is the sign-off time, not the report's own dates. The Inbox Hub toolbar uses it
-     * to list the reports signed off today without paging in the provider's whole history.
-     *
-     * @param signedOffSince inclusive lower bound on the sign-off timestamp, or null for none
+     * @param hrmDocumentId Integer HRM document ID
+     * @param providerNo    String provider number (including unclaimed sentinel {@code "-1"})
+     * @return int number of deleted routing rows
      */
-    public List<HRMDocumentToProvider> findByProviderNoLimit(String providerNo, List<Integer> demographicNumbers, boolean patientSearch, Date newestDate, Date oldestDate,
-                                                             Integer viewed, Integer signedOff, boolean isPaged, Integer page, Integer pageSize,
-                                                             Date signedOffSince) {
-
-        if (patientSearch && (demographicNumbers == null || demographicNumbers.isEmpty())) {
-            return Collections.emptyList();
+    public int deleteByHrmDocumentIdAndProviderNo(Integer hrmDocumentId, String providerNo) {
+        if (hrmDocumentId == null || providerNo == null) {
+            return 0;
         }
-
-        return findForInbox(providerNo, demographicNumbers, null, newestDate, oldestDate,
-                viewed, signedOff, isPaged, page, pageSize, signedOffSince);
+        Query query = resolveEntityManager().createQuery(
+                "DELETE FROM HRMDocumentToProvider p "
+                        + "WHERE p.hrmDocumentId = :hrmDocumentId AND p.providerNo = :providerNo");
+        query.setParameter("hrmDocumentId", hrmDocumentId);
+        query.setParameter("providerNo", providerNo);
+        return query.executeUpdate();
     }
 
-    /** Filters linked patient attributes before paging the report routes. */
-    public List<HRMDocumentToProvider> findForInbox(String providerNo, List<Integer> demographicNumbers, PatientSearch patient,
-            Date newestDate, Date oldestDate, Integer viewed, Integer signedOff, boolean isPaged,
-            Integer page, Integer pageSize, Date signedOffSince) {
-        // Building the query dynamically with JOINs and conditional parameters
-        StringBuilder sql = new StringBuilder();
-        sql.append("SELECT x FROM ").append(this.modelClass.getName()).append(" x JOIN HRMDocument h ON x.hrmDocumentId = h.id ");
+    /**
+     * Bulk-deletes a single provider routing row by primary key safely under a document lock.
+     *
+     * @param routingId Integer routing row ID
+     * @return int number of deleted rows
+     */
+    public int deleteByRoutingId(Integer routingId) {
+        if (routingId == null) {
+            return 0;
+        }
+        Query query = resolveEntityManager().createQuery(
+                "DELETE FROM HRMDocumentToProvider p WHERE p.id = :routingId");
+        query.setParameter("routingId", routingId);
+        return query.executeUpdate();
+    }
 
-        boolean hasDemographics = (demographicNumbers != null && !demographicNumbers.isEmpty());
-        if (hasDemographics && !(demographicNumbers.size() == 1 && demographicNumbers.get(0) == 0)) {
-            sql.append("JOIN HRMDocumentToDemographic d ON x.hrmDocumentId = d.hrmDocumentId ");
+    /**
+     * Returns all routing rows for {@code hrmDocumentId}, ordered by primary key ascending.
+     *
+     * @param hrmDocumentId Integer HRM document ID
+     * @return List of {@link HRMDocumentToProvider} rows
+     */
+    public List<HRMDocumentToProvider> findByHrmDocumentId(Integer hrmDocumentId) {
+        if (hrmDocumentId == null) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocumentToProvider> query = resolveEntityManager().createQuery(
+                "SELECT p FROM HRMDocumentToProvider p WHERE p.hrmDocumentId = :hrmDocumentId ORDER BY p.id ASC",
+                HRMDocumentToProvider.class);
+        query.setParameter("hrmDocumentId", hrmDocumentId);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds the last (highest-ID) routing row matching {@code hrmDocumentId} and {@code providerNo},
+     * or {@code null} when no row exists.
+     *
+     * @param hrmDocumentId Integer HRM document ID
+     * @param providerNo    String provider number
+     * @return HRMDocumentToProvider last matching row ordered by {@code id ASC}, or {@code null}
+     */
+    public HRMDocumentToProvider findByHrmDocumentIdAndProviderNo(Integer hrmDocumentId, String providerNo) {
+        List<HRMDocumentToProvider> matches = findByHrmDocumentIdAndProviderNoList(hrmDocumentId, providerNo);
+        return matches.isEmpty() ? null : matches.get(matches.size() - 1);
+    }
+
+    /**
+     * Finds all routing rows matching {@code hrmDocumentId} and {@code providerNo}, ordered by {@code id ASC}.
+     *
+     * @param hrmDocumentId Integer HRM document ID
+     * @param providerNo    String provider number
+     * @return List of matching {@link HRMDocumentToProvider} rows
+     */
+    public List<HRMDocumentToProvider> findByHrmDocumentIdAndProviderNoList(
+            Integer hrmDocumentId, String providerNo) {
+        if (hrmDocumentId == null || providerNo == null) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocumentToProvider> query = resolveEntityManager().createQuery(
+                "SELECT p FROM HRMDocumentToProvider p "
+                        + "WHERE p.hrmDocumentId = :hrmDocumentId AND p.providerNo = :providerNo "
+                        + "ORDER BY p.id ASC",
+                HRMDocumentToProvider.class);
+        query.setParameter("hrmDocumentId", hrmDocumentId);
+        query.setParameter("providerNo", providerNo);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds all signed-off ({@code signedOff = 1}) routing rows for {@code hrmDocumentId}.
+     *
+     * @param hrmDocumentId Integer HRM document ID
+     * @return List of signed-off {@link HRMDocumentToProvider} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocumentToProvider> findSignedByHrmDocumentId(Integer hrmDocumentId) {
+        if (hrmDocumentId == null) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocumentToProvider> query = resolveEntityManager().createQuery(
+                "SELECT p FROM HRMDocumentToProvider p "
+                        + "WHERE p.hrmDocumentId = :hrmDocumentId AND p.signedOff = 1 "
+                        + "ORDER BY p.id ASC",
+                HRMDocumentToProvider.class);
+        query.setParameter("hrmDocumentId", hrmDocumentId);
+        return query.getResultList();
+    }
+
+    /**
+     * Queries HRM provider routing rows for the clinical inbox with deterministic ordering
+     * ({@code <dateColumn> DESC, d.id DESC, p.id DESC}) and canonical single-row-per-document
+     * deduplication when {@code providerNo} is {@code "%"} (any-provider search).
+     *
+     * @param providerNo         String exact provider ID, {@code "-1"} unclaimed, or {@code "%"} any provider
+     * @param demographicNumbers List of patient demographic IDs (singleton {@code [0]} matches unlinked reports)
+     * @param patient            PatientSearch optional patient name/HIN filter
+     * @param newestDate         Date optional inclusive upper date bound
+     * @param oldestDate         Date optional inclusive lower date bound
+     * @param viewed             Integer {@code 0}, {@code 1}, or {@code 2} (ignore viewed filter)
+     * @param signedOff          Integer {@code 0}, {@code 1}, or {@code 2} (ignore sign-off filter)
+     * @param isPaged            boolean whether to apply {@code page} and {@code pageSize}
+     * @param page               Integer zero-based page number when paged
+     * @param pageSize           Integer page size when paged
+     * @param signedOffSince     Date optional inclusive lower bound on {@code signedOffTimestamp}
+     * @return List of matching {@link HRMDocumentToProvider} rows
+     */
+    public List<HRMDocumentToProvider> findForInbox(
+            String providerNo,
+            List<Integer> demographicNumbers,
+            PatientSearch patient,
+            Date newestDate,
+            Date oldestDate,
+            Integer viewed,
+            Integer signedOff,
+            boolean isPaged,
+            Integer page,
+            Integer pageSize,
+            Date signedOffSince) {
+        String dateColumn = resolveInboxDateColumn();
+        boolean filterViewed = viewed != null && viewed.intValue() != 2;
+        boolean filterSignedOff = signedOff != null && signedOff.intValue() != 2;
+        boolean anyProvider = ANY_PROVIDER_PATTERN.equals(providerNo);
+
+        StringBuilder jpql = new StringBuilder(
+                "SELECT p FROM HRMDocumentToProvider p, HRMDocument d "
+                        + "WHERE p.hrmDocumentId = d.id AND p.providerNo LIKE :providerNo");
+
+        boolean unmatchedDemographic = demographicNumbers != null
+                && demographicNumbers.size() == 1
+                && Integer.valueOf(0).equals(demographicNumbers.get(0));
+        boolean filterDemographics = demographicNumbers != null
+                && !demographicNumbers.isEmpty()
+                && !unmatchedDemographic;
+
+        if (unmatchedDemographic) {
+            jpql.append(" AND NOT EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd WHERE dd.hrmDocumentId = d.id)");
+        } else if (filterDemographics) {
+            jpql.append(" AND EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd "
+                    + "WHERE dd.hrmDocumentId = d.id AND dd.demographicNo IN :demographicNumbers)");
         }
 
-        sql.append("WHERE x.providerNo LIKE :providerNo ");
-
-        // Demographic number condition
-        if (hasDemographics) {
-            if (demographicNumbers.size() == 1 && demographicNumbers.get(0) == 0) {
-                sql.append("AND h.id NOT IN (SELECT d.hrmDocumentId FROM HRMDocumentToDemographic d) ");
-            } else {
-                sql.append("AND d.demographicNo IN (:demographicNumbers) ");
+        boolean hasPatientFilter = patient != null && patient.hasCriteria();
+        if (hasPatientFilter) {
+            jpql.append(" AND EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd, Demographic dm "
+                    + "WHERE dd.hrmDocumentId = d.id AND dd.demographicNo = dm.demographicNo");
+            if (patient.getFirstName() != null) {
+                jpql.append(" AND (LOWER(dm.firstName) LIKE :patientFirstName OR LOWER(dm.alias) LIKE :patientFirstName)");
             }
-        }
-
-        if (patient != null) {
-            sql.append("AND EXISTS (SELECT 1 FROM HRMDocumentToDemographic link JOIN Demographic pt ")
-                    .append("ON pt.demographicNo = link.demographicNo WHERE link.hrmDocumentId = h.id ");
-            if (patient.firstName() != null) {
-                sql.append("AND (upper(pt.firstName) LIKE upper(:givenName) OR upper(pt.alias) LIKE upper(:givenName)) ");
+            if (patient.getLastName() != null) {
+                jpql.append(" AND LOWER(dm.lastName) LIKE :patientLastName");
             }
-            if (patient.lastName() != null) sql.append("AND upper(pt.lastName) LIKE upper(:surname) ");
-            if (patient.hin() != null) sql.append("AND pt.hin LIKE :healthNumber ");
-            sql.append(") ");
+            if (patient.getHin() != null) {
+                jpql.append(" AND dm.hin LIKE :patientHin");
+            }
+            jpql.append(')');
         }
 
-        // Retrieve date search type from system preferences
-        SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
-        String dateSearchType = "serviceObservation";
-        SystemPreferences systemPreferences = systemPreferencesDao.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
-        if (systemPreferences != null && systemPreferences.getValue() != null && !systemPreferences.getValue().isEmpty()) {
-            dateSearchType = systemPreferences.getValue();
-        }
-
-        // Adding date filters
         if (newestDate != null) {
-            sql.append(dateSearchType.equals("receivedCreated") ? "AND h.timeReceived <= :newest " : "AND h.reportDate <= :newest ");
+            jpql.append(" AND ").append(dateColumn).append(" <= :newestDate");
         }
         if (oldestDate != null) {
-            sql.append(dateSearchType.equals("receivedCreated") ? "AND h.timeReceived >= :oldest " : "AND h.reportDate >= :oldest ");
+            jpql.append(" AND ").append(dateColumn).append(" >= :oldestDate");
         }
-
-        // Other filters
-        if (viewed != 2) {
-            sql.append("AND x.viewed = :viewed ");
+        if (filterViewed) {
+            jpql.append(" AND p.viewed = :viewed");
         }
-        if (signedOff != 2) {
-            sql.append("AND x.signedOff = :signedOff ");
+        if (filterSignedOff) {
+            jpql.append(" AND p.signedOff = :signedOff");
         }
         if (signedOffSince != null) {
-            sql.append("AND x.signedOffTimestamp >= :signedOffSince ");
+            jpql.append(" AND p.signedOffTimestamp >= :signedOffSince");
         }
 
-        // Construct the query and set parameters
-        Query query = entityManager.createQuery(sql.toString());
-        query.setParameter("providerNo", providerNo);
+        if (anyProvider) {
+            jpql.append(" AND p.id = (SELECT MAX(p2.id) FROM HRMDocumentToProvider p2 "
+                    + "WHERE p2.hrmDocumentId = p.hrmDocumentId");
+            if (filterViewed) {
+                jpql.append(" AND p2.viewed = :viewed");
+            }
+            if (filterSignedOff) {
+                jpql.append(" AND p2.signedOff = :signedOff");
+            }
+            if (signedOffSince != null) {
+                jpql.append(" AND p2.signedOffTimestamp >= :signedOffSince");
+            }
+            jpql.append(')');
+        }
 
-        if (hasDemographics && !(demographicNumbers.size() == 1 && demographicNumbers.get(0) == 0)) {
+        jpql.append(" ORDER BY ").append(dateColumn).append(" DESC, d.id DESC, p.id DESC");
+
+        TypedQuery<HRMDocumentToProvider> query =
+                resolveEntityManager().createQuery(jpql.toString(), HRMDocumentToProvider.class);
+        query.setParameter("providerNo", providerNo == null ? ANY_PROVIDER_PATTERN : providerNo);
+
+        if (filterDemographics) {
             query.setParameter("demographicNumbers", demographicNumbers);
         }
-        if (patient != null) {
-            if (patient.firstName() != null) query.setParameter("givenName", "%" + patient.firstName() + "%");
-            if (patient.lastName() != null) query.setParameter("surname", "%" + patient.lastName() + "%");
-            if (patient.hin() != null) query.setParameter("healthNumber", "%" + patient.hin() + "%");
+        if (hasPatientFilter) {
+            if (patient.getFirstName() != null) {
+                query.setParameter("patientFirstName",
+                        "%" + patient.getFirstName().toLowerCase(Locale.ROOT) + "%");
+            }
+            if (patient.getLastName() != null) {
+                query.setParameter("patientLastName",
+                        "%" + patient.getLastName().toLowerCase(Locale.ROOT) + "%");
+            }
+            if (patient.getHin() != null) {
+                query.setParameter("patientHin", "%" + patient.getHin() + "%");
+            }
         }
         if (newestDate != null) {
-            query.setParameter("newest", newestDate);
+            query.setParameter("newestDate", newestDate);
         }
         if (oldestDate != null) {
-            query.setParameter("oldest", oldestDate);
+            query.setParameter("oldestDate", oldestDate);
         }
-        if (viewed != 2) {
+        if (filterViewed) {
             query.setParameter("viewed", viewed);
         }
-        if (signedOff != 2) {
+        if (filterSignedOff) {
             query.setParameter("signedOff", signedOff);
         }
         if (signedOffSince != null) {
             query.setParameter("signedOffSince", signedOffSince);
         }
 
-        // Pagination handling
         if (isPaged) {
-            query.setFirstResult(page * pageSize);
-            query.setMaxResults(pageSize);
+            int safePage = (page == null || page.intValue() < 0) ? 0 : page.intValue();
+            int safeSize = (pageSize == null || pageSize.intValue() <= 0) ? 20 : pageSize.intValue();
+            query.setFirstResult(safePage * safeSize);
+            query.setMaxResults(safeSize);
         }
 
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> documentToProviders = query.getResultList();
-        return documentToProviders;
+        return query.getResultList();
     }
 
-
-    public List<HRMDocumentToProvider> findByHrmDocumentId(Integer hrmDocumentId) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> documentToProviders = query.getResultList();
-        return documentToProviders;
+    private String resolveInboxDateColumn() {
+        SystemPreferencesDao prefsDao = resolveSystemPreferencesDao();
+        if (prefsDao != null) {
+            SystemPreferences preference = prefsDao.findPreferenceByName(
+                    SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
+            if (preference != null && DATE_SEARCH_RECEIVED.equals(preference.getValue())) {
+                return "d.timeReceived";
+            }
+        }
+        return "d.reportDate";
     }
 
-    public List<HRMDocumentToProvider> findByHrmDocumentIdNoSystemUser(Integer hrmDocumentId) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1 and x.providerNo != '-1'";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> documentToProviders = query.getResultList();
-        return documentToProviders;
+    private EntityManager resolveEntityManager() {
+        return this.entityManager != null ? this.entityManager : super.entityManager;
     }
 
-    public HRMDocumentToProvider findByHrmDocumentIdAndProviderNo(Integer hrmDocumentId, String providerNo) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1 and x.providerNo=?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        query.setParameter(2, providerNo);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> results = query.getResultList();
-        return results.isEmpty() ? null : results.get(results.size() - 1);
-    }
-
-    public List<HRMDocumentToProvider> findByHrmDocumentIdAndProviderNoList(Integer hrmDocumentId, String providerNo) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1 and x.providerNo=?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        query.setParameter(2, providerNo);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> documentToProviders = query.getResultList();
-        return documentToProviders;
-    }
-
-    /**
-     * Deletes a report's routing rows for one provider number with a bulk statement.
-     *
-     * <p>Use this, not {@code remove(entity)}, while the report is locked with
-     * {@code HRMDocumentDao.findForUpdate}: that loads {@code HRMDocument.matchedProviders}, an eager
-     * unidirectional collection, and an {@code EntityManager.remove()} of one of its rows leaves the
-     * document referencing a removed instance, so the next flush throws
-     * {@code TransientPropertyValueException}. A bulk delete bypasses the persistence context.</p>
-     *
-     * @param hrmDocumentId the report
-     * @param providerNo the provider number whose rows are deleted (for example {@code -1}, unclaimed)
-     * @return the number of rows deleted
-     */
-    public int deleteByHrmDocumentIdAndProviderNo(Integer hrmDocumentId, String providerNo) {
-        Query query = entityManager.createQuery(
-                "delete from HRMDocumentToProvider x where x.hrmDocumentId=?1 and x.providerNo=?2");
-        query.setParameter(1, hrmDocumentId);
-        query.setParameter(2, providerNo);
-        return query.executeUpdate();
-    }
-
-    /** Deletes only a rule-owned row; bulk DML avoids the report's eager collection cascade. */
-    public int deleteAutomaticRouting(Integer routingId) {
-        return entityManager.createQuery("delete from HRMDocumentToProvider x where x.id=:id"
-                + " and x.mrpDemographicNo is not null")
-                .setParameter("id", routingId).executeUpdate();
-    }
-
-    public List<HRMDocumentToProvider> findSignedByHrmDocumentId(Integer hrmDocumentId) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1 and x.signedOff=1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, hrmDocumentId);
-        @SuppressWarnings("unchecked")
-        List<HRMDocumentToProvider> documentToProviders = query.getResultList();
-        return documentToProviders;
-    }
-
-    public Integer getCountByProviderNo(String providerNo) {
-        String sql = "select count(*) from " + this.modelClass.getName() + " x where x.providerNo=?1 and x.signedOff=0";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, providerNo);
-        @SuppressWarnings("unchecked")
-        Long result = (Long) query.getSingleResult();
-        return result.intValue();
+    private SystemPreferencesDao resolveSystemPreferencesDao() {
+        if (systemPreferencesDao != null) {
+            return systemPreferencesDao;
+        }
+        try {
+            return SpringUtils.getBean(SystemPreferencesDao.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

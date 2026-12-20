@@ -63,6 +63,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
+<%@page import="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSite" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSitePK" %>
@@ -254,6 +255,11 @@
                     }
 
                     if (providerUpdated) {
+                        if ("0".equals(statusBefore) != "0".equals(p.getStatus())) {
+                            // Status toggle already triggered AccountAccessRevocationService inside phoneForm.save;
+                            // withdraw the interceptor notice so ONE ID is not invalidated twice.
+                            OneIdProviderChangeInterceptor.withdraw(request);
+                        }
                         UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
 
                         String officialFirstName = request.getParameter("officialFirstName");
@@ -297,16 +303,19 @@
         </h2>
         <%
                     } else {
+                        OneIdProviderChangeInterceptor.withdraw(request);
         %>
         <h1><fmt:message key="admin.providerupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>
         <%
                     }
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
         %>
         <h1><fmt:message key="admin.providerupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>
         <%
             }
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
             if (!isProviderFormalize) {
                 //output ProviderFormalize error message
         %>

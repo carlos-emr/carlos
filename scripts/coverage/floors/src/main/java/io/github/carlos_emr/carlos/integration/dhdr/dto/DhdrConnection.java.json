@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/DhdrConnection.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 88.89,
+    "instructions": 91.67,
+    "branches": 75.0,
+    "sourceBlob": "f2753869462128fa7231e2fa50e8280ceecafa25"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

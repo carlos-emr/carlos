@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 235,
+    "lines": 81.28,
+    "instructions": 89.12,
+    "branches": 70.31,
+    "sourceBlob": "71867cdb2d466d9a4a2874362c809eab9977403e"
+  },
+  "evidenceSha256": "369c8818a7338fb26154e63ced6fb955cafc6d6365b3ce6ed5494a48276da601"
+}

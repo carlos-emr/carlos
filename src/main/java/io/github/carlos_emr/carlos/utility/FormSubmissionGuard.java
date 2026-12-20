@@ -86,6 +86,7 @@ public final class FormSubmissionGuard {
 
     /** The guarded forms. A token only ever answers for the scope it was issued for. */
     public enum Scope {
+        ONEID_LINK_CONFIRM,
         /** {@code appointment/AddRecord} from the Add Appointment popup. */
         APPOINTMENT_ADD,
         /**

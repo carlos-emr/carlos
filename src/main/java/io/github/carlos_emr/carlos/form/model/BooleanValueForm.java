@@ -98,6 +98,23 @@ public interface BooleanValueForm {
         }
     }
 
+    /**
+     * The legacy stem/suffix inventory includes historical options with no input in the editor.
+     * Without a clear list, an absent positive could be an unchecked control or an invisible one.
+     * Require the current editor to confirm any clearing of a stored positive.
+     */
+    private Set<String> confirmedClears(String marker, Set<String> known, Map<String, FormBooleanValue> stored) {
+        if (marker != null) return Set.copyOf(Arrays.asList(marker.split(" ")));
+        var submitted = getBooleanValueMap();
+        for (var entry : stored.entrySet()) {
+            String key = entry.getKey();
+            if (known.contains(key) && Boolean.TRUE.equals(entry.getValue().getValue()) && !submitted.containsKey(key)) {
+                throw new RehabSubmission.Stale();
+            }
+        }
+        return Set.of();
+    }
+
     /** Full HTML posts omit unchecked fields. Never infer that an omitted, unrendered choice was cleared. */
     default void preserveBooleanValues(Properties props, IntFunction<? extends BooleanValueForm> load,
                                        String[] names, String[] suffixes) {
@@ -111,11 +128,11 @@ public interface BooleanValueForm {
             throw new SecurityException("Exact form revision unavailable");
         }
         var groups = groups(names, suffixes);
-        // Already-open legacy pages have no marker and submit the original full set of checked choices.
+        var stored = source.getBooleanValueMap();
         String marker = props.getProperty("__clearedChoices");
-        verifyDiscussionChoices(props, marker, source.getBooleanValueMap());
-        Set<String> cleared = marker == null ? groups.keySet() : Set.copyOf(Arrays.asList(marker.split(" ")));
-        for (var entry : source.getBooleanValueMap().entrySet()) {
+        verifyDiscussionChoices(props, marker, stored);
+        Set<String> cleared = confirmedClears(marker, groups.keySet(), stored);
+        for (var entry : stored.entrySet()) {
             String key = entry.getKey();
             var flag = entry.getValue();
             if (flag.unsupported()) {

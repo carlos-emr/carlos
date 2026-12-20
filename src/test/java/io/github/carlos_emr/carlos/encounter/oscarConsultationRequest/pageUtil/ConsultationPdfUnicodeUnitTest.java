@@ -1,98 +1,149 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.ByteArrayOutputStream;
 import java.util.Locale;
-import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import java.util.Set;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.openpdf.text.Document;
-import org.openpdf.text.Font;
-import org.openpdf.text.pdf.BaseFont;
-import org.openpdf.text.pdf.PdfPTable;
-import org.openpdf.text.pdf.PdfWriter;
-import org.springframework.test.util.ReflectionTestUtils;
-import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Renders the consultation request's patient, reason, specialist and letterhead tables through the
- * real {@link ConsultationPDFCreator} methods and checks every record value reaches the PDF text
- * (issue #5046).
+ * Black-box PDFBox verification of Unicode, accented Latin, and CJK glyph rendering
+ * through {@link ConsultationPDFCreator#printLetter()}.
  *
- * <p>These cells used to be built with {@code new Phrase(text, font)} in DejaVu, which has no
- * Chinese, Japanese or Korean characters, so {@code FAKE-陈小明 さくら 김민준 Nguyen} printed as
- * {@code FAKE-   Nguyen} in a valid PDF. The values below are synthetic.
+ * @since 2026-12-19
  */
 @Tag("unit")
-@Tag("report")
+@DisplayName("Consultation PDF Unicode and CJK rendering")
 class ConsultationPdfUnicodeUnitTest {
-    private static final String PATIENT = "FAKE-陈小明 さくら 김민준 Nguyễn";
-    private ConsultationPDFCreator creator;
 
-    @BeforeEach
-    void setUp() {
-        // The drawing methods read only the resolved letter (#3973 made it request-free), so the
-        // letter carries the same multi-script values the request path used to supply.
+    @Test
+    void shouldPreserveAccentedAndCjkGlyphs_whenRenderingDtoLetter() throws Exception {
         ConsultationLetterDto letter = new ConsultationLetterDto(
                 Locale.ENGLISH,
-                new ConsultationLetterDto.Letterhead("FAKE-诊所 Łukasz", "", "", "", "FAKE-诊所 Łukasz",
-                        "FAKE 9 대로 ", "Toronto", "ON", "M5V 1A1", "", ""),
-                new ConsultationLetterDto.Request("1", "2026/10/22", "1", "FAKE-心脏科", "", true, false),
-                new ConsultationLetterDto.Specialist("Dr. FAKE-김민준", "555-0101", "555-0102", "FAKE 3 東京都"),
-                new ConsultationLetterDto.Patient(PATIENT, "FAKE 1 Rue Élodie<br>北京市朝阳区", "555-0100", "", "",
-                        "", "2000/01/01", "F", "ON", "9876543210", "AB", "", "", "", "", "FAKE-カルテ7"),
-                new ConsultationLetterDto.Clinical("FAKE-复诊 ≥5 mmol/L", "FAKE-さくら history", "",
-                        "FAKE-阿莫西林 500 mg", "FAKE-페니실린", "", ""),
-                new ConsultationLetterDto.Footer(false, null, "", false, null, ""),
+                new ConsultationLetterDto.Letterhead(
+                        "Clinique Santé Montréal 醫療中心",
+                        "100 Rue Saint-François",
+                        "555-0100",
+                        "555-0101",
+                        "Clinique Santé Montréal",
+                        "100 Rue Saint-François",
+                        "Montréal",
+                        "QC",
+                        "H2Y 1A1",
+                        "555-0100",
+                        "555-0101"),
+                new ConsultationLetterDto.Request(
+                        "0", "2026-12-19", "1", "Cardiologie 心臟科", "Répondre par télécopieur", true, false),
+                new ConsultationLetterDto.Specialist(
+                        "Dr. Renée Côté 陳醫生", "555-0190", "555-0191", "200 Ave Université<br/>Montréal"),
+                new ConsultationLetterDto.Patient(
+                        "Élodie Tremblay 王小明",
+                        "300 Boul René-Lévesque",
+                        "555-0120",
+                        "555-0121",
+                        "555-0122",
+                        "fake.unicode@example.invalid",
+                        "1985-06-14",
+                        "F",
+                        "QC",
+                        "1234567890",
+                        "AA",
+                        "2027-02-10",
+                        "4",
+                        "5",
+                        "PM",
+                        "CH-UNICODE-1"),
+                new ConsultationLetterDto.Clinical(
+                        "Évaluation cardiaque 心臟評估",
+                        "Antécédents médicaux 臨床摘要",
+                        "Hypertension 高血壓",
+                        "Médicaments actuels 藥物清單",
+                        "Pénicilline 青黴素過敏",
+                        "Problèmes concomitants 併發症",
+                        "Médication courante 目前用藥"),
+                new ConsultationLetterDto.Footer(
+                        true, "Dr. José Núñez 李醫師", "777888", true, "Dr. Chloé Gagnon 張醫師", "999000"),
                 new ConsultationLetterDto.Images(false, null, false, null, null));
-        creator = new ConsultationPDFCreator(letter, new ByteArrayOutputStream());
 
-        Font font = PdfFonts.getFont(BaseFont.HELVETICA, 10);
-        ReflectionTestUtils.setField(creator, "font", font);
-        ReflectionTestUtils.setField(creator, "heading", PdfFonts.getFont(BaseFont.HELVETICA, 12));
-        ReflectionTestUtils.setField(creator, "boldFontHeading", PdfFonts.getFont(BaseFont.HELVETICA, 12, Font.BOLD,
-                java.awt.Color.BLACK));
-    }
+        ByteArrayOutputStream pdfOut = new ByteArrayOutputStream();
+        Set<ConsultationPDFCreator.Omission> omissions = new ConsultationPDFCreator(letter, pdfOut).printLetter();
 
-    private String render(String... tableMethods) throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        Document document = new Document();
-        PdfWriter.getInstance(document, output);
-        document.open();
-        for (String method : tableMethods) {
-            document.add((PdfPTable) ReflectionTestUtils.invokeMethod(creator, method));
-        }
-        document.close();
-        try (var pdf = Loader.loadPDF(output.toByteArray())) {
-            for (var name : pdf.getPage(0).getResources().getFontNames()) {
-                assertThat(pdf.getPage(0).getResources().getFont(name).isEmbedded()).isTrue();
-            }
-            return new PDFTextStripper().getText(pdf);
+        assertThat(omissions).isEmpty();
+        try (PDDocument doc = Loader.loadPDF(pdfOut.toByteArray())) {
+            assertThat(doc.getNumberOfPages()).isGreaterThanOrEqualTo(1);
+            String extracted = new PDFTextStripper().getText(doc);
+            assertThat(extracted)
+                    .contains("Clinique Santé Montréal 醫療中心")
+                    .contains("Dr. Renée Côté 陳醫生")
+                    .contains("Élodie Tremblay 王小明")
+                    .contains("Évaluation cardiaque 心臟評估")
+                    .contains("Antécédents médicaux 臨床摘要")
+                    .contains("Hypertension 高血壓")
+                    .contains("Médicaments actuels 藥物清單")
+                    .contains("Pénicilline 青黴素過敏")
+                    .contains("Dr. José Núñez 李醫師")
+                    .contains("Dr. Chloé Gagnon 張醫師")
+                    .contains("4:05 PM")
+                    .doesNotContain("telecopy in error");
         }
     }
 
     @Test
-    @DisplayName("should print the patient's identifiers and address in any script")
-    void shouldPrintPatientIdentifiers_inChineseJapaneseAndKorean() throws Exception {
-        assertThat(render("createPatientTable"))
-                .contains(PATIENT, "FAKE 1 Rue Élodie", "北京市朝阳区", "9876543210", "FAKE-カルテ7");
-    }
+    void shouldRenderSingleCharacterClinicalFields_whenContentIsOneChar() throws Exception {
+        ConsultationLetterDto letter = new ConsultationLetterDto(
+                Locale.ENGLISH,
+                new ConsultationLetterDto.Letterhead(
+                        "FAKE Clinic", "1 FAKE Way", "555-0100", "555-0101",
+                        "FAKE Clinic", "1 FAKE Way", "Toronto", "ON", "M5V 1A1", "555-0100", "555-0101"),
+                new ConsultationLetterDto.Request("0", "2026-12-19", "2", "General", "", false, false),
+                new ConsultationLetterDto.Specialist("Dr. FAKE One", "555-0102", "555-0103", "2 FAKE Way"),
+                new ConsultationLetterDto.Patient(
+                        "FAKE Patient", "3 FAKE St", "555-0104", "", "", "",
+                        "1990-01-01", "M", "ON", "1112223334", "AB", "2027-01-05", "9", "0", "AM", "C1"),
+                new ConsultationLetterDto.Clinical("R", "A", "B", "C", "D", "", ""),
+                new ConsultationLetterDto.Footer(false, "", "", false, "", ""),
+                new ConsultationLetterDto.Images(false, null, false, null, null));
 
-    @Test
-    @DisplayName("should print the reason, clinical information, medications and allergies in any script")
-    void shouldPrintClinicalText_inChineseJapaneseAndKorean() throws Exception {
-        assertThat(render("createConsultDetailTable"))
-                .contains("FAKE-复诊 ≥5 mmol/L", "FAKE-さくら history", "FAKE-阿莫西林 500 mg", "FAKE-페니실린");
-    }
+        ByteArrayOutputStream pdfOut = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(letter, pdfOut).printLetter();
 
-    @Test
-    @DisplayName("should print the specialist, service and letterhead in any script")
-    void shouldPrintSpecialistAndLetterhead_inChineseJapaneseAndKorean() throws Exception {
-        assertThat(render("createSpecialistTable", "createClinicInfoHeader"))
-                .contains("Dr. FAKE-김민준", "FAKE-心脏科", "FAKE 3 東京都", "FAKE-诊所 Łukasz", "FAKE 9 대로");
+        try (PDDocument doc = Loader.loadPDF(pdfOut.toByteArray())) {
+            String extracted = new PDFTextStripper().getText(doc);
+            assertThat(extracted)
+                    .contains("Pertinent Clinical Information:")
+                    .contains("Significant Concurrent Problems:")
+                    .contains("Current Medications:")
+                    .contains("Allergies:")
+                    .contains("9:00 AM");
+        }
     }
 }

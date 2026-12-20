@@ -116,9 +116,9 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js" integrity="sha384-/BBVfEDQbeMxjNQxCpr3xEShNY/BR/ch2+UTzEBaEJXNVxudQi7oo1Euqnkr6bG9"></script>
-    <script type="text/javascript"
-            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=4"></script>
-    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=3"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=5" integrity="sha384-cG7+wjV7FVSme034/TkBUDdVsW93qr4mVM+BVLmEHtn35epp+wngIH5/JCBuL3o7"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=1" integrity="sha384-faVmqqRUq9N7KvOll095eLQqgymliuW0YAnLxjOZ6Vf5LpnWP8tr9gOyFtxmS4JN"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
@@ -813,8 +813,10 @@
     const unavailable = document.getElementById('unavailable-choices');
     const captureRevision = bindFormChoiceHistory(document.getElementById('frmP1'), unavailable,
         () => formsTimedAutosaver?.formChangedEvent());
-    let formsTimedAutosaver = unavailable ? null : new FormsTimedAutosave('frmP1', 10000, '<%=request.getContextPath()%>/form/formname', checkMeasures, validationFailedMessage, 'saveMessageDiv', true);
-    if (formsTimedAutosaver) formsTimedAutosaver.captureRevision = captureRevision;
+    let formsTimedAutosaver = unavailable ? null : new RevisionedFormAutosave({
+        formId: 'frmP1', interval: 10000, endpoint: '<%=request.getContextPath()%>/form/formname',
+        validate: checkMeasures, invalidMessage: validationFailedMessage, status: 'saveMessageDiv', captureRevision
+    });
 
     function onSave() {
         if (unavailable || formsTimedAutosaver.manualBlocked()) return false;

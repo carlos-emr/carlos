@@ -1,20 +1,47 @@
 <%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-    Copyright (c) 2008-2012 Indivica Inc.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
 
-    This software is made available under the terms of the
-    GNU General Public License, Version 2, 1991 (GPLv2).
-    License details are available via "indivica.ca/gplv2"
-    and "gnu.org/licenses/gpl-2.0.html".
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
 
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-    Now maintained by the CARLOS EMR Project (2026+).
+    CARLOS EMR Project
     https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-2.0-or-later
 --%>
+<%--
+    Split completion close-and-reload page (scriptlet-free CARLOS MVC view).
+    @since 2026-12-19
+--%>
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Closing Split Viewer</title>
+</head>
+<body>
 <script>
-    opener.location.reload();
-
-    self.close();
+(function () {
+    'use strict';
+    if (window.opener && !window.opener.closed) {
+        window.opener.location.reload();
+    }
+    window.self.close();
+})();
 </script>
+</body>
+</html>

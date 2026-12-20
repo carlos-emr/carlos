@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/model/OneIdBrowserGrant.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 104,
+    "lines": 92.31,
+    "instructions": 89.62,
+    "branches": 100.0,
+    "sourceBlob": "5e33dea38f19682fe8e08fb8b0b882a727ec9a6d"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

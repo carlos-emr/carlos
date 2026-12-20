@@ -111,6 +111,9 @@
 
 	<!-- setup CXF -->
 	<import resource="classpath:spring_ws.xml" />
+	<!-- Ontario ONE ID, CMS, and DHDR integration beans; all beans are lazy-init so BC
+	     deployments and pre-Flyway Ontario installs boot without touching oneid_* tables. -->
+	<import resource="classpath:applicationContextOneId.xml" />
 	<!-- <context:component-scan base-package="io.github.carlos_emr.carlos.commn.dao" /> -->
 	
 	<!-- hibernated DAO -->
@@ -178,7 +181,6 @@
 
         <bean id="queueDocumentLinkDAO" class="io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDaoImpl" autowire="byName"/>
 
-	<bean id="inboxResultsDao" class="io.github.carlos_emr.carlos.commn.dao.InboxResultsDaoImpl" autowire="byName" />
     <bean id="securityDao" class="io.github.carlos_emr.carlos.commn.dao.SecurityDaoImpl" autowire="byName" />
     <bean id="oscarLogDao" class="io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl" autowire="byName" />
     <bean id="providerPreferenceDao" class="io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDaoImpl" autowire="byName" />

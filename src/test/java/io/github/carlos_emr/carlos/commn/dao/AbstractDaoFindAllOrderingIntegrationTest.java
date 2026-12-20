@@ -197,7 +197,7 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
 
             // When
             List<String> visited = traverse(dao, row -> {
-                Integer attachmentId = row.geteReferAttachment().getId();
+                Integer attachmentId = row.getEReferAttachment().getId();
                 String owner = attachmentId.equals(firstId) ? "first" : attachmentId.equals(secondId) ? "second" : "other";
                 return owner + "/" + row.getLabId() + "/" + row.getLabType();
             });
@@ -217,7 +217,7 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             row.setCreated(previous.getCreated());
             entityManager.flush();
             entityManager.clear();
-            var dao = new EReferAttachmentDaoImpl();
+            var dao = new JpaEReferAttachmentDao();
             org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
             var start = new java.util.Date(0L);
             assertThat(dao.getRecentByDemographic(971398, start).getId()).isEqualTo(row.getId());

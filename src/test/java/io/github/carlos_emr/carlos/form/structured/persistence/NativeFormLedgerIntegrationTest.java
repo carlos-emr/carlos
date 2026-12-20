@@ -99,7 +99,7 @@ class NativeFormLedgerIntegrationTest {
         when(privileges.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(privileges.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.86__native_form_ledger.sql")).execute(dataSource);
+                "database/mysql/migration/common/V1.0.59.88__native_form_ledger.sql")).execute(dataSource);
         jdbc.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
         jdbc.update("INSERT INTO demographic VALUES (11), (12)");
         jdbc.execute("CREATE TABLE formExample (id INT PRIMARY KEY, demographic_no INT NOT NULL)");
@@ -134,7 +134,7 @@ class NativeFormLedgerIntegrationTest {
         ledger.save(actor, command, () -> append(51));
         jdbc.execute("DROP TABLE native_form_note");
         var migration = new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.86__native_form_ledger.sql"));
+                "database/mysql/migration/common/V1.0.59.88__native_form_ledger.sql"));
         migration.execute(dataSource);
         migration.execute(dataSource);
         assertThat(ledger.provenance(actor, TABLE, 11, 51)).contains(RELEASE);

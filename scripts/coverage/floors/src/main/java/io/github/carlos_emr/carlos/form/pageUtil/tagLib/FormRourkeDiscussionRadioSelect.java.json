@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/tagLib/FormRourkeDiscussionRadioSelect.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 83.61,
+    "instructions": 86.7,
+    "branches": 70.83,
+    "sourceBlob": "84ce6df1a399508d5ed184c60ef8871d0f8a9d5b"
+  },
+  "evidenceSha256": "369c8818a7338fb26154e63ced6fb955cafc6d6365b3ce6ed5494a48276da601"
+}

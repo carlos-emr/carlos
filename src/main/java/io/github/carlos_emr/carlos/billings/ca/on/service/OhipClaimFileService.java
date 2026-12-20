@@ -1551,7 +1551,7 @@ public class OhipClaimFileService {
         String home_dir;
         home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
         // PathValidationUtils for consistency with the rest of the billing
-        // module (MoveMohFiles2Action, BillingDocumentErrorReportUpload2Action).
+        // module (OnMohFiles2Action, BillingDocumentErrorReportUpload2Action).
         // The filenames here are server-derived (not user input) so the
         // immediate risk is low; the validation closes any path-traversal
         // hole that would surface if a future caller wired filename through

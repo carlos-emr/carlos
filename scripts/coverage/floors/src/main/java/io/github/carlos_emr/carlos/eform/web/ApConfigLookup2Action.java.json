@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookup2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 101,
+    "lines": 88.12,
+    "instructions": 91.35,
+    "branches": 68.92,
+    "sourceBlob": "d783412426fefd25ef31ff4db60460f181c30b66"
+  },
+  "evidenceSha256": "f09a05c39f5148796d7491f79f2304c4b853dbd48c4d1867c31d76ae880411a3"
+}

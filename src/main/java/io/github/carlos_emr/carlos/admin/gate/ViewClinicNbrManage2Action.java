@@ -7,41 +7,135 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.admin.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.gate.ClinicNbrManageViewModel.ClinicNbrOptionDto;
+import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
+import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 
 /**
- * View gate for {@code admin/clinicNbrManage.jsp}. Enforces {@code _admin}
- * {@code r} privilege before forwarding to the JSP at its
- * {@code /WEB-INF/jsp/admin/} location. Part of the admin module
- * security-hardening migration (defense in depth; matches the 2Action
- * gate pattern from #1109, #1629, #1632, #1644, #1662, #1663).
+ * Struts 7 Pattern-2 view gate for {@code /WEB-INF/jsp/admin/clinicNbrManage.jsp}.
  *
- * @since 2026-04-13
+ * <p>Verifies {@code _admin} read privilege before reading {@link ClinicNbrDao} and projects active
+ * clinic NBR entities into an immutable {@link ClinicNbrManageViewModel}.</p>
+ *
+ * @since 2026-12-19
  */
-public final class ViewClinicNbrManage2Action extends ActionSupport {
+@Component(ViewClinicNbrManage2Action.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class ViewClinicNbrManage2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    /** Spring prototype bean identifier for Struts dispatch. */
+    public static final String SPRING_BEAN_NAME = "viewClinicNbrManage2Action";
 
+    /** Request attribute name holding the immutable view model. */
+    public static final String VIEW_MODEL_ATTR = "clinicNbrManageViewModel";
+
+    /** Request attribute name holding the session-derived role identifier for JSP checks. */
+    public static final String ROLE_NAME_ATTR = "roleName";
+
+    /** Request attribute name holding the resolved ISO language code for {@code <html lang>}. */
+    public static final String PAGE_LANG_ATTR = "pageLang";
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ClinicNbrDao clinicNbrDao;
+
+    /**
+     * Fallback no-arg constructor for Struts instantiation paths without Spring constructor wiring.
+     */
+    public ViewClinicNbrManage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ClinicNbrDao.class));
+    }
+
+    /**
+     * Constructor-injected entry point for Spring prototype creation and unit testing.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege verification collaborator
+     * @param clinicNbrDao ClinicNbrDao clinic NBR repository
+     */
+    @Autowired
+    public ViewClinicNbrManage2Action(
+            SecurityInfoManager securityInfoManager,
+            ClinicNbrDao clinicNbrDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.clinicNbrDao = clinicNbrDao;
+    }
+
+    /**
+     * Authorizes the viewer, assembles the immutable {@link ClinicNbrManageViewModel}, and forwards
+     * to the clinic NBR administration view.
+     *
+     * @return String {@link #SUCCESS} when authorized
+     * @throws SecurityException if the viewer lacks {@code _admin} read privilege
+     */
     @Override
-    public String execute() throws Exception {
+    public String execute() {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
+
+        List<ClinicNbr> records = clinicNbrDao.findAll();
+        List<ClinicNbrOptionDto> options = new ArrayList<>();
+        if (records != null) {
+            for (ClinicNbr record : records) {
+                if (record != null && record.getId() != null) {
+                    options.add(new ClinicNbrOptionDto(
+                            record.getId(),
+                            record.getNbrValue(),
+                            record.getNbrString()));
+                }
+            }
+        }
+
+        java.util.Date startTimeDate = CarlosProperties.getInstance().getStartTime();
+        String startTime = startTimeDate != null ? startTimeDate.toString() : "";
+        ClinicNbrManageViewModel viewModel = new ClinicNbrManageViewModel(startTime, options);
+        request.setAttribute(VIEW_MODEL_ATTR, viewModel);
+
+        HttpSession session = request.getSession(false);
+        Object userRole = session != null ? session.getAttribute("userrole") : null;
+        Object user = session != null ? session.getAttribute("user") : null;
+        String roleName = (userRole != null ? userRole.toString() : "")
+                + ","
+                + (user != null ? user.toString() : "");
+        request.setAttribute(ROLE_NAME_ATTR, roleName);
+
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
+        request.setAttribute(PAGE_LANG_ATTR, locale.getLanguage());
 
         return SUCCESS;
     }

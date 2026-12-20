@@ -55,15 +55,17 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(528);
+        assertThat(catalogue.tables()).hasSize(546);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(478, 508);
+                .containsExactly(496, 508);
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
-                "mobile_revocation")) {
+                "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
+                "dhdr_config", "dhdr_transaction_log", "cms_context_session")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         }
         assertThat(catalogue.tables())
+                .containsEntry("formInvoice", CdsExportSourceCatalogue.Disposition.DOCUMENT)
                 .containsEntry("native_form_ledger", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
                 .containsEntry("native_form_note", CdsExportSourceCatalogue.Disposition.DOCUMENT)
                 .containsEntry("AppointmentSearch", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
@@ -133,8 +135,12 @@ class CdsExportSourceCatalogueUnitTest {
         var catalogue = CdsExportSourceCatalogue.current();
         // Encounter forms are now exported as data summaries (decision 6) and keep their scope.
         assertThat(catalogue.patientScopes().get("form2MinWalk")).containsExactly("demographic_no");
+        assertThat(catalogue.patientScopes().get("formInvoice")).containsExactly("demographic_no");
         assertThat(catalogue.patientScopes().get("native_form_note")).containsExactly("demographic_no");
         assertThat(catalogue.patientScopes()).doesNotContainKey("native_form_ledger");
+        assertThat(catalogue.required(Set.of(CdsCategory.REPORTS)))
+                .contains("formInvoice", "native_form_note")
+                .doesNotContain("native_form_ledger");
         assertThat(catalogue.tables().get("form2MinWalk"))
                 .isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
         // The Disease Registry is now exported as ProblemList; the legacy pre-prevention

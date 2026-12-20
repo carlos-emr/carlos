@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 225,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 54,
-    "sourceBlob": "da45b3808b01859ac924763e8d7440cee88e845e"
+    "sourceBlob": "2bb4dc1d4c1c3da0bd7118236e0d5aade24faab8"
   },
-  "evidenceSha256": "63f706da1f66013da0a09a28b15efa3dc94712d6d32cb096e1833dfd12a22f4c"
+  "evidenceSha256": "c3482ed2219e97816d6772037ce99ebdaf7e2c0e88fe6b9ebdf0ac944be05563"
 }

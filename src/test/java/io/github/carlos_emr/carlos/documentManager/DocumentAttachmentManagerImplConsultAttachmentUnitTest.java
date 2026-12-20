@@ -19,7 +19,7 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
-import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -270,7 +270,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         when(consultDocsDao.findByRequestIdDocTypeForUpdate(456, "D")).thenReturn(List.of(legacy));
         when(consultDocsDao.findByRequestIdDocNoDocType(456, 555, "D")).thenReturn(List.of(legacy));
         registerMock(EReferAttachmentDataDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
-        registerMock(EReferAttachmentDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDaoImpl.class));
+        registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             manager.attachToConsult(loggedInInfo, DocumentType.DOC, new String[0], "999", 456, 123, true);
             ocean.verify(() -> OceanEReferralAttachmentUtil.detachOceanEReferralConsult("555", 123, "D"));
@@ -471,7 +471,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         when(routing.findByLabNoAndLabType(30, "HL7")).thenReturn(List.of(
                 new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(30, "HL7", 123)));
         registerMock(EReferAttachmentDataDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
-        registerMock(EReferAttachmentDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDaoImpl.class));
+        registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             manager.attachToConsult(loggedInInfo, DocumentType.LAB, new String[]{"HL7:30"}, "999", 456, 123, true);
             ocean.verify(() -> OceanEReferralAttachmentUtil.attachOceanEReferralConsult("30", 123, "L"));
@@ -494,7 +494,7 @@ class DocumentAttachmentManagerImplConsultAttachmentUnitTest extends CarlosUnitT
         when(routing.findByLabNoAndLabType(30, "MDS")).thenReturn(List.of(
                 new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(30, "MDS", 123)));
         registerMock(EReferAttachmentDataDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDataDaoImpl.class));
-        registerMock(EReferAttachmentDaoImpl.class, org.mockito.Mockito.mock(EReferAttachmentDaoImpl.class));
+        registerMock(EReferAttachmentDao.class, org.mockito.Mockito.mock(EReferAttachmentDao.class));
         try (MockedStatic<OceanEReferralAttachmentUtil> ocean = mockStatic(OceanEReferralAttachmentUtil.class)) {
             assertThatThrownBy(() -> manager.attachToConsult(loggedInInfo, DocumentType.LAB,
                     new String[]{"MDS:30"}, "999", 456, 123, true)).isInstanceOf(IllegalArgumentException.class);

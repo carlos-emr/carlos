@@ -407,8 +407,8 @@ front_door_listening() {
 # Compare the nginx limit_req_zone / limit_conn_zone declarations recorded by
 # preinst before dpkg unpacked the new conffiles against the live http-level
 # files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
-# before 2026.08 did not ship, then carlos-emr-limits-missing.conf, which
-# reconcile_nginx_missing_zones() writes).
+# before 2026.08 did not ship, then carlos-emr-oneid-http.conf, then
+# carlos-emr-limits-missing.conf, which reconcile_nginx_missing_zones() writes).
 # Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
 # its key expression changes (for example $binary_remote_addr ->
 # $carlos_rate_limit_key) and silently keeps serving the old configuration.
@@ -417,6 +417,7 @@ front_door_listening() {
 nginx_limit_zones_changed() {
     limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
     site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
+    oneid_http_conf="${CARLOS_NGINX_ONEID_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-oneid-http.conf}"
     missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     if [ ! -r "${state_file}" ]; then
@@ -433,6 +434,10 @@ nginx_limit_zones_changed() {
         if [ -r "${site_http_conf}" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
                 "${site_http_conf}" 2>/dev/null || true
+        fi
+        if [ -r "${oneid_http_conf}" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
+                "${oneid_http_conf}" 2>/dev/null || true
         fi
         if [ -r "${missing_zones_conf}" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' \
@@ -829,6 +834,8 @@ case "$1" in
             install -d -m 0700 -o carlos-backup -g adm /var/log/carlos-emr/backup-state
             install -d -m 0700 -o carlos-backup -g carlos-backup /var/backups/carlos-emr
             install -d -m 0750 -o root -g www-data "${CONF_DIR}/tls"
+            # The ONE ID keystore directory (mirrors the tmpfiles entry).
+            install -d -m 0700 -o carlos -g carlos "${CONF_DIR}/oneid-keystores"
             install -d -m 0700 -o carlos-render -g carlos-render "${STATE}/renderer"
         fi
 

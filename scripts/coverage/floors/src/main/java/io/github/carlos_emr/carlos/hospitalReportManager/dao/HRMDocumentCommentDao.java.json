@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentCommentDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 85.71,
+    "instructions": 92.31,
+    "branches": 50.0,
+    "sourceBlob": "b04475c19af7fb5ff82490d2830345c8f704541f"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

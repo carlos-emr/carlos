@@ -138,7 +138,8 @@ class Rourke2017ChoicesUnitTest {
         var recorded = source(NO, 1);
         assertThat(append(recorded, "5", "").getBooleanValue(NO)).isTrue();
         assertThat(append(recorded, "5", NO).getBooleanValueMap()).doesNotContainKey(NO);
-        assertThat(append(recorded, "5").getBooleanValueMap()).doesNotContainKey(NO);
+        // A markerless omission alone cannot distinguish a deliberate clear from an unrendered choice.
+        assertThatThrownBy(() -> append(recorded, "5")).isInstanceOf(RehabSubmission.Stale.class);
         assertThat(append(source(NO, 0), "5", "").getBooleanValue(NO)).isFalse();
         String hidden = "p1_alcoholNotDiscussed";
         assertThat(append(source(hidden, 1), "5", "").getBooleanValue(hidden)).isTrue();

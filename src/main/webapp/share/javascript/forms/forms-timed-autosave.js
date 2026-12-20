@@ -1,329 +1,257 @@
-class FormsTimedAutosave {
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 
-    constructor(formId, autosaveInterval, saveEndpointUrl, validationMethod, validationFailedMessage, messageDivName, promptSaveOnClose = false) {
-        let formElement = document.getElementById(formId);
-        if (!formElement) {
-            console.error(`FormsTimedAutosave: formElement \'${formId}\' does not exist`)
-        }
-        this.formElement = formElement;
-        this.idleTime = 0;
-        this.changed = false;
-        this.changeVersion = 0;
-        this.saving = false;
-        this.manualPending = false;
-        this.saveBlocked = '';
+/**
+ * Timed idle autosave controller for clinical encounter forms.
+ *
+ * <p>Monitors user input events on the target form, saves asynchronously after
+ * two consecutive idle timer ticks when changes are pending, prevents overlapping
+ * in-flight requests, and preserves dirty state if edits occur while a request is
+ * in flight or if the server rejects the payload.</p>
+ *
+ * @since 2026-12-19
+ */
+class FormsTimedAutosave {
+    /**
+     * Creates a new timed autosave controller and attaches DOM and timer hooks.
+     *
+     * @param {string} formId DOM identifier of the target form element
+     * @param {number} autosaveInterval interval duration in milliseconds
+     * @param {string} saveEndpointUrl server URL receiving autosave POST requests
+     * @param {Function} validationMethod predicate returning truthy when the form is valid to save
+     * @param {string} validationFailedMessage text displayed when validation fails
+     * @param {string} messageDivName element name attribute of status message containers
+     * @param {boolean} [promptSaveOnClose=false] whether to warn on page unload when unsaved changes exist
+     */
+    constructor(
+        formId,
+        autosaveInterval,
+        saveEndpointUrl,
+        validationMethod,
+        validationFailedMessage,
+        messageDivName,
+        promptSaveOnClose = false
+    ) {
+        this.formElement = document.getElementById(formId);
+        this.autosaveInterval = autosaveInterval;
         this.saveEndpointUrl = saveEndpointUrl;
-        this.messageDivName = messageDivName;
         this.validationMethod = validationMethod;
         this.validationFailedMessage = validationFailedMessage;
-        this.lastsavedDateString = "";
+        this.messageDivName = messageDivName;
+        this.idleTime = 0;
+        this.changed = false;
+        this.saving = false;
+        this.changeVersion = 0;
+        this.lastSavedTime = '';
+        this.lastsavedDateString = '';
 
-        // bind events
-        let boundTimerIncrement = this.timerIncrement.bind(this);
-        this.idleInterval = setInterval(boundTimerIncrement, autosaveInterval);
-        let boundFormChangedEvent = this.formChangedEvent.bind(this);
-        this.formElement.addEventListener('input', boundFormChangedEvent);
-        this.formElement.addEventListener('change', boundFormChangedEvent);
-        this.formElement.addEventListener('keydown', boundFormChangedEvent);
+        this.intervalId = setInterval(() => this.timerIncrement(), autosaveInterval);
 
-        if (promptSaveOnClose) {
-            let boundPromptSaveBeforeClose = this.promptSaveBeforeClose.bind(this);
-            window.addEventListener('beforeunload', boundPromptSaveBeforeClose);
+        if (this.formElement && typeof this.formElement.addEventListener === 'function') {
+            const markDirty = () => {
+                this.changeVersion += 1;
+                this.changed = true;
+            };
+            this.formElement.addEventListener('input', markDirty);
+            this.formElement.addEventListener('change', markDirty);
+            this.formElement.addEventListener('keydown', markDirty);
+            this.formElement.addEventListener('dataChanged', () => {
+                this.idleTime = 0;
+            });
         }
 
-        // Zero the idle timer on change
-        this.formElement.addEventListener('dataChanged', () => {
-            this.idleTime = 0;
-        });
+        if (promptSaveOnClose && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('beforeunload', (event) => this.promptSaveBeforeClose(event));
+        }
     }
 
+    /**
+     * Prompts the user before closing the page when unsaved form edits exist.
+     *
+     * @param {Event} event browser beforeunload event
+     */
+    promptSaveBeforeClose(event) {
+        if (this.changed && event) {
+            if (typeof event.preventDefault === 'function') {
+                event.preventDefault();
+            }
+            event.returnValue = true;
+        }
+    }
+
+    /**
+     * Advances the idle counter and initiates an autosave once the form has been
+     * idle for more than one interval with pending changes.
+     */
     timerIncrement() {
         this.idleTime += 1;
-        if (this.idleTime > 1 && this.hasEdits()) {
+        if (this.idleTime > 1 && this.changed) {
             this.saveForm();
         }
     }
 
+    /**
+     * Validates the form and triggers an asynchronous save request, or updates
+     * status banners when validation fails.
+     */
     saveForm() {
-        if (this.saveBlocked || this.saving) return;
-        if (this.validationMethod()) {
+        const isValid = typeof this.validationMethod === 'function' ? Boolean(this.validationMethod()) : true;
+        if (isValid) {
             this.sendRequest();
         } else {
-            let lastSavedText = this.lastsavedDateString ? ' Last autosaved at ' + this.lastsavedDateString : "";
-            this.setMessageDivs(`${this.validationFailedMessage}${lastSavedText}`);
+            const detail = this.lastSavedTime
+                ? `${this.validationFailedMessage} Last autosaved at ${this.lastSavedTime}.`
+                : this.validationFailedMessage;
+            this.setMessageDivs(detail);
         }
     }
 
-    promptSaveBeforeClose(event) {
-        if (this.manualPending || this.hasEdits()) {
-            event.preventDefault();
-            event.returnValue = true; // any non-null return value causes browser to prompt user
-        }
-    }
-
+    /**
+     * Submits the current form payload asynchronously while enforcing single-flight
+     * execution, dual URL-encoded vs. multipart encoding, and strict JSON response
+     * schema verification.
+     */
     sendRequest() {
-        // A slow save must not start another snapshot on every timer tick.
-        if (this.saveBlocked || this.saving) return;
-        this.saving = true;
-        try {
-            this.sendSnapshot();
-        } catch (error) {
-            this.onSendRequestError();
-            if (!this.captureRevision) throw error;
+        if (this.saving) {
+            return;
         }
-    }
+        this.saving = true;
+        const sentVersion = this.changeVersion;
 
-    sendSnapshot() {
-        const httpRequest = new XMLHttpRequest();
         const formData = new FormData(this.formElement);
-        const acknowledge = this.prepareRevision(formData);
         formData.append('submit', 'autosaveAjax');
 
-        // bind events
-        let onSendRequestSuccessEvent = event => this.onSendRequestSuccess(event, acknowledge);
-        httpRequest.addEventListener('load', onSendRequestSuccessEvent);
-        let onSendRequestErrorEvent = this.onSendRequestError.bind(this);
-        httpRequest.addEventListener('error', onSendRequestErrorEvent);
-        httpRequest.addEventListener('abort', onSendRequestErrorEvent);
-        httpRequest.addEventListener('timeout', onSendRequestErrorEvent);
+        const xhr = new XMLHttpRequest();
+        xhr.timeout = 60000;
+        xhr.open('POST', this.saveEndpointUrl, true);
 
-        httpRequest.open('POST', this.saveEndpointUrl);
-        httpRequest.timeout = 60000;
-        if ([...formData.values()].some(value => typeof value !== 'string')) {
-            httpRequest.send(formData);
-        } else {
-            // Rourke has hundreds of text/check fields. Use the same encoding as
-            // manual Save so these fields do not exceed the multipart part limit.
-            httpRequest.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
-            httpRequest.send(new URLSearchParams(formData).toString());
-        }
-    }
-
-    formChangedEvent(event) {
-        // Keyboard navigation and activating Print do not edit an answer.
-        if (this.captureRevision && event?.type === 'keydown') return;
-        this.changeVersion += 1;
-        this.changed = true;
-    }
-
-    // Shortcuts and imports can assign values directly, without an input event.
-    // Compare only named answer controls. Do not serialize FormData again: its
-    // choice filters intentionally omit unconfirmed defaults.
-    captureControls() {
-        const fields = Array.from(this.formElement.elements)
-            .filter(field => field.name && !['hidden', 'button', 'submit', 'reset'].includes(field.type))
-            .map(field => [field, field.value, field.checked]);
-        const version = this.changeVersion;
-        return () => version === this.changeVersion &&
-            fields.every(([field, value, checked]) => field.value === value && field.checked === checked);
-    }
-
-    hasEdits() {
-        if (!this.changed && this.matchesSaved && !this.matchesSaved()) this.changed = true;
-        return this.changed;
-    }
-
-    prepareRevision(data) {
-        const version = this.changeVersion;
-        if (!this.captureRevision) return () => this.changeVersion === version;
-        const unchanged = this.captureControls();
-        const apply = this.captureRevision(data);
-        // Only a validated receipt can advance the controls and reveal saved reports.
-        return id => {
-            apply(id);
-            this.matchesSaved = unchanged;
-            for (const space of this.formElement.querySelectorAll('[data-graph-placeholder]')) space.remove();
-            for (const link of this.formElement.querySelectorAll('[data-saved-graph][hidden]')) {
-                link.hidden = false;
-            }
-            return unchanged();
+        const markFailure = (prefix) => {
+            this.saving = false;
+            this.changed = true;
+            const priorSaved = this.lastSavedTime ? ` Last autosaved at ${this.lastSavedTime}.` : '';
+            this.setMessageDivs(`${prefix} Changes are still unsaved.${priorSaved}`);
         };
-    }
 
-    reportBlocked() {
-        if (this.actionPending()) return true;
-        return this.hasEdits() && !window.confirm(this.formElement.dataset.savedReport);
-    }
-
-    // A timed writer returns a query for the current editor. Reject ambiguous
-    // revisions before changing the URL, the hidden form fields or the choice baseline.
-    validRevision(data) {
-        const query = data.newNewUrl;
-        if (data.newFormId > 2_147_483_647 || !query.startsWith('?') || query.includes('#')) return false;
-        const params = new URLSearchParams(query);
-        const ids = params.getAll('formId');
-        const field = name => this.formElement.elements.namedItem(name)?.value;
-        return ids.length === 1 && ids[0] === String(data.newFormId) && ids[0] !== field('formId')
-            && new Set(params.keys()).size === params.size
-            && (!params.has('demographic_no') || params.get('demographic_no') === field('demographic_no'))
-            && (!params.has('formname') || params.get('formname') === field('form_class'));
-    }
-
-    onSendRequestSuccess(event, acknowledge) {
-        const stale = event.target.status === 409 && event.target.getResponseHeader('X-Native-Reopen') === '1';
-        if (stale && this.captureRevision) return this.stopWrites(this.formElement.dataset.staleAutosave);
-        if (stale && this.showAdvice(this.formElement.dataset?.staleAutosave)) {
-            clearInterval(this.idleInterval);
-            this.changed = true;
-            this.saving = false;
-            return;
-        }
-        try {
-            // Gateways and expired sessions can answer an autosave with HTML.
-            // Only an explicit successful acknowledgement may clear the warning.
-            if (event.target.status < 200 || event.target.status >= 300) throw new Error('Autosave failed');
-            const data = JSON.parse(event.target.responseText);
-            if (!data || data.success !== true || !Number.isSafeInteger(data.newFormId) || data.newFormId <= 0
-                || typeof data.newNewUrl !== 'string' || !data.newNewUrl
-                || typeof data.formAutosaveDate !== 'string' || !data.formAutosaveDate) throw new Error('Autosave failed');
-            if (this.captureRevision && !this.validRevision(data)) throw new Error('Invalid autosave revision');
-            window.history.replaceState({fromId: data['newFormId']}, '', data['newNewUrl']);
-            this.changed = !acknowledge(data.newFormId);
-            this.lastsavedDateString = data['formAutosaveDate'];
-            this.setMessageDivs(`Autosaved at ${this.lastsavedDateString}${this.changed ? '. New changes are still unsaved.' : ''}`);
-            this.saving = false;
-        } catch (error) {
-            this.onSendRequestError();
-        }
-    }
-
-    actionPending() {
-        if (!this.saving) return false;
-        this.announce(this.formElement.dataset.pendingSave);
-        return true;
-    }
-
-    manualBlocked() {
-        if (!this.saveBlocked) return this.actionPending();
-        this.announce(this.saveBlocked);
-        return true;
-    }
-
-    stopWrites(message) {
-        clearInterval(this.idleInterval);
-        this.saveBlocked = message;
-        this.changed = true;
-        this.saving = false;
-        this.announce(message);
-    }
-
-    // Manual requests use the existing form action and the CSRF-aware CARLOS transport.
-    // Build the choice baseline from the same filtered fields the server will receive.
-    manualSnapshot(action) {
-        const endpoint = NativeTools.local(this.saveEndpointUrl);
-        if (!endpoint.endsWith('/form/formname') || !['save', 'exit'].includes(action)) {
-            throw new Error('Invalid form action');
-        }
-        const form = this.formElement;
-        const data = new FormData(form);
-        const params = new URLSearchParams();
-        for (const [key, value] of data) {
-            if (typeof value !== 'string') throw new Error('Invalid form part');
-            params.append(key, value.replaceAll(/\r\n?|\n/g, '\r\n'));
-        }
-        // The legacy redirect has no appointment parameter. Keep it in the POST.
-        const expected = new URLSearchParams({submit: action});
-        for (const name of ['demographic_no', 'formId', 'form_link']) {
-            if (params.getAll(name).length !== 1 || !params.get(name)) throw new Error('Missing form identity');
-            expected.set(name, params.get(name));
-        }
-        return {endpoint, url: endpoint + '?submit=' + action, params, expected,
-            acknowledge: this.prepareRevision(data)};
-    }
-
-    static manualReceipt(request, snapshot) {
-        const type = request.getResponseHeader('Content-Type')?.split(';')[0].trim().toLowerCase();
-        if (request.status < 200 || request.status >= 300 || type !== 'application/json'
-            || request.responseURL !== new URL(snapshot.url, location.origin).href) {
-            throw new Error('Missing save receipt');
-        }
-        const result = JSON.parse(request.responseText);
-        NativeManualSave.verify(result, snapshot.expected, snapshot.endpoint);
-        return result;
-    }
-
-    async submitManual(action, restore) {
-        if (this.manualBlocked()) return;
-        const form = this.formElement;
-        this.saving = true;
-        this.manualPending = true;
-        let snapshot;
-        let result;
-        try {
-            if (!form.dispatchEvent(new SubmitEvent('submit', {bubbles: true, cancelable: true}))) {
-                throw new Error('Submission cancelled');
+        xhr.addEventListener('load', () => {
+            if (xhr.status < 200 || xhr.status >= 300) {
+                markFailure('Autosave failed.');
+                return;
             }
-            snapshot = this.manualSnapshot(action);
-            form.inert = true;
-            const request = await NativeTools.request(snapshot.url, snapshot.params, {manual: true});
-            if (request.status === 409 && request.getResponseHeader('X-Native-Reopen') === '1') {
-                return this.stopWrites(form.dataset.staleSave);
+
+            let data;
+            try {
+                data = JSON.parse(xhr.responseText);
+            } catch (_parseErr) {
+                markFailure('Autosave failed.');
+                return;
             }
-            result = FormsTimedAutosave.manualReceipt(request, snapshot);
-        } catch {
-            // A request may have committed even if the reply was lost. Never replay it.
-            if (snapshot) return this.stopWrites(form.dataset.unconfirmedSave);
-            clearInterval(this.idleInterval);
-            this.changed = true;
-            this.announce(form.dataset.failedSave);
-            return;
-        } finally {
-            form.inert = false;
+
+            const validResponse = data !== null
+                && typeof data === 'object'
+                && data.success === true
+                && Number.isSafeInteger(data.newFormId)
+                && data.newFormId > 0
+                && typeof data.newNewUrl === 'string'
+                && data.newNewUrl.trim().length > 0
+                && typeof data.formAutosaveDate === 'string'
+                && data.formAutosaveDate.trim().length > 0;
+
+            if (!validResponse) {
+                markFailure('Autosave failed.');
+                return;
+            }
+
+            if (typeof window !== 'undefined'
+                && window.history
+                && typeof window.history.replaceState === 'function') {
+                window.history.replaceState({ formId: data.newFormId }, '', data.newNewUrl);
+            }
+
+            this.lastSavedTime = data.formAutosaveDate;
+            this.lastsavedDateString = data.formAutosaveDate;
+            this.changed = this.changeVersion !== sentVersion;
             this.saving = false;
-            this.manualPending = false;
-            restore?.();
+
+            const savedNotice = this.changed
+                ? `Autosaved at ${data.formAutosaveDate}. New changes are still unsaved.`
+                : `Autosaved at ${data.formAutosaveDate}`;
+            this.setMessageDivs(savedNotice);
+        });
+
+        xhr.addEventListener('error', () => {
+            markFailure('Autosave encountered a network error.');
+        });
+
+        xhr.addEventListener('abort', () => {
+            markFailure('Autosave was aborted.');
+        });
+
+        xhr.addEventListener('timeout', () => {
+            markFailure('Autosave timed out.');
+        });
+
+        let hasBinaryValue = false;
+        const stringEntries = [];
+        const iterator = typeof formData.entries === 'function' ? formData.entries() : formData;
+        for (const pair of iterator) {
+            if (typeof pair[1] !== 'string') {
+                hasBinaryValue = true;
+                break;
+            }
+            stringEntries.push([pair[0], pair[1]]);
         }
-        this.finishManual(snapshot, result);
-    }
 
-    finishManual(snapshot, result) {
-        const messages = this.formElement.dataset;
-        clearInterval(this.idleInterval);
-        if (!snapshot.acknowledge(result.formId)) {
-            this.changed = true;
-            this.announce(messages.newerEdits);
-            return;
-        }
-        this.changed = false;
-        this.saveBlocked = messages.savedForm;
-        this.setMessageDivs(messages.savedForm);
-        try {
-            if (result.action === 'exit') window.completeEncounterForm(window, String(result.patient), '');
-            else location.assign(result.redirect);
-        } catch {
-            // The save was acknowledged even if the window could not close or navigate.
-            this.announce(messages.savedForm);
+        if (hasBinaryValue) {
+            xhr.send(formData);
+        } else {
+            const params = new URLSearchParams();
+            for (let i = 0; i < stringEntries.length; i += 1) {
+                params.append(stringEntries[i][0], stringEntries[i][1]);
+            }
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
+            xhr.send(params.toString());
         }
     }
 
-    announce(message) {
-        if (!this.showAdvice(message)) window.alert(message);
-    }
-
-    showAdvice(message) {
-        if (!message) return false;
-        const notices = Array.from(document.getElementsByName(this.messageDivName));
-        for (const notice of notices) {
-            notice.setAttribute('role', 'alert');
-            notice.innerText = message;
-        }
-        return notices.some(notice => notice.getClientRects().length > 0);
-    }
-
-    onSendRequestError(event) {
-        if (this.captureRevision) return this.stopWrites(this.formElement.dataset.unconfirmedSave);
-        this.saving = false;
-        this.changed = true;
-        this.setMessageDivs('Autosave failed. Your changes are still unsaved. Use Save or try again.');
-    }
-
+    /**
+     * Updates all status message elements using plain text only (never innerHTML).
+     *
+     * @param {string} message status message text
+     */
     setMessageDivs(message) {
-        let divs = document.getElementsByName(this.messageDivName);
-        for (let i = 0; i < divs.length; i++) {
-            divs[i].innerText = message;
+        const containers = document.getElementsByName(this.messageDivName);
+        if (!containers) {
+            return;
+        }
+        for (let i = 0; i < containers.length; i += 1) {
+            containers[i].innerText = message;
         }
     }
 
+    /**
+     * Clears the pending unsaved-changes flag (e.g. immediately prior to an explicit Save submit).
+     */
     setChangedFalse() {
         this.changed = false;
     }

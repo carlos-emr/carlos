@@ -108,6 +108,13 @@ R! /var/backups/carlos-emr/work
 # privileges; the application uid has no path to it at all.
 d /etc/carlos-emr/tls                             0750 root          www-data -
 
+# The packaged place for Ontario ONE ID private keystores (signing, JWE
+# decryption, gateway mTLS): point oneid.keystore.dir here. The ONE ID
+# administration page writes keystores into it, so carlos-emr.service grants
+# write access to it, and the nightly `files` snapshot carries it. Nothing
+# else in the service may write under /etc.
+d /etc/carlos-emr/oneid-keystores                 0700 carlos        carlos -
+
 # --- OSCAR 19 clinic import (experimental) ----------------------------------
 # 0700, not 0750: the import state dir holds the carry-secret properties
 # fragment and the break-glass credential notes.

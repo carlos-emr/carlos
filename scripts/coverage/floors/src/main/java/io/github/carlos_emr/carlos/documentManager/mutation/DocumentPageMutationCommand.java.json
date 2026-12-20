@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/mutation/DocumentPageMutationCommand.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 95.24,
+    "instructions": 96.61,
+    "branches": 75.0,
+    "sourceBlob": "c1143e7770849c784649e5c95dd63667f34056e4"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

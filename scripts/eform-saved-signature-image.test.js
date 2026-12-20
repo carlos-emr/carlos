@@ -37,15 +37,17 @@ function render(contextPath) {
   const script = jsp
     .replace(/<%--[\s\S]*?--%>/g, '')
     .replace(/<%@[\s\S]*?%>/g, '')
-    .replaceAll('<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>',
+    .replaceAll('${carlos:forJavaScript(pageContext.request.contextPath)}',
       forJavaScript(contextPath))
     .replace(/<%[\s\S]*?%>/g, '')
     // Only the tags that print nothing: a message without var= would write text into the script.
     .replace(/<fmt:(?:setLocale|setBundle)\b[^>]*\/>/g, '')
     .replace(/<fmt:message\b[^>]*\bvar="[^"]+"[^>]*\/>/g, '')
+    .replace(/<c:if\s+test="\$\{(?:not empty requestScope\.bundleLocale|requestScope\.eformSignatureEnabled)\}">/g, '')
+    .replace(/<\/c:if>/g, '')
     .replaceAll('${carlos:forJavaScript(signatureNotShownNote)}', NOTE)
     .replaceAll('${carlos:forJavaScript(signatureNotAddedNote)}', NOT_ADDED);
-  assert.doesNotMatch(script, /<%|<fmt:|\$\{/, 'the library carries a server expression this test does not render');
+  assert.doesNotMatch(script, /<%|<fmt:|<c:|\$\{/, 'the library carries a server expression this test does not render');
   return script;
 }
 
@@ -56,6 +58,13 @@ function element(tag) {
     setAttribute(name, value) { this.attrs[name] = String(value); },
     appendChild(child) { this.children.push(child); },
     replaceChildren(...children) { this.children = children; },
+    querySelector(selector) {
+      if (selector.startsWith('.')) {
+        const cls = selector.slice(1);
+        return this.children.find(child => child.className === cls) || null;
+      }
+      return null;
+    },
   };
 }
 
@@ -71,6 +80,8 @@ function page(savedValue, contextPath = CONTEXT) {
     const node = nodes[selector];
     const api = {
       length: node ? 1 : 0,
+      get(index) { return index === 0 ? node : undefined; },
+      first() { return api; },
       val(value) {
         if (value === undefined) return node ? node.value : undefined;
         if (node) node.value = value;

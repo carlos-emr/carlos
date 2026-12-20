@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/config/OneIdSchemaReadinessVerifier.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 87,
+    "lines": 94.25,
+    "instructions": 96.52,
+    "branches": 76.67,
+    "sourceBlob": "754b223938703d549882ed25d927e520a369a2c2"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

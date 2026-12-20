@@ -145,7 +145,9 @@ common/V1.0.59.82__account_mfa_attempts.sql
 common/V1.0.59.83__appointment_search.sql
 common/V1.0.59.84__widen_patient_alert.sql
 common/V1.0.59.85__mobile_authorizations.sql
-common/V1.0.59.86__native_form_ledger.sql
-on/V1.0.59.87__preserve_labreq07_order_fields.sql
-common/V1.0.59.88__preserve_optional_invoice_history.sql
-on/V1.0.59.89__preserve_antenatal_2020_history.sql
+on/V1.0.59.86__oneid_identity_and_gateway_foundation.sql
+on/V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql
+common/V1.0.59.88__native_form_ledger.sql
+on/V1.0.59.89__preserve_labreq07_order_fields.sql
+common/V1.0.59.90__preserve_optional_invoice_history.sql
+on/V1.0.59.91__preserve_antenatal_2020_history.sql

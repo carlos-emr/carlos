@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmRoutingService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 157,
+    "lines": 63.69,
+    "instructions": 70.29,
+    "branches": 43.94,
+    "sourceBlob": "0a41eca93c56861eb2d63b6f5c91d23cf5a73157"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

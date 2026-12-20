@@ -531,17 +531,19 @@
                         <td colspan="3">
                             <select name="xml_p_nbr">
                                 <%
-                                    ClinicNbrDao clinicNbrDAO = (ClinicNbrDao) SpringUtils.getBean(ClinicNbrDao.class);
-                                    List<ClinicNbr> nbrList = clinicNbrDAO.findAll();
-                                    Iterator<ClinicNbr> nbrIter = nbrList.iterator();
-                                    while (nbrIter.hasNext()) {
-                                        ClinicNbr tempNbr = nbrIter.next();
-                                        String valueString = tempNbr.getNbrValue() + " | " + tempNbr.getNbrString();
+                                    ClinicNbrDao clinicNbrDao = SpringUtils.getBean(ClinicNbrDao.class);
+                                    ArrayList<ClinicNbr> clinicNbrs = clinicNbrDao.findAll();
+                                    String storedClinicNbr = SxmlMisc.getXmlContent(provider.getComments(), "xml_p_nbr");
+                                    if (storedClinicNbr == null) {
+                                        storedClinicNbr = "";
+                                    }
+                                    for (ClinicNbr nbr : clinicNbrs) {
+                                        String nbrValue = nbr.getNbrValue() != null ? nbr.getNbrValue() : "";
+                                        String nbrLabel = nbrValue + " | " + (nbr.getNbrString() != null ? nbr.getNbrString() : "");
+                                        boolean isSelected = !nbrValue.isEmpty() && storedClinicNbr.startsWith(nbrValue);
                                 %>
-                                <option value="<carlos:encode value='<%= tempNbr.getNbrValue() == null ? "" : tempNbr.getNbrValue() %>' context="htmlAttribute"/>" <%=StringUtils.defaultString(SxmlMisc.getXmlContent(provider.getComments(), "xml_p_nbr")).startsWith(tempNbr.getNbrValue() == null ? "" : tempNbr.getNbrValue()) ? "selected" : ""%>><carlos:encode value='<%= valueString %>' context="html"/>
-                                </option>
-                                <%}%>
-
+                                <option value="<carlos:encode value='<%= nbrValue %>' context="htmlAttribute"/>"<% if (isSelected) { %> selected="selected"<% } %>><carlos:encode value='<%= nbrLabel %>' context="html"/></option>
+                                <% } %>
                             </select>
                         </td>
                     </tr>

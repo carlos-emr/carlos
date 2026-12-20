@@ -68,6 +68,7 @@ class LegacyRourkeRevisionIntegrationTest {
     private static final String OK = "p1_breastFeeding1wOk";
     private static final String NO = "p1_breastFeeding1wNo";
     private static final String CLEAR = "__clearedChoices";
+    private static final String VERSION = "__choiceHistoryVersion";
     private static final String FIRST = "Original note";
     private static final String SECOND = "Updated note";
     private static final String ALL_FLAGS = "SELECT field_name FROM form_boolean_value ORDER BY form_id, field_name";
@@ -132,7 +133,7 @@ class LegacyRourkeRevisionIntegrationTest {
         post.setProperty(PATIENT, "7");
         post.setProperty(NOTE, note);
         post.setProperty(OK, "on");
-        post.setProperty("__choiceHistoryVersion", "2");
+        post.setProperty(VERSION, "2");
         post.setProperty(CLEAR, "");
         return post;
     }
@@ -174,6 +175,72 @@ class LegacyRourkeRevisionIntegrationTest {
         assertThat(first.saveFormRecord(post(0, "Another visit"))).isPositive();
         assertThat(notes(year)).containsExactly(FIRST, SECOND, "Follow-up", "Independent visit", "Another visit");
         assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, NO, OK);
+    }
+
+    private void insertChoice(int year, int source, String field, Boolean value) {
+        jdbc.update("INSERT INTO form_boolean_value (form_name, form_id, field_name, value) VALUES (?, ?, ?, ?)",
+                "formRourke" + year, source, field, value);
+    }
+
+    private List<Boolean> storedChoices(String field) {
+        return jdbc.queryForList("SELECT value FROM form_boolean_value WHERE field_name = ? ORDER BY form_id",
+                Boolean.class, field);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2017,p1_alcoholNotDiscussed", "2020,p1_alcoholNotDiscussed", "2020,p2_liquids6mOk"})
+    void shouldRejectAnAmbiguousOmissionWithoutLosingAnUnrenderedChoice(int year, String hidden) throws SQLException {
+        // Given a stored positive with a recognized name but no control on the old page
+        var writer = editor(year);
+        int original = writer.saveFormRecord(post(0, FIRST));
+        insertChoice(year, original, hidden, true);
+        var edit = post(original, SECOND);
+        edit.remove(CLEAR);
+        edit.remove(VERSION);
+
+        // When a previous editor posts only its visible controls, refuse before either table changes.
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        assertThat(notes(year)).containsExactly(FIRST);
+        assertThat(storedChoices(hidden)).containsExactly(true);
+        assertThat(storedChoices(OK)).containsExactly(true);
+
+        // Then a reopened editor can explicitly clear a visible answer and retain the hidden selection.
+        edit.setProperty(VERSION, "2");
+        edit.remove(OK);
+        edit.setProperty(CLEAR, OK);
+        assertThat(writer.saveFormRecord(edit)).isGreaterThan(original);
+        assertThat(notes(year)).containsExactly(FIRST, SECOND);
+        assertThat(storedChoices(hidden)).containsExactly(true, true);
+        assertThat(storedChoices(OK)).containsExactly(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2017, 2020})
+    void shouldAcceptAnUnambiguousEarlierPostWithUnansweredAndAncillaryChoices(int year) throws SQLException {
+        // Given one visible positive, explicit false and SQL NULL, and an unrelated imported key
+        var writer = editor(year);
+        int original = writer.saveFormRecord(post(0, FIRST));
+        String empty = "p1_drugs";
+        String ancillary = "c_pName";
+        insertChoice(year, original, NO, false);
+        insertChoice(year, original, empty, null);
+        insertChoice(year, original, ancillary, true);
+
+        // When a markerless note edit includes the visible positive and a new selection
+        var edit = post(original, SECOND);
+        edit.remove(CLEAR);
+        edit.remove(VERSION);
+        String selected = "p1_alcohol";
+        edit.setProperty(selected, "on");
+        assertThat(writer.saveFormRecord(edit)).isGreaterThan(original);
+
+        // Then both visits retain their raw choices. Only the new visit has the new selection.
+        assertThat(notes(year)).containsExactly(FIRST, SECOND);
+        assertThat(storedChoices(OK)).containsExactly(true, true);
+        assertThat(storedChoices(NO)).containsExactly(false, false);
+        assertThat(storedChoices(empty)).containsExactly(null, null);
+        assertThat(storedChoices(ancillary)).containsExactly(true, true);
+        assertThat(storedChoices(selected)).containsExactly(true);
     }
 
     @ParameterizedTest

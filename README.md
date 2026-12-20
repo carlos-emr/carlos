@@ -1,6 +1,6 @@
 # CARLOS
 
-[![License: GPL-2.0](https://img.shields.io/github/license/carlos-emr/carlos)](https://github.com/carlos-emr/carlos/blob/develop/LICENSE)
+[![License: GPL-2.0-or-later](https://img.shields.io/github/license/carlos-emr/carlos)](https://github.com/carlos-emr/carlos/blob/develop/COPYING.md)
 [![Build](https://img.shields.io/github/actions/workflow/status/carlos-emr/carlos/maven-project.yml?branch=develop)](https://github.com/carlos-emr/carlos/actions/workflows/maven-project.yml)
 [![Good First Issues](https://img.shields.io/github/issues/carlos-emr/carlos/good%20first%20issue?color=7057ff&label=good%20first%20issues)](https://github.com/carlos-emr/carlos/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/carlos-emr/carlos/blob/develop/CONTRIBUTING.md)
@@ -8,15 +8,15 @@
 
 ## What is CARLOS
 
-CARLOS (Clinical Assisting Recording Ledger Open Source) is an electronic medical records system forked from the OpenO EMR project. This software is licensed under the **GNU General Public License (GPL) v2**. The CARLOS contributors and the many others involved with development of this codebase believe strongly in the value of open-source software in healthcare. This license means:
+CARLOS (Clinical Assisting Recording Ledger Open Source) is an electronic medical records system forked from the OpenO EMR project. This software is licensed under the **GNU General Public License (GPL) v2 or later**. The CARLOS contributors and the many others involved with development of this codebase believe strongly in the value of open-source software in healthcare. This license means:
 
-1. **Freedom to Modify and Distribute**: You are free to modify and distribute the software, but any modifications or derived works must also be licensed under GPL v2. This ensures that the software remains open-source, and any improvements are shared back with the community.
+1. **Freedom to Modify and Distribute**: You are free to modify and distribute the software, but any modifications or derived works must also be licensed under GPL v2 or later. This ensures that the software remains open-source, and any improvements are shared back with the community.
 
 2. **Source Code Availability**: If you distribute any modified versions or binaries, you must also provide access to the corresponding source code. This helps maintain transparency and allows other users to build on your changes.
 
 3. **No Warranty or Liability**: As with all GPL-licensed software, CARLOS comes with **no warranty**, either express or implied. The software is provided "as is," meaning that CARLOS contributors and any others involved are not liable for any issues, damages, or legal claims arising from the use of the software. Users are responsible for ensuring compliance with relevant laws and regulations in their jurisdiction when using or distributing the software.
 
-Please review the GPL v2 license for further details.
+Please review the GPL v2 or later license ([COPYING.md](COPYING.md)) for further details.
 CARLOS EMR continues to evolve through community-driven development, providing a robust solution tailored for modern healthcare challenges.
 
 ## Installation
@@ -99,4 +99,4 @@ CARLOS is forked from the OpenO EMR project, which itself was forked from OSCAR 
 For detailed copyright attribution and project heritage information, see [NOTICE.md](NOTICE.md).
 
 ## Licensing
-CARLOS is licensed under the **GNU General Public License (GPL) v2**, providing transparency and freedom for users to modify and improve the software. See the LICENSE file for full details.
+CARLOS is licensed under the **GNU General Public License (GPL) v2 or later**, providing transparency and freedom for users to modify and improve the software. See [COPYING.md](COPYING.md) for full details.

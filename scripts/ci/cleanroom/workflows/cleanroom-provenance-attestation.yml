@@ -1,0 +1,108 @@
+# CARLOS EMR Clean-Room v2 Protected-Branch SLSA Attestation Workflow
+# Maintainer template — apply to .github/workflows/cleanroom-provenance-attestation.yml
+# Strictly push-only on protected release/2026.08 (NO workflow_dispatch per F3).
+# Licensed under GPL-2.0-or-later.
+name: CARLOS EMR Clean-Room v2 Provenance Attestation
+
+on:
+  push:
+    branches:
+      - release/2026.08
+    paths:
+      - 'docs/security/cleanroom/**'
+      - 'scripts/ci/cleanroom/**'
+      - 'scripts/ci/check_gpl2_only_compliance.py'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: CARLOS EMR Verify Clean-Room v2 Packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      has_subjects: ${{ steps.collect.outputs.has_subjects }}
+    steps:
+      - name: Check out release/2026.08
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify Clean-Room v2 unit tests & GPL-2.0-only compliance
+        run: |
+          python3 -I -m unittest discover -s scripts/ci/cleanroom/tests -p 'test_*.py' -v
+          python3 -I scripts/ci/check_gpl2_only_compliance.py --repo .
+
+      - name: Verify all Track 1 / Track 2 packages and backport manifests offline
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          for manifest in docs/security/cleanroom/track*/cleanroom-manifest.json; do
+            [ -f "$manifest" ] || continue
+            pkg_dir="$(dirname "$manifest")"
+            python3 -I scripts/ci/cleanroom/verify_provenance.py \
+              --package-dir "$pkg_dir" \
+              --trust-roots scripts/ci/cleanroom/trust-roots \
+              --repo . \
+              --historical-at-introducing-commit
+          done
+          for bp in docs/security/cleanroom/backport-*/backport-manifest.json; do
+            [ -f "$bp" ] || continue
+            intro="$(git log --diff-filter=A --format=%H -n 1 HEAD -- "$bp")"
+            parent="${intro}^"
+            python3 -I scripts/ci/cleanroom/verify_provenance.py \
+              --verify-backport-manifest "$bp" \
+              --trust-roots scripts/ci/cleanroom/trust-roots \
+              --repo . \
+              --pr-base-sha "$parent" \
+              --head-ref "$intro"
+          done
+
+      - name: Collect manifests for SLSA attestation
+        id: collect
+        run: |
+          mkdir -p "$RUNNER_TEMP/attest-subjects"
+          count=0
+          for f in docs/security/cleanroom/track*/cleanroom-manifest.json docs/security/cleanroom/backport-*/backport-manifest.json; do
+            [ -f "$f" ] || continue
+            rel_safe="$(echo "$f" | tr '/' '_')"
+            cp "$f" "$RUNNER_TEMP/attest-subjects/$rel_safe"
+            count=$((count + 1))
+          done
+          if [ "$count" -gt 0 ]; then
+            echo "has_subjects=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_subjects=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload verified manifest subjects
+        if: steps.collect.outputs.has_subjects == 'true'
+        uses: actions/upload-artifact@cf430e03821922e4f169923f6098c0768a8955d1 # v4
+        with:
+          name: cleanroom-verified-manifests
+          path: ${{ runner.temp }}/attest-subjects/*
+          if-no-files-found: error
+
+  attest:
+    name: CARLOS EMR Attest Verified Clean-Room v2 Manifests
+    needs: verify
+    if: needs.verify.outputs.has_subjects == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download verified manifest subjects
+        uses: actions/download-artifact@9000827c980134263a9791447a6627c7a265f210 # v4
+        with:
+          name: cleanroom-verified-manifests
+          path: ${{ runner.temp }}/attest-subjects
+
+      - name: Generate SLSA Build Provenance attestation
+        uses: actions/attest-build-provenance@4d10147551c0c563a080482387354534083b6851 # v4.2.2
+        with:
+          subject-path: '${{ runner.temp }}/attest-subjects/*'
