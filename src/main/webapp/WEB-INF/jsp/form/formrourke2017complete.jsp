@@ -288,7 +288,9 @@
 
         function onGraph(url, name) {
             if (formsTimedAutosaver?.reportBlocked()) return false;
-            if (checkMeasures()) {
+            // After confirmation the chart reads the saved revision. An incomplete draft
+            // still blocks every save and must stay in this window for correction.
+            if (formsTimedAutosaver?.hasEdits() || checkMeasures()) {
                 const graph = new URL(url, document.baseURI);
                 graph.searchParams.set('formId', document.forms.frmP1.elements.namedItem('formId').value);
                 popPage(graph.href, name);

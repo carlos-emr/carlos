@@ -191,7 +191,8 @@ function legacyVisit(year, id) {
   const shared = name => fs.readFileSync(path.join(web, 'share/javascript/forms', name + '.js'), 'utf8');
   const section = (start, end) => jsp.slice(jsp.indexOf(start), jsp.indexOf(end, jsp.indexOf(start)));
   const setup = section('function init() {', '\n        }').replaceAll(/<%=.*?%>/g, '') + '\n}';
-  const actions = (section('function reset()', 'function checkMeasures()') +
+  const measurementCheck = section('function checkMeasures()', 'function popPage(');
+  const actions = (section('function reset()', 'function checkMeasures()') + measurementCheck +
     section('function resetDate(textbox)', 'var ageUnits') + setup +
     section('let validationFailedMessage =', 'let limitRowsTextAreas =')).replaceAll(/<fmt:message [^>]*\/>/g, 'Confirm')
     .replaceAll('<%=request.getContextPath()%>', '/carlos').replaceAll('<%=project_home%>', 'carlos');
@@ -218,6 +219,13 @@ function legacyVisit(year, id) {
     fields.push({name, type: 'hidden', value});
   }
   fields.push(note, hint, no, prior, date);
+  // Exercise the production save validator. A pending height without a visit date must
+  // block an append, while an acknowledged graph request reads only the saved revision.
+  for (const [, name] of measurementCheck.matchAll(/"(p[1-4]_(?:ht|wt|hc|bmi)\w+)"/g)) {
+    const measurement = {name, type: 'text', value: ''};
+    fields.push(measurement);
+    fields[name] = measurement;
+  }
   fields.namedItem = name => fields.find(field => field.name === name);
   class Snapshot extends FormData {
     constructor() {
@@ -281,7 +289,7 @@ function legacyVisit(year, id) {
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
       open: (...args) => { popups.push(args); }, history: {replaceState: (...args) => history.push(args)}},
-    checkMeasures: () => true, confirm: () => true, popPage: url => graphs.push(new URL(url)),
+    confirm: () => true, popPage: url => graphs.push(new URL(url)),
     setInterval() {}, clearInterval() {}, FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
   });
   const saver = vm.runInContext([tools, shared('forms-timed-autosave'), shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
@@ -409,8 +417,11 @@ for (const year of [2017, 2020]) {
   test('Rourke ' + year + ' retains a visit date cleared during save and confirms opening a saved report or graph', () => {
     const f = legacyVisit(year, 0);
     assert.ok(f.links.every(link => link.hidden));
+    const height = f.form.elements.p1_ht1w;
+    height.value = '51';
     f.edit();
     f.submit();
+    assert.equal(f.requests[0].body.get('p1_ht1w'), '51');
     assert.equal(f.requests[0].body.get('p1_date1w'), '07/04/2026');
     if (year === 2020) f.ctx.resetDateUsingID('p1_date1w');
     else f.ctx.resetDate(f.date);
@@ -421,6 +432,9 @@ for (const year of [2017, 2020]) {
     assert.equal(f.warns(), true);
     assert.ok(f.links.every(link => !link.hidden));
     assert.ok(f.spaces.every(space => space.removed));
+    assert.equal(f.ctx.checkMeasures(), false);
+    f.submit();
+    assert.equal(f.requests.length, 1);
     f.form.openSaved = false;
     assert.equal(f.ctx.onPrint(), false);
     f.graph();
@@ -433,6 +447,10 @@ for (const year of [2017, 2020]) {
     assert.equal(f.graphs[0].searchParams.get('formId'), '18');
     assert.equal(f.prompts.length, 4);
     assert.equal(f.warns(), true);
+    assert.equal(height.value, '51');
+    assert.equal(f.date.value, '');
+    height.value = '';
+    f.edit();
     f.submit();
     assert.equal(f.requests[1].body.get('p1_date1w'), '');
     f.requests[1].answer(19);
