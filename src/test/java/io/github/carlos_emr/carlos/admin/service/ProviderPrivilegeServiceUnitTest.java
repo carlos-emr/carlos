@@ -361,7 +361,7 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         when(secObjPrivilegeDao.find(existing.getId())).thenReturn(existing);
 
         // Existing row + null/blank grants + same-batch duplicate on a new object
-        String result = service.addPrivileges(
+        ProviderPrivilegeService.PrivilegeWriteResult result = service.addPrivileges(
                 actor,
                 "doctor",
                 java.util.Arrays.asList(
@@ -374,7 +374,9 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
                 null);
 
         verify(secObjPrivilegeDao, org.mockito.Mockito.times(1)).persist(any());
-        assertThat(result).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
+        assertThat(result.message()).contains("doctor").contains("_demographic").doesNotContain("PRIMARY");
+        // One new row (_billing) was written alongside the refused duplicates.
+        assertThat(result.changed()).isTrue();
 
         // Legacy whitespace-padded key looked up by exact key first, and trimmed fallback when exact absent
         SecObjPrivilege paddedRow = new SecObjPrivilege();
@@ -384,14 +386,18 @@ class ProviderPrivilegeServiceUnitTest extends CarlosUnitTestBase {
         paddedRow.setProviderNo("999998");
         when(secObjPrivilegeDao.find(paddedRow.getId())).thenReturn(paddedRow);
 
-        String updated = service.updatePrivilege(actor, " doctor", "_demographic", "rw", "1", "192.0.2.50", Locale.ENGLISH);
-        assertThat(updated).contains("doctor");
+        ProviderPrivilegeService.PrivilegeWriteResult updated =
+                service.updatePrivilege(actor, " doctor", "_demographic", "rw", "1", "192.0.2.50", Locale.ENGLISH);
+        assertThat(updated.message()).contains("doctor");
+        assertThat(updated.changed()).isTrue();
         verify(secObjPrivilegeDao).merge(paddedRow);
 
         // Fallback to trimmed key when exact padded key is not stored
         when(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("doctor ", "_demographic"))).thenReturn(null);
-        String deleted = service.deletePrivilege(actor, "doctor ", "_demographic", "192.0.2.50", Locale.ENGLISH);
-        assertThat(deleted).contains("doctor");
+        ProviderPrivilegeService.PrivilegeWriteResult deleted =
+                service.deletePrivilege(actor, "doctor ", "_demographic", "192.0.2.50", Locale.ENGLISH);
+        assertThat(deleted.message()).contains("doctor");
+        assertThat(deleted.changed()).isTrue();
         verify(secObjPrivilegeDao).remove(existing.getId());
     }
 

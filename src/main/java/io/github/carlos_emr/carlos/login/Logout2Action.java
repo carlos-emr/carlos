@@ -211,32 +211,65 @@ public class Logout2Action extends ActionSupport {
      */
     // FindSecBugs INSECURE_COOKIE/COOKIE_USAGE: logout writes empty maxAge(0) deletion cookies only.
     // Do not add persistent or sensitive cookie writes under this suppression.
-    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite=Strict, and Secure when the request is over HTTPS; it does not store sensitive cookie data")
+    @SuppressFBWarnings(value = {"INSECURE_COOKIE", "COOKIE_USAGE", "UNVALIDATED_REDIRECT"}, justification = "logout only creates empty maxAge(0) deletion cookies with HttpOnly and SameSite, and redirects only to a server-pinned ONE ID endSessionUrl built by OneIdLogoutService")
     public String logout() {
 
         // Retrieve existing session without creating new one
         HttpSession session = request.getSession(false);
+        String oneIdHandleSnapshot = null;
+        String oneIdAdditionalHandleSnapshot = null;
+        Integer actorSecurityNo = null;
 
         // Invalidate session and log logout event if session exists
         if (session != null) {
             String user = (String) session.getAttribute("user");
+            Object directHandle = session.getAttribute(io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+            Object stepUpHandle = session.getAttribute(
+                    io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
+            // A Direct ONE ID session can also hold a step-up grant (a reconnect or an organisation
+            // switch). The step-up grant is the one in use, so it leads; the other is ended with it.
+            // Handing over only the first found would leave the second active after logout.
+            String directSnapshot = directHandle instanceof String s && !s.isBlank() ? s : null;
+            String stepUpSnapshot = stepUpHandle instanceof String s && !s.isBlank() ? s : null;
+            if (stepUpSnapshot != null) {
+                oneIdHandleSnapshot = stepUpSnapshot;
+                oneIdAdditionalHandleSnapshot = directSnapshot;
+            } else {
+                oneIdHandleSnapshot = directSnapshot;
+            }
+            io.github.carlos_emr.carlos.utility.LoggedInInfo info =
+                    io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (info != null && info.getLoggedInSecurity() != null) {
+                actorSecurityNo = info.getLoggedInSecurity().getSecurityNo();
+            }
+
             PendingMfaChallenges.clearFromSession(session);
-            // Invalidate session to prevent session fixation attacks
+            // ALWAYS invalidate local session immediately before any DB or broker calls.
             session.invalidate();
             // Log logout event for audit trail (only if user was logged in)
             if (user != null) {
-                LogAction.addLog(user, LogConst.LOGOUT, LogConst.CON_LOGIN, "", request.getRemoteAddr());
+                try {
+                    LogAction.addLog(user, LogConst.LOGOUT, LogConst.CON_LOGIN, "", request.getRemoteAddr());
+                } catch (RuntimeException ignoredAuditErr) {
+                    // Local session is already destroyed; never fail logout on audit/maintenance barrier.
+                }
             }
         }
 
-        // Clear all browser cookies to ensure complete logout. A browser sends a cookie's name and
-        // value but not the path it was set with, and only a deletion at that same path removes it.
-        // The session cookie lives at the context path; the eForm generator and the download
-        // scripts set theirs at "/". Expire each name at both.
+        // Delete deployment-owned ONE ID cookies at their exact issued paths (<contextPath> and <contextPath>/oneId).
+        io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService
+                .clearDeploymentOneIdCookies(request, response);
+
+        // Clear deployment session cookie using its exact context path without disturbing sibling apps.
+        String contextPath = ContainerRequestPath.contextPath(request);
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
-            for (String path : deletionPaths(ContainerRequestPath.contextPath(request))) {
+            for (String path : deletionPaths(contextPath)) {
                 for (Cookie cookie : cookies) {
+                    if (io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie.isAssuranceCookieName(cookie.getName())
+                            || io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie.isCorrelationCookieName(cookie.getName())) {
+                        continue;
+                    }
                     Cookie deletion = new Cookie(cookie.getName(), "");
                     deletion.setMaxAge(0);
                     deletion.setPath(path);
@@ -246,11 +279,40 @@ public class Logout2Action extends ActionSupport {
                     // Browsers reject Secure cookies set over HTTP, including deletions.
                     deletion.setSecure(request.isSecure());
                     deletion.setHttpOnly(true);
-                    deletion.setAttribute("SameSite", "Strict");
+                    deletion.setAttribute("SameSite", "JSESSIONID".equals(cookie.getName()) ? "Lax" : "Strict");
                     response.addCookie(deletion);
                 }
             }
         }
+
+        request.setAttribute("logoutCompleted", Boolean.TRUE);
+
+        // Only resolve ONE ID logout orchestration when the departed session actually held a ONE ID grant.
+        if (oneIdHandleSnapshot != null) {
+            try {
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService oneIdLogoutService =
+                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.class);
+                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.FullLogoutOutcome outcome =
+                        oneIdLogoutService.handleFullCarlosLogout(
+                                oneIdHandleSnapshot, oneIdAdditionalHandleSnapshot, actorSecurityNo,
+                                request, response, request.getRemoteAddr());
+                if (outcome.endSessionRedirectUrl() != null && !outcome.endSessionRedirectUrl().isBlank()) {
+                    response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+                    response.setHeader("Pragma", "no-cache");
+                    response.setHeader("Referrer-Policy", "no-referrer");
+                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                    response.setHeader("Location", outcome.endSessionRedirectUrl());
+                    return NONE;
+                }
+                if (outcome.brokerLogoutDeferred()) {
+                    request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+                }
+            } catch (RuntimeException oneIdErr) {
+                request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
+            }
+        }
+
         return SUCCESS;
     }
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLogoutService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 358,
+    "lines": 77.37,
+    "instructions": 73.73,
+    "branches": 51.98,
+    "sourceBlob": "05465eb0d603dbee5c1f053757c37e20b68a491c"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

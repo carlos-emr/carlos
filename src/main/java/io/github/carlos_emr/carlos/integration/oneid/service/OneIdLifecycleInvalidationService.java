@@ -1,20 +1,21 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -327,6 +328,25 @@ public class OneIdLifecycleInvalidationService {
         bumpEpochAndRevokeGrantsOnly(securityNo, safeCode, actorProviderNo, remoteIp);
     }
 
+    /**
+     * Revokes active ONE ID browser grants and advances the account generation epoch when a local
+     * credential or MFA state changes, guarded to Ontario billing regions so non-Ontario installs
+     * never query absent {@code oneid_*} tables.
+     *
+     * @param securityNo      Integer CARLOS {@code security.security_no}
+     * @param reasonCode      String non-PHI lifecycle reason token
+     * @param actorProviderNo String acting provider number (nullable)
+     * @param remoteIp        String client address (nullable)
+     */
+    @Transactional
+    public void onAccountGrantsRevoked(
+            Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
+        if (!availability.isOntarioBillingRegion() || securityNo == null) {
+            return;
+        }
+        bumpEpochAndRevokeGrantsOnly(securityNo, reasonCode, actorProviderNo, remoteIp);
+    }
+
     private void bumpEpochAndRevokeGrantsOnly(
             Integer securityNo, String reasonCode, String actorProviderNo, String remoteIp) {
         Instant now = clock.instant();
@@ -352,8 +372,20 @@ public class OneIdLifecycleInvalidationService {
 
         browserGrantDao.revokeByDeploymentAndSecurityNo(deployBytes, securityNo, now);
         cleanupQueueDao.transitionHeldToPendingByDeploymentAndSecurityNo(deployBytes, securityNo, now);
-        // Scope local deny latch to invalidatedGeneration so fresh post-recovery grants succeed immediately.
-        denyLatch.denySecurityNoUpToGeneration(securityNo, invalidatedGeneration, false);
+        // Scope local deny latch to invalidatedGeneration and defer until commit when inside a tx
+        // so a rolled-back transaction never poisons the in-memory deny latch.
+        final long latchGen = invalidatedGeneration;
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            denyLatch.denySecurityNoUpToGeneration(securityNo, latchGen, false);
+                        }
+                    });
+        } else {
+            denyLatch.denySecurityNoUpToGeneration(securityNo, latchGen, false);
+        }
 
         try {
             auditService.record(

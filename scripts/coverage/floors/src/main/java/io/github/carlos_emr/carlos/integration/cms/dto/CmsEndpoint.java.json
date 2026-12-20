@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/dto/CmsEndpoint.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 85.71,
+    "instructions": 87.95,
+    "branches": 70.0,
+    "sourceBlob": "346445a0daa6cbc69faafe77f009f9638856691c"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/crypto/OneIdCryptoContext.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 96.43,
+    "instructions": 95.83,
+    "branches": 50.0,
+    "sourceBlob": "9ab2b3dad078118cda6b6bde6b491cd01fc32b42"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/log/LogConst.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 1,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "901022296d45aafa3857ca08d40ef2ada80599a0"
+    "sourceBlob": "140daa38c93965743cbaa021f220f05d4e4d4520"
   },
-  "evidenceSha256": "9214864187a3d65f697f1d2fec2242d5cf0a229e5b94598d3abc8d0bac2c56d0"
+  "evidenceSha256": "c3482ed2219e97816d6772037ce99ebdaf7e2c0e88fe6b9ebdf0ac944be05563"
 }

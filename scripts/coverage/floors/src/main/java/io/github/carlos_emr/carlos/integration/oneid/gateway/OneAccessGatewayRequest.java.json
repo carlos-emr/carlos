@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/gateway/OneAccessGatewayRequest.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 165,
+    "lines": 83.64,
+    "instructions": 80.17,
+    "branches": 53.28,
+    "sourceBlob": "ba9d9e496331bfc7322541eb8c23b5581c6aa3c4"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

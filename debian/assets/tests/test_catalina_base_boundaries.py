@@ -100,6 +100,10 @@ class TestServiceReadWritePaths(unittest.TestCase):
         "/var/lib/carlos-emr/CarlosDocument",
         "/var/log/carlos-emr/tomcat",
         "/run/carlos-emr",
+        # The packaged ONE ID keystore directory, which the ONE ID administration
+        # page writes keystores into; "-" because an install that never made
+        # the directory must still start.
+        "-/etc/carlos-emr/oneid-keystores",
     ]
 
     def test_protect_system_strict_and_narrowed_read_write_paths(self):

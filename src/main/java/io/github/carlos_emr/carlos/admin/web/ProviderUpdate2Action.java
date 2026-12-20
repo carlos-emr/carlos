@@ -113,6 +113,11 @@ public class ProviderUpdate2Action extends ActionSupport {
         }
 
         String refusal = ProviderRecordPhoneForm.check(request, false).refusal(request, response);
-        return refusal == null ? SUCCESS : refusal;
+        if (refusal != null) {
+            return refusal;
+        }
+        // The interceptor runs after providerupdate.jsp has written the accepted change.
+        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, providerNo);
+        return SUCCESS;
     }
 }

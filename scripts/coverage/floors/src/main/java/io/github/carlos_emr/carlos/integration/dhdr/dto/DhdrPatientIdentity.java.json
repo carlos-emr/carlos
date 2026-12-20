@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/DhdrPatientIdentity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 90.91,
+    "instructions": 92.04,
+    "branches": 75.0,
+    "sourceBlob": "d609cd78417d77a33e0a0c9c54d5d4f48d89c383"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

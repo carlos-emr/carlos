@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/assembler/DhdrTransactionLogViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 112,
+    "lines": 98.21,
+    "instructions": 98.43,
+    "branches": 95.95,
+    "sourceBlob": "2389c6456b79b3ec08ed7c5ee45a8416a339045a"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

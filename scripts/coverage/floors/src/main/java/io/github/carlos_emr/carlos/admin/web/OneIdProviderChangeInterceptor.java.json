@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/OneIdProviderChangeInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 86.49,
+    "instructions": 88.89,
+    "branches": 68.18,
+    "sourceBlob": "e8422f04ef955b111a4ecd28928a5e1e4c676cc6"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

@@ -1,20 +1,21 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -662,12 +663,20 @@ public class OneIdDirectLoginService {
             }
         }
 
-        // 4. Native MFA verification or in-flow QR enrollment (TotpWindow + MfaUsedCodeCache + 5-attempt lockout).
+        // 4. Native MFA verification or in-flow QR enrollment (DB-backed SecurityDao.MfaAttempt + lockout).
         String enrolledMfaSecret = null;
         if (reqs.mfaCode()) {
             String secret = readMfaSecretFailClosed(security);
-            if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(
-                    security.getSecurityNo(), secret, submission.mfaCode(), now)) {
+            SecurityDao.MfaAttempt attempt = NativeLocalAuthBridge.verifyTotpWithReplayGuard(
+                    securityDao, security, secret, submission.mfaCode(), now);
+            if (attempt == SecurityDao.MfaAttempt.BLOCKED) {
+                revokePendingGrant(grant, preAuthSession, now);
+                String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_LOCKED", "DENIED",
+                        "ACCOUNT_OR_IP_LOCKED", security.getSecurityNo(), null, grant.getId(),
+                        remoteIp, null, "DB-backed MFA attempt limit reached or MFA secret unavailable");
+                return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_OR_IP_LOCKED", ref);
+            }
+            if (attempt != SecurityDao.MfaAttempt.ACCEPTED) {
                 return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
             }
         } else if (reqs.mfaEnrollment()) {
@@ -679,8 +688,16 @@ public class OneIdDirectLoginService {
                 return new DirectLoginOutcome(
                         OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "MFA_ENROLLMENT_REQUIRED", null);
             }
-            if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(
-                    security.getSecurityNo(), pendingSecret, submission.mfaCode(), now)) {
+            SecurityDao.MfaAttempt attempt = NativeLocalAuthBridge.verifyTotpWithReplayGuard(
+                    securityDao, security, pendingSecret, submission.mfaCode(), now);
+            if (attempt == SecurityDao.MfaAttempt.BLOCKED) {
+                revokePendingGrant(grant, preAuthSession, now);
+                String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_LOCKED", "DENIED",
+                        "ACCOUNT_OR_IP_LOCKED", security.getSecurityNo(), null, grant.getId(),
+                        remoteIp, null, "DB-backed MFA attempt limit reached during enrollment");
+                return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_OR_IP_LOCKED", ref);
+            }
+            if (attempt != SecurityDao.MfaAttempt.ACCEPTED) {
                 return handleFailedProofAttempt(deploymentId, security, grant, preAuthSession, remoteIp, now, "INVALID_MFA_CODE");
             }
             enrolledMfaSecret = pendingSecret;

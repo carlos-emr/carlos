@@ -1,20 +1,21 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -50,6 +51,7 @@ public final class PrimarySessionCompletionRequest {
     private final boolean mobileOptimized;
     private final String submitType;
     private final boolean ajaxResponse;
+    private final boolean mfaVerified;
     private final Consumer<String> nativeAuditRecorder;
     private final OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
     private final Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
@@ -70,6 +72,7 @@ public final class PrimarySessionCompletionRequest {
         this.mobileOptimized = builder.mobileOptimized;
         this.submitType = builder.submitType;
         this.ajaxResponse = builder.ajaxResponse;
+        this.mfaVerified = builder.mfaVerified;
         this.nativeAuditRecorder = builder.nativeAuditRecorder;
         this.oneIdGrantCommitCallback = builder.oneIdGrantCommitCallback;
         this.oneIdPreActivationFailureCallback = builder.oneIdPreActivationFailureCallback;
@@ -132,6 +135,16 @@ public final class PrimarySessionCompletionRequest {
         return ajaxResponse;
     }
 
+    /**
+     * Reports whether native CARLOS password+MFA verification succeeded in this login.
+     * Direct ONE ID logins MUST keep this {@code false} so mobile OAuth2 pairing remains fail-closed.
+     *
+     * @return boolean {@code true} only when native staff MFA succeeded in this sign-in
+     */
+    public boolean isMfaVerified() {
+        return mfaVerified;
+    }
+
     public Consumer<String> getNativeAuditRecorder() {
         return nativeAuditRecorder;
     }
@@ -180,6 +193,7 @@ public final class PrimarySessionCompletionRequest {
         private boolean mobileOptimized;
         private String submitType;
         private boolean ajaxResponse;
+        private boolean mfaVerified;
         private Consumer<String> nativeAuditRecorder;
         private OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
         private Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
@@ -215,6 +229,11 @@ public final class PrimarySessionCompletionRequest {
 
         public Builder ajaxResponse(boolean ajaxResponse) {
             this.ajaxResponse = ajaxResponse;
+            return this;
+        }
+
+        public Builder mfaVerified(boolean mfaVerified) {
+            this.mfaVerified = mfaVerified;
             return this;
         }
 

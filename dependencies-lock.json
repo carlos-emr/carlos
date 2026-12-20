@@ -25,12 +25,28 @@
     "integrity" : "sha512:SaK0cMMIln/zKIbJtEo0Eea3lojbCwJ2oBDB/QAxgOhEX0Dd9Cj8N4uLO9I/GmWmNQBLE+PnaAO66FRhkXJz9Q=="
   }, {
     "groupId" : "ca.uhn.hapi.fhir",
+    "artifactId" : "hapi-fhir-structures-r4",
+    "version" : "8.12.1",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:Kq3Tc0PlGKtra1vjBcUo29iu+xwEnHfs/xg1l+n/8jWXH08xkMVH10IPsv0QtHiFWuMvmFfY8q7Vn+4PTMHbLQ=="
+  }, {
+    "groupId" : "ca.uhn.hapi.fhir",
     "artifactId" : "org.hl7.fhir.dstu3",
     "version" : "6.9.12",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:DTAQThIBSLcwuo7mHRPLydb3ekwLhkhAStpkyegHPHhHDTeuzBK8gnIXHqebvNIWqueexnubdYB5ZSpupGRQAg=="
+  }, {
+    "groupId" : "ca.uhn.hapi.fhir",
+    "artifactId" : "org.hl7.fhir.r4",
+    "version" : "6.9.12",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:rTZGSP7dMl+miYyayZFsUuqfEhE0gzVnfDSn+DLPL8MpPZ9yOR4muN1zbSfIYP2ozC0/hDWFrxJgkcZhABpKGw=="
   }, {
     "groupId" : "ca.uhn.hapi.fhir",
     "artifactId" : "org.hl7.fhir.utilities",
@@ -362,11 +378,11 @@
   }, {
     "groupId" : "com.nimbusds",
     "artifactId" : "nimbus-jose-jwt",
-    "version" : "10.9.1",
+    "version" : "10.11",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:WULsCVYYQ4SXQls8C5b5ejkQ11iXsnur9XBnOn5TEeBda+RBuXlOsOtSi8nrobqAWnurm2abCI23xUmXjU64wg=="
+    "integrity" : "sha512:Am9BZAVkRjdvRZucHbKtA3F+dDUDNVQUsDU0MUJFRB3mZ75HJbqY0q/CXp5qNITM3GsPp6oBwWy0xdkJgwHfVg=="
   }, {
     "groupId" : "com.sun.istack",
     "artifactId" : "istack-commons-runtime",

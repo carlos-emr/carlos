@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/assembler/DhdrIdentityComparisons.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.29,
+    "sourceBlob": "c934a5a0d442f2eb4644dfa72f5d3f8fde888da7"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

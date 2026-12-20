@@ -44,6 +44,7 @@
 
     @since 2002 (original), redesigned 2026-02-14 for consolidated single-page view
 --%>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -1573,6 +1574,22 @@
     <input type="hidden" name="name" value="">
     <input type="hidden" name="url" value="">
 </form>
+
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+    <security:oscarSec roleName="<%=roleName$%>" objectName="_oneid.use" rights="r" reverse="<%=false%>">
+        <div class="container-fluid px-3 pb-3">
+            <div class="card">
+                <div class="card-body d-flex justify-content-between align-items-center py-2">
+                    <span><fmt:message key="oneid.pref.accountLabel"/></span>
+                    <a class="btn btn-outline-primary btn-sm"
+                       href="<%= request.getContextPath() %>/provider/oneIdAccount">
+                        <fmt:message key="oneid.pref.manageAccountButton"/>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </security:oscarSec>
+</oscar:oscarPropertiesCheck>
 
 <%-- ═══════════════════════════════════════════════════════════════════════
      DX CODE SEARCH MODAL - Inline search for billing diagnostic codes

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/service/CmsResponseParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 57,
+    "lines": 96.49,
+    "instructions": 96.4,
+    "branches": 80.36,
+    "sourceBlob": "a429d3a51af9bd0a0c6231a528882c9b6948db44"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

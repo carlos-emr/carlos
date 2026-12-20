@@ -1,20 +1,21 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -57,6 +58,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SecurityManager securityManager;
+    private final transient io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao;
     private final transient MfaManager mfaManager;
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdAuthorizationFlowService authFlowService;
@@ -71,7 +73,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
      * Default Struts constructor using lazy Spring resolution.
      */
     public OneIdLinkStart2Action() {
-        this(null, null, null, null, null, null, Clock.systemUTC());
+        this(null, null, null, null, null, null, null, Clock.systemUTC());
     }
 
     OneIdLinkStart2Action(
@@ -81,7 +83,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
             OneIdFeatureAvailability availability,
             OneIdAuthorizationFlowService authFlowService,
             Clock clock) {
-        this(securityInfoManager, securityManager, mfaManager, availability, authFlowService, null, clock);
+        this(securityInfoManager, securityManager, null, mfaManager, availability, authFlowService, null, clock);
     }
 
     OneIdLinkStart2Action(
@@ -92,8 +94,21 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
             OneIdAuthorizationFlowService authFlowService,
             OneIdRateLimiter rateLimiter,
             Clock clock) {
+        this(securityInfoManager, securityManager, null, mfaManager, availability, authFlowService, rateLimiter, clock);
+    }
+
+    OneIdLinkStart2Action(
+            SecurityInfoManager securityInfoManager,
+            SecurityManager securityManager,
+            io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao,
+            MfaManager mfaManager,
+            OneIdFeatureAvailability availability,
+            OneIdAuthorizationFlowService authFlowService,
+            OneIdRateLimiter rateLimiter,
+            Clock clock) {
         this.securityInfoManager = securityInfoManager;
         this.securityManager = securityManager;
+        this.securityDao = securityDao;
         this.mfaManager = mfaManager;
         this.availability = availability;
         this.authFlowService = authFlowService;
@@ -134,10 +149,17 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         }
 
         HttpSession session = req.getSession(false);
-        Security security = loggedInInfo.getLoggedInSecurity();
+        Security sessionSecurity = loggedInInfo.getLoggedInSecurity();
         if (session == null
-                || security == null
-                || security.getSecurityNo() == null) {
+                || sessionSecurity == null
+                || sessionSecurity.getSecurityNo() == null) {
+            return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
+        }
+
+        io.github.carlos_emr.carlos.commn.dao.SecurityDao secDao =
+                resolveBean(securityDao, io.github.carlos_emr.carlos.commn.dao.SecurityDao.class);
+        Security security = secDao != null ? secDao.find(sessionSecurity.getSecurityNo()) : sessionSecurity;
+        if (security == null || !io.github.carlos_emr.carlos.security.AccountLivenessResolver.isSecurityLive(security)) {
             return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
         }
 
@@ -162,7 +184,16 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         }
         if (mfa != null && MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa())) {
             String secret = mfa.getMfaSecret(security);
-            if (!NativeLocalAuthBridge.verifyTotpWithReplayGuard(security.getSecurityNo(), secret, mfaCode, now)) {
+            io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt attempt =
+                    NativeLocalAuthBridge.verifyTotpWithReplayGuard(secDao, security, secret, mfaCode, now);
+            if (attempt == io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.BLOCKED) {
+                NativeLocalAuthBridge.recordFailedAttempt(remoteIp, security.getUserName());
+                if (limiter != null) {
+                    limiter.recordLocalProofFailure(security.getSecurityNo());
+                }
+                return redirectToStatus(req, resp, "ACCOUNT_OR_IP_LOCKED", null);
+            }
+            if (attempt != io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.ACCEPTED) {
                 return recordReauthFailureAndRedirect(req, resp, limiter, security, remoteIp);
             }
         }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/PcoiViewletMessage.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 93.75,
+    "instructions": 79.82,
+    "branches": 50.0,
+    "sourceBlob": "8f9e71063e7253b56d8f4eb5d4094f1c88fa73be"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

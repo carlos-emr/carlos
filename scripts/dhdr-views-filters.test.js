@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 // Ontario DHDR (#3983): the page's list filters (CarlosDhdrViews.filterMatches). The server offers

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdRateLimiter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 46,
+    "lines": 78.26,
+    "instructions": 82.26,
+    "branches": 52.78,
+    "sourceBlob": "f0b83a8bb2a66e454f288bcadb46aa0c425adbe2"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

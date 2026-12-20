@@ -1,20 +1,21 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.util.AlertTimer;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,6 +57,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.WebUtils;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -251,13 +254,20 @@ public class PrimarySessionCompletionService {
             // === Stage 2: Atomic Session Activation (guarded by PENDING_PRIMARY_COMPLETION) ===
             Map<String, String> oauthAuthorizationNonces =
                     OAuthAuthorizationSessionState.snapshotNonces(preExistingSession);
-            invalidateQuietly(preExistingSession);
+            List<MobileBrowser.Attempt> mobilePending = List.of();
+            if (preExistingSession != null) {
+                synchronized (WebUtils.getSessionMutex(preExistingSession)) {
+                    mobilePending = MobileBrowser.pending(preExistingSession);
+                    invalidateQuietly(preExistingSession);
+                }
+            }
 
             newSession = request.getSession();
             // Hold PENDING_PRIMARY_COMPLETION across all attribute writes so any concurrent
             // filter inspection sees an incomplete session until activation commits.
             newSession.setAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION, Boolean.TRUE);
             OAuthAuthorizationSessionState.restoreNonces(newSession, oauthAuthorizationNonces);
+            MobileBrowser.restore(newSession, mobilePending);
             newSession.setMaxInactiveInterval(DEFAULT_MAX_INACTIVE_INTERVAL_SECONDS);
 
             log.debug("Assigned new session for: {} : {} : {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -311,6 +321,10 @@ public class PrimarySessionCompletionService {
             BooleanSupplier revokedSinceAuthentication = completionRequest.getRevokedSinceAuthentication();
             if (revokedSinceAuthentication != null && revokedSinceAuthentication.getAsBoolean()) {
                 throw new RevokedDuringCompletion();
+            }
+
+            if (completionRequest.isMfaVerified() && security != null && security.getId() != null) {
+                MobileBrowser.recordMfa(newSession, security.getId());
             }
 
             if (completionRequest.getNativeAuditRecorder() != null) {
