@@ -70,6 +70,30 @@ The release branch supplies the shared idle timer. The two original editors load
 
 Use the [ordered migration list](../../scripts/flyway-merge-order.txt) for the exact build under test. The release reserves Ontario versions 1.0.59.86 and 1.0.59.87. The ledger, lab columns, invoice and antenatal tables from the draft now use 1.0.59.88 through 1.0.59.91 in that order. The four SQL files retain their original contents. Run qualification on fresh databases and compare the resulting physical contracts in both provinces. Keep earlier synthetic rehearsals and their original migration histories separate from this validation.
 
+### Evidence from the Stable 2026 imports
+
+The application at `a4822e65a0` opened 58 imported visits from 47 workflows on synthetic Ontario and BC charts. The database comparison found no changes to the 16,225 original cells after the application saved new revisions. WCB and BPMH opened the old record read-only and created a new entry. The other 45 workflows linked the new revision to the earlier one. WCB history kept the note and the stored request flag separate. A note alone did not generate a bill.
+
+* The regional databases restored into separate schemas with all 478 Ontario tables, 508 BC tables and 63 receipts. The browser rechecked 114 direct openings and 44 shortcuts against the restored charts. The first WCB comparison crossed a calendar day. Reproducing the run with the same service date accounted for the difference in both links.
+* The study forms used a separate chart with 22 imported visits across ten workflows. The trial verified 1,466 original cells after 31 additional saves. Eight visits used mapped IDs in the test fixture to avoid collisions. The comparison retained the source identifiers and did not alter the original charts.
+* The Rourke 2017 import preserved 3,794 cells across two visits. Three manual submissions and one autosave created four further revisions. The BC-AR 2020 trial retained 185 source rows across seven visits. After restoration, six pages for each of eight visits exposed 9,152 controls. Three supported print requests succeeded. An unsupported selection produced an explicit HTTP 422. A further save and print check verified the ultrasound age of 20 weeks and 3 days with both dates unchanged.
+
+For the 107 opening comparisons, 75 original CARLOS screens matched every pixel on the first pass. With the same date displayed, 98 matched. Check the nine differences on BC-AR 2012 page 3, the two three-page BC Newborn forms, CHF and FDI Function page 9. The Stable reference supplied 102 corresponding screens, of which 36 matched exactly. Stable has no native Rourke 2020. The five Rourke 2020 views all matched CARLOS. These are opening comparisons. The study, Rourke 2017, BC-AR 2020 and detached Rourke 2009 trials have separate evidence.
+
+### Save and Exit after a browser upgrade
+
+The application at `96474dbbca` uses versioned URLs for both `form-completion.js` and `completeEncounterPopup.js` in the encounter completion JSP. A warm standalone Tomcat browser previously kept the old scripts and rejected the new integrity attributes. Updating only one URL still left the popup open without refreshing the chart. Keep the version and integrity value together when changing either script.
+
+To repeat the check, open the earlier page before deploying the update. Keep the same browser profile, deploy both scripts and the JSP together, then repeat with a clean profile. Verify one refresh each for Forms and Measurements and automatic popup closure. Repeat with the packaged no-store response headers. The six synthetic JSP submissions verified the popup and refresh calls on Tomcat 11.0.24. The test simulated the headers and performed no clinical writes. For actual saves from the chart's Forms list, check the list reload and the new link using the delayed-response procedure above.
+
+### Scope of the Java and browser checks
+
+The packaged application at `96474dbbca` has SHA-256 `149fa6965db633ecb2c04aa880ec53aacea99451b0303b1fa5a8235e0ba67f4d`. The later release merge through `142e45d685` added one CI settings file. The application, migration and package inputs remained unchanged.
+
+The focused Java 25 run passed 3,279 tests from 207 classes without skips. This includes 114 tests in the nine installed-package families. The serial Node 22 run passed 9,447 cases across 659 files. The coverage measurement connects 63 shared sources to their exact revisions. The focused subset fell below at least one existing threshold in 31 files. All thresholds remain in force. The full combined release coverage check is separate.
+
+The existing 10 pt allergy labels on BC-AR 2012 and 2020 use white on red (4.00 to 1). The Rourke 2017 and 2020 selected tabs use white on blue (3.83 to 1). Both combinations match the original CARLOS colors and fall below the [WCAG 2.2 minimum contrast for normal text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Review the accessible names of the allergy checkboxes and reaction fields independently of the screen comparison.
+
 ### Earlier capture set
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
