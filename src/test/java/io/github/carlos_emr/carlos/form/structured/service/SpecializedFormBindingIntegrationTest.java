@@ -26,7 +26,10 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
+import io.github.carlos_emr.carlos.form.structured.row.PregnancyRecord;
 import io.github.carlos_emr.carlos.form.structured.specialized.MedicationReview;
+import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
+import io.github.carlos_emr.carlos.form.structured.viewmodel.NativeFormPage;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -35,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.file.Files;
@@ -56,30 +60,84 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-/** Synthetic medication review against the full external package and a request-scoped mock ledger. */
+/** Synthetic charts against full external packages and a request-scoped mock ledger. */
 @Tag("integration")
 @Tag("form")
 @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
 class SpecializedFormBindingIntegrationTest {
     @TempDir Path temp;
 
-    @Test
-    void importedHistoryAndEditableDraftHaveDistinctControllerTickets() throws Exception {
+    private NativeFormRegistry.Definition installed(String id, String view, String family, String formClass)
+            throws Exception {
         var json = new ObjectMapper();
         var root = Path.of(System.getProperty("carlos.forms.test.root")).toAbsolutePath();
-        var manifest = Files.readAllBytes(root.resolve("bpmh/manifest.json"));
+        var manifest = Files.readAllBytes(root.resolve(id).resolve("manifest.json"));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(manifest));
         var catalog = temp.resolve("catalog.json");
-        json.writeValue(catalog.toFile(), Map.of("format", 2, "releases", List.of(Map.of("id", "bpmh",
-                "views", List.of("formBPMH"), "family", "native-medication-review", "table", "formBPMH",
-                "formClass", "BPMH", "active", digest, "manifests", List.of(digest), "required", true))));
-        var definition = new NativeFormRegistry().lookup("formBPMH", root.toString(), catalog.toString(), null).orElseThrow();
+        json.writeValue(catalog.toFile(), Map.of("format", 2, "releases", List.of(Map.of("id", id,
+                "views", List.of(view), "family", family, "table", view,
+                "formClass", formClass, "active", digest, "manifests", List.of(digest), "required", true))));
+        var definition = new NativeFormRegistry().lookup(view, root.toString(), catalog.toString(), null).orElseThrow();
         assertThat(definition.release().digest()).isEqualTo(digest);
+        return definition;
+    }
+
+    private static LoggedInInfo clinician() {
         var actor = mock(LoggedInInfo.class);
         var account = mock(Security.class);
         when(account.getSecurityNo()).thenReturn(87);
         when(actor.getLoggedInSecurity()).thenReturn(account);
         when(actor.getLoggedInProviderNo()).thenReturn("0413");
+        return actor;
+    }
+
+    @Test
+    void shouldPreserveUnlinkedRhHistoryAndSupplyNeutralProviderLabels() throws Exception {
+        var definition = installed("rh-immune-globulin", RhForm.VIEW, "pregnancy-prevention", "RhImmuneGlobulin");
+        var actor = clinician();
+        var policy = mock(SecurityInfoManager.class);
+        when(policy.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        var request = new MockHttpServletRequest();
+        request.getSession(true);
+        request.setMethod("GET");
+        request.setParameter("formId", "50");
+        var snapshot = new PregnancyRecord.Snapshot(Map.of("motherSurname", "Example", "edd", "2025-11-02 00:00:00"),
+                new PregnancyRecord.Active("", "", "", ""), "a".repeat(64), true);
+        var json = new ObjectMapper();
+        try (var registry = mockStatic(NativeFormRegistry.class, CALLS_REAL_METHODS);
+             var spring = mockStatic(SpringUtils.class);
+             var records = mockStatic(PregnancyRecord.class)) {
+            var ledger = mock(NativeFormLedger.class);
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(policy);
+            spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
+            registry.when(() -> NativeFormRegistry.resolve(RhForm.VIEW, 42, 50)).thenReturn(Optional.of(definition));
+            records.when(() -> PregnancyRecord.load(actor, 42, 50, null)).thenReturn(snapshot);
+            for (var locale : List.of(Locale.CANADA, Locale.CANADA_FRENCH)) {
+                request.setPreferredLocales(List.of(locale));
+                request.removeAttribute("nativePage");
+                var response = new MockHttpServletResponse();
+                assertThat(RhForm.open(request, response, actor, RhForm.VIEW, "42")).isEqualTo(RhForm.Response.VIEW);
+                assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+                var page = (NativeFormPage) request.getAttribute("nativePage");
+                var payload = json.readTree(page.scriptData());
+                assertThat(payload.path("readOnly").booleanValue()).isTrue();
+                assertThat(payload.at("/record/motherSurname").textValue()).isEqualTo("Example");
+                assertThat(payload.at("/record/edd").textValue()).isEqualTo("2025-11-02");
+                assertThat(payload.at("/context/injections").isArray()).isTrue();
+                assertThat(payload.at("/context/injections").isEmpty()).isTrue();
+                assertThat(payload.at("/context/eventLabels/provider").textValue())
+                        .isEqualTo(Locale.CANADA.equals(locale) ? "Provider:" : "Fourn.:");
+                assertThat(payload.at("/context/eventLabels/ineligible").textValue()).isNotBlank();
+            }
+        }
+    }
+
+    @Test
+    void importedHistoryAndEditableDraftHaveDistinctControllerTickets() throws Exception {
+        var json = new ObjectMapper();
+        var definition = installed("bpmh", "formBPMH", "native-medication-review", "BPMH");
+        var actor = clinician();
         var policy = mock(SecurityInfoManager.class);
         when(policy.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);

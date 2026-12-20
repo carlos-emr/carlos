@@ -156,6 +156,10 @@ class WcbInstalledReportIntegrationTest {
             request.setMethod("POST");
             assertThatThrownBy(() -> SpecializedForms.select(request, actor, "viewformwcb", 42, 101, "save"))
                     .isInstanceOf(SecurityException.class);
+            form.setWcbFormId("102");
+            assertThatThrownBy(() -> WcbProjection.project(opening, form, "001", options, Locale.CANADA))
+                    .isInstanceOf(SecurityException.class);
+            form.setWcbFormId("101");
             form.setDemographic_no("43");
             assertThatThrownBy(() -> WcbProjection.project(opening, form, "001", false, false, Locale.CANADA))
                     .isInstanceOf(SecurityException.class);
