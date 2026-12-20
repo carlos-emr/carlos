@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.structured.row;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativePartition;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 
@@ -213,6 +214,29 @@ record NativePartitionedStore(Connection connection, Contract contract, String r
             if (!rows.next() || rows.getLong(1) != count || rows.getInt(2) != high) throw new StorageUnavailable();
         }
         return high;
+    }
+
+    /** Read the proposed fields on the authorized connection. A confirmed append needs a current read. */
+    Demographic chartIdentity(int patient, boolean lock) throws SQLException {
+        if (connection.getAutoCommit() || lock && connection.isReadOnly()) throw new StorageUnavailable();
+        String sql = """
+                SELECT demographic_no, first_name, last_name, alias, year_of_birth, month_of_birth, date_of_birth, postal
+                FROM demographic WHERE demographic_no=?
+                """;
+        try (var query = connection.prepareStatement(lock ? sql + " FOR UPDATE" : sql)) {
+            query.setInt(1, patient);
+            try (var row = query.executeQuery()) {
+                if (!row.next() || row.getInt(1) != patient) throw new SecurityException("Unknown chart");
+                var chart = new Demographic(patient, row.getString(2), row.getString(3));
+                chart.setAlias(row.getString(4));
+                chart.setYearOfBirth(row.getString(5));
+                chart.setMonthOfBirth(row.getString(6));
+                chart.setDateOfBirth(row.getString(7));
+                chart.setPostal(row.getString(8));
+                if (row.next()) throw new StorageUnavailable();
+                return chart;
+            }
+        }
     }
 
     int latest(int patient, boolean lock, int high) throws SQLException {

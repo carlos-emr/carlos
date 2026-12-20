@@ -56,9 +56,9 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/changes.js" integrity="sha384-yyA5dG6oE+t5tpjdm5KuRxkz+kacJWPiHN8dzHCCnRmjL917eazz7JVQIC4oGLJH"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/rehab.js" integrity="sha384-5fvPPHElNBLMPOJCrY+b1OFwiHVlZvzZZ/xRaAi+OxUjL+H4VYs3AKiPcSF5IRGJ"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-apSceHlTrmCOsqzXfEXdxNukHM2SS+34sVLZbQnMjD9XP2rfbcAqgeWlQ/KL4lxg"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-0jo+gcIPyN1fKyG6VB+LWSfcpky4efuUoItKsq3j2Q3mYRaiI8kVKvCiD7lJybRD"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-WsOlrmAee/rzXJt+sgv0T26FPObCk4i/7EUY6lf8RFfquWEmQV8KP8tZDuDswpHM"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-MSqfp7cWC+RLJ3eFiah+/aULl5ueTuZQzNHuLt5XXzv53n8TlWBFKy4eXOXstDsx"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-VMplTpi3A/3FDM61sBi2roeoiGw+dRPs5ODC3h1x6u1Lb/5aO18Huguw4OahEN9k"></script>
 </head>
 <body>
 <main class="container-fluid p-0" aria-labelledby="form-title">

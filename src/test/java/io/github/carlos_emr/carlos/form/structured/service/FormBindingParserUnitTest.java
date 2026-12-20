@@ -91,7 +91,8 @@ class FormBindingParserUnitTest {
     @Test
     void shouldRejectFieldsThatWouldCollideWithSubmissionMetadata() throws IOException {
         var names = new java.util.HashSet<>(FormBindingParser.SUBMISSION_HEADERS);
-        names.addAll(List.of("nextPage", "appointmentNo", "nativePatch", "confirmedRanges", "CSRF-TOKEN"));
+        names.addAll(List.of("nextPage", "appointmentNo", "nativePatch", "nativeSelection",
+                "nativeChartRefresh", "confirmedRanges", "CSRF-TOKEN"));
         assertThat(names).contains("submit");
         var json = sample().toString();
         for (var name : names) {

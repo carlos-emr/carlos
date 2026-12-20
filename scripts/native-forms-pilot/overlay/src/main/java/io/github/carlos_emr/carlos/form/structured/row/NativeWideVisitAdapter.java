@@ -44,7 +44,7 @@ import java.util.Set;
  *
  * @since 2026-12-19
  */
-public final class NativeWideVisitAdapter implements NativeFormAdapter {
+public final class NativeWideVisitAdapter implements NativeFormAdapter, NativeFormAdapter.ChartRefresh {
     static final String VIEW = "formrourke2009complete";
     private static final NativePartition PARTITION = NativePartition.FOUR_VISITS;
     static final NativePartitionedStore.Contract CONTRACT = NativePartitionedStore.Contract.load(PARTITION,
@@ -179,10 +179,21 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter {
         return snapshot.opening(d.bindings(), context, NativeFormArchive.enabled());
     }
 
+    @Override public Map<String, Object> chartRefresh(LoggedInInfo actor, Definition d, int patient, int source,
+                                                       Opening opening) {
+        if (source <= 0 || opening.readOnly()) return Map.of();
+        return transact(actor, d, patient, source, false, state ->
+                state.snapshot().proposal(state.store().chartIdentity(patient, false)));
+    }
+
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint,
                               Map<String, String> posted) {
         return transact(actor, d, patient, source, true, state -> {
-            var update = state.snapshot().apply(d.bindings(), fingerprint, actor.getLoggedInProviderNo(), posted);
+            var provider = actor.getLoggedInProviderNo();
+            var update = posted.containsKey(ChartRefresh.VERSION)
+                    ? state.snapshot().applyConfirmed(d.bindings(), fingerprint, provider, posted,
+                            state.store().chartIdentity(patient, true))
+                    : state.snapshot().apply(d.bindings(), fingerprint, provider, posted);
             return state.store().append(patient, Math.max(state.high(), state.snapshot().latest()), update);
         });
     }

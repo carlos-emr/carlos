@@ -77,6 +77,14 @@ Every existing record, including one created by an earlier pilot, opens from its
 
 Keep the original rows, generated revisions, screenshots and reports inside the protected synthetic trial. A save receipt identifies the chart and revision. Keep it with the trial evidence and never include patient details, draft text, credentials or request bodies in diagnostics.
 
+### Reviewing a changed chart
+
+The earlier 2009 editor replaced the name, birth date and forward sorting area from the current chart and reminded the clinician to save. The detached editor offers these changes for review on the latest editable visit. Declining preserves the recorded identity. Accepting stages the proposed values for a manual Save or Save and Exit. The server checks the current chart again under the patient lock and refuses a stale proposal. A later manual edit to the forward sorting area takes precedence. The browser cannot submit its own name or birth date. Opening a visit, viewing history and printing a stored report leave all revisions intact.
+
+Use a separate disposable synthetic chart for this check. Save a visit, correct the chart and reopen the visit. Decline once and verify an unrelated save retains the original identity. Accept on the next opening, change the chart in a second session and verify that Save refuses the stale update without losing the draft. Reopen and explicitly accept the current proposal. Check the new revision and compare the older visit and its saved report with the original evidence. Never use a real patient for this test.
+
+### Unresolved BC identifiers
+
 The following identifiers must remain unlabelled in the rehearsal. A Boolean item with the same identifier in the 2006 Questionnaire does not establish clinical meaning for this edition. Verify the original BC source, age, intended meaning and printed wording independently before proposing any label.
 
 | Guide | Original BC identifiers |

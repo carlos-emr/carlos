@@ -62,7 +62,7 @@ import static io.github.carlos_emr.carlos.form.structured.rourke.RourkeSchema.*;
  * Adapter for revisioned visit grids with owned rows and sparse flags. The host authenticates
  * the release, scope, editor and retry identity. All native writes join that same transaction.
  */
-public final class RourkeAdapter implements NativeFormAdapter {
+public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter.ChartRefresh {
     private static final String TO_CENTIMETRES = "toCentimetres";
     private static final String BULK_CHOICES = "bulkChoices";
     private static final String BIRTH_DATE = "c_birthDate";
@@ -264,6 +264,26 @@ public final class RourkeAdapter implements NativeFormAdapter {
         });
     }
 
+    /** Called exclusively for authorized editors, never on report, history or autosave continuation. */
+    @Override public Map<String, Object> chartRefresh(LoggedInInfo actor, Definition definition, int patient,
+                                                       int source, Opening opening) {
+        if (source <= 0 || opening.readOnly()) return Map.of();
+        return transaction(edition, actor, patient, source, false, store -> {
+            if (store.latest(patient, false) != source) return Map.of();
+            var changes = RourkeDemographics.changes(store.chartIdentity(patient, false), opening.values().columns()::get);
+            if (changes.isEmpty()) return Map.of();
+            var display = new HashMap<String, Object>();
+            if (changes.containsKey(BIRTH_DATE)) {
+                var workflow = definition.asset("assets/workflow.json");
+                projectAge(display, workflow, parseDate(changes.get(BIRTH_DATE)), LocalDate.now());
+            }
+            var labels = Map.of(RourkeDemographics.NAME, "Name", BIRTH_DATE, "Date of birth",
+                    RourkeDemographics.FSA, "FSA");
+            return Map.of("changes", changes, "display", display, "labels", labels,
+                    "version", RourkeDemographics.version(patient, source, changes));
+        });
+    }
+
     @Override public int save(LoggedInInfo actor, Definition definition, int patient, int source,
                               String fingerprint, Map<String, String> posted) {
         if (!supports(definition.view(), definition.formClass(), definition.table())) {
@@ -271,7 +291,11 @@ public final class RourkeAdapter implements NativeFormAdapter {
         }
         return transaction(edition, actor, patient, source, true, store -> {
             var baseline = load(actor, store, patient, source, true);
-            var candidate = baseline.patch(definition.bindings(), fingerprint, posted);
+            var edits = new HashMap<>(posted);
+            String version = edits.remove(ChartRefresh.VERSION);
+            var verified = version == null ? Map.<String, String>of()
+                    : RourkeDemographics.verified(baseline, store.chartIdentity(patient, true), version);
+            var candidate = baseline.patch(definition.bindings(), fingerprint, edits, verified);
             return store.append(baseline, candidate, actor.getLoggedInProviderNo());
         });
     }
@@ -396,6 +420,16 @@ public final class RourkeAdapter implements NativeFormAdapter {
         var columns = snapshot.values().columns();
         String dob = columns.get(BIRTH_DATE);
         LocalDate birth = dob == null || !dob.contains("/") ? null : parseDate(dob);
+        projectAge(result, workflow, birth, today);
+        boolean female = "x".equalsIgnoreCase(columns.get("c_female"));
+        boolean male = "x".equalsIgnoreCase(columns.get("c_male"));
+        String sexKey = female ? "encounter.formRourke1.msgFemale" : "encounter.formRourke1.msgMale";
+        result.put("sex", female == male ? "" : "(" + label.apply(sexKey) + ")");
+        if (snapshot.source() > 0) projectReports(result, snapshot, female, male);
+        return result;
+    }
+
+    private void projectAge(Map<String, Object> result, JsonNode workflow, LocalDate birth, LocalDate today) {
         result.put("birthDate", Objects.toString(birth, ""));
         if (edition == RourkeEdition.GUIDE_2020) {
             try {
@@ -404,12 +438,6 @@ public final class RourkeAdapter implements NativeFormAdapter {
                 throw new IllegalStateException("Invalid verified age display rules", ex);
             }
         }
-        boolean female = "x".equalsIgnoreCase(columns.get("c_female"));
-        boolean male = "x".equalsIgnoreCase(columns.get("c_male"));
-        String sexKey = female ? "encounter.formRourke1.msgFemale" : "encounter.formRourke1.msgMale";
-        result.put("sex", female == male ? "" : "(" + label.apply(sexKey) + ")");
-        if (snapshot.source() > 0) projectReports(result, snapshot, female, male);
-        return result;
     }
 
     private void projectActions(Map<String, Object> result, JsonNode workflow,

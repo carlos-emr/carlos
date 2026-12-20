@@ -86,6 +86,10 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
 
     /** The host decoded duplicate-free sparse edits. An unchecked member of a touched group is explicit. */
     Revision patch(FormBindings bindings, String expected, Map<String, String> posted) {
+        return patch(bindings, expected, posted, Map.of());
+    }
+
+    Revision patch(FormBindings bindings, String expected, Map<String, String> posted, Map<String, String> verified) {
         checkHeaders(bindings, expected, posted);
         var pending = new HashSet<>(posted.keySet());
         pending.removeAll(HEADERS);
@@ -105,14 +109,28 @@ record RourkeSnapshot(int patient, int source, int latest, LegacyFormValues valu
         var policy = new LegacyPatchService(columns, flags, bindings.groups(), edition.noteKeys);
         var candidate = policy.apply(values, fingerprint(), expected, edits);
         candidate = withInitialChoices(bindings, posted.keySet(), candidate);
+        if (!verified.isEmpty()) candidate = refreshed(candidate, verified, posted.keySet());
         FormSubmissionValidator.validate(bindings, values, candidate, source == 0,
-                "true".equals(posted.get(CONFIRMED_INCOMPLETE)), edition.noteKeys);
+                "true".equals(posted.get(CONFIRMED_INCOMPLETE)), edition.noteKeys, verified.keySet());
         String start = candidate.columns().get(START_OF_GESTATION);
         String birth = candidate.columns().get("c_birthDate");
         if (start != null && birth != null && !Objects.equals(start, values.columns().get(START_OF_GESTATION))) {
             CompletedWeeksCalculator.calculate(parseDate(start), parseDate(birth));
         }
         return new Revision(candidate, retained);
+    }
+
+    /** Only server-verified changes can supply locked columns. A later explicit postal edit wins. */
+    private LegacyFormValues refreshed(LegacyFormValues candidate, Map<String, String> verified, Set<String> edits) {
+        var columns = new HashMap<>(candidate.columns());
+        for (var entry : verified.entrySet()) {
+            String key = entry.getKey();
+            if (!LOCKED.contains(key) && !RourkeDemographics.FSA.equals(key)) {
+                throw new IllegalArgumentException("Unknown demographic change");
+            }
+            if (!edits.contains(key)) columns.put(key, normalize(edition, key, entry.getValue()));
+        }
+        return new LegacyFormValues(columns, candidate.flags(), candidate.extensions());
     }
 
     /** A first save posts each untouched Not Discussed selection as one positive child row. */

@@ -150,8 +150,10 @@
             planner: () => tools.popup(context.plannerUrl, false, 'width=950,height=700,scrollbars=yes,resizable=yes')
         });
         view.build(readOnly);
-        view.refresh(record);
-        const warnings = Object.entries(data.issues ?? {}).filter(([, code]) => code !== 'null').map(([key, code]) => {
+        const refresh = NativeChartRefresh.review(model, readOnly);
+        view.refresh(refresh ? {...record, ...refresh.changes} : record);
+        const warnings = Object.entries(data.issues ?? {}).filter(([key, code]) =>
+            code !== 'null' && !(refresh && Object.hasOwn(refresh.changes, key))).map(([key, code]) => {
             if (!model.fields.has(key)) throw new Error('Unknown historical binding');
             const flag = ['checkbox', 'radio'].includes(model.fields.get(key).type);
             if (code === 'conflict') return {keys: [key], reason: 'Conflicting stored selections', editable: true};
@@ -432,7 +434,7 @@
                     return;
                 }
                 form.inert = true;
-                result = await NativeManualSave.send(form);
+                result = await NativeManualSave.send(form, refresh?.version);
             } catch {
                 return saveUnconfirmed('');
             } finally {
@@ -535,9 +537,11 @@
         }
         bindEvents();
         function bindEvents() {
-            if (context.autosave && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
+            // An accepted chart update requires a manual save. Do not advance the
+            // source editor under the staged proposal via an unrelated autosave.
+            if (context.autosave && !refresh && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
             window.addEventListener('beforeunload', event => {
-                const unsaved = sending || unconfirmed || context.sparse && (reporting || changes.pending.size);
+                const unsaved = sending || unconfirmed || refresh || context.sparse && (reporting || changes.pending.size);
                 if (leaving || !unsaved) return;
                 event.preventDefault();
                 event.returnValue = true;
@@ -570,6 +574,7 @@
                 initial.focus({preventScroll: true});
             }
             status.hidden = true;
+            if (refresh) message('Chart information updated on screen. Review and save manually. Automatic saving is paused.');
             if (growth && !growth.spec.sex) message('No matching sex-specific reference. Review the chart before printing.', true);
             else if (growth && view.readOnly && !context.printUrl) message('Printing this stored chart is unavailable.', true);
             if (routed && context.chartWarning) message(context.chartWarning, true);

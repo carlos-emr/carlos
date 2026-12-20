@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Action;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ChartRefresh;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
@@ -106,6 +107,10 @@ public final class NativeFormController {
         if (writeReference(request, response, actor, d, chart, source, mode)) return true;
         boolean readOnly = readOnly(request, actor, d, chart, mode, snapshot);
         var links = links(request, snapshot);
+        if (!readOnly && source > 0 && d.adapter() instanceof ChartRefresh refresh) {
+            var proposal = refresh.chartRefresh(actor, d, chart, source, snapshot);
+            if (!proposal.isEmpty()) links.put("chartRefresh", proposal);
+        }
         if (readOnly && source > 0 && canPrint(d)) {
             links.put("printUrl", request.getContextPath() + FORM_PATH + d.view() + PATIENT_QUERY + chart
                     + RECORD_QUERY + source + "&view=1&nativeReport=" + d.digest());
@@ -405,7 +410,7 @@ public final class NativeFormController {
             d = null;
         } else {
             d = NativeFormRegistry.pinned(pending.key());
-            var fields = saveFields(raw, d, autosave);
+            var fields = saveFields(raw, d, autosave, "1".equals(request.getHeader("X-Native-Manual")));
             var write = new NativeFormLedger.Command(command.editor(), d.table(), patient, source, d.release(), receipt);
             result = append(ledger, actor, d, write, pending.fingerprint(), fields, appended);
             editors.committed(token);
@@ -700,12 +705,23 @@ public final class NativeFormController {
         return receipt;
     }
 
-    private static Map<String, String> saveFields(Map<String, String> raw, Definition d, boolean autosave) {
-        var fields = parameters(raw, d);
+    static Map<String, String> saveFields(Map<String, String> raw, Definition d, boolean autosave, boolean manual) {
         if (autosave && (!"save".equals(raw.get(SUBMIT)) || !d.adapter().autosave())) {
             throw new IllegalArgumentException("Invalid autosave");
         }
-        return fields;
+        String version = raw.get(ChartRefresh.VERSION);
+        if (version == null) return parameters(raw, d);
+        String action = raw.get(SUBMIT);
+        boolean saving = "save".equals(action) || "exit".equals(action);
+        if (!manual || autosave || !saving || !(d.adapter() instanceof ChartRefresh) || !d.adapter().sparse()
+                || !version.matches("[a-f0-9]{64}") || HEADERS.stream().anyMatch(key -> raw.get(key) == null)) {
+            throw new IllegalArgumentException("Invalid chart refresh");
+        }
+        var ordinary = new HashMap<>(raw);
+        ordinary.remove(ChartRefresh.VERSION);
+        var fields = new HashMap<>(parameters(ordinary, d));
+        fields.put(ChartRefresh.VERSION, version);
+        return Map.copyOf(fields);
     }
 
     private static Set<String> flags(Definition d) {

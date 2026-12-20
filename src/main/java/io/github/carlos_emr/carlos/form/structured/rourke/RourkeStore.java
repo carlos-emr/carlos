@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 
 import java.sql.Connection;
@@ -150,6 +151,28 @@ final class RourkeStore {
             throw new IllegalStateException("Incomplete form storage");
         }
         return atomic;
+    }
+
+    /** Use a current read under the same patient lock as latest() on a confirmed append. */
+    Demographic chartIdentity(int patient, boolean lock) throws SQLException {
+        String select = """
+                SELECT demographic_no,first_name,last_name,alias,year_of_birth,month_of_birth,date_of_birth,postal
+                FROM demographic WHERE demographic_no=?
+                """;
+        try (var statement = connection.prepareStatement(lock ? select + FOR_UPDATE : select)) {
+            statement.setInt(1, patient);
+            try (var row = statement.executeQuery()) {
+                if (!row.next() || row.getInt(1) != patient) throw new SecurityException("Chart unavailable");
+                var chart = new Demographic(patient, row.getString(2), row.getString(3));
+                chart.setAlias(row.getString(4));
+                chart.setYearOfBirth(row.getString(5));
+                chart.setMonthOfBirth(row.getString(6));
+                chart.setDateOfBirth(row.getString(7));
+                chart.setPostal(row.getString(8));
+                if (row.next()) throw new IllegalStateException("Ambiguous chart");
+                return chart;
+            }
+        }
     }
 
     int latest(int patient, boolean lock) throws SQLException {

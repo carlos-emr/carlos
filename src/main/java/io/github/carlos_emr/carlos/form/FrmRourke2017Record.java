@@ -52,6 +52,8 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Properties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -63,6 +65,20 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
     private String graphType;
 
     public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
+        return loadRecord(loggedInInfo, demographicNo, existingID, false);
+    }
+
+    /** Only the legacy editor can request synchronization. Reports always use getFormRecord. */
+    public Properties getEditorRecord(LoggedInInfo actor, int patient, int source) {
+        if (source <= 0) return getFormRecord(actor, patient, source);
+        var security = SpringUtils.getBean(SecurityInfoManager.class);
+        String chart = Integer.toString(patient);
+        boolean writable = security.hasPrivilege(actor, "_form", "w", chart)
+                && security.hasPrivilege(actor, "_demographic", "r", chart);
+        return loadRecord(actor, patient, source, writable);
+    }
+
+    private Properties loadRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID, boolean editing) {
         if (existingID > 0) {
             var installed = RourkeAdapter.selected(loggedInInfo, demographicNo, existingID);
             if (installed.isPresent()) {
@@ -73,6 +89,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
         Demographic demo = demographicManager.getDemographic(loggedInInfo, demographicNo);
         Date dob = null;
+        boolean updated = false;
 
         if (demo != null) {
             if (existingID <= 0) {
@@ -101,13 +118,22 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                 }
                 props = form.toProperties();
                 dob = form.getC_birthDate();
+                if (editing && Integer.valueOf(demographicNo).equals(demo.getDemographicNo())) {
+                    var changes = RourkeDemographics.changes(demo, props::getProperty);
+                    props.putAll(changes);
+                    updated = !changes.isEmpty();
+                    if (changes.containsKey("c_birthDate")) {
+                        dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(),
+                                demo.getDateOfBirth());
+                    }
+                }
                 if (dob != null && form.getStartOfGestation() != null) {
                     props.setProperty("c_gestationalAge", gestationalAgeInWeeks(form.getStartOfGestation(), dob)
                             + " weeks");
                 }
             }
         }
-        props.setProperty("updated", "false");
+        props.setProperty("updated", Boolean.toString(updated));
 
         if (dob != null) {
             //set startdate for second page as defined in config file

@@ -290,7 +290,7 @@ class NativeTools {
             throw new Error('Invalid print coverage');
     }
     report(key) {
-        if (this.changes.pending.size)
+        if (this.changes.pending.size || this.context.pendingChartRefresh)
             return window.alert('Save your changes before opening a report for this record.');
         if (!this.reportKeys.has(key)) return window.alert('Report unavailable.');
         const url = this.context[key];
@@ -614,7 +614,6 @@ class NativeTools {
         }
     }
 }
-if (typeof module !== 'undefined') module.exports = NativeTools;
 
 // Open the viewer during the user's click. A blocked or closed window must not
 // lose a delivered report or force a second save to retrieve the same PDF.
@@ -1523,10 +1522,43 @@ class NativeObservations {
     }
 }
 
+// The host supplies editor-only proposals. Keep the stored record separate from the displayed draft.
+class NativeChartRefresh {
+    static review(model, readOnly) {
+        const {context, fields} = model;
+        const proposal = context.chartRefresh;
+        if (proposal === undefined) return null;
+        const {changes, display, labels, version} = proposal;
+        if (readOnly || !context.sparse || !/^[0-9a-f]{64}$/.test(version) || !Object.keys(changes).length)
+            throw new Error('Invalid chart refresh');
+        const affected = Object.entries(changes).map(([key, value]) => {
+            if (fields.get(key)?.type !== 'text' || typeof value !== 'string' || !value.trim() ||
+                    typeof labels[key] !== 'string' || !labels[key].trim())
+                throw new Error('Invalid chart field');
+            return labels[key];
+        });
+        for (const [key, value] of Object.entries(display)) {
+            if (!this.validDisplay(key, value)) throw new Error('Invalid chart display');
+        }
+        const prompt = 'Synchronizing demographic information\nUse the current chart values for ' +
+            affected.join(', ') + '?\nReview the changes and save manually to record them.';
+        if (!window.confirm(prompt)) return null;
+        Object.assign(context, display);
+        context.pendingChartRefresh = true;
+        return {version, changes};
+    }
+
+    static validDisplay(key, value) {
+        if (key === 'birthDate') return typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value);
+        if (key === 'initialAgeUnit') return ['day', 'month', 'year'].includes(value);
+        return ['birthDateUnavailable', 'identityMismatch'].includes(key) && typeof value === 'boolean';
+    }
+}
+
 // Interactive saves must stay on the current chart until the server acknowledges
 // the committed revision. The draft lives only in the controls on this page.
 class NativeManualSave {
-    static async send(form) {
+    static async send(form, chartVersion) {
         const endpoint = NativeTools.local(form.getAttribute('action'));
         const params = new URLSearchParams();
         for (const [key, value] of new FormData(form)) {
@@ -1535,6 +1567,7 @@ class NativeManualSave {
             if (typeof value !== 'string') throw new Error('Unexpected form part');
             params.append(key, value.replaceAll(/\r\n?|\n/g, '\r\n'));
         }
+        if (chartVersion) params.append('nativeChartRefresh', chartVersion);
         const response = await NativeTools.request(endpoint, params, {manual: true});
         if (response.status !== 200) return {error: this.failure(response)};
         const contentType = response.getResponseHeader('Content-Type') ?? '';
@@ -1576,4 +1609,10 @@ class NativeManualSave {
         }
         return '';
     }
+}
+
+if (typeof module !== 'undefined') {
+    module.exports = NativeTools;
+    module.exports.NativeChartRefresh = NativeChartRefresh;
+    module.exports.NativeManualSave = NativeManualSave;
 }

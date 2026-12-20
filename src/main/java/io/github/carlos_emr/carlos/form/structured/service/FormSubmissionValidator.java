@@ -100,10 +100,19 @@ public final class FormSubmissionValidator {
         validate(bindings, previous, candidate, firstSave, confirmedIncomplete, extensionKeys, Set.of());
     }
 
-    /** Only independently recomputed outputs may change despite a read-only browser control. */
-    static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
-                         boolean firstSave, boolean confirmedIncomplete, Set<String> extensionKeys,
-                         Set<String> verifiedOutputs) {
+    /**
+     * Validates the candidate, including independently recomputed server outputs.
+     * @param bindings verified package bindings
+     * @param previous exact source revision
+     * @param candidate prepared append
+     * @param firstSave whether this creates a new record
+     * @param confirmedIncomplete whether incomplete answers were acknowledged
+     * @param extensionKeys separately persisted fields
+     * @param verifiedOutputs read-only keys recomputed by the server after excluding client edits
+     */
+    public static void validate(FormBindings bindings, LegacyFormValues previous, LegacyFormValues candidate,
+                                boolean firstSave, boolean confirmedIncomplete, Set<String> extensionKeys,
+                                Set<String> verifiedOutputs) {
         if (bindings.schema() != 2 || (!bindings.actions().isEmpty()
                 && !bindings.actions().contains(Action.SAVE) && !bindings.actions().contains(Action.SAVE_EXIT))) {
             throw new Rejected(Reason.HISTORICAL_ONLY);

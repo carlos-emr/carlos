@@ -3,7 +3,7 @@
 
 --- a/src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java
-@@ -97,12 +97,14 @@
+@@ -101,12 +101,14 @@
          if (source > 0) d = NativeFormRegistry.historical(d, SpringUtils.getBean(NativeFormLedger.class)
                  .provenance(actor, d.table(), chart, source));
          d = NativeFormRegistry.initialView(actor, d, chart, source);
@@ -15,21 +15,18 @@
          boolean readOnly = readOnly(request, actor, d, chart, mode, snapshot);
          var links = links(request, snapshot);
 +        initialPanel.ifPresent(page -> links.put("initialSpreadPanel", page));
-         if (readOnly && source > 0 && canPrint(d)) {
-             links.put("printUrl", request.getContextPath() + FORM_PATH + d.view() + PATIENT_QUERY + chart
-                     + RECORD_QUERY + source + "&view=1&nativeReport=" + d.digest());
-@@ -308,7 +310,10 @@
+         if (!readOnly && source > 0 && d.adapter() instanceof ChartRefresh refresh) {
+             var proposal = refresh.chartRefresh(actor, d, chart, source, snapshot);
+             if (!proposal.isEmpty()) links.put("chartRefresh", proposal);
+@@ -329,7 +331,8 @@
          int chart = Integer.parseInt(request.getParameter(DEMOGRAPHIC_NO));
          int source = Integer.parseInt(request.getParameter(FORM_ID));
          if (chart > 0 && source > 0
--                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) return;
-+                && adapter.legacyReports().contains(request.getParameter(SUBMIT))) {
+                 && adapter.legacyReports().contains(request.getParameter(SUBMIT))) {
 +            adapter.authorizeLegacyReport(actor, installed.get(), chart, source);
-+            return;
-+        }
+             return _ -> { throw new RehabSubmission.Stale(); };
+         }
          // A pre-installation visit-grid writer cannot persist the two supplemental notes.
-         if (!adapter.canFinishLegacyWindow() || request.getParameter(NATIVE_PATCH) != null) {
-             throw new RehabSubmission.Stale();
 --- a/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
 @@ -242,6 +242,5 @@

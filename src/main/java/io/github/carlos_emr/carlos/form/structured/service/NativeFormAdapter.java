@@ -65,6 +65,19 @@ public interface NativeFormAdapter {
         @Override public String toString() { return "Opening[redacted]"; }
     }
 
+    /**
+     * Optional editor capability. The host requests a proposal only after authorizing a writable,
+     * existing revision. On manual acceptance the adapter must rederive the proposal inside the
+     * append transaction. Only a comparison token may come back through the dedicated header.
+     */
+    interface ChartRefresh {
+        String VERSION = "nativeChartRefresh";
+
+        /** @return an empty map when there is no applicable update */
+        Map<String, Object> chartRefresh(LoggedInInfo actor, Definition definition, int patient,
+                                         int source, Opening opening);
+    }
+
     /** Approved request and draft keys for defaults on a new, authorized screen only. */
     record Launch(String parameter, String sessionPrefix, String readOnlyParameter) {}
 

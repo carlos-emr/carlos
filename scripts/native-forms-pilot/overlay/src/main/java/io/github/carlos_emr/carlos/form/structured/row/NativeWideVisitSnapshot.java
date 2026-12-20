@@ -23,8 +23,10 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.structured.model.FieldValueRules;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
+import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.InitialRadioChoices;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ChartRefresh;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
 import io.github.carlos_emr.carlos.form.structured.service.VisitValidator;
@@ -50,6 +52,10 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
                                Map<String, String> current, String sex) {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
+    private static final String NAME = "c_pName";
+    private static final String BIRTH = "c_birthDate";
+    private static final String FSA = "c_fsa";
+    private static final Map<String, String> LABELS = Map.of(NAME, "Name", BIRTH, "Birth date", FSA, "Forward sorting area");
 
     NativeWideVisitSnapshot {
         if (patient <= 0 || source < 0 || source > latest
@@ -79,13 +85,14 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
         }
         raw.put("formCreated", today.toString());
         raw.put("demographic_no", chart.getDemographicNo().toString());
-        raw.put("c_pName", Objects.toString(chart.getLastName(), "") + ", " + Objects.toString(chart.getFirstName(), ""));
+        raw.put(NAME, chart.getFirstName() != null && chart.getLastName() != null ? chart.getFormattedName()
+                : Objects.toString(chart.getLastName(), "") + ", " + Objects.toString(chart.getFirstName(), ""));
         String postal = Objects.toString(chart.getPostal(), "").replaceAll("\\s+", "");
-        raw.put("c_fsa", postal.length() >= 6 ? postal.substring(0, 3) : "");
+        raw.put(FSA, postal.length() >= 6 ? postal.substring(0, 3) : "");
         try {
             var dob = LocalDate.of(Integer.parseInt(chart.getYearOfBirth()), Integer.parseInt(chart.getMonthOfBirth()),
                     Integer.parseInt(chart.getDateOfBirth()));
-            if (dob.getYear() >= 1000 && !dob.isAfter(today)) raw.put("c_birthDate", dob.toString());
+            if (dob.getYear() >= 1000 && !dob.isAfter(today)) raw.put(BIRTH, dob.toString());
         } catch (NumberFormatException | DateTimeException invalid) {
             // The opening presents a missing birth date for clinical review.
         }
@@ -107,7 +114,7 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
     }
 
     private String scalar(String key, String value) {
-        if ("c_pName".equals(key) && source == 0) return boundedName(value);
+        if (NAME.equals(key) && source == 0) return boundedName(value);
         if (value == null || !"date".equals(NativeWideVisitAdapter.CONTRACT.columns().get(key).type())) return value;
         try {
             return DATE.format(LocalDate.parse(value));
@@ -141,22 +148,62 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
         var warnings = new java.util.ArrayList<String>();
         if (xmlRequired) warnings.add("Read only. This trial cannot create the required XML archive for a partitioned record.");
         if (selected.supplement().ancestor() > 0) warnings.add(selected.supplement().disclosure());
-        if (source == 0 && !Objects.equals(raw.get("c_pName"), boundedName(raw.get("c_pName")))) {
+        if (source == 0 && !Objects.equals(raw.get(NAME), boundedName(raw.get(NAME)))) {
             warnings.add("The full name exceeds the original form length. Verify the chart and the shortened name before saving.");
         }
         if (!warnings.isEmpty()) context.put("launchWarnings", List.copyOf(warnings));
-        String birth = raw.get("c_birthDate");
+        String birth = raw.get(BIRTH);
         try {
             if (birth == null || LocalDate.parse(birth).getYear() < 1000) throw new DateTimeException("Missing birth date");
             context.put("birthDate", birth);
         } catch (DateTimeException invalid) {
             context.put("birthDateUnavailable", true);
-            issues.put("c_birthDate", Issue.UNRECOGNIZED.code());
+            issues.put(BIRTH, Issue.UNRECOGNIZED.code());
         }
-        if (source > 0 && (!Objects.equals(boundedName(current.get("c_pName")), raw.get("c_pName"))
-                || !Objects.equals(current.get("c_birthDate"), birth))) context.put("identityMismatch", true);
+        if (source > 0 && (!Objects.equals(boundedName(current.get(NAME)), raw.get(NAME))
+                || !Objects.equals(current.get(BIRTH), birth))) context.put("identityMismatch", true);
         return new Opening(Objects.toString(scalar("formCreated", raw.get("formCreated")), ""), "", fingerprint(),
                 new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, issues, xmlRequired || source > 0 && source != latest);
+    }
+
+    private String recorded(String key) {
+        return scalar(key, selected.raw().get(key));
+    }
+
+    /** Only an editable, latest revision can offer a change. Its original values still drive all reports. */
+    Map<String, Object> proposal(Demographic chart) {
+        if (source == 0 || source != latest) return Map.of();
+        if (!Integer.valueOf(patient).equals(chart.getDemographicNo())) throw new SecurityException("Unknown chart");
+        var changes = RourkeDemographics.changes(chart, this::recorded);
+        if (changes.isEmpty()) return Map.of();
+        var display = new HashMap<String, Object>();
+        if (changes.containsKey(BIRTH)) {
+            display.put("birthDate", LocalDate.parse(changes.get(BIRTH), DATE).toString());
+            display.put("initialAgeUnit", "day");
+            display.put("birthDateUnavailable", false);
+        }
+        display.put("identityMismatch",
+                !Objects.equals(changes.getOrDefault(NAME, recorded(NAME)), boundedName(current.get(NAME)))
+                || !Objects.equals(changes.getOrDefault(BIRTH, recorded(BIRTH)), scalar(BIRTH, current.get(BIRTH))));
+        return Map.of("changes", changes, "display", display, "labels", LABELS,
+                "version", RourkeDemographics.version(patient, source, changes));
+    }
+
+    /** Recompute the proposal under the patient lock. Client fields cannot supply the name or birth date. */
+    Map<String, String> applyConfirmed(FormBindings bindings, String version, String provider,
+                                       Map<String, String> posted, Demographic chart) {
+        var edits = new HashMap<>(posted);
+        String accepted = edits.remove(ChartRefresh.VERSION);
+        var changes = RourkeDemographics.verified(patient, source, latest, this::recorded, chart, accepted);
+        var row = apply(bindings, version, provider, edits);
+        for (var entry : changes.entrySet()) {
+            String key = entry.getKey();
+            if (!LABELS.containsKey(key)) throw new IllegalArgumentException("Unknown chart field");
+            if (FSA.equals(key) && edits.containsKey(key)) continue;
+            String value = entry.getValue();
+            row.put(key, BIRTH.equals(key) ? LocalDate.parse(value, DATE).toString() : value);
+        }
+        return row;
     }
 
     Map<String, String> apply(FormBindings bindings, String version, String provider, Map<String, String> patch) {
@@ -164,6 +211,8 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
             throw new ConcurrentModificationException("Clinical guide changed");
         if (provider == null || provider.isBlank() || provider.length() > 6)
             throw new IllegalArgumentException("Invalid provider");
+        if (patch.containsKey(ChartRefresh.VERSION) || patch.containsKey(NAME) || patch.containsKey(BIRTH))
+            throw new IllegalArgumentException("Protected identity field");
         var row = new LinkedHashMap<>(selected.raw());
         var fields = new HashMap<String, FormBindings.Field>();
         for (var field : bindings.fields()) fields.put(field.key(), field);
@@ -213,7 +262,7 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
             if (count > 1) throw new IllegalArgumentException("Conflicting selections");
         }
         row.put("provider_no", provider);
-        if (source == 0) row.put("c_pName", boundedName(row.get("c_pName")));
+        if (source == 0) row.put(NAME, boundedName(row.get(NAME)));
         return row;
     }
 

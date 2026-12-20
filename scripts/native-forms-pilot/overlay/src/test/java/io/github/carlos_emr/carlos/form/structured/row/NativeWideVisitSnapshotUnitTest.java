@@ -24,7 +24,9 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativePartition;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ChartRefresh;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,7 @@ class NativeWideVisitSnapshotUnitTest {
             new Field(NO, Kind.RADIO, 1, false, "feeding", List.of()),
             new Field("p2_pConcern4m", Kind.TEXTAREA, 2, false, null, List.of()),
             new Field("c_pName", Kind.TEXT, 1, true, null, List.of()),
+            new Field("c_fsa", Kind.TEXT, 1, false, null, List.of()),
             new Field("c_birthDate", Kind.TEXT, 1, true, null, List.of())), List.of(Set.of(YES, NO)));
 
     static Map<String, String> chart() {
@@ -72,6 +75,100 @@ class NativeWideVisitSnapshotUnitTest {
         raw.put(YES, null);
         raw.put(NO, "1");
         return new NativeWideVisitSnapshot(17, 5, latest, new NativePartitionedStore.Source(raw, true), chart(), "Female");
+    }
+
+    private static Demographic correctedChart() {
+        var chart = new Demographic(17, "Updated", "Patient");
+        chart.setAlias("Sample");
+        chart.setYearOfBirth("2025");
+        chart.setMonthOfBirth("01");
+        chart.setDateOfBirth("08");
+        chart.setPostal("K1A 1A1");
+        return chart;
+    }
+
+    private static NativeWideVisitSnapshot openedAfterCorrection(Demographic chart) {
+        var current = NativeWideVisitSnapshot.newChart(chart, LocalDate.of(2026, 3, 5));
+        return new NativeWideVisitSnapshot(17, 5, 5, stored(5, "Unchanged").selected(), current, "Female");
+    }
+
+    @Test
+    void shouldKeepTheArchiveAndProposeOnlyChangedFields_whenTheChartIsCorrected() {
+        var chart = correctedChart();
+        var visit = openedAfterCorrection(chart);
+        var opening = visit.opening(FORM, new HashMap<>());
+        var proposal = visit.proposal(chart);
+        assertThat(opening.context()).containsEntry("identityMismatch", true);
+        assertThat(opening.values().columns()).containsEntry("c_pName", "Patient, Test")
+                .containsEntry("c_birthDate", "07/01/2025").containsEntry("c_fsa", "H0H");
+        assertThat(proposal).containsEntry("changes", Map.of("c_pName", "Patient, Updated (Sample)",
+                "c_birthDate", "08/01/2025", "c_fsa", "K1A"))
+                .containsEntry("display", Map.of("initialAgeUnit", "day", "birthDate", "2025-01-08",
+                        "identityMismatch", false, "birthDateUnavailable", false));
+        var ordinary = visit.apply(FORM, opening.fingerprint(), "8", Map.of("p2_pConcern4m", "Edited"));
+        assertThat(ordinary).containsEntry("c_pName", "Patient, Test")
+                .containsEntry("c_birthDate", "2025-01-07").containsEntry("c_fsa", "H0H");
+        var confirmed = Map.of(ChartRefresh.VERSION, (String) proposal.get("version"));
+        var saved = visit.applyConfirmed(FORM, opening.fingerprint(), "8", confirmed, chart);
+        var expected = new HashMap<>(visit.selected().raw());
+        expected.putAll(Map.of("c_pName", "Patient, Updated (Sample)", "c_birthDate", "2025-01-08",
+                "c_fsa", "K1A", "provider_no", "8"));
+        assertThat(saved).isEqualTo(expected);
+        assertThat(visit.selected().raw()).isEqualTo(stored(5, "Unchanged").selected().raw());
+    }
+
+    @Test
+    void shouldRespectManualPostalEdits_withoutPermittingClientSuppliedLockedFields() {
+        var chart = correctedChart();
+        var visit = openedAfterCorrection(chart);
+        var version = visit.opening(FORM, new HashMap<>()).fingerprint();
+        var edits = new HashMap<>(Map.of(ChartRefresh.VERSION, (String) visit.proposal(chart).get("version"),
+                "c_fsa", "H2X"));
+        assertThat(visit.applyConfirmed(FORM, version, "8", edits, chart)).containsEntry("c_fsa", "H2X");
+        assertThatThrownBy(() -> visit.apply(FORM, version, "8", edits)).isInstanceOf(IllegalArgumentException.class);
+        for (String key : List.of("c_pName", "c_birthDate")) {
+            var forged = new HashMap<>(edits);
+            forged.put(key, "01/01/2025");
+            assertThatThrownBy(() -> visit.applyConfirmed(FORM, version, "8", forged, chart))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void shouldRejectUnreviewedChartChanges_whenTheEditorOrPatientNoLongerMatches() {
+        var chart = correctedChart();
+        var visit = openedAfterCorrection(chart);
+        var version = visit.opening(FORM, new HashMap<>()).fingerprint();
+        var accepted = Map.of(ChartRefresh.VERSION, (String) visit.proposal(chart).get("version"));
+        var prior = stored(6, null);
+        assertThat(prior.proposal(chart)).isEmpty();
+        assertThatThrownBy(() -> prior.applyConfirmed(FORM, version, "8", accepted, chart))
+                .isInstanceOf(RehabSubmission.Stale.class);
+        chart.setPostal("H2X 1A1");
+        assertThatThrownBy(() -> visit.applyConfirmed(FORM, version, "8", accepted, chart))
+                .isInstanceOf(RehabSubmission.Stale.class);
+        chart.setDemographicNo(18);
+        assertThatThrownBy(() -> visit.proposal(chart)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> visit.applyConfirmed(FORM, version, "8", accepted, chart))
+                .isInstanceOf(RehabSubmission.Stale.class);
+    }
+
+    @Test
+    void shouldSkipInvalidOrUnchangedIdentity_whenConsideringAnEditorRefresh() {
+        var chart = correctedChart();
+        var current = NativeWideVisitSnapshot.newChart(chart, LocalDate.of(2026, 3, 5));
+        var fresh = new NativeWideVisitSnapshot(17, 0, 0, new NativePartitionedStore.Source(current, false), current, "Female");
+        assertThat(fresh.proposal(chart)).isEmpty();
+        var visit = stored(5, null);
+        chart.setFirstName("Test");
+        chart.setAlias("");
+        chart.setPostal("H0H 0H0");
+        chart.setDateOfBirth("07");
+        assertThat(visit.proposal(chart)).isEmpty();
+        chart.setFirstName("");
+        chart.setPostal("");
+        chart.setMonthOfBirth("00");
+        assertThat(visit.proposal(chart)).isEmpty();
     }
 
     @Test void marksNewGroupsAbsentAndHistoricalNullDistinctly() {
