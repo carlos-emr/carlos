@@ -280,16 +280,16 @@ def audit_and_export(
                 try:
                     p_res = _resolve_tool_path(p_str, clean_root_res)
                 except (OSError, ValueError):
-                    violations.append(f"transcript:{lineno}: unresolvable path '{p_str}'")
+                    violations.append(f"transcript:{lineno}: unresolvable path in tool '{raw_name}'")
                     continue
                 for droot in dirty_res:
                     if p_res == droot or p_res.is_relative_to(droot):
-                        violations.append(f"transcript:{lineno}: tool '{raw_name}' accessed dirty root '{p_str}'")
+                        violations.append(f"transcript:{lineno}: tool '{raw_name}' accessed dirty root")
                 if not _is_within_allowed(p_res, clean_root_res, extra_res, tmp_res):
-                    violations.append(f"transcript:{lineno}: tool '{raw_name}' accessed path outside clean workspace '{scrub_secrets(p_str)}'")
+                    violations.append(f"transcript:{lineno}: tool '{raw_name}' accessed path outside clean workspace")
                 if norm in WRITE_TOOLS:
                     if any(p_res == er or p_res.is_relative_to(er) for er in extra_res):
-                        violations.append(f"transcript:{lineno}: tool '{raw_name}' attempted write inside read-only extra root '{scrub_secrets(p_str)}'")
+                        violations.append(f"transcript:{lineno}: tool '{raw_name}' attempted write inside read-only extra root")
                     if p_res.is_relative_to(clean_root_res):
                         harness_written_paths.add(p_res.relative_to(clean_root_res).as_posix())
 
@@ -309,14 +309,14 @@ def audit_and_export(
                     try:
                         p_leaf = _resolve_tool_path(leaf, clean_root_res)
                         if not _is_within_allowed(p_leaf, clean_root_res, extra_res, tmp_res):
-                            violations.append(f"transcript:{lineno}: tool '{raw_name}' pattern/arg escapes clean workspace '{scrub_secrets(leaf[:120])}'")
+                            violations.append(f"transcript:{lineno}: tool '{raw_name}' pattern/arg escapes clean workspace")
                     except (OSError, ValueError):
-                        violations.append(f"transcript:{lineno}: tool '{raw_name}' invalid pattern/arg '{scrub_secrets(leaf[:120])}'")
+                        violations.append(f"transcript:{lineno}: tool '{raw_name}' invalid pattern/arg")
 
             for cmd in cmds:
                 for label, pat in PROHIBITED_CMD_PATTERNS:
                     if pat.search(cmd):
-                        violations.append(f"transcript:{lineno}: prohibited command ({label}) in '{scrub_secrets(cmd[:120])}'")
+                        violations.append(f"transcript:{lineno}: prohibited command ({label})")
                 for droot in dirty_res:
                     droot_s = str(droot)
                     if droot_s in cmd:
@@ -358,14 +358,14 @@ def audit_and_export(
             try:
                 p_res = _resolve_tool_path(p_str, clean_root_res)
             except (OSError, ValueError):
-                violations.append(f"vm_ledger:{lineno}: unresolvable path '{scrub_secrets(p_str)}'")
+                violations.append(f"vm_ledger:{lineno}: unresolvable path")
                 continue
             for droot in dirty_res:
                 if p_res == droot or p_res.is_relative_to(droot):
-                    violations.append(f"vm_ledger:{lineno}: dirty root access '{scrub_secrets(p_str)}'")
+                    violations.append(f"vm_ledger:{lineno}: dirty root access")
             if op in ("write", "create", "modify", "rename", "moved_to", "close_write"):
                 if any(p_res == er or p_res.is_relative_to(er) for er in extra_res):
-                    violations.append(f"vm_ledger:{lineno}: write inside read-only extra root '{scrub_secrets(p_str)}'")
+                    violations.append(f"vm_ledger:{lineno}: write inside read-only extra root")
                 if p_res.is_relative_to(clean_root_res):
                     rel = p_res.relative_to(clean_root_res).as_posix()
                     if not rel.startswith((".git/", "target/")):

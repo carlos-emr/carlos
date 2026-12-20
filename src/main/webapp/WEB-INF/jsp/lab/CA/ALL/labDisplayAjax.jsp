@@ -112,13 +112,6 @@
         }
     }
 
-    String ackLabFunc;
-    if (skipComment) {
-        ackLabFunc = "handleLab('acknowledgeForm_" + SafeEncode.forJavaScriptAttribute(segmentID) + "','" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab');";
-    } else {
-        ackLabFunc = "getComment('" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab'," + version + ");";
-    }
-
     Long reqIDL = LabRequestReportLink.getIdByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
     String reqID = reqIDL == null ? "" : reqIDL.toString();
     reqIDL = LabRequestReportLink.getRequestTableIdByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
@@ -159,6 +152,24 @@
     Hl7textResultsData.DisplayLabVersions displayVersions = Hl7textResultsData.getMatchingLabsForDisplay(segmentID);
     String multiLabId = displayVersions.labIds();
     boolean cmlVersionChainUnavailable = !displayVersions.reliable();
+    int version = 0;
+    if (multiLabId != null) {
+        String[] multiID = multiLabId.split(",");
+        if (multiID.length > 1) {
+            for (int k = 0; k < multiID.length; ++k) {
+                if (multiID[k].equals(segmentID)) {
+                    version = k;
+                }
+            }
+        }
+    }
+
+    String ackLabFunc;
+    if (skipComment) {
+        ackLabFunc = "handleLab('acknowledgeForm_" + SafeEncode.forJavaScriptAttribute(segmentID) + "','" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab');";
+    } else {
+        ackLabFunc = "getComment('" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab'," + version + ");";
+    }
 
     MessageHandler handler = Factory.getHandler(segmentID);
     if (handler == null) {
@@ -199,20 +210,6 @@
         var popup = window.open(varpage, windowname, windowprops);
     }
 
-
-    <%
-        int version = 0;
-        if( multiLabId != null ) {
-        String[] multiID = multiLabId.split(",");
-            if( multiID.length > 1 ) {
-                for( int k = 0; k < multiID.length; ++k ) {
-                    if( multiID[k].equals(segmentID)) {
-                        version = k;
-                    }
-                }
-            }
-        }
-    %>
 
     getComment = function (labid, action, version) {
         var ver = (version !== undefined && version !== null) ? version : <%=version%>;
