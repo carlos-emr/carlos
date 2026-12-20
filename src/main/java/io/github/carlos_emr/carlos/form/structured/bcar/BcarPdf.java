@@ -47,7 +47,7 @@ import java.util.Properties;
  * @since 2026-12-19
  */
 public final class BcarPdf {
-    // The BC antenatal sheets use fixed 6, 7 and 8 point fields. No automatic shrinking.
+    // Name and referral fields may scale to fit. Keep the smallest printed type on the original sheets.
     private static final float MIN_FONT_SIZE = 6f;
 
     private BcarPdf() {}

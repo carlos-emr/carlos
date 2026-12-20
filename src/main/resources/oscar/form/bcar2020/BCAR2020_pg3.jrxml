@@ -385,10 +385,10 @@
 		<element kind="image" uuid="7a3c6eed-42d8-4cac-9b37-0b3ad6239468" mode="Transparent" x="0" y="0" width="612" height="792" backcolor="#000000" removeLineWhenBlank="true">
 			<expression><![CDATA[$P{background_image}]]></expression>
 		</element>
-		<element kind="textField" uuid="b68f1860-350a-444a-bf80-1a5dd0466953" x="364" y="30" width="133" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="b68f1860-350a-444a-bf80-1a5dd0466953" x="364" y="30" width="133" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientSurname}]]></expression>
 		</element>
-		<element kind="textField" uuid="c7503dcc-6d08-4cf2-b44d-94016091ec82" x="497" y="30" width="96" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">
+		<element kind="textField" uuid="c7503dcc-6d08-4cf2-b44d-94016091ec82" x="497" y="30" width="96" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{t_patientGivenName}]]></expression>
 		</element>
 		<element kind="textField" uuid="4976c509-dab7-4fb6-b5bb-c80d09fa8119" x="364" y="52" width="229" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true">

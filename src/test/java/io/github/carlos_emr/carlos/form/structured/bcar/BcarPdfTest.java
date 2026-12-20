@@ -124,6 +124,45 @@ class BcarPdfTest {
         }
     }
 
+    @Test void longChartNamesRemainCompleteInBothPageOneBoxesAndEachSelectedHeader() throws Exception {
+        String surname = "Rodriguez-Hernandez";
+        String given = "Christodoulopoulos";
+        byte[] bytes = BcarPdf.render(List.of(1, 2, 3, 6), page -> {
+            var values = new Properties();
+            values.setProperty("t_patientSurname", surname);
+            values.setProperty("t_patientGivenName", given);
+            if (page == 1) {
+                values.setProperty("t_patientSurnameAtBirth", "Hernandez-Rodriguez");
+                values.setProperty("t_patientPreferredName", "Alexandra-Catherine");
+            }
+            return values;
+        });
+        try (var document = Loader.loadPDF(bytes)) {
+            assertThat(document.getNumberOfPages()).isEqualTo(4);
+            var reader = new PDFTextStripper();
+            for (int index = 1; index <= 4; index++) {
+                reader.setStartPage(index);
+                reader.setEndPage(index);
+                String text = reader.getText(document).replaceAll("\\s+", "");
+                assertThat(text).contains(surname, given);
+                if (index == 1) {
+                    assertThat(text).contains("Hernandez-Rodriguez", "Alexandra-Catherine");
+                    assertThat(text.indexOf(surname)).isLessThan(text.lastIndexOf(surname));
+                    assertThat(text.indexOf(given)).isLessThan(text.lastIndexOf(given));
+                }
+            }
+        }
+    }
+
+    @Test void oversizedIdentityStillRefusesAnIncompleteOrUnreadablePrint() {
+        var requested = List.of(1);
+        assertThatThrownBy(() -> BcarPdf.render(requested, page -> {
+            var values = new Properties();
+            values.setProperty("t_patientSurname", "W".repeat(200));
+            return values;
+        })).isInstanceOf(RenderingFailure.class).hasMessage("TEXT_OVERFLOW");
+    }
+
     @Test void anOverlongHospitalNameCannotShrinkBelowTheClinicalMinimum() {
         var requestedPages = List.of(2);
         assertThatThrownBy(() -> BcarPdf.render(requestedPages, page -> {
