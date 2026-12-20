@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.stream.Stream;
 
@@ -121,6 +122,15 @@ class SigTextUnitTest {
         assertThat(parsed.clarifications()).isEmpty();
         assertThat(SigParser.DEFAULT.eyeDirectionClarification(raw, "TABLET")).isNull();
         assertThat(SigParser.DEFAULT.quantitySuggestionSites(raw, "TABLET")).isZero();
+    }
+
+    @Test
+    void shouldReportNoDispenseConflict_whenDirectionsExceedTheBound() {
+        String under = "Take 1 tablet BID. Dispense 7 tablets.";
+        String over = under + " Counsel.".repeat(1_000);
+
+        assertThat(DispenseCalculator.conflictingDispenseCount(under, BigDecimal.valueOf(14), null)).isTrue();
+        assertThat(DispenseCalculator.conflictingDispenseCount(over, BigDecimal.valueOf(14), null)).isFalse();
     }
 
     @Test

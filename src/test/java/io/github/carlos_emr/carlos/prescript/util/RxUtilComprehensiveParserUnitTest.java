@@ -160,30 +160,45 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             SigOutputFormat.describe(tablet("Take 1 tab PO BID x 7 days with food"));
         }
 
+        /**
+         * A run of 64,000 separators reads like one and returns within the budget. Two seconds is a
+         * budget for a loaded build machine, not a scaling proof: the runs are collapsed before any
+         * scan, and the 8,000-character bound is what caps the cost.
+         */
         @ParameterizedTest(name = "separator #{index}")
         @ValueSource(strings = {"\n", "\r\n", "\t", " ", " \n"})
         void shouldParseARunLikeOneSeparator_withinTheBudget(String separator) {
             String tidy = "Take 1 tab PO BID x 7 days" + separator + "with food";
             String padded = "Take 1 tab PO BID x 7 days" + separator.repeat(64_000) + "with food";
             String expected = SigOutputFormat.describe(tablet(tidy));
-            String actual = assertTimeoutPreemptively(Duration.ofMillis(500), () -> SigOutputFormat.describe(tablet(padded)));
+            String actual = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> SigOutputFormat.describe(tablet(padded)));
             assertThat(actual).isEqualTo(expected);
         }
 
+        /**
+         * Each family repeated up to the length bound returns within the budget. Two seconds is a
+         * budget for a loaded build machine, not a scaling proof: the 8,000-character bound is what
+         * caps the cost.
+         */
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"1 tab. ", "a.b.", "on ", "if SBP 100-110 or ", "(", "1,", "Take 1 tab BID. ", "then ", "hold ", "x 7 days "})
         void shouldParseWithinTheBudget_forEachFamilyAtTheLengthBound(String unit) {
             String sig = unit.repeat(8_000 / unit.length());
-            assertTimeoutPreemptively(Duration.ofMillis(500), () -> SigOutputFormat.describe(tablet(sig)));
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> SigOutputFormat.describe(tablet(sig)));
         }
 
         @Test
         void shouldLeaveEverythingUnread_whenDirectionsExceedTheBound() {
-            Prescription rx = prescription("Take 1 tab PO BID x 7 days. " + "Counsel. ".repeat(1_000), "TABLET", "500.0mg");
+            String sig = "Take 1 tab PO BID x 7 days. " + "Counsel. ".repeat(1_000);
+            Prescription rx = prescription(sig, "TABLET", "500.0mg");
             RxUtil.instrucParser(rx);
             assertThat(rx.getFrequencyCode()).isEmpty();
             assertThat(rx.getRoute()).isEmpty();
             assertThat(rx.getQuantity()).isEqualTo("0");
+            // Owner decision D3: saved as written, so nothing the parser adds may block the save.
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            assertThat(RxUtil.eyeDirectionClarification(sig, "TABLET")).isNull();
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }
     }
 

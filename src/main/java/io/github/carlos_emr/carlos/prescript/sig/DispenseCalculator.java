@@ -252,6 +252,10 @@ public final class DispenseCalculator {
      * Returns {@code true} when the written instruction states an explicit dispensing count
      * (e.g. {@code dispense 30 tablets}) that disagrees with the proposed count.
      *
+     * <p>Reads the {@link SigText} normal form. Directions above {@link SigText#MAX_LENGTH} are saved
+     * as written with nothing parsed (owner decision D3), so no count is read from them and they
+     * never conflict: this check runs before a prescription is issued and must not block that save.
+     *
      * @param written  String written prescription text
      * @param proposed BigDecimal proposed quantity amount, or {@code null}
      * @param unit     String recorded dispensing unit (may be {@code null} for bare counts)
@@ -261,7 +265,11 @@ public final class DispenseCalculator {
         if (written == null || proposed == null) {
             return false;
         }
-        Matcher supply = WRITTEN_DISPENSE_COUNT.matcher(written);
+        SigText sigText = SigText.of(written);
+        if (sigText.tooLong()) {
+            return false;
+        }
+        Matcher supply = WRITTEN_DISPENSE_COUNT.matcher(sigText.text());
         if (!supply.find()) {
             return false;
         }

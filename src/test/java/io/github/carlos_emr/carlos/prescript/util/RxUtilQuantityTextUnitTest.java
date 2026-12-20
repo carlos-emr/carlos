@@ -1317,4 +1317,21 @@ class RxUtilQuantityTextUnitTest {
         assertThat(staged.getRecordedUnitName()).isEqualTo(expectedUnit);
     }
 
+    /**
+     * Owner decision D3: directions longer than the bound are saved as written with nothing parsed,
+     * so a dispense count written in them is not read and cannot block the save. At or under the
+     * bound the same count still disagrees with the entered quantity.
+     */
+    @Test
+    void shouldLeaveTheDispenseCountUnread_whenDirectionsExceedTheBound() {
+        String under = "Take 1 tablet BID. Dispense 7 tablets.";
+        String over = under + " Counsel.".repeat(1_000);
+
+        assertThat(RxUtil.conflictingDispenseCount(under, "14", null)).isTrue();
+        assertThatThrownBy(() -> PrescriptionDispensingFooter.requireConsistentDispensing(under, "14", null, 0))
+                .isInstanceOf(PrescriptionDispensingFooter.ConflictingInstructionsException.class);
+        assertThat(RxUtil.conflictingDispenseCount(over, "14", null)).isFalse();
+        PrescriptionDispensingFooter.requireConsistentDispensing(over, "14", null, 0);
+    }
+
 }
