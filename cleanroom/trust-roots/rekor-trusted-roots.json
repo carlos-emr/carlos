@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "rekor": {
+    "apiBase": "https://rekor.sigstore.dev",
+    "pubkeyFile": "rekor-pubkey.pem",
+    "pubkeySha256": "dce5ef715502ec9f3cdfd11f8cc384b31a6141023d3e7595e9908a81cb6241bd",
+    "logId": "c0d23d6ad406973f9559f3ba2d1ca01f84147d8ffc5b8445c224f98b9591801d",
+    "checkpointOriginPrefix": "rekor.sigstore.dev - "
+  },
+  "tsa": {
+    "url": "http://timestamp.digicert.com",
+    "rootCaFile": "tsa-root-ca.pem",
+    "rootCaSha256": "ce7d6b44f5d510391be98c8d76b18709400a30cd87659bfebe1c6f97ff5181ee",
+    "maxClockSkewSeconds": 300
+  },
+  "oneid6440RunPubkeys": {
+    "cleanroom-run-pubkey.pem": {
+      "sha256": "28e2535b589eeb3a71dfd3539bbf50ef596073b26846df23bd7784e58e6a7abf",
+      "slices": [
+        "a"
+      ]
+    },
+    "cleanroom-run-pubkey-r2.pem": {
+      "sha256": "2e3ab96e6b42d32a37b2383a0853cec3e4431842cb18737e940151ac236ed134",
+      "slices": [
+        "b",
+        "c"
+      ]
+    },
+    "cleanroom-run-pubkey-r3.pem": {
+      "sha256": "96d7593d73908320e00b98a14a4f9236f6748f190e9d154be5701662b0384a16",
+      "slices": [
+        "d",
+        "e",
+        "f"
+      ]
+    }
+  },
+  "enrolledKeysDir": "enrolled-keys",
+  "enrolledRunKeys": {
+    "track1-roleb-r21-pubkey.pem": {
+      "sha256": "6d99d962953ae4885aceca5ab1bec97772854ca8a308cd7e107529ff7067c547",
+      "status": "retired",
+      "enrolledAt": "2026-12-19T02:49:45Z",
+      "retiredAt": "2026-12-19T06:40:51Z",
+      "allowedPackageDirs": [
+        "track1-pr1",
+        "track1-pr2",
+        "track1-pr3",
+        "track1-pr4"
+      ],
+      "allowedStems": [
+        "batch-1-r21",
+        "batch-2-r21",
+        "batch-4a-r21",
+        "batch-4b-r21",
+        "batch-5-r21",
+        "batch-3a-r21",
+        "batch-3b-r21",
+        "batch-6a-r21",
+        "batch-6b-r21",
+        "batch-7-r21",
+        "batch-8b1-r21",
+        "batch-8b2-r21"
+      ]
+    },
+    "track1-roleb-r22-pubkey.pem": {
+      "sha256": "0d66ba20d39ba011530ffc7e053aa1f95ee7d7d43cd152a74403518d52bfe92d",
+      "status": "retired",
+      "enrolledAt": "2026-12-19T18:36:12Z",
+      "allowedPackageDirs": [
+        "track1-pr1",
+        "track1-pr2",
+        "track1-pr3",
+        "track1-pr4"
+      ],
+      "allowedStems": [
+        "batch-2-r22",
+        "batch-4b-r22",
+        "batch-5-r22",
+        "batch-6a-r22",
+        "batch-6b-r22",
+        "batch-7-r22",
+        "batch-8b1-r22",
+        "batch-8b2-r22"
+      ],
+      "retiredAt": "2026-12-19T20:20:48Z"
+    },
+    "track1-roleb-r23-pubkey.pem": {
+      "sha256": "72c3c03decf65a22919cf6bc0506512981a43c121ab3d0d0cf8829d06d11dd28",
+      "status": "active",
+      "enrolledAt": "2026-12-19T23:59:20Z",
+      "allowedPackageDirs": [
+        "track1-pr1",
+        "track1-pr2",
+        "track1-pr3",
+        "track1-pr4"
+      ],
+      "allowedStems": [
+        "pr1-r23",
+        "pr2-r23",
+        "pr3-r23",
+        "pr4-r23"
+      ]
+    }
+  }
+}
