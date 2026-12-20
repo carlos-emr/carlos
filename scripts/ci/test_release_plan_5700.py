@@ -49,7 +49,10 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertIn({'name': 'flagsBothConflictingImportedChoicesWithoutRepairingOrDiscardingEither',
                        'container': ''}, h2['routedSkips'][bcar]['cases'])
         self.assertGreaterEqual(h2['requiredFamilies']['BcarAdapterTest'], 16)
-        for lane, skips, executions in ((forms, 40, 102), (rourke, 4, 4)):
+        rh = 'io.github.carlos_emr.carlos.form.structured.service.SpecializedFormBindingIntegrationTest'
+        self.assertIn({'name': 'shouldPreserveUnlinkedRhHistoryAndSupplyNeutralProviderLabels',
+                       'container': ''}, h2['routedSkips'][rh]['cases'])
+        for lane, skips, executions in ((forms, 41, 103), (rourke, 4, 4)):
             self.assertIn(lane['id'], streams['requiredChecks'])
             self.assertTrue(lane['requireClassIdentity'] and lane['requireCoverage'])
             self.assertEqual(set(lane['requiresEnvironment']), set(lane['environmentInputs'].values()))

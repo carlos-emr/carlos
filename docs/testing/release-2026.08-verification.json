@@ -1803,7 +1803,7 @@
         "NativeInstalledPackageIntegrationTest": 2,
         "NativeRehabEditionIntegrationTest": 6,
         "NativeRehabWorkflowIntegrationTest": 10,
-        "SpecializedFormBindingIntegrationTest": 1,
+        "SpecializedFormBindingIntegrationTest": 2,
         "WcbInstalledReportIntegrationTest": 2
       },
       "requireCoverage": true,
@@ -6274,6 +6274,10 @@
             {
               "name": "importedHistoryAndEditableDraftHaveDistinctControllerTickets",
               "container": ""
+            },
+            {
+              "name": "shouldPreserveUnlinkedRhHistoryAndSupplyNeutralProviderLabels",
+              "container": ""
             }
           ]
         },
@@ -6627,7 +6631,7 @@
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 102,
+      "minimumCases": 103,
       "requiredFamilies": {
         "BcarAdapterTest": 16,
         "NativeRowPackageIntegrationTest": 33,
@@ -6636,7 +6640,7 @@
         "NativeInstalledPackageIntegrationTest": 4,
         "NativeRehabEditionIntegrationTest": 16,
         "NativeRehabWorkflowIntegrationTest": 17,
-        "SpecializedFormBindingIntegrationTest": 1,
+        "SpecializedFormBindingIntegrationTest": 2,
         "WcbInstalledReportIntegrationTest": 2
       },
       "requiresEnvironment": [
