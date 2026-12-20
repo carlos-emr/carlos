@@ -37,12 +37,15 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.sql.SQLException;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
@@ -251,6 +254,9 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
         // Given reviewed details for the selected patient
         var form = recordWithCurrentChart();
         var draft = form.getEditorRecord(actor, PATIENT, 0);
+        var transactions = createAndRegisterMock(PlatformTransactionManager.class);
+        var status = new SimpleTransactionStatus();
+        when(transactions.getTransaction(any())).thenReturn(status);
         String append = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
         try (var writers = mockConstruction(FrmRecordHelp.class, (writer, _) ->
                 when(writer.saveFormRecord(draft, append, "7")).thenReturn(43))) {
@@ -262,6 +268,7 @@ class FrmRourke2009EditorUnitTest extends CarlosUnitTestBase {
             var writer = writers.constructed().getFirst();
             verify(writer).setDateFormat("dd/MM/yyyy");
             verify(writer).saveFormRecord(draft, append, "7");
+            verify(transactions).commit(status);
             assertThat(draft).containsEntry(BIRTH, CURRENT_DATE).containsEntry("demographic_no", "7");
         }
     }

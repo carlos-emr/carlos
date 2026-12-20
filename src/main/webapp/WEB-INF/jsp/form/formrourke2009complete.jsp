@@ -70,7 +70,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
 
-    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js"></script>
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=2"></script>
     <title><%= "Rourke2009 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", "")%>
     </title>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">

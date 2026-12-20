@@ -117,6 +117,7 @@ test('absent groups on saved records remain display hints until explicitly confi
             handlers.formdata({formData});
             return formData;
         }
+        assert.equal(submit().get('__choiceHistoryVersion'), '2');
         assert.equal(submit().has(recorded.name), true);
         assert.equal(submit().has(hint.name), id !== '42');
         assert.equal(hint.checked, true);
@@ -170,6 +171,7 @@ test('2009 combined guides submit first-visit defaults and keep saved empty grou
         assert.equal(hint.checked, true);
         assert.equal(post().has(hint.name), !saved);
         assert.equal(post().has(answer.name), saved);
+        assert.equal(post().get('__choiceHistoryVersion'), '2');
         assert.equal(post().get('__clearedChoices'), '');
         handlers.click({target: hint});
         assert.equal(post().has(hint.name), true);
@@ -192,4 +194,38 @@ test('all four 2009 guides restore each choice from the column the input actuall
     const stored = new Set(['p3_cereal9mOk', 'p3_introCowMilk9mOkConcerns']);
     const rendered = [...bindings].filter(([, column]) => stored.has(column)).map(([name]) => name);
     assert.deepEqual(new Set(rendered), stored);
+});
+
+test('each 2009 choice clears only its own group, including hepatitis vaccine at one month', () => {
+    const directory = path.join(web, 'WEB-INF/jsp/form');
+    const complete = fs.readFileSync(path.join(directory, 'formrourke2009complete.jsp'), 'utf8');
+    const controls = [];
+    for (let page = 1; page <= 4; page++) {
+        const guide = fs.readFileSync(path.join(directory, 'formrourke2009p' + page + '.jsp'), 'utf8');
+        const input = /<input\s+type="radio"\s+id="(\w+)"\s+name="(\w+)"\s+onclick="onCheck\(this,\s*'(\w+)'\)"/g;
+        for (const [, id, name, group] of guide.matchAll(input)) controls.push({id, name, group, checked: false});
+    }
+    assert.equal(controls.length, 1072);
+    const groups = new Set(controls.map(control => control.group));
+    assert.equal(groups.size, 351);
+    for (const control of controls) {
+        const matches = [...groups].filter(group => control.id.startsWith(group));
+        assert.deepEqual(matches, [control.group], control.id);
+    }
+    const start = complete.indexOf('function onCheck(');
+    const end = complete.indexOf('function reset()', start);
+    assert.ok(start >= 0 && end > start);
+    const invoke = vm.runInNewContext(complete.slice(start, end) + '\nonCheck', {
+        document: {forms: [{elements: controls}]}, setColour() {}
+    });
+    const pair = controls.filter(control => control.group === 'p1_hepatitisVaccine1m');
+    assert.equal(pair.length, 2);
+    const unrelated = controls.find(control => control.name === 'p3_cereal9mOk');
+    unrelated.checked = true;
+    for (const selected of [...pair, pair[0]]) {
+        selected.checked = true;
+        invoke(selected, selected.group);
+        assert.deepEqual(pair.filter(control => control.checked), [selected]);
+        assert.equal(unrelated.checked, true);
+    }
 });

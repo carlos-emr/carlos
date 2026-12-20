@@ -57,6 +57,8 @@ function bindFormChoiceHistory(form, warning, onConfirmHint) {
             .filter(field => ['radio', 'checkbox'].includes(field.type) && field.name
                 && !field.disabled && field.defaultChecked && !field.checked)
             .map(field => field.name);
+        // An earlier handler sent the clears but also posted unconfirmed display defaults.
+        event.formData.set('__choiceHistoryVersion', '2');
         event.formData.set('__clearedChoices', cleared.join(' '));
     });
 

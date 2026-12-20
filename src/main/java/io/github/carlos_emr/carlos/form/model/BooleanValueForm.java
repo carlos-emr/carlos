@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.form.model;
 
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -82,6 +84,20 @@ public interface BooleanValueForm {
         }
     }
 
+    /**
+     * Earlier pages submitted display-only defaults as checked, even when they sent a clear list.
+     * Only a handler that filters those hints can distinguish a new selection on a saved visit.
+     */
+    private void verifyDiscussionChoices(Properties props, String cleared, Map<String, FormBooleanValue> stored) {
+        if (cleared != null && "2".equals(props.getProperty("__choiceHistoryVersion"))) return;
+        for (var entry : getBooleanValueMap().entrySet()) {
+            String name = entry.getKey();
+            if (!name.endsWith("NotDiscussed") || !Boolean.TRUE.equals(entry.getValue().getValue())) continue;
+            var previous = stored.get(name);
+            if (previous == null || !Boolean.TRUE.equals(previous.getValue())) throw new RehabSubmission.Stale();
+        }
+    }
+
     /** Full HTML posts omit unchecked fields. Never infer that an omitted, unrendered choice was cleared. */
     default void preserveBooleanValues(Properties props, IntFunction<? extends BooleanValueForm> load,
                                        String[] names, String[] suffixes) {
@@ -97,6 +113,7 @@ public interface BooleanValueForm {
         var groups = groups(names, suffixes);
         // Already-open legacy pages have no marker and submit the original full set of checked choices.
         String marker = props.getProperty("__clearedChoices");
+        verifyDiscussionChoices(props, marker, source.getBooleanValueMap());
         Set<String> cleared = marker == null ? groups.keySet() : Set.copyOf(Arrays.asList(marker.split(" ")));
         for (var entry : source.getBooleanValueMap().entrySet()) {
             String key = entry.getKey();

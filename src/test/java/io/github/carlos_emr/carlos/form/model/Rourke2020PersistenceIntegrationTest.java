@@ -14,6 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -123,10 +124,18 @@ class Rourke2020PersistenceIntegrationTest {
             post.setProperty("c_pName", "Recorded");
             post.setProperty("p1_alcohol", "on");
             post.setProperty("p3_immunization", "Unrelated edit");
+            String hint = "p1_breastFeeding1wNotDiscussed";
+            post.setProperty(hint, "on");
+            long inserts = factory.getStatistics().getEntityInsertCount();
+            assertThatThrownBy(() -> editor.saveFormRecord(post)).isInstanceOf(RehabSubmission.Stale.class);
+            session.flush();
+            assertThat(factory.getStatistics().getEntityInsertCount()).isEqualTo(inserts);
+            post.remove(hint);
             int unchanged = editor.saveFormRecord(post);
             session.clear();
             var retained = dao.find(unchanged);
             assertThat(retained.getP3Immunization()).isEqualTo("Unrelated edit");
+            assertThat(retained.getBooleanValueMap()).doesNotContainKey(hint);
             assertThat(retained.getBooleanValueMap().get(choice).getValue()).isNull();
             assertThat(retained.getBooleanValueMap().get("p1_drugs").getValue()).isFalse();
             // Known suffix, but there is no such button for this single checkbox.

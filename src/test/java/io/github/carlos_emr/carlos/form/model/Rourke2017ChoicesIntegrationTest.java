@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.model;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Tag;
@@ -82,18 +83,34 @@ class Rourke2017ChoicesIntegrationTest {
             props.setProperty("c_pName", "Example, Sam");
             props.setProperty("__clearedChoices", "");
             props.setProperty(OK, "on");
+            String hint = "p1_breastFeeding2wNotDiscussed";
+            props.setProperty("p1_immunization1w", "Updated note");
+            props.setProperty(hint, "on");
+            session.beginTransaction();
+            assertThatThrownBy(() -> editor.saveFormRecord(props)).isInstanceOf(RehabSubmission.Stale.class);
+            session.getTransaction().commit();
+            session.clear();
+            assertThat(session.createQuery("select count(f) from FormRourke2017 f", Long.class)
+                    .getSingleResult()).isEqualTo(1L);
+            assertThat(dao.find(id).getBooleanValueMap()).doesNotContainKey(hint);
+
+            // Reopening with the current handler omits the untouched hint from a note-only save.
+            props.setProperty("__choiceHistoryVersion", "2");
+            props.remove(hint);
             session.beginTransaction();
             int copy = editor.saveFormRecord(props);
             session.getTransaction().commit();
             session.clear();
             var unchanged = dao.find(copy);
-            assertThat(unchanged.getBooleanValueMap()).containsKey(NO);
+            assertThat(unchanged.getP1Immunization1w()).isEqualTo("Updated note");
+            assertThat(unchanged.getBooleanValueMap()).containsKey(NO).doesNotContainKey(hint);
             assertThat(unchanged.getBooleanValue(NO)).isNull();
             assertThat(unchanged.getBooleanValue(GROUP + "Ok")).isFalse();
             assertThat(unchanged.getBooleanValue("c_pName")).isTrue();
             assertThat(unchanged.toProperties()).containsEntry("c_pName", "Example, Sam");
             props.setProperty("formId", Integer.toString(copy));
             props.setProperty(NO, "on");
+            props.setProperty(hint, "on");
             props.remove(OK);
             props.setProperty("__clearedChoices", OK);
             session.beginTransaction();
@@ -102,6 +119,7 @@ class Rourke2017ChoicesIntegrationTest {
             session.clear();
             var edited = dao.find(changed);
             assertThat(edited.getBooleanValue(NO)).isTrue();
+            assertThat(edited.getBooleanValue(hint)).isTrue();
             assertThat(edited.getBooleanValueMap()).doesNotContainKey(OK);
             assertThat(dao.find(id).getBooleanValue(NO)).isNull();
             assertThat(dao.find(id).getBooleanValue(OK)).isTrue();

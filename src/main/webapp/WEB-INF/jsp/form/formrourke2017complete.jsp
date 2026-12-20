@@ -115,8 +115,8 @@
 
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script type="text/javascript"
-            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js"></script>
-    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js"></script>
+            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=2"></script>
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=2"></script>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
@@ -743,7 +743,9 @@
 </head>
 <body onload="init()">
 
+<fmt:message key="error.nativeForm.staleAutosave" var="staleAutosaveMessage"/>
 <form id="frmP1" name="frmP1"
+      data-stale-autosave="<carlos:encode value='${staleAutosaveMessage}' context='htmlAttribute'/>"
       data-empty-choices="<carlos:encode value='${frmProperties.__emptyChoices}' context='htmlAttribute'/>"
       action="${pageContext.request.contextPath}/form/formname" method="post">
     <c:if test="${frmProperties.__unavailableChoices eq 'true'}">

@@ -108,8 +108,8 @@
     </script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script type="text/javascript"
-            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js"></script>
-    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js"></script>
+            src="<%=request.getContextPath()%>/share/javascript/forms/forms-timed-autosave.js?v=2"></script>
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=2"></script>
     <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
     </title>
 
@@ -768,7 +768,9 @@
 </head>
 <body onload="init()">
 <output id="rourkeSaveStatus" aria-live="polite" style="display:block;position:sticky;top:0;background:#fff;z-index:10001"></output>
+<fmt:message key="error.nativeForm.staleAutosave" var="staleAutosaveMessage"/>
 <form id="frmP1" name="frmP1"
+      data-stale-autosave="<carlos:encode value='${staleAutosaveMessage}' context='htmlAttribute'/>"
       data-empty-choices="<carlos:encode value='${frmProperties.__emptyChoices}' context='htmlAttribute'/>"
       action="${pageContext.request.contextPath}/form/formname" method="post">
     <c:if test="${frmProperties.__unavailableChoices eq 'true'}">

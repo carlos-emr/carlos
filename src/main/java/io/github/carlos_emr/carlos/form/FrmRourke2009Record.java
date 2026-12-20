@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 
@@ -54,6 +55,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public class FrmRourke2009Record extends FrmRecord {
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
@@ -119,13 +123,25 @@ public class FrmRourke2009Record extends FrmRecord {
         return props;
     }
 
+    @Override
     public int saveFormRecord(Properties props) throws SQLException {
-        String demographic_no = props.getProperty("demographic_no");
-        String sql = "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0";
-        var frmRec = new FrmRecordHelp(Set.of(), Rourke2009ChoiceHistory::retained);
-        frmRec.setDateFormat(DISPLAY_DATE);
-
-        return frmRec.saveFormRecord(props, sql, demographic_no);
+        var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        try {
+            return Objects.requireNonNull(transaction.execute(_ -> {
+                var writer = new FrmRecordHelp(Set.of(), Rourke2009ChoiceHistory::retained);
+                writer.setDateFormat(DISPLAY_DATE);
+                try {
+                    return writer.saveFormRecord(props,
+                            "SELECT * FROM formRourke2009 WHERE demographic_no=? AND ID=0",
+                            props.getProperty("demographic_no"));
+                } catch (SQLException failure) {
+                    // Signal rollback before restoring the checked exception expected by the legacy caller.
+                    throw new UncategorizedSQLException("Append Rourke 2009 visit", null, failure);
+                }
+            }));
+        } catch (UncategorizedSQLException failure) {
+            throw failure.getSQLException();
+        }
     }
 
     //////////////new/ Done By Jay////

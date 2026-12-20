@@ -1667,7 +1667,7 @@
                                name="p1_hepatitisVaccine1mOk" onclick="onCheck(this,'p1_hepatitisVaccine1m')"
                         <%= props.getProperty("p1_hepatitisVaccine1mOk", "") %>></td>
                     <td><input type="radio" id="p1_hepatitisVaccine1mNo"
-                               name="p1_hepatitisVaccine1mNo" onclick="onCheck(this,'p1_hepatitisVaccine1mNo')"
+                               name="p1_hepatitisVaccine1mNo" onclick="onCheck(this,'p1_hepatitisVaccine1m')"
                         <%= props.getProperty("p1_hepatitisVaccine1mNo", "") %>></td>
                     <td><fmt:message key="encounter.formRourke2006_1.msgImmunizationHepatitisVaccine"/></td>
                 </tr>

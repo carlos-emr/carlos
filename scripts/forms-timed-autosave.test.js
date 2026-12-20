@@ -46,25 +46,30 @@ test('forms with a file retain multipart upload behavior and leave the boundary 
   assert.equal(request.body.get('submit'), 'autosaveAjax');
 });
 
-function autosaveSession() {
-  const messages = [{ innerText: '' }];
+function autosaveSession({ staleAutosave, visible = true, reopen = false } = {}) {
+  const messages = [{ innerText: '', getClientRects: () => visible ? [{}] : [],
+    setAttribute(name, value) { this[name] = value; } }];
   const requests = [];
   const listeners = {};
-  const form = { addEventListener(name, callback) { listeners[name] = callback; } };
+  const form = { dataset: { staleAutosave }, addEventListener(name, callback) { listeners[name] = callback; } };
   class Request {
     constructor() { this.listeners = {}; requests.push(this); }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     open() {}
     setRequestHeader() {}
     send() {}
+    getResponseHeader(name) { return reopen && name === 'X-Native-Reopen' ? '1' : null; }
     answer(status, body) { this.status = status; this.responseText = body; this.listeners.load({ target: this }); }
     fail(type) { this.listeners[type]({ target: this }); }
   }
   const history = [];
+  const intervals = new Set();
   const context = vm.createContext({
     document: { getElementById: () => form, getElementsByName: () => messages },
     window: { addEventListener() {}, history: { replaceState: (...args) => history.push(args) } },
-    setInterval() {}, FormData: class extends FormData { constructor() { super(); this.append('note', 'FAKE clinical note'); } },
+    setInterval(callback) { intervals.add(callback); return callback; },
+    clearInterval(callback) { intervals.delete(callback); },
+    FormData: class extends FormData { constructor() { super(); this.append('note', 'FAKE clinical note'); } },
     URLSearchParams, XMLHttpRequest: Request,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/forms-timed-autosave.js'), 'utf8'), context);
@@ -77,8 +82,44 @@ function autosaveSession() {
     return closing.defaultPrevented;
   };
   const success = JSON.stringify({ success: true, newFormId: 42, newNewUrl: '?formId=42', formAutosaveDate: '10:00 AM' });
-  return { saver, requests, messages, history, edit, input, warns, success };
+  return { saver, requests, messages, history, edit, input, warns, success, intervals };
 }
+
+test('stale editor advice pauses only automatic saves and leaves unload protection enabled', () => {
+  const staleAutosave = 'Vos modifications ne sont pas enregistrées. Rouvrez le formulaire.';
+  const f = autosaveSession({ staleAutosave, reopen: true });
+  f.edit();
+  f.saver.saveForm();
+  assert.equal(f.intervals.size, 1);
+  f.requests[0].answer(409, '<html>Server details</html>');
+  assert.equal(f.intervals.size, 0);
+  assert.equal(f.messages[0].role, 'alert');
+  assert.equal(f.messages[0].innerText, staleAutosave);
+  assert.equal(f.warns(), true);
+  assert.deepEqual(f.history, []);
+  f.input();
+  assert.equal(f.messages[0].innerText, staleAutosave);
+  assert.equal(f.warns(), true);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.saver.saving, false);
+  f.saver.saveForm();
+  assert.equal(f.requests.length, 2);
+});
+
+test('unrelated conflicts and pages without visible advice retain normal warnings and retries', () => {
+  for (const options of [{ reopen: true }, { staleAutosave: 'Advice' },
+    { staleAutosave: 'Advice', reopen: true, visible: false }]) {
+    const f = autosaveSession(options);
+    f.edit();
+    f.saver.saveForm();
+    f.requests[0].answer(409, 'Conflict');
+    assert.equal(f.warns(), true);
+    assert.match(f.messages[0].innerText, /still unsaved/);
+    assert.equal(f.intervals.size, 1);
+    for (const tick of f.intervals) { tick(); tick(); }
+    assert.equal(f.requests.length, 2);
+  }
+});
 
 test('failed or non-JSON autosaves keep clinical edits unsaved and allow a retry', () => {
   for (const [status, body] of [[502, '<html>Bad gateway</html>'], [200, '<html>Login</html>'],

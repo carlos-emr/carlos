@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import java.util.Map;
 import java.util.List;
@@ -56,6 +57,33 @@ class NativeFormControllerUnitTest {
         assertThat(response.containsHeader("X-Native-Form-Id")).isFalse();
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.report." + key);
         assertThat(request.getAttribute("nativeFormStorageUnavailable")).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Rourke2009,save", "Rourke2017,exit", "Rourke2020,autosaveAjax"})
+    void staleLegacyEditorSavesExplainHowToRecover(String form, String command) {
+        var request = new MockHttpServletRequest("POST", "/form/formname");
+        request.addParameter("form_class", form);
+        request.addParameter("submit", command);
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reject(request, response, new RehabSubmission.Stale());
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Native-Reopen")).isEqualTo("1");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
+        assertThat(response.getErrorMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,save,", "POST,printAll,", "POST,,", "POST,save,structuredEditor", "POST,save,nativePatch"})
+    void staleReportsAndStructuredRequestsDoNotGetLegacySaveAdvice(String method, String command, String editor) {
+        var request = new MockHttpServletRequest(method, "/form/formname");
+        if (command != null) request.addParameter("submit", command);
+        if (editor != null) request.addParameter(editor, "present");
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        NativeFormController.reject(request, response, new RehabSubmission.Stale());
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.containsHeader("X-Native-Reopen")).isFalse();
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -105,7 +133,7 @@ class NativeFormControllerUnitTest {
         assertThat(NativeFormController.committedAutosave(7, () -> Map.of("structuredEditor", "issued")))
                 .isEqualTo(Map.of("formId", 7, "structuredEditor", "issued"));
         assertThat(NativeFormController.committedAutosave(7, () -> {
-            throw new io.github.carlos_emr.carlos.form.structured.service.RehabSubmission.Stale();
+            throw new RehabSubmission.Stale();
         })).isEqualTo(Map.of("formId", 7, "reopenRequired", true));
         assertThat(NativeFormController.committedAutosave(7, () -> {
             throw new java.io.IOException("Package no longer available");

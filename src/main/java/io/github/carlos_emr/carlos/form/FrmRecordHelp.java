@@ -64,13 +64,28 @@ import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmRecordHelp {
-    /** Optional source read on the same connection as the legacy append. SQL NULL is distinct from zero. */
-    @FunctionalInterface
-    interface ChoiceHistory {
-        Map<String, Integer> retained(Connection connection, Properties submitted) throws SQLException;
+    /** Values read from the authorized revision, including physical SQL nulls and untrimmed text. */
+    record RetainedFields(Map<String, Integer> choices, Map<String, String> text) {
+        static final RetainedFields NONE = new RetainedFields(Map.of(), Map.of());
+
+        void copyTo(ResultSet target) throws SQLException {
+            for (var entry : choices.entrySet()) {
+                if (entry.getValue() == null) target.updateNull(entry.getKey());
+                else target.updateInt(entry.getKey(), entry.getValue());
+            }
+            for (var entry : text.entrySet()) {
+                if (entry.getValue() == null) target.updateNull(entry.getKey());
+                else target.updateString(entry.getKey(), entry.getValue());
+            }
+        }
     }
 
-    private final ChoiceHistory history;
+    @FunctionalInterface
+    interface History {
+        RetainedFields retained(Connection connection, Properties submitted) throws SQLException;
+    }
+
+    private final History history;
     private final Set<String> preservedText;
 
     public FrmRecordHelp() {
@@ -79,10 +94,10 @@ public class FrmRecordHelp {
 
     /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
     FrmRecordHelp(Set<String> preservedText) {
-        this(preservedText, (_, _) -> Map.of());
+        this(preservedText, (_, _) -> RetainedFields.NONE);
     }
 
-    FrmRecordHelp(Set<String> preservedText, ChoiceHistory history) {
+    FrmRecordHelp(Set<String> preservedText, History history) {
         this.history = history;
         this.preservedText = Set.copyOf(preservedText);
     }
@@ -208,10 +223,7 @@ public class FrmRecordHelp {
                  ResultSet rs = ps.executeQuery()) {
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
-                for (var entry : retained.entrySet()) {
-                    if (entry.getValue() == null) rs.updateNull(entry.getKey());
-                    else rs.updateInt(entry.getKey(), entry.getValue());
-                }
+                retained.copyTo(rs);
                 rs.insertRow();
                 insertedId = getLastInsertedId(connection);
                 String saveAsXml = CarlosProperties.getInstance().getProperty("save_as_xml", "false");

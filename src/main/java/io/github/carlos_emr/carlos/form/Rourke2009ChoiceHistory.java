@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import jakarta.persistence.Column;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.beans.Introspector;
 import java.sql.Connection;
@@ -30,13 +31,18 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
 /** Carry untouched physical flags forward in the legacy, full-post 2009 editor. */
 final class Rourke2009ChoiceHistory {
+    private static final String VACCINE_OK = "p1_hepatitisVaccine1mOk";
+    private static final String VACCINE_NO = "p1_hepatitisVaccine1mNo";
     private static final Set<String> CONTROLS = formControls();
+    // The combined JSP has no controls for these columns. The report can still read family history.
+    private static final Set<String> UNRENDERED_TEXT = Set.of("c_famHistory", "c_lastVisited");
     private static final Map<String, String> OLD_BINDINGS = Map.of(
             "p3_introCowMilk9mOk", "p3_cereal9mOk",
             "p3_introCowMilk9mOkConcerns", "p3_cereal9mOkConcerns");
@@ -57,25 +63,47 @@ final class Rourke2009ChoiceHistory {
     }
 
     /** Only the exact current revision on the authorized chart can supply missing form controls. */
-    static Map<String, Integer> retained(Connection connection, Properties posted) throws SQLException {
+    static FrmRecordHelp.RetainedFields retained(Connection connection, Properties posted) throws SQLException {
         int patient = identifier(posted.getProperty("demographic_no"));
         String id = posted.getProperty("ID");
         String selected = posted.getProperty("formId");
         int source = identifier(selected == null || selected.isEmpty() ? id : selected);
         if (patient == 0 || id != null && identifier(id) != source) throw new RehabSubmission.Stale();
-        if (source == 0) return Map.of();
+        lockPatient(connection, patient);
+        if (source == 0) {
+            refuseIf(conflictingVaccination(posted, Map.of()));
+            return FrmRecordHelp.RetainedFields.NONE;
+        }
 
+        // A locking read sees the latest committed revision even if the caller already established
+        // a repeatable-read snapshot before it acquired the patient lock.
         try (var query = connection.prepareStatement("""
-                SELECT * FROM formRourke2009
-                WHERE demographic_no = ? AND ID = ?
-                  AND ID = (SELECT MAX(ID) FROM formRourke2009 WHERE demographic_no = ?)
+                SELECT * FROM formRourke2009 WHERE demographic_no = ?
+                ORDER BY ID DESC LIMIT 1 FOR UPDATE
                 """)) {
             query.setInt(1, patient);
-            query.setInt(2, source);
-            query.setInt(3, patient);
             try (var row = query.executeQuery()) {
-                if (!row.next()) throw new RehabSubmission.Stale();
+                if (!row.next() || row.getInt("ID") != source) throw new RehabSubmission.Stale();
                 return preservedValues(row, posted);
+            }
+        }
+    }
+
+    /**
+     * Serialize edits and new visits on the same InnoDB patient row as the native writer.
+     * The lock lasts through the append and any enclosing transaction. It cannot undo an
+     * insert into a legacy Aria or MyISAM form table if a later operation fails.
+     */
+    private static void lockPatient(Connection connection, int patient) throws SQLException {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || connection.getAutoCommit() || connection.isReadOnly()) {
+            throw new SQLException("Rourke 2009 requires a writable transaction");
+        }
+        try (var query = connection.prepareStatement(
+                "SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE")) {
+            query.setInt(1, patient);
+            try (var row = query.executeQuery()) {
+                if (!row.next() || row.getInt(1) != patient || row.next()) throw new RehabSubmission.Stale();
             }
         }
     }
@@ -88,28 +116,64 @@ final class Rourke2009ChoiceHistory {
         return (int) value;
     }
 
-    private static Map<String, Integer> preservedValues(ResultSet row, Properties posted) throws SQLException {
+    private static FrmRecordHelp.RetainedFields preservedValues(ResultSet row, Properties posted) throws SQLException {
         String marker = posted.getProperty("__clearedChoices");
-        var cleared = new HashSet<String>();
-        if (marker != null && !marker.isEmpty()) cleared.addAll(Arrays.asList(marker.split(" ", -1)));
+        var cleared = clearList(marker);
+        boolean filtered = marker != null && "2".equals(posted.getProperty("__choiceHistoryVersion"));
         var submitted = new HashSet<>(posted.stringPropertyNames());
         submitted.retainAll(CONTROLS);
         var retained = new HashMap<String, Integer>();
+        var text = new HashMap<String, String>();
         var metadata = row.getMetaData();
         for (int i = 1; i <= metadata.getColumnCount(); i++) {
-            if (!FrmRecordHelp.isBooleanColumnType(metadata.getColumnTypeName(i))) continue;
             String key = metadata.getColumnName(i);
+            if (UNRENDERED_TEXT.contains(key)) text.put(key, row.getString(i));
+            if (!FrmRecordHelp.isBooleanColumnType(metadata.getColumnTypeName(i))) continue;
             int value = row.getInt(i);
             Integer raw = row.wasNull() ? null : value;
             String answer = posted.getProperty(key);
             submitted.remove(key);
             if (marker == null) checkOriginalBinding(row, key, raw, answer != null);
+            if (!filtered) verifyHistoricalHint(key, raw, answer);
             if (keep(key, raw, answer, cleared.remove(key), marker == null)) {
                 retained.put(key, raw);
             }
         }
         if (!cleared.isEmpty() || !submitted.isEmpty()) throw new RehabSubmission.Stale();
-        return retained;
+        verifyVaccination(row, posted, retained);
+        return new FrmRecordHelp.RetainedFields(retained, text);
+    }
+
+    private static Set<String> clearList(String marker) {
+        var cleared = new HashSet<String>();
+        if (marker != null && !marker.isEmpty()) cleared.addAll(Arrays.asList(marker.split(" ", -1)));
+        return cleared;
+    }
+
+    // A pre-upgrade or cached handler can submit a displayed hint without a deliberate selection.
+    private static void verifyHistoricalHint(String key, Integer raw, String answer) {
+        refuseIf(answer != null && key.endsWith("NotDiscussed") && !Integer.valueOf(1).equals(raw));
+    }
+
+    // An older Guide I window could leave both options checked. Accept only a conflict
+    // already present in the source. A deliberate correction to one answer is permitted.
+    private static void verifyVaccination(ResultSet row, Properties posted, Map<String, Integer> retained)
+            throws SQLException {
+        if (conflictingVaccination(posted, retained)) {
+            refuseIf(row.getInt(VACCINE_OK) != 1 || row.getInt(VACCINE_NO) != 1);
+        }
+    }
+
+    private static boolean conflictingVaccination(Properties posted, Map<String, Integer> retained) {
+        return selected(VACCINE_OK, posted, retained) && selected(VACCINE_NO, posted, retained);
+    }
+
+    private static boolean selected(String key, Properties posted, Map<String, Integer> retained) {
+        if (Integer.valueOf(1).equals(retained.get(key))) return true;
+        return switch (posted.getProperty(key, "").toLowerCase(Locale.ROOT)) {
+            case "on", "checked='checked'" -> true;
+            default -> false;
+        };
     }
 
     // Older Guide III windows displayed the cereal answers in two milk controls. A changed answer
@@ -134,8 +198,6 @@ final class Rourke2009ChoiceHistory {
         }
         if (posted == null) return !oldWindow || !selected;
         refuseIf(!"on".equals(posted) && !"checked='checked'".equals(posted));
-        // A pre-upgrade window cannot distinguish a displayed hint from a deliberate new selection.
-        refuseIf(oldWindow && !selected && key.endsWith("NotDiscussed"));
         return false;
     }
 

@@ -42,6 +42,16 @@ Keep the first failed attempts. The packaged BC installation lacked the three hi
 | BC-AR 2020 | Page 2 opened with an empty hospital field despite the stored name. The first report included both dates and omitted the ultrasound age displayed as 20 weeks and 3 days. | Reopen the imported name. Verify the stored age and both dates in the generated PDF. |
 | BC WCB | The browser sent a checked form request with a note. The row kept the note and stored zero for the request. The direct view and code 00100 hid the note. Code 19937 showed it. | Make the historical answer accessible without changing the stored request or generating a billing code. Verify the original row after each view. |
 
+### Rourke answer preservation
+
+The Stable 2026 Guide III JSP reads the two nine-month cow’s milk controls from the cereal fields. The CARLOS 2009 fallback reads the corresponding milk fields. Use opposite answers in those two rows, reopen the visit, change an unrelated note and compare both the original and appended rows. Confirm the answers independently on the report. A submission from an older window can be ambiguous when the displayed cereal value differs from the stored milk value. In that case require the clinician to reopen the chart before saving. Never infer which dietary answer was intended.
+
+On Guide I, selecting “No” for the one-month hepatitis vaccine previously left “Ok” selected. Exercise both transitions. A new contradictory selection must fail before any insert. Preserve a pre-existing conflict on an unrelated edit and allow an explicit correction. Verify the two fields with no control on the combined page, `c_famHistory` and `c_lastVisited`, directly in both database rows. Preserve null, empty text, spacing and non-ASCII text.
+
+The legacy 2009 writer locks the InnoDB demographic row before checking the latest revision and appending. Competing editors of the same source revision must not both succeed. Ontario’s Aria table and BC’s MyISAM table cannot roll back an inserted visit. After an uncertain response, check the history before retrying. The patient lock coordinates writers that follow this protocol. It does not make those legacy tables transactional.
+
+A displayed “Not Discussed” default on an existing visit can represent an absent answer. Check that leaving the group untouched preserves the original representation, including SQL nulls and explicit zeros. Clicking the displayed choice intentionally must mark the editor as changed, even when the browser does not fire a change event. Exercise both explicit save and the timed save where available. Reopening an earlier revision must still show its original answers.
+
 ### Earlier capture set
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.

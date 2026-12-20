@@ -93,6 +93,14 @@ class FormsTimedAutosave {
     }
 
     onSendRequestSuccess(event, sentVersion) {
+        if (event.target.status === 409 && event.target.getResponseHeader('X-Native-Reopen') === '1'
+            && this.showStaleEditorAdvice()) {
+            // This editor cannot save. Leave manual actions and the unsaved-changes warning active.
+            clearInterval(this.idleInterval);
+            this.changed = true;
+            this.saving = false;
+            return;
+        }
         try {
             // Gateways and expired sessions can answer an autosave with HTML.
             // Only an explicit successful acknowledgement may clear the warning.
@@ -110,6 +118,17 @@ class FormsTimedAutosave {
         } catch (error) {
             this.onSendRequestError();
         }
+    }
+
+    showStaleEditorAdvice() {
+        const message = this.formElement.dataset?.staleAutosave;
+        if (!message) return false;
+        const notices = Array.from(document.getElementsByName(this.messageDivName));
+        for (const notice of notices) {
+            notice.setAttribute('role', 'alert');
+            notice.innerText = message;
+        }
+        return notices.some(notice => notice.getClientRects().length > 0);
     }
 
     onSendRequestError(event) {

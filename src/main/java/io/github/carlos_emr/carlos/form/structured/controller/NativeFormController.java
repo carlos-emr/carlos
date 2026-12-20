@@ -662,11 +662,24 @@ public final class NativeFormController {
         if (!allowed.containsAll(values.keySet())) throw new IllegalArgumentException("Unknown form field");
     }
 
+    private static boolean legacyEditorSave(HttpServletRequest request) {
+        if (!"POST".equals(request.getMethod()) || request.getParameter(STRUCTURED_EDITOR) != null
+                || request.getParameter(NATIVE_PATCH) != null) return false;
+        return switch (request.getParameter(SUBMIT)) {
+            case "save", "exit", "autosaveAjax" -> true;
+            case null, default -> false;
+        };
+    }
+
     /** Never log submitted values, exception messages, identifiers or potentially sensitive paths. */
     public static void reject(HttpServletRequest request, HttpServletResponse response, Exception failure) {
         int status;
         if (failure instanceof RehabSubmission.Stale || failure instanceof NativeFormLedger.Conflict
                 || failure instanceof java.util.ConcurrentModificationException) {
+            if (failure instanceof RehabSubmission.Stale && legacyEditorSave(request)) {
+                request.setAttribute(RefusalNotice.KEY_ATTRIBUTE, "error.nativeForm.staleEditor");
+                response.setHeader("X-Native-Reopen", "1");
+            }
             status = HttpServletResponse.SC_CONFLICT;
         } else if (failure instanceof IllegalArgumentException) {
             status = HttpServletResponse.SC_BAD_REQUEST;
