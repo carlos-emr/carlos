@@ -22,6 +22,7 @@
 const assert = require('node:assert/strict');
 
 const source = 734001;
+const combined = 'formrourke2009complete';
 const maxId = 2147483647;
 const guidePaths = new Map([
   [1, 'formrourke2009p1'], [2, 'formrourke2009p2'],
@@ -51,12 +52,12 @@ function singleChart(firstId) {
       return '?demographic_no=555005&formId=' + String(id) + '&provNo=999998' + (readOnly ? '&view=1' : '');
     },
     location(id, readOnly, panel = 0) {
-      // All paths resolve relative to the loopback fixture's combined guide.
-      if (panel === 0) return this.query(id, readOnly);
+      // Each location is a known form name plus a validated single-chart query.
+      if (panel === 0) return combined + this.query(id, readOnly);
       assert(guidePaths.has(panel) && id === source && readOnly === true, 'Invalid historical guide');
       return guidePaths.get(panel) + this.query(source, true);
     }
   };
 }
 
-module.exports = {singleChart, source};
+module.exports = {singleChart, source, combined};

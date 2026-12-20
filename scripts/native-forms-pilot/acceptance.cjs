@@ -26,12 +26,11 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {chromium} = require('playwright');
-const {singleChart, source: src} = require('./single-chart.cjs');
+const {singleChart, source: src, combined: route} = require('./single-chart.cjs');
 const base = 'http://127.0.0.1:13657/carlos';
 const origin = new URL(base).origin;
 const klass = 'Rourke2009',
-  table = 'formRourke2009',
-  route = 'formrourke2009complete';
+  table = 'formRourke2009';
 const release = 'bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0';
 assert.equal(process.argv.length, 5, 'Pass fresh pilot directory, protected MariaDB client options and same-day stock reference directory');
 const [root, client, stock] = process.argv.slice(2).map(p => fs.realpathSync(p));
@@ -191,7 +190,8 @@ async function open(id, name, readOnly = false, panel = 0) {
     if (d.type() !== 'confirm') evidence.errors.push('Unexpected dialog');
     return d.accept();
   });
-  const response = await page.goto(revisions.location(id, readOnly, panel));
+  // Anchor the navigation to the local CARLOS form directory, including combined views.
+  const response = await page.goto('/carlos/form/' + revisions.location(id, readOnly, panel));
   assert.equal(response.status(), 200, 'Unexpected GET ' + id + ' status ' + response.status());
   await verify(page, id, name, readOnly);
   if (panel) {

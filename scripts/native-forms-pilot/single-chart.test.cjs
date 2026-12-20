@@ -27,9 +27,10 @@ test('guide aliases open only the imported history on the local combined guide o
   const chart = singleChart(799990);
   const base = 'http://127.0.0.1:13657/carlos/form/';
   const combined = base + 'formrourke2009complete';
-  assert.equal(new URL(chart.location(0, false), combined).href, combined + chart.query(0, false));
+  const resolve = path => new URL('/carlos/form/' + path, combined).href;
+  assert.equal(resolve(chart.location(0, false)), combined + chart.query(0, false));
   for (const guide of [1, 2, 3, 4]) {
-    assert.equal(new URL(chart.location(source, true, guide), combined).href,
+    assert.equal(resolve(chart.location(source, true, guide)),
       base + 'formrourke2009p' + guide + '?demographic_no=555005&formId=734001&provNo=999998&view=1');
     assert.throws(() => chart.location(source, false, guide));
     assert.throws(() => chart.location(0, true, guide));
@@ -57,6 +58,7 @@ for (const first of [734002, 799990, 586675958]) {
       for (const readOnly of [false, true]) {
         const allowed = readOnly ? ids.slice(0, 3) : [0, source, first + 1, first + 2];
         if (allowed.includes(id)) {
+          assert.equal(chart.location(id, readOnly), 'formrourke2009complete' + chart.query(id, readOnly));
           assert.equal(chart.query(id, readOnly),
               '?demographic_no=555005&formId=' + id + '&provNo=999998' + (readOnly ? '&view=1' : ''));
         } else {
