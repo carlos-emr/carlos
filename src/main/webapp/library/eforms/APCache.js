@@ -215,10 +215,6 @@ function createCache(options) {
                 return cache.get(key);
             }
 
-            if (cache.contains(key)) {
-                return cache.get(key);
-            }
-
             var activeEntry = Object.prototype.hasOwnProperty.call(mappingRegistry, key)
                 ? mappingRegistry[key]
                 : null;
@@ -287,6 +283,7 @@ function createCache(options) {
                             }
                         }
 
+                        var activeMappingNotified = false;
                         for (var i = 0; i < elements.length; i++) {
                             var node = jQuery(elements[i]);
                             var fieldName = node.attr("name");
@@ -305,12 +302,16 @@ function createCache(options) {
                             var itemMapping = cache.getMapping(fieldName);
                             if (itemMapping && typeof itemMapping.onStoreInCache === "function") {
                                 itemMapping.onStoreInCache(fieldName, stored);
+                                if (itemMapping === activeMapping) {
+                                    activeMappingNotified = true;
+                                }
                             }
-                            if (activeMapping
-                                && activeMapping !== itemMapping
-                                && typeof activeMapping.onStoreInCache === "function") {
-                                activeMapping.onStoreInCache(fieldName, stored);
-                            }
+                        }
+
+                        if (activeMapping
+                            && !activeMappingNotified
+                            && typeof activeMapping.onStoreInCache === "function") {
+                            activeMapping.onStoreInCache(key, cache.get(key));
                         }
 
                         if (handlers && typeof handlers.onResponse === "function") {

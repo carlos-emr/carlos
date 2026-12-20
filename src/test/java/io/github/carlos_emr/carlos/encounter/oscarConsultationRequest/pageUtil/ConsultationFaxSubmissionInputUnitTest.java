@@ -124,6 +124,24 @@ class ConsultationFaxSubmissionInputUnitTest {
     }
 
     @Test
+    void shouldFailClosedWithoutFallbackToSendersFax_whenPrimarySenderFaxParameterPresentAsBlank() {
+        MockHttpServletRequest emptyPrimary = new MockHttpServletRequest("POST", "/ConsultationFormFax");
+        emptyPrimary.setParameter("senderFaxNumber", "");
+        emptyPrimary.setParameter("sendersFax", "416-555-0100");
+        assertThat(ConsultationFaxSubmissionInput.fromRequest(emptyPrimary).senderFaxNumber()).isEmpty();
+
+        MockHttpServletRequest whitespacePrimary = new MockHttpServletRequest("POST", "/ConsultationFormFax");
+        whitespacePrimary.setParameter("senderFaxNumber", "   ");
+        whitespacePrimary.setParameter("sendersFax", "416-555-0100");
+        assertThat(ConsultationFaxSubmissionInput.fromRequest(whitespacePrimary).senderFaxNumber()).isEmpty();
+
+        MockHttpServletRequest absentPrimary = new MockHttpServletRequest("POST", "/ConsultationFormFax");
+        absentPrimary.setParameter("sendersFax", "416-555-0100");
+        assertThat(ConsultationFaxSubmissionInput.fromRequest(absentPrimary).senderFaxNumber())
+                .isEqualTo("416-555-0100");
+    }
+
+    @Test
     void shouldDefensivelyCopyCollectionsAndRedactPhiInToString() {
         List<String> mutableFragments = new ArrayList<>(List.of("fragment-1"));
         List<FaxRecipient> mutableCopies = new ArrayList<>(List.of(new FaxRecipient("FAKE Copy", "4165550155")));

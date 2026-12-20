@@ -52,8 +52,9 @@ import org.jsoup.parser.Parser;
 final class EFormRichTextLetterSanitizer {
 
     static final String DEFAULT_PAGE_MARGIN = "2cm";
-    private static final String PAGE_MARGIN_PROPERTY = "eform_rtl_pdf_page_margin";
+    private static final String PAGE_MARGIN_PROPERTY = "eform_rtl_letter_page_margin";
     private static final String LEGACY_IMAGE_RENDER_PATH = "/imageRenderingServlet";
+    private static final String RELATIVE_LEGACY_IMAGE_RENDER_PATH = "../imageRenderingServlet";
     private static final String PDF_SIGNATURE_PATH = "/EFormSignatureViewForPdfGenerationServlet";
 
     private static final Pattern SAFE_MARGIN_TOKEN = Pattern.compile(
@@ -115,7 +116,7 @@ final class EFormRichTextLetterSanitizer {
                 + "@page { margin: " + safeMargin + "; }\n"
                 + "</style>\n"
                 + "</head>\n"
-                + "<body data-carlos-page-margin=\"" + attrMargin + "\">"
+                + "<body style=\"width:640px;\" data-carlos-page-margin=\"" + attrMargin + "\">"
                 + hardenedBody
                 + "</body>\n"
                 + "</html>";
@@ -322,8 +323,9 @@ final class EFormRichTextLetterSanitizer {
     }
 
     /**
-     * Anchors bare {@code /imageRenderingServlet} and {@code <effectiveContextPath>/imageRenderingServlet}
-     * references onto {@code <effectiveContextPath>/EFormSignatureViewForPdfGenerationServlet}
+     * Anchors bare {@code /imageRenderingServlet}, relative {@code ../imageRenderingServlet},
+     * and {@code <effectiveContextPath>/imageRenderingServlet} references onto
+     * {@code <effectiveContextPath>/EFormSignatureViewForPdfGenerationServlet}
      * without double-prefixing or widening foreign context prefixes.
      */
     private static String anchorSignatureReference(String rawUrl, String effectiveContextPath) {
@@ -331,6 +333,9 @@ final class EFormRichTextLetterSanitizer {
         String targetPrefix = effectiveContextPath + PDF_SIGNATURE_PATH;
         if (matchesPathBoundary(trimmed, LEGACY_IMAGE_RENDER_PATH)) {
             return targetPrefix + trimmed.substring(LEGACY_IMAGE_RENDER_PATH.length());
+        }
+        if (matchesPathBoundary(trimmed, RELATIVE_LEGACY_IMAGE_RENDER_PATH)) {
+            return targetPrefix + trimmed.substring(RELATIVE_LEGACY_IMAGE_RENDER_PATH.length());
         }
         if (!effectiveContextPath.isEmpty()) {
             String ctxLegacy = effectiveContextPath + LEGACY_IMAGE_RENDER_PATH;

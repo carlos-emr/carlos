@@ -228,7 +228,48 @@ test('APCache supports storeInCacheHandler, cacheResponseHandler with mapping `t
 
   assert.equal(cache.get('clinic_name'), 'Line 1<br>Line 2');
   assert.equal(cache.get('letterhead'), 'Line 1<br>Line 2|Dr. FAKE');
+  assert.equal(events.filter((e) => e.startsWith('store:letterhead:')).length, 1);
   assert.equal(events.at(-1), 'done:letterhead:letterhead:Line 1<br>Line 2|Dr. FAKE');
+});
+
+test('APCache invokes composite activeMapping.onStoreInCache once after all fields are stored and once on empty responses', () => {
+  const { context, requests } = loadApCacheEnv();
+  const cache = context.createCache({});
+  let storeCalls = 0;
+  let emptyStoreCalls = 0;
+
+  cache.addMapping({
+    name: 'closing',
+    values: ['first_part', 'second_part'],
+    storeInCacheHandler() {
+      storeCalls++;
+      // Must see BOTH sibling fields already in cache on the very first invocation.
+      assert.equal(cache.get('first_part'), 'Regards');
+      assert.equal(cache.get('second_part'), 'Dr. FAKE');
+      cache.put('closing', `${cache.get('first_part')}, ${cache.get('second_part')}`);
+    },
+  });
+
+  cache.lookup('closing');
+  requests[0].success([
+    { name: 'oscarAPCacheLookupType', value: 'closing' },
+    { name: 'first_part', value: 'Regards' },
+    { name: 'second_part', value: 'Dr. FAKE' },
+  ]);
+  assert.equal(storeCalls, 1);
+  assert.equal(cache.get('closing'), 'Regards, Dr. FAKE');
+
+  cache.addMapping({
+    name: 'empty_composite',
+    values: ['missing_a', 'missing_b'],
+    storeInCacheHandler(k) {
+      emptyStoreCalls++;
+      assert.equal(k, 'empty_composite');
+    },
+  });
+  cache.lookup('empty_composite');
+  requests[1].success([{ name: 'oscarAPCacheLookupType', value: 'empty_composite' }]);
+  assert.equal(emptyStoreCalls, 1);
 });
 
 test('APCache renderer capability URL isolates query from page location and global demographicNo', () => {

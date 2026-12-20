@@ -85,6 +85,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 + "&lt;img src=&quot;data:image/svg+xml,&lt;svg/&gt;&quot;/&gt;"
                 + "&lt;img src=&quot;data:image/png;base64,AAAA&quot;/&gt;"
                 + "&lt;img src=&quot;/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=5&quot;/&gt;"
+                + "&lt;img src=&quot;../imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=7&quot;/&gt;"
                 + "&lt;img src=&quot;/otherapp/imageRenderingServlet?digitalSignatureId=6&quot;/&gt;"
                 + "&lt;base href=&quot;https://evil.example/&quot;&gt;"
                 + "&lt;meta http-equiv=&quot;refresh&quot; content=&quot;0;url=https://evil.example&quot;&gt;"
@@ -95,11 +96,12 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         String doc = EFormRichTextLetterSanitizer.buildLetterDocument(encodedLetter, "/carlos", "1.5cm  2cm");
 
         assertThat(doc)
-                .contains("data-carlos-page-margin=\"1.5cm 2cm\"")
+                .contains("<body style=\"width:640px;\" data-carlos-page-margin=\"1.5cm 2cm\">")
                 .contains("@page { margin: 1.5cm 2cm; }")
                 .contains("Escaped: &amp;lt;tag&amp;gt;")
                 .contains("data:image/png;base64,AAAA")
                 .contains("/carlos/EFormSignatureViewForPdfGenerationServlet?source=signature_stored&amp;digitalSignatureId=5")
+                .contains("/carlos/EFormSignatureViewForPdfGenerationServlet?source=signature_stored&amp;digitalSignatureId=7")
                 .contains("/otherapp/imageRenderingServlet?digitalSignatureId=6")
                 .contains("window.keepSigInit=true;")
                 .doesNotContain("onclick")
@@ -110,12 +112,23 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 .doesNotContain("<iframe")
                 .doesNotContain("<animate");
 
+        // Property lookup uses eform_rtl_letter_page_margin
+        String prevMargin = CarlosProperties.getInstance().getProperty("eform_rtl_letter_page_margin");
+        CarlosProperties.getInstance().setProperty("eform_rtl_letter_page_margin", "1.25cm");
+        try {
+            assertThat(EFormRichTextLetterSanitizer.buildLetterDocument("&lt;p&gt;Hi&lt;/p&gt;", ""))
+                    .contains("<body style=\"width:640px;\" data-carlos-page-margin=\"1.25cm\">")
+                    .contains("@page { margin: 1.25cm; }");
+        } finally {
+            restoreProperty("eform_rtl_letter_page_margin", prevMargin);
+        }
+
         // Invalid CSS margin falls back to safe default 2cm
         assertThat(EFormRichTextLetterSanitizer.validatePageMargin("2cm; background:url(x)"))
                 .isEqualTo("2cm");
         // Empty letter wraps cleanly without throwing
         assertThat(EFormRichTextLetterSanitizer.buildLetterDocument(null, ""))
-                .contains("data-carlos-page-margin=\"2cm\"");
+                .contains("<body style=\"width:640px;\" data-carlos-page-margin=\"2cm\">");
     }
 
     @Test

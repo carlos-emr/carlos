@@ -18,6 +18,8 @@
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.library.eforms.gate;
 
@@ -29,6 +31,7 @@ import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -68,7 +71,7 @@ public final class ViewSignatureControl2Action extends ActionSupport {
         }
         request.setAttribute("eformSignatureEnabled",
                 CarlosProperties.getInstance().isEFormSignatureEnabled());
-        request.setAttribute("bundleLocale", request.getLocale());
+        request.setAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
         return SUCCESS;
     }
 }

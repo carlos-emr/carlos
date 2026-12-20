@@ -227,8 +227,10 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
     }
 
     /**
-     * Derives the CSP {@code connect-src} endpoint strictly from the validated loopback local
-     * socket address and port without ever reading {@code Host} or {@code getServerName()}.
+     * Derives the CSP {@code connect-src} endpoint from the request's loopback-validated
+     * {@code serverName}/{@code serverPort}, falling back to {@code localAddr}/{@code localPort}
+     * only when {@code serverName} is blank or {@code serverPort} is outside {@code 1..65535}.
+     * Refuses any non-loopback host by returning {@code 'none'}.
      */
     static String buildLoopbackConnectSource(
             HttpServletRequest request, String effectiveContextPath) {
@@ -245,8 +247,26 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
             return "'none'";
         }
 
-        String host = EFormRenderLoopbackSupport.formatLoopbackHostForOrigin(request.getLocalAddr());
-        int port = request.getLocalPort();
+        String rawServerName = request.getServerName();
+        String host;
+        if (rawServerName != null && !rawServerName.isBlank()) {
+            String trimmedServer = rawServerName.trim();
+            if ("localhost".equalsIgnoreCase(trimmedServer)) {
+                host = "localhost";
+            } else {
+                String literalCandidate = (trimmedServer.startsWith("[")
+                        && trimmedServer.endsWith("]")
+                        && trimmedServer.length() > 2)
+                        ? trimmedServer.substring(1, trimmedServer.length() - 1)
+                        : trimmedServer;
+                host = EFormRenderLoopbackSupport.formatLoopbackHostForOrigin(literalCandidate);
+            }
+        } else {
+            host = EFormRenderLoopbackSupport.formatLoopbackHostForOrigin(request.getLocalAddr());
+        }
+
+        int serverPort = request.getServerPort();
+        int port = (serverPort >= 1 && serverPort <= 65_535) ? serverPort : request.getLocalPort();
         if (host == null || port < 1 || port > 65_535) {
             return "'none'";
         }

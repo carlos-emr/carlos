@@ -107,9 +107,10 @@ public record ConsultationFaxSubmissionInput(
         String recipientFaxNumber = trimmed(request.getParameter("recipientFaxNumber"));
         String reqIdAlias = request.getParameter("reqId");
         String requestId = firstNonBlankTrimmed(request.getParameter("requestId"), reqIdAlias);
-        String senderFaxNumber = firstNonBlankTrimmed(
-                request.getParameter("senderFaxNumber"),
-                request.getParameter("sendersFax"));
+        String rawSenderFax = request.getParameter("senderFaxNumber");
+        String senderFaxNumber = rawSenderFax != null
+                ? trimmed(rawSenderFax)
+                : trimmed(request.getParameter("sendersFax"));
         String sendersPhone = trimmed(request.getParameter("sendersPhone"));
         String transType = trimmed(request.getParameter("transType"));
 

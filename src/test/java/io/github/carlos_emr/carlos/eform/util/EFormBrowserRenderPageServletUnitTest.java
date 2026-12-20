@@ -123,8 +123,8 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
             request.setScheme("http");
             request.setLocalAddr("::ffff:127.0.0.1");
             request.setLocalPort(8080);
-            request.setServerName("untrusted-host.example");
-            request.addHeader("Host", "evil.example:9999");
+            request.setServerName("localhost");
+            request.setServerPort(8080);
             request.setParameter("browserRender", "true");
             request.setParameter("fdid", "501");
             request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
@@ -142,9 +142,7 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
                     .contains("frame-src 'none'")
                     .contains("child-src 'none'")
                     .contains("worker-src 'none'")
-                    .contains("connect-src http://127.0.0.1:8080/carlos/EFormApCacheForPdfGenerationServlet")
-                    .doesNotContain("evil.example")
-                    .doesNotContain("untrusted-host.example");
+                    .contains("connect-src http://localhost:8080/carlos/EFormApCacheForPdfGenerationServlet");
             assertThat(response.getContentAsString())
                     .contains("window.__carlosEformPdfRender=true;")
                     .contains("/carlos/eform/eform-runtime-compat.js");
@@ -152,22 +150,49 @@ class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldBracketIpv6LoopbackAndAvoidDoubleSlashOnRoot_inBrowserConnectSrc() {
-        MockHttpServletRequest ipv6Root = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
-        ipv6Root.setScheme("http");
-        ipv6Root.setLocalAddr("0:0:0:0:0:0:0:1");
-        ipv6Root.setLocalPort(8443);
-        ipv6Root.setContextPath("");
+    void shouldBracketIpv6LoopbackAndFailClosedOnNonLoopbackHost_inBrowserConnectSrc() {
+        MockHttpServletRequest localhostReq = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
+        localhostReq.setScheme("http");
+        localhostReq.setServerName("LOCALHOST");
+        localhostReq.setServerPort(8080);
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(localhostReq, "/carlos"))
+                .isEqualTo("http://localhost:8080/carlos/EFormApCacheForPdfGenerationServlet");
 
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Root, ""))
+        MockHttpServletRequest ipv6Server = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        ipv6Server.setScheme("http");
+        ipv6Server.setServerName("[::1]");
+        ipv6Server.setServerPort(8443);
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Server, ""))
                 .isEqualTo("http://[::1]:8443/EFormApCacheForPdfGenerationServlet");
 
-        MockHttpServletRequest nonLoopback = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
-        nonLoopback.setScheme("http");
-        nonLoopback.setLocalAddr("192.0.2.5");
-        nonLoopback.setLocalPort(8080);
+        MockHttpServletRequest ipv6Fallback = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        ipv6Fallback.setScheme("http");
+        ipv6Fallback.setServerName("");
+        ipv6Fallback.setServerPort(0);
+        ipv6Fallback.setLocalAddr("0:0:0:0:0:0:0:1");
+        ipv6Fallback.setLocalPort(8443);
+        ipv6Fallback.setContextPath("");
 
-        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopback, ""))
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Fallback, ""))
+                .isEqualTo("http://[::1]:8443/EFormApCacheForPdfGenerationServlet");
+
+        MockHttpServletRequest nonLoopbackServer = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        nonLoopbackServer.setScheme("http");
+        nonLoopbackServer.setServerName("evil.example");
+        nonLoopbackServer.setServerPort(8080);
+        nonLoopbackServer.setLocalAddr("127.0.0.1");
+        nonLoopbackServer.setLocalPort(8080);
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackServer, "/carlos"))
+                .isEqualTo("'none'");
+
+        MockHttpServletRequest nonLoopbackLocal = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        nonLoopbackLocal.setScheme("http");
+        nonLoopbackLocal.setServerName("");
+        nonLoopbackLocal.setServerPort(0);
+        nonLoopbackLocal.setLocalAddr("192.0.2.5");
+        nonLoopbackLocal.setLocalPort(8080);
+
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackLocal, ""))
                 .isEqualTo("'none'");
     }
 

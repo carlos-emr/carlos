@@ -34,16 +34,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -90,6 +94,8 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
     private FaxClientLogDao faxClientLogDao;
     private ClinicDAO clinicDao;
     private DigitalSignatureManager digitalSignatureManager;
+    private ProviderDao providerDao;
+    private ProfessionalSpecialistDao professionalSpecialistDao;
 
     @BeforeEach
     void setUpMocks() {
@@ -101,6 +107,8 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
         faxClientLogDao = createAndRegisterMock(FaxClientLogDao.class);
         clinicDao = createAndRegisterMock(ClinicDAO.class);
         digitalSignatureManager = createAndRegisterMock(DigitalSignatureManager.class);
+        providerDao = createAndRegisterMock(ProviderDao.class);
+        professionalSpecialistDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
     }
 
     @Test
@@ -251,6 +259,106 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
 
         try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
             assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(2);
+        }
+    }
+
+    @Test
+    void shouldUseProviderDaoOhipNoAndFormattedTitleAndIgnoreMrpXml_whenAssemblingConsultationLetter()
+            throws Exception {
+        ConsultationRequest cr = mock(ConsultationRequest.class);
+        when(cr.getId()).thenReturn(Integer.valueOf(205));
+        when(cr.getDemographicId()).thenReturn(Integer.valueOf(605));
+        when(cr.getSpecialistId()).thenReturn(Integer.valueOf(305));
+        when(cr.getServiceId()).thenReturn(Integer.valueOf(1));
+        when(cr.getProviderNo()).thenReturn("900101");
+        when(cr.getUrgency()).thenReturn("1");
+        when(cr.getReasonForReferral()).thenReturn("FAKE referral reason");
+        when(cr.getLetterheadName()).thenReturn("FAKE Clinic");
+
+        ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
+        when(specialist.getFormattedTitle()).thenReturn("Dr. FAKE Title, MD");
+        when(specialist.getFormattedName()).thenReturn("FAKE PlainName");
+        when(specialist.getPhoneNumber()).thenReturn("555-0200");
+        when(specialist.getFaxNumber()).thenReturn("555-0201");
+        when(specialist.getStreetAddress()).thenReturn("200 FAKE Ave");
+        when(professionalSpecialistDao.find(Integer.valueOf(305))).thenReturn(specialist);
+        when(cr.getProfessionalSpecialist()).thenReturn(specialist);
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(605);
+        demo.setFirstName("FAKE");
+        demo.setLastName("Patient");
+        demo.setSex("M");
+        demo.setYearOfBirth("1982");
+        demo.setMonthOfBirth("04");
+        demo.setDateOfBirth("10");
+        // XML in familyDoctor (populated into form.mrp) MUST NEVER be passed to ProviderDao
+        demo.setFamilyDoctor("<rdohip>11111</rdohip><rd>FAKE, XmlDoc</rd>");
+        demo.setProviderNo("900202");
+
+        Provider referring = new Provider();
+        referring.setProviderNo("900101");
+        referring.setFirstName("FAKE-RefFirst");
+        referring.setLastName("FAKE-RefLast");
+        referring.setOhipNo("OHIP-REF-111");
+        referring.setPractitionerNo("CPSO-WRONG-999");
+
+        Provider mrp = new Provider();
+        mrp.setProviderNo("900202");
+        mrp.setFirstName("FAKE-MrpFirst");
+        mrp.setLastName("FAKE-MrpLast");
+        mrp.setOhipNo("OHIP-MRP-222");
+        mrp.setPractitionerNo("CPSO-WRONG-888");
+
+        when(providerDao.getProvider("900101")).thenReturn(referring);
+        when(providerDao.getProviderByPatientId(Integer.valueOf(605))).thenReturn(List.of(mrp));
+
+        Clinic clinic = mock(Clinic.class);
+        when(clinic.getClinicName()).thenReturn("FAKE Clinic");
+        when(clinic.getClinicAddress()).thenReturn("100 FAKE St");
+        when(clinic.getClinicCity()).thenReturn("Toronto");
+        when(clinic.getClinicProvince()).thenReturn("ON");
+        when(clinic.getClinicPostal()).thenReturn("M5V 1A1");
+        when(clinic.getClinicPhone()).thenReturn("555-0100");
+        when(clinic.getClinicFax()).thenReturn("555-0101");
+
+        when(consultationRequestDao.find(205)).thenReturn(cr);
+        when(consultationRequestDao.find(Integer.valueOf(205))).thenReturn(cr);
+        when(consultationRequestExtDao.getConsultationRequestExts(205)).thenReturn(List.of());
+        when(demographicManager.getDemographic(any(LoggedInInfo.class), eq(605))).thenReturn(demo);
+        when(faxClientLogDao.findConsultationFaxRows(205)).thenReturn(List.of());
+        when(clinicDao.getClinic()).thenReturn(clinic);
+
+        CarlosProperties props = CarlosProperties.getInstance();
+        String prevRef = props.getProperty("printPDF_referring_prac");
+        String prevMrp = props.getProperty("mrp_model");
+        props.setProperty("printPDF_referring_prac", "yes");
+        props.setProperty("mrp_model", "yes");
+        try {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setAttribute("reqId", "205");
+            ConsultationLetterDataAssembler.AssembledLetter assembled =
+                    ConsultationLetterDataAssembler.assembleFromRequest(request, new LoggedInInfo());
+            ConsultationLetterDto dto = assembled.letter();
+
+            assertThat(dto.specialist()).isNotNull();
+            assertThat(dto.specialist().name()).isEqualTo("Dr. FAKE Title, MD");
+            assertThat(dto.footer().referringPractitioner()).isEqualTo("FAKE-RefFirst FAKE-RefLast");
+            assertThat(dto.footer().referringNumber()).isEqualTo("OHIP-REF-111");
+            assertThat(dto.footer().familyDoctor()).isEqualTo("FAKE-MrpFirst FAKE-MrpLast");
+            assertThat(dto.footer().familyDoctorNumber()).isEqualTo("OHIP-MRP-222");
+            verify(providerDao, never()).getProvider("<rdohip>11111</rdohip><rd>FAKE, XmlDoc</rd>");
+        } finally {
+            if (prevRef == null) {
+                props.remove("printPDF_referring_prac");
+            } else {
+                props.setProperty("printPDF_referring_prac", prevRef);
+            }
+            if (prevMrp == null) {
+                props.remove("mrp_model");
+            } else {
+                props.setProperty("mrp_model", prevMrp);
+            }
         }
     }
 

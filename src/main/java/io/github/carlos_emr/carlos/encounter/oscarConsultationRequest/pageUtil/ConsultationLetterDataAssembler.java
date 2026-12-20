@@ -28,16 +28,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.fax.core.FaxCoverForm;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
 import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
@@ -175,7 +179,7 @@ final class ConsultationLetterDataAssembler {
                 safe(props.getProperty("significantConcurrentProblemsTitle", "")),
                 safe(props.getProperty("currentMedicationsTitle", "")));
 
-        ConsultationLetterDto.Footer footerSection = resolveFooter(form, props);
+        ConsultationLetterDto.Footer footerSection = resolveFooter(form, props, loggedInInfo);
 
         SignatureResolution signature = resolveSignatureFailClosed(request, form);
         boolean logoRequested = props.getProperty("faxLogoInConsultation") != null;
@@ -314,7 +318,10 @@ final class ConsultationLetterDataAssembler {
     private static ConsultationLetterDto.Specialist resolveSpecialist(EctConsultationFormRequestUtil form) {
         ProfessionalSpecialist ps = form.professionalSpecialist;
         if (ps != null) {
-            String formattedName = safe(ps.getFormattedName()).trim();
+            String formattedName = safe(ps.getFormattedTitle()).trim();
+            if (formattedName.isEmpty()) {
+                formattedName = safe(ps.getFormattedName()).trim();
+            }
             if (formattedName.isEmpty()) {
                 formattedName = joinName(ps.getFirstName(), ps.getLastName());
             }
@@ -333,28 +340,108 @@ final class ConsultationLetterDataAssembler {
         return null;
     }
 
+    private static ProviderDao loadProviderDaoSafely() {
+        try {
+            return SpringUtils.getBean(ProviderDao.class);
+        } catch (RuntimeException e) {
+            logger.warn("ProviderDao unavailable while assembling consultation footer");
+            return null;
+        }
+    }
+
+    private static Provider resolveMrpProvider(
+            ProviderDao providerDao, String rawDemoNo, LoggedInInfo loggedInInfo) {
+        Integer demoId = parsePositiveInt(rawDemoNo);
+        if (demoId == null || providerDao == null) {
+            return null;
+        }
+        try {
+            List<Provider> providers = providerDao.getProviderByPatientId(demoId);
+            if (providers != null) {
+                for (Provider candidate : providers) {
+                    if (candidate != null) {
+                        return candidate;
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Provider lookup by patient id unavailable while assembling consultation footer");
+        }
+        try {
+            DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+            if (demographicManager != null) {
+                Demographic demo = demographicManager.getDemographic(loggedInInfo, demoId);
+                String mrpProviderNo = demo == null ? null : safe(demo.getProviderNo()).trim();
+                if (mrpProviderNo != null && !mrpProviderNo.isEmpty()) {
+                    return providerDao.getProvider(mrpProviderNo);
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Demographic MRP fallback unavailable while assembling consultation footer");
+        }
+        return null;
+    }
+
+    private static String formatProviderDisplayName(Provider provider) {
+        String fullName = joinName(provider.getFirstName(), provider.getLastName());
+        if (!fullName.isEmpty()) {
+            return fullName;
+        }
+        return safe(provider.getFormattedName()).trim();
+    }
+
+    private static Integer parsePositiveInt(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (!trimmed.matches("\\d{1,10}")) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
     private static ConsultationLetterDto.Footer resolveFooter(
-            EctConsultationFormRequestUtil form, CarlosProperties props) {
+            EctConsultationFormRequestUtil form, CarlosProperties props, LoggedInInfo loggedInInfo) {
         boolean printReferring = props.getBooleanProperty("printPDF_referring_prac", "yes");
         boolean printFamilyDoctor = props.getBooleanProperty("mrp_model", "yes");
+        ProviderDao providerDao = (printReferring || printFamilyDoctor) ? loadProviderDaoSafely() : null;
 
         String referringName = "";
         String referringNumber = "";
-        if (printReferring) {
-            RxProviderData.Provider referring = lookupProviderSafely(form.providerNo);
-            if (referring != null) {
-                referringName = joinName(referring.getFirstName(), referring.getSurname());
-                referringNumber = safe(referring.getPractitionerNo()).trim();
+        if (printReferring && form.providerNo != null && !form.providerNo.isBlank()) {
+            String trimmedProviderNo = form.providerNo.trim();
+            if (providerDao != null) {
+                try {
+                    Provider referring = providerDao.getProvider(trimmedProviderNo);
+                    if (referring != null) {
+                        referringName = formatProviderDisplayName(referring);
+                        referringNumber = safe(referring.getOhipNo()).trim();
+                    }
+                } catch (RuntimeException e) {
+                    logger.warn("Referring provider lookup failed while assembling consultation footer");
+                }
+            } else {
+                RxProviderData.Provider referring = lookupProviderSafely(trimmedProviderNo);
+                if (referring != null) {
+                    referringName = joinName(referring.getFirstName(), referring.getSurname());
+                    referringNumber = safe(referring.getPractitionerNo()).trim();
+                }
             }
         }
 
         String familyDoctorName = "";
         String familyDoctorNumber = "";
         if (printFamilyDoctor) {
-            RxProviderData.Provider mrp = lookupProviderSafely(form.mrp);
+            Provider mrp = resolveMrpProvider(providerDao, form.demoNo, loggedInInfo);
             if (mrp != null) {
-                familyDoctorName = joinName(mrp.getFirstName(), mrp.getSurname());
-                familyDoctorNumber = safe(mrp.getPractitionerNo()).trim();
+                familyDoctorName = formatProviderDisplayName(mrp);
+                familyDoctorNumber = safe(mrp.getOhipNo()).trim();
             }
         }
 
