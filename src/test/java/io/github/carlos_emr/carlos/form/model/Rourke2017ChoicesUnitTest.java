@@ -176,6 +176,18 @@ class Rourke2017ChoicesUnitTest {
     }
 
     @Test
+    void aChoiceWithTheSameNameAsAnExistingScalarCannotOverwriteIt() {
+        var original = source(NAME, 1);
+        var fields = new Properties();
+        fields.setProperty(NAME, "Recorded");
+
+        original.projectBooleanValues(fields, new String[]{NAME}, new String[]{""});
+
+        assertThat(fields).containsOnlyKeys(NAME).containsEntry(NAME, "Recorded");
+        assertThat(original.getBooleanValue(NAME)).isTrue();
+    }
+
+    @Test
     void missingOrMismatchedRevisionCannotSupplyFlags() {
         var old = source(NO, 1);
         assertThatThrownBy(() -> append(null, "5")).isInstanceOf(SecurityException.class);

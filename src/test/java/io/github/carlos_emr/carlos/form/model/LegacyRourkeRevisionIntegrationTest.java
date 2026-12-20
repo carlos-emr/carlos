@@ -177,6 +177,29 @@ class LegacyRourkeRevisionIntegrationTest {
         assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK, NO, OK);
     }
 
+    @ParameterizedTest
+    @CsvSource({"2017,7", "2020,8", "2020,"})
+    void shouldLeaveChoicesUntouchedWhenTheRevisionBelongsToAnotherEditionOrChart(
+            int sourceYear, Integer targetPatient) throws SQLException {
+        int id = editor(sourceYear).saveFormRecord(post(0, FIRST));
+        BooleanValueForm source = sourceYear == 2017
+                ? SpringUtils.getBean(Rourke2017Dao.class).find(id)
+                : SpringUtils.getBean(Rourke2020Dao.class).find(id);
+        assertThat(source.getId()).isEqualTo(id);
+        assertThat(source.choiceOwner()).isEqualTo(7);
+        assertThat(source.getBooleanValueMap()).containsOnlyKeys(OK);
+
+        var target = new FormRourke2020();
+        target.setDemographicNo(targetPatient);
+        var request = post(id, SECOND);
+        assertThatThrownBy(() -> target.preserveBooleanValues(request, _ -> source,
+                FormRourke2020Constants.BOOLEAN_FIELD_NAMES, FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES))
+                .isInstanceOf(SecurityException.class);
+        assertThat(target.getBooleanValueMap()).isEmpty();
+        assertThat(notes(sourceYear)).containsExactly(FIRST);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+
     private void insertChoice(int year, int source, String field, Boolean value) {
         jdbc.update("INSERT INTO form_boolean_value (form_name, form_id, field_name, value) VALUES (?, ?, ?, ?)",
                 "formRourke" + year, source, field, value);
