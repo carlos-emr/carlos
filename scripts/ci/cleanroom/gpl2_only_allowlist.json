@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "expectedCount": 91,
+  "entries": [
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DemographicExtKey.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDataDaoImpl.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicNbr.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicNbrDao.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicNbrDaoImpl.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/admin/clinicNbrManage.jsp",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/ON/util/EDTFolder.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingLegacyReportViewModel.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/ViewMohFilesViewModel.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2Action.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2ActionUnitTest.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2ActionUnitTest.java",
+      "batch": "1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextMessageInfo.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderLabRoutingModel.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDaoImpl.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDao.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/RouteReportResults.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/CreateLabLabel2Action.java",
+      "batch": "2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMCategory.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocument.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentComment.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentSubClass.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToDemographic.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToProvider.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMSubClass.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMCategoryDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentCommentDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentSubClassDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToDemographicDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMSubClassDao.java",
+      "batch": "3a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java",
+      "batch": "3b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java",
+      "batch": "3b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java",
+      "batch": "3b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java",
+      "batch": "3b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java",
+      "batch": "4a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
+      "batch": "4a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
+      "batch": "4a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
+      "batch": "4a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp",
+      "batch": "4b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
+      "batch": "4b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp",
+      "batch": "4b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/library/eforms/APCache.js",
+      "batch": "4b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
+      "batch": "5",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java",
+      "batch": "5",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java",
+      "batch": "5",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22Action.java",
+      "batch": "5",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java",
+      "batch": "6a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
+      "batch": "6a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocumentPdfWork.java",
+      "batch": "6a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/oscarMDS/Split.jsp",
+      "batch": "6a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/oscarMDS/Splitclose.jsp",
+      "batch": "6a",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp",
+      "batch": "6b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp",
+      "batch": "6b",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java",
+      "batch": "7",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDisplayReport2Action.java",
+      "batch": "7",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMModifyDocument2Action.java",
+      "batch": "7",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMReportCriteria.java",
+      "batch": "7",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp",
+      "batch": "7",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp",
+      "batch": "7",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java",
+      "batch": "8b1",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp",
+      "batch": "8b2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "src/main/webapp/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp",
+      "batch": "8b2",
+      "category": "track1-cleanroom"
+    },
+    {
+      "path": "release/demo.sql",
+      "batch": "8",
+      "category": "batch8-phc-relicense"
+    },
+    {
+      "path": "release/unDemo.sql",
+      "batch": "8",
+      "category": "batch8-phc-relicense"
+    },
+    {
+      "path": "scripts/migration/o19/fixtures/demo-data/demo.sql",
+      "batch": "8",
+      "category": "batch8-phc-relicense"
+    },
+    {
+      "path": "release/OfficeCodes.sql",
+      "batch": "8",
+      "category": "batch8-phc-relicense"
+    },
+    {
+      "path": "database/mysql/OfficeCodes.sql",
+      "batch": "8",
+      "category": "batch8-phc-relicense"
+    },
+    {
+      "path": "archive/release/config",
+      "batch": "8",
+      "category": "batch8-delete"
+    },
+    {
+      "path": "utils/headers/indivica.txt",
+      "batch": "8",
+      "category": "batch8-metadata-template"
+    },
+    {
+      "path": "utils/headers/well_emr.txt",
+      "batch": "8",
+      "category": "batch8-metadata-template"
+    },
+    {
+      "path": "pom.xml",
+      "batch": "8",
+      "category": "batch8-metadata-template"
+    },
+    {
+      "path": "README.md",
+      "batch": "8",
+      "category": "batch8-metadata-template"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "batch": "8",
+      "category": "batch8-metadata-template"
+    },
+    {
+      "path": "src/main/resources/oscarResources_en.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/resources/oscarResources_es.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/resources/oscarResources_fr.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/resources/oscarResources_pt_BR.properties",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    },
+    {
+      "path": "src/main/webapp/gpl.htm",
+      "batch": "8",
+      "category": "batch8-ui-notice"
+    }
+  ]
+}
