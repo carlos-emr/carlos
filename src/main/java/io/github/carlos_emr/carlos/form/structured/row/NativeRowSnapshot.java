@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
+import io.github.carlos_emr.carlos.form.structured.service.NativeOpeningDate;
 import io.github.carlos_emr.carlos.form.structured.service.SubmissionFingerprint;
 import io.github.carlos_emr.carlos.form.structured.viewmodel.StructuredFormViewModel.Issue;
 
@@ -104,7 +105,11 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         NativeLetterheads.fingerprint(metadata, letterheads);
         metadata.put("latest", Integer.toString(latest));
         metadata.put("source", Integer.toString(source));
-        return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
+        String digest = SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
+        // Keep the server day that supplied defaults. A saved referral can still start a new assessment.
+        String day = source == 0 ? raw.get("formCreated") : null;
+        if (source > 0 && form == NativeRowForm.MENTAL_HEALTH) day = details.get(NativeMentalHealth.INITIAL_DATE);
+        return day == null ? digest : NativeOpeningDate.bind(LocalDate.parse(day.replace('/', '-')), digest);
     }
 
     private static boolean validAmount(NativeRowForm form, String key, String value) {
@@ -341,6 +346,13 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     }
 
     private String storageValue(String key, NativeRowForm.Column column, FormBindings.Field field, String value) {
+        // MariaDB removes only trailing U+0020 padding from CHAR. Match its read-back for valid
+        // edits, leaving overlong values for the usual width rejection and untouched columns intact.
+        if (column.type().startsWith("char(") && column.fits(value)) {
+            int end = value.length();
+            while (end > 0 && value.charAt(end - 1) == ' ') end--;
+            return value.substring(0, end);
+        }
         if (form == NativeRowForm.LETTERHEAD && NativeRowReferral.KEY.equals(key)) {
             if (!referralAccess) throw new SecurityException("Referral picker unavailable");
             value = NativeRowReferral.number(value);

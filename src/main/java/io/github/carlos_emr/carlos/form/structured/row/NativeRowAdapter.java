@@ -24,12 +24,14 @@ import io.github.carlos_emr.carlos.form.LastVisitedPageResolver;
 import io.github.carlos_emr.carlos.form.structured.row.NativeRowForm.Navigation;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.form.structured.service.NativeOpeningDate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ConcurrentModificationException;
 import java.util.Map;
 import java.util.Set;
@@ -143,7 +145,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     NativeAnnualWorkflow.landing(find(d.view()), NativeRowPrefill.chart(actor, patient).getSex()));
         }
         if (source == 0) return d.views().getFirst();
-        return transact(actor, d, patient, source, false, (_, snapshot) ->
+        return read(actor, d, patient, source, (_, snapshot) ->
                 landing(snapshot.form(), snapshot.raw().get("c_lastVisited")));
     }
 
@@ -156,16 +158,13 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view)
             throws IOException {
         if (!d.view().equals(view) || !d.views().contains(view)) throw new IOException("Unexpected native screen");
-        var opening = transact(actor, d, patient, source, false, (_, snapshot) -> snapshot.opening());
+        var opening = read(actor, d, patient, source, (_, snapshot) -> snapshot.opening());
         return NativeReferenceLinks.attach(find(view), opening);
     }
 
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source,
                               String fingerprint, Map<String, String> posted) {
-        return transact(actor, d, patient, source, true, (store, snapshot) -> {
-            if (!snapshot.fingerprint().equals(fingerprint)) {
-                throw new ConcurrentModificationException("Native history or chart changed");
-            }
+        return withEditor(actor, d, patient, source, fingerprint, true, (store, snapshot) -> {
             if (snapshot.form() == NativeRowForm.LETTERHEAD && posted.containsKey(NativeRowReferral.KEY)) {
                 NativeRowReferral.validateSelection(posted.get(NativeRowReferral.KEY), snapshot.referralAccess(),
                         NativeRowReferral::matches);
@@ -183,7 +182,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         if (savedId <= 0 || !supportsPrint(d.view(), "printall")) {
             throw new IllegalArgumentException("Print continuation unavailable");
         }
-        return transact(actor, d, patient, savedId, false, (_, current) -> {
+        return read(actor, d, patient, savedId, (_, current) -> {
             if (current.source() != current.latest()) {
                 throw new ConcurrentModificationException("Printed revision was superseded");
             }
@@ -211,10 +210,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                                              String fingerprint, Map<String, String> posted, String selection) throws IOException {
         if (!supportsPrint(d.view(), "preview")) throw new IllegalArgumentException("Preview unavailable");
         requireSelection(d, selection);
-        var staged = transact(actor, d, patient, source, false, (_, snapshot) -> {
-            if (!snapshot.fingerprint().equals(fingerprint)) {
-                throw new ConcurrentModificationException("Native history or chart changed");
-            }
+        var staged = withEditor(actor, d, patient, source, fingerprint, false, (_, snapshot) -> {
             var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
             return new NativeRowSnapshot(snapshot.form(), patient, source, snapshot.latest(), candidate,
                     snapshot.details(), false, false, Map.of(), snapshot.page());
@@ -240,7 +236,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         if (savedId <= 0 || !supportsPrint(d.view(), "printall") && !supportsPrint(d.view(), "preview")) {
             throw new IllegalArgumentException("Committed report unavailable");
         }
-        var snapshot = transact(actor, d, patient, savedId, false, (_, current) -> current);
+        var snapshot = read(actor, d, patient, savedId, (_, current) -> current);
         if (snapshot.form().antenatal()) return NativeAntenatalPdf.render(snapshot, selection);
         return selection == null ? NativeRowPdf.render(snapshot) : NativeGrowthPdf.render(snapshot, selection);
     }
@@ -264,8 +260,24 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return NativeRowForm.find(d.view());
     }
 
+    private <T> T read(LoggedInInfo actor, Definition d, int patient, int source, Operation<T> operation) {
+        return transact(actor, d, patient, source, false, LocalDate.now(), operation);
+    }
+
+    /** Rebuild the defaults shown by this editor, but re-read all chart and revision data under authorization. */
+    private <T> T withEditor(LoggedInInfo actor, Definition d, int patient, int source, String fingerprint,
+                             boolean writing, Operation<T> operation) {
+        var day = NativeOpeningDate.from(fingerprint).orElseGet(LocalDate::now);
+        return transact(actor, d, patient, source, writing, day, (store, snapshot) -> {
+            if (!NativeOpeningDate.matches(fingerprint, snapshot.fingerprint())) {
+                throw new ConcurrentModificationException("Native history or chart changed");
+            }
+            return operation.run(store, snapshot);
+        });
+    }
+
     private <T> T transact(LoggedInInfo actor, Definition d, int patient, int source, boolean writing,
-                           Operation<T> operation) {
+                           LocalDate day, Operation<T> operation) {
         var form = requireIdentity(actor, d, patient, source);
         return NativeRowTransaction.authorized(actor, patient, writing, (connection, security) -> {
             if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.authorize(actor, security);
@@ -274,7 +286,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             int latest = store.latest(patient, writing);
             boolean referralAccess = form == NativeRowForm.LETTERHEAD
                     && security.hasPrivilege(actor, "_billing", "r", null);
-            var initial = source == 0 ? prefill(form, actor, patient, referralAccess) : null;
+            var initial = source == 0 ? prefill(form, actor, patient, referralAccess, day) : null;
             var raw = initial == null ? store.read(patient, source, writing) : initial.values();
             if (form == NativeRowForm.INVOICE) {
                 requireInvoiceAuthor(actor.getLoggedInProviderNo(), source, raw.get("provider_no"));
@@ -283,7 +295,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             var labs = form == NativeRowForm.BC_INR
                     ? NativeInrLabs.load(connection, security, actor, patient, source, latest, raw) : NativeInrLabs.NONE;
             int page = form.pages().indexOf(d.view()) + 1;
-            var details = details(form, actor, security, patient, raw, initial != null, new Revision(page, source, latest));
+            var details = details(form, actor, security, patient, raw, initial != null, new Revision(page, source, latest, day));
             var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw, details, referralAccess,
                     initial != null && initial.referralUnavailable(), sync, page, labs,
                     form == NativeRowForm.LAB_2010 ? NativeLetterheads.load() : java.util.List.of());
@@ -292,9 +304,9 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     }
 
     private static NativeRowPrefill.Initial prefill(NativeRowForm form, LoggedInInfo actor, int patient,
-                                                    boolean referralAccess) throws SQLException {
-        return form.order() ? NativeOrderWorkflow.fresh(form, actor, patient)
-                : NativeRowPrefill.load(form, actor, patient, referralAccess);
+                                                    boolean referralAccess, LocalDate day) throws SQLException {
+        return form.order() ? NativeOrderWorkflow.fresh(form, actor, patient, day)
+                : NativeRowPrefill.load(form, actor, patient, referralAccess, day);
     }
 
     private static Map<String, String> offerDemographics(NativeRowForm form, LoggedInInfo actor, int patient,
@@ -308,7 +320,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         return Map.of();
     }
 
-    private record Revision(int page, int source, int latest) {}
+    private record Revision(int page, int source, int latest, LocalDate day) {}
 
     private static Map<String, String> details(NativeRowForm form, LoggedInInfo actor, SecurityInfoManager security,
                                                 int patient, Map<String, String> raw, boolean fresh, Revision revision) {
@@ -318,7 +330,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     : Map.of();
             case MENTAL_HEALTH -> NativeMentalHealth.details(revision.page(),
                     revision.page() == 1 ? NativeRowPrefill.chart(actor, patient).getRosterStatus() : null,
-                    raw, revision.source(), revision.latest(), java.time.LocalDate.now());
+                    raw, revision.source(), revision.latest(), revision.day());
             case ANNUAL, ANNUAL_V2 -> NativeAnnualWorkflow.details(form, actor, security, patient,
                     NativeRowPrefill.chart(actor, patient).getSex());
             case LAB, LAB_2007, LAB_2010 -> NativeOrderWorkflow.details(form, raw);

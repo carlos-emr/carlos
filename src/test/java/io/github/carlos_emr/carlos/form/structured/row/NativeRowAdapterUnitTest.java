@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
+import io.github.carlos_emr.carlos.form.structured.service.NativeOpeningDate;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,6 +68,7 @@ class NativeRowAdapterUnitTest {
             }
         }
         var opening = draft.opening();
+        assertEquals(LEAP, NativeOpeningDate.from(opening.fingerprint()).orElseThrow());
         assertEquals(Boolean.TRUE, opening.context().get("sparse"));
         assertFalse(opening.context().containsKey("pageNumber"));
         assertTrue(adapter.supports(form.view(), form.formClass, form.table));

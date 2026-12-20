@@ -149,7 +149,8 @@ final class NativeOrderWorkflow {
     }
 
     /** Call the established chart and ordering-practitioner services only on a brand new order. */
-    static NativeRowPrefill.Initial fresh(NativeRowForm form, LoggedInInfo actor, int patient) throws SQLException {
+    static NativeRowPrefill.Initial fresh(NativeRowForm form, LoggedInInfo actor, int patient, LocalDate today)
+            throws SQLException {
         var chart = NativeRowPrefill.chart(actor, patient);
         var provider = actor.getLoggedInProviderNo();
         var props = switch (form) {
@@ -170,7 +171,6 @@ final class NativeOrderWorkflow {
         if (!String.valueOf(patient).equals(props.getProperty("demographic_no"))) {
             throw new IllegalStateException("Order chart unavailable");
         }
-        var today = LocalDate.now();
         // The requisition services supply UHIP handling and practitioner defaults. Fill only missing
         // chart values, in particular split names for reports. Never reapply chart data on a revision.
         NativeRowPrefill.fresh(form, chart, null, today).forEach((key, value) -> {

@@ -72,13 +72,19 @@ class NativeRowStorageIntegrationTest {
     }
 
     static void install(Connection db, NativeRowForm form) throws SQLException {
-        String schema = form.columns.values().stream().map(c -> definition(form, c)).collect(Collectors.joining(","));
         try (var q = db.createStatement()) {
             q.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
             q.execute("INSERT INTO demographic VALUES(22), (23)");
+        }
+        installTable(db, form);
+        db.setAutoCommit(false);
+    }
+
+    static void installTable(Connection db, NativeRowForm form) throws SQLException {
+        String schema = form.columns.values().stream().map(c -> definition(form, c)).collect(Collectors.joining(","));
+        try (var q = db.createStatement()) {
             q.execute("CREATE TABLE " + form.table + " (" + schema + ")");
         }
-        db.setAutoCommit(false);
     }
 
     static Connection database() throws SQLException {

@@ -65,12 +65,12 @@ final class NativeRowPrefill {
         return chart;
     }
 
-    static Initial load(NativeRowForm form, LoggedInInfo actor, int patient, boolean referralAccess) {
+    static Initial load(NativeRowForm form, LoggedInInfo actor, int patient, boolean referralAccess, LocalDate today) {
         var chart = chart(actor, patient);
         var clinic = form == NativeRowForm.COUNSELING || form == NativeRowForm.CHART_CHECKLIST
                 || form == NativeRowForm.LETTERHEAD
                 ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
-        var values = fresh(form, chart, clinic, LocalDate.now());
+        var values = fresh(form, chart, clinic, today);
         if (form.screening()) values.put("c_phoneAlt2", NativeAntenatalWorkflow.cell(patient));
         if (form == NativeRowForm.HEALTH_PASSPORT) NativePassportWorkflow.physician(values, chart);
         if (form == NativeRowForm.INVOICE) {

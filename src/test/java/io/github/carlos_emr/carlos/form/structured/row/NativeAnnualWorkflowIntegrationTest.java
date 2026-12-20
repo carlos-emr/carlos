@@ -158,6 +158,46 @@ class NativeAnnualWorkflowIntegrationTest {
     }
 
     @Test
+    void onlyEditedFixedWidthTextLosesMariaDbSpacePadding() throws Exception {
+        var form = NativeRowForm.ANNUAL;
+        try (var db = database()) {
+            install(db, form);
+            var store = new NativeRowStore(db, form);
+            var imported = imported(form);
+            imported.put("bprBottom", "75");
+            imported.put("bplBottom", null);
+            int old = store.append(22, 0, imported);
+            var original = store.read(22, old, false);
+            var historical = open(form, original, old, 1, "F");
+            var fields = bindings(form);
+            var edits = Map.of("bprBottom", "80 ", "bprTop", " 90", "bplTop", "9  ",
+                    "menopause", "   ", "pulse", "70 ", "signature", "Dr. A ");
+            var candidate = historical.apply(fields, edits, "15");
+
+            // The embedded fixture models CHAR as VARCHAR, so it cannot hide a mismatch by trimming for us.
+            assertEquals("80", candidate.get("bprBottom"));
+            int saved = store.append(22, old, candidate);
+            var stored = store.read(22, saved, false);
+            var reopened = open(form, stored, saved, 1, "F").opening().values().columns();
+            assertEquals("80", reopened.get("bprBottom"));
+            assertEquals(" 90", reopened.get("bprTop"));
+            assertEquals("9", reopened.get("bplTop"));
+            assertEquals("", reopened.get("menopause"));
+            assertNull(stored.get("bplBottom"));
+            assertEquals("70 ", reopened.get("pulse"));
+            assertEquals("Dr. A ", reopened.get("signature"));
+            assertEquals(original, store.read(22, old, false));
+
+            var alternate = open(form, stored, saved, 2, "M");
+            var update = alternate.apply(fields, Map.of("bprBottom_2", "81 ", "bprTop_2", "8\u00a0 "), "15");
+            assertEquals("81", update.get("bprBottom"));
+            assertEquals("8\u00a0", update.get("bprTop"));
+            var tooLong = Map.of("bprBottom", "123 ");
+            assertThrows(IllegalArgumentException.class, () -> historical.apply(fields, tooLong, "15"));
+        }
+    }
+
+    @Test
     void consultationLaunchRequiresChartAndPatientSpecificConsultationRights() {
         var actor = mock(LoggedInInfo.class);
         var access = mock(SecurityInfoManager.class);

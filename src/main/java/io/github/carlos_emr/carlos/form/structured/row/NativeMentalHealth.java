@@ -37,7 +37,7 @@ import java.util.stream.IntStream;
 /** Clinical catalogue identities, stage-specific prompts and the native mental health exclusion rule. */
 final class NativeMentalHealth {
     private static final String CATALOGUE_KEY = "catalogues";
-    private static final String INITIAL_DATE = "initialDate";
+    static final String INITIAL_DATE = "initialDate";
 
     private NativeMentalHealth() {}
 
