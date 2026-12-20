@@ -172,7 +172,8 @@ public final class RhForm {
         context.put("pregnancy", Map.of("id", active.id(), STATE, active.state(), "edd", active.edd(),
                 WEEKS, active.weeks()));
         context.put("injections", events);
-        context.put("eventLabels", Map.of(INELIGIBLE, label(request.getLocale(), INELIGIBLE),
+        context.put("eventLabels", Map.of(PROVIDER, label(request.getLocale(), PROVIDER),
+                INELIGIBLE, label(request.getLocale(), INELIGIBLE),
                 "external", label(request.getLocale(), "completedexternally")));
         context.put("root", request.getContextPath());
         context.put("baseline", snapshot.baseline());

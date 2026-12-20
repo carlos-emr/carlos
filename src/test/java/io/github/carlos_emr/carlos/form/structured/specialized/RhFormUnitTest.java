@@ -77,7 +77,9 @@ class RhFormUnitTest extends CarlosUnitTestBase {
                 String id = Integer.toString(10 + i);
                 rows.add(entry(10 + i, Integer.toString(i)));
                 data.when(() -> PreventionData.getPreventionKeyValues(id))
-                        .thenReturn(Map.of("workflowId", "91", "lot", "L" + id, "providerName", "Wrong source"));
+                        .thenReturn(Map.of("workflowId", "91", "lot", "L" + id, "providerName", "Wrong source",
+                                "location", "Site " + id, "product", "P" + id, "dosage", "0",
+                                "reason", i == 2 ? "Reason 12" : ""));
             }
             rows.add(entry(10, "1"));
             data.when(() -> PreventionData.getPreventionDataFromExt("workflowId", "91")).thenReturn(rows);
@@ -88,6 +90,9 @@ class RhFormUnitTest extends CarlosUnitTestBase {
                     .containsExactly("Clinician 10", "Clinician 11", "Clinician 12", "Clinician 13");
             assertThat(events.getFirst()).containsEntry("weeks", "2").containsEntry("id", "10")
                     .containsEntry("lot", "L10").containsEntry("reason", "");
+            assertThat(events.get(2)).containsEntry("status", "ineligible").containsEntry("lot", "L12")
+                    .containsEntry("location", "Site 12").containsEntry("product", "P12")
+                    .containsEntry("dosage", "0").containsEntry("reason", "Reason 12");
         }
     }
 
