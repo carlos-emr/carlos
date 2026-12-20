@@ -84,6 +84,22 @@ class BcarPdfTest {
         }
     }
 
+    @Test void pageOnePrintsRecordedUltrasoundGestationalAgeBetweenItsDates() throws Exception {
+        byte[] pdf = BcarPdf.render(List.of(1), page -> {
+            var values = new Properties();
+            values.setProperty("d_datingUS", "01/05/2026");
+            values.setProperty("t_GAByUS", "20w/3d");
+            values.setProperty("d_EDDByUS", "15/09/2026");
+            return values;
+        });
+        try (var document = Loader.loadPDF(pdf)) {
+            assertThat(document.getNumberOfPages()).isOne();
+            assertThat(new PDFTextStripper().getText(document))
+                    .containsSubsequence("01/05/2026", "20w/3d", "15/09/2026")
+                    .containsOnlyOnce("20w/3d");
+        }
+    }
+
     @Test void importedReferralHospitalRemainsWholeAndLinkedToItsBoxOnPageTwo() throws Exception {
         for (String hospital : List.of("          ", "WWWWWW", "Example Community Hospital")) {
             byte[] pdf = BcarPdf.render(List.of(2), page -> {
