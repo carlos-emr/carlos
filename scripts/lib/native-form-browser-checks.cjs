@@ -1451,6 +1451,34 @@ async function rehabCalculationChecks(browser) {
     console.log('PASS imported precision, step labels, range rejection and retry, rounding and score recalculation');
 }
 
+async function checkRehabHistory(browser, data) {
+    const note = 'Recorded answer '.repeat(9) + 'END';
+    for (const type of ['text', 'textarea']) {
+        const history = structuredClone(data);
+        history.readOnly = true;
+        history.context.sparse = false;
+        history.definition.fields.note = {type, page: 1};
+        history.record.note = note;
+        const {page, close} = await mount(browser, history);
+        try {
+            const field = page.locator('#item-note');
+            await page.waitForFunction(() => document.getElementById('item-note').readOnly);
+            assert.equal(await field.getAttribute('data-binding'), 'note');
+            await field.press(type === 'text' ? 'End' : 'Control+End');
+            assert(await field.evaluate(node => document.activeElement === node &&
+                (node.scrollLeft > 0 || node.scrollTop > 0)));
+            await field.press('Backspace');
+            await field.press('x');
+            assert.equal(await field.inputValue(), note);
+            assert.equal(await field.evaluate(node => new FormData(node.form).has('note')), false);
+            assert(await page.locator('#item-a').isDisabled());
+            assert.equal(await page.evaluate(() => window.posts.length), 0);
+        } finally {
+            await close();
+        }
+    }
+}
+
 async function rehabChecks(browser) {
     const data = synthetic();
     data.context = {layout: {sequential: 1, subjectHeight: 19, staticText: 1}, completionActions: ['save'],
@@ -1463,12 +1491,14 @@ async function rehabChecks(browser) {
     data.definition.pages[0].items = ['note', 'name', 'a', 'b'].map(key => ({kind: 'field', key}));
     data.definition.pages[1].items = [{kind: 'field', key: 'other'}];
     data.definition.pages.pop();
+    await checkRehabHistory(browser, data);
     const {page, submit, dialogs, close} = await mount(browser, data);
     assert.equal(await page.locator('.static-text').textContent(), 'Example');
     assert.equal(await page.locator('#sheet').evaluate(n => n.style.getPropertyValue('--subject-height')), '19px');
     assert.equal(await page.locator('#pages').isVisible(), false);
     const ordinary = await submit();
     assert.equal(ordinary.nativePatch, undefined);
+    assert.equal(ordinary.note, data.record.note);
     assert.equal(ordinary.name, 'Example');
     assert.equal(ordinary.confirmedIncomplete, '');
     assert.equal(dialogs.length, 1);

@@ -185,10 +185,11 @@ class FormView {
       if(!this.mirrors.has(key))this.mirrors.set(key,[]);
       this.mirrors.get(key).push(node);
     } else {
-      // Sparse adapters send a single patch. Even implicit submission must never
-      // serialize visual hints, untouched defaults, or off-page historical values.
-      if(!this.model.context?.sparse)node.name=key;
-      else node.dataset.binding=key;
+      // Sparse adapters send a single patch. In full-post history, text boxes
+      // may receive focus for scrolling but must never join a submission.
+      const historyText=this.readOnly && (node.type==='text' || node.type==='textarea');
+      if(this.model.context?.sparse || historyText)node.dataset.binding=key;
+      else node.name=key;
       node.id='item-'+key;
       this.inputs.set(key,node);
     }
