@@ -26,8 +26,10 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.regex.Matcher;
 
+import io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.WrittenRate;
+
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -93,9 +95,9 @@ public final class DispenseCalculator {
         if (nPerDay > 0d) {
             return nPerDay;
         }
-        Matcher counted = WRITTEN_FREQUENCY.matcher(trimmed);
-        if (counted.matches() && periodUnit(counted.group(3)) == 'D') {
-            return (double) doseCount(counted.group(1), counted.group(2));
+        WrittenRate counted = writtenRate(trimmed);
+        if (counted != null && counted.period() == 'D') {
+            return (double) counted.doses();
         }
         PeriodicFrequency period = periodicFrequency(trimmed);
         if (period != null) {
@@ -116,13 +118,13 @@ public final class DispenseCalculator {
             return null;
         }
         String code = frequency.strip().toLowerCase(Locale.ROOT);
-        Matcher counted = WRITTEN_FREQUENCY.matcher(code);
-        if (counted.matches()) {
-            int doses = doseCount(counted.group(1), counted.group(2));
+        WrittenRate counted = writtenRate(code);
+        if (counted != null) {
+            int doses = counted.doses();
             if (doses == 0) {
                 return null;
             }
-            return switch (periodUnit(counted.group(3))) {
+            return switch (counted.period()) {
                 case 'W' -> new PeriodicFrequency(doses, 7, "W");
                 case 'M' -> new PeriodicFrequency(doses, 30, "M");
                 default -> null;
@@ -248,80 +250,4 @@ public final class DispenseCalculator {
         return SigVocabulary.isCountedForm(word);
     }
 
-    /**
-     * Returns {@code true} when the written instruction states an explicit dispensing count
-     * (e.g. {@code dispense 30 tablets}) that disagrees with the proposed count.
-     *
-     * <p>Reads the {@link SigText} normal form. Directions above {@link SigText#MAX_LENGTH} are saved
-     * as written with nothing parsed (owner decision D3), so no count is read from them and they
-     * never conflict: this check runs before a prescription is issued and must not block that save.
-     *
-     * @param written  String written prescription text
-     * @param proposed BigDecimal proposed quantity amount, or {@code null}
-     * @param unit     String recorded dispensing unit (may be {@code null} for bare counts)
-     * @return boolean {@code true} when a written tablet/capsule count conflicts with {@code proposed}
-     */
-    public static boolean conflictingDispenseCount(String written, BigDecimal proposed, String unit) {
-        if (written == null || proposed == null) {
-            return false;
-        }
-        SigText sigText = SigText.of(written);
-        if (sigText.tooLong()) {
-            return false;
-        }
-        Matcher supply = WRITTEN_DISPENSE_COUNT.matcher(sigText.text());
-        if (!supply.find()) {
-            return false;
-        }
-        if (unit != null && !DISPENSING_UNIT.matcher(unit).matches()) {
-            return false;
-        }
-        do {
-            if (proposed.compareTo(new BigDecimal(supply.group(1))) != 0) {
-                return true;
-            }
-        } while (supply.find());
-        return false;
-    }
-
-    /**
-     * Returns {@code true} when {@code written} contains any explicit {@code dispense N tabs/caps} count.
-     *
-     * @param written String written prescription text
-     * @return boolean {@code true} if an explicit dispense count is present
-     */
-    public static boolean hasWrittenDispenseCount(String written) {
-        return written != null && WRITTEN_DISPENSE_COUNT.matcher(written).find();
-    }
-
-    /**
-     * Returns the number of doses a written rate states, from the parts of a
-     * {@code WRITTEN_FREQUENCY} match: {@code once}, {@code twice} or {@code thrice}, or a count.
-     *
-     * @param multiplier String {@code once}, {@code twice} or {@code thrice}, or {@code null} when a count is written
-     * @param count      String the written count (digits or a number word), read when {@code multiplier} is {@code null}
-     * @return int the dose count, or {@code 0} when the count is not a supported number
-     */
-    static int doseCount(String multiplier, String count) {
-        if (multiplier != null) {
-            return switch (multiplier.toLowerCase(Locale.ROOT)) {
-                case "once" -> 1;
-                case "twice" -> 2;
-                default -> 3;
-            };
-        }
-        String number = convertWordToNumerical(count);
-        return DOSE_COUNT.matcher(number).matches() ? Integer.parseInt(number) : 0;
-    }
-
-    /**
-     * Returns the period of a written rate ({@code D}, {@code W} or {@code M}) from the period word
-     * of a {@code WRITTEN_FREQUENCY} match.
-     *
-     * @param period String the written period word ({@code daily}, {@code a week}, ...)
-     * @return char upper-case first letter of the period
-     */
-    static char periodUnit(String period) {
-        return Character.toUpperCase(period.charAt(0));
-    }
 }

@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -45,7 +46,7 @@ public final class ScheduleParser {
 
     /** Shared stateless default schedule parser instance. */
     public static final ScheduleParser DEFAULT = new ScheduleParser(
-            SigClauseSplitter.DEFAULT, EyeSiteResolver.DEFAULT, RouteResolver.DEFAULT);
+            DoseConditionParser.DEFAULT, EyeSiteResolver.DEFAULT, RouteResolver.DEFAULT);
 
     /**
      * Resolved schedule, route, and optional intermittent cycle for one dosing step.
@@ -108,13 +109,6 @@ public final class ScheduleParser {
      * @since 2026-12-15
      */
     public record DurationResult(String duration, String durationUnit, boolean alternateDuration) {}
-
-    private static final String RANGE_JOIN = "\\s*+(?:[-\\u2013\\u2014/]|to|or)\\s*+";
-    static final Pattern FREQUENCY_RANGE = Pattern.compile(
-            "\\b(?:(?:once|twice|thrice|" + COUNT + "(?:\\s*+(?:x|times?))?)"
-                    + RANGE_JOIN + WRITTEN_FREQUENCY.pattern() + "|"
-                    + SHORT_FREQUENCY + RANGE_JOIN + SHORT_FREQUENCY + "(?![a-z]))",
-            Pattern.CASE_INSENSITIVE);
 
     private static final String CLOCK_TIME =
             "(?:[0-9]{1,2}(?::[0-9]{2})?\\h*+[ap]\\.?m\\.?|[0-9]{1,2}:[0-9]{2}|[0-2][0-9][0-5][0-9])";
@@ -193,20 +187,22 @@ public final class ScheduleParser {
                     + "(?:\\s++|[,;]\\s*+)(?:for\\s++|[x\\u00d7]\\s*+)([1-9][0-9]*+)\\h*+(days?|weeks?|w|d)[.,;\\s]*+",
             Pattern.CASE_INSENSITIVE);
 
-    private final SigClauseSplitter splitter;
+    private final DoseConditionParser doseConditions;
     private final EyeSiteResolver eyeResolver;
     private final RouteResolver routeResolver;
 
     /**
-     * Creates a schedule parser backed by {@code splitter}, {@code eyeResolver} and {@code routeResolver}.
+     * Creates a schedule parser backed by {@code doseConditions}, {@code eyeResolver} and
+     * {@code routeResolver}. The parser splits no text: the steps, their dosing clauses and the
+     * sentence boundary it needs come from the clause splitter through its caller.
      *
-     * @param splitter      SigClauseSplitter clause splitter
-     * @param eyeResolver   EyeSiteResolver ophthalmic site resolver
-     * @param routeResolver RouteResolver written-route resolver
+     * @param doseConditions DoseConditionParser holds, dose changes and thresholds that withhold a schedule
+     * @param eyeResolver    EyeSiteResolver ophthalmic site resolver
+     * @param routeResolver  RouteResolver written-route resolver
      * @throws NullPointerException when any component is {@code null}
      */
-    public ScheduleParser(SigClauseSplitter splitter, EyeSiteResolver eyeResolver, RouteResolver routeResolver) {
-        this.splitter = Objects.requireNonNull(splitter, "splitter");
+    public ScheduleParser(DoseConditionParser doseConditions, EyeSiteResolver eyeResolver, RouteResolver routeResolver) {
+        this.doseConditions = Objects.requireNonNull(doseConditions, "doseConditions");
         this.eyeResolver = Objects.requireNonNull(eyeResolver, "eyeResolver");
         this.routeResolver = Objects.requireNonNull(routeResolver, "routeResolver");
     }
@@ -215,30 +211,35 @@ public final class ScheduleParser {
      * Reads route, frequency, intermittent cycle, and any clarification for {@code step}, from the
      * clause its schedule is read from ({@link SigStep#scheduleDosing(boolean)}).
      *
-     * @param step       SigStep the step, with the dosing clauses its document derived
-     * @param eyeContext boolean {@code true} when ophthalmic rules apply
+     * @param step               SigStep the step, with the dosing clauses its document derived
+     * @param eyeContext         boolean {@code true} when ophthalmic rules apply
+     * @param firstSentenceBreak int where the first sentence of {@code step.scheduleDosing(eyeContext)}
+     *                           ends, as {@link SigClauseSplitter#firstSentenceBreak} finds it; read
+     *                           only when a later sentence of that clause adds a dose
+     *                           ({@link SigStep#scheduleHasLaterSentenceDose(boolean)}), so any value
+     *                           serves otherwise
      * @return ScheduleResult resolved schedule; its spans index {@code step.scheduleDosing(eyeContext)}
      */
-    public ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
+    public ScheduleResult readSchedule(SigStep step, boolean eyeContext, int firstSentenceBreak) {
         String instructions = step.text();
         String dosing = step.scheduleDosing(eyeContext);
-        if (splitter.hasDoseHold(instructions, 0, instructions.length())
-                || splitter.hasDoseModification(instructions, 0, instructions.length())) {
+        if (doseConditions.hasDoseHold(instructions, 0, instructions.length())
+                || doseConditions.hasDoseModification(instructions, 0, instructions.length())) {
             return ScheduleResult.withheld(eyeContext ? SigClarification.FREQUENCY : null,
                     readWrittenSchedule(step, dosing, eyeContext));
         }
-        TextSpan condition = splitter.findMeasurementCondition(dosing);
+        TextSpan condition = doseConditions.findMeasurementCondition(dosing);
         int afterDose = condition != null && hasSchedule(dosing.substring(0, condition.start()))
                 ? condition.end() : dosing.length();
         if ((afterDose < dosing.length() && hasSchedule(dosing.substring(afterDose)))
-                || splitter.hasConditionalRate(instructions, dosing.length(), instructions.length())
-                || splitter.findAdditionalDose(instructions, afterDose, instructions.length()) != null) {
+                || doseConditions.hasConditionalRate(instructions, dosing.length(), instructions.length())
+                || doseConditions.findAdditionalDose(instructions, afterDose, instructions.length()) != null) {
             return new ScheduleResult("", null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
         if (step.scheduleHasLaterSentenceDose(eyeContext)) {
             // Two sentences, two schedules: no single frequency can be multiplied. The route the
             // first sentence names still applies to the course, as the base parser saved it.
-            String firstSentence = dosing.substring(0, splitter.firstSentenceBreak(dosing, 0, dosing.length()));
+            String firstSentence = dosing.substring(0, firstSentenceBreak);
             String route = readAdministration(step, firstSentence, eyeContext).route();
             return new ScheduleResult(route, null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
@@ -384,11 +385,11 @@ public final class ScheduleParser {
                 default -> trimmed.contains(".") ? trimmed.replace(".", "").toUpperCase(Locale.ROOT) : trimmed;
             };
         }
-        int doses = DispenseCalculator.doseCount(count.group(1), count.group(2));
+        int doses = doseCount(count.group(1), count.group(2));
         if (doses == 0) {
             return "";
         }
-        char unit = DispenseCalculator.periodUnit(count.group(3));
+        char unit = periodUnit(count.group(3));
         String standard = switch (unit) {
             case 'W' -> switch (doses) {
                 case 1 -> FREQ_WEEKLY;
@@ -519,7 +520,7 @@ public final class ScheduleParser {
         if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair)) {
             return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
         }
-        if (EyeSiteResolver.NON_EYE_PAIR.matcher(dosing).find()) {
+        if (NON_EYE_PAIR.matcher(dosing).find()) {
             return new ScheduleResult(route, null, "", null);
         }
         if (pair == EyePair.EQUAL) {
@@ -531,7 +532,7 @@ public final class ScheduleParser {
         if (FREQUENCY_RANGE.matcher(dosing).find() || hasVariableSchedule(dosing)) {
             return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
         }
-        Matcher ceiling = SigClauseSplitter.DAILY_LIMIT.matcher(dosing);
+        Matcher ceiling = DAILY_LIMIT.matcher(dosing);
         if (ceiling.find() && EXPLICIT_FREQUENCY.matcher(dosing.substring(0, ceiling.start())).find()) {
             dosing = replaceRegionWithSpaces(dosing, ceiling.start(), ceiling.end());
         }
@@ -572,7 +573,7 @@ public final class ScheduleParser {
             return new ScheduleResult(route, canMeanRightEye ? null : odToken,
                     canMeanRightEye ? "" : "OD", canMeanRightEye ? SigClarification.OD : null);
         }
-        boolean namedEye = RouteResolver.WRITTEN_EYE.matcher(dosing).find()
+        boolean namedEye = WRITTEN_EYE.matcher(dosing).find()
                 || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
         if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
             return new ScheduleResult(route, frequency, code, null);

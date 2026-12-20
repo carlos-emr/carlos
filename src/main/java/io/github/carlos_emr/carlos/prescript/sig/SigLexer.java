@@ -26,7 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+
+import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
  * Single-pass, strictly linear {@code O(n)} lexical scanner for free-text prescription directions.
@@ -52,45 +53,9 @@ public final class SigLexer {
     /** Shared stateless default lexer instance. */
     public static final SigLexer DEFAULT = new SigLexer();
 
-    private static final Map<String, String> WORD_NUMBERS = Map.ofEntries(
-            Map.entry("zero", "0"), Map.entry("one", "1"), Map.entry("two", "2"), Map.entry("three", "3"),
-            Map.entry("four", "4"), Map.entry("five", "5"), Map.entry("six", "6"), Map.entry("seven", "7"),
-            Map.entry("eight", "8"), Map.entry("nine", "9"), Map.entry("ten", "10"));
-
-    private static final Set<String> FREQUENCY_WORDS = Set.of(
-            "od", "bid", "tid", "qid", "qam", "qpm", "qhs", "daily", "weekly", "monthly");
-
-    private static final Set<String> ROUTE_CODES = Set.of(
-            "po", "sl", "im", "sc", "patch", "inh", "supp");
-
-    private static final Set<String> EYE_SITE_CODES = Set.of("os", "ou");
-
-    private static final Set<String> TIME_UNITS = Set.of(
-            "h", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes",
-            "sec", "secs", "second", "seconds", "d", "day", "days",
-            "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months");
-
-    private static final Set<String> MEASUREMENT_WORDS = Set.of(
-            "bp", "sbp", "dbp", "inr", "spo2", "bg", "pulse", "glucose", "temperature");
-
-    private static final Set<String> DOSE_UNITS = Set.of(
-            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
-            "pill", "pills", "puff", "puffs", "spray", "sprays", "drop", "drops", "gtt", "gtts",
-            "patch", "patches", "supp", "supps", "suppository", "suppositories",
-            "sachet", "sachets", "packet", "packets", "lozenge", "lozenges",
-            "vial", "vials", "amp", "amps", "ampoule", "ampoules", "inhalation", "inhalations",
-            "ml", "unit", "units", "mg", "mgs", "milligram", "milligrams",
-            "mcg", "mcgs", "\u00b5g", "\u03bcg", "ug", "microgram", "micrograms",
-            "g", "gm", "gms", "gram", "grams", "iu", "meq", "milliequivalent", "milliequivalents",
-            "mmol", "millimole", "millimoles");
-
-    private static final Set<String> METHOD_VERBS = Set.of(
-            "take", "apply", "rub", "instill", "inhale", "insert", "use", "inject", "give");
-
-    private static final Set<String> CONNECTORS = Set.of(
-            "then", "and", "or", "to", "for", "per", "x");
-
-    private static final Set<String> DOTTED_DOSE_ABBREVS = Set.of("tab", "tabs", "cap", "caps");
+    // The word lists the lexer classifies a word by are SigVocabulary's (FREQUENCY_WORDS, ROUTE_CODES,
+    // EYE_SITE_CODES, TIME_UNITS, MEASUREMENT_WORDS, DOSE_UNITS, METHOD_VERBS, CONNECTORS,
+    // DOTTED_DOSE_ABBREVS, WORD_NUMBERS), each declared once there.
 
     private static final Map<String, DottedAbbrev> DOTTED_ABBREVS = Map.ofEntries(
             Map.entry("p.o.", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "PO")),

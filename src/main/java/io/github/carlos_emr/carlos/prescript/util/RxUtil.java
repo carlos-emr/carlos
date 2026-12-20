@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.PrescriptionWriteException;
 import io.github.carlos_emr.carlos.prescript.sig.DispenseCalculator;
+import io.github.carlos_emr.carlos.prescript.sig.DispenseCountParser;
 import io.github.carlos_emr.carlos.prescript.sig.ExactAmount;
 import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
 import io.github.carlos_emr.carlos.prescript.sig.ProductContext;
@@ -771,7 +772,7 @@ public class RxUtil {
         if (written == null) return false;
         DispenseQuantity proposed = parseDispenseQuantity(quantity);
         String recordedUnit = hasUnitName(unit) ? unit.strip() : proposed.unit();
-        return DispenseCalculator.conflictingDispenseCount(written, proposed.amount(), recordedUnit);
+        return DispenseCountParser.DEFAULT.conflicts(written, proposed.amount(), recordedUnit);
     }
 
     /**

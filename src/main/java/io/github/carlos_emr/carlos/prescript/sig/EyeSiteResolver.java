@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -72,13 +73,8 @@ public final class EyeSiteResolver {
     private static final String BOTH_EYES = "(?:both\\s++eyes\\b|o\\.?u\\b\\.?)";
     private static final String PER_EYE_SITE = "(?:(?:each|per)\\s++eye\\b|" + BOTH_EYES + ")";
     private static final Pattern PER_EYE = Pattern.compile("\\b" + PER_EYE_SITE, Pattern.CASE_INSENSITIVE);
-    private static final String DROP_COUNT =
-            "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*+(?:drops?|gtts?)\\b";
-    private static final String DROP_TOTAL_PREFIX = "(?:a\\s++)?total(?:\\s++of)?\\s++";
     private static final Pattern SUPPLY_LABEL = Pattern.compile(
             "(?:\\b" + SUPPLY + "|#)\\h*+(?:" + DROP_TOTAL_PREFIX + ")?$", Pattern.CASE_INSENSITIVE);
-    static final Pattern LEADING_DROP_TOTAL = Pattern.compile(
-            DROP_TOTAL_PREFIX + "(?=" + DROP_COUNT + ")", Pattern.CASE_INSENSITIVE);
 
     private static final String ALLOCATION_SEPARATOR = "[\\s,(:;\\u2013\\u2014-]*+";
     private static final String SHARED_DOSE = "(?:in\\s++)?total"
@@ -132,7 +128,6 @@ public final class EyeSiteResolver {
                     + "(?:the\\s++)?(?:right|left|other|rt|lt|re|le|[rl]|o\\.?[dsu]|(?:each|per)\\s++eye))\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern EYE_DOSE_JOIN = Pattern.compile("\\s*+(?:and\\b|,|&)\\s*+", Pattern.CASE_INSENSITIVE);
     private static final Pattern DROP_UNIT = Pattern.compile("(?<![a-z])(?:drops?|gtts?)\\b", Pattern.CASE_INSENSITIVE);
-    static final Pattern NON_EYE_PAIR = Pattern.compile("\\b(?:per|each)\\s++(?:ear|nostril)\\b", Pattern.CASE_INSENSITIVE);
 
     private final RouteResolver routeResolver;
 
@@ -433,7 +428,7 @@ public final class EyeSiteResolver {
         if (PAIRED_SIDES.matcher(dosing).find()) {
             return true;
         }
-        Matcher written = RouteResolver.WRITTEN_EYE.matcher(dosing);
+        Matcher written = WRITTEN_EYE.matcher(dosing);
         if (written.find() && written.find()) {
             return true;
         }

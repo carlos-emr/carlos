@@ -24,8 +24,8 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -48,9 +48,6 @@ public final class RouteResolver {
      */
     private static final List<String> ROUTE_PRIORITY =
             List.of(ROUTE_CODE_ALTERNATIVES.replace("\\.", ".").split("\\|"));
-
-    static final Pattern WRITTEN_EYE = Pattern.compile(
-            "\\b(right|left|both|each|per|r(?:t)?\\.?|l(?:t)?\\.?)\\s++eyes?\\b", Pattern.CASE_INSENSITIVE);
 
     /**
      * Returns the route written in route-normalized text, excluding the ambiguous {@code OD} (right

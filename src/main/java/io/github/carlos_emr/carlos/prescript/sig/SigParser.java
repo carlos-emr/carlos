@@ -36,6 +36,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -59,7 +60,10 @@ public final class SigParser {
             SigClauseSplitter.DEFAULT,
             EyeSiteResolver.DEFAULT,
             ScheduleParser.DEFAULT,
-            DoseParser.DEFAULT);
+            DoseParser.DEFAULT,
+            DoseConditionParser.DEFAULT,
+            DailyLimitParser.DEFAULT,
+            DispenseCountParser.DEFAULT);
 
     private static final Pattern AS_NEEDED = Pattern.compile(
             "\\b(?:p\\.?r\\.?n|as\\s++(?:needed|required)|when\\s++needed)\\b", Pattern.CASE_INSENSITIVE);
@@ -71,22 +75,32 @@ public final class SigParser {
     private final EyeSiteResolver eyeResolver;
     private final ScheduleParser scheduleParser;
     private final DoseParser doseParser;
+    private final DoseConditionParser doseConditions;
+    private final DailyLimitParser dailyLimits;
+    private final DispenseCountParser dispenseCounts;
 
     /**
-     * Constructs a parser from its four collaborating components.
+     * Constructs a parser from its collaborating components.
      *
      * @param splitter       SigClauseSplitter clause splitter
      * @param eyeResolver    EyeSiteResolver ophthalmic site resolver
      * @param scheduleParser ScheduleParser schedule and duration parser
      * @param doseParser     DoseParser dose and strength-conversion parser
+     * @param doseConditions DoseConditionParser holds, dose changes and thresholds
+     * @param dailyLimits    DailyLimitParser written daily ceilings
+     * @param dispenseCounts DispenseCountParser written dispensing counts
      * @throws NullPointerException when any component is {@code null}
      */
     public SigParser(SigClauseSplitter splitter, EyeSiteResolver eyeResolver,
-            ScheduleParser scheduleParser, DoseParser doseParser) {
+            ScheduleParser scheduleParser, DoseParser doseParser, DoseConditionParser doseConditions,
+            DailyLimitParser dailyLimits, DispenseCountParser dispenseCounts) {
         this.splitter = Objects.requireNonNull(splitter, "splitter");
         this.eyeResolver = Objects.requireNonNull(eyeResolver, "eyeResolver");
         this.scheduleParser = Objects.requireNonNull(scheduleParser, "scheduleParser");
         this.doseParser = Objects.requireNonNull(doseParser, "doseParser");
+        this.doseConditions = Objects.requireNonNull(doseConditions, "doseConditions");
+        this.dailyLimits = Objects.requireNonNull(dailyLimits, "dailyLimits");
+        this.dispenseCounts = Objects.requireNonNull(dispenseCounts, "dispenseCounts");
     }
 
     /**
@@ -187,7 +201,7 @@ public final class SigParser {
         // A custom note keeps no quantity, so a count written in it has nothing to disagree with.
         if (!ctx.customNote() && parsed.suggestedQuantity() != null && parsed.suggestedQuantity() > 0) {
             String recordedUnit = ctx.hasQuantityUnit() ? ctx.unitName().strip() : null;
-            if (DispenseCalculator.conflictingDispenseCount(
+            if (dispenseCounts.conflicts(
                     written, BigDecimal.valueOf(parsed.suggestedQuantity()), recordedUnit)) {
                 List<SigClarification> updated = new ArrayList<>(parsed.clarifications());
                 updated.add(SigClarification.DISPENSING);
@@ -240,8 +254,8 @@ public final class SigParser {
     private boolean withholdsSuggestion(SigDocument doc) {
         String written = doc.source().text();
         return doc.hasMultipleDosingSteps()
-                || splitter.hasDailyLimit(written)
-                || DispenseCalculator.hasWrittenDispenseCount(written)
+                || dailyLimits.hasLimit(written)
+                || dispenseCounts.hasWrittenCount(written)
                 || scheduleParser.hasNonUniformSuggestionMarker(doc.written().dosing());
     }
 
@@ -451,7 +465,7 @@ public final class SigParser {
         String instructions = reading.text();
         boolean prn = AS_NEEDED.matcher(reading.dosing()).find();
 
-        ScheduleResult schedule = scheduleParser.readSchedule(reading, eyeContext);
+        ScheduleResult schedule = readSchedule(reading, eyeContext);
         List<SigClarification> clarifications = new ArrayList<>();
         if (schedule.clarification() != null) {
             clarifications.add(schedule.clarification());
@@ -505,7 +519,7 @@ public final class SigParser {
         if (!durationSpecified) {
             finalDuration = "0";
         } else if (!dose.minDose().isZero() && !frequencyCode.isEmpty()
-                && splitter.withinDailyLimit(written, dispensePerAdministration, frequencyCode)) {
+                && dailyLimits.within(written, dispensePerAdministration, frequencyCode)) {
             BigDecimal dosingDays = intermittent != null
                     ? intermittent.treatmentDays()
                     : new BigDecimal(finalDuration).multiply(BigDecimal.valueOf(DispenseCalculator.findNDays(dur.durationUnit())));
@@ -569,7 +583,7 @@ public final class SigParser {
         boolean eyeContext = doc.eyeContext();
         List<SigStep> segments = doc.dosingSteps();
         int segmentCount = segments.size();
-        if (segmentCount < 2 || splitter.findMeasurementCondition(doc.written().text()) != null) {
+        if (segmentCount < 2 || doseConditions.findMeasurementCondition(doc.written().text()) != null) {
             return null;
         }
         ExactAmount courseTotal = ExactAmount.ZERO;
@@ -639,10 +653,22 @@ public final class SigParser {
                 .build();
     }
 
+    /**
+     * Reads the schedule of {@code step}. Where the first sentence of the clause the schedule reads
+     * ends is the clause splitter's answer, asked only when a later sentence of that clause adds a
+     * dose: the schedule parser then reads the route of the first sentence alone.
+     */
+    private ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
+        String dosing = step.scheduleDosing(eyeContext);
+        int firstSentenceBreak = step.scheduleHasLaterSentenceDose(eyeContext)
+                ? splitter.firstSentenceBreak(dosing, 0, dosing.length()) : -1;
+        return scheduleParser.readSchedule(step, eyeContext, firstSentenceBreak);
+    }
+
     /** Returns the first schedule question a step of {@code doc} asks, or {@code null}. */
     private SigClarification scheduleClarification(SigDocument doc) {
         for (SigStep step : doc.steps()) {
-            SigClarification clarification = scheduleParser.readSchedule(step, doc.eyeContext()).clarification();
+            SigClarification clarification = readSchedule(step, doc.eyeContext()).clarification();
             if (clarification != null) {
                 return clarification;
             }

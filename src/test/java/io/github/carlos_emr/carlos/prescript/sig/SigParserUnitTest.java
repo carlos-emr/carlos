@@ -627,7 +627,10 @@ class SigParserUnitTest {
     @DisplayName("should read the dose against the written route and frequency when a hold withholds the schedule")
     void shouldKeepTheWrittenDose_whenAHoldWithholdsTheSchedule() {
         String sig = "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60";
-        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step(sig), true);
+        SigStep step = step(sig);
+        String dosing = step.scheduleDosing(true);
+        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step, true,
+                SigClauseSplitter.DEFAULT.firstSentenceBreak(dosing, 0, dosing.length()));
         ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
 
         assertThat(schedule.route()).isEmpty();

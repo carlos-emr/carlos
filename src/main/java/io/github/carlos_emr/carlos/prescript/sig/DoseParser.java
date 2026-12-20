@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -81,6 +82,9 @@ public final class DoseParser {
     private static final Pattern WRITTEN_FRACTION_TEXT = Pattern.compile("[0-9]++/[0-9]++");
     private static final Pattern MIXED_JOIN = Pattern.compile("and\\s++", Pattern.CASE_INSENSITIVE);
     private static final Pattern RANGE_BOUND = Pattern.compile(COUNT + "|\\.[0-9]++", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LEADING_DROP_TOTAL = Pattern.compile(
+            DROP_TOTAL_PREFIX + "(?=" + DROP_COUNT + ")", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> NOT_A_DOSE_WORDS = Set.of(
             "in", "into", "with", "of", "mixed", "dissolved", "diluted", "over", "plus", "via",
@@ -329,12 +333,12 @@ public final class DoseParser {
 
     private static void scanAfterMethod(InstructionSegment segment, String instructions, int methodEnd) {
         int amountStart = skipWhitespaceForward(instructions, methodEnd);
-        Matcher total = EyeSiteResolver.LEADING_DROP_TOTAL.matcher(instructions).region(amountStart, instructions.length());
+        Matcher total = LEADING_DROP_TOTAL.matcher(instructions).region(amountStart, instructions.length());
         if (total.lookingAt()) {
             amountStart = total.end();
         }
         if (segment.inFrequency(amountStart)
-                || ScheduleParser.FREQUENCY_RANGE.matcher(instructions).region(amountStart, instructions.length()).lookingAt()) {
+                || FREQUENCY_RANGE.matcher(instructions).region(amountStart, instructions.length()).lookingAt()) {
             return;
         }
         NumberToken lower = doseBound(instructions, amountStart);

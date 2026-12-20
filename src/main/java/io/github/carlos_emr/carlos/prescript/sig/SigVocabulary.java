@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,9 +28,12 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
+
 /**
- * Shared package-private clinical vocabularies, linear-time compiled patterns, clarification
- * messages, and small text-navigation helpers used across {@code io.github.carlos_emr.carlos.prescript.sig}.
+ * Shared package-private clinical vocabularies: each word list declared once, the linear-time
+ * pattern fragments two or more classes of {@code io.github.carlos_emr.carlos.prescript.sig} compose,
+ * and the small readings built on them. The character-level helpers are {@link SigScan}'s.
  *
  * @since 2026-12-15
  */
@@ -49,6 +51,37 @@ final class SigVocabulary {
             Map.entry("zero", "0"), Map.entry("one", "1"), Map.entry("two", "2"), Map.entry("three", "3"),
             Map.entry("four", "4"), Map.entry("five", "5"), Map.entry("six", "6"), Map.entry("seven", "7"),
             Map.entry("eight", "8"), Map.entry("nine", "9"), Map.entry("ten", "10"));
+
+    // The word classes of SigLexer: a word in one of these lists is lexed as that kind of token.
+    // DOSE_UNITS overlaps COUNTED_FORMS and MEASURED_DOSE_UNITS, and TIME_UNITS overlaps TIME_WORDS:
+    // they are different lists on purpose, and merging any two would change what a word is.
+
+    static final Set<String> FREQUENCY_WORDS = Set.of(
+            "od", "bid", "tid", "qid", "qam", "qpm", "qhs", "daily", "weekly", "monthly");
+    static final Set<String> ROUTE_CODES = Set.of(
+            "po", "sl", "im", "sc", "patch", "inh", "supp");
+    static final Set<String> EYE_SITE_CODES = Set.of("os", "ou");
+    static final Set<String> TIME_UNITS = Set.of(
+            "h", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes",
+            "sec", "secs", "second", "seconds", "d", "day", "days",
+            "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months");
+    static final Set<String> MEASUREMENT_WORDS = Set.of(
+            "bp", "sbp", "dbp", "inr", "spo2", "bg", "pulse", "glucose", "temperature");
+    static final Set<String> DOSE_UNITS = Set.of(
+            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
+            "pill", "pills", "puff", "puffs", "spray", "sprays", "drop", "drops", "gtt", "gtts",
+            "patch", "patches", "supp", "supps", "suppository", "suppositories",
+            "sachet", "sachets", "packet", "packets", "lozenge", "lozenges",
+            "vial", "vials", "amp", "amps", "ampoule", "ampoules", "inhalation", "inhalations",
+            "ml", "unit", "units", "mg", "mgs", "milligram", "milligrams",
+            "mcg", "mcgs", "\u00b5g", "\u03bcg", "ug", "microgram", "micrograms",
+            "g", "gm", "gms", "gram", "grams", "iu", "meq", "milliequivalent", "milliequivalents",
+            "mmol", "millimole", "millimoles");
+    static final Set<String> METHOD_VERBS = Set.of(
+            "take", "apply", "rub", "instill", "inhale", "insert", "use", "inject", "give");
+    static final Set<String> CONNECTORS = Set.of(
+            "then", "and", "or", "to", "for", "per", "x");
+    static final Set<String> DOTTED_DOSE_ABBREVS = Set.of("tab", "tabs", "cap", "caps");
 
     static final Set<String> COUNTED_FORMS = Set.of(
             "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
@@ -168,13 +201,7 @@ final class SigVocabulary {
 
     static final String COUNTED_UNIT = "(?:tab(?:let)?s?|caps?(?:ules?)?)";
 
-    static final Pattern DISPENSING_UNIT = Pattern.compile(COUNTED_UNIT, Pattern.CASE_INSENSITIVE);
-
     static final String DISPENSE_COUNT = "([0-9]++)\\h++" + COUNTED_UNIT;
-
-    static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
-            "\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h*+(?:[).;\\r\\n]|$"
-                    + "|,\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b))", Pattern.CASE_INSENSITIVE);
 
     static final Pattern COURSE = Pattern.compile(
             "(?<![\\w.,/\\u2013\\u2014-])x?([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\s*+(days?|weeks?|months?|mo|[dwm])(?![a-z/])",
@@ -231,22 +258,113 @@ final class SigVocabulary {
             COUNTED_METHOD_PATTERN
     };
 
-    private static final Pattern WORD = Pattern.compile("\\w++");
+    // Fragments of a dose and of a condition that both SigClauseSplitter and DoseConditionParser compose.
+
+    static final String DETERMINER = "(?:(?:your|the)\\h++)?";
+    static final String CONDITION_PREFIX =
+            "(?:if|when|unless)\\h++" + DETERMINER + "(?:(?:home|systolic|diastolic|fasting)\\h++)?";
+    static final String ADMINISTRATION_VERB = "(?:take|use|apply|instill|inhale|inject|insert|give)";
+    static final String SINGLE_DOSE_AMOUNT = "(?:" + COUNT + "(?:/[0-9]++)?|[\\u00bc\\u00bd\\u00be]|\\.[0-9]++|half|quarter)";
+    static final String DOSE_AMOUNT = SINGLE_DOSE_AMOUNT + "(?:\\h*+[-\\u2013\\u2014]\\h*+" + SINGLE_DOSE_AMOUNT + ")?"
+            + "(?![0-9./]|\\h*+[-\\u2013\\u2014]\\h*+[0-9]|\\h*+(?:hours?|hrs?|h|days?|weeks?|wks?|months?|mos?|minutes?|mins?|seconds?|secs?|glass(?:es)?|cups?|oz)\\b)";
+    static final String ATTACHED_TEST_SUPPLY =
+            "use\\h++(?:" + COUNT + "\\h++)?(?:" + TEST_SUPPLY_MODIFIER_TEXT + "\\h++)*+(?:strips?|lancets?|glucometer|meter|cuff)\\b";
+    static final Pattern ATTACHED_TEST_SUPPLY_PATTERN = Pattern.compile(ATTACHED_TEST_SUPPLY, Pattern.CASE_INSENSITIVE);
+
+    // What a note is (a monitoring, follow-up or supply clause) and what a daily ceiling is: the clause
+    // splitter ends a dosing clause at a note and classifies a ceiling; DailyLimitParser reads ceilings
+    // outside notes; ScheduleParser sets a ceiling aside before it reads a frequency.
+
+    static final String MEASUREMENT =
+            "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
+    static final String INLINE_SUPPLY = "\\h++[0-9]++\\h++[a-z]++\\h++(?:po|sl|by\\h++mouth|orally)\\b";
+    static final Pattern MONITORING_ASIDE_START = Pattern.compile(
+            "\\(\\h*+(?:" + FOLLOW_UP + "|" + MEASUREMENT + ")", Pattern.CASE_INSENSITIVE);
+    static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
+            "(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
+                    + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))"
+                    + "|(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++)" + ATTACHED_TEST_SUPPLY
+                    + "|" + MONITORING_ASIDE_START.pattern(), Pattern.CASE_INSENSITIVE);
+    static final Pattern DAILY_LIMIT = Pattern.compile(
+            "\\b(?:(?:max(?:imum)?|limit)\\b[.:]?(?:\\s++(?:of|to))?|(?:not\\s++to|do\\s++not)\\s++exceed\\b"
+                    + "|(?:no|(?:not|never)(?:\\s++(?:take|use|give))?)\\s++more\\s++than\\b|up\\s++to\\b)"
+                    + "(?:\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
+                    + "(?:daily|(?:per|a|each|/|in\\s++(?:a|one|any))\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b)?",
+            Pattern.CASE_INSENSITIVE);
+
+    // Patterns two components read: a frequency range ("1-2 times daily": ScheduleParser and
+    // DoseParser), written eye wording (RouteResolver, EyeSiteResolver, ScheduleParser), a pair that
+    // is not two eyes (EyeSiteResolver, ScheduleParser), and a drop count with its total prefix
+    // (EyeSiteResolver and DoseParser).
+
+    static final String RANGE_JOIN = "\\s*+(?:[-\\u2013\\u2014/]|to|or)\\s*+";
+    static final Pattern FREQUENCY_RANGE = Pattern.compile(
+            "\\b(?:(?:once|twice|thrice|" + COUNT + "(?:\\s*+(?:x|times?))?)"
+                    + RANGE_JOIN + WRITTEN_FREQUENCY.pattern() + "|"
+                    + SHORT_FREQUENCY + RANGE_JOIN + SHORT_FREQUENCY + "(?![a-z]))",
+            Pattern.CASE_INSENSITIVE);
+    static final Pattern WRITTEN_EYE = Pattern.compile(
+            "\\b(right|left|both|each|per|r(?:t)?\\.?|l(?:t)?\\.?)\\s++eyes?\\b", Pattern.CASE_INSENSITIVE);
+    static final Pattern NON_EYE_PAIR = Pattern.compile("\\b(?:per|each)\\s++(?:ear|nostril)\\b", Pattern.CASE_INSENSITIVE);
+    static final String DROP_COUNT =
+            "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*+(?:drops?|gtts?)\\b";
+    static final String DROP_TOTAL_PREFIX = "(?:a\\s++)?total(?:\\s++of)?\\s++";
+
+    /**
+     * A written rate's dose count and period ({@code twice daily}, {@code 3 times a week}), from a
+     * whole-text {@code WRITTEN_FREQUENCY} match.
+     *
+     * @param doses  int the dose count ({@link #doseCount}), {@code 0} when the count is not a supported number
+     * @param period char the period ({@link #periodUnit}): {@code D}, {@code W} or {@code M}
+     */
+    record WrittenRate(int doses, char period) {}
+
+    /**
+     * Reads {@code text} as a whole written rate.
+     *
+     * @param text String the text, matched whole and as it is
+     * @return WrittenRate its dose count and period, or {@code null} when {@code text} is not a written rate
+     */
+    static WrittenRate writtenRate(String text) {
+        Matcher counted = WRITTEN_FREQUENCY.matcher(text);
+        return counted.matches()
+                ? new WrittenRate(doseCount(counted.group(1), counted.group(2)), periodUnit(counted.group(3)))
+                : null;
+    }
+
+    /**
+     * Returns the number of doses a written rate states, from the parts of a
+     * {@code WRITTEN_FREQUENCY} match: {@code once}, {@code twice} or {@code thrice}, or a count.
+     *
+     * @param multiplier String {@code once}, {@code twice} or {@code thrice}, or {@code null} when a count is written
+     * @param count      String the written count (digits or a number word), read when {@code multiplier} is {@code null}
+     * @return int the dose count, or {@code 0} when the count is not a supported number
+     */
+    static int doseCount(String multiplier, String count) {
+        if (multiplier != null) {
+            return switch (multiplier.toLowerCase(Locale.ROOT)) {
+                case "once" -> 1;
+                case "twice" -> 2;
+                default -> 3;
+            };
+        }
+        String number = convertWordToNumerical(count);
+        return DOSE_COUNT.matcher(number).matches() ? Integer.parseInt(number) : 0;
+    }
+
+    /**
+     * Returns the period of a written rate ({@code D}, {@code W} or {@code M}) from the period word
+     * of a {@code WRITTEN_FREQUENCY} match.
+     *
+     * @param period String the written period word ({@code daily}, {@code a week}, ...)
+     * @return char upper-case first letter of the period
+     */
+    static char periodUnit(String period) {
+        return Character.toUpperCase(period.charAt(0));
+    }
 
     static boolean isCountedForm(String word) {
         return word != null && COUNTED_FORMS.contains(lowerCase(word));
-    }
-
-    static String lowerCase(String text) {
-        return text == null ? null : text.toLowerCase(Locale.ROOT);
-    }
-
-    static boolean isDigit(char c) {
-        return c >= '0' && c <= '9';
-    }
-
-    static boolean isWordCharacter(char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || isDigit(c) || c == '_';
     }
 
     static boolean isPlainInteger(String text) {
@@ -286,109 +404,6 @@ final class SigVocabulary {
         }
         int end = decimalEndAt(trimmed, 0);
         return end == trimmed.length();
-    }
-
-    static int decimalEndAt(String text, int start) {
-        if (start < 0 || start >= text.length()) {
-            return -1;
-        }
-        int index = start;
-        while (index < text.length() && isDigit(text.charAt(index))) {
-            index++;
-        }
-        if (index < text.length() && text.charAt(index) == '.') {
-            int dot = index;
-            index++;
-            int fracStart = index;
-            while (index < text.length() && isDigit(text.charAt(index))) {
-                index++;
-            }
-            if (index > fracStart) {
-                return index;
-            }
-            return dot > start ? dot : -1;
-        }
-        return index > start ? index : -1;
-    }
-
-    static int skipWhitespaceForward(String text, int start) {
-        int index = Math.max(0, start);
-        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
-            index++;
-        }
-        return index;
-    }
-
-    static int skipWhitespaceBackward(String text, int endExclusive) {
-        int index = Math.min(endExclusive, text.length());
-        while (index > 0 && Character.isWhitespace(text.charAt(index - 1))) {
-            index--;
-        }
-        return index;
-    }
-
-    static boolean hasTokenBoundaryAt(String text, int index) {
-        return index >= text.length() || Character.isWhitespace(text.charAt(index));
-    }
-
-    static boolean hasTokenBoundaryBefore(String text, int index) {
-        return index <= 0 || Character.isWhitespace(text.charAt(index - 1));
-    }
-
-    static String wordAt(String text, int start, int limit) {
-        int end = start;
-        int stop = Math.min(limit, text.length());
-        while (end < stop && Character.isLetter(text.charAt(end))) {
-            end++;
-        }
-        if (end == start || (end < text.length() && Character.isLetterOrDigit(text.charAt(end)))) {
-            return null;
-        }
-        return text.substring(start, end);
-    }
-
-    static String wordBefore(String text, int end) {
-        int wordEnd = skipWhitespaceBackward(text, end);
-        int start = wordEnd;
-        while (start > 0 && Character.isLetter(text.charAt(start - 1))) {
-            start--;
-        }
-        return text.substring(start, wordEnd);
-    }
-
-    static int wordBeforeStart(String text, int end) {
-        int wordEnd = skipWhitespaceBackward(text, end);
-        int start = wordEnd;
-        while (start > 0 && (Character.isLetter(text.charAt(start - 1))
-                || text.charAt(start - 1) == '\'' || text.charAt(start - 1) == '\u2019')) {
-            start--;
-        }
-        return start;
-    }
-
-    static List<String> wordsOf(String text) {
-        List<String> words = new ArrayList<>();
-        Matcher word = WORD.matcher(text);
-        while (word.find()) {
-            words.add(lowerCase(word.group()));
-        }
-        return words;
-    }
-
-    static String replaceRegionWithSpaces(String text, int start, int end) {
-        return text.substring(0, start) + " ".repeat(end - start) + text.substring(end);
-    }
-
-    static String stripTrailingCommas(String segment) {
-        int start = 0;
-        int end = segment.length();
-        while (start < end && segment.charAt(start) <= ' ') {
-            start++;
-        }
-        while (end > start && (segment.charAt(end - 1) <= ' ' || segment.charAt(end - 1) == ',')) {
-            end--;
-        }
-        return segment.substring(start, end);
     }
 
     static boolean hasSchedule(String text) {

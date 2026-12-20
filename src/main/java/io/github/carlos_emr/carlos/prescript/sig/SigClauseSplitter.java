@@ -29,10 +29,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
@@ -46,12 +46,8 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 public final class SigClauseSplitter {
 
     /** Shared stateless default clause splitter instance. */
-    public static final SigClauseSplitter DEFAULT = new SigClauseSplitter(SigLexer.DEFAULT);
+    public static final SigClauseSplitter DEFAULT = new SigClauseSplitter(SigLexer.DEFAULT, DoseConditionParser.DEFAULT);
 
-    private static final String MEASUREMENT =
-            "(?:BP|INR|SpO2|O2\\h++sats?|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
-    private static final String CONDITION_MEASUREMENT_TEXT =
-            "(?:BP|SBP|DBP|INR|SpO2|O2\\h++sats?|HR|heart\\h++rate|pulse|BG|temperature|glucose|blood\\h++(?:pressure|glucose|sugars?|work|tests?))\\b";
     private static final String MEASUREMENT_CHECK =
             "(?:checks?|readings?|measurements?|monitoring|testing|in\\h++[0-9]++"
                     + "|every\\h++(?:morning|evening|night)|(?:is\\h++)?(?:(?:to|should|must|will)\\h++be\\h++)?"
@@ -66,7 +62,6 @@ public final class SigClauseSplitter {
                     + "(?<rate>" + FREQUENCY_PHRASE + "|" + OD_ABBREVIATION.pattern() + ")))",
             Pattern.CASE_INSENSITIVE);
 
-    private static final String DETERMINER = "(?:(?:your|the)\\h++)?";
     private static final Pattern LAB_ORDER_MEASUREMENT = Pattern.compile(
             "\\bblood\\h++(?:work|tests?)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern SENTENCE_PUNCTUATION = Pattern.compile("[;!?\\r\\n]|\\.(?=\\s|\\z)");
@@ -98,36 +93,15 @@ public final class SigClauseSplitter {
     private static final Set<String> MONITORING_CLAUSE_VERBS = Set.of(
             "use", "test", "check", "monitor", "measure", "record", "go", "return", "visit", "book", "schedule");
 
-    private static final String CONDITION_PREFIX =
-            "(?:if|when|unless)\\h++" + DETERMINER + "(?:(?:home|systolic|diastolic|fasting)\\h++)?";
     private static final Pattern DOSE_CONDITION = Pattern.compile("\\b" + CONDITION_PREFIX + "\\z", Pattern.CASE_INSENSITIVE);
-    private static final Pattern CONDITION_LEAD = Pattern.compile("\\b" + CONDITION_PREFIX, Pattern.CASE_INSENSITIVE);
-    private static final Pattern CONDITION_MEASUREMENT_TOKEN = Pattern.compile("\\b" + CONDITION_MEASUREMENT_TEXT, Pattern.CASE_INSENSITIVE);
     private static final String HORIZONTAL_GAP = "\\h++";
     private static final Pattern MEASUREMENT_PREFIX = Pattern.compile("\\b" + MEASUREMENT + HORIZONTAL_GAP, Pattern.CASE_INSENSITIVE);
-    private static final Pattern CONDITION_LEVEL = Pattern.compile("(?:high|low)(?:er)?\\b", Pattern.CASE_INSENSITIVE);
-
-    private static final String THRESHOLD_QUALIFIER =
-            "(?:\\h++(?:at\\h++(?:home|(?:the\\h++)?lab)|in\\h++clinic|\\(?(?:sitting|standing)(?:\\h++and\\h++standing)?\\)?|readings?))*+";
-    private static final String THRESHOLD_VERB =
-            "(?:\\h++(?:is|are|remains?|stays?|drops?|falls?|rises?|goes?|exceeds?))?";
-    private static final Pattern THRESHOLD_AFTER = Pattern.compile(
-            THRESHOLD_QUALIFIER + THRESHOLD_VERB
-                    + "\\h*+(?:[<>=\\u2264\\u2265]|(?:above|below|over|under|high(?:er)?|low(?:er)?|(?:greater|more|less|fewer|higher|lower)\\h++than)\\b)",
-            Pattern.CASE_INSENSITIVE);
 
     private static final Pattern MEASUREMENT_INTERVAL = Pattern.compile(
             "(\\b" + MEASUREMENT + "\\h++in\\h++[0-9]++\\h++(?:hours?|days?|weeks?))\\h++then(?="
                     + EXPLICIT_FREQUENCY.pattern() + ")", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MONITORING_ASIDE_START = Pattern.compile(
-            "\\(\\h*+(?:" + FOLLOW_UP + "|" + MEASUREMENT + ")", Pattern.CASE_INSENSITIVE);
     private static final Pattern LEADING_NOTE = Pattern.compile(
             "(?:^|[,;.])\\h*+(?:" + MEASUREMENT + "|" + FOLLOW_UP + "|" + SUPPLY + ")", Pattern.CASE_INSENSITIVE);
-
-    private static final String ADMINISTRATION_VERB = "(?:take|use|apply|instill|inhale|inject|insert|give)";
-    private static final String SINGLE_DOSE_AMOUNT = "(?:" + COUNT + "(?:/[0-9]++)?|[\\u00bc\\u00bd\\u00be]|\\.[0-9]++|half|quarter)";
-    private static final String DOSE_AMOUNT = SINGLE_DOSE_AMOUNT + "(?:\\h*+[-\\u2013\\u2014]\\h*+" + SINGLE_DOSE_AMOUNT + ")?"
-            + "(?![0-9./]|\\h*+[-\\u2013\\u2014]\\h*+[0-9]|\\h*+(?:hours?|hrs?|h|days?|weeks?|wks?|months?|mos?|minutes?|mins?|seconds?|secs?|glass(?:es)?|cups?|oz)\\b)";
 
     private static final Pattern LEADING_SPACE = Pattern.compile("\\s*+");
     private static final Pattern LEADING_ADMIN_VERB = Pattern.compile(ADMINISTRATION_VERB + HORIZONTAL_GAP, Pattern.CASE_INSENSITIVE);
@@ -146,134 +120,15 @@ public final class SigClauseSplitter {
             "(?:(?:fasting|post-?prandial)\\h++)?(?:(?:capillary|urine)\\h++)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern TEST_SUPPLY_ACTION = Pattern.compile(
             "(?:test(?:ing)?|check(?:ing)?|monitor(?:ing)?|measur(?:e|ing))\\b", Pattern.CASE_INSENSITIVE);
-    private static final String ATTACHED_TEST_SUPPLY =
-            "use\\h++(?:" + COUNT + "\\h++)?(?:" + TEST_SUPPLY_MODIFIER_TEXT + "\\h++)*+(?:strips?|lancets?|glucometer|meter|cuff)\\b";
-    private static final Pattern ATTACHED_TEST_SUPPLY_PATTERN = Pattern.compile(ATTACHED_TEST_SUPPLY, Pattern.CASE_INSENSITIVE);
 
     private static final Pattern NOTE_SEPARATOR = Pattern.compile("(?:[,;\\r\\n]|\\.(?=\\s)|\\band\\b)\\s*+", Pattern.CASE_INSENSITIVE);
     private static final Pattern DOSE_AFTER_NOTE = Pattern.compile("(?:" + ADMINISTRATION_VERB + "\\h++)?" + DOSE_AMOUNT, Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern HOLD_VERB = Pattern.compile("\\b(?:withhold|hold|skip|omit)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Set<String> HOLD_NEGATION_WORDS = Set.of("not", "never", "avoid", "don't", "dont", "can't", "cant", "cannot");
-    /** Joins that keep a list of verbs under one negation: {@code do not crush, chew or split}. */
-    private static final Set<String> NEGATION_COORDINATORS = Set.of("or", "nor");
-    private static final int MAX_COORDINATED_VERBS = 6;
-    private static final Set<String> MODIFICATION_BRIDGE_VERBS = Set.of("take", "use", "give", "administer");
-    private static final Pattern HOLD_TERMINAL = Pattern.compile("\\h*+(?:[.,;!)\\r\\n]|\\z)");
-    private static final Pattern HOLD_NON_DOSE_OBJECT = Pattern.compile(
-            "\\h++(?:(?:your\\h++)?breath|bottle|inhaler|dropper|pressure|under|in\\h++mouth|upright|meals?|breakfast|lunch|dinner|food)\\b",
-            Pattern.CASE_INSENSITIVE);
-    /** The state a dose form is kept in place for: {@code until dissolved}, {@code until it has melted}. */
-    private static final String NON_DOSE_UNTIL_STATE =
-            "(?:(?:it|they|completely|fully|has|have|is|are)\\h++)*+(?:dissolve[ds]?|melt(?:ed|s)?|absorbed|dry|clear|empty)\\b";
-    private static final Pattern HOLD_NON_DOSE_UNTIL = Pattern.compile(
-            "\\h++until\\h++" + NON_DOSE_UNTIL_STATE, Pattern.CASE_INSENSITIVE);
-    private static final Pattern HOLD_SHORT_DURATION = Pattern.compile(
-            "\\h++(?:for\\h++)?(?:(?:a|an)\\h++|" + COUNT + "(?:\\h*+[-\\u2013\\u2014]\\h*+" + COUNT + ")?\\h*+)(?:seconds?|secs?|minutes?|mins?)\\b",
-            Pattern.CASE_INSENSITIVE);
-    /** What a hold withholds: {@code the next dose}, {@code 2 tablets}, {@code it}. */
-    private static final String HOLD_DOSE_OBJECT =
-            "(?:(?:the|a|an|this|that|your|next|morning|evening|night|bedtime|afternoon|noon|am|pm|hs|missed|daily|weekly|regular|scheduled|usual|subsequent|remaining|following|first|second|"
-                    + DOSE_AMOUNT + ")\\h++)*+(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|med(?:ication|icine)?s?|drugs?|pills?|puffs?|drops?|gtts?|injections?|therapy|treatment|it)\\b";
-    /** The longest stretch of one sentence read for a withholding condition after a placed dose form. */
-    private static final int PLACED_OBJECT_CONDITION_WINDOW = 80;
-    /**
-     * A dose form kept in place, not withheld: {@code hold the tablet under the tongue},
-     * {@code hold the drop in the eye}, {@code hold it for 10 seconds}. A time of day
-     * ({@code hold the dose in the morning}), a threshold ({@code hold the dose under 60}) and a
-     * place followed by a withholding condition ({@code hold drops in the affected eye until
-     * review}, {@code hold drops in both eyes if red}) stay holds.
-     */
-    private static final Pattern HOLD_PLACED_OBJECT = Pattern.compile(
-            "\\h++" + HOLD_DOSE_OBJECT + "(?:\\h++(?:(?:under|beneath|between|against|inside)(?!\\h*+[0-9<>])|upright"
-                    + "|(?:in|on)\\h++(?:(?:the|your|each|both|affected)\\h++)*+(?:mouth|cheeks?|tongue|eyes?|ears?|nose|nostrils?|hands?|palm|place|position))\\b"
-                    + "(?![^.;!?\\r\\n]{0," + PLACED_OBJECT_CONDITION_WINDOW + "}?\\b(?:if|unless|today|tomorrow|tonight"
-                    + "|until\\h++(?!" + NON_DOSE_UNTIL_STATE + ")"
-                    + "|(?:for|x)\\h*+" + COUNT + "\\h*+(?:hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?))\\b)"
-                    + "|" + HOLD_NON_DOSE_UNTIL.pattern() + "|" + HOLD_SHORT_DURATION.pattern() + ")",
-            Pattern.CASE_INSENSITIVE);
-    /** The dose the patient missed, as the object of a hold verb: {@code skip the missed dose}. */
-    private static final Pattern HOLD_MISSED_DOSE = Pattern.compile(
-            "\\h++(?:(?:the|that|this|your|a|any)\\h++)?(?:missed|forgotten)\\h++(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|pills?|one)\\b",
-            Pattern.CASE_INSENSITIVE);
-    /** How far before a hold verb a missed-dose condition is looked for; keeps the look-back linear. */
-    private static final int MISSED_DOSE_LEAD_WINDOW = 120;
-    /**
-     * A missed-dose condition that runs, within its sentence, up to the end of the matched region:
-     * {@code If you miss a dose,} before {@code skip it}. What follows is counselling about the
-     * missed dose, not a prescribed hold.
-     */
-    private static final Pattern MISSED_DOSE_LEAD = Pattern.compile(
-            "\\bif\\h++(?:(?:(?:you|s?he|they|the\\h++patient)\\h++)?(?:miss(?:e[sd])?|forg[eo]ts?(?:\\h++to\\h++" + ADMINISTRATION_VERB + ")?)"
-                    + "\\h++(?:(?:a|an|the|your|one|any)\\h++)?"
-                    + "(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|pills?|puffs?|drops?|injections?|applications?|one|it)"
-                    + "|(?:a|an|the|your|one|any)\\h++(?:dose|tablet|capsule|pill|puff|drop|injection|application)\\h++(?:is|was|has\\h++been)\\h++(?:missed|forgotten))"
-                    + "\\b[^.;!?\\r\\n]*+\\z",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern HOLD_DOSE_FOLLOW = Pattern.compile(
-            "\\h++(?:" + HOLD_DOSE_OBJECT
-                    + "|for\\h++(?:(?:a|an)\\h++|" + COUNT + "(?![0-9.])|low\\b|high\\b|elevated\\b|bp\\b|sbp\\b|dbp\\b|systolic\\b|diastolic\\b|hr\\b|inr\\b|pulse\\b|bleeding\\b|dizziness\\b|hypotension\\b|bradycardia\\b|nausea\\b|rash\\b|surgery\\b|procedure\\b)"
-                    + "|(?:x\\h*+)?" + COUNT + "\\h*+(?:hours?|hrs?|h|days?|d|weeks?|wks?|w)\\b"
-                    + "|in\\h++(?:the\\h++)?(?:morning|evening|afternoon)\\b|at\\h++(?:night|bedtime|noon)\\b"
-                    + "|(?:on|if|when|unless|before|after|during|until|today|tomorrow|tonight|weekends?|weekdays?|every|alternate|" + WEEKDAY + "s?)\\b)",
-            Pattern.CASE_INSENSITIVE);
-
-    /**
-     * An extra dose after an administration verb: {@code an extra tablet}, {@code an extra 5 mg},
-     * or a bare {@code an extra} that ends its phrase or meets a condition or a time
-     * ({@code an extra if needed}). {@code an extra glass of water} adds no dose.
-     */
-    private static final String EXTRA_DOSE = "an?\\h++extra\\b(?:\\h++(?:" + SINGLE_DOSE_AMOUNT + "\\h*+)?"
-            + "(?:tab(?:let)?s?|caps?(?:ules?)?|pills?|puffs?|inhalations?|sprays?|drops?|gtts?|units?|doses?|injections?"
-            + "|applications?|suppositor(?:y|ies)|patch(?:es)?|ml|mg|mcg|one)\\b"
-            + "|(?=\\h*+(?:[.,;!)\\r\\n]|\\z))"
-            + "|(?=\\h++(?:if|when|as|prn|for|at|on|in|before|after|with|every|each|daily|today|tonight)\\b))";
-
-    private static final Pattern DOSE_MODIFICATION = Pattern.compile(
-            "\\b(?:increase|decrease|reduce|change|switch|titrate)(?:\\h++(?:the\\h++)?dose)?\\h++to\\h++"
-                    + "(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b|" + FREQUENCY_PHRASE + "|" + OD_ABBREVIATION.pattern() + ")"
-                    + "|\\b(?:increase|decrease|reduce)(?:\\h++(?:the\\h++)?dose)?\\h++by\\h++" + DOSE_AMOUNT
-                    + "|\\b(?:double|halve)\\h++(?:the\\h++)?dose\\b"
-                    + "|\\b(?:cut|split)\\h++(?:the\\h++)?dose\\h++in\\h++half\\b"
-                    + "|\\b(?:extra|additional)\\h++(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|doses?)\\b"
-                    + "|\\b" + ADMINISTRATION_VERB + "\\h++" + EXTRA_DOSE,
-            Pattern.CASE_INSENSITIVE);
-
-    /**
-     * An extra dose, or the next amount of a dose sequence. After punctuation or a joining word only
-     * one amount counts ({@code , 2 tabs}), as in the base parser: a range there
-     * ({@code Qty:30-60 tablets}) is a supply, not a second dose.
-     */
-    private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
-            "\\b" + ADMINISTRATION_VERB + "\\h++(?:" + DOSE_AMOUNT + "|" + EXTRA_DOSE + ")"
-                    + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
-                    + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + SINGLE_DOSE_AMOUNT
-                    + "\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
-                    + "|" + EXPLICIT_FREQUENCY.pattern() + "\\h++(?:instead|otherwise)\\b",
-            Pattern.CASE_INSENSITIVE);
 
     private static final Pattern DISPENSING_SCHEDULE = Pattern.compile(
             "\\bdispensed?\\h++(?:" + WRITTEN_FREQUENCY.pattern() + "|weekly|monthly|daily|" + DISPENSE_COUNT + ")"
                     + "(?=\\h++for\\h++[0-9])", Pattern.CASE_INSENSITIVE);
 
-    private static final String INLINE_SUPPLY = "\\h++[0-9]++\\h++[a-z]++\\h++(?:po|sl|by\\h++mouth|orally)\\b";
-    private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
-            "(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
-                    + "(?:" + FOLLOW_UP + "|" + SUPPLY + "(?!" + INLINE_SUPPLY + "))"
-                    + "|(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++)" + ATTACHED_TEST_SUPPLY
-                    + "|" + MONITORING_ASIDE_START.pattern(), Pattern.CASE_INSENSITIVE);
-    private static final Pattern NOTE_TEXT = Pattern.compile("(?:" + NON_DOSING_CLAUSE.pattern() + ")[^.,;()\\r\\n]*+", Pattern.CASE_INSENSITIVE);
-    private static final Pattern NOTE_BOUND = Pattern.compile(
-            "\\bup\\h++to\\h++(?:once|twice|thrice|" + COUNT + "\\h*+(?:times?|hours?|days?|weeks?|months?))\\b",
-            Pattern.CASE_INSENSITIVE);
     private static final Pattern PARENTHETICAL_SUPPLY = Pattern.compile("\\(\\h*+" + SUPPLY + "[^()]*+\\)", Pattern.CASE_INSENSITIVE);
-
-    static final Pattern DAILY_LIMIT = Pattern.compile(
-            "\\b(?:(?:max(?:imum)?|limit)\\b[.:]?(?:\\s++(?:of|to))?|(?:not\\s++to|do\\s++not)\\s++exceed\\b"
-                    + "|(?:no|(?:not|never)(?:\\s++(?:take|use|give))?)\\s++more\\s++than\\b|up\\s++to\\b)"
-                    + "(?:\\s++(" + COUNT + ")(?:\\s*+([a-z]++))?\\s*+"
-                    + "(?:daily|(?:per|a|each|/|in\\s++(?:a|one|any))\\s*+day|(?:in|per|/)\\s*+(?:(?:any|a)\\s++)?24[\\s-]*+(?:hours?|hrs?|h))\\b)?",
-            Pattern.CASE_INSENSITIVE);
 
     private static final Pattern LEADING_FOLLOW_UP_OR_MEASUREMENT =
             Pattern.compile("^(?:" + FOLLOW_UP + "|" + MEASUREMENT + ")", Pattern.CASE_INSENSITIVE);
@@ -303,15 +158,18 @@ public final class SigClauseSplitter {
     private static final Set<String> TAPER_END_MARKERS = Set.of("stop", "discontinue", "d/c", "dc");
 
     private final SigLexer lexer;
+    private final DoseConditionParser doseConditions;
 
     /**
-     * Creates a clause splitter backed by the given lexer.
+     * Creates a clause splitter backed by the given lexer and dose-condition parser.
      *
-     * @param lexer SigLexer lexical scanner for tokenizing segmented clauses
+     * @param lexer          SigLexer lexical scanner for tokenizing segmented clauses
+     * @param doseConditions DoseConditionParser the holds, dose changes and thresholds a clause kind depends on
      * @throws NullPointerException when {@code lexer} is {@code null}
      */
-    public SigClauseSplitter(SigLexer lexer) {
+    public SigClauseSplitter(SigLexer lexer, DoseConditionParser doseConditions) {
         this.lexer = Objects.requireNonNull(lexer, "lexer");
+        this.doseConditions = Objects.requireNonNull(doseConditions, "doseConditions");
     }
 
     /**
@@ -389,7 +247,7 @@ public final class SigClauseSplitter {
             return;
         }
         ClauseKind kind = classifyClause(slice, tokens, afterStepJoin);
-        boolean negated = kind == ClauseKind.COUNSELING && containsNegatedHoldOrMod(slice);
+        boolean negated = kind == ClauseKind.COUNSELING && doseConditions.hasNegatedHoldOrModification(slice);
         out.add(new SigClause(kind, slice, tokens, start, end, parenthesized, negated));
     }
 
@@ -402,13 +260,13 @@ public final class SigClauseSplitter {
             return label.group("limit") != null ? ClauseKind.DAILY_LIMIT
                     : label.group("total") != null ? ClauseKind.SUPPLY : ClauseKind.COUNSELING;
         }
-        if (hasDoseHold(slice, 0, slice.length())) {
+        if (doseConditions.hasDoseHold(slice, 0, slice.length())) {
             return ClauseKind.HOLD;
         }
-        if (hasDoseModification(slice, 0, slice.length())) {
+        if (doseConditions.hasDoseModification(slice, 0, slice.length())) {
             return ClauseKind.MODIFICATION;
         }
-        if (findMeasurementCondition(slice, 0, slice.length()) != null) {
+        if (doseConditions.findMeasurementCondition(slice, 0, slice.length()) != null) {
             return ClauseKind.CONDITIONAL_THRESHOLD;
         }
         if (ATTACHED_TEST_SUPPLY_PATTERN.matcher(slice).lookingAt()) {
@@ -427,22 +285,6 @@ public final class SigClauseSplitter {
             return ClauseKind.ADMINISTRATION;
         }
         return ClauseKind.COUNSELING;
-    }
-
-    private static boolean containsNegatedHoldOrMod(String slice) {
-        Matcher hold = HOLD_VERB.matcher(slice);
-        while (hold.find()) {
-            if (isNegatedClausePrefix(slice, hold.start(), false)) {
-                return true;
-            }
-        }
-        Matcher mod = DOSE_MODIFICATION.matcher(slice);
-        while (mod.find()) {
-            if (isNegatedClausePrefix(slice, mod.start(), true)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean startsWithFollowUpOrMeasurement(String slice) {
@@ -688,100 +530,6 @@ public final class SigClauseSplitter {
     }
 
     /**
-     * Returns {@code true} when {@code text[start..end)} contains an un-negated medication hold
-     * instruction (excluding physical holds like {@code hold breath 10 seconds}).
-     *
-     * @param text  String text to inspect
-     * @param start int inclusive start offset
-     * @param end   int exclusive end offset
-     * @return boolean {@code true} when a dose hold is found
-     */
-    public boolean hasDoseHold(String text, int start, int end) {
-        return findDoseHold(text, start, end) != null;
-    }
-
-    /**
-     * Returns {@code true} when {@code text[start..end)} contains an un-negated dose modification
-     * or extra-dose instruction.
-     *
-     * @param text  String text to inspect
-     * @param start int inclusive start offset
-     * @param end   int exclusive end offset
-     * @return boolean {@code true} when a dose modification is found
-     */
-    public boolean hasDoseModification(String text, int start, int end) {
-        return findDoseModification(text, start, end) != null;
-    }
-
-    /**
-     * Finds the earliest clinical vital-sign or laboratory threshold condition in {@code text[start..end)}.
-     *
-     * @param text  String text to inspect
-     * @param start int inclusive start offset
-     * @param end   int exclusive end offset
-     * @return TextSpan span of the condition, or {@code null} when none is found
-     */
-    public TextSpan findMeasurementCondition(String text, int start, int end) {
-        TextSpan found = findConditionLead(text, start, end);
-        int limit = found == null ? end : found.start();
-        Matcher measurement = CONDITION_MEASUREMENT_TOKEN.matcher(text).region(start, limit);
-        Matcher threshold = THRESHOLD_AFTER.matcher(text);
-        while (measurement.find()) {
-            if (!isHoursAbbreviation(text, measurement) && threshold.region(measurement.end(), end).lookingAt()) {
-                return new TextSpan(measurement.start(), threshold.end());
-            }
-        }
-        return found;
-    }
-
-    /**
-     * Finds the earliest clinical condition anywhere in {@code text}.
-     *
-     * @param text String text to inspect
-     * @return TextSpan span of the condition, or {@code null}
-     */
-    public TextSpan findMeasurementCondition(String text) {
-        return findMeasurementCondition(text, 0, text.length());
-    }
-
-    /**
-     * Finds an additional dose, active hold, or dose modification in {@code text[start..end)}.
-     *
-     * @param text  String text to inspect
-     * @param start int inclusive start offset
-     * @param end   int exclusive end offset
-     * @return TextSpan earliest matching span, or {@code null}
-     */
-    public TextSpan findAdditionalDose(String text, int start, int end) {
-        TextSpan earliest = null;
-        Matcher additional = ADDITIONAL_DOSE.matcher(text).region(start, end);
-        Matcher testSupply = ATTACHED_TEST_SUPPLY_PATTERN.matcher(text);
-        while (additional.find()) {
-            if (isNegatedClausePrefix(text, additional.start(), false)
-                    || testSupply.region(additional.start(), end).lookingAt()) {
-                continue;
-            }
-            earliest = new TextSpan(additional.start(), additional.end());
-            break;
-        }
-        earliest = earlierSpan(earliest, findDoseHold(text, start, end));
-        return earlierSpan(earliest, findDoseModification(text, start, end));
-    }
-
-    /**
-     * Returns {@code true} when a clinical condition in {@code text[start..end)} is followed by a schedule.
-     *
-     * @param text  String text to inspect
-     * @param start int inclusive start offset
-     * @param end   int exclusive end offset
-     * @return boolean {@code true} when a conditional rate exists
-     */
-    public boolean hasConditionalRate(String text, int start, int end) {
-        TextSpan condition = findMeasurementCondition(text, start, end);
-        return condition != null && hasSchedule(text.substring(condition.end(), end).replace(')', ' '));
-    }
-
-    /**
      * Returns {@code true} when a second sentence inside {@code dosing} introduces an additional dose.
      * A later sentence counts only when it is itself a dose, a hold or a dose change; a note with a
      * number and a unit ({@code Max. 8 tablets/day}, {@code Total: 14 tablets},
@@ -800,7 +548,7 @@ public final class SigClauseSplitter {
 
     /**
      * Returns {@code true} when {@code text} from {@code from} on holds an additional dose, a hold
-     * or a dose change ({@link #findAdditionalDose}) in a sentence that is itself a dose, a hold or
+     * or a dose change ({@link DoseConditionParser#findAdditionalDose}) in a sentence that is itself a dose, a hold or
      * a dose change. A dose-like number in a note sentence ({@code Max. 8 tablets/day}) is not one.
      */
     private boolean hasDoseSentence(String text, int from) {
@@ -808,7 +556,7 @@ public final class SigClauseSplitter {
         int searchFrom = from;
         int sentenceStart = from;
         TextSpan dose;
-        while ((dose = findAdditionalDose(text, searchFrom, length)) != null) {
+        while ((dose = doseConditions.findAdditionalDose(text, searchFrom, length)) != null) {
             // The sentence that holds the dose's last character: a dose found at a sentence's
             // opening punctuation (". 2 tabs") belongs to the sentence it opens.
             int sentenceEnd = sentenceEnd(text, sentenceStart);
@@ -863,56 +611,6 @@ public final class SigClauseSplitter {
     }
 
     /**
-     * Returns a matcher over daily dose limit clauses in {@code instructions}, ignoring bounds
-     * written inside monitoring or supply notes (such as {@code check BP up to twice daily}).
-     *
-     * @param instructions String full written directions
-     * @return Matcher matcher positioned at the start of normalized text
-     */
-    private Matcher dailyLimits(String instructions) {
-        String text = NOTE_TEXT.matcher(instructions).replaceAll(note ->
-                Matcher.quoteReplacement(NOTE_BOUND.matcher(note.group()).replaceAll(" ")));
-        return DAILY_LIMIT.matcher(text);
-    }
-
-    /**
-     * Returns {@code true} when {@code instructions} states any daily dose ceiling.
-     *
-     * @param instructions String full written directions
-     * @return boolean {@code true} if a daily ceiling is present
-     */
-    public boolean hasDailyLimit(String instructions) {
-        return dailyLimits(instructions).find();
-    }
-
-    /**
-     * Returns {@code true} when the daily consumption for {@code dose} at {@code frequency} satisfies
-     * every explicit daily ceiling in {@code written}.
-     *
-     * @param written   String full written directions
-     * @param dose      ExactAmount dose per administration (including eye-site multiplier)
-     * @param frequency String canonical frequency code
-     * @return boolean {@code true} if no daily limit is violated or unparseable
-     */
-    public boolean withinDailyLimit(String written, ExactAmount dose, String frequency) {
-        Matcher limit = dailyLimits(written);
-        while (limit.find()) {
-            if (limit.group(1) == null) {
-                return false;
-            }
-            String unit = limit.group(2);
-            if (unit != null && !isCountedForm(unit)) {
-                return false;
-            }
-            ExactAmount daily = DispenseCalculator.exactDispenseTotal(dose, "1", "D", frequency);
-            if (daily.compareValueTo(ExactAmount.parse(convertWordToNumerical(limit.group(1)))) > 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
      * Finds the first sentence break index in {@code text[start..end)}, skipping dosing abbreviations
      * such as {@code p.o.}, {@code tab.}, or {@code cap.}, and the dot of a schedule abbreviation
      * such as {@code b.i.d.} when the instruction continues after it ({@code b.i.d. for 7 days}).
@@ -945,160 +643,21 @@ public final class SigClauseSplitter {
             }
             int end = close + 1;
             result.append(text, start, opening.start()).append(' ');
-            TextSpan dose = findAdditionalDose(text, opening.end(), close);
+            TextSpan dose = doseConditions.findAdditionalDose(text, opening.end(), close);
             if (dose != null) {
                 Matcher join = TAPER_SEPARATOR.matcher(text).region(opening.end(), close);
                 if (join.find() && join.start() <= dose.start()
-                        && findMeasurementCondition(text, opening.start(), join.start()) == null) {
+                        && doseConditions.findMeasurementCondition(text, opening.start(), join.start()) == null) {
                     result.append(text, join.start(), close).append(' ');
                 } else {
                     result.append(text, opening.start(), end);
                 }
-            } else if (hasConditionalRate(text, opening.start(), close)) {
+            } else if (doseConditions.hasConditionalRate(text, opening.start(), close)) {
                 result.append(text, opening.start(), end);
             }
             start = end;
         }
         return start == 0 ? text : result.append(text, start, text.length()).toString();
-    }
-
-    private TextSpan findDoseHold(String text, int start, int end) {
-        Matcher verb = HOLD_VERB.matcher(text).region(start, end);
-        Matcher terminal = HOLD_TERMINAL.matcher(text);
-        Matcher nonDoseObject = HOLD_NON_DOSE_OBJECT.matcher(text);
-        Matcher nonDoseUntil = HOLD_NON_DOSE_UNTIL.matcher(text);
-        Matcher shortDuration = HOLD_SHORT_DURATION.matcher(text);
-        Matcher placedObject = HOLD_PLACED_OBJECT.matcher(text);
-        Matcher missedDose = HOLD_MISSED_DOSE.matcher(text);
-        // Transparent bounds let the leading word boundary see the text before the look-back window.
-        Matcher missedDoseLead = MISSED_DOSE_LEAD.matcher(text).useTransparentBounds(true);
-        Matcher doseFollow = HOLD_DOSE_FOLLOW.matcher(text);
-        while (verb.find()) {
-            if (isNegatedClausePrefix(text, verb.start(), false)) {
-                continue;
-            }
-            if (nonDoseObject.region(verb.end(), end).lookingAt()
-                    || nonDoseUntil.region(verb.end(), end).lookingAt()
-                    || shortDuration.region(verb.end(), end).lookingAt()
-                    || placedObject.region(verb.end(), end).lookingAt()) {
-                continue;
-            }
-            if (missedDose.region(verb.end(), end).lookingAt()
-                    || missedDoseLead.region(Math.max(start, verb.start() - MISSED_DOSE_LEAD_WINDOW), verb.start()).find()) {
-                continue;
-            }
-            if (terminal.region(verb.end(), end).lookingAt()) {
-                return new TextSpan(verb.start(), terminal.end());
-            }
-            if (doseFollow.region(verb.end(), end).lookingAt()) {
-                return new TextSpan(verb.start(), doseFollow.end());
-            }
-        }
-        return null;
-    }
-
-    private TextSpan findDoseModification(String text, int start, int end) {
-        Matcher mod = DOSE_MODIFICATION.matcher(text).region(start, end);
-        while (mod.find()) {
-            if (!isNegatedClausePrefix(text, mod.start(), true)) {
-                return new TextSpan(mod.start(), mod.end());
-            }
-        }
-        return null;
-    }
-
-    private static TextSpan findConditionLead(String text, int start, int end) {
-        Matcher lead = CONDITION_LEAD.matcher(text).region(start, end);
-        Matcher token = CONDITION_MEASUREMENT_TOKEN.matcher(text);
-        Matcher level = CONDITION_LEVEL.matcher(text);
-        while (lead.find()) {
-            if (token.region(lead.end(), end).lookingAt()) {
-                return new TextSpan(lead.start(), token.end());
-            }
-            if (level.region(lead.end(), end).lookingAt()) {
-                return new TextSpan(lead.start(), level.end());
-            }
-        }
-        return null;
-    }
-
-    private static boolean isHoursAbbreviation(String text, MatchResult measurement) {
-        if (!"hr".equalsIgnoreCase(measurement.group())) {
-            return false;
-        }
-        int before = skipWhitespaceBackward(text, measurement.start());
-        return before > 0 && isDigit(text.charAt(before - 1));
-    }
-
-    private static boolean isNegatedClausePrefix(String text, int pos, boolean allowBridgeVerb) {
-        int wordEnd = skipWhitespaceBackward(text, pos);
-        int wordStart = wordBeforeStart(text, wordEnd);
-        if (wordStart == wordEnd) {
-            return false;
-        }
-        String prev = lowerCase(text.substring(wordStart, wordEnd)).replace('\u2019', '\'');
-        if (HOLD_NEGATION_WORDS.contains(prev)) {
-            return true;
-        }
-        if (NEGATION_COORDINATORS.contains(prev)) {
-            return isCoordinatedUnderNegation(text, wordStart);
-        }
-        if (!allowBridgeVerb || !MODIFICATION_BRIDGE_VERBS.contains(prev)) {
-            return false;
-        }
-        int prevEnd = skipWhitespaceBackward(text, wordStart);
-        int prevStart = wordBeforeStart(text, prevEnd);
-        if (prevStart == prevEnd) {
-            return false;
-        }
-        return HOLD_NEGATION_WORDS.contains(lowerCase(text.substring(prevStart, prevEnd)).replace('\u2019', '\''));
-    }
-
-    /**
-     * Returns {@code true} when the {@code or} starting at {@code coordinatorStart} closes a list of
-     * single verbs that one negation governs: {@code do not chew or [split the dose]},
-     * {@code do not crush, chew or [double the dose]}. Each item of the list is one word, joined
-     * to the next by a comma or another {@code or}, so a longer phrase
-     * ({@code do not take with milk or ...}) and anything across a sentence or a semicolon
-     * ({@code do not chew; split the dose}) is not read as negated.
-     */
-    private static boolean isCoordinatedUnderNegation(String text, int coordinatorStart) {
-        int cursor = coordinatorStart;
-        for (int item = 0; item < MAX_COORDINATED_VERBS; item++) {
-            int itemEnd = skipWhitespaceBackward(text, cursor);
-            int itemStart = wordBeforeStart(text, itemEnd);
-            if (itemStart == itemEnd) {
-                return false;
-            }
-            int beforeItem = skipWhitespaceBackward(text, itemStart);
-            if (beforeItem > 0 && text.charAt(beforeItem - 1) == ',') {
-                cursor = beforeItem - 1;
-                continue;
-            }
-            int previousStart = wordBeforeStart(text, beforeItem);
-            if (previousStart == beforeItem) {
-                return false;
-            }
-            String previous = lowerCase(text.substring(previousStart, beforeItem)).replace('\u2019', '\'');
-            if (HOLD_NEGATION_WORDS.contains(previous)) {
-                return true;
-            }
-            if (!NEGATION_COORDINATORS.contains(previous)) {
-                return false;
-            }
-            cursor = previousStart;
-        }
-        return false;
-    }
-
-    private static TextSpan earlierSpan(TextSpan first, TextSpan second) {
-        if (first == null) {
-            return second;
-        }
-        if (second == null) {
-            return first;
-        }
-        return second.start() < first.start() ? second : first;
     }
 
     private static boolean describesDose(String instructions, Matcher measurement, Matcher doseCondition,

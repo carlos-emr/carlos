@@ -28,8 +28,11 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +41,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,7 +52,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Architecture rules of the {@code prescript.sig} package that no single behaviour test can see:
  * regular-expression types stay inside the class that owns the expression, every {@link ParsedSig}
- * is built through its builder, and the package depends on the JDK alone.
+ * is built through its builder, the package depends on the JDK alone, each component holds only
+ * the components it is allowed, and each word list is declared once.
  *
  * <p>Sources are read from the project tree the way {@code PatientLetterArchitectureUnitTest} reads
  * them; classes are found by reflection from the same file list.
@@ -215,6 +220,143 @@ class SigArchitectureUnitTest {
         assertThat(found).as("segmentation calls outside SigParser and SigClauseSplitter").isEmpty();
         assertThat(calledBySigParser).as("segmentation calls found in SigParser.java").containsExactlyInAnyOrder(
                 "administrationText", "splitTaperSteps", "isTaperEndMarker", "hasLaterSentenceDose", "dosingClause");
+    }
+
+    /**
+     * The components, each one concept, and the components each may hold. {@code SigParser}
+     * orchestrates a parse and may hold any component; a component missing here holds none. A
+     * component that needs a boundary, a clause or a step and may not hold the clause splitter
+     * receives it as an argument.
+     */
+    private static final Map<String, Set<String>> ALLOWED_COLLABORATORS = Map.ofEntries(
+            Map.entry("ScheduleParser", Set.of("DoseConditionParser", "RouteResolver", "EyeSiteResolver")),
+            Map.entry("EyeSiteResolver", Set.of("RouteResolver")),
+            Map.entry("SigClauseSplitter", Set.of("SigLexer", "DoseConditionParser", "DailyLimitParser")));
+    private static final Set<String> COMPONENTS = Set.of(
+            "SigParser", "SigLexer", "SigClauseSplitter", "ScheduleParser", "DoseParser", "RouteResolver",
+            "EyeSiteResolver", "DoseConditionParser", "DailyLimitParser", "DispenseCountParser", "DispenseCalculator");
+    /** Words that only a word list holds: a route code, a frequency code, a dose unit and a number word. */
+    private static final Set<String> LISTED_WORDS = Set.of("po", "bid", "tab", "one");
+
+    /** The package's components: the classes with a shared stateless {@code DEFAULT} instance of their own type. */
+    private static List<Class<?>> components() throws IOException, ClassNotFoundException {
+        List<Class<?>> found = new ArrayList<>();
+        for (Class<?> type : packageClasses()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.getName().equals("DEFAULT") && Modifier.isStatic(field.getModifiers())
+                        && field.getType() == type) {
+                    found.add(type);
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Returns the package types {@code type} names, its type arguments and array components included. */
+    private static Set<String> packageTypesOf(Type type) {
+        Set<String> names = new LinkedHashSet<>();
+        if (type instanceof Class<?> raw) {
+            Class<?> element = raw;
+            while (element.isArray()) {
+                element = element.getComponentType();
+            }
+            if (element.getPackageName().equals(PACKAGE_NAME)) {
+                names.add(element.getSimpleName());
+            }
+        } else if (type instanceof ParameterizedType parameterized) {
+            names.addAll(packageTypesOf(parameterized.getRawType()));
+            for (Type argument : parameterized.getActualTypeArguments()) {
+                names.addAll(packageTypesOf(argument));
+            }
+        } else if (type instanceof GenericArrayType array) {
+            names.addAll(packageTypesOf(array.getGenericComponentType()));
+        }
+        return names;
+    }
+
+    @Test
+    void shouldHoldOnlyAllowedCollaborators_forEveryParserClass() throws Exception {
+        List<Class<?>> components = components();
+        List<String> found = new ArrayList<>();
+        for (Class<?> component : components) {
+            String name = component.getSimpleName();
+            if (name.equals("SigParser")) {
+                continue;
+            }
+            Set<String> allowed = ALLOWED_COLLABORATORS.getOrDefault(name, Set.of());
+            for (Field field : component.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                    continue;
+                }
+                for (String held : packageTypesOf(field.getGenericType())) {
+                    if (!allowed.contains(held)) {
+                        found.add(name + "." + field.getName() + " holds " + held);
+                    }
+                }
+            }
+        }
+
+        assertThat(found).as("component fields holding a component the table does not allow").isEmpty();
+        assertThat(components).extracting(Class::getSimpleName).containsExactlyInAnyOrderElementsOf(COMPONENTS);
+    }
+
+    @Test
+    void shouldDeclareEachWordListOnce_inSigVocabulary() throws Exception {
+        List<String> found = new ArrayList<>();
+        List<String> vocabulary = new ArrayList<>();
+        for (Class<?> type : packageClasses()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                    continue;
+                }
+                field.setAccessible(true);
+                Object value = field.get(null);
+                List<Object> words = new ArrayList<>();
+                if (value instanceof Set<?> set) {
+                    words.addAll(set);
+                } else if (value instanceof Map<?, ?> map) {
+                    words.addAll(map.keySet());
+                    words.addAll(map.values());
+                } else {
+                    continue;
+                }
+                if (words.stream().anyMatch(LISTED_WORDS::contains)) {
+                    (type == SigVocabulary.class ? vocabulary : found).add(type.getSimpleName() + "." + field.getName());
+                }
+            }
+        }
+
+        assertThat(vocabulary).as("word lists in SigVocabulary").isNotEmpty();
+        assertThat(found).as("word lists declared outside SigVocabulary").isEmpty();
+    }
+
+    @Test
+    void shouldKeepArithmeticFreeOfTextScanning_inDispenseCalculator() throws IOException {
+        String code = codeOnly(Files.readString(SIG_PACKAGE.resolve("DispenseCalculator.java"), StandardCharsets.UTF_8));
+
+        assertThat(code).doesNotContain("Matcher", "Pattern", ".matcher(");
+    }
+
+    /**
+     * A pattern two classes need is a shared fragment of {@link SigVocabulary}; any other pattern is
+     * private to the class that owns it and is reached through a method that returns a typed answer.
+     */
+    @Test
+    void shouldKeepPatternFieldsPrivate_outsideSigVocabulary() throws Exception {
+        List<String> found = new ArrayList<>();
+        for (Class<?> type : packageClasses()) {
+            if (type == SigVocabulary.class) {
+                continue;
+            }
+            for (Field field : type.getDeclaredFields()) {
+                if (!field.isSynthetic() && !Modifier.isPrivate(field.getModifiers())
+                        && namesRegexType(field.getGenericType())) {
+                    found.add(type.getSimpleName() + "." + field.getName());
+                }
+            }
+        }
+
+        assertThat(found).as("non-private Pattern fields outside SigVocabulary").isEmpty();
     }
 
     @Test
