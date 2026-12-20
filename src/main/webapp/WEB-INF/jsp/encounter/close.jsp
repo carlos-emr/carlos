@@ -40,8 +40,8 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
-        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
-        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/completeEncounterPopup.js" integrity="sha384-hKDMfN58HJZcywYtFCtAxxr9TTx3+9yvPEPKKdOHV4zBXyORxZG1gsjau1Ej36bb"></script>
+        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-PRX9Z26lfsRLRHrtq+29B1xF6Z0rjMpiznr8K4uZBN0uxtYNGcUMO/E4t8cIS/zz"></script>
+        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/completeEncounterPopup.js" integrity="sha384-wPcXAl44u57aWw22419aWKvP3RPqYAf2ifTW+vx//A1nCEsyUfMty2D0lAsi00oz"></script>
     </head>
     <body>
     <fmt:message key="encounter.close.msgClick1"/>

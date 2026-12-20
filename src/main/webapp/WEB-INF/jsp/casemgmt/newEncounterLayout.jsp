@@ -116,7 +116,7 @@
         <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
         <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
         <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-wpaoQUISsq894RocbpJdcon9DDcX0CKPdz4zV0FLGgFKf6KnIuCXrOxHSvArsOo+"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-9A5Z/POiP0+HBhv6cBAPD7hSdqzMNRsfEVb2qgtgLO51t2rloMJPWJ8LzGRBNYIu"
                 data-toolbar="${carlos:forHtmlAttribute(noteFormat_toolbar)}"
                 data-bold="${carlos:forHtmlAttribute(noteFormat_bold)}"
                 data-italic="${carlos:forHtmlAttribute(noteFormat_italic)}"
@@ -139,12 +139,12 @@
 
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js" integrity="sha384-kswxZmIj9BSv+MrhXvPaMdI+26QmGB8Myb+LegaRQPbL6gvMHZMFCuCEkFLfXsGC"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-NNpYV7ZAkR4YoPA1ZOe//TKqTCvLTH/XO/HErgOSLEsSK3TuWViMgzbhr3ef7qa+"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js" integrity="sha384-75snJkV+v0bdpOsOItIXzWDvc4PCz8yMb9KfpNGk3O8Jni7xLDuGjgBK65cxmbNN"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-sgEhFZui4zkmOUamM9GCqyDXYbLuf3mQAMKl+kiCKRWagWPCQShN2n/Ibx4Eh6Z7"></script>
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-UmUWpdGwoVuWAAx8BvA2b2TydiI8j7mND41MT0UTcE0aND6luc5D7DQln0OZ0yde" type="text/javascript"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-4bWWcdrLahQh0XWa86G5VejZ9H2eLq9YxeVbt3cVUvbkDECaRga5KzkVzzUjsOsU" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-wspK2g6Nn7yBPzMrSqBV4wVf6G2lOKO6Zmh+fOPKyxDk6Svy69y8+yEdemGU+BTx" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-PE2HaVGd6hajPK6WGr6CrzH2abCTOWA6EC5ka8+4UMRVrcmalBPtpfjDsAm9/sFs" type="text/javascript"></script>
         <!-- CSRFGuard must load AFTER prototype-compat.js so its XHR.send() interception
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>
@@ -177,8 +177,8 @@
         <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js?v=<%= System.currentTimeMillis() %>" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H"></script>
 
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-uuu6j03ZBCP5XmM8s5JgsVyC3Yc0cv+Kusq7iWkfBQ3t8LDzwGl6HtnWXtpJ/10a"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-RYY6j2ITlgjSbso0uInmttl5Gk1wshAICTWhsm5iRA9EyP3Zv4emiY2Mu4gRhezM"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/validateTextInputs.js" integrity="sha384-W/2ENEm5lBO+jpGgbH3tcFXyEK+zMDA3q91Z+GcQMU6njUtklP6CPBUnNgBmC6rj"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
                 data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"
                 data-prevention="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().prevention) %>"
                 data-tickler="<%= SafeEncode.forHtmlAttribute(Colour.getInstance().tickler) %>"
@@ -282,7 +282,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-5WKbXUzuXv4uc1D85iU6axeUIArVLms90LeX4ak9za+vorrUldbS1xSJ8Q7uwVi1"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-1q5E0aFrzIreCkJTnU/EPieNEPOIQSh537SOrzKk2xr6ISptPy9uEtRkzOC3kzaU"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"
@@ -361,8 +361,8 @@
                 data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-qjfBFWyf73cFlWDIiRjySvjNjLXROzEkpbwFO+criFteyo5k4UC0Q1lrzsiHNvQe"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-RxpE21KnCky/sO14XprsDPn3csAEMEHfoGKt7yMbiSPzY8PWQunPlJGd6T+FoEmD"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-YcVNUIil03dQHCW7t3WDp7yP5lJwDohyu5a9ZZFK8xEAlV9wYZpgxRdE+nd3AazA"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-ZdfA4eObSGHvRiZWyq5MjlKNDoaxFR883HjiDfmUdvSzHfpvOjE6N2OP6to+9FVt"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,

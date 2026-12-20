@@ -76,11 +76,11 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <c:if test="${not requestScope.carlosLinkedScripts}">
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-HxcTQd8HrHut1ndIwOe9Dgjb48NKKoGom714PXX8bihS1UbMXYTA/AD+a1fvK33/"></script>
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-M0ITzpe2V9UVukHcw1pT9wjYGlZgZdZiCvzokQh7mVHmTgKD5OqHwwhV+v1xVmFY"></script>
 </c:if>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js" integrity="sha384-axz+1gy7lFm+EQO4YahNUxFRiXU18h+ikrfAMxNcGDhkDIexDzQLzOmtOwctZ7d8"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js" integrity="sha384-e69J63H+lTdsPVKM+EiILwge+uz7TEJBbdiAKA40WUw3FN38nQPsnfU002l8TuJ6"></script>
 <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
-<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-bvmvLQhCF3ERX3hbk8fNR0PR28J7lJUg/gdw4g6eiDfR9FIfJVsh9r7CBaRk6Kja"
+<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-pOqk6812M83W8y22IsXbOX353RDBH8R/Y0yHUxCApHlwo+aF+31e0pFUBOx8Urss"
                 data-dob-format-message="${carlos:forHtmlAttribute(dobFormatMessage)}"></script>
 <div class="searchBox">
     <!-- Styled Header with Search Icon -->

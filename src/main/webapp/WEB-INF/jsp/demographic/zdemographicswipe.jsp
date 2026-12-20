@@ -42,7 +42,7 @@
     <link href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
     <title>PATIENT DETAIL INFO</title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/card-validate.js" integrity="sha384-V8kq0pnbITXX84021xRFeLdU3472x8lYBAC3hDIwvW5DpR8fufknmU2KqV3moc46"></script>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-validate.js" integrity="sha384-kKAJSQWGxX5rh4onhW3UkcQHKmtZDAxodVN6fG8g718uwMd6FTyV8NctQxyHqnVG"></script>
 </head>
 <body background="<%= request.getContextPath() %>/images/gray_bg.jpg" bgproperties="fixed" data-record-load="setfocus" topmargin="0" leftmargin="0"
       rightmargin="0">

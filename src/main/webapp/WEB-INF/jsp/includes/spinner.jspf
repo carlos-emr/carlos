@@ -72,7 +72,7 @@
     }
 </style>
 
-<script src="${pageContext.request.contextPath}/js/spinner.js" integrity="sha384-moPo36Ex80QYkvRcfGkJ21fKtkd8KhROOpsJc6oWcpeNbqIs6SyYfD4Hlys5hB3y"></script>
+<script src="${pageContext.request.contextPath}/js/spinner.js" integrity="sha384-P2fU153MPJwocL1pnknSYL7V/kuCC6Jh3AZExCRGBt9eUaqNCKHPMs4BlZPjCeD8"></script>
 <div id="oscar-spinner-screen" class="oscar-spinner-screen"></div>
 <div id="oscar-spinner" class="oscar-spinner">
     <img id="img-oscar-spinner" src="<%=request.getContextPath() %>/images/spinner.jpg" alt="Loading"/>

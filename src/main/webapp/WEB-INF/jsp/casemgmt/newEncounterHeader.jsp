@@ -242,7 +242,7 @@
    </div>
 </div>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterHeader.js" integrity="sha384-MUeJtdDpTUxbLrpYSGLCEPfPN8u//LrD4WiZE2PI/Y6UNK2R++YfgxX8TLk9ij2m"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterHeader.js" integrity="sha384-EbGEyTnhJirc0GwnSg9C9VnWwxgkITl9x6VGcyzoT6rwEjHXZtveiVChZbxBr1Zl"></script>
 
 <%!
     String getEChartLinks() {

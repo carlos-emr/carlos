@@ -56,7 +56,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
         <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.css"
               title="win2k-cold-1">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/cppPreferences.js" integrity="sha384-VUxOxkxvnX9sfH4c6daJY9D0kULrYO+cSWli03kdL45jz+CjWyG6aFTdtvl7oHi4"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/cppPreferences.js" integrity="sha384-mlx+HjzNnm3JC7/B/vfX0srvMeGiDgCgwpAr0IVHIcYDJ95G6y1ypzR+81vuSYUF"></script>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">

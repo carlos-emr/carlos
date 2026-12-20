@@ -30,4 +30,4 @@
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/closeEncounter.js" integrity="sha384-9hTToCFITHytKW93sXEO9qgjUVvDyH3/eC83Rgl4kxatqUVXM3gInH8YyGE7eZTi"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/closeEncounter.js" integrity="sha384-K4juFNJbTgzfAYV1Uu42g4mBLj6VIE/sJ8fhJFfQmQ4/aB+WsVgt7F8Ax5RDbOLg"></script>

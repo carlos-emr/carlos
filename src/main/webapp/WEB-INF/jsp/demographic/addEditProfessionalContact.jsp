@@ -59,7 +59,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <title><fmt:message key="demographic.profContactForm.title"/></title>
-        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-VBJPh2/nXxhb0TBqPHSy1llUO35zNe0UrnXFcX9b/Xc43itd3YhoJpWq/PxK1/1n"
+        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-DHpicjVJShRyhi1Sky51ZIxtsxHmMsRkk3Ha4Vh56iBA5aAA+PSkN4Iq5MRXlS6D"
                 data-keyword="${carlos:forHtmlAttribute(param.keyword)}"
                 data-first-name="${carlos:forHtmlAttribute(pcontact.firstName)}"
                 data-last-name="${carlos:forHtmlAttribute(pcontact.lastName)}"

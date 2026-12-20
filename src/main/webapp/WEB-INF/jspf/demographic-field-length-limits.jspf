@@ -38,7 +38,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources" var="demographicFieldLimitsBundle"/>
 <fmt:message key="admin.securityupdate.msgMaximumCharacters" bundle="${demographicFieldLimitsBundle}" var="demographicCodePointLimitMessage"/>
-<script src="${pageContext.request.contextPath}/js/demographic/field-length-limits.js" integrity="sha384-cWNYxc5ixNbI0bugkrgzRa5q1ou6fFPHljwNGI4u/1+X2K34BpXE3LE6gqJCBDML"
+<script src="${pageContext.request.contextPath}/js/demographic/field-length-limits.js" integrity="sha384-Npp+hD2J3y2NWIwyglqWgLO8IY/4GO5xLj9LwbE9y4LBMLqhF/0upEQcfkxTq+UR"
                 data-demographic-code-point-limit-message="${carlos:forHtmlAttribute(demographicCodePointLimitMessage)}"
                 data-last_name="<%= Demographic.LAST_NAME_MAX_LENGTH %>"
                 data-first_name="<%= Demographic.FIRST_NAME_MAX_LENGTH %>"

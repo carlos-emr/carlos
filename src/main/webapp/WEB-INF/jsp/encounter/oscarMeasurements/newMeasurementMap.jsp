@@ -39,7 +39,7 @@
         <title>Measurement Mapping Configuration</title>
         <!-- css -->
         <link href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"> <!-- Bootstrap -->
-        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/measurementMapPopup.js" integrity="sha384-NpvQRLkHZ1ETg86MiFHPfOTLnY1JGYAFpo+Eph/Slqia0kCD1gRNqBkew/JVBpjE"></script>
+        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/measurementMapPopup.js" integrity="sha384-l+9vAF+/9ZyvraebrCzNEZXL15pU6HG8i7C6l/kEaTRQoQGmzPxkat9WMmMAzAJl"></script>
 
     </head>
     <body>

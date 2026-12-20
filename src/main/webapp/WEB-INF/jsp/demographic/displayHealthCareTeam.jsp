@@ -93,13 +93,13 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <c:if test="${ param.view ne 'detached' }">
-        <script src="${pageContext.request.contextPath}/js/demographic/team-display.js" integrity="sha384-k68h6RNRdIWGW1iNKAwJXWbI4FW2VpgYYDiNeFQQlO3CxLA/6jbjsXk3xgRGnQVR"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/team-display.js" integrity="sha384-FCA8v6Y7LDZuQl4+KaJUcJih/q+Qa3fLLSp6x67lwLYL4n3v8pBIWprLjnosLnZO"></script>
     </c:if>
 
     <%-- DETACHED VIEW ENABLED  --%>
     <c:if test="${ param.view eq 'detached' }">
 
-        <script src="${pageContext.request.contextPath}/js/demographic/team-details.js" integrity="sha384-ON/MFZy9OlXQCCDsHmGE9YdGiWUngBYaqNI4Y7GU6OxggXJu6ejl78S3i78tij9e"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/team-details.js" integrity="sha384-VFV9/w05aOmWjv1xnO+/N2DKCkf3sPK16WWAQPfDRXYHXw6ssh7RWb2Pemd31Ake"></script>
 
         </head>
 
