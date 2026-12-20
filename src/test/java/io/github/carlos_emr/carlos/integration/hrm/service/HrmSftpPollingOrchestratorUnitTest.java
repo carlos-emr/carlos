@@ -219,7 +219,7 @@ class HrmSftpPollingOrchestratorUnitTest {
     }
 
     @Test
-    void shouldRaiseOutageAlertAtThresholdAndResetCounterOnNextSuccess() throws Exception {
+    void shouldRaiseOutageAlertAndResetCounter_whenThresholdReachedThenRecovered() throws Exception {
         doThrow(new HrmSftpException(Category.CONNECTION_FAILED, "Connection timed out"))
                 .when(sftpClient).connect(any());
 

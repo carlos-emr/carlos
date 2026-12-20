@@ -92,7 +92,7 @@ class HrmPayloadDecryptorUnitTest {
     }
 
     @Test
-    void shouldRejectEmptyTruncatedWrongKeyAndOversizedCiphertexts() throws Exception {
+    void shouldRejectCiphertexts_whenEmptyTruncatedWrongKeyOrOversized() throws Exception {
         byte[] validCiphertext = encryptAesEcb("FAKE-CLINICAL-TEXT".getBytes(StandardCharsets.UTF_8), FAKE_HEX_KEY);
 
         assertThatThrownBy(() -> decryptor.decrypt(new byte[0], FAKE_HEX_KEY))

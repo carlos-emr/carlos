@@ -187,7 +187,7 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
     }
 
     @Test
-    void shouldClassifyOntarioHealthENotificationsAndNotMisclassifyRoutineReports() {
+    void shouldClassifyOntarioHealthENotifications_withoutMisclassifyingRoutineReports() {
         HrmENotificationMetadata admission = HrmENotificationClassifier.classifyFields(
                 "Medical Records Report", "ADT^A01 Inpatient Admission", "CHRIS eNotification",
                 "FAKE-CHRIS-001", List.of(), null, true);
@@ -235,7 +235,7 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
     }
 
     @Test
-    void shouldSupportEightDigitCnoOlisIdentifierTypeAndConfigurableFourWayVsTwoWayMatching() {
+    void shouldSupportCnoOlisAndDemographicModes_whenRoutingHrmReports() {
         HRMDocumentDao docDao = mock(HRMDocumentDao.class);
         HRMDocumentToProviderDao toProvDao = mock(HRMDocumentToProviderDao.class);
         HrmReportSubClassAssignmentRepository subRepo = mock(HrmReportSubClassAssignmentRepository.class);

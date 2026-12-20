@@ -99,7 +99,7 @@ class HrmSchemaValidatorUnitTest {
     }
 
     @Test
-    void shouldRejectEmptyOversizedAndMalformedPayloads() {
+    void shouldRejectInvalidPayloads_whenEmptyOversizedOrMalformed() {
         assertThatThrownBy(() -> validator.validate(new byte[0]))
                 .isInstanceOf(HrmSchemaValidationException.class)
                 .extracting("reason").isEqualTo(Reason.EMPTY_XML);

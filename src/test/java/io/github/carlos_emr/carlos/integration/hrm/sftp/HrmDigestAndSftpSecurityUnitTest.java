@@ -78,7 +78,7 @@ class HrmDigestAndSftpSecurityUnitTest {
     }
 
     @Test
-    void shouldRejectTraversalFilenamesAndDirectories() {
+    void shouldRejectTraversalPaths_forRemoteFilenamesAndDirectories() {
         for (String bad : new String[]{"", " ", ".", "..", "../evil.xml", "a/b.xml", "a\\b.xml", "x..y.xml", "bad\0name"}) {
             assertThatThrownBy(() -> HrmRemoteFilenameValidator.validateRemoteFilename(bad))
                     .isInstanceOf(HrmSftpException.class)
