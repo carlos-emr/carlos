@@ -419,7 +419,7 @@ def generate_fixtures(schemas, inventory):
     for index, selection in enumerate(fixture_plan(inventory), 1):
         root = FixtureBuilder(schemas, selection).element(schemas.elements[("cds", "OmdCds")], global_element=True)
         indent(root, space="  ")
-        data = b'<?xml version="1.0" encoding="UTF-8"?>\n<!-- Synthetic schema-structure coverage only; GPL-2.0-or-later; CARLOS Contributors 2026. -->\n' + tostring(root, encoding="utf-8") + b"\n"
+        data = b'<?xml version="1.0" encoding="UTF-8"?>\n<!-- Synthetic schema-structure coverage only; GPL-3.0-or-later; CARLOS Contributors 2026. -->\n' + tostring(root, encoding="utf-8") + b"\n"
         outputs[f"choices-{index:02}.xml"] = data
     return outputs
 

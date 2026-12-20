@@ -3068,7 +3068,7 @@
         }
       },
       "file": "choices-01.xml",
-      "sha256": "95dd4ed8bf1b8c482597d9a797068432b2f7d712686d0b7c7e77801f8b2c479c"
+      "sha256": "8a945b449fe004c715d81f9d5fa8ed76e7b73b6bc8504012f2bed7e6a2c0fd71"
     },
     {
       "fields": {
@@ -4994,7 +4994,7 @@
         }
       },
       "file": "choices-02.xml",
-      "sha256": "db2e7af32dfd1852c7d94150e3fcd3a2f68ef49dbeb11887ecf519de4bc91bf3"
+      "sha256": "b6c5c660e26f37d58715f7daca5b8108ce569efc844dcd389a88df510a589e93"
     },
     {
       "fields": {
@@ -6884,7 +6884,7 @@
         }
       },
       "file": "choices-03.xml",
-      "sha256": "e7bbd40430f32e7115e3a2adbaf7e44a3c2534f88c0611d2a316b88e7c0c4d7e"
+      "sha256": "6cc6dab4ee4c16e1005ad52e86b1ce5adcae92073213e083fdb64a605637edbd"
     },
     {
       "fields": {
@@ -8714,7 +8714,7 @@
         }
       },
       "file": "choices-04.xml",
-      "sha256": "4309ef542f2e37128f0ca1536c01e26394cc4b6fa0b16535e1bfa8568b141515"
+      "sha256": "01301ad38b4aa9e0e8350c7dd551bcdafda8f7b9adf5b8ac5bbd6daee6bc02ac"
     }
   ],
   "kind": "synthetic-schema-and-parser-structure",
