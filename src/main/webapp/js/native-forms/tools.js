@@ -1243,6 +1243,9 @@ class NativeRecordCommands {
 // Approved visit helpers have no form names. Only their explicit, reviewable
 // changes to existing answers enter a sparse write. Mounting never recalculates.
 class NativeObservations {
+    #pendingDoses = new Map();
+    #doseNotice;
+
     constructor(tools) {
         this.tools = tools;
         this.view = tools.view;
@@ -1362,6 +1365,31 @@ class NativeObservations {
         });
         this.view.geometry.slot('convert', key, input);
     }
+    // Keep unresolved choices separate from chart answers and the shared save/error status.
+    // Only the immediate dialog may present the two conflicting alternatives.
+    #reviewDose(key, target) {
+        this.#pendingDoses.set(key, target.value.trim());
+        if (this.#doseNotice) return;
+        this.#doseNotice = element('p', 'alert alert-danger dose-review',
+            'A dose selection remains unresolved. Verify the intended dose manually.');
+        this.#doseNotice.setAttribute('role', 'alert');
+        this.tools.form.before(this.#doseNotice);
+    }
+    #resolveDose(key) {
+        if (!this.#pendingDoses.delete(key) || this.#pendingDoses.size) return;
+        this.#doseNotice.remove();
+        this.#doseNotice = null;
+    }
+    #watchDose(key, target) {
+        target.addEventListener('input', event => {
+            if (!this.#pendingDoses.has(key) || event.isComposing || this.tools.form.inert || !this.changes.editable(key)) return;
+            const value = target.value;
+            if (!value.trim() || value.trim() === this.#pendingDoses.get(key)) return;
+            if (target.validity.valid && value.length <= target.maxLength && !this.changes.exceedsTextLimit(key, value)) {
+                this.#resolveDose(key);
+            }
+        });
+    }
     picker({key, yes, no}, menu) {
         const target = this.field(key, 'text');
         this.opposites([yes, no]);
@@ -1375,6 +1403,7 @@ class NativeObservations {
                 (typeof choice.target === 'boolean') === Boolean(choice.conflict)) throw new Error('Invalid dose option');
             picker.add(new Option(choice.label, String(picker.options.length)));
         }
+        if (menu.choices.some(choice => choice.conflict)) this.#watchDose(key, target);
         picker.addEventListener('change', () => {
             const choice = menu.choices[picker.selectedIndex - 1];
             picker.selectedIndex = 0;
@@ -1382,7 +1411,7 @@ class NativeObservations {
             if (choice.conflict) {
                 const message = 'The previous form showed “' + choice.label + '” but encoded “' +
                     choice.conflict + '”. Verify the intended dose and enter it manually. No selection was applied.';
-                this.tools.message(message, true);
+                this.#reviewDose(key, target);
                 window.alert(message);
                 target.focus();
                 return;
@@ -1390,6 +1419,7 @@ class NativeObservations {
             this.changes.setText(key, choice.label);
             this.flag(yes, choice.target);
             this.flag(no, !choice.target);
+            this.#resolveDose(key);
         });
         this.view.geometry.slot('picker', key, picker);
     }

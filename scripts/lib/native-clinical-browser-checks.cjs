@@ -29,7 +29,57 @@ const change = async (node, value) => {
 };
 const patch = async submit => JSON.parse((await submit()).nativePatch);
 
+async function doseReviewChecks(browser, data) {
+    const choices = data.context.observations.menus.bb.choices;
+    const conflict = choices.findIndex(choice => choice.conflict);
+    const replacement = choices.findIndex(choice => choice.target);
+    assert(conflict >= 0 && replacement >= 0);
+    const record = {bb2: choices[conflict].conflict, bbtargetN2: true};
+    const {page, close, dialogs, submit} = await mount(browser, {...data, record});
+    try {
+        const pick = (key, index) => page.locator('[data-picker=' + key + ']').selectOption(String(index + 1));
+        const notice = page.locator('.dose-review');
+        const dose = item(page, 'bb2');
+        await pick('bb2', conflict);
+        assert.match(dialogs.at(-1), /6\.125mg.*6\.25mg.*manually/);
+        assert.equal(await dose.inputValue(), record.bb2);
+        assert.deepEqual(await patch(submit), {});
+        // The simulated submit cancellation sets a newer, unrelated status.
+        const status = page.locator('#status');
+        const cancellation = await status.innerText();
+        assert.match(cancellation, /Submission cancelled/);
+        await page.emulateMedia({media: 'print'});
+        assert(await notice.isVisible());
+        assert.match(await notice.innerText(), /unresolved/);
+        assert.doesNotMatch(await notice.innerText(), /6\.125|6\.25/);
+        await page.emulateMedia({media: 'screen'});
+
+        await change(item(page, 'bb1'), 'Another entry');
+        await dose.dispatchEvent('input');
+        await change(dose, '   ');
+        assert(await notice.isVisible());
+        await change(dose, 'Manual entry');
+        assert.equal(await notice.count(), 0);
+        assert(await item(page, 'bbtargetN2').isChecked());
+        assert.equal(await status.innerText(), cancellation);
+        assert.deepEqual(await patch(submit), {bb1: 'Another entry', bb2: 'Manual entry'});
+
+        await pick('bb1', conflict);
+        await pick('bb2', conflict);
+        await pick('bb1', replacement);
+        assert(await notice.isVisible());
+        await pick('bb2', replacement);
+        assert.equal(await notice.count(), 0);
+        assert.equal(await dose.inputValue(), choices[replacement].label);
+        assert(await item(page, 'bbtargetY2').isChecked());
+        assert.equal(await status.innerText(), cancellation);
+    } finally {
+        await close();
+    }
+}
+
 async function visitChecks(browser, data) {
+    await doseReviewChecks(browser, data);
     // Start from an imported row, including a manual result which differs from a recalculation.
     const context = {...data.context, clinicTimeZone: 'America/Toronto',
         rowDetails: {...data.context.rowDetails, clientSex: 'M', clientDOB: '1966/04/30'}};
