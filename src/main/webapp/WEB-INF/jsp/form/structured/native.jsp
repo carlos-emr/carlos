@@ -58,7 +58,7 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-apSceHlTrmCOsqzXfEXdxNukHM2SS+34sVLZbQnMjD9XP2rfbcAqgeWlQ/KL4lxg"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js" integrity="sha384-0jo+gcIPyN1fKyG6VB+LWSfcpky4efuUoItKsq3j2Q3mYRaiI8kVKvCiD7lJybRD"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-nFXFqIJFbPd6oqHR+PYnWsE14jtapNlj8MHzrUtytg58bBS0KXtHEg4+OdyZQNlP"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/native.js" integrity="sha384-9HQoS2KIAkA64OGKMw4lfpxrqnnX/vHjosdRAcHLg9tPerQPkxcABrgRQbX94uK2"></script>
 </head>
 <body>
 <main class="container-fluid p-0" aria-labelledby="form-title">

@@ -308,7 +308,8 @@
             return printDocument(false, selection);
         }
         async function printDocument(all = false, selection) {
-            const save = context.reportAction === 'printall';
+            const command = all ? 'previewall' : context.reportAction;
+            const save = command === 'printall';
             if (!prepare('save') || (save && !confirmDoses('save'))) return;
             reporting = true;
             let id = '';
@@ -333,8 +334,10 @@
                 const snapshot = changes.snapshot();
                 const body = new FormData(form);
                 body.set('nativePatch', JSON.stringify(snapshot.patch));
-                body.set('submit', all ? 'previewall' : context.reportAction);
+                body.set('submit', command);
                 if (selection) body.set('nativeSelection', selection);
+                // A preset may be the entire order. Guard it even when there are no manual edits.
+                if (save) unconfirmed = true;
                 const result = await NativeTools.request(form.getAttribute('action'), body, {pdf: true});
                 if (save) {
                     const saved = result.getResponseHeader('X-Native-Form-Id');

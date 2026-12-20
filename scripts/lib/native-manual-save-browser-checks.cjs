@@ -28,9 +28,12 @@ const endpoint = '/clinic/form/formname';
 const redirect = '/clinic/form/forwardname?form_link=sample.jsp&demographic_no=42&formId=100&appointmentNo=21&saved=true';
 const saved = {formId: 100, patient: 42, action: 'save', redirect};
 const exited = {formId: 100, patient: 42, action: 'exit'};
-const draft = 'First & second\nÉ + 55%';
+const draft = 'First & second\nÉ + 55%\nLast line';
 const save = '[data-action="save"]';
 const exit = '[data-action="saveExit"]';
+const reportEditor = '11111111-2222-4333-8444-555555555555';
+const reportReceipt = {'X-Native-Form-Id': '100', 'X-Native-Editor': reportEditor};
+const pdf = {contentType: 'application/pdf', body: '%PDF-1.7\nsynthetic\n%%EOF'};
 const unloadAllowed = page => page.evaluate(() =>
     window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
 
@@ -54,13 +57,18 @@ async function open(browser, mount, options = {}) {
     let respond;
     const requests = [];
     const payload = sample(options);
-    if (options.saveAndPrint) {
+    if (options.reportAction) {
         payload.definition.actions.push('browserPrint');
-        payload.context.reportAction = 'printall';
+        payload.context.reportAction = options.reportAction;
         payload.context.geometry = {
             format: 1, navigation: {mode: 'single', surface: 'compact', actionPosition: 'both', actionAlign: 'left'},
             pages: [{items: payload.definition.pages[0].items}]
         };
+    }
+    if (options.preset) {
+        // Lab presets arrive as initial answers to include even when no field has been edited.
+        payload.context.initialPatchKeys = ['flag', 'note'];
+        payload.record.flag = true;
     }
     const {page, close} = await mount(browser, payload, {
         deliverSubmit: true, clock: options.autosave, dismiss: options.dismiss,
@@ -73,15 +81,18 @@ async function open(browser, mount, options = {}) {
     page.on('request', request => {
         if (request.method() === 'POST') requests.push(request);
     });
-    await page.evaluate(path => {
+    await page.evaluate(({path, preset}) => {
         const form = document.getElementById('native-form');
         form.setAttribute('action', path);
         form.elements.namedItem('form_class').value = 'Sample';
-    }, endpoint);
+        if (preset) form.elements.namedItem('formId').value = '0';
+    }, {path: endpoint, preset: options.preset});
     // Install CARLOS's real guard after page load so the submit capture hook must provide the token.
     await page.addScriptTag({content: guard});
-    await page.locator('#item-note').fill(draft);
-    await page.locator('#item-flag').check();
+    if (!options.preset) {
+        await page.locator('#item-note').fill(draft);
+        await page.locator('#item-flag').check();
+    }
 
     async function post(reply, control = save, token = 'fixture-token') {
         const before = requests.length;
@@ -106,7 +117,7 @@ async function open(browser, mount, options = {}) {
         assert.equal(data.get('submit'), control === exit ? 'exit' : 'save');
         if (options.sparse === false) {
             assert.equal(data.has('nativePatch'), false);
-            assert.equal(data.get('note'), draft.replace('\n', '\r\n'));
+            assert.equal(data.get('note'), draft.replaceAll('\n', '\r\n'));
             assert.equal(data.get('flag'), 'on');
         } else {
             assert.deepEqual(JSON.parse(data.get('nativePatch')), {note: draft, flag: true});
@@ -360,16 +371,14 @@ async function blockedHistory(browser, mount) {
 }
 
 async function saveAndPrintAfterInterruption(browser, mount) {
-    const editor = '11111111-2222-4333-8444-555555555555';
-    const headers = {'X-Native-Form-Id': '100', 'X-Native-Editor': editor};
-    const pdf = {contentType: 'application/pdf', body: '%PDF-1.7\nsynthetic\n%%EOF'};
+    const headers = reportReceipt;
     for (const {response, later, expected} of [
         {response: {...pdf, headers}, expected: /Saved revision 100.*PDF ready/},
         {response: {status: 500, body: '', headers}, expected: /Saved revision 100.*unavailable/},
         {response: {...pdf, headers}, later: true, expected: /Saved revision 100.*Changes remain unsaved.*PDF ready/},
         {response: pdf, expected: /Save could not be confirmed.*unavailable/}
     ]) {
-        const {page, close, requests, post} = await open(browser, mount, {saveAndPrint: true});
+        const {page, close, requests, post} = await open(browser, mount, {reportAction: 'printall'});
         try {
             await post(route => route.abort('internetdisconnected'));
             await retained(page);
@@ -392,11 +401,70 @@ async function saveAndPrintAfterInterruption(browser, mount) {
             const confirmed = Boolean(response.headers);
             assert.equal(page.url(), confirmed ? savedLocation(100) : origin + '/form/launch');
             assert.equal(await page.locator('[name="formId"]').inputValue(), confirmed ? '100' : '99');
-            assert.equal(await page.locator('[name="structuredEditor"]').inputValue(), confirmed ? editor : 'fixture');
+            assert.equal(await page.locator('[name="structuredEditor"]').inputValue(), confirmed ? reportEditor : 'fixture');
             assert.equal(await page.locator('#item-note').inputValue(), later ? 'Later' : draft);
             assert.equal(await unloadAllowed(page), confirmed && !later,
                 'Only an acknowledged revision with no newer edits may leave without a warning');
         } finally {
+            await close();
+        }
+    }
+}
+
+async function untouchedPresetReports(browser, mount) {
+    const interrupt = route => route.abort('connectionreset');
+    for (const [reportAction, reply] of [
+        ['printall', interrupt],
+        ['printall', route => route.fulfill(pdf)],
+        ['preview', interrupt]
+    ]) {
+        const {page, close, requests} = await open(browser, mount, {reportAction, preset: true});
+        const saveRequested = reportAction === 'printall';
+        const print = page.locator('[data-action=browserPrint]').first();
+        let release;
+        const waiting = new Promise(resolve => {release = resolve;});
+        try {
+            await page.evaluate(() => { window.open = () => null; });
+            assert(await unloadAllowed(page), 'An untouched preset must begin clean');
+            await page.route(origin + endpoint, async route => {
+                await waiting;
+                return reply(route);
+            }, {times: 1});
+            const pending = page.waitForRequest(origin + endpoint);
+            await print.click();
+            const first = await pending;
+            const body = new URLSearchParams(first.postData());
+            assert.equal(body.get('submit'), reportAction);
+            assert.equal(body.get('formId'), '0');
+            assert.equal(body.get('structuredEditor'), 'fixture');
+            assert.deepEqual(JSON.parse(body.get('nativePatch')), {flag: true, note: 'Initial'});
+            if (saveRequested) assert.equal(await unloadAllowed(page), false);
+            release();
+
+            const failure = saveRequested ? /Save could not be confirmed.*unavailable/ : /Preview only.*unavailable/;
+            await page.locator('#status.alert-danger').filter({hasText: failure}).waitFor();
+            assert.equal(await page.locator('#status a[download]').count(), 0);
+            assert.equal(requests.length, 1);
+            assert.equal(page.url(), origin + '/form/launch');
+            assert.equal(await page.locator('[name=formId]').inputValue(), '0');
+            assert.equal(await page.locator('[name=structuredEditor]').inputValue(), 'fixture');
+            assert.equal(await page.locator('#item-note').inputValue(), 'Initial');
+            assert(await page.locator('#item-flag').isChecked());
+            assert.equal(await unloadAllowed(page), !saveRequested,
+                'Only an unconfirmed save should guard an untouched preset after report failure');
+            if (!saveRequested) continue;
+
+            await page.route(origin + endpoint, route => route.fulfill({...pdf, headers: reportReceipt}), {times: 1});
+            await print.click();
+            await page.locator('#status').filter({hasText: /Saved revision 100.*PDF ready/}).waitFor();
+            assert.equal(requests.length, 2);
+            assert.equal(requests[1].postData(), first.postData(), 'Retry must send the original order unchanged');
+            assert.equal(page.url(), savedLocation(100));
+            assert.equal(await page.locator('[name=formId]').inputValue(), '100');
+            assert.equal(await page.locator('[name=structuredEditor]').inputValue(), reportEditor);
+            assert(await unloadAllowed(page), 'Acknowledged retry must release the unload guard');
+        } finally {
+            release();
             await close();
         }
     }
@@ -443,9 +511,11 @@ module.exports = async function manualSaveChecks(browser, mount) {
     await timeout(browser, mount);
     await replay(browser, mount);
     await saveAndPrintAfterInterruption(browser, mount);
+    await untouchedPresetReports(browser, mount);
     await blockedClose(browser, mount);
     await autosaveHistory(browser, mount);
     await blockedHistory(browser, mount);
+    console.log('PASS untouched preset save and print unload guard, missing receipt, exact retry and preview failure');
     console.log('PASS autosave and print revision history, stale replies, appointment context and unavailable history');
     console.log('PASS manual save cancellation, unavailable or invalid receipts, timeout, exact retry, navigation, save and print, and blocked close');
 };
