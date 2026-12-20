@@ -142,17 +142,17 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         }
     }
 
-    private String executeLegacyManual(String formClass, FrmRecord record, Callable<String> dispatch) throws Exception {
+    private String executeLegacyManual(String formClass, FrmRecord formRecord, Callable<String> dispatch) throws Exception {
         mockRequest.addHeader("X-Native-Manual", "1");
         addRequestParameter("form_class", formClass);
         addRequestParameter("form_link", "form" + formClass.toLowerCase(java.util.Locale.ROOT) + "complete.jsp");
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(record.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
+        when(formRecord.saveFormRecord(eq(mockLoggedInInfo), any(Properties.class))).thenReturn(99);
         try (var _ = mockStatic(LogAction.class);
              var _ = mockConstruction(FrmRecordFactory.class,
-                     (factory, _) -> when(factory.factory(formClass)).thenReturn(record))) {
+                     (factory, _) -> when(factory.factory(formClass)).thenReturn(formRecord))) {
             String result = dispatch.call();
-            verify(record).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
+            verify(formRecord).saveFormRecord(eq(mockLoggedInInfo), any(Properties.class));
             return result;
         }
     }
@@ -201,10 +201,10 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         prepare("POST", submit);
         mockRequest.setContextPath("/carlos");
         mockRequest.setRequestURI("/carlos/form/formname");
-        var record = mock(FrmRourke2009Record.class);
-        when(record.findActionValue(anyString())).thenCallRealMethod();
-        when(record.createActionURL(anyString(), anyString(), anyString(), anyString())).thenCallRealMethod();
-        String result = executeLegacyManual("Rourke2009", record, this::dispatchForm);
+        var formRecord = mock(FrmRourke2009Record.class);
+        when(formRecord.findActionValue(anyString())).thenCallRealMethod();
+        when(formRecord.createActionURL(anyString(), anyString(), anyString(), anyString())).thenCallRealMethod();
+        String result = executeLegacyManual("Rourke2009", formRecord, this::dispatchForm);
         if ("exit".equals(submit)) {
             assertThat(result).isEqualTo("exit");
             assertThat(mockRequest.getAttribute("saveSuccess")).isEqualTo(Boolean.TRUE);
@@ -229,11 +229,11 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
         mockRequest.setContextPath("/carlos");
         addRequestParameter("appointmentNo", "21");
         if (update) addRequestParameter("update", "true");
-        var record = mock(FrmRecord.class);
-        when(record.findActionValue(submit)).thenReturn(submit);
+        var formRecord = mock(FrmRecord.class);
+        when(formRecord.findActionValue(submit)).thenReturn(submit);
         String url = submit.equals("save") ? "save?demographic_no=123&formId=99" : "exit";
-        when(record.createActionURL(submit, submit, "123", "99")).thenReturn(url);
-        assertThat(executeLegacyManual(formClass, record, () -> new Frm2Action().execute())).isEqualTo("none");
+        when(formRecord.createActionURL(submit, submit, "123", "99")).thenReturn(url);
+        assertThat(executeLegacyManual(formClass, formRecord, () -> new Frm2Action().execute())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(mockResponse.getRedirectedUrl()).isNull();
         assertThat(mockResponse.getContentType()).startsWith("application/json");

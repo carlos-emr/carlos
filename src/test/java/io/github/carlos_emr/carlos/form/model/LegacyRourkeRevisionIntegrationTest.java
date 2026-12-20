@@ -315,7 +315,8 @@ class LegacyRourkeRevisionIntegrationTest {
 
     private static void expectStorageRejection(FrmRecord writer, int source) {
         for (int revision : List.of(source, 0, -1)) {
-            assertThatThrownBy(() -> writer.saveFormRecord(post(revision, SECOND)))
+            var submission = post(revision, SECOND);
+            assertThatThrownBy(() -> writer.saveFormRecord(submission))
                     .isInstanceOf(StorageUnavailable.class);
         }
     }
