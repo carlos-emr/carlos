@@ -1,0 +1,6 @@
+# batch=batch-5-r22
+# batchCommit=db173e8952bbd8bd525b521e7d0efc5b246bc3a9
+# cleanBaseManifestSha256=d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd
+# cleanBaseSha=ba1e98959a7a7ff63904721d2eadc57b475400af
+cab86f78f8cb52dd395fac8c0f8d897de572e0a713affab825774568e4da9646  src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionInput.java
+b1ed1369fd416c7ebc5b58a2b2c1d2bd8d3600948ac44c655c703c2dd69a2e96  src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionInputUnitTest.java

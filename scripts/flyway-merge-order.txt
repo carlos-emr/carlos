@@ -1,0 +1,149 @@
+# Flyway migrations of this branch, in the order they merged, one path per line (SQL under database/mysql/migration/, Java under src/main/java/db/migration/).
+# Read by scripts/flyway-migration-order.test.js.
+#
+# When a pull request adds a migration, append its path at the END of this file. Each line must use a
+# version above every line before it in its set (common+on, common+bc), because databases already at
+# that version would refuse a lower one at startup. Never reorder, rename or remove existing lines.
+#
+# A released migration that arrives later from a release branch (a forward merge) may sit below:
+# append it with " forward-merge" after the path. Existing development databases then need a rebuild.
+# A migration merged in from another line below a version this branch already has is marked the same
+# way, with a comment naming the databases that need the rebuild.
+#
+# Baseline: release/2026.08 as of 2026-10-17 (a83486da3c), listed in version order.
+common/V1__baseline_schema.sql
+bc/V1.0.1__bc_schema.sql
+on/V1.0.1__on_schema.sql
+bc/V1.0.2__bc_data.sql
+on/V1.0.2__on_data.sql
+common/V1.0.3__performance_indexes.sql
+on/V1.0.4__on_performance_indexes.sql
+common/V1.0.5__restore_live_legacy_common_tables.sql
+bc/V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
+on/V1.0.6__restore_reporting_privilege.sql
+common/V1.0.7__restore_phcp_diagnosis_groups.sql
+common/V1.0.8__expand_appointment_type_location.sql
+common/V1.0.9__remove_carlosdoc_schedule_group_denial.sql
+common/V1.0.10__seed_default_measurement_groups.sql
+on/V1.0.11__billing_filename_unique_indexes.sql
+on/V1.0.12__portable_billing_filename_unique_indexes.sql
+common/V1.0.13__fix_phcp_diagnosis_group_backfill_collation.sql
+common/V1.0.14__widen_faxes_jobid_to_bigint.sql
+common/V1.0.15__add_faxes_direction.sql
+common/V1.0.16__add_faxes_jobid_index.sql
+common/V1.0.17__enable_digital_signatures_by_default.sql
+common/V1.0.18__performance_indexes_2.sql
+bc/V1.0.19__bc_billingmaster_indexes.sql
+common/V1.0.20__widen_fax_destination_for_international_numbers.sql
+common/V1.0.21__serialize_missing_lab_routing_creation.sql
+common/V1.0.22__add_lab_routing_lock_audit_columns.sql
+on/V1.0.23__activate_legacy_consultation_services.sql
+common/V1.0.23.1__widen_email_config.sql
+common/V1.0.29__rename_placeholder_demo_clinic.sql
+common/V1.0.30__add_ocean_setting.sql
+common/V1.0.32__add_nrtf_tuning_fork_measurement_type.sql
+common/V1.0.33__aacp_provided_revised_reviewed_validation.sql
+on/V1.0.34__add_oma_uninsured_service_fees.sql
+common/V1.0.36__serialize_messenger_membership_changes.sql
+common/V1.0.39__track_automatic_mrp_routing.sql
+common/V1.0.40__widen_lab_labels.sql
+common/V1.0.41__rtl_provider_stamp_fields.sql
+common/V1.0.42__tickler_docs.sql
+common/V1.0.43__consultation_eform_lab_sources.sql
+common/V1.0.45__consultation_request_indexes.sql
+common/V1.0.46__field_note_report_privilege.sql
+common/V1.0.47__align_measurements_deleted_columns.sql
+common/V1.0.52__enforce_provider_signature_identity.sql
+common/V1.0.53__decode_diagnostic_description_apostrophes.sql
+common/V1.0.54__allow_dashboard_exclusion_history.sql
+common/V1.0.55__preserve_remittance_health_number_version.sql
+on/V1.0.56__preserve_claim_item_explanations.sql
+common/V1.0.57__preserve_rourke2020_immunization_notes.sql
+common/V1.0.58__preserve_on_behalf_lab_filing_comments.sql
+common/V1.0.59__archive_security_mfa_setting.sql
+common/V1.0.59.2__remove_patient_encounter_worksheet.sql
+bc/V1.0.59.3__restore_wcb_reference_codes.sql
+bc/V1.0.59.4__offer_current_bc_antenatal_record.sql
+common/V1.0.59.5__preserve_full_appointment_names.sql
+common/V1.0.59.6__align_clinical_text_and_status_collations.sql
+common/V1.0.59.7__reconcile_managed_performance_indexes.sql
+common/V1.0.59.8__widen_messagetbl_pdfattachment.sql
+common/V1.0.59.8.1__cds_import_ledger.sql
+common/V1.0.59.9__cds_upload_sessions.sql
+common/V1.0.59.10__cds_laboratory_results.sql
+common/V1.0.59.11__cds_contact_care_capacity.sql
+common/V1.0.59.12__cds_preflight_identity.sql
+common/V1.0.59.13__cds_import_review_history.sql
+common/V1.0.59.14__cds_native_preparation.sql
+common/V1.0.59.15__cds_file_verification_epoch.sql
+common/V1.0.59.16__cds_provider_lookup_indexes.sql
+common/V1.0.59.17__cds_review_source_provenance.sql
+common/V1.0.59.18__cds_medication_projection_safety.sql
+common/V1.0.59.19__cds_held_patient_lookup.sql
+common/V1.0.59.20__cds_identity_authority.sql
+common/V1.0.59.21__cds_note_unknown_observation_and_import_permission.sql
+common/V1.0.59.22__cds_alphanumeric_prevention_creator.sql
+common/V1.0.59.23__cds_report_content_precision.sql
+common/V1.0.59.24__cds_durable_resume_intent.sql
+common/V1.0.59.25__cds_review_kind_capacity.sql
+common/V1.0.59.26__cds_measurements_deleted_capacity.sql
+common/V1.0.59.27__preserve_oscar19_text_capacity.sql
+on/V1.0.59.28__preserve_oscar19_text_capacity.sql
+bc/V1.0.59.29__preserve_oscar19_text_capacity.sql
+common/V1.0.59.30__one_live_consent_per_type.sql
+bc/V1.0.59.31__restore_bcar2007_urine_culture_text.sql
+common/V1.0.59.32__preserve_native_archive_capacity.sql
+common/V1.0.59.33__audit_imported_billing_filenames.sql
+common/V1.0.59.34__preserve_unassigned_digital_signatures.sql
+common/V1.0.59.35__freeze_imported_signature_ownership.sql
+bc/V1.0.59.36__preserve_bc_history_amount.sql
+common/V1.0.59.37__rx_favorite_groups.sql
+common/V1.0.59.38__rx_submission_receipts.sql
+common/V1.0.59.39__rx_original_versions.sql
+common/V1.0.59.40__cds_native_field_baselines.sql
+common/V1.0.59.41__cds_export_ledger.sql
+common/V1.0.59.42__cds_export_artifact_attempts.sql
+common/V1.0.59.43__seed_admin_cds_import_permission.sql
+common/V1.0.59.44__index_cds_hrm_patient_scope.sql
+common/V1.0.59.45__cds_export_held_patients.sql
+common/V1.0.59.46__index_measurements_deleted_owners.sql
+common/V1.0.59.47__index_cds_laboratory_result_native_lab.sql
+common/V1.0.59.48__index_cds_import_unit_patient_id.sql
+common/V1.0.59.49__cds_export_attempt_checkpoint.sql
+common/V1.0.59.50__cds_preparation_payload_capacity.sql
+common/V1.0.59.50.1__index_historical_roster_provider_period.sql
+common/V1.0.59.50.2__ensure_historical_roster_lookup.sql
+on/V1.0.59.50.3__index_ohip_billing_file_owners.sql
+common/V1.0.59.56__preserve_medication_archive_history.sql
+common/V1.0.59.57__widen_bpmh_medication_history.sql
+common/V1.0.59.58__record_medication_components.sql
+common/V1.0.59.59__widen_medication_favorites.sql
+common/V1.0.59.60__widen_bpmh_note.sql
+common/V1.0.59.61__widen_prescription_method.sql
+common/V1.0.59.62__queue_lab_measurement_filing.sql
+common/V1.0.59.67__index_scratch_pad_provider_history.sql
+# Beta 11's widenings arrived from main (#6963) after 1.0.59.67 (#6959) had merged here. No release
+# shipped 1.0.59.67 without them, but a database built from a release/2026.08 snapshot in between has
+# run 1.0.59.67 and refuses these three: rebuild it from a published release (release notes).
+common/V1.0.59.63__widen_oscar_lab_fields.sql forward-merge
+on/V1.0.59.64__widen_oscar_billing_fields.sql forward-merge
+common/V1.0.59.65__finish_oscar_text_widening.sql forward-merge
+common/V1.0.59.69__record_teleplan_practitioners.sql
+bc/V1.0.59.70__seed_bc_billing_reference_data.sql
+common/V1.0.59.71__phone_number_columns_and_archive.sql
+common/V1.0.59.71.1__complete_adopted_phone_columns.sql
+common/V1_0_59_72__Convert_phone_numbers.java
+common/V1.0.59.73__record_eform_replacements.sql
+common/V1.0.59.74__record_reciprocal_relationships.sql
+common/V1.0.59.75__default_patient_program.sql
+common/V1.0.59.76__preserve_legacy_form_patient_details.sql
+common/V1.0.59.77__chartspace_layout.sql
+common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
+common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
+common/V1.0.59.80__add_clinical_programs.sql
+common/V1.0.59.82__account_mfa_attempts.sql
+common/V1.0.59.83__appointment_search.sql
+common/V1.0.59.84__widen_patient_alert.sql
+common/V1.0.59.85__mobile_authorizations.sql
+on/V1.0.59.86__oneid_identity_and_gateway_foundation.sql
+on/V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql

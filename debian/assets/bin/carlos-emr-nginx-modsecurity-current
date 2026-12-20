@@ -1,0 +1,12 @@
+#!/bin/sh
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# A reload reuses the nginx master's mapping; check the installed inode.
+set -eu
+
+pid=$(systemctl show --property=MainPID --value nginx.service)
+case "$pid" in ''|0|*[!0-9]*) exit 1 ;; esac
+library=$(readlink -e /usr/lib/x86_64-linux-gnu/libmodsecurity.so.3)
+inode=$(stat -Lc '%i' -- "$library")
+awk -v inode="$inode" -v library="$library" \
+    '"i" $5 == "i" inode && $6 == library && NF == 6 { mapped = 1 } END { exit !mapped }' \
+    "/proc/$pid/maps"

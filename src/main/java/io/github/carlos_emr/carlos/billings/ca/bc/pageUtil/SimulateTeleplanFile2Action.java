@@ -1,0 +1,89 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+
+package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/** Previews a Teleplan batch without changing billing or sequence state. */
+public class SimulateTeleplanFile2Action extends ActionSupport {
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletResponse response = ServletActionContext.getResponse();
+
+
+    public String execute() throws Exception {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)
+                || !(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null))) {
+            throw new SecurityException("Missing billing simulation privilege");
+        }
+
+        String provider = request.getParameter("providers");
+        if (provider == null || provider.isBlank()) return SUCCESS;
+        LocalDate from;
+        LocalDate through;
+        try {
+            from = optionalDate(request.getParameter("xml_vdate"));
+            through = optionalDate(request.getParameter("xml_appointment_date"));
+            if (through == null) through = optionalDate(request.getParameter("curDate"));
+            if (from != null && through != null && through.isBefore(from)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "The billing end date precedes the start date.");
+                return NONE;
+            }
+        } catch (DateTimeParseException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid billing date.");
+            return NONE;
+        }
+        String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
+        TeleplanSubmission submission = GenerateTeleplanFile2Action.newWriter().preview(loggedInInfo,
+                GenerateTeleplanFile2Action.selectedProviders(provider), dataCenterId, from, through);
+        request.setAttribute("TeleplanHtmlFile", submission.getHtmlFile());
+        return SUCCESS;
+    }
+
+    private static LocalDate optionalDate(String value) {
+        return value == null || value.isBlank() ? null : LocalDate.parse(value);
+    }
+}

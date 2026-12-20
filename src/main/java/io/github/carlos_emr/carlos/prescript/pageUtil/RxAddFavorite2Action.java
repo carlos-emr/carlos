@@ -1,0 +1,307 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+
+package io.github.carlos_emr.carlos.prescript.pageUtil;
+
+import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+
+import java.io.IOException;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+public final class RxAddFavorite2Action extends ActionSupport {
+    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletResponse response = ServletActionContext.getResponse();
+
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+
+    /**
+     * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
+     * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
+     * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
+     *
+     * A saved drug ({@code drugId}) is favourited without touching any stash; a staged card is chosen by
+     * its stable key in the named patient's stash; a missing, malformed or stale key is a 400.
+     *
+     * @return {@code success}, {@code NONE} after an error response, or {@code null} after a redirect
+     * @throws SecurityException when the caller may not write Rx for the patient
+     */
+    // All staged-card lookup and persistence shares the monitor used by edits and closes.
+    @SuppressWarnings("java:S2445")
+    public String execute()
+            throws IOException, ServletException {
+        // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
+        if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
+            return NONE;
+        }
+
+        if ("addFav2".equals(request.getParameter("parameterValue"))) {
+            return addFav2();
+        }
+
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "w", null)) {
+            throw new SecurityException("missing required sec object (_rx)");
+        }
+
+        // A saved drug is favourited without touching any stash, but only after authorising the
+        // patient that drug belongs to (#3908). A staged card is looked up by key in the named
+        // patient's stash, never the no-patient fallback, so a stale window cannot favourite
+        // another patient's draft (#3875).
+        if (!validFavoriteName(favoriteName)) return NONE;
+        if (this.getDrugId() != null) {
+            return favouriteSavedDrug(this.getDrugId(), favoriteName) ? "success" : NONE;
+        }
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+        if (bean == null) {
+            response.sendRedirect("error.html");
+            return null;
+        }
+
+        synchronized (bean) {
+            String providerNo = bean.getProviderNo();
+
+            // The rendered card's key remains stable when another window closes an earlier
+            // card. A positional stashId from an older page must never select a different drug.
+            int stashIndex;
+            try {
+                stashIndex = bean.getIndexFromRx(Integer.parseInt(request.getParameter("randomId")));
+            } catch (NumberFormatException _) {
+                stashIndex = -1;
+            }
+            if (stashIndex < 0 || stashIndex >= bean.getStashSize()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
+        }
+
+        return "success";
+    }
+
+    /**
+     * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
+     * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
+     * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
+     *
+     * The AJAX variant of {@link #execute()}: a staged card is chosen by its stash key ({@code randomId});
+     * a stale or malformed key is a 400.
+     *
+     * @return {@code NONE}, or {@code null} after a redirect
+     * @throws SecurityException when the caller may not write Rx for the patient
+     */
+    // A close in another window cannot move the selected card before it is copied.
+    @SuppressWarnings("java:S2445")
+    public String addFav2()
+            throws IOException {
+        // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
+        if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
+            return NONE;
+        }
+
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "w", null)) {
+            throw new SecurityException("missing required sec object (_rx)");
+        }
+
+        String randomId = request.getParameter("randomId");
+        String favoriteName = request.getParameter("favoriteName");
+        if (!validFavoriteName(favoriteName)) return NONE;
+        String drugIdStr = request.getParameter("drugId");
+        // Same rules as execute(): a saved drug only after authorising its patient (#3908); a staged
+        // card only from the named patient's stash (#3875).
+        if (drugIdStr != null) {
+            favouriteSavedDrug(drugIdStr, favoriteName);
+            return NONE;
+        }
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+        if (bean == null) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+        synchronized (bean) {
+            String providerNo = bean.getProviderNo();
+
+            int stashIndex;
+            try {
+                stashIndex = bean.getIndexFromRx(Integer.parseInt(randomId));
+            } catch (NumberFormatException _) {
+                stashIndex = -1;
+            }
+            if (stashIndex < 0) {
+                // No staged card carries this key (stale or malformed): favourite nothing.
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
+        }
+       
+        /*
+        request.setAttribute("BoxNoFillFirstLoad", "true");
+        MiscUtils.getLogger().debug("fill box no");
+        */
+        RxUtil.printStashContent(bean);
+
+        return NONE;
+    }
+
+    /**
+     * Adds a saved drug to the logged-in provider's favourites. The drug id is request input, so
+     * the drug is loaded first and the caller must hold the same write scope for its patient as the
+     * staged-favourite path (patient-level {@code _rx} write and record access): favourites copy the
+     * drug's name, dosing and instructions, and the page only offers the button to writers. A
+     * malformed id is a 400 and an unknown drug a 404.
+     *
+     * @param rawDrugId    the request's drug id
+     * @param favoriteName the favourite's name
+     * @return {@code true} when the favourite was added, {@code false} after an error response
+     * @throws IOException when an error response cannot be sent
+     * @throws SecurityException when the caller may not write Rx for the drug's patient
+     */
+    private boolean favouriteSavedDrug(String rawDrugId, String favoriteName) throws IOException {
+        if (rawDrugId == null || !rawDrugId.trim().matches("\\d{1,9}")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return false;
+        }
+        Drug drug = SpringUtils.getBean(DrugDao.class).find(Integer.parseInt(rawDrugId.trim()));
+        if (drug == null || drug.getDemographicId() == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return false;
+        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
+        return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+    }
+
+    private boolean saveFavorite(java.util.function.BooleanSupplier save) throws IOException {
+        try {
+            if (save.getAsBoolean()) return true;
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return false;
+        } catch (io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        } catch (io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException review) {
+            response.setHeader("X-Carlos-Rx-Review", "cds-reconciliation");
+            response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
+            return false;
+        } catch (Drug.InvalidDoseRangeException invalid) {
+            response.setHeader("X-Carlos-Rx-Review", "dose-range");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+    }
+
+
+    /** Called while the patient's stash is locked so checking and copying see one revision. */
+    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, String provider, String name) throws IOException {
+        String[] revisions = request.getParameterValues("draftRevision");
+        String[] acknowledgements = request.getParameterValues("calculationAck");
+        if (card.getPendingSubmission() != null || revisions == null || revisions.length != 1
+                || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0]) || acknowledgements == null || acknowledgements.length != 1
+                || !Integer.toString(card.getCalculationSequence()).equals(acknowledgements[0])) {
+            response.setHeader("X-Carlos-Rx-Review", "stale");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())) {
+            response.setHeader("X-Carlos-Rx-Review", "policy");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        if (card.getUnconfirmedDispenseUnit() != null) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        return saveFavorite(() -> card.AddToFavorites(provider, name));
+    }
+
+    private String drugId = null;
+    private String stashId = null;
+    private boolean validFavoriteName(String name) throws IOException {
+        if (name != null && !name.isBlank() && name.codePointCount(0, name.length()) <= 50) return true;
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return false;
+    }
+
+    private String favoriteName = null;
+    private String returnParams = null;
+
+    public String getDrugId() {
+        return (this.drugId);
+    }
+
+    @StrutsParameter
+    public void setDrugId(String drugId) {
+        this.drugId = drugId;
+    }
+
+    public String getStashId() {
+        return (this.stashId);
+    }
+
+    @StrutsParameter
+    public void setStashId(String stashId) {
+        this.stashId = stashId;
+    }
+
+    public String getFavoriteName() {
+        return (this.favoriteName);
+    }
+
+    @StrutsParameter
+    public void setFavoriteName(String favoriteName) {
+        this.favoriteName = favoriteName;
+    }
+
+    public String getReturnParams() {
+        if (this.returnParams == null) {
+            this.returnParams = "";
+        }
+        return (this.returnParams);
+    }
+}

@@ -1,0 +1,15 @@
+{
+  "table": "clinical_source_catalogue",
+  "engine": "TRUSTED_SOURCE_CATALOGUE",
+  "columns": [
+    {
+      "name": "catalogueSha256",
+      "type": "char(64)",
+      "nullable": "NO",
+      "charset": "ascii",
+      "collation": "ascii_bin",
+      "expression": "b9f0ef69bb8e9ae1efef8f48d3de3f757449bb4162cd19e8741db14417841840"
+    }
+  ],
+  "primaryKeyColumns": []
+}

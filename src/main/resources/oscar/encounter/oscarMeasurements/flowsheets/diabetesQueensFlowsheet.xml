@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-2.0-or-later
+-->
+<flowsheet name="diab3" ds_rules="diab.drl" is_universal="true" display_name="CDM Indicators">
+    <indicator key="HIGH" colour="#800517" />
+    <indicator key="LOW" colour="#800517" />
+
+    <header display_name="Glycemic Control">
+        <item measurement_type="A1C" display_name="A1C" guideline="Target &lt;= 7.0%" graphable="yes" value_name="A1C">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&gt; 7" />
+                </rule>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" value="&lt; 2" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="AHGM" display_name="Anti-Hyperglycemic Medication" guideline="Review oral agents and non-insulin therapy" graphable="no" value_name="Reviewed" />
+        <item measurement_type="INSL" display_name="Insulin Therapy" guideline="Review insulin regimen and dosing" graphable="no" value_name="Using Insulin" />
+        <item measurement_type="SMBG" display_name="Self-Monitoring Blood Glucose" guideline="Review home blood glucose monitoring" graphable="no" value_name="Monitoring" />
+        <item measurement_type="HYPE" display_name="Hypoglycemic Episodes" guideline="Episodes since previous assessment" graphable="yes" value_name="Episodes">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" param="HYPE" value="&gt;0" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="HYPM" display_name="Hypoglycemia Management" guideline="Review recognition and treatment plan" graphable="no" value_name="Reviewed" />
+        <item measurement_type="DTYP" display_name="Diabetes Type" guideline="Type 1 or Type 2" graphable="no" value_name="Type" />
+    </header>
+
+    <header display_name="Cardiovascular">
+        <item measurement_type="BP" display_name="BP" guideline="Target &lt; 130/80 mmHg" graphable="yes" value_name="BP" ds_rules="diab-BP.drl" />
+        <item measurement_type="WT" display_name="Weight" guideline="Track weight trends in kilograms" graphable="yes" value_name="Weight" />
+        <item measurement_type="HT" display_name="Height" guideline="Record standing height in centimetres" graphable="yes" value_name="Height" />
+        <item measurement_type="BMI" display_name="BMI" guideline="Target 18.5 to 24.9 kg/m&lt;sup&gt;2&lt;/sup&gt;" graphable="yes" value_name="BMI">
+            <ruleset>
+                <rule indicationColor="LOW">
+                    <condition type="getDataAsDouble" param="BMI" value="&lt;18.5" />
+                </rule>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" param="BMI" value="&gt;24.9" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="WAIS" display_name="Waist Circumference" guideline="Target &lt; 102 cm male, &lt; 88 cm female" graphable="yes" value_name="Waist" />
+        <item measurement_type="LDL" display_name="LDL" guideline="Target &lt;= 2.0 mmol/L" graphable="yes" value_name="LDL">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" param="LDL" value="&gt;2" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="TCHD" display_name="Total Cholesterol / HDL Ratio" guideline="Target &lt;= 4.0" graphable="yes" value_name="TC/HDL">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="getDataAsDouble" param="TCHD" value="&gt;4" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="LMED" display_name="Lipid-Lowering Therapy" guideline="Review statin or lipid medication use" graphable="no" value_name="On Therapy" />
+    </header>
+
+    <header display_name="Renal">
+        <item measurement_type="AORA" display_name="ACE-I or ARB Therapy" guideline="Assess renal protective therapy" graphable="no" value_name="On Therapy" />
+        <item measurement_type="ACR" display_name="Urine Albumin-to-Creatinine Ratio" guideline="Target &lt;= 2.0 male, &lt;= 2.8 female" graphable="yes" value_name="ACR">
+            <ruleset>
+                <rule indicationColor="HIGH">
+                    <condition type="isMale" value="true" />
+                    <condition type="getDataAsDouble" param="ACR" value="&gt;2.0" />
+                </rule>
+                <rule indicationColor="HIGH">
+                    <condition type="isFemale" value="true" />
+                    <condition type="getDataAsDouble" param="ACR" value="&gt;2.8" />
+                </rule>
+            </ruleset>
+        </item>
+        <item measurement_type="EGFR" display_name="eGFR" guideline="Monitor estimated glomerular filtration rate" graphable="yes" value_name="eGFR" />
+    </header>
+
+    <header display_name="Eyes">
+        <item measurement_type="EYEE" display_name="Dilated Eye Exam" guideline="Complete dilated retinal exam as scheduled" graphable="no" value_name="Exam Done" />
+        <item measurement_type="RETI" display_name="Retinopathy Assessment" guideline="Document diabetic retinopathy findings" graphable="no" value_name="Assessed" />
+    </header>
+
+    <header display_name="Dental">
+        <item measurement_type="DESM" display_name="Dental Exam" guideline="Assess routine preventive dental care" graphable="no" value_name="Exam Done" />
+    </header>
+
+    <header display_name="Neuropathy">
+        <item measurement_type="EDGI" display_name="Autonomic Neuropathy" guideline="Screen for gastrointestinal or autonomic symptoms" graphable="no" value_name="Present" />
+        <item measurement_type="PANE" display_name="Painful Neuropathy" guideline="Screen for neuropathic pain symptoms" graphable="no" value_name="Present" />
+        <item measurement_type="EDF" display_name="Erectile Dysfunction" guideline="Screen for erectile dysfunction" graphable="no" value_name="Present" />
+    </header>
+
+    <header display_name="Feet">
+        <item measurement_type="FTE" display_name="Foot Exam" guideline="Inspect feet for ulcers, deformity, and pulses" graphable="no" value_name="Normal" />
+        <item measurement_type="FTLS" display_name="Neurological exam: 10g monofilament" guideline="Assess protective foot sensation using a 10g monofilament" graphable="no" value_name="Normal" />
+        <item measurement_type="NRTF" display_name="Neurological exam: 128Hz tuning fork D1" guideline="Assess vibratory sensation at the first toe using a 128 Hz tuning fork" graphable="no" value_name="Normal" />
+    </header>
+
+    <header display_name="Psychosocial">
+        <item measurement_type="DEPR" display_name="Depression Screening" guideline="Screen for depressive symptoms annually or as indicated" graphable="no" value_name="Screened" />
+        <item measurement_type="FICO" display_name="Financial Concerns" guideline="Assess financial barriers to diabetes care" graphable="no" value_name="Reviewed" />
+        <item measurement_type="DRCO" display_name="Drug Coverage" guideline="Review prescription medication insurance coverage" graphable="no" value_name="Covered" />
+        <item measurement_type="OTCO" display_name="Other Psychosocial Concerns" guideline="Document additional social or support needs" graphable="no" value_name="Reviewed" />
+    </header>
+
+    <header display_name="Lifestyle">
+        <item measurement_type="EDND" display_name="Diabetes Nutrition Education" guideline="Review individualized diabetes meal planning" graphable="no" value_name="Completed" />
+        <item measurement_type="EDDD" display_name="Diabetes Diet Discussion" guideline="Discuss dietary intake and carbohydrate balance" graphable="no" value_name="Discussed" />
+        <item measurement_type="EXE" display_name="Physical Activity" guideline="Review regular aerobic and resistance exercise" graphable="no" value_name="Reviewed" />
+        <item measurement_type="SKST" display_name="Smoking Status" guideline="Document current tobacco smoking status" graphable="no" value_name="Smoker" />
+        <item measurement_type="POSK" display_name="Packs Smoked Per Day" guideline="Record average cigarette packs smoked per day" graphable="yes" value_name="Packs/day" />
+        <item measurement_type="MCCS" display_name="Smoking Cessation Counselling" guideline="Provide motivational counselling for tobacco cessation" graphable="no" value_name="Completed" />
+        <item measurement_type="SUAB" display_name="Substance Use Assessment" guideline="Screen for alcohol or substance use concerns" graphable="no" value_name="Reviewed" />
+        <item measurement_type="CGSD" display_name="Collaborative Goal Setting" guideline="Document patient-centered self-management goals" graphable="no" value_name="Goal" />
+    </header>
+
+    <measurement type="BCTR" typeDesc="Blood Glucose Meter Comparison" typeDisplayName="Meter Accuracy Check" measuringInstrc="Record whether home meter matches laboratory glucose within acceptable range">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EDF" typeDesc="Erectile Dysfunction" typeDisplayName="Erectile Dysfunction" measuringInstrc="Indicate Yes or No for erectile dysfunction symptoms">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="PANE" typeDesc="Painful Neuropathy" typeDisplayName="Painful Neuropathy" measuringInstrc="Indicate Yes or No for painful peripheral neuropathy">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EDGI" typeDesc="Autonomic Neuropathy" typeDisplayName="Autonomic Neuropathy" measuringInstrc="Indicate Yes or No for autonomic or gastrointestinal neuropathy symptoms">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="DTYP" typeDesc="Diabetes Type" typeDisplayName="Diabetes Type" measuringInstrc="Enter 1 for Type 1 diabetes or 2 for Type 2 diabetes">
+        <validationRule name="Diabetes Type (1 or 2)" regularExp="1|2" />
+    </measurement>
+    <measurement type="LETH" typeDesc="Lethargy Assessment" typeDisplayName="Lethargy" measuringInstrc="Indicate Yes or No for persistent fatigue or lethargy">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="DEPR" typeDesc="Depression Screening" typeDisplayName="Depression" measuringInstrc="Indicate Yes or No for positive depression screen">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="HYPM" typeDesc="Hypoglycemia Management" typeDisplayName="Hypoglycemia Management" measuringInstrc="Indicate Yes or No when hypoglycemia prevention and treatment are reviewed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="INSL" typeDesc="Insulin Therapy" typeDisplayName="Insulin Therapy" measuringInstrc="Indicate Yes or No for active insulin use">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="ECG" typeDesc="Electrocardiogram" typeDisplayName="ECG" measuringInstrc="Indicate Yes or No when resting electrocardiogram is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="STRE" typeDesc="Cardiac Stress Test" typeDisplayName="Stress Test" measuringInstrc="Indicate Yes or No when cardiac stress testing is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="A1C" typeDesc="Hemoglobin A1C" typeDisplayName="A1C" measuringInstrc="Enter hemoglobin A1C percentage (range 0 to 50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="FBS" typeDesc="Fasting Blood Glucose" typeDisplayName="Fasting Blood Glucose" measuringInstrc="Enter fasting plasma glucose in mmol/L (range 0 to 50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="FBPC" typeDesc="Two-Hour Postprandial Glucose" typeDisplayName="2-Hour Postprandial Glucose" measuringInstrc="Enter two-hour postprandial blood glucose in mmol/L (range 0 to 50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="LDL" typeDesc="Low-Density Lipoprotein Cholesterol" typeDisplayName="LDL" measuringInstrc="Enter LDL cholesterol in mmol/L (range 0.5 to 10)">
+        <validationRule name="Numeric Value: 0.5 to 10" maxValue="10" minValue="0.5" isNumeric="1" />
+    </measurement>
+    <measurement type="HDL" typeDesc="High-Density Lipoprotein Cholesterol" typeDisplayName="HDL" measuringInstrc="Enter HDL cholesterol in mmol/L (range 0.4 to 12)">
+        <validationRule name="Numeric Value: 0.4 to 12.0" maxValue="12" minValue="0.4" isNumeric="1" />
+    </measurement>
+    <measurement type="TCHD" typeDesc="Total Cholesterol to HDL Ratio" typeDisplayName="TC/HDL Ratio" measuringInstrc="Enter total cholesterol to HDL ratio (range 0 to 50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="TG" typeDesc="Serum Triglycerides" typeDisplayName="Triglycerides" measuringInstrc="Enter fasting triglycerides in mmol/L (range 0 to 50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="ACR" typeDesc="Urine Albumin-to-Creatinine Ratio" typeDisplayName="Albumin-to-Creatinine Ratio" measuringInstrc="Enter urine albumin-to-creatinine ratio in mg/mmol (range 0 to 300)">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="EGFR" typeDesc="Estimated Glomerular Filtration Rate" typeDisplayName="eGFR" measuringInstrc="Enter eGFR in mL/min/1.73m2 (range 0 to 500)">
+        <validationRule name="Numeric Value: 0 to 500" maxValue="500" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="SCR" typeDesc="Serum Creatinine" typeDisplayName="Serum Creatinine" measuringInstrc="Enter serum creatinine in umol/L (range 0 to 1200)">
+        <validationRule name="Numeric Value: 0 to 1200" maxValue="1200" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="AST" typeDesc="Aspartate Aminotransferase" typeDisplayName="AST" measuringInstrc="Enter serum AST in U/L (range 0 to 5000)">
+        <validationRule name="Numeric Value: 0 to 5000" maxValue="5000" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="ALT" typeDesc="Alanine Aminotransferase" typeDisplayName="ALT" measuringInstrc="Enter serum ALT in U/L (range 0 to 5000)">
+        <validationRule name="Numeric Value: 0 to 5000" maxValue="5000" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="SMBG" typeDesc="Self-Monitoring Blood Glucose" typeDisplayName="Self-Monitoring Blood Glucose" measuringInstrc="Indicate Yes or No for home blood glucose monitoring">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="HYPE" typeDesc="Hypoglycemic Episodes" typeDisplayName="Hypoglycemic Episodes" measuringInstrc="Enter count of hypoglycemic episodes since last visit (range 0 to 2500)">
+        <validationRule name="Numeric Value: 0 to 2500" maxValue="2500" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="BP" typeDesc="Blood Pressure" typeDisplayName="Blood Pressure" measuringInstrc="Enter seated systolic/diastolic blood pressure as nnn/nnn mmHg">
+        <validationRule name="Blood Pressure" regularExp="[0-9]{2,3}/{1}[0-9]{2,3}" />
+    </measurement>
+    <measurement type="HT" typeDesc="Standing Height" typeDisplayName="Height" measuringInstrc="Enter standing height in centimetres (range 0 to 300)">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="WT" typeDesc="Body Weight" typeDisplayName="Weight" measuringInstrc="Enter body weight in kilograms (range 0 to 300)">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="BMI" typeDesc="Body Mass Index" typeDisplayName="Body Mass Index" measuringInstrc="Enter body mass index in kg/m2 (range 0 to 100)">
+        <validationRule name="Numeric Value: 0 to 100" maxValue="100" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="WAIS" typeDesc="Waist Circumference" typeDisplayName="Waist Circumference" measuringInstrc="Enter waist circumference in centimetres (range 40 to 500)">
+        <validationRule name="Numeric Value: 40 to 500" maxValue="500" minValue="40" isNumeric="1" />
+    </measurement>
+    <measurement type="WHR" typeDesc="Waist-to-Hip Ratio" typeDisplayName="Waist-to-Hip Ratio" measuringInstrc="Enter waist-to-hip ratio (range 0 to 5)">
+        <validationRule name="Numeric Value: 0 to 5" maxValue="5" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="SKST" typeDesc="Smoking Status" typeDisplayName="Smoking Status" measuringInstrc="Indicate Yes or No for current tobacco smoking">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="POSK" typeDesc="Packs Smoked Per Day" typeDisplayName="Packs Per Day" measuringInstrc="Enter average cigarette packs smoked per day (range 0 to 50)">
+        <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="RETI" typeDesc="Diabetic Retinopathy Assessment" typeDisplayName="Retinopathy" measuringInstrc="Indicate Yes or No for diabetic retinopathy assessment">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EYEE" typeDesc="Dilated Eye Examination" typeDisplayName="Dilated Eye Exam" measuringInstrc="Indicate Yes or No when a dilated retinal examination is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="CRCL" typeDesc="Creatinine Clearance" typeDisplayName="Creatinine Clearance" measuringInstrc="Enter estimated creatinine clearance in mL/min (range 0 to 300)">
+        <validationRule name="Numeric Value: 0 to 300" maxValue="300" minValue="0" isNumeric="1" />
+    </measurement>
+    <measurement type="FTE" typeDesc="Comprehensive Foot Examination" typeDisplayName="Foot Exam" measuringInstrc="Indicate Yes or No when comprehensive foot examination is normal">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="FTLS" typeDesc="Neurological exam: 10g monofilament" typeDisplayName="Neurological exam: 10g monofilament" measuringInstrc="Indicate Yes or No for normal 10g monofilament protective foot sensation">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="NRTF" typeDesc="Neurological exam: 128Hz tuning fork D1" typeDisplayName="Neurological exam: 128Hz tuning fork D1" measuringInstrc="Indicate Yes or No for normal 128 Hz tuning fork vibratory sensation at the first toe">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="FGLC" typeDesc="Fasting Meter and Lab Comparison" typeDisplayName="Fasting Meter Comparison" measuringInstrc="Indicate Yes or No when meter reading is within 20 percent of laboratory glucose">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="DMME" typeDesc="Diabetes Self-Management Education" typeDisplayName="Diabetes Education" measuringInstrc="Indicate Yes or No when diabetes self-management education is reviewed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EDNL" typeDesc="Lipid Nutrition Education" typeDisplayName="Lipid Nutrition Education" measuringInstrc="Indicate Yes or No when lipid-focused nutrition counselling is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EDND" typeDesc="Diabetes Nutrition Education" typeDisplayName="Diabetes Nutrition Education" measuringInstrc="Indicate Yes or No when diabetes nutrition counselling is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EDDD" typeDesc="Diabetes Diet Discussion" typeDisplayName="Diabetes Diet Discussion" measuringInstrc="Indicate Yes or No when dietary habits and meal planning are discussed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="MCCN" typeDesc="Motivational Counselling for Nutrition" typeDisplayName="Nutrition Counselling" measuringInstrc="Indicate Yes or No when motivational nutrition counselling is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="MCCE" typeDesc="Motivational Counselling for Exercise" typeDisplayName="Exercise Counselling" measuringInstrc="Indicate Yes or No when motivational exercise counselling is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="MCCS" typeDesc="Motivational Counselling for Smoking Cessation" typeDisplayName="Smoking Cessation Counselling" measuringInstrc="Indicate Yes or No when smoking cessation counselling is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="MCCO" typeDesc="Motivational Counselling Other" typeDisplayName="Other Motivational Counselling" measuringInstrc="Indicate Yes or No when other motivational lifestyle counselling is completed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="CGSD" typeDesc="Collaborative Goal Setting" typeDisplayName="Collaborative Goal Setting" measuringInstrc="Record collaborative diabetes self-management goal">
+        <validationRule name="No Validations" />
+    </measurement>
+    <measurement type="SMCD" typeDesc="Self-Management Challenges" typeDisplayName="Self-Management Challenges" measuringInstrc="Record patient-identified barriers to diabetes self-management">
+        <validationRule name="No Validations" />
+    </measurement>
+    <measurement type="ASAU" typeDesc="Aspirin Therapy" typeDisplayName="ASA Use" measuringInstrc="Indicate Yes or No for daily acetylsalicylic acid therapy">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="FICO" typeDesc="Financial Concerns" typeDisplayName="Financial Concerns" measuringInstrc="Indicate Yes or No when financial barriers to care are identified">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="DRCO" typeDesc="Drug Coverage" typeDisplayName="Drug Coverage" measuringInstrc="Indicate Yes or No for prescription medication coverage">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="OTCO" typeDesc="Other Psychosocial Concerns" typeDisplayName="Other Psychosocial Concerns" measuringInstrc="Indicate Yes or No when additional psychosocial needs are reviewed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="AHGM" typeDesc="Anti-Hyperglycemic Medication" typeDisplayName="Anti-Hyperglycemic Medication" measuringInstrc="Indicate Yes or No when non-insulin anti-hyperglycemic therapy is reviewed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="SUAB" typeDesc="Substance Use Assessment" typeDisplayName="Substance Use" measuringInstrc="Indicate Yes or No when alcohol or substance use is assessed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="DESM" typeDesc="Preventive Dental Examination" typeDisplayName="Dental Exam" measuringInstrc="Indicate Yes or No when preventive dental examination is up to date">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="LMED" typeDesc="Lipid-Lowering Therapy" typeDisplayName="Lipid-Lowering Therapy" measuringInstrc="Indicate Yes or No for active lipid-lowering medication">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="AORA" typeDesc="ACE Inhibitor or ARB Therapy" typeDisplayName="ACE-I or ARB" measuringInstrc="Indicate Yes or No for ACE inhibitor or ARB therapy">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="SKD" typeDesc="Sick-Day Management Plan" typeDisplayName="Sick-Day Plan" measuringInstrc="Indicate Yes or No when diabetes sick-day medication plan is reviewed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+    <measurement type="EXE" typeDesc="Physical Activity Assessment" typeDisplayName="Physical Activity" measuringInstrc="Indicate Yes or No when weekly physical activity goals are reviewed">
+        <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
+    </measurement>
+</flowsheet>

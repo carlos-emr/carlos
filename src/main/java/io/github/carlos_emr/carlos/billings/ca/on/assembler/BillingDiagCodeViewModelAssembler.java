@@ -1,0 +1,266 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.on.assembler;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchAjaxViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeUpdateViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnDiagDescriptionViewModel;
+import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+
+/**
+ * Shared assembler for the four dx-code (ICD-9 diagnostic code) JSPs:
+ * {@code billingDigSearch.jsp}, {@code billingDigSearchAjax.jsp},
+ * {@code billingDigUpdate.jsp}, {@code billingON_dx_desc.jsp}.
+ * All four hit {@link DiagnosticCodeDao}; this assembler owns the four
+ * inline {@code SpringUtils.getBean(DiagnosticCodeDao)} lookups the JSPs
+ * used to perform for reads.
+ *
+ * <p>Each page picks up its specific result via a dedicated assemble
+ * method ({@link #assembleSearch}, {@link #assembleAjax},
+ * {@link #assembleUpdate}, {@link #assembleDescription}); the row shapes
+ * are page-specific so each gets its own view model.</p>
+ *
+ * @since 2026-04-26
+ */
+@org.springframework.stereotype.Service
+public class BillingDiagCodeViewModelAssembler {
+
+    private static final int MAX_AJAX_SUGGESTIONS = 20;
+    private static final int MIN_AJAX_TERM_LENGTH = 2;
+    private static final int DESC_TRUNCATE_LEN = 32;
+    private static final String EN_DASH = "–";
+
+    /**
+     * Pattern matching the legacy
+     * {@code document.forms[N].elements['x'].value} JS-path string the
+     * billing-form callers pass via the {@code name2} parameter. Captures
+     * the form index and element name. Element names may contain dots
+     * (e.g. {@code pref.default_dx_code}).
+     */
+    private static final Pattern NAME2_PATTERN = Pattern.compile(
+            "^document\\.forms\\[(\\d+)\\]\\.elements\\['([a-zA-Z0-9_.]+)'\\]\\.value$");
+
+    private final DiagnosticCodeDao diagnosticCodeDao;
+
+    public BillingDiagCodeViewModelAssembler(DiagnosticCodeDao diagnosticCodeDao) {
+        this.diagnosticCodeDao = diagnosticCodeDao;
+    }
+
+    /**
+     * Search dispatch for {@code billingDigSearch.jsp}. The legacy JSP's
+     * input is searched as a whole: code prefixes use {@link DiagnosticCodeDao#searchCode},
+     * while descriptions (including their digits) use {@link DiagnosticCodeDao#searchText}.
+     *
+     * @param coderange numeric-prefix dropdown value (0-9)
+     * @param codedesc free-text description input
+     */
+    public BillingDiagCodeSearchViewModel assembleSearch(String coderange, String codedesc) {
+        return assembleSearch(coderange, codedesc, null);
+    }
+
+    /**
+     * Search dispatch with optional {@code name2} callback path. Parses
+     * the legacy {@code document.forms[N].elements['x'].value} pattern so
+     * the JSP can render targeted-write JS via EL instead of an inline
+     * scriptlet regex.
+     *
+     * @param coderange numeric-prefix dropdown value (0-9)
+     * @param codedesc free-text description input
+     * @param name2 raw JS path the billing-form caller wants the popup to
+     *              write back to; null/empty when not provided
+     */
+    public BillingDiagCodeSearchViewModel assembleSearch(String coderange, String codedesc, String name2) {
+        String input = decideInput(coderange, codedesc);
+        Map<String, String> deduped = new LinkedHashMap<>();
+        String term = input.trim();
+        if (!term.isEmpty()) {
+            // Digits inside a description belong to the description, not a second code-prefix query.
+            boolean codeQuery = isCodePrefix(term);
+            addDistinct(deduped, codeQuery
+                    ? diagnosticCodeDao.searchCode(term + "%")
+                    : diagnosticCodeDao.searchText("%" + term + "%"));
+        }
+
+        List<BillingDiagCodeSearchViewModel.DxRow> rows = new ArrayList<>();
+        for (Map.Entry<String, String> e : deduped.entrySet()) {
+            rows.add(new BillingDiagCodeSearchViewModel.DxRow(e.getKey(), e.getValue()));
+        }
+        BillingDiagCodeSearchViewModel.Builder b = BillingDiagCodeSearchViewModel.builder().rows(rows);
+        if (rows.isEmpty()) {
+            b.noMatch(true);
+        } else if (rows.size() == 1) {
+            b.autoSelect(true)
+                    .autoSelectCode(rows.get(0).code())
+                    .autoSelectDesc(rows.get(0).description());
+        }
+        applyName2(b, name2);
+        return b.build();
+    }
+
+    /**
+     * Parse {@code name2} into form-index + element-name and stamp the
+     * builder. Mirrors the legacy {@code billingDigSearch.jsp} scriptlet
+     * exactly, including the truncated-warning log on parse failure.
+     */
+    private static void applyName2(BillingDiagCodeSearchViewModel.Builder b, String name2) {
+        if (name2 == null) {
+            return;
+        }
+        b.name2(name2);
+        Matcher m = NAME2_PATTERN.matcher(name2);
+        if (m.matches()) {
+            b.targetFormIdx(m.group(1));
+            b.targetElement(m.group(2));
+        } else if (!name2.isEmpty()) {
+            String truncated = name2.length() > 120 ? name2.substring(0, 120) + "..." : name2;
+            MiscUtils.getLogger().warn(
+                    "billingDigSearch.jsp: 'name2' did not match expected JS path format: {} (length={})",
+                    truncated, name2.length());
+            b.name2ParseError(true);
+        }
+    }
+
+    /**
+     * Autocomplete suggestions for {@code billingDigSearchAjax.jsp}.
+     * The legacy JSP dispatched on {@code Character.isDigit(term.charAt(0))} —
+     * digit-prefix terms hit code search, otherwise description search.
+     */
+    public BillingDiagCodeSearchAjaxViewModel assembleAjax(String term) {
+        if (term == null) term = "";
+        term = term.trim();
+        if (term.length() < MIN_AJAX_TERM_LENGTH) {
+            return BillingDiagCodeSearchAjaxViewModel.builder().build();
+        }
+        List<DiagnosticCode> results;
+        if (Character.isDigit(term.charAt(0))) {
+            results = diagnosticCodeDao.searchCode(term + "%");
+        } else {
+            results = diagnosticCodeDao.searchText(term);
+        }
+        if (results == null) {
+            return BillingDiagCodeSearchAjaxViewModel.builder().build();
+        }
+
+        List<BillingDiagCodeSearchAjaxViewModel.Suggestion> out = new ArrayList<>();
+        int limit = Math.min(results.size(), MAX_AJAX_SUGGESTIONS);
+        for (int i = 0; i < limit; i++) {
+            DiagnosticCode dc = results.get(i);
+            String code = dc.getDiagnosticCode() == null ? "" : dc.getDiagnosticCode();
+            String desc = dc.getDescription() == null ? "" : dc.getDescription();
+            out.add(new BillingDiagCodeSearchAjaxViewModel.Suggestion(
+                    code, code + " " + EN_DASH + " " + desc, code, desc));
+        }
+        return BillingDiagCodeSearchAjaxViewModel.builder().suggestions(out).build();
+    }
+
+    /**
+     * Description-edit result for {@code billingDigUpdate.jsp}. The action
+     * layer performs the mutation before handing this assembler the outcome.
+     */
+    public BillingDiagCodeUpdateViewModel assembleUpdate(boolean error) {
+        return BillingDiagCodeUpdateViewModel.builder().error(error).build();
+    }
+
+    /**
+     * Single-row description lookup for {@code billingON_dx_desc.jsp}.
+     * Truncates to {@value #DESC_TRUNCATE_LEN} chars + "..." when longer.
+     */
+    public BillingOnDiagDescriptionViewModel assembleDescription(String diagnosticCode) {
+        if (diagnosticCode == null || diagnosticCode.isEmpty()) {
+            return BillingOnDiagDescriptionViewModel.builder().build();
+        }
+        String description = "";
+        for (DiagnosticCode result : diagnosticCodeDao.findByDiagnosticCode(diagnosticCode)) {
+            if (result.getDescription() != null) {
+                description = result.getDescription().trim();
+            }
+        }
+        // Legacy JSP truncated only when length > 32.
+        String rendered = description;
+        if (!rendered.isEmpty() && rendered.length() > DESC_TRUNCATE_LEN) {
+            rendered = rendered.substring(0, DESC_TRUNCATE_LEN) + "...";
+        }
+        return BillingOnDiagDescriptionViewModel.builder().description(rendered).build();
+    }
+
+    /**
+     * Pick which of the two inputs the user actually used:
+     * {@code codedesc} (free-text) wins over {@code coderange} (numeric
+     * dropdown). Mirrors the legacy JSP's branch.
+     */
+    private static String decideInput(String coderange, String codedesc) {
+        if (codedesc == null) {
+            return coderange == null ? "" : coderange;
+        }
+        if (codedesc.isEmpty()) {
+            return coderange == null ? "" : coderange;
+        }
+        return codedesc;
+    }
+
+    /** Recognizes up to two ASCII letters, required digits, and an optional decimal suffix in linear time. */
+    private static boolean isCodePrefix(String term) {
+        int position = 0;
+        while (position < term.length() && position < 2 && isAsciiLetter(term.charAt(position))) {
+            position++;
+        }
+        int digitStart = position;
+        position = skipDigits(term, position);
+        if (position == digitStart) return false;
+        if (position < term.length() && term.charAt(position) == '.') {
+            position = skipDigits(term, position + 1);
+        }
+        return position == term.length();
+    }
+
+    private static boolean isAsciiLetter(char character) {
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
+    }
+
+    private static int skipDigits(String term, int position) {
+        while (position < term.length() && term.charAt(position) >= '0' && term.charAt(position) <= '9') {
+            position++;
+        }
+        return position;
+    }
+
+    private static void addDistinct(Map<String, String> deduped, List<DiagnosticCode> results) {
+        if (results == null) return;
+        for (DiagnosticCode r : results) {
+            String code = r.getDiagnosticCode() == null ? "" : r.getDiagnosticCode();
+            if (code.isEmpty()) continue;
+            String desc = r.getDescription() == null ? "" : r.getDescription().trim();
+            deduped.putIfAbsent(code, desc);
+        }
+    }
+
+}
