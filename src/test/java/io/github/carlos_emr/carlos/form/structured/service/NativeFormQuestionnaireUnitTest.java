@@ -98,6 +98,68 @@ class NativeFormQuestionnaireUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"unmarked", "regional_v2", "previous-2026"})
+    void verifiesEachManifestHistoryAgainstItsOwnQuestionnaire(String suffix) throws IOException {
+        var legacy = JSON.readTree(LEGACY);
+        var history = "assets/history-" + suffix + ".json";
+        var resourcePath = "assets/questionnaire-" + suffix + ".json";
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}", history, LEGACY));
+        assets.put("assets/workflow.json", """
+                {"sourceSpecificHistory":{"previous":"%s"}}
+                """.formatted(history));
+        var primary = resource(TEMPLATE);
+        var alternate = primary.deepCopy().put("url", primary.path("url").asText() + "-" + suffix);
+        var resources = new HashMap<>(Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(primary)));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, resources))
+                .isInstanceOf(IOException.class).hasMessageContaining("Missing");
+        resources.put(resourcePath, resources.get(NativeQuestionnaire.PRIMARY));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, resources))
+                .isInstanceOf(IOException.class).hasMessageContaining("identity");
+        resources.put(resourcePath, JSON.writeValueAsBytes(alternate));
+        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, assets, resources)).isEqualTo(legacy);
+        assertThat(JSON.readTree(assets.get(history))).isEqualTo(legacy);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"numeric", "", "other/v1", "unknown.more"})
+    void rejectsReservedOrMalformedHistoricalSuffixes(String suffix) throws IOException {
+        var legacy = JSON.readTree(LEGACY);
+        var assets = Map.of("assets/history-" + suffix + ".json", LEGACY, NativeFormRequirements.ASSET, "{}");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("historical layout name");
+    }
+
+    @Test
+    void requiresAnExactWorkflowAndPresentationInventoryWithoutRequiringItOfEarlyArchives() throws IOException {
+        var legacy = JSON.readTree(LEGACY);
+        var assets = new HashMap<>(Map.of("assets/history-unmarked.json", LEGACY));
+        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of())).isSameAs(legacy);
+        assets.put(NativeFormRequirements.ASSET, "{}");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("unbound alternate");
+        assets.remove("assets/history-unmarked.json");
+        assets.put("assets/presentation-unmarked.json", "{}");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("presentation");
+        assets.remove("assets/presentation-unmarked.json");
+        assets.put("assets/workflow.json", """
+                {"storedPages":{"1":"assets/numeric-pages.json"}}
+                """);
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("unbound alternate");
+    }
+
+    @Test
+    void rejectsUnboundAlternateGeometryAndIgnoresUnrelatedImageNames() throws IOException {
+        var legacy = JSON.readTree(LEGACY);
+        var assets = new HashMap<>(Map.of("assets/geometry-unmarked.json", "{}", NativeGeometry.ASSET, "{}"));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+                .isInstanceOf(IOException.class).hasMessageContaining("Unbound Questionnaire geometry");
+        var images = Map.of("assets/history-logo.png", "history", "assets/geometry-icon.png", "geometry");
+        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, images, Map.of())).isSameAs(legacy);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"0.4.0", "0.4.1", "2.1.0"})
     void onlyDistinctVerifiedArchivePinsPermitEarlyQuestionnaires(String release, @TempDir Path root) throws Exception {
         var folder = root.resolve("sample");

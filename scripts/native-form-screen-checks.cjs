@@ -103,13 +103,15 @@ function load(dir) {
         else if (name.endsWith('.png')) assets.set(name, 'data:image/png;base64,' + bytes.toString('base64'));
         else assets.set(name, true);
     }
-    return [...guideVariants(assets).values()].map(variant => screensForLayout(manifest, variant));
+    return [...guideVariants(assets, manifest)].map(([name, variant]) => ({
+        screens: screensForLayout(variant),
+        source: name.startsWith('assets/history-') ? name : undefined
+    }));
 }
 
-function screensForLayout(manifest, assets) {
+function screensForLayout(assets) {
     const definition = assets.get('form.json');
     const model = Definition.load(definition);
-    assert.equal(definition.id, manifest.id);
     const workflow = assets.get('assets/workflow.json');
     const paged = workflow?.pages?.every(page => Array.isArray(page.controls));
     const expected = new Map();
@@ -645,11 +647,11 @@ async function run(dirs) {
     assert.doesNotMatch('A < 4 mm or > 12 mm', artifact);
     const browser = await launchBrowser({chromePath: process.env.CHROME_PATH});
     try {
-        for (const dir of dirs) for (const screens of load(dir)) {
+        for (const dir of dirs) for (const {screens, source} of load(dir)) {
             const {definition} = screens[0];
             if (screens[0].specialized) {
                 const checks = await checkSpecialized(browser, screens[0], screens[0].specialized, {artifact});
-                console.log(JSON.stringify({id: definition.id, checks}));
+                console.log(JSON.stringify({id: definition.id, source, checks}));
                 continue;
             }
             const checks = [];
@@ -711,10 +713,11 @@ async function run(dirs) {
             assert.equal(checks.reduce((n, info) => n + info.controls, 0), Object.keys(definition.fields).length);
             for (const aid of ['accessibleNames', 'textCounters'])
                 assert.equal(checks.reduce((n, info) => n + info[aid], 0), Object.keys(screens[0].context[aid] ?? {}).length);
-            console.log(JSON.stringify({id: definition.id, checks}));
+            console.log(JSON.stringify({id: definition.id, source, checks}));
         }
     } finally {
         await browser.close();
     }
 }
-run(process.argv.slice(2)).catch(error => {console.error(error); process.exitCode = 1;});
+if (require.main === module) run(process.argv.slice(2)).catch(error => {console.error(error); process.exitCode = 1;});
+module.exports = {load};

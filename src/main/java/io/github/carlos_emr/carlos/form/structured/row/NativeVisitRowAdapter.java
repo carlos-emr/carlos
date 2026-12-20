@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2006Record;
 import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
-import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -31,9 +30,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -112,19 +109,11 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
      */
     @Override public Definition bindViews(Definition d) throws IOException {
         if (!table.routes.equals(d.views())) throw new IOException("Incomplete or reordered visit routes");
-        boolean numeric = table.alternate.contains(d.view());
-        var assets = new HashMap<>(d.assets());
-        String json = d.json();
-        var bindings = d.bindings();
-        if (numeric) {
-            json = assets.get("assets/numeric-pages.json");
-            String layout = assets.get("assets/geometry-numeric.json");
-            if (json == null || layout == null) throw new IOException("Missing alternate guide");
-            assets.put("assets/geometry.json", layout);
-            bindings = new FormBindingParser().load(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+        if (table.alternate.contains(d.view())) {
+            return d.alternateLayout("assets/numeric-pages.json", table.alternate);
         }
-        return new Definition(d.family(), d.view(), d.formClass(), d.table(), bindings, d.digest(),
-                d.title(), json, assets, d.unmarked(), numeric ? table.alternate : table.pages);
+        return new Definition(d.family(), d.view(), d.formClass(), d.table(), d.bindings(), d.digest(),
+                d.title(), d.json(), d.assets(), d.unmarked(), table.pages);
     }
 
     /**

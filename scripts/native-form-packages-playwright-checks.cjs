@@ -54,53 +54,61 @@ function packages(roots) {
                 if (doc.fields && doc.pages && doc.profile) layouts.push({name, doc});
             }
             assert(layouts.some(layout => layout.name === 'form.json' && layout.doc.id === manifest.id));
-            for (const [name, variant] of guideVariants(assets)) {
-                const geometry = projectGeometry(variant);
-                if (['links', 'spread'].includes(geometry?.navigation.mode)) {
-                    const layout = layouts.find(candidate => candidate.name === name);
-                    assert(layout, 'Missing guide form');
-                    layout.guide = guideContext(geometry, variant);
-                }
+            const variants = guideVariants(assets, manifest);
+            assert.equal(layouts.length, variants.size, 'Unexpected form layout');
+            for (const layout of layouts) {
+                const variant = variants.get(layout.name);
+                assert(variant, 'Missing layout declaration');
+                Object.assign(layout, layoutContext(variant, pictures, layout.name));
             }
-            const geometry = projectGeometry(assets);
-            const scoring = assets.get('assets/scoring.json');
-            const context = {scoring};
-            let banner;
-            if (geometry) {
-                const workflow = assets.get('assets/workflow.json');
-                banner = pictures[workflow?.banner];
-                if (workflow?.banner) assert(banner, 'Missing approved banner');
-                context.geometry = geometry;
-                context.layout = assets.get('assets/presentation.json')?.layout;
-                if (['single', 'pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
-                    applySyntheticRow(context, workflow, geometry.navigation);
-                    if (geometry.navigation.mode === 'variant') {
-                        context.pageNumber = 1;
-                        if (workflow.savedDetails) context.savedDetails = Object.fromEntries(workflow.savedDetails.map(k => [k, '']));
-                        if (geometry.navigation.consultationLabel) context.consultationUrl = '/consult';
-                    }
-                }
-                if (['rows', 'pager', 'routed'].includes(geometry.navigation.mode)) {
-                    assert.equal(workflow.pages.length, geometry.pages.length);
-                    context.pageNumber = 1;
-                    context.pageUrls = workflow.pages.map((_, index) => '/page/' + (index + 1));
-                }
-            }
-            const workflow = assets.get('assets/workflow.json');
-            const specialized = workflow?.controller ? workflow : undefined;
-            if (specialized) {
-                const screen = assets.get('assets/screen.json');
-                const definition = assets.get('form.json');
-                context.accessibleNames = Object.fromEntries(Object.entries(screen?.accessibleNames ?? {}).map(
-                    ([key, paths]) => [key, paths.map(pointer => pointer.split('/').slice(1).reduce(
-                        (node, name) => node[name], definition)).join(' ')]));
-                context.textCounters = screen?.textCounters;
-            }
-            result.set(entry.name, {layouts, pictures, context, banner, specialized});
+            result.set(entry.name, {layouts, pictures});
         }
     }
     assert(result.size, 'Supply one or more installed package directories');
     return result;
+}
+
+function layoutContext(assets, pictures, name) {
+    const geometry = projectGeometry(assets);
+    const scoring = assets.get('assets/scoring.json');
+    const context = {scoring};
+    // Keep the existing primary preview fixture. Alternate layouts must never
+    // receive the presentation or geometry of another release by accident.
+    if (geometry || name !== 'form.json') context.layout = assets.get('assets/presentation.json')?.layout;
+    let banner;
+    if (geometry) {
+        const workflow = assets.get('assets/workflow.json');
+        banner = pictures[workflow?.banner];
+        if (workflow?.banner) assert(banner, 'Missing approved banner');
+        context.geometry = geometry;
+        if (['links', 'spread'].includes(geometry.navigation.mode)) {
+            Object.assign(context, guideContext(geometry, assets));
+        }
+        if (['single', 'pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
+            applySyntheticRow(context, workflow, geometry.navigation);
+            if (geometry.navigation.mode === 'variant') {
+                context.pageNumber = 1;
+                if (workflow.savedDetails) context.savedDetails = Object.fromEntries(workflow.savedDetails.map(k => [k, '']));
+                if (geometry.navigation.consultationLabel) context.consultationUrl = '/consult';
+            }
+        }
+        if (['rows', 'pager', 'routed'].includes(geometry.navigation.mode)) {
+            assert.equal(workflow.pages.length, geometry.pages.length);
+            context.pageNumber = 1;
+            context.pageUrls = workflow.pages.map((_, index) => '/page/' + (index + 1));
+        }
+    }
+    const workflow = assets.get('assets/workflow.json');
+    const specialized = workflow?.controller ? workflow : undefined;
+    if (specialized) {
+        const screen = assets.get('assets/screen.json');
+        const definition = assets.get('form.json');
+        context.accessibleNames = Object.fromEntries(Object.entries(screen?.accessibleNames ?? {}).map(
+            ([key, paths]) => [key, paths.map(pointer => pointer.split('/').slice(1).reduce(
+                (node, name) => node[name], definition)).join(' ')]));
+        context.textCounters = screen?.textCounters;
+    }
+    return {context, banner, specialized};
 }
 
 async function run() {
@@ -124,11 +132,11 @@ async function run() {
         });
         await page.setContent('<!doctype html><html lang="en"><head><base href="http://fixture.invalid/form/"></head>' +
             '<body><div id="brand"></div><nav id="pages"></nav><aside id="warnings"></aside><main id="sheet"></main></body></html>');
-        await loadStyles(page, [...inputs.values()].some(input => input.context.geometry));
+        await loadStyles(page, [...inputs.values()].some(input => input.layouts.some(layout => layout.context.geometry)));
         for (const file of ['definition.js', 'view.js', 'geometry.js', 'navigation.js'])
             await page.addScriptTag({path: path.join(runtime, file)});
-        for (const [id, {layouts, pictures, context, banner, specialized}] of inputs) {
-            for (const {name, doc, guide} of layouts) {
+        for (const [id, {layouts, pictures}] of inputs) {
+            for (const {name, doc, context, banner, specialized} of layouts) {
                 try {
                     if (specialized && name === 'form.json') {
                         const checks = await checkSpecialized(browser, {definition: doc, context, record: {},
@@ -137,7 +145,7 @@ async function run() {
                             readOnly: false}));
                         continue;
                     }
-                    composed = Boolean(guide || name === 'form.json' && context.geometry);
+                    composed = Boolean(context.geometry);
                     const result = await page.evaluate(async ({definition, images, context, banner}) => {
                         // A paged renderer moves the navigation into its own toolbar.
                         // Restore the outer host before loading another installed form.
@@ -260,7 +268,7 @@ async function run() {
                         window.previewForm = view;
                         return {pages: view.panels.length, fields: view.inputs.size, readOnly: view.readOnly};
                     }, {definition: doc, images: pictures, banner: composed ? banner : undefined,
-                        context: composed ? {...context, ...guide} : {scoring: context.scoring}});
+                        context});
                     if (preview && name === 'form.json') {
                         // Separate empty review screens from round-trip assertions and clinical evidence.
                         // These are layout previews with no chart endpoints or write access.
@@ -290,4 +298,5 @@ async function run() {
         await browser.close();
     }
 }
-run().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = {packages};

@@ -83,6 +83,31 @@ public final class NativeFormRegistry {
             return value == null ? null : FormBindingParser.parse(value.getBytes(StandardCharsets.UTF_8));
         }
 
+        /**
+         * Resolve controls, title and display assets together using the same component paths as the
+         * verified Questionnaire. Presentation belongs to the selected edition. A shared geometry
+         * is usable only because the loader checked it against that edition's bindings as well.
+         *
+         * @param path verified form asset selected by the workflow or the route adapter
+         * @param targets ordered chart routes approved for this layout
+         * @return an immutable view of the selected layout, retaining the original table and digest
+         * @throws IOException if the selected layout or its required geometry is missing
+         */
+        public Definition alternateLayout(String path, List<String> targets) throws IOException {
+            String suffix = NativeQuestionnaire.layoutSuffix(assets, path);
+            var data = asset(path);
+            if (data == null) throw new IOException("Missing alternate layout");
+            var selected = new HashMap<>(assets);
+            String presentation = assets.get(NativeQuestionnaire.componentPath(assets, "presentation", suffix));
+            if (presentation == null) selected.remove(PRESENTATION_ASSET);
+            else selected.put(PRESENTATION_ASSET, presentation);
+            String geometry = assets.get(NativeQuestionnaire.componentPath(assets, "geometry", suffix));
+            if (geometry != null) selected.put(NativeGeometry.ASSET, geometry);
+            return new Definition(family, view, formClass, table, new FormBindingParser().project(data),
+                    digest, data.required("title").textValue(), data.toString(), selected,
+                    NativeQuestionnaire.NUMERIC_PAGES.equals(path) ? unmarked : null, targets);
+        }
+
         public Set<String> completionActions() {
             var workflow = asset(WORKFLOW_ASSET);
             if (workflow == null || !workflow.has(COMPLETION_ACTIONS)) return Set.of("save", "saveExit");
@@ -373,15 +398,7 @@ public final class NativeFormRegistry {
         if (name == null || !name.matches("assets/history-[A-Za-z0-9_-]+[.]json")) {
             throw new IOException("Invalid historical release");
         }
-        var data = current.asset(name);
-        if (data == null) throw new IOException("Missing historical release");
-        var bindings = new FormBindingParser().project(data);
-        var assets = new HashMap<>(current.assets());
-        String presentation = assets.get(name.replace("history-", "presentation-"));
-        if (presentation == null) assets.remove(PRESENTATION_ASSET);
-        else assets.put(PRESENTATION_ASSET, presentation);
-        return new Definition(current.family(), current.view(), current.formClass(), current.table(),
-                bindings, current.digest(), data.required("title").textValue(), data.toString(), assets, null, current.views());
+        return current.alternateLayout(name, current.views());
     }
 
     private Definition select(Definition current, Release origin) throws IOException {

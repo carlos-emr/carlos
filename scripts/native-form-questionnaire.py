@@ -34,7 +34,24 @@ RIGHTS = ('Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL
           'applicable rights. See LICENSE.md.')
 ROURKE = ('Rourke Baby Record. Use subject to the applicable licence and attribution in LICENSE.md. '
           'No additional rights are granted by this Questionnaire.')
-VARIANTS = {'form.json': '', 'assets/history-5036.json': '-5036', 'assets/numeric-pages.json': '-numeric'}
+
+
+def layouts(directory, files):
+    """Require a distinct, declared Questionnaire for every installed layout."""
+    result = {'form.json': ''}
+    if 'assets/numeric-pages.json' in files:
+        result['assets/numeric-pages.json'] = '-numeric'
+    for path in sorted((directory / 'assets').glob('history-*.json')):
+        suffix = path.stem.removeprefix('history-')
+        name = f'assets/{path.name}'
+        if name not in files or not re.fullmatch(r'[A-Za-z0-9_-]+', suffix) or suffix == 'numeric':
+            raise ValueError(f'Invalid historical layout {path}')
+        result[name] = '-' + suffix
+    existing = {p.name for p in (directory / 'assets').glob('questionnaire*.json')}
+    expected = {f'questionnaire{suffix}.json' for suffix in result.values()}
+    if existing - expected:
+        raise ValueError(f'Unbound Questionnaires in {directory}: {sorted(existing - expected)}')
+    return result
 
 
 def read(path):
@@ -148,9 +165,7 @@ def main():
             manifest = read(path)
             if 'form.json' not in manifest['sha256'] or not (directory / 'form.json').is_file():
                 raise ValueError(f'Missing or undeclared primary form in {directory}')
-            for source, suffix in VARIANTS.items():
-                if not (directory / source).is_file():
-                    continue
+            for source, suffix in layouts(directory, manifest['sha256']).items():
                 resource = compile_form(directory, source, suffix, manifest['release'], rourke)
                 output = directory / 'assets' / f'questionnaire{suffix}.json'
                 if args.write:

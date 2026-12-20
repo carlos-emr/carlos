@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.structured.assembler.NativeScreenSpecifi
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,8 +71,11 @@ final class NativeQuestionnaire {
     private static final Set<String> EARLY_RELEASES = Set.of("1.0", "0.1.0", "0.2.0", "1.0.0", "1.1.0", "1.2.0");
     private static final Pattern SEMANTIC_VERSION = Pattern.compile("(?:0|[1-9]\\d*)(?:\\.(?:0|[1-9]\\d*)){2}");
     private static final String CRITICAL = "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension";
-    private static final Map<String, String> ALTERNATES = Map.of(
-            "assets/history-5036.json", "-5036", "assets/numeric-pages.json", "-numeric");
+    static final String NUMERIC_PAGES = "assets/numeric-pages.json";
+    private static final String WORKFLOW = "assets/workflow.json";
+    private static final String PRESENTATION_PREFIX = "assets/presentation-";
+    private static final String GEOMETRY_PREFIX = "assets/geometry-";
+    private static final Pattern HISTORY = Pattern.compile("assets/history(-[A-Za-z0-9_-]+)[.]json");
     private static final List<String> COMPONENTS = List.of("screen", "presentation", "rules", "scoring", GEOMETRY);
     private static final ObjectMapper RESOURCE = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -90,21 +94,12 @@ final class NativeQuestionnaire {
 
     static JsonNode project(String id, String release, JsonNode legacy, Map<String, String> assets,
                             Map<String, byte[]> resources, Source source) throws IOException {
-        if (assets.containsKey("assets/numeric-pages.json")) {
-            require(assets.containsKey("assets/geometry-numeric.json"), "Missing numeric page geometry");
-        }
-        if (assets.containsKey("assets/geometry-numeric.json") || assets.containsKey("assets/geometry-5036.json")) {
-            require(assets.containsKey(NativeGeometry.ASSET), "Alternate geometry requires primary geometry");
-        }
+        var variants = alternateLayouts(assets);
         if (resources.isEmpty() && !assets.containsKey(NativeFormRequirements.ASSET)) return legacy;
         require(assets.containsKey(NativeFormRequirements.ASSET), "Missing Questionnaire requirements");
+        verifyLayoutInventory(assets, variants);
         var expected = new HashSet<>(Set.of(PRIMARY));
-        for (var entry : ALTERNATES.entrySet()) {
-            if (!assets.containsKey(entry.getKey())) {
-                require(!assets.containsKey("assets/geometry" + entry.getValue() + JSON_SUFFIX),
-                        "Unbound Questionnaire geometry");
-                continue;
-            }
+        for (var entry : variants.entrySet()) {
             String name = "assets/questionnaire" + entry.getValue() + JSON_SUFFIX;
             expected.add(name);
             var historical = parse(assets.get(entry.getKey()));
@@ -114,6 +109,58 @@ final class NativeQuestionnaire {
         require(resources.keySet().equals(expected), "Missing or unexpected Questionnaire");
         return decode(resources.get(PRIMARY), id, "", release, legacy, assets,
                 expected.size() == 1 ? source : Source.STANDARD);
+    }
+
+    // Each historical layout in the verified manifest needs its own Questionnaire.
+    // Selection still requires the workflow declaration and a host-approved edition.
+    private static Map<String, String> alternateLayouts(Map<String, String> assets) throws IOException {
+        var variants = new HashMap<String, String>();
+        for (String path : assets.keySet()) {
+            if (NUMERIC_PAGES.equals(path) || (path.startsWith("assets/history-") && path.endsWith(JSON_SUFFIX))) {
+                variants.put(path, layoutSuffix(assets, path));
+            }
+        }
+        for (String path : assets.keySet()) {
+            if (!path.startsWith(GEOMETRY_PREFIX) || !path.endsWith(JSON_SUFFIX)) continue;
+            require(assets.containsKey(NativeGeometry.ASSET), "Alternate geometry requires primary geometry");
+            require(variants.values().stream().anyMatch(suffix -> path.equals("assets/geometry" + suffix + JSON_SUFFIX)),
+                    "Unbound Questionnaire geometry");
+        }
+        return variants;
+    }
+
+    private static void verifyLayoutInventory(Map<String, String> assets, Map<String, String> variants) throws IOException {
+        var declared = new HashSet<String>();
+        if (assets.containsKey(WORKFLOW)) {
+            var workflow = parse(assets.get(WORKFLOW));
+            var history = workflow.path("sourceSpecificHistory");
+            if (!history.isMissingNode()) {
+                require(history.isObject() && !history.isEmpty(), "Invalid historical inventory");
+                for (var value : history) {
+                    require(value.isTextual() && HISTORY.matcher(value.textValue()).matches()
+                            && declared.add(value.textValue()), "Invalid or duplicate historical layout");
+                }
+            }
+            for (var page : workflow.path("storedPages")) {
+                if (NUMERIC_PAGES.equals(page.textValue())) declared.add(NUMERIC_PAGES);
+            }
+        }
+        require(declared.equals(variants.keySet()), "Missing or unbound alternate layout");
+        for (String path : assets.keySet()) {
+            if (!path.startsWith(PRESENTATION_PREFIX) || !path.endsWith(JSON_SUFFIX)) continue;
+            require(variants.values().stream().anyMatch(suffix -> path.equals(componentPath(assets, "presentation", suffix))),
+                    "Unbound Questionnaire presentation");
+        }
+    }
+
+    static String layoutSuffix(Map<String, String> assets, String path) throws IOException {
+        if (NUMERIC_PAGES.equals(path)) {
+            require(assets.containsKey("assets/geometry-numeric.json"), "Missing numeric page geometry");
+            return "-numeric";
+        }
+        var name = HISTORY.matcher(path);
+        require(name.matches() && !"-numeric".equals(name.group(1)), "Invalid historical layout name");
+        return name.group(1);
     }
 
     /** An explicitly declared alternate layout belongs to one verified Questionnaire only. */
@@ -127,9 +174,9 @@ final class NativeQuestionnaire {
 
     /** Validate every alternate with the same restrictions as the primary page. */
     static void verifyGeometry(Map<String, String> assets, JsonNode workflow, Set<String> images) throws IOException {
-        for (var variant : ALTERNATES.entrySet()) {
+        for (var variant : alternateLayouts(assets).entrySet()) {
             String path = componentPath(assets, GEOMETRY, variant.getValue());
-            if (!assets.containsKey(variant.getKey()) || !assets.containsKey(path)) continue;
+            if (!assets.containsKey(path)) continue;
             NativeGeometry.verify(parse(assets.get(path)), parse(assets.get(variant.getKey())), workflow, images);
         }
     }

@@ -246,6 +246,51 @@ class NativeFormRequirementsUnitTest {
     }
 
     @Test
+    void selectsGeometryAndPresentationForTheSameHistoricalLayoutAndKeepsCurrentAssets() throws IOException {
+        var layout = "assets/history-old-history-v1.json";
+        var current = packageWith(null, workflow(), Map.of(
+                layout, historicalLayout().toString(),
+                "assets/presentation.json", "current labels",
+                "assets/presentation-old-history-v1.json", "earlier labels",
+                "assets/geometry.json", "current geometry",
+                "assets/geometry-old-history-v1.json", "earlier geometry"));
+        var selected = current.alternateLayout(layout, current.views());
+        assertThat(selected.title()).isEqualTo("Historical layout");
+        assertThat(selected.bindings().id()).isEqualTo("2minwalk-o19");
+        assertThat(selected.assets()).containsEntry("assets/geometry.json", "earlier geometry")
+                .containsEntry("assets/presentation.json", "earlier labels");
+        assertThat(current.assets()).containsEntry("assets/geometry.json", "current geometry")
+                .containsEntry("assets/presentation.json", "current labels");
+        assertThat(selected.digest()).isEqualTo(current.digest());
+        assertThat(selected.table()).isEqualTo(current.table());
+    }
+
+    @Test
+    void sharesOnlyVerifiedGeometryAndDoesNotInheritLabelsFromAnotherEdition() throws IOException {
+        var layout = "assets/history-5036.json";
+        var current = packageWith(null, historyWorkflow(), Map.of(
+                layout, historicalLayout().toString(),
+                "assets/presentation.json", "current labels", "assets/geometry.json", "shared geometry"));
+        var selected = current.alternateLayout(layout, current.views());
+        assertThat(selected.assets()).containsEntry("assets/geometry.json", "shared geometry")
+                .doesNotContainKey("assets/presentation.json");
+    }
+
+    @Test
+    void bindsTheNumericGuideTitleAndDisplayToTheAlternateRoutes() throws IOException {
+        var current = packageWith(null, workflow(), Map.of(
+                "assets/numeric-pages.json", historicalLayout().toString(),
+                "assets/presentation.json", "current labels", "assets/geometry.json", "current geometry",
+                "assets/geometry-numeric.json", "guide geometry"));
+        var target = List.of("guide1", "guide2", "guide3");
+        var numeric = current.alternateLayout("assets/numeric-pages.json", target);
+        assertThat(numeric.views()).isEqualTo(target);
+        assertThat(numeric.title()).isEqualTo("Historical layout");
+        assertThat(numeric.assets()).containsEntry("assets/geometry.json", "guide geometry")
+                .doesNotContainKey("assets/presentation.json");
+    }
+
+    @Test
     void acceptsLegacySourceSpecificHistoryOnlyWhenTheAdapterCanResolveIt() throws IOException {
         var workflow = historyWorkflow();
         workflow.putArray("pendingHostCapabilities").add("source-specific-history");

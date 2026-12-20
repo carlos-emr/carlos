@@ -478,18 +478,39 @@ def geometry(payload, assets):
 def variants(payload, schemas, screen):
     """Check both legacy stored-page mappings and origin-specific releases."""
     workflow = payload['assets/workflow.json']
-    for name in set(workflow.get('storedPages', {}).values()) - {'form.json'}:
-        validate(schemas['form'], payload[name], name)
+    alternatives = {}
+    pages = set(workflow.get('storedPages', {}).values()) - {'form.json'}
+    numeric = 'assets/numeric-pages.json'
+    require(pages == ({numeric} if numeric in payload else set()), 'Missing or unbound stored pages')
+    if numeric in payload:
+        require('assets/geometry-numeric.json' in payload, 'Missing numeric page geometry')
+        alternatives['numeric'] = 'assets/numeric-pages.json'
+        validate(schemas['form'], payload[numeric], numeric)
     if 'sourceSpecificHistory' in workflow:
         origins = workflow['sourceSpecificHistory']
         require(isinstance(origins, dict) and origins, 'Missing historical inventory')
+        require(len(set(origins.values())) == len(origins), 'Duplicate history reference')
         for name in set(origins.values()):
-            require(re.fullmatch(r'assets/history-[A-Za-z0-9_-]+[.]json', name), 'Invalid history reference')
+            match = re.fullmatch(r'assets/history-([A-Za-z0-9_-]+)[.]json', name)
+            require(match and match[1] != 'numeric', 'Invalid history reference')
+            alternatives[match[1]] = name
             validate(schemas['form'], payload[name], name)
-            layout = name.replace('history-', 'presentation-')
+            layout = f'assets/presentation-{match[1]}.json'
             if layout in payload:
                 validate(schemas['presentation'], payload[layout], layout)
             display(payload[name], payload.get(layout, {}), screen)
+    require({name for name in payload if name.startswith('assets/history-') and name.endswith('.json')}
+            <= set(alternatives.values()),
+            'Unbound history layout')
+    require({name for name in payload if name.startswith('assets/presentation-') and name.endswith('.json')}
+            <= {f'assets/presentation-{suffix}.json' for suffix in alternatives}, 'Unbound presentation')
+    require({name for name in payload if name.startswith('assets/questionnaire-')} ==
+            {f'assets/questionnaire-{suffix}.json' for suffix in alternatives},
+            'Missing or unbound alternate Questionnaire')
+    require({name for name in payload if name.startswith('assets/geometry-') and name.endswith('.json')} <=
+            {f'assets/geometry-{suffix}.json' for suffix in alternatives if 'assets/geometry.json' in payload},
+            'Unbound alternate geometry')
+    return alternatives
 
 
 def candidate_assets(payload, features):
@@ -538,18 +559,17 @@ def audit(directory, title, count, schemas, qualification, bootstrap):
         require(not missing, f'Check {number} references unknown fields {sorted(missing)}')
     screen = payload.get('assets/screen.json', {})
     display(form, payload.get('assets/presentation.json', {}), screen)
-    variants(payload, schemas, screen)
+    alternatives = variants(payload, schemas, screen)
     if 'assets/geometry.json' in payload:
         geometry(payload, manifest['sha256'])
-        for suffix, legacy in (('numeric', 'numeric-pages'), ('5036', 'history-5036')):
+        for suffix, legacy in alternatives.items():
             alternate = f'assets/geometry-{suffix}.json'
-            if alternate not in payload:
-                continue
-            validate(schemas['geometry'], payload[alternate], alternate)
+            if alternate in payload:
+                validate(schemas['geometry'], payload[alternate], alternate)
             variant = dict(payload)
-            variant['assets/geometry.json'] = payload[alternate]
+            variant['assets/geometry.json'] = payload.get(alternate, payload['assets/geometry.json'])
             variant['assets/questionnaire.json'] = payload[f'assets/questionnaire-{suffix}.json']
-            variant['form.json'] = payload[f'assets/{legacy}.json']
+            variant['form.json'] = payload[legacy]
             geometry(variant, manifest['sha256'])
     require((contract['scope'] == 'candidate') == (key in qualification), 'Scope differs from qualification policy')
     if key in qualification:

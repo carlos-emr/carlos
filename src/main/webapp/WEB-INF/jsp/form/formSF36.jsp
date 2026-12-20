@@ -753,7 +753,7 @@
                                     </tr>
                                     <tr>
                                         <th width="3%" valign="top">5.</th>
-                                        <th valign="top" class="question"><fmt:message key="form.sf36.q4Prompt"/>
+                                        <th valign="top" class="question"><fmt:message key="${param.formId gt 0 ? 'form.sf36.q5Unmarked' : 'form.sf36.q5Prompt'}"/>
                                         </th>
                                     </tr>
 

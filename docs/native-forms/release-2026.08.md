@@ -73,7 +73,7 @@ Use the [ordered migration list](../../scripts/flyway-merge-order.txt) for the e
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
 
-The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/d42959ebe8cdf809842b95364a7967777157be53) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/bd8438e865f7b558d73fee9023902ff31d3b9cb0) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
+The separate [CARLOS forms](https://github.com/carlos-emr/carlos-forms/tree/f2973b5a5c52a0d88a008787bf1929f4453bb5ca) and [licensed Rourke](https://github.com/carlos-emr/carlos-forms-rourke/tree/29d9db1f065d4521e1e1a799f37873a1b73aba03) repositories contain the form definitions. Public availability grants no clinical rights. Use the applicable clinical agreements. Keep the original **Rourke** label and chart identifiers. Only its package directory uses 2000.
 
 ### What the original applications did
 
@@ -139,6 +139,15 @@ The 1,227-column original Aria or MyISAM table exceeds the InnoDB column limit. 
 The 112 initial comparison cases include 107 standard application captures and five isolated pilot captures. Of these, 103 matched CARLOS exactly. The nine differences were the six BC Newborn pages, FDI Function page 9, CHF and BC-AR 2012 page 3. A missing OSCAR source, a supplemental SQL record or a replay is identified separately. These results span multiple builds.
 
 All figures refer to the builds actually exercised. A successful screen comparison does not establish print accuracy, side effects, accessibility, alternate languages or complete clinical equivalence. Compare all reachable states and buttons on the final immutable release. Confirm that an ambiguous or stale submission cannot create a duplicate revision.
+
+## Wording and history changes
+
+The current feature branches add four approved digests to the qualification catalogue. Keep the [previous general forms](https://github.com/carlos-emr/carlos-forms/tree/d42959ebe8cdf809842b95364a7967777157be53) and [previous Rourke releases](https://github.com/carlos-emr/carlos-forms-rourke/tree/bd8438e865f7b558d73fee9023902ff31d3b9cb0) available to the archive reader. Earlier screenshots and trial counts refer to the builds recorded with those runs.
+
+* SF-36 1.2.2 separates the new emotional-health prompt from [unmarked history](implementation.md#select-a-historical-layout). This corrects a duplicated physical-health question on the patient form. It does not reinterpret older answers.
+* Caregiver SF-36 1.2.2 restores the word “well” and corrects spelling. CES-D 1.2.2 removes duplicated words from the instructions.
+* The original Rourke 2.0.1 numeric guide restores the feeding prompt. The fallback JSPs also restore 83 missing labels using the original English from CARLOS and OSCAR 19 Stable 2026. Where a locale had no message, the original English is available until reviewed translations exist. The units remain next to the original controls.
+* The fallback counselling and reception assessments restore the word “well” where a CSS class had replaced it.
 
 ## Follow-up verification
 

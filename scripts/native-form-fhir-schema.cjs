@@ -23,8 +23,6 @@
 // Run from a CARLOS checkout with dependencies installed from package-lock.json.
 const fs = require('node:fs');
 const path = require('node:path');
-const Ajv = require('ajv');
-const draft06 = require('ajv/dist/refs/json-schema-draft-06.json');
 
 const BASE = 'https://carlos-emr.github.io/native-forms/';
 const LAYOUT = BASE + 'StructureDefinition/native-layout';
@@ -47,6 +45,8 @@ function read(file) {
 }
 
 function validators(schema) {
+    const Ajv = require('ajv');
+    const draft06 = require('ajv/dist/refs/json-schema-draft-06.json');
     check(schema.id === 'http://hl7.org/fhir/json-schema/4.0' && schema.$schema === draft06.$id,
         'Expected the HL7 FHIR R4 JSON Schema (draft-06)');
     // HL7 uses pre-Unicode regular expressions. Select each resource definition
@@ -110,10 +110,55 @@ function simpleValue(extension, valueKey) {
     return Object.keys(extension).every(key => ['id', 'url', valueKey].includes(key));
 }
 
+// Keep the FHIR and offline screen checks on the same workflow inventory. Earlier
+// digest-pinned packages may predate Questionnaires and capability contracts.
+function layoutSources(workflow, files, requireResources = true) {
+    const sources = new Map([['form.json', '']]);
+    const numeric = 'assets/numeric-pages.json';
+    const pages = Object.values(workflow?.storedPages ?? {});
+    if (pages.includes(numeric)) {
+        check(files.has('assets/geometry-numeric.json'), 'Missing numeric page geometry');
+        sources.set(numeric, '-numeric');
+    }
+    const history = workflow?.sourceSpecificHistory;
+    if (history !== undefined) {
+        check(history && typeof history === 'object' && !Array.isArray(history) && Object.keys(history).length
+            && workflow.current === 'form.json' && workflow.selection === 'verified-origin-only',
+            'Invalid historical inventory');
+        for (const [origin, source] of Object.entries(history)) {
+            const match = typeof source === 'string' && /^assets\/history(-[A-Za-z0-9_-]+)\.json$/.exec(source);
+            check(origin.trim() && match && match[1] !== '-numeric' && !sources.has(source),
+                'Invalid or repeated historical layout');
+            sources.set(source, match[1]);
+        }
+    }
+    const expected = new Set(sources.keys());
+    for (const suffix of sources.values()) {
+        const resource = 'assets/questionnaire' + suffix + '.json';
+        if (requireResources) check(files.has(resource), 'Missing ' + resource);
+        expected.add(resource);
+        expected.add('assets/presentation' + suffix + '.json');
+        if (files.has('assets/geometry.json')) expected.add('assets/geometry' + suffix + '.json');
+    }
+    for (const source of sources.keys()) check(files.has(source), 'Missing ' + source);
+    for (const file of files.keys()) {
+        if (file === numeric || /^assets\/(?:history-|questionnaire|presentation-|geometry-).*\.json$/.test(file)) {
+            check(expected.has(file), 'Unbound layout asset ' + file);
+        }
+    }
+    return sources;
+}
+
+function checkIdentity(resource, manifest, suffix) {
+    check(resource?.url === BASE + 'Questionnaire/' + manifest.id + suffix && resource.version === manifest.release,
+        'Unexpected Questionnaire URL or version');
+}
+
 function inventory(roots) {
     const files = [];
     const packages = new Set();
-    const historical = new Set(['questionnaire-5036.json', 'questionnaire-numeric.json']);
+    // Keep the two established regression fixtures even if a workflow declaration disappears.
+    const historical = new Set(['2minwalk/questionnaire-5036.json', 'rourke-2000/questionnaire-numeric.json']);
     for (const root of roots) {
         const dirs = fs.readdirSync(root, {withFileTypes: true})
             .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'));
@@ -122,11 +167,20 @@ function inventory(roots) {
             check(!packages.has(name), `Duplicate package directory ${name}`);
             packages.add(name);
             const assets = path.join(root, name, 'assets');
-            const names = fs.readdirSync(assets).filter(file => /^questionnaire.*\.json$/.test(file));
-            check(names.includes('questionnaire.json'), `${assets}: missing questionnaire.json`);
-            for (const file of names) {
-                files.push(path.join(assets, file));
-                historical.delete(file);
+            const manifest = read(path.join(root, name, 'manifest.json'));
+            check(manifest.id === name, 'Package identity mismatch');
+            const workflow = read(path.join(assets, 'workflow.json'));
+            const declared = Object.keys(manifest.sha256).filter(file => file.endsWith('.json'));
+            const installed = new Set(fs.readdirSync(assets).filter(file => file.endsWith('.json'))
+                .map(file => 'assets/' + file));
+            if (fs.existsSync(path.join(root, name, 'form.json'))) installed.add('form.json');
+            check(installed.size === declared.length && declared.every(file => installed.has(file)),
+                'JSON inventory differs from manifest for ' + name);
+            const sources = layoutSources(workflow, installed);
+            for (const suffix of sources.values()) {
+                const file = 'questionnaire' + suffix + '.json';
+                files.push({file: path.join(assets, file), manifest, suffix});
+                historical.delete(name + '/' + file);
             }
         }
     }
@@ -141,9 +195,10 @@ function main([schemaPath, forms, rourke, ...extra]) {
     const validate = validators(read(schemaPath));
     const definition = validate(DEFINITION, 'StructureDefinition');
     check(definition.url === LAYOUT && definition.fhirVersion === '4.0.1', 'Unexpected native layout definition');
-    for (const file of files) {
+    for (const {file, manifest, suffix} of files) {
         const resource = validate(file, 'Questionnaire');
         try {
+            checkIdentity(resource, manifest, suffix);
             checkLayout(resource);
         } catch (error) {
             throw new Error(`${file}: ${error.message}`);
@@ -162,4 +217,4 @@ if (require.main === module) {
         process.exitCode = 1;
     }
 }
-module.exports = {checkOptions};
+module.exports = {checkOptions, checkIdentity, layoutSources};

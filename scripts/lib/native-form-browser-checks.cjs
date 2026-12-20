@@ -24,6 +24,7 @@
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
+const {layoutSources, checkIdentity} = require('../native-form-fhir-schema.cjs');
 const root = join(__dirname, '../../src/main/webapp');
 const jsp = readFileSync(join(root, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
 const fixture = require('../../src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features.json');
@@ -69,22 +70,20 @@ function projectGeometry(assets) {
     assert.equal(attachment.contentType, 'application/json');
     const layout = JSON.parse(Buffer.from(attachment.data, 'base64'));
     assert.equal(layout.format, 1);
+    const definition = assets.get('form.json');
+    assert.equal(layout.template.id, definition.id, 'Questionnaire layout id');
+    assert.equal(layout.template.edition, definition.edition, 'Questionnaire layout edition');
     assert.equal(Object.hasOwn(layout, 'geometry'), assets.has(path), 'Geometry inventory drift');
-    if (!assets.has(path)) return;
-    assert.equal(layout.geometry?.format, 1);
-    for (const part of ['geometry', 'screen', 'presentation']) {
+    if (assets.has(path)) assert.equal(layout.geometry?.format, 1);
+    for (const part of ['geometry', 'screen', 'presentation', 'scoring', 'rules']) {
         assert.deepEqual(layout[part], assets.get('assets/' + part + '.json'), 'Questionnaire drift: ' + part);
     }
     return layout.geometry;
 }
 
-// A stored route family can carry its own Questionnaire and clinical layout.
-// Verify each alternate against its own extension before loading its controls.
-function guideVariants(assets) {
-    const variants = new Map([['form.json', assets]]);
-    if (!assets.has('assets/geometry-numeric.json')) return variants;
-    const name = 'assets/numeric-pages.json';
-    const bindings = assets.get(name);
+// A stored numeric route has the primary identity. A historical source can
+// have its own identity, such as the approved 2minwalk-o19 edition.
+function checkNumericGuide(assets, name, bindings) {
     const workflow = assets.get('assets/workflow.json');
     assert(bindings && assets.get('assets/questionnaire-numeric.json'), 'Missing alternate guide');
     assert.equal(assets.get('assets/geometry.json')?.navigation.mode, 'links');
@@ -94,11 +93,39 @@ function guideVariants(assets) {
         assert.equal(workflow.storedPages[i + 1], name);
         assert.equal(workflow.storedPages['p' + (i + 1)], 'form.json');
     }
-    variants.set(name, new Map([...assets,
-        ['form.json', bindings],
-        ['assets/geometry.json', assets.get('assets/geometry-numeric.json')],
-        ['assets/questionnaire.json', assets.get('assets/questionnaire-numeric.json')]
-    ]));
+}
+
+function guideVariants(assets, manifest) {
+    const resources = assets.has('assets/capabilities.json') ||
+        [...assets.keys()].some(name => /^assets\/questionnaire.*\.json$/.test(name));
+    const sources = layoutSources(assets.get('assets/workflow.json'), assets, resources);
+    const variants = new Map();
+    const editions = new Set();
+    assert.equal(assets.get('form.json').id, manifest.id);
+    assert.equal(assets.get('form.json').edition, manifest.edition);
+    for (const [name, suffix] of sources) {
+        const bindings = assets.get(name);
+        if (suffix === '-numeric') checkNumericGuide(assets, name, bindings);
+        else {
+            const edition = JSON.stringify([bindings.id, bindings.edition]);
+            assert(!editions.has(edition), 'Ambiguous historical edition');
+            editions.add(edition);
+        }
+        const variant = new Map(assets);
+        variant.set('form.json', bindings);
+        if (resources) {
+            const resource = assets.get('assets/questionnaire' + suffix + '.json');
+            checkIdentity(resource, manifest, suffix);
+            variant.set('assets/questionnaire.json', resource);
+        }
+        // Geometry may be shared. Presentation is specific to the selected layout.
+        const geometry = 'assets/geometry' + suffix + '.json';
+        if (assets.has(geometry)) variant.set('assets/geometry.json', assets.get(geometry));
+        const presentation = 'assets/presentation' + suffix + '.json';
+        if (assets.has(presentation)) variant.set('assets/presentation.json', assets.get(presentation));
+        else variant.delete('assets/presentation.json');
+        variants.set(name, variant);
+    }
     return variants;
 }
 
