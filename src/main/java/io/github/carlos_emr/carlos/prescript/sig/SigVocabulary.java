@@ -40,26 +40,6 @@ final class SigVocabulary {
     private SigVocabulary() {
     }
 
-    /** Inclusive-start, exclusive-end span in a source instruction string. */
-    record TextSpan(int start, int end) {}
-
-    static final String CLARIFY_OD =
-            "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
-    static final String CLARIFY_SEPARATE_EYES =
-            "Enter separate directions for different doses or sites. For equal eye doses, write the number of drops per eye.";
-    static final String CLARIFY_ALLOCATION =
-            "Check that the total drop count equals the sum of the doses for both eyes.";
-    static final String CLARIFY_FREQUENCY =
-            "Write one supported administration frequency for each dosing step.";
-    static final String CLARIFY_TAPER =
-            "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
-    static final String CLARIFY_COURSE =
-            "Check that the total drop count agrees with the dose and course duration.";
-    static final String CLARIFY_DISPENSING =
-            "Check the written dispensing quantity against the dose and course duration.";
-    static final String CLARIFY_REVERSED_BOUNDS =
-            "The entered maximum dose is below the minimum. Review the written range.";
-
     static final String FREQ_WEEKLY = "Q1Week";
     static final String TWICE_WEEKLY = "twice weekly";
 
@@ -429,8 +409,9 @@ final class SigVocabulary {
         return INTERVAL_WORDS.contains(lowerCase(wordBefore(directions, start)));
     }
 
-    static boolean matchesAny(Pattern[] patterns, String text) {
-        for (Pattern pattern : patterns) {
+    /** Returns {@code true} when {@code text} contains an administration verb of {@link #METHOD_PATTERNS}. */
+    static boolean hasMethodWord(String text) {
+        for (Pattern pattern : METHOD_PATTERNS) {
             if (pattern.matcher(text).find()) {
                 return true;
             }

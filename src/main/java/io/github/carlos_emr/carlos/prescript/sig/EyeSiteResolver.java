@@ -141,10 +141,11 @@ public final class EyeSiteResolver {
      *
      * @param splitter      SigClauseSplitter clause splitter for isolating dosing steps
      * @param routeResolver RouteResolver written-route resolver
+     * @throws NullPointerException when any component is {@code null}
      */
     public EyeSiteResolver(SigClauseSplitter splitter, RouteResolver routeResolver) {
-        this.splitter = splitter == null ? SigClauseSplitter.DEFAULT : splitter;
-        this.routeResolver = routeResolver == null ? RouteResolver.DEFAULT : routeResolver;
+        this.splitter = Objects.requireNonNull(splitter, "splitter");
+        this.routeResolver = Objects.requireNonNull(routeResolver, "routeResolver");
     }
 
     /**
@@ -394,7 +395,7 @@ public final class EyeSiteResolver {
                 return segment.substring(0, side.end()) + " eye" + segment.substring(side.end());
             }
         }
-        boolean hasMethod = matchesAny(METHOD_PATTERNS, dosing);
+        boolean hasMethod = hasMethodWord(dosing);
         if (hasMethod && !(eyeSite && INSTILL_METHOD.matcher(dosing).find())) {
             return segment;
         }

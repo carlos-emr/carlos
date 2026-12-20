@@ -94,8 +94,8 @@ public final class DispenseCalculator {
             return nPerDay;
         }
         Matcher counted = WRITTEN_FREQUENCY.matcher(trimmed);
-        if (counted.matches() && periodUnit(counted) == 'D') {
-            return (double) doseCount(counted);
+        if (counted.matches() && periodUnit(counted.group(3)) == 'D') {
+            return (double) doseCount(counted.group(1), counted.group(2));
         }
         PeriodicFrequency period = periodicFrequency(trimmed);
         if (period != null) {
@@ -118,11 +118,11 @@ public final class DispenseCalculator {
         String code = frequency.strip().toLowerCase(Locale.ROOT);
         Matcher counted = WRITTEN_FREQUENCY.matcher(code);
         if (counted.matches()) {
-            int doses = doseCount(counted);
+            int doses = doseCount(counted.group(1), counted.group(2));
             if (doses == 0) {
                 return null;
             }
-            return switch (periodUnit(counted)) {
+            return switch (periodUnit(counted.group(3))) {
                 case 'W' -> new PeriodicFrequency(doses, 7, "W");
                 case 'M' -> new PeriodicFrequency(doses, 30, "M");
                 default -> null;
@@ -294,19 +294,34 @@ public final class DispenseCalculator {
         return written != null && WRITTEN_DISPENSE_COUNT.matcher(written).find();
     }
 
-    static int doseCount(Matcher count) {
-        if (count.group(1) != null) {
-            return switch (count.group(1).toLowerCase(Locale.ROOT)) {
+    /**
+     * Returns the number of doses a written rate states, from the parts of a
+     * {@code WRITTEN_FREQUENCY} match: {@code once}, {@code twice} or {@code thrice}, or a count.
+     *
+     * @param multiplier String {@code once}, {@code twice} or {@code thrice}, or {@code null} when a count is written
+     * @param count      String the written count (digits or a number word), read when {@code multiplier} is {@code null}
+     * @return int the dose count, or {@code 0} when the count is not a supported number
+     */
+    static int doseCount(String multiplier, String count) {
+        if (multiplier != null) {
+            return switch (multiplier.toLowerCase(Locale.ROOT)) {
                 case "once" -> 1;
                 case "twice" -> 2;
                 default -> 3;
             };
         }
-        String number = convertWordToNumerical(count.group(2));
+        String number = convertWordToNumerical(count);
         return DOSE_COUNT.matcher(number).matches() ? Integer.parseInt(number) : 0;
     }
 
-    static char periodUnit(Matcher count) {
-        return Character.toUpperCase(count.group(3).charAt(0));
+    /**
+     * Returns the period of a written rate ({@code D}, {@code W} or {@code M}) from the period word
+     * of a {@code WRITTEN_FREQUENCY} match.
+     *
+     * @param period String the written period word ({@code daily}, {@code a week}, ...)
+     * @return char upper-case first letter of the period
+     */
+    static char periodUnit(String period) {
+        return Character.toUpperCase(period.charAt(0));
     }
 }

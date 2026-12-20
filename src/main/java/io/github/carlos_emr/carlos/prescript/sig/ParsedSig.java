@@ -28,6 +28,9 @@ import java.util.List;
  * Immutable FHIR {@code Dosage}-aligned AST produced by {@code SigParser} for a free-text
  * prescription direction string.
  *
+ * <p>Build one with {@link #builder(String, boolean)}, or derive one from another with
+ * {@link #toBuilder()}; the package builds every result that way.
+ *
  * @param rawText                 String original unmodified instruction text
  * @param steps                   List&lt;DosingStep&gt; ordered dosing steps (one for ordinary SIGs, multiple for tapers)
  * @param minDose                 ExactAmount primary minimum dose per administration (first step for tapers)
@@ -49,7 +52,8 @@ import java.util.List;
  * @param eligibility             QuantityEligibility dispense-quantity calculation eligibility state; the
  *                                only state in which {@code suggestedQuantity} may be applied is
  *                                {@code CALCULABLE}
- * @param clarifications          List&lt;String&gt; human-readable clarification prompts to surface on the Rx card
+ * @param clarifications          List&lt;SigClarification&gt; questions to surface on the Rx card; each
+ *                                {@link SigClarification#message()} is the prompt shown
  * @param residualNumericTokens   List&lt;SigToken&gt; unconsumed numeric tokens flagged by safety accounting
  * @param reversedBounds          boolean {@code true} when a written dose range has max below min
  * @param customNote              boolean {@code true} when product context marks a custom note
@@ -72,7 +76,7 @@ public record ParsedSig(
         ExactAmount courseTotal,
         Integer suggestedQuantity,
         QuantityEligibility eligibility,
-        List<String> clarifications,
+        List<SigClarification> clarifications,
         List<SigToken> residualNumericTokens,
         boolean reversedBounds,
         boolean customNote,
@@ -196,6 +200,36 @@ public record ParsedSig(
     }
 
     /**
+     * Returns a builder for a result of {@code rawText}, every other component at its default: no
+     * steps, doses of zero, empty method, route and frequency, duration {@code "0"}, no course
+     * total, no suggested quantity ({@code null}), {@link QuantityEligibility#MANUAL_ONLY}, no
+     * clarification and every other flag {@code false}.
+     *
+     * @param rawText    String original prescription text
+     * @param customNote boolean {@code true} when the product is a custom note
+     * @return Builder a new builder
+     */
+    public static Builder builder(String rawText, boolean customNote) {
+        return new Builder().rawText(rawText).customNote(customNote);
+    }
+
+    /**
+     * Returns a builder holding every component of this result, for deriving another result from it.
+     *
+     * @return Builder a new builder initialised from this result
+     */
+    public Builder toBuilder() {
+        return new Builder()
+                .rawText(rawText).steps(steps).minDose(minDose).maxDose(maxDose)
+                .method(method).route(route).frequencyCode(frequencyCode)
+                .duration(duration).durationUnit(durationUnit).durationSpecifiedByUser(durationSpecifiedByUser)
+                .prn(prn).dispensingSites(dispensingSites).courseTotal(courseTotal)
+                .suggestedQuantity(suggestedQuantity).eligibility(eligibility)
+                .clarifications(clarifications).residualNumericTokens(residualNumericTokens)
+                .reversedBounds(reversedBounds).customNote(customNote).tapered(tapered);
+    }
+
+    /**
      * Returns the result for directions that were not parsed because they are longer than
      * {@link SigText#MAX_LENGTH}: no dose, method, route, frequency or duration, no suggested quantity
      * ({@code null}), {@link QuantityEligibility#MANUAL_ONLY} and no clarification. The directions are
@@ -206,28 +240,251 @@ public record ParsedSig(
      * @return ParsedSig unparsed result
      */
     public static ParsedSig unparsed(String rawText, boolean customNote) {
-        return new ParsedSig(
-                rawText, List.of(), ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "",
-                false, false, 0, null, null, QuantityEligibility.MANUAL_ONLY,
-                List.of(), List.of(), false, customNote, false);
+        return builder(rawText, customNote).eligibility(QuantityEligibility.MANUAL_ONLY).build();
     }
 
     /**
      * Returns a refused/clarification-required parse result that clears all calculated fields
-     * while preserving the raw instruction text and clarification message. Its
+     * while preserving the raw instruction text and the clarification. Its
      * {@code suggestedQuantity} is the withheld sentinel {@code 0}, not {@code null}, and its
      * {@code dispensingSites} is {@code 0}.
      *
      * @param rawText       String original prescription text
-     * @param clarification String clarification message to surface
+     * @param clarification SigClarification question to surface, or {@code null}
      * @param customNote    boolean {@code true} when the product is a custom note
      * @return ParsedSig refused parse result
      */
-    public static ParsedSig refused(String rawText, String clarification, boolean customNote) {
-        return new ParsedSig(
-                rawText, List.of(), ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "",
-                false, false, 0, null, 0, QuantityEligibility.CLARIFY_REQUIRED,
-                clarification == null ? List.of() : List.of(clarification),
-                List.of(), false, customNote, false);
+    public static ParsedSig refused(String rawText, SigClarification clarification, boolean customNote) {
+        return builder(rawText, customNote)
+                .suggestedQuantity(0)
+                .eligibility(QuantityEligibility.CLARIFY_REQUIRED)
+                .clarifications(clarification == null ? List.of() : List.of(clarification))
+                .build();
+    }
+
+    /**
+     * Mutable builder of a {@link ParsedSig}, one setter per component. A component left unset
+     * keeps the default {@link ParsedSig#builder(String, boolean)} describes; {@link #build()}
+     * applies the record's null defaults and defensive copies.
+     *
+     * @since 2026-12-20
+     */
+    public static final class Builder {
+        private String rawText;
+        private List<DosingStep> steps;
+        private ExactAmount minDose;
+        private ExactAmount maxDose;
+        private String method;
+        private String route;
+        private String frequencyCode;
+        private String duration;
+        private String durationUnit;
+        private boolean durationSpecifiedByUser;
+        private boolean prn;
+        private int dispensingSites;
+        private ExactAmount courseTotal;
+        private Integer suggestedQuantity;
+        private QuantityEligibility eligibility;
+        private List<SigClarification> clarifications;
+        private List<SigToken> residualNumericTokens;
+        private boolean reversedBounds;
+        private boolean customNote;
+        private boolean tapered;
+
+        private Builder() {
+        }
+
+        /**
+         * @param value String original instruction text
+         * @return Builder this builder
+         */
+        public Builder rawText(String value) {
+            rawText = value;
+            return this;
+        }
+
+        /**
+         * @param value List&lt;DosingStep&gt; ordered dosing steps
+         * @return Builder this builder
+         */
+        public Builder steps(List<DosingStep> value) {
+            steps = value;
+            return this;
+        }
+
+        /**
+         * @param value ExactAmount minimum dose per administration
+         * @return Builder this builder
+         */
+        public Builder minDose(ExactAmount value) {
+            minDose = value;
+            return this;
+        }
+
+        /**
+         * @param value ExactAmount maximum dose per administration
+         * @return Builder this builder
+         */
+        public Builder maxDose(ExactAmount value) {
+            maxDose = value;
+            return this;
+        }
+
+        /**
+         * @param value String administration verb
+         * @return Builder this builder
+         */
+        public Builder method(String value) {
+            method = value;
+            return this;
+        }
+
+        /**
+         * @param value String route or ophthalmic site
+         * @return Builder this builder
+         */
+        public Builder route(String value) {
+            route = value;
+            return this;
+        }
+
+        /**
+         * @param value String canonical frequency code
+         * @return Builder this builder
+         */
+        public Builder frequencyCode(String value) {
+            frequencyCode = value;
+            return this;
+        }
+
+        /**
+         * @param value String course duration text
+         * @return Builder this builder
+         */
+        public Builder duration(String value) {
+            duration = value;
+            return this;
+        }
+
+        /**
+         * @param value String duration unit code
+         * @return Builder this builder
+         */
+        public Builder durationUnit(String value) {
+            durationUnit = value;
+            return this;
+        }
+
+        /**
+         * @param value boolean {@code true} when the duration was written
+         * @return Builder this builder
+         */
+        public Builder durationSpecifiedByUser(boolean value) {
+            durationSpecifiedByUser = value;
+            return this;
+        }
+
+        /**
+         * @param value boolean {@code true} when any step is as needed
+         * @return Builder this builder
+         */
+        public Builder prn(boolean value) {
+            prn = value;
+            return this;
+        }
+
+        /**
+         * @param value int site multiplier
+         * @return Builder this builder
+         */
+        public Builder dispensingSites(int value) {
+            dispensingSites = value;
+            return this;
+        }
+
+        /**
+         * @param value ExactAmount exact course total, or {@code null}
+         * @return Builder this builder
+         */
+        public Builder courseTotal(ExactAmount value) {
+            courseTotal = value;
+            return this;
+        }
+
+        /**
+         * @param value Integer suggested dispense quantity, or {@code null}
+         * @return Builder this builder
+         */
+        public Builder suggestedQuantity(Integer value) {
+            suggestedQuantity = value;
+            return this;
+        }
+
+        /**
+         * @param value QuantityEligibility calculation eligibility
+         * @return Builder this builder
+         */
+        public Builder eligibility(QuantityEligibility value) {
+            eligibility = value;
+            return this;
+        }
+
+        /**
+         * @param value List&lt;SigClarification&gt; questions for the prescriber
+         * @return Builder this builder
+         */
+        public Builder clarifications(List<SigClarification> value) {
+            clarifications = value;
+            return this;
+        }
+
+        /**
+         * @param value List&lt;SigToken&gt; residual numeric tokens
+         * @return Builder this builder
+         */
+        public Builder residualNumericTokens(List<SigToken> value) {
+            residualNumericTokens = value;
+            return this;
+        }
+
+        /**
+         * @param value boolean {@code true} when a written dose range is reversed
+         * @return Builder this builder
+         */
+        public Builder reversedBounds(boolean value) {
+            reversedBounds = value;
+            return this;
+        }
+
+        /**
+         * @param value boolean {@code true} when the product is a custom note
+         * @return Builder this builder
+         */
+        public Builder customNote(boolean value) {
+            customNote = value;
+            return this;
+        }
+
+        /**
+         * @param value boolean {@code true} when parsed as a multi-step course
+         * @return Builder this builder
+         */
+        public Builder tapered(boolean value) {
+            tapered = value;
+            return this;
+        }
+
+        /**
+         * Builds the result.
+         *
+         * @return ParsedSig immutable result of the components set
+         */
+        public ParsedSig build() {
+            return new ParsedSig(
+                    rawText, steps, minDose, maxDose, method, route, frequencyCode,
+                    duration, durationUnit, durationSpecifiedByUser, prn, dispensingSites, courseTotal,
+                    suggestedQuantity, eligibility, clarifications, residualNumericTokens,
+                    reversedBounds, customNote, tapered);
+        }
     }
 }

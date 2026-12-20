@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.prescript.sig.DispenseCalculator;
 import io.github.carlos_emr.carlos.prescript.sig.ExactAmount;
 import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
 import io.github.carlos_emr.carlos.prescript.sig.ProductContext;
+import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
 import io.github.carlos_emr.carlos.prescript.sig.SigParser;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -803,7 +804,8 @@ public class RxUtil {
      *         {@link #quantitySuggestionSites})
      */
     public static String eyeDirectionClarification(String instructions, String drugForm) {
-        return SigParser.DEFAULT.eyeDirectionClarification(instructions, drugForm);
+        SigClarification clarification = SigParser.DEFAULT.eyeDirectionClarification(instructions, drugForm);
+        return clarification == null ? null : clarification.message();
     }
 
     /**
@@ -830,7 +832,9 @@ public class RxUtil {
         setEmptyValues(rx);
         rx.setSpecial(written);
         List<String> policyViolations = new ArrayList<>(RxInstructionPolicy.checkInstructions(written.trim()));
-        policyViolations.addAll(parsed.clarifications());
+        for (SigClarification clarification : parsed.clarifications()) {
+            policyViolations.add(clarification.message());
+        }
 
         if (parsed.reversedBounds()) {
             rx.setTakeMin(parsed.minDose().numerator(), parsed.minDose().denominator());

@@ -31,8 +31,8 @@ import io.github.carlos_emr.carlos.prescript.sig.ScheduleParser.ScheduleResult;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
@@ -52,7 +52,6 @@ public final class SigParser {
 
     /** Shared stateless default SIG parser instance. */
     public static final SigParser DEFAULT = new SigParser(
-            SigLexer.DEFAULT,
             SigClauseSplitter.DEFAULT,
             EyeSiteResolver.DEFAULT,
             ScheduleParser.DEFAULT,
@@ -64,28 +63,26 @@ public final class SigParser {
             "type", "stage", "grade", "class", "level", "phase", "step", "tier", "ext", "extension",
             "room", "suite", "floor", "line", "call", "dial", "age", "years", "year");
 
-    private final SigLexer lexer;
     private final SigClauseSplitter splitter;
     private final EyeSiteResolver eyeResolver;
     private final ScheduleParser scheduleParser;
     private final DoseParser doseParser;
 
     /**
-     * Constructs a parser from its five collaborating components.
+     * Constructs a parser from its four collaborating components.
      *
-     * @param lexer          SigLexer lexical scanner
      * @param splitter       SigClauseSplitter clause splitter
      * @param eyeResolver    EyeSiteResolver ophthalmic site resolver
      * @param scheduleParser ScheduleParser schedule and duration parser
      * @param doseParser     DoseParser dose and strength-conversion parser
+     * @throws NullPointerException when any component is {@code null}
      */
-    public SigParser(SigLexer lexer, SigClauseSplitter splitter, EyeSiteResolver eyeResolver,
+    public SigParser(SigClauseSplitter splitter, EyeSiteResolver eyeResolver,
             ScheduleParser scheduleParser, DoseParser doseParser) {
-        this.lexer = lexer == null ? SigLexer.DEFAULT : lexer;
-        this.splitter = splitter == null ? SigClauseSplitter.DEFAULT : splitter;
-        this.eyeResolver = eyeResolver == null ? EyeSiteResolver.DEFAULT : eyeResolver;
-        this.scheduleParser = scheduleParser == null ? ScheduleParser.DEFAULT : scheduleParser;
-        this.doseParser = doseParser == null ? DoseParser.DEFAULT : doseParser;
+        this.splitter = Objects.requireNonNull(splitter, "splitter");
+        this.eyeResolver = Objects.requireNonNull(eyeResolver, "eyeResolver");
+        this.scheduleParser = Objects.requireNonNull(scheduleParser, "scheduleParser");
+        this.doseParser = Objects.requireNonNull(doseParser, "doseParser");
     }
 
     /**
@@ -116,15 +113,13 @@ public final class SigParser {
             String recordedUnit = ctx.hasQuantityUnit() ? ctx.unitName().strip() : null;
             if (DispenseCalculator.conflictingDispenseCount(
                     written, BigDecimal.valueOf(parsed.suggestedQuantity()), recordedUnit)) {
-                List<String> updated = new ArrayList<>(parsed.clarifications());
-                updated.add(CLARIFY_DISPENSING);
-                return new ParsedSig(
-                        parsed.rawText(), parsed.steps(), parsed.minDose(), parsed.maxDose(),
-                        parsed.method(), parsed.route(), parsed.frequencyCode(),
-                        parsed.duration(), parsed.durationUnit(), parsed.durationSpecifiedByUser(),
-                        parsed.prn(), parsed.dispensingSites(), parsed.courseTotal(), 0,
-                        QuantityEligibility.CLARIFY_REQUIRED, updated, parsed.residualNumericTokens(),
-                        parsed.reversedBounds(), parsed.customNote(), parsed.tapered());
+                List<SigClarification> updated = new ArrayList<>(parsed.clarifications());
+                updated.add(SigClarification.DISPENSING);
+                return parsed.toBuilder()
+                        .suggestedQuantity(0)
+                        .eligibility(QuantityEligibility.CLARIFY_REQUIRED)
+                        .clarifications(updated)
+                        .build();
             }
         }
         return parsed;
@@ -135,13 +130,7 @@ public final class SigParser {
         if (parsed.rawText().equals(rawText)) {
             return parsed;
         }
-        return new ParsedSig(
-                rawText, parsed.steps(), parsed.minDose(), parsed.maxDose(),
-                parsed.method(), parsed.route(), parsed.frequencyCode(),
-                parsed.duration(), parsed.durationUnit(), parsed.durationSpecifiedByUser(),
-                parsed.prn(), parsed.dispensingSites(), parsed.courseTotal(), parsed.suggestedQuantity(),
-                parsed.eligibility(), parsed.clarifications(), parsed.residualNumericTokens(),
-                parsed.reversedBounds(), parsed.customNote(), parsed.tapered());
+        return parsed.toBuilder().rawText(rawText).build();
     }
 
     /**
@@ -153,9 +142,9 @@ public final class SigParser {
      *
      * @param instructions String proposed written directions, possibly {@code null}
      * @param drugForm     String product dosage form, possibly {@code null}
-     * @return String clarification prompt when clarification is required, otherwise {@code null}
+     * @return SigClarification the question to ask when clarification is required, otherwise {@code null}
      */
-    public String eyeDirectionClarification(String instructions, String drugForm) {
+    public SigClarification eyeDirectionClarification(String instructions, String drugForm) {
         if (instructions == null) {
             return null;
         }
@@ -165,7 +154,7 @@ public final class SigParser {
         }
         String admin = administrationText(sigText.text(), drugForm, false);
         boolean eyeContext = eyeResolver.isEyeDirection(admin, drugForm);
-        String clarification = scheduleClarification(admin, eyeContext);
+        SigClarification clarification = scheduleClarification(admin, eyeContext);
         if (clarification != null) {
             return clarification;
         }
@@ -178,12 +167,12 @@ public final class SigParser {
             if (taper) {
                 ParsedSig taperResult = parseTaper(admin, admin, previewCtx, true);
                 if (taperResult == null) {
-                    return CLARIFY_TAPER;
+                    return SigClarification.TAPER;
                 }
             } else {
                 ParsedSig single = parseSingleStep(admin, admin, previewCtx, true);
                 if (single.courseTotal() == null) {
-                    return CLARIFY_COURSE;
+                    return SigClarification.COURSE;
                 }
             }
         }
@@ -224,7 +213,7 @@ public final class SigParser {
         } else {
             ScheduleResult schedule = scheduleParser.readSchedule(directions, false);
             if (schedule.clarification() != null
-                    || (schedule.frequency() == null && hasSchedule(written))
+                    || (schedule.frequencySpan() == null && hasSchedule(written))
                     || scheduleParser.hasSeparateParenthesizedDose(directions, schedule, ProductContext.ofForm(drugForm))) {
                 return 0;
             }
@@ -271,7 +260,7 @@ public final class SigParser {
         boolean eyeContext = inheritedEyeContext || eyeResolver.isEyeDirection(instructions, ctx.drugForm());
 
         if (splitter.hasTaperSeparator(instructions)) {
-            String clarification = scheduleClarification(instructions, eyeContext);
+            SigClarification clarification = scheduleClarification(instructions, eyeContext);
             if (clarification != null) {
                 return ParsedSig.refused(written, clarification, ctx.customNote());
             }
@@ -281,7 +270,7 @@ public final class SigParser {
             }
             if (!ctx.hasQuantityUnit() && splitter.hasMultipleDosingSteps(instructions)) {
                 ParsedSig unitDoses = parseUnitDoseSequence(written, instructions, ctx, eyeContext);
-                return unitDoses != null ? unitDoses : ParsedSig.refused(written, CLARIFY_TAPER, ctx.customNote());
+                return unitDoses != null ? unitDoses : ParsedSig.refused(written, SigClarification.TAPER, ctx.customNote());
             }
         }
         return parseSingleStep(written, instructions, ctx, eyeContext);
@@ -339,11 +328,9 @@ public final class SigParser {
         if (whole.eligibility() == QuantityEligibility.CLARIFY_REQUIRED) {
             // The question the whole reading asks stays, but a step's amount in units is not a dose,
             // so no dose is kept from that reading either.
-            return new ParsedSig(
-                    whole.rawText(), List.of(), ExactAmount.ZERO, ExactAmount.ZERO, whole.method(), whole.route(),
-                    whole.frequencyCode(), whole.duration(), whole.durationUnit(), whole.durationSpecifiedByUser(),
-                    whole.prn(), whole.dispensingSites(), null, null, QuantityEligibility.CLARIFY_REQUIRED,
-                    whole.clarifications(), whole.residualNumericTokens(), false, whole.customNote(), false);
+            return withoutDose(whole)
+                    .eligibility(QuantityEligibility.CLARIFY_REQUIRED)
+                    .build();
         }
         // One frequency is saved for the whole sequence only when every step reads it: a frequency
         // written in one step alone ("at bedtime, then 2 tabs OD") is not the course's.
@@ -353,12 +340,27 @@ public final class SigParser {
             }
         }
         boolean summed = totalDays != null;
-        return new ParsedSig(
-                whole.rawText(), List.of(), ExactAmount.ZERO, ExactAmount.ZERO, whole.method(), whole.route(),
-                whole.frequencyCode(), summed ? totalDays.stripTrailingZeros().toPlainString() : whole.duration(),
-                summed ? "D" : whole.durationUnit(), summed || whole.durationSpecifiedByUser(),
-                whole.prn(), whole.dispensingSites(), null, null, QuantityEligibility.MANUAL_ONLY,
-                whole.clarifications(), whole.residualNumericTokens(), false, whole.customNote(), false);
+        return withoutDose(whole)
+                .duration(summed ? totalDays.stripTrailingZeros().toPlainString() : whole.duration())
+                .durationUnit(summed ? "D" : whole.durationUnit())
+                .durationSpecifiedByUser(summed || whole.durationSpecifiedByUser())
+                .eligibility(QuantityEligibility.MANUAL_ONLY)
+                .build();
+    }
+
+    /**
+     * Returns a builder of {@code whole} with no steps, dose, course total or quantity, and neither
+     * a reversed range nor a taper: the reading of a sequence whose amounts in units are not doses.
+     */
+    private static ParsedSig.Builder withoutDose(ParsedSig whole) {
+        return whole.toBuilder()
+                .steps(List.of())
+                .minDose(ExactAmount.ZERO)
+                .maxDose(ExactAmount.ZERO)
+                .courseTotal(null)
+                .suggestedQuantity(null)
+                .reversedBounds(false)
+                .tapered(false);
     }
 
     /**
@@ -397,30 +399,34 @@ public final class SigParser {
         boolean prn = AS_NEEDED.matcher(splitter.dosingClause(instructions)).find();
 
         ScheduleResult schedule = scheduleParser.readSchedule(instructions, eyeContext);
-        List<String> clarifications = new ArrayList<>();
+        List<SigClarification> clarifications = new ArrayList<>();
         if (schedule.clarification() != null) {
             clarifications.add(schedule.clarification());
         }
 
         boolean separateDose = !eyeContext && scheduleParser.hasSeparateParenthesizedDose(instructions, schedule, ctx);
-        MatchResult freqMatch = separateDose ? null : schedule.frequency();
-        String frequencyCode = freqMatch == null ? "" : schedule.frequencyCode();
-        int frequencyStart = freqMatch == null ? -1 : freqMatch.start();
-        int frequencyEnd = freqMatch == null ? -1 : freqMatch.end();
+        TextSpan frequency = separateDose ? null : schedule.frequencySpan();
+        String frequencyCode = frequency == null ? "" : schedule.frequencyCode();
+        int frequencyStart = frequency == null ? -1 : frequency.start();
+        int frequencyEnd = frequency == null ? -1 : frequency.end();
 
         String dosing = splitter.dosingClause(instructions, Math.max(0, frequencyEnd));
         // A withheld schedule saves no frequency, but the dose is still read where it is written.
-        MatchResult doseFrequency = separateDose ? null : schedule.doseFrequency();
+        TextSpan doseFrequency = separateDose ? null : schedule.doseFrequencySpan();
         DoseResult dose = doseParser.parse(instructions, dosing, schedule.doseRoute(),
                 doseFrequency == null ? -1 : doseFrequency.start(), doseFrequency == null ? -1 : doseFrequency.end(),
                 separateDose, ctx);
 
         if (dose.reversedBounds()) {
-            clarifications.add(CLARIFY_REVERSED_BOUNDS);
-            return new ParsedSig(
-                    written, List.of(), dose.minDose(), dose.maxDose(), "", "", "", "0", "",
-                    false, false, 0, null, 0, QuantityEligibility.CLARIFY_REQUIRED,
-                    clarifications, List.of(), true, ctx.customNote(), false);
+            clarifications.add(SigClarification.REVERSED_BOUNDS);
+            return ParsedSig.builder(written, ctx.customNote())
+                    .minDose(dose.minDose())
+                    .maxDose(dose.maxDose())
+                    .suggestedQuantity(0)
+                    .eligibility(QuantityEligibility.CLARIFY_REQUIRED)
+                    .clarifications(clarifications)
+                    .reversedBounds(true)
+                    .build();
         }
 
         IntermittentCourse intermittent = schedule.intermittent();
@@ -454,7 +460,7 @@ public final class SigParser {
         String courseDropCount = eyeContext ? eyeResolver.eyeDoseClause(instructions).courseCount() : null;
         if (eyeContext && courseDropCount != null && (writtenCourseTotal == null
                 || ExactAmount.parse(courseDropCount).compareValueTo(writtenCourseTotal) != 0)) {
-            return ParsedSig.refused(written, CLARIFY_COURSE, ctx.customNote());
+            return ParsedSig.refused(written, SigClarification.COURSE, ctx.customNote());
         }
 
         String finalRoute = resolveFinalRoute(schedule.route(), ctx.route());
@@ -469,11 +475,24 @@ public final class SigParser {
                 finalDuration, dur.durationUnit(), durationSpecified, prn, sites,
                 courseTotal, intermittent, courseDropCount);
 
-        return new ParsedSig(
-                written, List.of(step), dose.minDose(), dose.maxDose(), dose.method(), finalRoute,
-                frequencyCode, finalDuration, dur.durationUnit(), durationSpecified, prn, sites,
-                courseTotal, suggestedQuantity, eligibility, clarifications,
-                auditResidualNumericTokens(written), false, ctx.customNote(), false);
+        return ParsedSig.builder(written, ctx.customNote())
+                .steps(List.of(step))
+                .minDose(dose.minDose())
+                .maxDose(dose.maxDose())
+                .method(dose.method())
+                .route(finalRoute)
+                .frequencyCode(frequencyCode)
+                .duration(finalDuration)
+                .durationUnit(dur.durationUnit())
+                .durationSpecifiedByUser(durationSpecified)
+                .prn(prn)
+                .dispensingSites(sites)
+                .courseTotal(courseTotal)
+                .suggestedQuantity(suggestedQuantity)
+                .eligibility(eligibility)
+                .clarifications(clarifications)
+                .residualNumericTokens(auditResidualNumericTokens(written))
+                .build();
     }
 
     private ParsedSig parseTaper(String written, String instructions, ProductContext ctx, boolean eyeContext) {
@@ -532,16 +551,28 @@ public final class SigParser {
 
         DosingStep first = steps.get(0);
         int suggestedQty = courseTotal.ceilingUnits();
-        return new ParsedSig(
-                written, steps, first.minDose(), first.maxDose(), firstMethod, firstRoute,
-                first.frequencyCode(), totalDays.stripTrailingZeros().toPlainString(), "D",
-                true, coursePrn, first.dispensingSites(), courseTotal, suggestedQty,
-                QuantityEligibility.CALCULABLE, List.of(), List.of(), false, ctx.customNote(), true);
+        return ParsedSig.builder(written, ctx.customNote())
+                .steps(steps)
+                .minDose(first.minDose())
+                .maxDose(first.maxDose())
+                .method(firstMethod)
+                .route(firstRoute)
+                .frequencyCode(first.frequencyCode())
+                .duration(totalDays.stripTrailingZeros().toPlainString())
+                .durationUnit("D")
+                .durationSpecifiedByUser(true)
+                .prn(coursePrn)
+                .dispensingSites(first.dispensingSites())
+                .courseTotal(courseTotal)
+                .suggestedQuantity(suggestedQty)
+                .eligibility(QuantityEligibility.CALCULABLE)
+                .tapered(true)
+                .build();
     }
 
-    private String scheduleClarification(String instructions, boolean eyeContext) {
+    private SigClarification scheduleClarification(String instructions, boolean eyeContext) {
         for (String step : splitter.splitTaperSteps(instructions)) {
-            String clarification = scheduleParser.readSchedule(step, eyeContext).clarification();
+            SigClarification clarification = scheduleParser.readSchedule(step, eyeContext).clarification();
             if (clarification != null) {
                 return clarification;
             }

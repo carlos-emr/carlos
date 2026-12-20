@@ -22,12 +22,12 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import io.github.carlos_emr.carlos.prescript.sig.SigClause.ClauseKind;
-import io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.TextSpan;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -308,9 +308,10 @@ public final class SigClauseSplitter {
      * Creates a clause splitter backed by the given lexer.
      *
      * @param lexer SigLexer lexical scanner for tokenizing segmented clauses
+     * @throws NullPointerException when {@code lexer} is {@code null}
      */
     public SigClauseSplitter(SigLexer lexer) {
-        this.lexer = lexer == null ? SigLexer.DEFAULT : lexer;
+        this.lexer = Objects.requireNonNull(lexer, "lexer");
     }
 
     /**
@@ -868,7 +869,7 @@ public final class SigClauseSplitter {
      * @param instructions String full written directions
      * @return Matcher matcher positioned at the start of normalized text
      */
-    public Matcher dailyLimits(String instructions) {
+    private Matcher dailyLimits(String instructions) {
         String text = NOTE_TEXT.matcher(instructions).replaceAll(note ->
                 Matcher.quoteReplacement(NOTE_BOUND.matcher(note.group()).replaceAll(" ")));
         return DAILY_LIMIT.matcher(text);

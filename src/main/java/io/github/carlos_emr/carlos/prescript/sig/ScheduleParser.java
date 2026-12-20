@@ -24,13 +24,11 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import io.github.carlos_emr.carlos.prescript.sig.DispenseCalculator.PeriodicFrequency;
 import io.github.carlos_emr.carlos.prescript.sig.EyeSiteResolver.EyePair;
 import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.IntermittentCourse;
-import io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.TextSpan;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,33 +50,40 @@ public final class ScheduleParser {
     /**
      * Resolved schedule, route, and optional intermittent cycle for one dosing step.
      *
-     * @param route         String resolved route or ophthalmic site
-     * @param frequency     MatchResult matched frequency span, or {@code null}
-     * @param frequencyCode String canonical frequency code (e.g. {@code "BID"}, {@code "OD"}, {@code "Q6H"}), or {@code ""}
-     * @param clarification String clarification message when schedule is ambiguous/conflicting, or {@code null}
-     * @param intermittent  IntermittentCourse exact intermittent cycle if matched, or {@code null}
-     * @param doseRoute     String the route as written, which the dose is read against; equal to
-     *                      {@code route} unless the schedule is withheld
-     * @param doseFrequency MatchResult the frequency span as written, which the dose is read against,
-     *                      or {@code null}; equal to {@code frequency} unless the schedule is withheld
+     * <p>Spans are offsets in the dosing text the schedule was read from: the dosing clause of the
+     * instructions, or their eye-dose clause in an ophthalmic context.
+     *
+     * @param route             String resolved route or ophthalmic site
+     * @param frequencySpan     TextSpan where the saved frequency is written, or {@code null} when no
+     *                          frequency was read
+     * @param frequencyCode     String canonical frequency code (e.g. {@code "BID"}, {@code "OD"}, {@code "Q6H"}), or {@code ""}
+     * @param clarification     SigClarification question the schedule raises, or {@code null}
+     * @param intermittent      IntermittentCourse exact intermittent cycle if matched, or {@code null}
+     * @param doseRoute         String the route as written, which the dose is read against; equal to
+     *                          {@code route} unless the schedule is withheld
+     * @param doseFrequencySpan TextSpan where the written frequency is, which the dose is read against,
+     *                          or {@code null}; equal to {@code frequencySpan} unless the schedule is withheld
+     * @param doseFrequencyCode String canonical code of the written frequency, or {@code ""}; equal to
+     *                          {@code frequencyCode} unless the schedule is withheld
      * @since 2026-12-15
      */
     public record ScheduleResult(
             String route,
-            MatchResult frequency,
+            TextSpan frequencySpan,
             String frequencyCode,
-            String clarification,
+            SigClarification clarification,
             IntermittentCourse intermittent,
             String doseRoute,
-            MatchResult doseFrequency) {
+            TextSpan doseFrequencySpan,
+            String doseFrequencyCode) {
 
-        ScheduleResult(String route, MatchResult frequency, String frequencyCode, String clarification) {
-            this(route, frequency, frequencyCode, clarification, null);
+        ScheduleResult(String route, TextSpan frequencySpan, String frequencyCode, SigClarification clarification) {
+            this(route, frequencySpan, frequencyCode, clarification, null);
         }
 
-        ScheduleResult(String route, MatchResult frequency, String frequencyCode, String clarification,
+        ScheduleResult(String route, TextSpan frequencySpan, String frequencyCode, SigClarification clarification,
                 IntermittentCourse intermittent) {
-            this(route, frequency, frequencyCode, clarification, intermittent, route, frequency);
+            this(route, frequencySpan, frequencyCode, clarification, intermittent, route, frequencySpan, frequencyCode);
         }
 
         /**
@@ -86,8 +91,9 @@ public final class ScheduleParser {
          * the dose is still read where the directions write it, against the route and frequency of
          * {@code written}, as the base parser read it.
          */
-        static ScheduleResult withheld(String clarification, ScheduleResult written) {
-            return new ScheduleResult("", null, "", clarification, null, written.route(), written.frequency());
+        static ScheduleResult withheld(SigClarification clarification, ScheduleResult written) {
+            return new ScheduleResult("", null, "", clarification, null,
+                    written.route(), written.frequencySpan(), written.frequencyCode());
         }
     }
 
@@ -195,11 +201,12 @@ public final class ScheduleParser {
      * @param splitter      SigClauseSplitter clause splitter
      * @param eyeResolver   EyeSiteResolver ophthalmic site resolver
      * @param routeResolver RouteResolver written-route resolver
+     * @throws NullPointerException when any component is {@code null}
      */
     public ScheduleParser(SigClauseSplitter splitter, EyeSiteResolver eyeResolver, RouteResolver routeResolver) {
-        this.splitter = splitter == null ? SigClauseSplitter.DEFAULT : splitter;
-        this.eyeResolver = eyeResolver == null ? EyeSiteResolver.DEFAULT : eyeResolver;
-        this.routeResolver = routeResolver == null ? RouteResolver.DEFAULT : routeResolver;
+        this.splitter = Objects.requireNonNull(splitter, "splitter");
+        this.eyeResolver = Objects.requireNonNull(eyeResolver, "eyeResolver");
+        this.routeResolver = Objects.requireNonNull(routeResolver, "routeResolver");
     }
 
     /**
@@ -213,7 +220,7 @@ public final class ScheduleParser {
         String dosing = eyeContext ? eyeResolver.eyeDoseClause(instructions).text() : splitter.dosingClause(instructions);
         if (splitter.hasDoseHold(instructions, 0, instructions.length())
                 || splitter.hasDoseModification(instructions, 0, instructions.length())) {
-            return ScheduleResult.withheld(eyeContext ? CLARIFY_FREQUENCY : null,
+            return ScheduleResult.withheld(eyeContext ? SigClarification.FREQUENCY : null,
                     readWrittenSchedule(instructions, dosing, eyeContext));
         }
         TextSpan condition = splitter.findMeasurementCondition(dosing);
@@ -222,14 +229,14 @@ public final class ScheduleParser {
         if ((afterDose < dosing.length() && hasSchedule(dosing.substring(afterDose)))
                 || splitter.hasConditionalRate(instructions, dosing.length(), instructions.length())
                 || splitter.findAdditionalDose(instructions, afterDose, instructions.length()) != null) {
-            return new ScheduleResult("", null, "", eyeContext ? CLARIFY_FREQUENCY : null);
+            return new ScheduleResult("", null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
         if (splitter.hasLaterSentenceDose(dosing)) {
             // Two sentences, two schedules: no single frequency can be multiplied. The route the
             // first sentence names still applies to the course, as the base parser saved it.
             String firstSentence = dosing.substring(0, splitter.firstSentenceBreak(dosing, 0, dosing.length()));
             String route = readAdministration(instructions, firstSentence, eyeContext).route();
-            return new ScheduleResult(route, null, "", eyeContext ? CLARIFY_FREQUENCY : null);
+            return new ScheduleResult(route, null, "", eyeContext ? SigClarification.FREQUENCY : null);
         }
         return readWrittenSchedule(instructions, dosing, eyeContext);
     }
@@ -252,15 +259,15 @@ public final class ScheduleParser {
      * @return boolean {@code true} when a separate parenthesized dose is detected
      */
     public boolean hasSeparateParenthesizedDose(String instructions, ScheduleResult schedule, ProductContext product) {
-        if (instructions.indexOf('(') < 0 || schedule.frequency() == null || eyeResolver.isEyeSite(schedule.route())) {
+        if (instructions.indexOf('(') < 0 || schedule.frequencySpan() == null || eyeResolver.isEyeSite(schedule.route())) {
             return false;
         }
         String dosing = splitter.dosingClause(instructions);
-        if (hasDoseInParentheses(dosing, schedule.frequency(), product)) {
+        if (hasDoseInParentheses(dosing, schedule.frequencySpan(), product)) {
             return true;
         }
         Matcher od = OD_ABBREVIATION.matcher(dosing);
-        return od.find() && hasDoseInParentheses(dosing, od, product);
+        return od.find() && hasDoseInParentheses(dosing, new TextSpan(od.start(), od.end()), product);
     }
 
     /**
@@ -372,11 +379,11 @@ public final class ScheduleParser {
                 default -> trimmed.contains(".") ? trimmed.replace(".", "").toUpperCase(Locale.ROOT) : trimmed;
             };
         }
-        int doses = DispenseCalculator.doseCount(count);
+        int doses = DispenseCalculator.doseCount(count.group(1), count.group(2));
         if (doses == 0) {
             return "";
         }
-        char unit = DispenseCalculator.periodUnit(count);
+        char unit = DispenseCalculator.periodUnit(count.group(3));
         String standard = switch (unit) {
             case 'W' -> switch (doses) {
                 case 1 -> FREQ_WEEKLY;
@@ -422,10 +429,10 @@ public final class ScheduleParser {
         if (schedule.clarification() != null) {
             return schedule;
         }
-        MatchResult rate = schedule.frequency();
+        TextSpan rate = schedule.frequencySpan();
         Matcher weekly = WEEKLY_COURSE.matcher(dosing);
         if (rate != null && weekly.region(rate.end(), dosing.length()).matches()
-                && isDailyRate(rate, eyeContext)
+                && isDailyRate(schedule.frequencyCode())
                 && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
             int daysPerWeek = Integer.parseInt(convertWordToNumerical(weekly.group(1)));
             String weeks = weekly.group(2);
@@ -443,9 +450,9 @@ public final class ScheduleParser {
         if (schedule.clarification() != null) {
             return schedule;
         }
-        MatchResult rate = schedule.frequency();
+        TextSpan rate = schedule.frequencySpan();
         if (rate != null && onOff.region(rate.end(), dosing.length()).matches()
-                && isDailyRate(rate, eyeContext)
+                && isDailyRate(schedule.frequencyCode())
                 && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
             long onDays = intermittentUnitDays(onOff.group(1), onOff.group(2));
             long offDays = intermittentUnitDays(onOff.group(3), onOff.group(4));
@@ -472,10 +479,10 @@ public final class ScheduleParser {
         if (schedule.clarification() != null) {
             return schedule;
         }
-        MatchResult rate = schedule.frequency();
+        TextSpan rate = schedule.frequencySpan();
         Matcher alternate = EVERY_OTHER_WEEK_COURSE.matcher(dosing);
         if (rate != null && alternate.region(rate.end(), dosing.length()).matches()
-                && isDailyRate(rate, eyeContext)
+                && isDailyRate(schedule.frequencyCode())
                 && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
             String courseAmount = alternate.group(1);
             String courseUnit = String.valueOf(Character.toUpperCase(alternate.group(2).charAt(0)));
@@ -496,7 +503,7 @@ public final class ScheduleParser {
     private ScheduleResult readAdministration(String instructions, String dosing, boolean eyeContext) {
         EyePair pair = eyeContext ? eyeResolver.separateEyeDoses(dosing) : EyePair.NONE;
         if (pair == EyePair.UNSUPPORTED) {
-            return new ScheduleResult("", null, "", CLARIFY_SEPARATE_EYES);
+            return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
         }
         dosing = dosing.replace('(', ' ').replace(')', ' ').replace('\u00d7', 'x');
         Matcher od = OD_ABBREVIATION.matcher(dosing);
@@ -505,7 +512,7 @@ public final class ScheduleParser {
         routeText = frenchAlternativesAsOr(routeText, !eyeContext);
         String route = routeResolver.resolve(routeText);
         if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair)) {
-            return new ScheduleResult("", null, "", CLARIFY_SEPARATE_EYES);
+            return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
         }
         if (EyeSiteResolver.NON_EYE_PAIR.matcher(dosing).find()) {
             return new ScheduleResult(route, null, "", null);
@@ -513,31 +520,31 @@ public final class ScheduleParser {
         if (pair == EyePair.EQUAL) {
             route = "OU";
         } else if (eyeContext && eyeResolver.dispensingSites(instructions, true) == 0) {
-            return new ScheduleResult(route, null, "", CLARIFY_ALLOCATION);
+            return new ScheduleResult(route, null, "", SigClarification.ALLOCATION);
         }
         boolean eyeOrOd = hasOd || eyeContext || eyeResolver.isEyeSite(route);
         if (FREQUENCY_RANGE.matcher(dosing).find() || hasVariableSchedule(dosing)) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? CLARIFY_FREQUENCY : null);
+            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
         }
         Matcher ceiling = SigClauseSplitter.DAILY_LIMIT.matcher(dosing);
         if (ceiling.find() && EXPLICIT_FREQUENCY.matcher(dosing.substring(0, ceiling.start())).find()) {
             dosing = replaceRegionWithSpaces(dosing, ceiling.start(), ceiling.end());
         }
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
-        MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
-        String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim(), eyeOrOd);
+        TextSpan frequency = schedule.find() ? new TextSpan(schedule.start(), schedule.end()) : null;
+        String code = frequency == null ? null : frequencyCodeForPhrase(schedule.group().trim(), eyeOrOd);
         if ("".equals(code)) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? CLARIFY_FREQUENCY : null);
+            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
         }
         if (code != null && HOURLY_FREQUENCY_CODE.matcher(code).matches() && DAYTIME_RESTRICTION.matcher(dosing).find()) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? CLARIFY_FREQUENCY : null);
+            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
         }
         if (code != null) {
             int previousEnd = frequency.end();
             while (schedule.find()) {
                 if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim(), eyeOrOd))
                         || wordsOf(dosing.substring(previousEnd, schedule.start())).contains("and")) {
-                    String conflict = hasOd ? CLARIFY_OD : CLARIFY_FREQUENCY;
+                    SigClarification conflict = hasOd ? SigClarification.OD : SigClarification.FREQUENCY;
                     return new ScheduleResult(route, null, "", eyeOrOd ? conflict : null);
                 }
                 previousEnd = schedule.end();
@@ -550,15 +557,15 @@ public final class ScheduleParser {
     }
 
     private ScheduleResult resolveOdAbbreviation(String dosing, String routeText, String route,
-            MatchResult frequency, String code, Matcher od, boolean eyeContext) {
-        MatchResult odToken = od.toMatchResult();
+            TextSpan frequency, String code, Matcher od, boolean eyeContext) {
+        TextSpan odToken = new TextSpan(od.start(), od.end());
         if (od.find()) {
-            return new ScheduleResult(route, null, "", CLARIFY_OD);
+            return new ScheduleResult(route, null, "", SigClarification.OD);
         }
         boolean canMeanRightEye = eyeContext && (route.isEmpty() || "OD".equals(route));
         if (frequency == null) {
             return new ScheduleResult(route, canMeanRightEye ? null : odToken,
-                    canMeanRightEye ? "" : "OD", canMeanRightEye ? CLARIFY_OD : null);
+                    canMeanRightEye ? "" : "OD", canMeanRightEye ? SigClarification.OD : null);
         }
         boolean namedEye = RouteResolver.WRITTEN_EYE.matcher(dosing).find()
                 || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
@@ -568,12 +575,12 @@ public final class ScheduleParser {
         if (canMeanRightEye) {
             return new ScheduleResult("OD", frequency, code, null);
         }
-        return new ScheduleResult(route, null, "", CLARIFY_OD);
+        return new ScheduleResult(route, null, "", SigClarification.OD);
     }
 
     private ScheduleResult clarifyIntermittent(String dosing, String route, boolean eyeContext) {
         boolean clarify = eyeContext || OD_ABBREVIATION.matcher(dosing).find() || eyeResolver.isEyeSite(route);
-        return new ScheduleResult(route, null, "", clarify ? CLARIFY_FREQUENCY : null);
+        return new ScheduleResult(route, null, "", clarify ? SigClarification.FREQUENCY : null);
     }
 
     private static boolean hasVariableSchedule(String dosing) {
@@ -582,8 +589,12 @@ public final class ScheduleParser {
         return VARIABLE_SCHEDULE.matcher(cleaned).find();
     }
 
-    private static boolean isDailyRate(MatchResult rate, boolean eyeContext) {
-        return DispenseCalculator.periodicFrequency(frequencyCodeForPhrase(rate.group().trim(), eyeContext)) == null;
+    /**
+     * Returns {@code true} when {@code frequencyCode}, the code of a frequency that was read, is a
+     * daily rate rather than a weekly or monthly one.
+     */
+    private static boolean isDailyRate(String frequencyCode) {
+        return DispenseCalculator.periodicFrequency(frequencyCode) == null;
     }
 
     private static long intermittentUnitDays(String amountText, String unitText) {
@@ -595,7 +606,7 @@ public final class ScheduleParser {
         return count <= 0 ? 0 : count * (Character.toUpperCase(unitText.charAt(0)) == 'W' ? 7L : 1L);
     }
 
-    private static boolean hasDoseInParentheses(String instructions, MatchResult frequency, ProductContext product) {
+    private static boolean hasDoseInParentheses(String instructions, TextSpan frequency, ProductContext product) {
         int open = instructions.lastIndexOf('(', frequency.start());
         if (open <= instructions.lastIndexOf(')', frequency.start())) {
             return false;

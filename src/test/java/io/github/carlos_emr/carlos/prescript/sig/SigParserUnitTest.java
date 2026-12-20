@@ -87,8 +87,9 @@ class SigParserUnitTest {
         assertThat(blankFormOu.suggestedQuantity()).isEqualTo(40);
         assertThat(parser.quantitySuggestionSites("1 drop OU BID", "")).isEqualTo(2);
 
-        String odAmbiguous = parser.eyeDirectionClarification("Instill 1 drop OD x 7 days", "OPHTHALMIC SOLUTION");
-        assertThat(odAmbiguous).contains("OD can mean right eye or once daily");
+        SigClarification odAmbiguous = parser.eyeDirectionClarification("Instill 1 drop OD x 7 days", "OPHTHALMIC SOLUTION");
+        assertThat(odAmbiguous).isEqualTo(SigClarification.OD);
+        assertThat(odAmbiguous.message()).contains("OD can mean right eye or once daily");
     }
 
     @Test
@@ -116,7 +117,7 @@ class SigParserUnitTest {
         ParsedSig conflict = parser.parse("Take 1 tab daily x 30 days. Dispense 15 tablets.", ProductContext.EMPTY);
         assertThat(conflict.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
         assertThat(conflict.suggestedQuantity()).isZero();
-        assertThat(conflict.clarifications()).anyMatch(msg -> msg.contains("dispensing quantity"));
+        assertThat(conflict.clarifications()).anyMatch(clarification -> clarification.message().contains("dispensing quantity"));
     }
 
     @Test
@@ -492,7 +493,8 @@ class SigParserUnitTest {
             assertThat(note.eligibility()).as(sig).isEqualTo(QuantityEligibility.CALCULABLE);
 
             ParsedSig card = parser.parse(sig, productCard);
-            assertThat(card.clarifications()).as(sig).anyMatch(message -> message.contains("dispensing quantity"));
+            assertThat(card.clarifications()).as(sig)
+                    .anyMatch(clarification -> clarification.message().contains("dispensing quantity"));
             assertThat(card.eligibility()).as(sig).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
             assertThat(card.suggestedQuantity()).as(sig).isZero();
         }
@@ -600,9 +602,11 @@ class SigParserUnitTest {
         ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
 
         assertThat(schedule.route()).isEmpty();
-        assertThat(schedule.frequency()).isNull();
+        assertThat(schedule.frequencySpan()).isNull();
+        assertThat(schedule.frequencyCode()).isEmpty();
         assertThat(schedule.doseRoute()).isEqualTo("OU");
-        assertThat(schedule.doseFrequency()).isNotNull();
+        assertThat(schedule.doseFrequencySpan()).isNotNull();
+        assertThat(schedule.doseFrequencyCode()).isEqualToIgnoringCase("Q8H");
         assertThat(parsed.maxDose()).isEqualTo(ExactAmount.parse("0.25"));
         assertThat(parsed.route()).isEmpty();
         assertThat(parsed.frequencyCode()).isEmpty();
@@ -617,7 +621,7 @@ class SigParserUnitTest {
 
         assertThat(parsed.maxDose().isZero()).isTrue();
         assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
-        assertThat(parsed.clarifications()).containsExactly(SigVocabulary.CLARIFY_FREQUENCY);
+        assertThat(parsed.clarifications()).containsExactly(SigClarification.FREQUENCY);
     }
 
     @Test
@@ -626,7 +630,7 @@ class SigParserUnitTest {
         ParsedSig parsed = parser.parse("Use 0.25 IU at bedtime, then 2 tabs OD x 5 days", ProductContext.EMPTY);
 
         assertThat(parsed.frequencyCode()).isEmpty();
-        assertThat(parsed.clarifications()).containsExactly(SigVocabulary.CLARIFY_TAPER);
+        assertThat(parsed.clarifications()).containsExactly(SigClarification.TAPER);
     }
 
     /**

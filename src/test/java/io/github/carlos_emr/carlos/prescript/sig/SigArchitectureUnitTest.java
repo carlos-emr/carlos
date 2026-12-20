@@ -1,0 +1,166 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Architecture rules of the {@code prescript.sig} package that no single behaviour test can see:
+ * regular-expression types stay inside the class that owns the expression, every {@link ParsedSig}
+ * is built through its builder, and the package depends on the JDK alone.
+ *
+ * <p>Sources are read from the project tree the way {@code PatientLetterArchitectureUnitTest} reads
+ * them; classes are found by reflection from the same file list.
+ *
+ * @since 2026-12-20
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("prescript.sig architecture rules")
+class SigArchitectureUnitTest {
+
+    private static final Path PROJECT_ROOT = Path.of(System.getProperty("basedir", "."));
+    private static final Path SIG_PACKAGE = PROJECT_ROOT.resolve(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/sig");
+    private static final String PACKAGE_NAME = "io.github.carlos_emr.carlos.prescript.sig";
+    private static final List<String> REGEX_TYPES = List.of(
+            "java.util.regex.Pattern", "java.util.regex.Matcher", "java.util.regex.MatchResult");
+    private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
+
+    private static List<Path> packageSources() throws IOException {
+        try (Stream<Path> list = Files.list(SIG_PACKAGE)) {
+            return list.filter(file -> file.getFileName().toString().endsWith(".java")).sorted().toList();
+        }
+    }
+
+    private static List<Class<?>> packageClasses() throws IOException, ClassNotFoundException {
+        List<Class<?>> classes = new ArrayList<>();
+        for (Path file : packageSources()) {
+            String name = file.getFileName().toString().replace(".java", "");
+            if (!"package-info".equals(name)) {
+                addWithNested(Class.forName(PACKAGE_NAME + "." + name), classes);
+            }
+        }
+        return classes;
+    }
+
+    private static void addWithNested(Class<?> type, List<Class<?>> classes) {
+        classes.add(type);
+        for (Class<?> nested : type.getDeclaredClasses()) {
+            addWithNested(nested, classes);
+        }
+    }
+
+    private static boolean namesRegexType(Type type) {
+        String name = type.getTypeName();
+        return REGEX_TYPES.stream().anyMatch(name::contains);
+    }
+
+    private static void collectRegexSignatures(Executable member, String label, List<String> found) {
+        if (Modifier.isPrivate(member.getModifiers()) || member.isSynthetic()) {
+            return;
+        }
+        for (Type parameter : member.getGenericParameterTypes()) {
+            if (namesRegexType(parameter)) {
+                found.add(label + " takes " + parameter.getTypeName());
+            }
+        }
+        if (member instanceof Method method && namesRegexType(method.getGenericReturnType())) {
+            found.add(label + " returns " + method.getGenericReturnType().getTypeName());
+        }
+    }
+
+    @Test
+    void shouldKeepRegexTypesInsideEachClass_forEveryNonPrivateMember() throws Exception {
+        List<String> found = new ArrayList<>();
+        for (Class<?> type : packageClasses()) {
+            for (Method method : type.getDeclaredMethods()) {
+                collectRegexSignatures(method, type.getSimpleName() + "." + method.getName(), found);
+            }
+            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+                collectRegexSignatures(constructor, type.getSimpleName() + ".<init>", found);
+            }
+            if (type.isRecord()) {
+                for (RecordComponent component : type.getRecordComponents()) {
+                    if (namesRegexType(component.getGenericType())) {
+                        found.add(type.getSimpleName() + "." + component.getName() + " component");
+                    }
+                }
+            }
+        }
+
+        assertThat(found).as("non-private members carrying regex types").isEmpty();
+    }
+
+    @Test
+    void shouldBuildResultsThroughTheBuilder_forEverySource() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path file : packageSources()) {
+            if (file.getFileName().toString().equals("ParsedSig.java")) {
+                continue;
+            }
+            String source = Files.readString(file, StandardCharsets.UTF_8);
+            if (source.contains("new ParsedSig(")) {
+                found.add(file.getFileName().toString());
+            }
+        }
+
+        assertThat(found).as("sources constructing ParsedSig directly").isEmpty();
+    }
+
+    @Test
+    void shouldImportOnlyTheJdk_forEveryPackageSource() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path file : packageSources()) {
+            Matcher imported = IMPORT.matcher(Files.readString(file, StandardCharsets.UTF_8));
+            while (imported.find()) {
+                String name = imported.group(1);
+                if (!name.startsWith("java.") && !name.startsWith(PACKAGE_NAME + ".")) {
+                    found.add(file.getFileName() + " imports " + name);
+                }
+            }
+        }
+
+        assertThat(packageSources()).isNotEmpty();
+        assertThat(found).as("imports outside the JDK and the package").isEmpty();
+    }
+}
