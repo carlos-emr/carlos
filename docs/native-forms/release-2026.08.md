@@ -24,6 +24,24 @@ The deployed Ontario application registered Rourke 2017. New and follow-up brows
 
 All 55 Ontario lab shortcuts were opened by name. The Stable application selected 209 checkboxes across 47 shortcuts. The original CARLOS application selected none. Verify field names alongside the 119 text inputs. Back and reload returned the initial AHEf and Fatigue presets after deliberately interrupted requests. This observation concerns the defaults only. Confirm a save by checking the resulting record in the database and reopening it.
 
+### Stable 2026 clinical checks
+
+The reconstructed reference returned 86 Ontario and 21 BC opening screens for 48 workflows. Six Ontario disability pages and the third Rh page had no form controls in the captured parent view. Exercise the dialogs or other entry points independently. The separate Rourke 2017 and BC-AR 2020 trials are outside these screen counts.
+
+| Regional comparison | Browser-written revisions | SQL fixtures | Columns checked across all revisions |
+| --- | ---: | ---: | ---: |
+| Ontario primary export, including one Rourke 2009 visit | 33 | 6 | 6,056 |
+| BC primary export | 17 | 3 | 11,396 |
+
+Keep the first failed attempts. The packaged BC installation lacked the three historical BC-AR tables and menu entries. The disposable comparison added only the declarations from the pinned OSCAR source before the historical trials. With an empty EPDS field, the 2007 and 2012 page 1 saves failed with HTTP 500 and left the prior rows unchanged. Entering explicit synthetic responses on page 2 allowed pages 1 and 3 to save. Clinical imports must preserve the distinction between an unanswered field and a recorded zero.
+
+| Workflow | Observation from Stable 2026 | Required regression check |
+| --- | --- | --- |
+| Rourke 2009 | In each province, two browser saves submitted 347 default selections and both reopened with 347. Ontario stored all 347 per visit. The narrower BC table stored none of those fields. | Compare the original physical rows separately from the default selections. Preserve all 1,227 Ontario and 813 BC columns per visit. Keep the nine unresolved BC fields available for review without assigning clinical meanings. |
+| Rourke 2017 | Recorded “No” and “Ok” reopened in the original selection group. A single SQL null in the tested choice produced HTTP 500. Original CARLOS missed stored child rows when loading by primitive ID. | Exercise both DAO overloads, explicit answers, omitted choices, nulls, unrecognized values and an unrelated edit. Verify the actual saved values before and after reopening. Identify a displayed default when no answer was stored. |
+| BC-AR 2020 | Page 2 opened with an empty hospital field despite the stored name. The first report included both dates and omitted the ultrasound age displayed as 20 weeks and 3 days. | Reopen the imported name. Verify the stored age and both dates in the generated PDF. |
+| BC WCB | The browser sent a checked form request with a note. The row kept the note and stored zero for the request. The direct view and code 00100 hid the note. Code 19937 showed it. | Make the historical answer accessible without changing the stored request or generating a billing code. Verify the original row after each view. |
+
 ### Earlier capture set
 
 The CARLOS port starts from [release base 7a7e485658c](https://github.com/carlos-emr/carlos/tree/7a7e485658c). The unmodified comparison captures use [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) and the original OSCAR EMR 19.5036 application. The databases cover Ontario and British Columbia. OSCAR 19.5040 databases are additional schema inputs. All browser work uses synthetic patients and providers.
