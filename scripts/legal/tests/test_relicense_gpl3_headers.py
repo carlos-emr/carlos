@@ -183,6 +183,61 @@ class RewriteTest(unittest.TestCase):
         self.assertEqual(once, rl.rewrite("Fake.java", once))
         self.assertEqual("no-notice", rl.classify("Fake.java", once).kind)
 
+    def test_shouldIgnoreJavadocVersionTag_whenAfterPackageLine(self):
+        text = MCMASTER_HEADER + "\n/**\n * Messenger action.\n * @version 2.0 Struts2 migration\n */\nclass A {}\n"
+        self.assertRewrites(text, text.replace("either version 2\n", "either version 3\n"))
+
+    def test_shouldRewrite_whenHeaderFollowsImports(self):
+        text = ("package a;\nimport java.util.List;\nimport static a.B.*;\n/*\n either version 2\n"
+                " of the License, or (at your option) any later version.\n*/\nclass A {}\n")
+        self.assertRewrites(text, text.replace("version 2\n", "version 3\n"))
+
+    def test_shouldRewrite_whenScriptletCommentOpener(self):
+        text = "<%/*\n * either version 2\n * of the License, or (at your option) any later version.\n */%>\n<html/>\n"
+        self.assertRewrites(text, text.replace("version 2\n", "version 3\n"), path="fake.jspf")
+
+    def test_shouldRewrite_whenHeaderFollowsMultiLineDoctype(self):
+        text = ('<?xml version="1.0"?>\n<!DOCTYPE taglib\n    PUBLIC "-//FAKE//DTD 1.2//EN"\n'
+                '    "http://fake.example/fake.dtd">\n<!--\n either version 2 \n'
+                ' of the License, or (at your option) any later version.\n-->\n<taglib/>\n')
+        self.assertRewrites(text, text.replace("version 2 \n", "version 3 \n"), path="fake.tld")
+
+    def test_shouldTreatWholeFileAsHeader_whenHeaderTemplate(self):
+        text = "Copyright (c) FAKE.\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version.\n"
+        self.assertRewrites(text, text.replace("version 2\n", "version 3\n"), path="utils/headers/fake.txt")
+
+    def test_shouldStopHeader_atFirstCodeLine(self):
+        text = "class A {}\n// SPDX-License-Identifier: GPL-2.0-or-later\nclass B {}\n"
+        self.assertUnchanged(text, "no-notice")
+        self.assertEqual([2], rl.classify("Fake.java", text.encode()).residual_lines)
+
+    def test_shouldRewriteEveryHeaderBlock_whenJspHasTwoBlocksAndDirectives(self):
+        text = ('<%@ page contentType="text/html" %>\n<%--\n either version 2\n'
+                ' of the License, or (at your option) any later version.\n--%>\n'
+                "<%--\n Notes.\n--%>\n/*\n* either version 2\n* of the License, or (at your option) any later version. *\n*/\n"
+                "<html/>\n")
+        self.assertRewrites(text, text.replace("version 2\n", "version 3\n"), path="fake.jsp")
+
+    def test_shouldRewrite_whenHeaderFollowsPackageLine(self):
+        text = "package a.b;\n" + MCMASTER_HEADER.replace("package io.github.carlos_emr.carlos.fake;\n", "class A {}\n")
+        self.assertRewrites(text, text.replace("either version 2\n", "either version 3\n"))
+
+    def test_shouldRewrite_whenJspHeaderFollowsDirectivesOnSameLine(self):
+        text = ('<%@ page import="a.B" %><%--\n\n either version 2\n'
+                ' of the License, or (at your option) any later version.\n--%>\n'
+                '<%@ taglib uri="carlos" prefix="carlos" %>\n<fmt:setBundle basename="oscarResources"/>\n'
+                "<%--\n either version 2\n of the License, or (at your option) any later version.\n--%>\n<html/>\n")
+        self.assertRewrites(text, text.replace("version 2\n", "version 3\n"), path="fake.jsp")
+
+    def test_shouldNotRefuse_whenApacheLicenceVersion2(self):
+        self.assertUnchanged(
+            "<!--\n  The ASF licenses this file to You under the Apache License, Version 2.0\n-->\n<a/>\n",
+            "no-notice", path="fake.xml")
+
+    def test_shouldRefuse_whenDualMitGplVersion2(self):
+        self.assertUnchanged("/*!\n * Dual licensed under the MIT or GPL Version 2 licenses.\n */\nvar a;\n",
+                             "gpl2-only", path="fake.js")
+
     def test_shouldSkip_whenPathExcluded(self):
         for path in ("database/mysql/migration/common/V1.0.58__fake.sql",
                      ".github/workflows/fake.yml",

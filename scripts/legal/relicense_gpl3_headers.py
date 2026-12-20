@@ -6,7 +6,9 @@ release/2026.08 is moving to AGPL-3.0-or-later. Its files that grant GPL version
 version* take up the "later version" option: their notices now name version 3. This tool makes that
 change and nothing else.
 
-What it changes, and only inside the file's header (comment lines in the first HEADER_LINES lines):
+What it changes, and only inside the file's header (the comment lines before the first line of code,
+within the first HEADER_LINES lines; XML, DOCTYPE, JSP directive and Java package lines do not end
+the header):
   * the "2" of "version 2 [of the License], or (at your option) any later version" and its short
     forms ("version 2 or later", "GPL v2 or later", "GPLv2+", "GPL2+"), and
   * ``SPDX-License-Identifier: GPL-2.0-or-later`` (and ``GPL-2.0+``), which becomes ``GPL-3.0-or-later``.
@@ -76,8 +78,17 @@ LESSER_OR_AFFERO = re.compile(r"\bLGPL|\bAGPL|Lesser\s+General|Library\s+General
 ANY_VERSION_2 = re.compile(rf"\bversion{SEP}2\b|\bGPL[ -]?v?2\b", re.I)
 
 LINE_MARKERS = ("//", "#", "--", ";", "*", "REM ", "::")
-BLOCK_OPENERS = (("/*", "*/"), ("<!--", "-->"), ("<%--", "--%>"))
+BLOCK_OPENERS = (("/*", "*/"), ("<!--", "-->"), ("<%--", "--%>"), ("<%/*", "*/"))
 DOCSTRING_OPENERS = ('"""', "'''")
+# Lines that may precede or sit between header comments without ending the header.
+PREAMBLE = re.compile(
+    r"^(?:<\?xml\b|<!DOCTYPE\b|<%@|<fmt:set(?:Bundle|Locale)\b|package\s+[\w.]+\s*;|import\s+(?:static\s+)?[\w.*]+\s*;|@echo off\b)", re.I)
+# Files that are nothing but a licence notice (header templates): every line is header.
+WHOLE_FILE_HEADERS = ("utils/headers/*",)
+# A "version 2" mention counts as a GPL statement only with GNU/GPL wording just before it, so an
+# Apache "Version 2.0" or a "@version 2.0" tag never refuses a file.
+GPL_CONTEXT = re.compile(r"GNU|GPL|General\s+Public|Licencia|Licence\s+publique", re.I)
+GPL_CONTEXT_CHARS = 160
 
 
 @dataclass
@@ -124,14 +135,19 @@ def is_excluded(path: str) -> bool:
 
 
 def comment_lines(path: str, text: str) -> set[int]:
-    """0-based indexes of the comment lines among the first HEADER_LINES lines."""
+    """0-based indexes of the header's comment lines: those before the first line of code."""
+    if any(fnmatch.fnmatchcase(path, pattern) for pattern in WHOLE_FILE_HEADERS):
+        return set(range(min(HEADER_LINES, len(text.splitlines()))))
     markup_only = Path(path).suffix.lower() in MARKUP_ONLY_EXTENSIONS
     openers = (("<!--", "-->"),) if markup_only else BLOCK_OPENERS
     result: set[int] = set()
     block_end: str | None = None
-    seen_code = False
     for index, line in enumerate(text.splitlines()[:HEADER_LINES]):
         stripped = line.strip().lstrip("\ufeff\xef\xbb\xbf")
+        if block_end == ">":  # the rest of a multi-line <!DOCTYPE ...>
+            if ">" in stripped:
+                block_end = None
+            continue
         if block_end is not None:
             result.add(index)
             if block_end in stripped:
@@ -141,7 +157,7 @@ def comment_lines(path: str, text: str) -> set[int]:
             continue
         opened = False
         candidates = list(openers)
-        if not markup_only and not seen_code:
+        if not markup_only:
             candidates += [(quote, quote) for quote in DOCSTRING_OPENERS]
         for opener, closer in candidates:
             if stripped.startswith(opener):
@@ -155,7 +171,20 @@ def comment_lines(path: str, text: str) -> set[int]:
         if not markup_only and stripped.startswith(LINE_MARKERS):
             result.add(index)
             continue
-        seen_code = True
+        if PREAMBLE.match(stripped):
+            if stripped.upper().startswith("<!DOCTYPE") and ">" not in stripped:
+                block_end = ">"
+                continue
+            # A directive can open the header comment on its own line: <%@ page ... %><%--
+            for opener, closer in openers:
+                at = stripped.find(opener)
+                if at > 0:
+                    result.add(index)
+                    if closer not in stripped[at + len(opener):]:
+                        block_end = closer
+                    break
+            continue
+        break  # the first line of code ends the header
     return result
 
 
@@ -209,7 +238,8 @@ def _analyse(path: str, data: bytes) -> tuple[Verdict, list[tuple[int, int, str]
             verdict.kind, verdict.reason = "gpl2-only", marker.pattern[:40]
             return verdict, []
     header_digits = {m.start("d") for m in VERSION_2_ANY.finditer(text)
-                     if _line_of(starts, m.start("d")) in comments}
+                     if _line_of(starts, m.start("d")) in comments
+                     and GPL_CONTEXT.search(text, max(0, m.start() - GPL_CONTEXT_CHARS), m.start())}
     header_digits |= {m.start("d") for m in GPL_2_ONLY_SHORT.finditer(text)
                       if _line_of(starts, m.start("d")) in comments}
     if header_digits - covered:
