@@ -24,33 +24,52 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
-test('the form host pins every external script and the form stylesheet to the shipped bytes', () => {
+function verifyHost(name, expected) {
     const base = path.resolve(__dirname, '../src/main/webapp');
-    const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
+    const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured', name), 'utf8');
     const assets = [...host.matchAll(/<(?:script\b[^>]*?src|link\b[^>]*?href)="[^"]*?\}\/([^"]+)"([^>]*)>/g)];
-    assert.deepEqual(assets.map(match => match[1]), [
-        'images/favicon.ico',
-        'library/flatpickr/flatpickr.min.css',
-        'library/flatpickr/flatpickr.min.js',
-        'library/flatpickr/l10n/es.js',
-        'library/flatpickr/l10n/fr.js',
-        'library/flatpickr/l10n/pl.js',
-        'library/flatpickr/l10n/pt.js',
-        'css/native-forms/screen.css', 'css/native-forms/geometry.css', 'css/native-forms/navigation.css', 'css/native-forms/rehab.css',
-        'form/form-completion.js',
-        'js/native-forms/definition.js', 'js/native-forms/geometry.js', 'js/native-forms/navigation.js',
-        'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js', 'js/native-forms/rehab.js',
-        'js/native-forms/calendar.js', 'js/native-forms/tools.js', 'js/native-forms/actions.js', 'js/native-forms/native.js'
-    ]);
+    assert.deepEqual(assets.map(match => match[1]), expected, name);
     for (const [, file, attributes] of assets) {
         // Browsers apply SRI to scripts and stylesheets. Check the application icon separately below.
         if (file === 'images/favicon.ico') continue;
         const sha = createHash('sha384').update(fs.readFileSync(path.join(base, file))).digest('base64');
-        assert.ok(attributes.includes('integrity="sha384-' + sha + '"'), file);
+        assert.ok(attributes.includes('integrity="sha384-' + sha + '"'), name + ' / ' + file);
     }
-    assert.equal((host.match(/<script\b/g) ?? []).length, 17);
+    assert.equal((host.match(/<script\b/g) ?? []).length, expected.filter(file => file.endsWith('.js')).length);
+    assert.equal((host.match(/<link\b/g) ?? []).length, expected.filter(file => !file.endsWith('.js')).length);
     assert.ok(host.includes('data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"'));
     assert.doesNotMatch(host, /\son[a-z]+\s*=|javascript:/i);
+}
+
+const commonAssets = [
+    'images/favicon.ico',
+    'library/flatpickr/flatpickr.min.css',
+    'library/flatpickr/flatpickr.min.js',
+    'library/flatpickr/l10n/es.js',
+    'library/flatpickr/l10n/fr.js',
+    'library/flatpickr/l10n/pl.js',
+    'library/flatpickr/l10n/pt.js',
+    'css/native-forms/screen.css', 'css/native-forms/geometry.css',
+    'css/native-forms/navigation.css', 'css/native-forms/rehab.css'
+];
+const formScripts = [
+    'js/native-forms/definition.js', 'js/native-forms/geometry.js', 'js/native-forms/navigation.js',
+    'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js', 'js/native-forms/rehab.js',
+    'js/native-forms/calendar.js', 'js/native-forms/tools.js', 'js/native-forms/actions.js'
+];
+
+test('the form host pins every external script and the form stylesheet to the shipped bytes', () => {
+    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js', ...formScripts, 'js/native-forms/native.js']);
+});
+
+test('the specialized host independently pins every shared and specialized asset to the shipped bytes', () => {
+    verifyHost('specialized.jsp', [
+        ...commonAssets, ...formScripts, 'js/native-forms/specialized.js',
+        'js/native-forms/medication-review.js', 'css/native-forms/medication-review.css',
+        'js/native-forms/pregnancy.js', 'css/native-forms/pregnancy.css',
+        'js/native-forms/wcb.js', 'css/native-forms/wcb.css',
+        'js/native-forms/observations.js', 'css/native-forms/observations.css'
+    ]);
 });
 
 test('modular forms use shared CARLOS assets and only reusable, non-executable definition data', () => {
