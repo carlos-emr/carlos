@@ -153,10 +153,13 @@ def copy_build_inputs(source, build):
 
 VIEW_SCRIPT = Path("src/main/webapp/js/native-forms/view.js")
 VIEW_JSP = Path("src/main/webapp/WEB-INF/jsp/form/structured")
+VIEW_TOOLS = VIEW_SCRIPT.parent / "tools.js"
+VERSIONED_SCRIPTS = {"native.js", "tools.js"}
+SHARED_VIEWS = ("native.jsp", "specialized.jsp")
 VIEW_SCRIPTS = {VIEW_SCRIPT.parent / script: pages for script, pages in {
-    "view.js": ("native.jsp", "specialized.jsp"),
-    "navigation.js": ("native.jsp", "specialized.jsp"),
-    "changes.js": ("native.jsp", "specialized.jsp"),
+    "view.js": SHARED_VIEWS,
+    "navigation.js": SHARED_VIEWS,
+    "changes.js": SHARED_VIEWS,
     "native.js": ("native.jsp",),
 }.items()}
 
@@ -165,17 +168,31 @@ def integrity(script):
     return b"sha384-" + base64.b64encode(hashlib.sha384(regular(script)).digest())
 
 
+def verified_reference(markup, script, pin):
+    """Require one exact script URL and pin, rejecting a second, stale URL as well."""
+    path = f"/js/native-forms/{script.name}".encode("ascii")
+    version = b"?v=2" if script.name in VERSIONED_SCRIPTS else b""
+    prefix = path + version + b'" integrity="'
+    require(markup.count(path) == 1 and prefix + pin + b'"' in markup, "Unverified host view integrity")
+    return prefix
+
+
+def verify_shared_tools(build):
+    """The rehearsal uses the host tools unchanged in both editors."""
+    pin = integrity(build / VIEW_TOOLS)
+    for jsp in SHARED_VIEWS:
+        verified_reference(regular(build / VIEW_JSP / jsp), VIEW_TOOLS, pin)
+
+
 def update_integrity(build, original, script=VIEW_SCRIPT):
     """Verify each original page pin before updating the corresponding detached script."""
     current = integrity(build / script)
     require(current != original, f"Missing detached component change in {script.name}")
-    prefix = f'/js/native-forms/{script.name}" integrity="'.encode("ascii")
     changes = {}
     for jsp in VIEW_SCRIPTS[script]:
         page = build / VIEW_JSP / jsp
         markup = regular(page)
-        require(markup.count(prefix) == 1 and markup.count(prefix + original + b'"') == 1,
-                "Unverified host view integrity")
+        prefix = verified_reference(markup, script, original)
         changes[page] = markup.replace(prefix + original, prefix + current)
     for page, markup in changes.items():
         page.write_bytes(markup)
@@ -183,6 +200,7 @@ def update_integrity(build, original, script=VIEW_SCRIPT):
 
 def assemble(source, build):
     copy_build_inputs(source, build)
+    verify_shared_tools(build)
     originals = {script: integrity(build / script) for script in VIEW_SCRIPTS}
     patch = regular(KIT / "wiring.patch")
     require(digest(patch) == PATCH, "Unverified host amendments")

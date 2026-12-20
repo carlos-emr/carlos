@@ -29,14 +29,16 @@ function verifyHost(name, expected) {
     const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured', name), 'utf8');
     const assets = [...host.matchAll(/<(?:script\b[^>]*?src|link\b[^>]*?href)="[^"]*?\}\/([^"]+)"([^>]*)>/g)];
     assert.deepEqual(assets.map(match => match[1]), expected, name);
-    for (const [, file, attributes] of assets) {
+    for (const [, url, attributes] of assets) {
+        const [file] = url.split('?');
         // Browsers apply SRI to scripts and stylesheets. Check the application icon separately below.
         if (file === 'images/favicon.ico') continue;
         const sha = createHash('sha384').update(fs.readFileSync(path.join(base, file))).digest('base64');
         assert.ok(attributes.includes('integrity="sha384-' + sha + '"'), name + ' / ' + file);
     }
-    assert.equal((host.match(/<script\b/g) ?? []).length, expected.filter(file => file.endsWith('.js')).length);
-    assert.equal((host.match(/<link\b/g) ?? []).length, expected.filter(file => !file.endsWith('.js')).length);
+    const scripts = expected.filter(url => url.split('?')[0].endsWith('.js')).length;
+    assert.equal((host.match(/<script\b/g) ?? []).length, scripts);
+    assert.equal((host.match(/<link\b/g) ?? []).length, expected.length - scripts);
     assert.ok(host.includes('data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"'));
     assert.doesNotMatch(host, /\son[a-z]+\s*=|javascript:/i);
 }
@@ -55,11 +57,11 @@ const commonAssets = [
 const formScripts = [
     'js/native-forms/definition.js', 'js/native-forms/geometry.js', 'js/native-forms/navigation.js',
     'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js', 'js/native-forms/rehab.js',
-    'js/native-forms/calendar.js', 'js/native-forms/tools.js', 'js/native-forms/actions.js'
+    'js/native-forms/calendar.js', 'js/native-forms/tools.js?v=2', 'js/native-forms/actions.js'
 ];
 
 test('the form host pins every external script and the form stylesheet to the shipped bytes', () => {
-    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js', ...formScripts, 'js/native-forms/native.js']);
+    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js', ...formScripts, 'js/native-forms/native.js?v=2']);
 });
 
 test('the specialized host independently pins every shared and specialized asset to the shipped bytes', () => {

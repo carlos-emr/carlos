@@ -100,19 +100,22 @@ class NativeTools {
     }
     // A committed in-place save must reload its revision, even on a newly opened form.
     // Only the existing chart route belongs in history. Never copy the draft or editor token.
-    static updateSavedLocation(form) {
+    static updateSavedLocation(form, {endpoint, formId} = {}) {
         try {
-            const endpoint = NativeTools.local(form.getAttribute('action'));
-            if (!endpoint.endsWith('/form/formname')) throw new Error('Invalid save endpoint');
-            const url = new URL('forwardname', location.origin + endpoint);
+            const route = NativeTools.local(endpoint ?? form.getAttribute('action'));
+            if (!route.endsWith('/form/formname')) throw new Error('Invalid save endpoint');
+            const url = new URL('forwardname', location.origin + route);
             for (const name of ['form_link', 'demographic_no', 'formId', 'appointmentNo']) {
                 const input = form.elements.namedItem(name);
-                if (!input && name === 'appointmentNo') continue;
+                // The encounter chart uses zero when the visit has no appointment.
+                if (name === 'appointmentNo' && (!input?.value || input.value === '0')) continue;
                 if (!input?.value || name !== 'form_link' && !/^[1-9]\d*$/.test(input.value))
                     throw new Error('Invalid saved chart reference');
                 url.searchParams.set(name, input.value);
             }
-            history.replaceState(null, '', url);
+            if (formId !== undefined && url.searchParams.get('formId') !== String(formId))
+                throw new Error('Saved revision mismatch');
+            history.replaceState(formId === undefined ? null : {formId}, '', url);
             return '';
         } catch {
             return ' Reload could open an older revision. Reopen the saved form from the chart.';
@@ -1568,6 +1571,30 @@ class NativeChartRefresh {
 // Interactive saves must stay on the current chart until the server acknowledges
 // the committed revision. The draft lives only in the controls on this page.
 class NativeManualSave {
+    // Capture answers, not successful form controls. Sparse controls and repeated
+    // views are unnamed, and an inactive page can still receive a scripted edit.
+    static observe(view, changes) {
+        const revision = changes.revision;
+        const answers = [];
+        for (const key of view.inputs.keys()) {
+            for (const field of view.controls(key)) {
+                answers.push({key, field, value: field.value, checked: field.checked, selected: field.selectedIndex});
+            }
+        }
+        return () => answers.filter(({key, field, value, checked, selected}) =>
+            field.value !== value || field.checked !== checked || field.selectedIndex !== selected ||
+            (field === view.inputs.get(key) && changes.pending.get(key) > revision)
+        ).map(({key, field}) => this.laterAnswer(view, key, field));
+    }
+    static laterAnswer(view, key, field) {
+        const page = view.panels.findIndex(panel => panel.contains(field)) + 1;
+        const name = field.getAttribute('aria-label') || key;
+        const label = name + (name === key ? '' : ' (' + key + ')') + (page ? ' — page ' + page : '');
+        if (['checkbox', 'radio'].includes(field.type)) {
+            return {label, value: field.checked ? 'Checked' : 'Unchecked'};
+        }
+        return {label, value: field.value || '(cleared)'};
+    }
     static async send(form, chartVersion) {
         const endpoint = NativeTools.local(form.getAttribute('action'));
         const params = new URLSearchParams();

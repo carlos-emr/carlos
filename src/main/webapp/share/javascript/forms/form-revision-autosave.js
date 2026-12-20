@@ -182,16 +182,26 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
                 || (this.captureRevision && !this.validRevision(receipt))) {
                 return this.timedFailure();
             }
-            window.history.replaceState({formId: receipt.newFormId}, '', receipt.newNewUrl);
             this.changed = !acknowledge(receipt.newFormId);
+            const reloadWarning = this.updateLocation(receipt.newFormId, receipt.newNewUrl);
             this.lastSavedTime = receipt.formAutosaveDate;
             this.lastsavedDateString = this.lastSavedTime;
             this.saving = false;
             const detail = this.changed ? '. New changes are still unsaved.' : '';
-            this.setMessageDivs(`Autosaved at ${this.lastSavedTime}${detail}`);
+            this.setMessageDivs(`Autosaved at ${this.lastSavedTime}${detail}${reloadWarning}`);
         } catch {
             this.timedFailure();
         }
+    }
+
+    // The timed query uses formname. A visit redisplayed after Save instead
+    // requires form_link. Use the same read route as the native form renderer.
+    updateLocation(formId, timedQuery) {
+        if (this.captureRevision) {
+            return NativeTools.updateSavedLocation(this.formElement, {endpoint: this.saveEndpointUrl, formId});
+        }
+        window.history.replaceState({formId}, '', timedQuery);
+        return '';
     }
 
     actionPending() {
@@ -248,6 +258,14 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         const result = JSON.parse(request.responseText);
         NativeManualSave.verify(result, snapshot.expected, snapshot.endpoint);
         if (result.formId <= Number(snapshot.expected.get('formId'))) throw new Error('Superseded revision');
+        // Legacy Save omits the appointment on its verified redirect. Keep subsequent
+        // measurements linked to the original encounter, as FormForwardNamed2Action does.
+        const appointment = snapshot.params.get('appointmentNo');
+        if (result.action === 'save' && /^[1-9]\d{0,8}$/.test(appointment)) {
+            const target = new URL(result.redirect, location.origin);
+            target.searchParams.set('appointmentNo', appointment);
+            result.redirect = target.pathname + target.search;
+        }
         return result;
     }
 
@@ -288,7 +306,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
         clearInterval(this.intervalId);
         if (!snapshot.acknowledge(result.formId)) {
             this.changed = true;
-            this.announce(messages.newerEdits);
+            this.announce(messages.newerEdits + this.updateLocation(result.formId));
             return;
         }
         this.changed = false;

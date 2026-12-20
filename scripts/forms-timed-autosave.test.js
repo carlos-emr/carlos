@@ -292,16 +292,20 @@ function legacyVisit(year, id) {
     }
   }
   const progress = {};
+  const browserHistory = {replaceState: (...args) => history.push(args)};
+  const intervals = new Set();
   const ctx = vm.createContext({
     document: {forms: {0: form, frmP1: form}, baseURI: 'https://example.invalid/carlos/form/',
       getElementById: key => ({frmP1: form, rourkeSaveStatus: progress, p1_date1w: date})[key], getElementsByName: () => [status]},
-    location, Event, SubmitEvent: Event,
+    location, history: browserHistory, Event, SubmitEvent: Event,
     setDefaultValues() {}, calcAge() {}, calcDefaultCurUnit() {}, adjustSizes() {},
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
-      open: (...args) => { popups.push(args); }, history: {replaceState: (...args) => history.push(args)}},
+      open: (...args) => { popups.push(args); }, history: browserHistory},
     confirm: () => true, popPage: url => graphs.push(new URL(url)),
-    setInterval() {}, clearInterval() {}, FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
+    setInterval(callback) { intervals.add(callback); return callback; },
+    clearInterval(callback) { intervals.delete(callback); },
+    FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
   });
   const saver = vm.runInContext([tools, shared('forms-timed-autosave'), revisionComponent, shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
   ctx.init();
@@ -311,7 +315,7 @@ function legacyVisit(year, id) {
     return event.defaultPrevented;
   };
   const graph = () => ctx.onGraph('/form?formId=' + id + '&__cfgfile=a&__cfgfile=b', 'growth');
-  return {form, prior, no, hint, note, handlers, saver, requests, history, manual, graphs, popups, status, ctx,
+  return {form, prior, no, hint, note, handlers, saver, requests, history, manual, graphs, popups, status, ctx, intervals,
     redirects, exits, graph, links, spaces, date, changes, prompts, warns, snapshot: () => new Snapshot(), edit: () => handlers.input(), submit: () => saver.saveForm()};
 }
 
@@ -320,6 +324,95 @@ function saved(year, formId) {
   const redirect = '/carlos/form/forwardname?form_link=formrourke' + year + 'complete.jsp&demographic_no=555005&formId=' + formId + '&saved=true';
   return {action: 'save', patient: 555005, formId, redirect};
 }
+
+function assertReload(visit, year, id, appointment) {
+  assert.equal(visit.history.length, 1);
+  const [state, , address] = visit.history[0];
+  assert.deepEqual({...state}, {formId: id});
+  const url = new URL(address, 'https://example.invalid/carlos/form/forwardname?form_link=old&formId=1');
+  assert.equal(url.origin + url.pathname, 'https://example.invalid/carlos/form/forwardname');
+  const fields = {form_link: 'formrourke' + year + 'complete.jsp', demographic_no: '555005', formId: String(id)};
+  if (appointment && appointment !== '0') fields.appointmentNo = appointment;
+  assert.deepEqual(Object.fromEntries(url.searchParams), fields);
+  assert.equal(url.searchParams.size, Object.keys(fields).length);
+  assert.equal(url.hash, '');
+}
+
+test('manual Save and Save and Exit reload the confirmed visit when a newer measurement remains', async () => {
+  for (const year of [2017, 2020]) {
+    for (const [exit, appointment] of [[false, '455'], [true, ''], [false, '0'], [true, '0']]) {
+      const f = legacyVisit(year, exit ? 12 : 0);
+      assert.equal(f.intervals.size, 1);
+      f.form.elements.namedItem('appointmentNo').value = appointment;
+      const height = f.form.elements.namedItem('p1_ht1w');
+      height.value = '52';
+      if (exit) f.ctx.onSaveExit();
+      else f.ctx.onSave();
+      height.value = '53';
+      f.manual[0].respond(exit ? {action: 'exit', patient: 555005, formId: 18} : saved(year, 18));
+      await settle();
+      assert.equal(f.manual[0].body.get(height.name), '52');
+      assert.equal(height.value, '53');
+      assert.deepEqual([...f.exits, ...f.redirects], []);
+      assert.equal(f.warns(), true);
+      assert.equal(f.intervals.size, 0, 'Review newer edits before another manual Save');
+      assertReload(f, year, 18, appointment);
+    }
+  }
+});
+
+test('a timed save on a redisplayed visit keeps the forward route and the confirmed revision', () => {
+  for (const year of [2017, 2020]) {
+    for (const appointment of ['', '0', '455']) {
+      const f = legacyVisit(year, 12);
+      f.form.elements.namedItem('appointmentNo').value = appointment;
+      f.edit();
+      f.submit();
+      const context = appointment ? '&appointmentNo=' + appointment : '';
+      f.requests[0].answer(13, '?formname=Rourke' + year + '&demographic_no=555005' + context + '&formId=13');
+      assert.equal(f.warns(), false);
+      assert.equal(f.intervals.size, 1, 'An acknowledged timed save keeps the timer active');
+      assertReload(f, year, 13, appointment);
+    }
+  }
+});
+
+test('history failures warn after confirmation and do not lose or resubmit newer edits', async () => {
+  for (const manual of [true, false]) {
+    const f = legacyVisit(2017, 0);
+    f.ctx.history.replaceState = () => { throw new Error('Browser refused'); };
+    f.edit();
+    if (manual) f.ctx.onSave();
+    else f.submit();
+    f.note.value = 'Later change';
+    if (manual) f.manual[0].respond(saved(2017, 18));
+    else f.requests[0].answer(18);
+    await settle();
+    assert.equal(f.snapshot().get('formId'), '18');
+    assert.equal(f.note.value, 'Later change');
+    assert.equal(f.warns(), true);
+    assert.match(f.status.innerText, /Reload could open an older revision/);
+    assert.equal(f.requests.length + f.manual.length, 1);
+  }
+});
+
+test('Save carries only a valid submitted appointment into the confirmed visit', async () => {
+  for (const year of [2017, 2020]) {
+    for (const [value, suffix] of [['455', '&appointmentNo=455'], ['', ''], ['0', ''], ['7&formId=2', ''], ['1000000000', '']]) {
+      const f = legacyVisit(year, 0);
+      const appointment = f.form.elements.namedItem('appointmentNo');
+      appointment.value = value;
+      f.ctx.onSave();
+      appointment.value = '678';
+      const receipt = saved(year, 13);
+      f.manual[0].respond(receipt);
+      await settle();
+      assert.deepEqual(f.redirects, [receipt.redirect + suffix]);
+      assert.equal(f.warns(), false);
+      assert.deepEqual(f.history, []);
+    }
+  }
+});
 
 for (const year of [2017, 2020]) {
   test('Rourke ' + year + ' advances only the sent choices, keeping newer edits through print, graph and manual Save', async () => {
@@ -385,7 +478,7 @@ for (const year of [2017, 2020]) {
     const result = saved(year, 15);
     f.manual[0].respond(result);
     await settle();
-    assert.deepEqual(f.redirects, [result.redirect]);
+    assert.deepEqual(f.redirects, [result.redirect + '&appointmentNo=455']);
     assert.deepEqual(f.exits, []);
     assert.equal(f.snapshot().get('formId'), '15');
     assert.equal(f.form.inert, false);
@@ -592,6 +685,7 @@ test('manual cancellation before POST restores unsaved edits and permits a retry
   assert.equal(f.saver.changed, true);
   assert.equal(f.saver.saving, false);
   assert.equal(f.status.innerText, 'Please retry');
+  assert.equal(f.intervals.size, 0, 'Cancellation must not resubmit on idle');
   assert.equal(f.manual.length, 0);
   f.form.cancel = false;
   f.ctx.onSave();
@@ -649,15 +743,15 @@ test('a measurement changed during a confirmed manual save stays editable on the
   assert.equal(data.get('__clearedChoices'), '');
   f.manual[1].respond(saved(2020, 14));
   await settle();
-  assert.deepEqual(f.redirects, [saved(2020, 14).redirect]);
+  assert.deepEqual(f.redirects, [saved(2020, 14).redirect + '&appointmentNo=455']);
 });
 
 test('both legacy editors load the pinned revision component after the shared timer and before use', () => {
   const assets = [
     ['form/form-completion.js', ''],
-    ['js/native-forms/tools.js', ''],
+    ['js/native-forms/tools.js', '?v=2'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=5'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=1'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=2'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {
@@ -673,7 +767,8 @@ test('both legacy editors load the pinned revision component after the shared ti
       const hash = createHash('sha384').update(fs.readFileSync(path.join(webapp, name))).digest('base64');
       assert.ok(entry[0].includes('/' + name + version + '"'), name);
       assert.ok(entry[0].includes('integrity="sha384-' + hash + '"'), name);
-      if (version) assert.doesNotMatch(entry[0], /\b(?:async|defer)\b/);
+      assert.doesNotMatch(entry[0], /\basync\b/);
+      assert.equal(/\bdefer\b/.test(entry[0]), name === 'form/form-completion.js', name);
     }
     assert.doesNotMatch(source, /new FormsTimedAutosave\(/);
   }

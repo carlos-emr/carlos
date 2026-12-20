@@ -33,14 +33,16 @@ const app = path.join(run, 'application/src/main/webapp');
 const sources = new Map();
 for (const file of ['view', 'navigation', 'changes', 'tools', 'native']) {
   const js = '/js/native-forms/' + file + '.js';
+  const url = ['tools', 'native'].includes(file) ? js + '?v=2' : js;
   const source = fs.readFileSync(path.join(app, js));
   const expected = 'sha384-' + createHash('sha384').update(source).digest('base64');
   for (const name of (file === 'native' ? ['native.jsp'] : ['native.jsp', 'specialized.jsp'])) {
     const jsp = fs.readFileSync(path.join(app, 'WEB-INF/jsp/form/structured', name), 'utf8');
-    assert(jsp.includes(js + '" integrity="' + expected + '"'));
+    assert.equal(jsp.split(js).length, 2, 'Expected one ' + js + ' in ' + name);
+    assert(jsp.includes(url + '" integrity="' + expected + '"'), 'Unexpected URL or pin for ' + js + ' in ' + name);
   }
   // The full entry point requires the installed editor. Check its pin here, run it in acceptance.cjs.
-  if (file !== 'native') sources.set(js, {source, expected});
+  if (file !== 'native') sources.set(url, {source, expected});
 }
 
 // Derive the historical order independently from the licensed inventory. Never copy its wording into CARLOS.
@@ -115,7 +117,8 @@ async function main() {
     const origin = 'https://detached.invalid';
     await page.route('**/*', async route => {
       const request = route.request();
-      const js = new URL(request.url()).pathname;
+      const {pathname, search} = new URL(request.url());
+      const js = pathname + search;
       if (request.url() === origin + js && sources.has(js)) {
         const {source} = sources.get(js);
         return route.fulfill({body: source, contentType: 'application/javascript'});

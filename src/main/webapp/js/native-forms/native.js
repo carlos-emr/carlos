@@ -27,6 +27,7 @@
     const header = name => form.elements.namedItem(name);
     let sending = false;
     let unconfirmed = false;
+    let retainedDraft = false;
     let permitted = false;
     let autosaving = false;
     let reporting = false;
@@ -419,12 +420,42 @@
             return direct || (context.pageNumber && !confirmPage) || window.confirm(action === 'saveExit'
                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?');
         }
+        function retainDraft(formId, edits) {
+            // A manual receipt consumes this editor. Keep subsequent values available
+            // outside the inert form, including answers from other pages.
+            retainedDraft = true;
+            sending = false;
+            unconfirmed = false;
+            header('formId').value = String(formId);
+            header('structuredEditor').value = '';
+            clearInterval(timer);
+            form.inert = true;
+            // Keep recovery separate from transient import and history notices.
+            const recovery = element('aside', 'alert alert-warning', 'Saved revision ' + formId +
+                '. Later changes may still be unsaved. ' +
+                'Keep this window open. Reopen the saved form from the chart and check the entries below.' +
+                NativeTools.updateSavedLocation(form));
+            recovery.id = 'native-retained-draft';
+            recovery.setAttribute('role', 'alert');
+            const list = element('dl', 'mt-2 mb-0');
+            for (const {label, value} of edits) {
+                const answer = element('dd');
+                answer.append(element('pre', 'text-break', value));
+                list.append(element('dt', '', label), answer);
+            }
+            recovery.append(list);
+            status.hidden = true;
+            status.after(recovery);
+            recovery.scrollIntoView({block: 'nearest'});
+        }
         async function saveForm(action, page) {
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
             if (dirtyOnly && !changes.pending.size) return;
             if (!confirmSave(action)) return;
             let result;
+            let laterAnswers;
             try {
+                laterAnswers = NativeManualSave.observe(view, changes);
                 if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
                 if (page !== undefined) hidden('nextPage').value = page;
                 if (!form.reportValidity()) return;
@@ -446,6 +477,8 @@
                 header('nextPage')?.remove();
             }
             if (Object.hasOwn(result, 'error')) return saveUnconfirmed(result.error);
+            const edits = laterAnswers();
+            if (edits.length) return retainDraft(result.formId, edits);
             clearInterval(timer);
             leaving = true;
             showReceipt(result);
@@ -545,7 +578,7 @@
             // source editor under the staged proposal via an unrelated autosave.
             if (context.autosave && !refresh && !view.readOnly && actions.includes('save')) timer = setInterval(autosave, 10000);
             window.addEventListener('beforeunload', event => {
-                const unsaved = sending || unconfirmed || refresh || context.sparse && (reporting || changes.pending.size);
+                const unsaved = sending || unconfirmed || retainedDraft || refresh || context.sparse && (reporting || changes.pending.size);
                 if (leaving || !unsaved) return;
                 event.preventDefault();
                 event.returnValue = true;

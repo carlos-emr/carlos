@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fixture import CONTRACT, fixture, partitions, schema, synthetic
 from prepare import (KIT, PATCH, PILOT, VIEW_JSP, VIEW_SCRIPT, VIEW_SCRIPTS, copy_build_inputs, digest, integrity,
-                     new_tree, pinned_data, regular, update_integrity, verify_inventory)
+                     new_tree, pinned_data, regular, update_integrity, verify_inventory, verify_shared_tools)
 from profiles import BC_CONTRACT, BC_SCHEMA, PROFILES, rehearsal, source_rows
 
 
@@ -140,7 +140,9 @@ class PilotPreparationTest(unittest.TestCase):
                 expected_pages = ("native.jsp",) if script.name == "native.js" else ("native.jsp", "specialized.jsp")
                 self.assertEqual(expected_pages, names)
                 pages = [self.temp / VIEW_JSP / name for name in names]
-                markup = b'<script src="/js/native-forms/' + script.name.encode() + b'" integrity="' + before + b'"></script>'
+                version = b"?v=2" if script.name == "native.js" else b""
+                url = b"/js/native-forms/" + script.name.encode() + version
+                markup = b'<script src="' + url + b'" integrity="' + before + b'"></script>'
                 for page in pages:
                     page.write_bytes(markup)
                 pages[-1].write_bytes(markup * 2)
@@ -152,6 +154,50 @@ class PilotPreparationTest(unittest.TestCase):
                 update_integrity(self.temp, before, script)
                 for page in pages:
                     self.assertEqual(markup.replace(before, integrity(path)), regular(page))
+
+    def test_versioned_editor_scripts_reject_stale_urls_and_pins(self):
+        (self.temp / VIEW_SCRIPT.parent).mkdir(parents=True)
+        (self.temp / VIEW_JSP).mkdir(parents=True)
+        native = VIEW_SCRIPT.parent / "native.js"
+        tools = VIEW_SCRIPT.parent / "tools.js"
+        (self.temp / native).write_bytes(b"editor")
+        (self.temp / tools).write_bytes(b"tools")
+        before = integrity(self.temp / native)
+        shared = integrity(self.temp / tools)
+        (self.temp / native).write_bytes(b"detached editor")
+        editor = b'<script src="/js/native-forms/native.js?v=2" integrity="' + before + b'"></script>'
+        common = b'<script src="/js/native-forms/tools.js?v=2" integrity="' + shared + b'"></script>'
+        page = self.temp / VIEW_JSP / "native.jsp"
+        other = self.temp / VIEW_JSP / "specialized.jsp"
+        page.write_bytes(common + editor)
+        other.write_bytes(common)
+        verify_shared_tools(self.temp)
+        for invalid in self.invalid_references(common):
+            with self.subTest(tools=invalid):
+                other.write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, "Unverified host view"):
+                    verify_shared_tools(self.temp)
+        other.write_bytes(common)
+        for invalid in self.invalid_references(editor):
+            with self.subTest(native=invalid):
+                page.write_bytes(common + invalid)
+                with self.assertRaisesRegex(ValueError, "Unverified host view"):
+                    update_integrity(self.temp, before, native)
+                self.assertEqual(common + invalid, regular(page))
+        page.write_bytes(common + editor)
+        update_integrity(self.temp, before, native)
+        self.assertEqual(common + editor.replace(before, integrity(self.temp / native)), regular(page))
+        verify_shared_tools(self.temp)
+        self.assertEqual(common, regular(other))
+
+    @staticmethod
+    def invalid_references(script):
+        unversioned = script.replace(b"?v=2", b"")
+        yield unversioned
+        yield script + unversioned
+        yield script.replace(b"?v=2", b"?v=1")
+        yield script.replace(b"?v=2", b"?v=2&extra")
+        yield script.replace(b"sha384-", b"sha256-")
 
     def test_source_inventories_are_disjoint_where_storage_differs(self):
         build = KIT / "overlay"

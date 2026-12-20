@@ -48,6 +48,7 @@ Files: database/mysql/migration/common/V1.0.59.88__native_form_ledger.sql
        scripts/native-form-fhir-schema.cjs
        scripts/native-form-fhir-schema.test.cjs
        scripts/native-form-integrity.test.cjs
+       scripts/native-form-manual.test.js
        scripts/native-form-packages-playwright-checks.cjs
        scripts/native-form-pixel-check.py
        scripts/native-form-questionnaire.py
