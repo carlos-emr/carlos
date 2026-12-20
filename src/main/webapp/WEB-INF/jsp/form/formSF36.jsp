@@ -752,13 +752,13 @@
                                         </td>
                                     </tr>
                                     <tr>
-                                        <th width="3%" valign="top">5.</th>
-                                        <th valign="top" class="question"><fmt:message key="${param.formId gt 0 ? 'form.sf36.q5Unmarked' : 'form.sf36.q5Prompt'}"/>
+                                        <th id="sf36-q5-number" style="width: 3%; vertical-align: top">5.</th>
+                                        <th id="sf36-q5-prompt" style="vertical-align: top" class="question"><fmt:message key="${param.formId gt 0 ? 'form.sf36.q5Unmarked' : 'form.sf36.q5Prompt'}"/>
                                         </th>
                                     </tr>
 
                                     <tr>
-                                        <td valign="top" colspan="2">
+                                        <td headers="sf36-q5-number sf36-q5-prompt" style="vertical-align: top" colspan="2">
                                             <table>
                                                 <tr class="question">
                                                     <th width="3%"></th>

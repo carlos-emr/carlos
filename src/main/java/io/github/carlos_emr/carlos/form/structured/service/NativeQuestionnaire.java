@@ -48,6 +48,7 @@ final class NativeQuestionnaire {
     enum Source { STANDARD, VERIFIED_ARCHIVE }
 
     private static final String GEOMETRY = "geometry";
+    private static final String PRESENTATION = "presentation";
     private static final String JSON_SUFFIX = ".json";
     private static final String EXTENSION = "extension";
     private static final String TITLE = "title";
@@ -76,7 +77,7 @@ final class NativeQuestionnaire {
     private static final String PRESENTATION_PREFIX = "assets/presentation-";
     private static final String GEOMETRY_PREFIX = "assets/geometry-";
     private static final Pattern HISTORY = Pattern.compile("assets/history(-[A-Za-z0-9_-]+)[.]json");
-    private static final List<String> COMPONENTS = List.of("screen", "presentation", "rules", "scoring", GEOMETRY);
+    private static final List<String> COMPONENTS = List.of("screen", PRESENTATION, "rules", "scoring", GEOMETRY);
     private static final ObjectMapper RESOURCE = new ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(16)
@@ -130,27 +131,29 @@ final class NativeQuestionnaire {
     }
 
     private static void verifyLayoutInventory(Map<String, String> assets, Map<String, String> variants) throws IOException {
-        var declared = new HashSet<String>();
-        if (assets.containsKey(WORKFLOW)) {
-            var workflow = parse(assets.get(WORKFLOW));
-            var history = workflow.path("sourceSpecificHistory");
-            if (!history.isMissingNode()) {
-                require(history.isObject() && !history.isEmpty(), "Invalid historical inventory");
-                for (var value : history) {
-                    require(value.isTextual() && HISTORY.matcher(value.textValue()).matches()
-                            && declared.add(value.textValue()), "Invalid or duplicate historical layout");
-                }
-            }
-            for (var page : workflow.path("storedPages")) {
-                if (NUMERIC_PAGES.equals(page.textValue())) declared.add(NUMERIC_PAGES);
-            }
-        }
+        Set<String> declared = assets.containsKey(WORKFLOW) ? declaredLayouts(parse(assets.get(WORKFLOW))) : Set.of();
         require(declared.equals(variants.keySet()), "Missing or unbound alternate layout");
         for (String path : assets.keySet()) {
             if (!path.startsWith(PRESENTATION_PREFIX) || !path.endsWith(JSON_SUFFIX)) continue;
-            require(variants.values().stream().anyMatch(suffix -> path.equals(componentPath(assets, "presentation", suffix))),
+            require(variants.values().stream().anyMatch(suffix -> path.equals(componentPath(assets, PRESENTATION, suffix))),
                     "Unbound Questionnaire presentation");
         }
+    }
+
+    private static Set<String> declaredLayouts(JsonNode workflow) throws IOException {
+        var declared = new HashSet<String>();
+        var history = workflow.path("sourceSpecificHistory");
+        if (!history.isMissingNode()) {
+            require(history.isObject() && !history.isEmpty(), "Invalid historical inventory");
+            for (var value : history) {
+                require(value.isTextual() && HISTORY.matcher(value.textValue()).matches()
+                        && declared.add(value.textValue()), "Invalid or duplicate historical layout");
+            }
+        }
+        for (var page : workflow.path("storedPages")) {
+            if (NUMERIC_PAGES.equals(page.textValue())) declared.add(NUMERIC_PAGES);
+        }
+        return declared;
     }
 
     static String layoutSuffix(Map<String, String> assets, String path) throws IOException {
@@ -166,7 +169,7 @@ final class NativeQuestionnaire {
     /** An explicitly declared alternate layout belongs to one verified Questionnaire only. */
     static String componentPath(Map<String, String> assets, String component, String suffix) {
         String alternate = "assets/" + component + suffix + JSON_SUFFIX;
-        if ("presentation".equals(component) || (GEOMETRY.equals(component) && assets.containsKey(alternate))) {
+        if (PRESENTATION.equals(component) || (GEOMETRY.equals(component) && assets.containsKey(alternate))) {
             return alternate;
         }
         return "assets/" + component + JSON_SUFFIX;

@@ -648,7 +648,7 @@
                                                     <th width="8%" align="center">All of the time</th>
                                                     <th width="8%" align="center">Most of the time</th>
                                                     <th width="8%" align="center">Some of the time</th>
-                                                    <th width="8%" align="center">A little of the time</th>
+                                                    <th scope="col" style="width: 8%; text-align: center">A little of the time</th>
                                                     <th width="8%" align="center">None of the time</th>
                                                     <th width="22%" align="center">Comments</th>
                                                 </tr>
@@ -799,7 +799,7 @@
                                                     <th width="8%" align="center">All of the time</th>
                                                     <th width="8%" align="center">Most of the time</th>
                                                     <th width="8%" align="center">Some of the time</th>
-                                                    <th width="8%" align="center">A little of the time</th>
+                                                    <th scope="col" style="width: 8%; text-align: center">A little of the time</th>
                                                     <th width="8%" align="center">None of the time</th>
                                                     <th width="22%" align="center">Comments</th>
                                                 </tr>
