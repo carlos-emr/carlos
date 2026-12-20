@@ -45,6 +45,7 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
     }
     let details = false;
     let saving = false;
+    let submission = null;
     function showDetails(expanded) {
         details = expanded;
         for (const name of plan.expanded) regions.get(name).hidden = !expanded;
@@ -101,6 +102,12 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
         input.name = name;
         input.value = value;
         form.append(input);
+        return input;
+    }
+    function showError(message) {
+        status.hidden = false;
+        status.classList.replace('alert-info', 'alert-danger');
+        status.textContent = [message, ...(context.validationErrors ?? [])].join(' ');
     }
     function dirty() {
         return changes.pending.size > 0 || Boolean(context.validationErrors?.length);
@@ -128,26 +135,48 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
         }
         return true;
     }
+    function submitChanges(name, patch) {
+        const inputs = [
+            hidden('value(formName)', 'VTForm'),
+            hidden('demographic_no', String(context.patient)),
+            hidden('formId', String(context.source)),
+            hidden('submit', name === 'saveExit' ? 'exit' : 'save'),
+            hidden('nativeRevision', String(context.revision)),
+            hidden('nativePatch', JSON.stringify(patch))
+        ];
+        let error;
+        submission = {};
+        try {
+            // Constraint validation can skip submit. Check cancellation after all listeners have run.
+            form.requestSubmit();
+            if (!submission.event) error = 'Review the form and try again. Your changes are unsaved.';
+            else if (submission.event.defaultPrevented) error = 'Submission cancelled. Your changes have not been saved.';
+        } catch {
+            error = 'Could not submit this form. Your changes are unsaved.';
+        } finally {
+            submission = null;
+        }
+        if (error) {
+            for (const input of inputs) input.remove();
+            showError(error);
+            return;
+        }
+        saving = true;
+        form.inert = true;
+    }
     function action(name) {
-        if (saving) return;
+        if (saving || submission) return;
         if (name === 'browserPrint') return view.printScreen();
         const {patch} = changes.snapshot();
         if (name === 'exit') return closeWindow();
         if (readOnly || !['save', 'saveExit'].includes(name)) return;
         if (!activeObservations(patch)) return;
         if (name === 'saveExit' && !window.confirm('Are you sure you wish to save and close this window?')) return;
-        hidden('value(formName)', 'VTForm');
-        hidden('demographic_no', String(context.patient));
-        hidden('formId', String(context.source));
-        hidden('submit', name === 'saveExit' ? 'exit' : 'save');
-        hidden('nativeRevision', String(context.revision));
-        hidden('nativePatch', JSON.stringify(patch));
-        saving = true;
-        form.requestSubmit();
+        submitChanges(name, patch);
     }
     form.addEventListener('submit', event => {
-        if (!saving || readOnly) event.preventDefault();
-        else form.inert = true;
+        if (!submission || submission.event || readOnly) event.preventDefault();
+        else submission.event = event;
     });
     window.addEventListener('beforeunload', event => {
         if (!saving && dirty()) {
@@ -159,9 +188,5 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
     window.addEventListener('afterprint', () => view.afterPrint());
     showDetails(Boolean(context.validationErrors?.length));
     dependencies();
-    if (context.validationErrors?.length) {
-        status.hidden = false;
-        status.classList.replace('alert-info', 'alert-danger');
-        status.textContent = 'No changes were saved. ' + context.validationErrors.join(' ');
-    }
+    if (context.validationErrors?.length) showError('No changes were saved.');
 });

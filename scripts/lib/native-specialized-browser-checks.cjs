@@ -56,25 +56,26 @@ function frame(formClass, action) {
             lines.join('\n') + '</head>' + body + '</body></html>'};
 }
 
-async function mountSpecialized(browser, formClass, action, payload) {
+async function mountSpecialized(browser, formClass, action, payload, {capturePosts = true} = {}) {
     const {assets, html} = frame(formClass, action);
     const page = await browser.newPage({viewport: {width: 1280, height: 960}, locale: 'en-CA',
         timezoneId: 'America/Toronto', deviceScaleFactor: 1});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(15000);
-    await page.addInitScript(data => {
+    await page.addInitScript(({data, capturePosts}) => {
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('structured-data').dataset.payload = data;
             const form = document.getElementById('native-form');
             form.elements.namedItem('structuredEditor').value = 'synthetic';
+            if (!capturePosts) return;
             window.posts = [];
             form.addEventListener('submit', event => {
                 event.preventDefault();
                 window.posts.push([...new FormData(form, event.submitter)]);
             });
         }, {once: true});
-    }, JSON.stringify(payload));
+    }, {data: JSON.stringify(payload), capturePosts});
     await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -106,6 +107,59 @@ function medicationFixture(workflow) {
         submission: 'fixture', rows: [{id: '9', version: 'one', what: 'SYNTHETIC', how: 'Check display',
             instruction: 'First\nSecond', use: 'Use', unconfirmedUnit: true, writtenQuantity: '5',
             chartQuantity: '10', writtenRepeats: '1', repeat: '2'}]};
+}
+
+async function checkVascularSubmission(page) {
+    const form = page.locator('#native-form');
+    const plan = page.locator('#item-value_plan_');
+    const save = page.locator('button[data-action=save]:visible').first();
+    const warning = page.locator('#status.alert-danger');
+    const dirty = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
+    const edit = 'Edited plan';
+    await page.locator('[data-region=showDetailTitle] button').click();
+    assert.equal(await dirty(), false);
+    await plan.fill(edit);
+    await plan.blur();
+    assert.equal(await dirty(), true);
+    async function expectRetry(message) {
+        await save.click();
+        assert.equal(await warning.isVisible(), true);
+        assert.match(await warning.textContent(), message);
+        assert.equal(await plan.inputValue(), edit);
+        assert.equal(await plan.isEditable(), true);
+        assert.equal(await dirty(), true);
+        assert.equal(await form.evaluate(node => node.inert), false);
+        assert.deepEqual(await form.locator(':scope > input[type=hidden]').evaluateAll(
+            inputs => inputs.map(input => [input.name, input.value])), [['structuredEditor', 'synthetic']]);
+    }
+    await plan.evaluate(field => field.setCustomValidity('Synthetic constraint'));
+    await expectRetry(/Review the form/);
+    await plan.evaluate(field => field.setCustomValidity(''));
+    await form.evaluate(node => {
+        node.requestSubmit = () => {
+            delete node.requestSubmit;
+            throw new Error('Synthetic submission failure');
+        };
+    });
+    await expectRetry(/Could not submit/);
+    // Cancel after the form listener, as a page-level submit guard would.
+    await page.evaluate(() => window.addEventListener('submit', event => event.preventDefault(), {once: true}));
+    await expectRetry(/Submission cancelled/);
+
+    const latest = 'Edited after retry & reviewed';
+    await plan.fill(latest);
+    const target = 'http://fixture.invalid/form/SubmitForm';
+    await page.route(target, route => route.fulfill({status: 204}), {times: 1});
+    const [request] = await Promise.all([page.waitForRequest(target), save.click()]);
+    assert.equal(request.method(), 'POST');
+    const values = new URLSearchParams(request.postData());
+    for (const [key, value] of Object.entries({
+        structuredEditor: 'synthetic', 'value(formName)': 'VTForm', demographic_no: '555005',
+        formId: '1', submit: 'save', nativeRevision: '1', nativePatch: JSON.stringify({value_plan_: latest})
+    })) assert.deepEqual(values.getAll(key), [value], key);
+    assert.equal(await dirty(), false);
+    assert.equal(await form.evaluate(node => node.inert), true);
+    assert.equal(await form.evaluate(node => node.dispatchEvent(new Event('submit', {cancelable: true}))), false);
 }
 
 async function checkMedicationReview(page) {
@@ -194,6 +248,60 @@ function cases(workflow) {
     }
 }
 
+// Exercise the rendered hit targets with a valid chart, separately from the blank reference screen.
+async function checkWcbSubmission(browser, path, open) {
+    const record = {...open.record, formNeeded: true, w_dob: '1980-03-15',
+        w_servicedate: '2026/01/14', w_doi: '2026/01/12'};
+    const {page, close} = await mountSpecialized(browser, 'WCB', path, {...open, record}, {capturePosts: false});
+    try {
+        const problem = page.locator('#item-w_problem');
+        const counter = page.locator('#item-w_problem + .wcb-counter');
+        const save = page.locator('[data-action=save]');
+        const alerts = [];
+        page.on('dialog', dialog => {
+            alerts.push(dialog.message());
+            return dialog.dismiss();
+        });
+        await problem.fill('Test');
+        assert.equal(await counter.innerText(), '4 / 160');
+        await problem.press('Tab');
+        assert.equal(await counter.isVisible(), false);
+
+        // Holding and dragging off Save must neither move the hit target nor activate it.
+        await problem.focus();
+        await save.scrollIntoViewIfNeeded();
+        const box = await save.boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        assert.deepEqual(await save.boundingBox(), box);
+        await page.mouse.move(2, 2);
+        await page.mouse.up();
+        assert.equal(await counter.isVisible(), false);
+        assert.equal(await problem.inputValue(), 'Test');
+
+        await problem.fill('Tést');
+        await save.click();
+        assert.equal(alerts.length, 1);
+        assert.match(alerts[0], /plain ASCII/);
+        assert.equal(await page.locator('#status').innerText(), alerts[0]);
+        assert.equal(await problem.inputValue(), 'Tést');
+        assert.equal(await problem.evaluate(field => document.activeElement === field), true);
+
+        await problem.fill('Corrected entry');
+        const target = 'http://fixture.invalid/' + path;
+        await page.route(target, route => route.fulfill({status: 204}), {times: 1});
+        const [request] = await Promise.all([page.waitForRequest(target), save.click()]);
+        assert.equal(request.method(), 'POST');
+        const values = new URLSearchParams(request.postData());
+        assert.deepEqual(values.getAll('w_problem'), ['Corrected entry']);
+        assert.deepEqual(values.getAll('save'), ['Save']);
+        assert.equal(await page.locator('#status').isVisible(), false);
+        assert.equal(alerts.length, 1);
+    } finally {
+        await close();
+    }
+}
+
 async function checkSpecialized(browser, data, workflow, {preview, artifact} = {}) {
     const {definition} = data;
     assert.equal(workflow.form, definition.id);
@@ -201,7 +309,8 @@ async function checkSpecialized(browser, data, workflow, {preview, artifact} = {
     for (const {formClass, path, context, record, index, saved} of cases(workflow)) {
         const open = {...data, readOnly: Boolean(saved), record: {...data.record, ...record},
             context: {...data.context, ...context}};
-        const {page, close} = await mountSpecialized(browser, formClass, path, open);
+        const {page, close} = await mountSpecialized(browser, formClass, path, open,
+            {capturePosts: formClass !== 'VTForm'});
         try {
             const text = await page.locator('#sheet').innerText();
             assert(text.trim().length > 0, 'Empty clinical screen');
@@ -239,10 +348,12 @@ async function checkSpecialized(browser, data, workflow, {preview, artifact} = {
                 assert.equal(type, definition.fields[key].type, 'Missing or incorrect clinical field ' + key);
                 assert(labelled, 'Missing clinical label ' + key);
             }
+            if (formClass === 'VTForm') await checkVascularSubmission(page);
             if (formClass === 'BPMH') {
                 await page.locator('[data-remove-reported-medication]').click();
                 await checkMedicationReview(page);
             }
+            if (formClass === 'WCB') await checkWcbSubmission(browser, path, open);
             const count = map => keys.filter(key => Object.hasOwn(map ?? {}, key)).length;
             checks.push({page: index, controls: controls.length, accessibleNames: count(data.context.accessibleNames),
                 textCounters: count(data.context.textCounters)});
