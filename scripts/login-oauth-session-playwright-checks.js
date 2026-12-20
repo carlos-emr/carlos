@@ -114,8 +114,10 @@ function readShippedContracts() {
   );
   const reserveBody = javaMethodBody(checkSrc, 'public boolean isBlockAndReserve(');
   assert.ok(reserveBody, 'LoginCheckLogin must provide isBlockAndReserve');
+  // Brace-match the monitor block itself, so an empty `synchronized` followed by unlocked writes fails.
+  const monitorBlock = reserveBody && javaMethodBody(reserveBody, 'synchronized (LOCK_LIST_MONITOR)');
   assert.ok(
-    /synchronized \(LOCK_LIST_MONITOR\) \{[\s\S]*lockList\.put\(key, entry\)[\s\S]*tryReservePending\(/.test(reserveBody),
+    monitorBlock && monitorBlock.includes('lockList.put(key, entry)') && monitorBlock.includes('tryReservePending('),
     'LoginCheckLogin.isBlockAndReserve must check and reserve the attempt slot under LOCK_LIST_MONITOR',
   );
   assert.ok(listenerSrc.includes('readUserSecurityCode('), 'OscarSessionListener must isolate registry cleanup');

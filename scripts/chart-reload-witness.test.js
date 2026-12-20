@@ -178,7 +178,12 @@ test('print completion accepts one exact owned cleanup beside the release and co
 });
 
 for (const [name, change] of [
-  ['a second cleanup', f => { f.input.requests.push({ ...f.cleanup.item }); f.input.witness.operations.push({ ...f.cleanup.operation, requestId: 'request3' }); }],
+  // Otherwise valid (its own Request and matching acknowledgment), so only the one-cleanup rule rejects it.
+  ['a second cleanup', f => {
+    f.input.requests.push({ ...f.cleanup.item, request: { ...f.cleanup.item.request } });
+    f.input.witness.operations.push({ ...f.cleanup.operation, requestId: 'request3',
+      acknowledgment: { ...f.cleanup.operation.acknowledgment, requestId: 'request3' } });
+  }],
   ['a cleanup the Request side did not see', f => { delete f.cleanup.item.kind; }],
   ['a cleanup without its application acknowledgment', f => { f.cleanup.operation.acknowledgment.status = 403; }],
   ['a cleanup alone with no lock release', f => { f.input.requests.shift(); f.input.witness.operations.shift(); }],
