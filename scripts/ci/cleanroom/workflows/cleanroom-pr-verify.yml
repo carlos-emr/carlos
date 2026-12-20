@@ -24,9 +24,11 @@ jobs:
           persist-credentials: false
 
       - name: Check out trusted verifier and trust roots strictly from PR base SHA
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/base-cleanroom"
-          git archive "${{ github.event.pull_request.base.sha }}" \
+          git archive "$PR_BASE_SHA" \
             scripts/ci/check_gpl2_only_compliance.py \
             scripts/ci/cleanroom/ | tar -xf - -C "$RUNNER_TEMP/base-cleanroom"
 
