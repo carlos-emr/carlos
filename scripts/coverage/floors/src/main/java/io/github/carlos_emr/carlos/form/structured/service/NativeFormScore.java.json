@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormScore.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.33333333333333,
-    "instructions": 94.07265774378585,
-    "branches": 62.745098039215684,
-    "missedLines": [
-      66,
-      67
-    ],
+    "lines": 100.0,
+    "instructions": 99.03474903474904,
+    "branches": 69.6078431372549,
+    "missedLines": [],
     "missedBranchLines": [
-      61,
-      65,
-      66,
       84,
       85,
       87,
@@ -30,7 +24,7 @@
       150
     ],
     "executableLines": 75,
-    "sourceBlob": "08ece1856b5c2015fc8db41ecfbea51eaaa12c53"
+    "sourceBlob": "4668c55b69fcb99c70f55420dbe4d2291ff199bf"
   },
-  "evidenceSha256": "63e4d90d8e1aadc70d6dd80534245bc505360b2dedfa3153ff4b7c979c96da2e"
+  "evidenceSha256": "62ef4a1f76244a158d65aa09643efeebcea38e38f504cf6483fc77a3e18e8144"
 }

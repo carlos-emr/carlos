@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/BooleanValueForm.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.63369963369964,
+    "branches": 94.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      72,
+      91,
+      92
+    ],
+    "executableLines": 42,
+    "sourceBlob": "d3a071c797010e4dd03b0931ceb771d702c94b07"
+  },
+  "evidenceSha256": "62ef4a1f76244a158d65aa09643efeebcea38e38f504cf6483fc77a3e18e8144"
+}

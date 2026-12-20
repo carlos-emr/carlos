@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeOpeningDate.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.3076923076923,
+    "missedLines": [],
+    "missedBranchLines": [
+      47,
+      61
+    ],
+    "executableLines": 18,
+    "sourceBlob": "849b2c1f9d3676d9d3036cde35970af43fba6dd6"
+  },
+  "evidenceSha256": "62ef4a1f76244a158d65aa09643efeebcea38e38f504cf6483fc77a3e18e8144"
+}
