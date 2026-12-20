@@ -212,6 +212,24 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             else addSection(owner, item, tags);
         }
     }
+    function eventDetails(group, row, labels) {
+        if (row.status === 'refused') {
+            group.append(labels.refused + ' ');
+            return;
+        }
+        const ineligible = row.status === 'ineligible';
+        if (ineligible || row.status === 'external') {
+            group.append(context.eventLabels[row.status] + ' ');
+        }
+        // Keep recorded details without implying administration for an ineligible patient.
+        const provider = ineligible ? context.eventLabels.provider : labels.given;
+        for (const key of ['provider', 'location', 'lot', 'product', 'dosage']) {
+            const value = row[key] ?? '';
+            if (ineligible && value === '') continue;
+            const label = key === 'provider' ? provider : labels[key];
+            group.append(label + ' ' + value + ' ');
+        }
+    }
     function report(entries) {
         if (!Array.isArray(entries)) throw new Error('Unavailable injection history');
         const labels = program.historyLabels;
@@ -229,15 +247,7 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             const group = make('fieldset');
             group.append(make('legend', labels.title + ' ' + (index + 1) + spacing +
                 labels.date + ' ' + row.date + spacing + labels.weeks + ' ' + (row.weeks ?? 'Unknown')));
-            if (row.status === 'refused') group.append(labels.refused + ' ');
-            else if (row.status === 'ineligible') group.append(context.eventLabels.ineligible + ' ');
-            else {
-                if (row.status === 'external') group.append(context.eventLabels.external + ' ');
-                group.append(labels.given + ' ' + (row.provider ?? '') + ' ');
-                for (const key of ['location', 'lot', 'product', 'dosage']) {
-                    group.append(labels[key] + ' ' + (row[key] ?? '') + ' ');
-                }
-            }
+            eventDetails(group, row, labels);
             if (active && allowed.has('delete')) {
                 const remove = command(program.commands.delete, () => removeEvent(row, remove));
                 remove.className = 'event-delete';
@@ -371,6 +381,9 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
     if (active) hidden('workflowId', pregnancy.id);
     if (injection) bindInjection();
     else bindPregnancy();
+    if (readOnly) NativeAnswerText.watchHistory(section);
+    window.addEventListener('beforeprint', () => NativeAnswerText.beforePrint(section));
+    window.addEventListener('afterprint', () => NativeAnswerText.afterPrint(section));
 
     const payloadName = injection ? 'reason' : 'nativePatch';
     const payload = readOnly ? null : hidden(payloadName, '');

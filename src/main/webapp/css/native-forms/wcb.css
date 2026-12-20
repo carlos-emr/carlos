@@ -70,6 +70,17 @@ body:has(#sheet[data-form="bc-wcb"]) #native-form, #sheet[data-form="bc-wcb"] {
     & .wcb-date[data-target="w_estimatedate"] {margin-left: 0.25em}
     & .wcb-date img {vertical-align: baseline}
     & .wcb-lookup:hover {text-decoration: underline}
+    /* The original spacer above Form Needed leaves room for the disclosure
+       without widening the first column or moving any answers. */
+    @media screen {
+        & td:has(> [data-action="savedDetails"]) {position: relative}
+        & [data-action="savedDetails"] {
+            position: absolute;
+            inset-inline-start: 0.25em;
+            bottom: 100%;
+            white-space: nowrap;
+        }
+    }
     & .wcb-counter {display: block; font-size: 11px}
     & .wcb-counter[hidden] {display: none}
     & :disabled {color: black; opacity: 1; cursor: default}

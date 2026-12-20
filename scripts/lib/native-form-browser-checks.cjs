@@ -1058,6 +1058,42 @@ async function documentReportChecks(browser) {
     await invalid.close();
 }
 
+async function checkClippedHistory(browser, payload) {
+    const data = structuredClone(payload);
+    data.readOnly = true;
+    data.definition.actions = ['save', 'exit'];
+    const full = 'W'.repeat(40) + ' <END>';
+    data.record.name = full;
+    const {page, close} = await mount(browser, data);
+    try {
+        for (const id of ['item-name', 'mirror-2-name']) {
+            const field = page.locator('#' + id);
+            await page.waitForFunction(id => {
+                const node = document.getElementById(id);
+                return node.readOnly && !node.disabled;
+            }, id);
+            await field.press('End');
+            assert(await field.evaluate(node => document.activeElement === node && node.scrollLeft > 0));
+            await field.press('x');
+            assert.equal(await field.inputValue(), full);
+            assert.equal(await field.evaluate(node => node.name), '');
+            assert(await page.locator('#item-a').isDisabled());
+            await page.emulateMedia({media: 'print'});
+            await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+            const copy = page.locator('#' + id + ' + .print-answer');
+            assert(await copy.isVisible());
+            assert.equal(await copy.textContent(), full);
+            await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+            await page.emulateMedia({media: 'screen'});
+            assert.equal(await page.locator('.print-answer').count(), 0);
+            if (id === 'item-name') await page.locator('#pages .nav-link').first().press('ArrowRight');
+        }
+        assert.equal(await page.evaluate(() => window.posts.length), 0);
+    } finally {
+        await close();
+    }
+}
+
 async function geometryChecks(browser) {
     const data = synthetic();
     const calendar = {kind: 'icon', icon: 'calendar', target: 'date'};
@@ -1073,6 +1109,7 @@ async function geometryChecks(browser) {
         ]
     };
     Object.assign(data.context, {geometry: spec, dateKeys: ['date']});
+    await checkClippedHistory(browser, data);
     const tabs = await mount(browser, data);
     assert.equal(await tabs.page.locator('.form-grid .native-banner').count(), 3);
     assert.equal(await tabs.page.locator('.native-actions:visible').count(), 2);

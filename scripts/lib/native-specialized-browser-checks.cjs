@@ -230,7 +230,7 @@ function cases(workflow) {
         }
         case 'rh-immune-globulin': {
             const shared = {...stamp, component: 'pregnancy-prevention', root: '', program: workflow, submissionToken: 'fixture', baseline: 'a'.repeat(64),
-                defaultProvider: '999998', eventLabels: {external: 'Completed externally', ineligible: 'Ineligible'},
+                defaultProvider: '999998', eventLabels: {external: 'Completed externally', ineligible: 'Ineligible', provider: 'Provider:'},
                 providers: [ ['999998', 'Smith, Pat'], ['-1', 'Other']], injections: []};
             const pregnancy = {id: '51', state: '1', edd: '2026-08-02', weeks: '10'};
             const event = {id: '13', date: '2026-01-15', weeks: 10, status: 'given', provider: 'Smith, Pat',
@@ -245,6 +245,100 @@ function cases(workflow) {
             ];
         }
         default: throw new Error('Missing clinical controller test fixture');
+    }
+}
+
+async function checkRhHistory(browser, path, open) {
+    const injections = ['given', 'refused', 'ineligible', 'external'].map((status, index) => ({
+        id: String(index + 1), date: '2026-01-15', weeks: 10, status, provider: 'Smith <Pat>',
+        location: 'Site A', lot: 'LOT-17', product: 'PRODUCT-12', dosage: '0', reason: 'Saved reason'
+    }));
+    injections.push({id: '5', date: '2026-01-16', status: 'ineligible'});
+    const context = {...open.context, injections};
+    const labels = context.program.historyLabels;
+    const record = {...open.record, motherSurname: 'W'.repeat(22) + 'TAIL'};
+    const {page, close} = await mountSpecialized(browser, 'RhImmuneGlobulin', path, {...open, context, record, readOnly: true});
+    try {
+        const entries = page.locator('.event-history fieldset');
+        assert.equal(await entries.count(), 5);
+        const text = await entries.allInnerTexts();
+        assert(text[0].includes(labels.given + ' Smith <Pat>'));
+        assert(text[1].includes(labels.refused) && !text[1].includes(labels.given));
+        assert(text[2].includes('Ineligible') && !text[2].includes(labels.given));
+        assert(text[3].includes('Completed externally') && text[3].includes(labels.given));
+        assert(text[4].includes('Ineligible') && !text[4].includes('Provider:') && !text[4].includes(labels.lot));
+        for (const marker of ['Provider: Smith <Pat>', 'Site A', 'LOT-17', 'PRODUCT-12', labels.dosage + ' 0', 'Saved reason']) {
+            assert(text[2].includes(marker), 'Missing saved event detail ' + marker);
+        }
+        assert(await entries.nth(2).isVisible());
+        assert.equal(await page.locator('.event-delete').count(), 0);
+        if (context.screen === 'parent') {
+            const name = page.locator('#item-motherSurname');
+            await page.waitForFunction(() => document.getElementById('item-motherSurname').readOnly);
+            await name.press('End');
+            assert(await name.evaluate(node => document.activeElement === node && node.scrollLeft > 0));
+            assert.equal(await name.isEditable(), false);
+            await page.emulateMedia({media: 'print'});
+            await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+            const copy = page.locator('#item-motherSurname + .print-answer');
+            assert(await copy.isVisible());
+            assert.equal(await copy.textContent(), record.motherSurname);
+            await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+            assert.equal(await page.locator('.print-answer').count(), 0);
+        }
+    } finally {
+        await close();
+    }
+}
+
+// Older reports can store text under a condition that was off at the time of the save.
+async function checkWcbHistory(browser, path, open) {
+    const record = {formNeeded: false, w_clinicinfo: 'Saved history', w_capreason: 'Prior limitations'};
+    const {page, close} = await mountSpecialized(browser, 'WCB', path, {...open, record});
+    try {
+        const reveal = page.getByRole('button', {name: 'Show saved details'});
+        const note = page.locator('#item-w_clinicinfo');
+        const child = page.locator('#item-w_capreason');
+        const state = () => page.locator('#sheet :is(input, textarea, select)').evaluateAll(nodes =>
+            nodes.map(node => [node.id, node.value, node.checked, node.disabled, node.readOnly]));
+        const original = await state();
+        assert(await page.locator('#item-formNeeded').isDisabled());
+        assert(await note.isHidden() && await child.isHidden());
+        assert(await reveal.isVisible(), 'Saved information needs a read-only disclosure');
+        assert.equal(await reveal.getAttribute('aria-expanded'), 'false');
+        await reveal.press('Enter');
+        const restore = page.getByRole('button', {name: 'Restore report view'});
+        assert.equal(await restore.getAttribute('aria-expanded'), 'true');
+        assert(await note.isVisible() && await child.isVisible());
+        assert.equal(await note.inputValue(), record.w_clinicinfo);
+        assert.equal(await child.inputValue(), record.w_capreason);
+        assert.deepEqual(await state(), original);
+        await page.emulateMedia({media: 'print'});
+        assert(await page.locator('[data-action=savedDetails]').isHidden());
+        assert(await note.isVisible() && await child.isVisible());
+        await page.emulateMedia({media: 'screen'});
+        await restore.click();
+        assert(await note.isHidden() && await child.isHidden());
+        assert.deepEqual(await state(), original);
+        assert.deepEqual(await page.evaluate(() => window.posts), []);
+    } finally {
+        await close();
+    }
+}
+
+// A billing link for a report-required service shows the saved report immediately.
+async function checkWcbBillingView(browser, path, open) {
+    const context = {...open.context, wcb: {...open.context.wcb, showReport: true, hideToBill: true}};
+    const record = {formNeeded: false, w_clinicinfo: 'Saved history'};
+    const {page, close} = await mountSpecialized(browser, 'WCB', path, {...open, context, record});
+    try {
+        assert(await page.locator('#item-w_clinicinfo').isVisible(), 'The billing report must open expanded');
+        const flag = page.locator('#item-formNeeded');
+        assert(await flag.isDisabled() && !(await flag.isChecked()));
+        assert.equal(await page.locator('[data-action=savedDetails]').count(), 0);
+        assert.equal(await page.locator('[type=submit]').count(), 0);
+    } finally {
+        await close();
     }
 }
 
@@ -318,6 +412,10 @@ async function checkSpecialized(browser, data, workflow, {preview, artifact} = {
             if (saved) {
                 assert.equal(await page.locator('#sheet :is(input,textarea,select):enabled:not([readonly],[type=hidden],[type=button])').count(), 0);
                 assert.equal(await page.locator('button[value=save]').count(), 0);
+                if (formClass === 'WCB') {
+                    await checkWcbHistory(browser, path, open);
+                    await checkWcbBillingView(browser, path, open);
+                }
                 if (formClass === 'BPMH') {
                     assert.match(text, /SYNTHETIC/);
                     await page.locator('button[value=print]').click();
@@ -349,11 +447,15 @@ async function checkSpecialized(browser, data, workflow, {preview, artifact} = {
                 assert(labelled, 'Missing clinical label ' + key);
             }
             if (formClass === 'VTForm') await checkVascularSubmission(page);
+            if (formClass === 'RhImmuneGlobulin' && index !== 2) await checkRhHistory(browser, path, open);
             if (formClass === 'BPMH') {
                 await page.locator('[data-remove-reported-medication]').click();
                 await checkMedicationReview(page);
             }
-            if (formClass === 'WCB') await checkWcbSubmission(browser, path, open);
+            if (formClass === 'WCB') {
+                assert.equal(await page.locator('[data-action=savedDetails]').count(), 0);
+                await checkWcbSubmission(browser, path, open);
+            }
             const count = map => keys.filter(key => Object.hasOwn(map ?? {}, key)).length;
             checks.push({page: index, controls: controls.length, accessibleNames: count(data.context.accessibleNames),
                 textCounters: count(data.context.textCounters)});

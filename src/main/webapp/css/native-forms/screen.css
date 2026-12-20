@@ -108,8 +108,8 @@ body:has(#sheet.simple){margin:0}
 .native-actions .study-id{font:var(--native-font-size,16px) var(--native-font,Arial,sans-serif)}
 .print-answer{display:none}
 @media print {
-  .legacy .group-reset,:is(.legacy,.form-grid) .print-overflow{display:none!important}
-  :is(.legacy,.form-grid) .print-answer{display:inline-block;max-width:100%;border:1px solid #555;padding:2px;
+  .legacy .group-reset,:is(.legacy,.form-grid,.native-event-record) .print-overflow{display:none!important}
+  :is(.legacy,.form-grid,.native-event-record) .print-answer{display:inline-block;max-width:100%;border:1px solid #555;padding:2px;
     white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:middle;font:10pt Arial,sans-serif}
   .legacy input[type=text]:disabled{color:#111!important;-webkit-text-fill-color:#111}
   #calendar,#notes{display:none!important}

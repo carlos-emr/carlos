@@ -283,12 +283,44 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
         if (claims.length) asLink(field('w_wcbno').labels[0], () => choices('Previous claims', claims,
             row => [row.w_wcbno, row.w_doi, row.w_empname].filter(Boolean).join(' – ')));
     }
+    const needed = field('formNeeded');
+    const billingReport = readOnly && context.wcb.showReport === true;
     const visibility = () => bind('.wc-condition', layout.conditions, (node, key) => {
-        node.hidden = !field('formNeeded').checked || !field(key).checked;
+        const parent = field(key);
+        node.hidden = !(needed.checked || billingReport) || (parent !== needed && !parent.checked);
     });
+    function hasSavedAnswer(row) {
+        return [...row.querySelectorAll('input, textarea, select')].some(control => {
+            if (control.type === 'radio' || control.type === 'checkbox') return control.checked;
+            return control.value !== '';
+        });
+    }
+    // History can contain answers behind a cleared parent. Keep the recorded flags locked and
+    // the default print unchanged. Reveal those answers in context without running billing logic.
+    function offerSavedDetails() {
+        const hidden = [];
+        bind('.wc-condition', layout.conditions, (row, key) => {
+            if (row.hidden) hidden.push({row, parent: field(key), saved: hasSavedAnswer(row)});
+        });
+        if (!hidden.some(item => item.saved)) return;
+        const details = hidden.filter(item => item.parent === needed || item.parent.checked || item.saved);
+        const show = 'Show saved details';
+        const toggle = button(show, () => {
+            const expand = toggle.getAttribute('aria-expanded') === 'false';
+            for (const {row} of details) row.hidden = !expand;
+            toggle.setAttribute('aria-expanded', String(expand));
+            toggle.textContent = expand ? 'Restore report view' : show;
+        });
+        toggle.className = 'wcb-lookup';
+        toggle.dataset.action = 'savedDetails';
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.title = 'Review and print saved answers without changing the report or billing.';
+        needed.after(toggle);
+    }
     visibility();
-    if (!readOnly) form.addEventListener('change', event => {
-        if (event.target === field('formNeeded') && !event.target.checked &&
+    if (readOnly) offerSavedDetails();
+    else form.addEventListener('change', event => {
+        if (event.target === needed && !event.target.checked &&
                 !field('w_feeitem').value && field('w_extrafeeitem').value) {
             field('w_feeitem').value = field('w_extrafeeitem').value;
             field('w_extrafeeitem').value = '';

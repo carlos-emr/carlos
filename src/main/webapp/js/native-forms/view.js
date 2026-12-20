@@ -45,6 +45,43 @@ const makeDialog = (id, title) => {
   document.body.append(box);
   return box;
 };
+// Historical text can exceed the original box. Use native selection and scrolling
+// for clipped, unnamed display fields. Never enable a successful form control.
+const NativeAnswerText = {
+  clipped(node) {
+    return node.value && node.offsetWidth &&
+      (node.scrollWidth>node.clientWidth || node.scrollHeight>node.clientHeight);
+  },
+  watchHistory(root) {
+    // A field on a different panel cannot be measured until the panel opens.
+    const observer=new ResizeObserver(entries=>{
+      for(const {target} of entries) {
+        if(!target.disabled || target.name || !this.clipped(target))continue;
+        observer.unobserve(target);
+        target.readOnly=true;
+        target.disabled=false;
+      }
+    });
+    for(const node of root.querySelectorAll('input[type=text]:disabled, textarea:disabled')) {
+      if(!node.name && node.value)observer.observe(node);
+    }
+    return observer;
+  },
+  beforePrint(root) {
+    this.afterPrint(root);
+    for(const node of root.querySelectorAll('input[type=text], textarea')) {
+      if(!this.clipped(node))continue;
+      const full=element('span','print-answer',node.value);
+      full.style.width=node.offsetWidth+'px';
+      node.after(full);
+      node.classList.add('print-overflow');
+    }
+  },
+  afterPrint(root) {
+    for(const node of root.querySelectorAll('.print-overflow'))node.classList.remove('print-overflow');
+    for(const copy of root.querySelectorAll('.print-answer'))copy.remove();
+  }
+};
 class FormView {
   model;
   events;
@@ -482,22 +519,13 @@ class FormView {
     returnToEditor.focus();
   }
   beforePrint() {
-    if(!this.model.definition.actions?.includes('browserPrint'))return;
-    this.afterPrint();
-    for(const key of this.inputs.keys())for(const node of this.controls(key)) {
-      if(!['text','textarea'].includes(node.type) || !node.value || !node.offsetWidth)continue;
-      if(node.scrollWidth<=node.clientWidth && node.scrollHeight<=node.clientHeight)continue;
-      const full=element('span','print-answer',node.value);
-      full.style.width=node.offsetWidth+'px';
-      node.after(full);
-      node.classList.add('print-overflow');
-    }
+    NativeAnswerText.beforePrint(document.getElementById('sheet'));
   }
   afterPrint() {
-    for(const node of document.querySelectorAll('#sheet .print-overflow'))node.classList.remove('print-overflow');
-    for(const copy of document.querySelectorAll('#sheet .print-answer'))copy.remove();
+    NativeAnswerText.afterPrint(document.getElementById('sheet'));
   }
   build(readOnly=false) {
+    this.historyText?.disconnect();
     const doc=this.model.definition;
     this.scoring=Definition.scoring(this.model,this.model.context?.scoring);
     this.readOnly=readOnly || this.model.historicalOnly ||
@@ -641,6 +669,10 @@ class FormView {
       else this.setText(key,values[key]??'');
     }
     for(const group of this.model.groups.keys())this.decorate(group,values);
+    if(this.readOnly) {
+      this.historyText?.disconnect();
+      this.historyText=NativeAnswerText.watchHistory(document.getElementById('sheet'));
+    }
   }
   #refreshSelection(key,node,f,values) {
     const options=f.options??this.model.context.choiceLists[key].map(({code})=>[code]);
