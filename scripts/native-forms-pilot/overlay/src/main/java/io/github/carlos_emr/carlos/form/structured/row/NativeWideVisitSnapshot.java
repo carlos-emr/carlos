@@ -74,6 +74,12 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
                 ? name : name.substring(0, name.offsetByCodePoints(0, 59)) + "…";
     }
 
+    /** Only an edited CHAR(3) prefix loses its right padding on MariaDB readback. */
+    private static String postalPrefix(String value) {
+        if (value.codePointCount(0, value.length()) > 3) throw new IllegalArgumentException("Postal prefix too long");
+        return FieldValueRules.withoutFixedPadding(value);
+    }
+
     static Map<String, String> newChart(Demographic chart, LocalDate today) {
         var raw = new LinkedHashMap<String, String>();
         for (var c : NativeWideVisitAdapter.CONTRACT.columns().values()) {
@@ -236,6 +242,7 @@ record NativeWideVisitSnapshot(int patient, int source, int latest, NativePartit
                 if (!FieldValueRules.valid(field, value) || value.indexOf(0) >= 0
                         || !StandardCharsets.UTF_8.newEncoder().canEncode(value) || value.getBytes(StandardCharsets.UTF_8).length > 100000)
                     throw new IllegalArgumentException("Invalid answer");
+                if (FSA.equals(key)) value = postalPrefix(value);
                 after.put(key, value);
                 if (date) {
                     if (value.isEmpty()) value = null;

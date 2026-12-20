@@ -135,6 +135,18 @@ class NativeWideVisitSnapshotUnitTest {
     }
 
     @Test
+    void shouldStripOnlyFixedWidthPadding_afterCheckingTheEditedPostalPrefixLength() {
+        var visit = stored(5, null);
+        var version = visit.opening(FORM, new HashMap<>()).fingerprint();
+        var updated = visit.apply(FORM, version, "8", Map.of("c_fsa", " H ", "p2_pConcern4m", " H "));
+        assertThat(updated).containsEntry("c_fsa", " H").containsEntry("p2_pConcern4m", " H ");
+        assertThat(visit.apply(FORM, version, "8", Map.of("c_fsa", "H\u00A0 "))).containsEntry("c_fsa", "H\u00A0");
+        assertThatThrownBy(() -> visit.apply(FORM, version, "8", Map.of("c_fsa", "H0H ")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(visit.selected().raw()).containsEntry("c_fsa", "H0H");
+    }
+
+    @Test
     void shouldRejectUnreviewedChartChanges_whenTheEditorOrPatientNoLongerMatches() {
         var chart = correctedChart();
         var visit = openedAfterCorrection(chart);
