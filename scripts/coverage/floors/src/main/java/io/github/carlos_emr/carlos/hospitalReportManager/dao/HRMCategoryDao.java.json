@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMCategoryDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 28.57,
+    "instructions": 25.27,
+    "branches": 6.25,
+    "sourceBlob": "5f37beba739ab0180bb9d3e3cb602662fad9bcbe"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

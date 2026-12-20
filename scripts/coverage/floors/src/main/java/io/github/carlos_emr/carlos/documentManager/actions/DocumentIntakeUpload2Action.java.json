@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUpload2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 128,
+    "lines": 76.56,
+    "instructions": 81.1,
+    "branches": 64.52,
+    "sourceBlob": "5b4cf479f93e72cdf3cda75bffab5a350f4d9728"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

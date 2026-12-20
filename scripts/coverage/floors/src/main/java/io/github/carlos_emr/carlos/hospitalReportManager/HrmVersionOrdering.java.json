@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionOrdering.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 79.55,
+    "instructions": 85.06,
+    "branches": 66.67,
+    "sourceBlob": "21aa071b5c3a6a0ce26710cfa7bd93144302409a"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

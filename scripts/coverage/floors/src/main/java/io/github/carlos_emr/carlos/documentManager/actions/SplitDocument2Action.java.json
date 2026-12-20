@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 184,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "8213d0b70ba9b3914681250c84ab2a5ac4963792"
-  },
-  "evidenceSha256": "8c620f0bc63f7fb980e18fa1c75fb313f0e5de6ea1e95f4d30b11f0b4adc2448"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java"
 }

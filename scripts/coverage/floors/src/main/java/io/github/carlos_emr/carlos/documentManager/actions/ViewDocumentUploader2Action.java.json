@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ViewDocumentUploader2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 93,
+    "lines": 80.65,
+    "instructions": 81.63,
+    "branches": 52.5,
+    "sourceBlob": "c9646bc2948ddabb714d722e50845e00cb65fcf5"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}

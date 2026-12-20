@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/mutation/StoredDocumentMutationPersistenceService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 270,
+    "lines": 80.74,
+    "instructions": 82.73,
+    "branches": 57.53,
+    "sourceBlob": "65e0254b4cd88f18af130725a4d6b70dd155c426"
+  },
+  "evidenceSha256": "aa2f80c4b0cbc2e6875571c0d5c046abec7e0677f835b549dfd306a7280688bb"
+}
