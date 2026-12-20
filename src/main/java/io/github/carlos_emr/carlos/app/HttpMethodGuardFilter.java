@@ -150,7 +150,10 @@ public class HttpMethodGuardFilter implements Filter {
             // refuses non-POST itself as well.
             "billinginvoiceprint",
             "billinginvoicelistprint",
-            "billinginvoice"
+            "billinginvoice",
+            // OntarioMD HRM v4.3 POST-only admin mutators whose names do not start with a generic verb prefix.
+            "triggerhrmpoll",
+            "acknowledgehrmalert"
     );
 
     /**

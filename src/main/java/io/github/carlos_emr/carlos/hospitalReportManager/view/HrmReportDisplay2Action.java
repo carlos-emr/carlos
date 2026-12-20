@@ -163,6 +163,12 @@ public class HrmReportDisplay2Action extends ActionSupport {
         HrmReportDisplayViewModel viewModel = viewModelAssembler.assemble(
                 loggedInInfo, displayReq, document, hrmReport, demoLinks, request.getLocale());
         request.setAttribute(VIEW_MODEL_ATTR, viewModel);
+        request.setAttribute("hrmENotification",
+                io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.classify(
+                        document, hrmReport, viewModel.patientLinked()));
+        request.setAttribute("hrmStatusBanner",
+                io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner.classify(
+                        viewModel.reportStatus()));
         return RESULT_DISPLAY;
     }
 

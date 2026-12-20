@@ -297,5 +297,24 @@
         <action name="admin/ViewUpdateDrugref" class="io.github.carlos_emr.carlos.admin.gate.ViewUpdateDrugref2Action">
             <result name="success">/WEB-INF/jsp/admin/updateDrugref.jsp</result>
         </action>
+        <!-- OntarioMD HRM v4.3 Administration (Ontario deployment & _hrm.administrator / _admin.hrm gated) -->
+        <action name="admin/ViewHrmConfig" class="io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action">
+            <result name="success">/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp</result>
+        </action>
+        <action name="admin/SaveHrmConfig" class="io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfig2Action">
+            <result name="input">/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp</result>
+        </action>
+        <action name="admin/TriggerHrmPoll" class="io.github.carlos_emr.carlos.integration.hrm.web.TriggerHrmPoll2Action"/>
+        <action name="admin/AcknowledgeHrmAlert" class="io.github.carlos_emr.carlos.integration.hrm.web.AcknowledgeHrmAlert2Action"/>
+        <action name="admin/ViewHrmCategories" class="io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmCategories2Action">
+            <result name="success">/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp</result>
+        </action>
+        <action name="admin/SaveHrmCategory" class="io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmCategory2Action">
+            <result name="input">/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp</result>
+        </action>
+        <action name="admin/SaveHrmSubClassMapping" class="io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmSubClassMapping2Action">
+            <result name="input">/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp</result>
+        </action>
+        <action name="admin/DeleteHrmSubClassMapping" class="io.github.carlos_emr.carlos.integration.hrm.web.DeleteHrmSubClassMapping2Action"/>
     </package>
 </struts>

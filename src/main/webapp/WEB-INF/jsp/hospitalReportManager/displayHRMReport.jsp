@@ -128,6 +128,11 @@
                         <c:if test="${not empty vm.reportSubClass()}">
                             (${carlos:forHtml(vm.reportSubClass())})
                         </c:if>
+                        <c:if test="${not empty requestScope.hrmENotification && requestScope.hrmENotification.eNotification()}">
+                            <span id="carlos-hrm-enotif-badge" class="badge text-bg-info ms-2">
+                                <fmt:message key="hrm.enotification.badge"/><c:if test="${not empty requestScope.hrmENotification.eventTypeLabel()}">: ${carlos:forHtml(requestScope.hrmENotification.eventTypeLabel())}</c:if>
+                            </span>
+                        </c:if>
                     </h5>
                     <div class="small text-muted">
                         <strong>Patient:</strong> ${carlos:forHtml(vm.patientLegalName())}
@@ -139,6 +144,25 @@
             </div>
 
             <div id="carlos-hrm-notice">
+                <c:if test="${not empty requestScope.hrmStatusBanner && requestScope.hrmStatusBanner.bannerRequired()}">
+                    <c:choose>
+                        <c:when test="${requestScope.hrmStatusBanner.kind().name() eq 'CANCELLED'}">
+                            <div id="carlos-hrm-status-banner" class="alert alert-danger mb-2" role="alert">
+                                <fmt:message key="hrm.status.banner.cancelled"/>
+                            </div>
+                        </c:when>
+                        <c:when test="${requestScope.hrmStatusBanner.kind().name() eq 'AMENDED'}">
+                            <div id="carlos-hrm-status-banner" class="alert alert-warning mb-2" role="alert">
+                                <fmt:message key="hrm.status.banner.amended"/>
+                            </div>
+                        </c:when>
+                        <c:when test="${requestScope.hrmStatusBanner.kind().name() eq 'PRELIMINARY'}">
+                            <div id="carlos-hrm-status-banner" class="alert alert-info mb-2" role="alert">
+                                <fmt:message key="hrm.status.banner.preliminary"/>
+                            </div>
+                        </c:when>
+                    </c:choose>
+                </c:if>
                 <c:if test="${vm.notLatestVersion()}">
                     <div class="alert alert-warning mb-2" role="alert">
                         This is not the most current version of this report.
