@@ -264,9 +264,9 @@ async function checkRhHistory(browser, path, open) {
         const text = await entries.allInnerTexts();
         assert(text[0].includes(labels.given + ' Smith <Pat>'));
         assert(text[1].includes(labels.refused) && !text[1].includes(labels.given));
-        assert(text[2].includes('Ineligible') && !text[2].includes(labels.given));
+        assert(text[2].includes('Ineligible \u00b7 Provider:') && !text[2].includes(labels.given));
         assert(text[3].includes('Completed externally') && text[3].includes(labels.given));
-        assert(text[4].includes('Ineligible') && !text[4].includes('Provider:') && !text[4].includes(labels.lot));
+        assert(text[4].includes('Ineligible') && !text[4].includes('\u00b7') && !text[4].includes(labels.lot));
         for (const marker of ['Provider: Smith <Pat>', 'Site A', 'LOT-17', 'PRODUCT-12', labels.dosage + ' 0', 'Saved reason']) {
             assert(text[2].includes(marker), 'Missing saved event detail ' + marker);
         }

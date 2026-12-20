@@ -223,7 +223,9 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
         }
         // Keep recorded details without implying administration for an ineligible patient.
         const provider = ineligible ? context.eventLabels.provider : labels.given;
-        for (const key of ['provider', 'location', 'lot', 'product', 'dosage']) {
+        const keys = ['provider', 'location', 'lot', 'product', 'dosage'];
+        if (ineligible && keys.some(key => (row[key] ?? '') !== '')) group.append('\u00b7 ');
+        for (const key of keys) {
             const value = row[key] ?? '';
             if (ineligible && value === '') continue;
             const label = key === 'provider' ? provider : labels[key];
