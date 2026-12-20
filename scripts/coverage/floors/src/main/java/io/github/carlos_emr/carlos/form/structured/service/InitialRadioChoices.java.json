@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/service/InitialRadioChoices.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 13,
+    "sourceBlob": "914d7aa1ff8761574810f5243397ccf13257017f"
+  },
+  "evidenceSha256": "ee254f22b0ca7a17666f551b20c3df01072fac0dc14518412bb63a1c28d98670"
+}
