@@ -19,7 +19,7 @@ from profiles import PROFILES, rehearsal
 KIT = Path(__file__).resolve().parent
 REVIEW = "a0121b608931c8bae939538d31217d1a51f7d016b981d4466499b56f2f852ab9"
 PILOT = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0"
-PATCH = "617ad637b63a647a5e37672c063ba9bd1dd510ffc7ad7822276edbf421adb1d3"
+PATCH = "e00c57678a740058a9c5d6df4876fc0b01afbfebde323973afc869e33697baf4"
 CATALOG = "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e"
 BUILD_INPUTS = (
     "pom.xml", "dependencies-lock.json", "jspc.xml", "src", "local_repo", "database/mysql/migration",

@@ -286,7 +286,16 @@
      /** Host actions flank each routed page, with optional graphs in the middle. */
      static guideLinks(view, sheet, tabs, spec) {
          const context = view.model.context;
-@@ -132,6 +158,7 @@
+@@ -101,6 +127,8 @@
+         function addGraphs(row, page, side) {
+             const middle = row.insertCell();
+             middle.className = 'guide-graphs';
++            // The adjacent shortcut and graph links share a row in the linked layout.
++            if (spread && context.linkedChartUrl) middle.classList.add('text-nowrap');
+             if (spec.graphSides?.[page]?.includes(side) && (!context.graphRequiresRecord || context.showGraphs)) {
+                 for (const [index, graph] of graphs.entries()) {
+                     if (index) middle.append(element('br'));
+@@ -132,6 +160,7 @@
              const actions = row.insertCell();
              actions.className = 'guide-buttons';
              actions.append(guideFooter(page, side));

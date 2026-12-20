@@ -118,7 +118,8 @@ async function checkCombinedGuide(page) {
     }
     const tabs = document.createElement('nav');
     NativeNavigation.guideLinks(view, sheet, tabs, spec);
-    const unlinked = [...sheet.querySelectorAll('tr')].every(row => row.cells.length === 2);
+    const unlinked = [...sheet.querySelectorAll('tr')].every(row =>
+      row.cells.length === 2 && !row.cells[1].classList.contains('text-nowrap'));
     for (const panel of view.panels) panel.replaceChildren();
     context.linkedChartUrl = '/carlos/form/forwardshortcutname?formname=Growth%200-36m&demographic_no=555005';
     context.linkedChartLabels = labels;
@@ -132,7 +133,8 @@ async function checkCombinedGuide(page) {
     const shortcuts = [...sheet.querySelectorAll('tr')].map(row => {
       const button = row.cells[1].querySelector('button');
       button.click();
-      return [button.textContent, row.cells[2].textContent];
+      const nowrap = [row.cells[1], row.cells[2]].every(cell => cell.classList.contains('text-nowrap'));
+      return [button.textContent, row.cells[2].textContent, nowrap];
     });
     const refused = [];
     for (const invalid of [0, 5, '2']) {
@@ -150,7 +152,7 @@ async function checkCombinedGuide(page) {
   assert.deepEqual(result.refused, Array(3).fill('Invalid combined guide panel'));
   assert.equal(result.clicks, 8);
   assert.deepEqual(result.shortcuts, Array.from({length: 8}, (_, i) =>
-    [i < 2 ? 'Growth Chart Available' : 'Growth Chart Avail', 'Graph']));
+    [i < 2 ? 'Growth Chart Available' : 'Growth Chart Avail', 'Graph', true]));
 }
 
 module.exports = {checkWrappedAnswers, checkCombinedGuide};
