@@ -44,6 +44,8 @@ class RequiredExecutionsTest(unittest.TestCase):
             'untouchedImportedMultilineTextRetainsItsOriginalLineEndings(String, String)': 2,
             'everyDisplayKeyAndColumnIsDeclaredOnTheMountedEdition(String, String)': 10,
             'verifiesWorkflowAndKeepsUntouchedBlankFields(String)': 8,
+            'rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)': 2,
+            'rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)': 3,
         }
         bcar = 'io.github.carlos_emr.carlos.form.structured.bcar.BcarAdapterTest'
         self.assertIn({'name': 'flagsBothConflictingImportedChoicesWithoutRepairingOrDiscardingEither',
@@ -52,7 +54,13 @@ class RequiredExecutionsTest(unittest.TestCase):
         rh = 'io.github.carlos_emr.carlos.form.structured.service.SpecializedFormBindingIntegrationTest'
         self.assertIn({'name': 'shouldPreserveUnlinkedRhHistoryAndSupplyNeutralProviderLabels',
                        'container': ''}, h2['routedSkips'][rh]['cases'])
-        for lane, skips, executions in ((forms, 41, 103), (rourke, 4, 4)):
+        rehab = 'io.github.carlos_emr.carlos.form.structured.service.NativeRehabWorkflowIntegrationTest'
+        for method in ('requiresTheCalculateButtonAndItsMatchingScoreDefinition',
+                       'requiresAReviewedNegativeBeforeCountingAStoredUnrecognizedAnswerAsUnchecked',
+                       'verifiesTheConfiguredCesdScoreUnderThePatientLockBeforeWriting',
+                       'rejectsUnknownCalculationsBeforeAnyQuestionnaireIsOpened'):
+            self.assertIn({'name': method, 'container': ''}, h2['routedSkips'][rehab]['cases'])
+        for lane, skips, executions in ((forms, 47, 112), (rourke, 4, 4)):
             self.assertIn(lane['id'], streams['requiredChecks'])
             self.assertTrue(lane['requireClassIdentity'] and lane['requireCoverage'])
             self.assertEqual(set(lane['requiresEnvironment']), set(lane['environmentInputs'].values()))

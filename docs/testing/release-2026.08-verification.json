@@ -1802,7 +1802,7 @@
         "NativeFormCatalogIntegrationTest": 7,
         "NativeInstalledPackageIntegrationTest": 2,
         "NativeRehabEditionIntegrationTest": 6,
-        "NativeRehabWorkflowIntegrationTest": 10,
+        "NativeRehabWorkflowIntegrationTest": 16,
         "SpecializedFormBindingIntegrationTest": 2,
         "WcbInstalledReportIntegrationTest": 2
       },
@@ -6193,6 +6193,14 @@
           "check": "java-native-forms",
           "cases": [
             {
+              "name": "requiresTheCalculateButtonAndItsMatchingScoreDefinition",
+              "container": ""
+            },
+            {
+              "name": "requiresAReviewedNegativeBeforeCountingAStoredUnrecognizedAnswerAsUnchecked",
+              "container": ""
+            },
+            {
               "name": "matchesWorkflowIdentityAgainstTheContainingPackageAndChecksHistoricalStorage",
               "container": ""
             },
@@ -6201,11 +6209,33 @@
               "container": ""
             },
             {
+              "name": "rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "rejectsScoresThatWouldOverflowTheNativeIntegerColumn(String)[2]",
+                  "container": ""
+                }
+              ]
+            },
+            {
               "name": "uncheckingEducationAppliesTheFallbackEvenForAnUntouchedHistoricalString",
               "container": ""
             },
             {
+              "name": "verifiesTheConfiguredCesdScoreUnderThePatientLockBeforeWriting",
+              "container": ""
+            },
+            {
               "name": "onlyExplicitRehabilitationActionsCanTriggerCompletion",
+              "container": ""
+            },
+            {
+              "name": "rejectsUnknownCalculationsBeforeAnyQuestionnaireIsOpened",
               "container": ""
             },
             {
@@ -6215,6 +6245,24 @@
             {
               "name": "rejectsFractionalIntegerColumnsAndIncorrectScoresOnEitherSideOfAChoice",
               "container": ""
+            },
+            {
+              "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "rejectsNonDecimalReadingsInsteadOfCountingThemAsMissing(String)[3]",
+                  "container": ""
+                }
+              ]
             },
             {
               "name": "advisoryOverridesMustIdentifyTheExactChangedFields",
@@ -6631,7 +6679,7 @@
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 103,
+      "minimumCases": 112,
       "requiredFamilies": {
         "BcarAdapterTest": 16,
         "NativeRowPackageIntegrationTest": 33,
@@ -6639,7 +6687,7 @@
         "NativeFormCatalogIntegrationTest": 7,
         "NativeInstalledPackageIntegrationTest": 4,
         "NativeRehabEditionIntegrationTest": 16,
-        "NativeRehabWorkflowIntegrationTest": 17,
+        "NativeRehabWorkflowIntegrationTest": 26,
         "SpecializedFormBindingIntegrationTest": 2,
         "WcbInstalledReportIntegrationTest": 2
       },
