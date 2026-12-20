@@ -52,10 +52,11 @@ class SigLexerUnitTest {
     private static final LexContext EYE_WORDING = new LexContext(false, true, true);
 
     /**
-     * The one rule for {@code ou}, {@code os}, {@code o.u.} and {@code o.s.}: between two amounts it
-     * is the French "or" when written in lower case or when nothing makes the direction an eye
-     * direction; otherwise it is an eye site on an eye product, beside eye wording, or in capitals or
-     * dotted on a blank drug form; anything else is a plain word.
+     * The one rule for {@code ou}, {@code os}, {@code o.u.} and {@code o.s.}: the undotted letters
+     * {@code ou} between two amounts are the French "or" when written in lower case, or when nothing
+     * makes the direction an eye direction and the second amount does not count administrations;
+     * otherwise the abbreviation is an eye site on an eye product, beside eye wording, or not in lower
+     * case or dotted on a blank drug form; anything else is a plain word.
      */
     @ParameterizedTest(name = "{0} / eyeForm={1} eyeWording={2} blankForm={3} gives {4}")
     @CsvSource(delimiter = '|', value = {
@@ -66,7 +67,10 @@ class SigLexerUnitTest {
         "1 ou BID x 7 days          | false | false | true  | WORD",
         "Instill 1 drop ou bid      | true  | false | false | EYE_SITE",
         "Take 1 tab BID ou TID      | false | false | false | WORD",
-        "matin ou soir              | false | false | false | WORD"
+        "matin ou soir              | false | false | false | WORD",
+        "1 ou 2 times daily         | true  | false | false | CONNECTOR",
+        "1 Ou BID x 7 days          | false | false | true  | EYE_SITE",
+        "1 OS BID x 7 days ou as directed | false | false | true | EYE_SITE"
     })
     void shouldClassifyOu_byProductAndSpelling(String text, boolean eyeForm, boolean eyeWording, boolean blankForm,
             SigToken.Kind kind) {
@@ -76,16 +80,23 @@ class SigLexerUnitTest {
 
     /**
      * What "between two amounts" means: spaces on both sides, an amount before (a number that is not
-     * the tail of a word such as {@code B12}, unless the spelling is lower case) and after, and the
-     * second amount not a count of administrations ({@code 2 times}, {@code 2x daily}) though it may
-     * start a course ({@code 2 x 10 days}).
+     * the tail of a word such as {@code B12}, unless the spelling is lower case) and after. Only the
+     * undotted letters {@code ou} are ever the French "or"; a lower-case {@code ou} is "or" whatever
+     * follows, and any other capitalization only where the second amount is not a count of
+     * administrations ({@code 2 times}, {@code 2x daily}) though it may start a course
+     * ({@code 2 x 10 days}).
      */
     @ParameterizedTest(name = "{0} reads ou as or: {1}")
     @CsvSource(delimiter = '|', value = {
         "1 ou 2 tabs                 | true",
         "1 OU 2 TABS                 | true",
         "1 Ou 2 tabs                 | true",
-        "1 O.U. 2 tabs               | true",
+        "1 O.U. 2 tabs               | false",
+        "1 os 2 tabs                 | false",
+        "1 OS 2 tabs                 | false",
+        "1 o.s. 2 tabs               | false",
+        "Take 1 tab 1 ou 2 times daily x 7 days | true",
+        "1 ou 2x daily               | true",
         "one OU two tabs             | true",
         "\u00bd OU 1 tab            | true",
         "1 OU .5 tab                 | true",
@@ -116,8 +127,16 @@ class SigLexerUnitTest {
                 .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.EYE_SITE);
         assertThat(SigLexer.DEFAULT.tokenize("1 ou 2 drops daily", eyeProduct))
                 .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.CONNECTOR);
+        // "os" is never the French "or": on an eye product it is the left eye, as the lexer before
+        // Task 11 read it; elsewhere it is a word.
+        assertThat(SigLexer.DEFAULT.tokenize("Take 1 os 2 tabs daily", eyeProduct))
+                .filteredOn(t -> t.lower().equals("os")).extracting(SigToken::kind, SigToken::normalized)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(SigToken.Kind.EYE_SITE, "OS"));
         assertThat(SigLexer.DEFAULT.tokenize("Take 1 os 2 tabs daily", LexContext.NONE))
-                .filteredOn(t -> t.lower().equals("os")).extracting(SigToken::normalized).containsExactly("or");
+                .filteredOn(t -> t.lower().equals("os")).extracting(SigToken::kind).containsExactly(SigToken.Kind.WORD);
+        // A lower-case "ou" between amounts is "or" on every product, before a count too.
+        assertThat(SigLexer.DEFAULT.tokenize("1 ou 2 times daily x 7 days", eyeProduct))
+                .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.CONNECTOR);
     }
 
     @Nested

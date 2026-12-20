@@ -46,4 +46,15 @@ public record LexContext(boolean eyeForm, boolean eyeWording, boolean blankForm)
     public boolean eyeEvidence() {
         return eyeForm || eyeWording;
     }
+
+    /**
+     * This context with eye evidence: what a text is read with once something has made its
+     * direction an eye direction (a capital eye site on a blank form), as a taper step of an eye
+     * direction is read as on an eye product.
+     *
+     * @return LexContext this context with {@code eyeForm} set
+     */
+    public LexContext withEyeEvidence() {
+        return eyeForm ? this : new LexContext(true, eyeWording, blankForm);
+    }
 }

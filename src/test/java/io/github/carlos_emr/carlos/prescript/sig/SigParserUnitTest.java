@@ -680,4 +680,77 @@ class SigParserUnitTest {
             }
         });
     }
+
+    // Fix round 1 of #7327: outside the products where the abbreviation is a word, every answer is
+    // the one the parser gave before the lexer decided ou and os.
+
+    @ParameterizedTest(name = "{0} on {1} asks {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 os 2 drops BID x 7 days        | OPHTHALMIC SOLUTION | SEPARATE_EYES",
+        "1 OS BID x 7 days ou as directed |                     | SEPARATE_EYES",
+        "1 1/2 ou BID, OS only            |                     | SEPARATE_EYES",
+        "1 ou 2 times daily x 7 days      | OPHTHALMIC SOLUTION | FREQUENCY"
+    })
+    void shouldKeepTheEyeQuestion_whenOsIsNeverOrAndOuIsReadOnce(String sig, String form, SigClarification blocker) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm(form == null ? "" : form));
+
+        assertThat(parsed.saveBlocker()).isEqualTo(blocker);
+    }
+
+    @Test
+    void shouldReadNoFrequency_whenLowerCaseOuJoinsTwoCountsOfAdministrations() {
+        ParsedSig parsed = parser.parse("Take 1 tab 1 ou 2 times daily x 7 days",
+                new ProductContext("TABLET", "500.0mg", "", "", "", "", false));
+
+        assertThat(parsed.frequencyCode()).isEmpty();
+        assertThat(parsed.suggestedQuantity()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0} on {1} flags no residual number")
+    @CsvSource(delimiter = '|', value = {
+        "1 OU BID x 7 days | OPHTHALMIC SOLUTION | 28",
+        "1 OS QID x 7 days | OPHTHALMIC SOLUTION | ''",
+        "2 O.U. daily      | EYE DROPS           | ''",
+        "1 OU BID x 7 days | ''                  | ''"
+    })
+    void shouldFlagNoResidualNumber_whenTheClauseReadsTheEyeSite(String sig, String form, String quantity) {
+        ParsedSig parsed = parser.parse(sig, new ProductContext(form, "", "", "", quantity, "", false));
+
+        assertThat(parsed.residualNumericTokens()).isEmpty();
+    }
+
+    @Test
+    void shouldReadNoFrequency_whenADottedSiteRepeatsAnAdditionalDoseOnABlankForm() {
+        ParsedSig parsed = parser.parse("1 o.s. daily x 7 days. Then 1 additional o.s.",
+                new ProductContext("", "", "", "bottle", "", "", false));
+
+        assertThat(parsed.frequencyCode()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} on {1} saves route {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 drop PO BID x 7 days OU                    | OPHTHALMIC SOLUTION | OU",
+        "1 drop OU PO BID x 7 days                    | OPHTHALMIC SOLUTION | PO",
+        "1 drop OS BID x 7 days o.s.                  | OPHTHALMIC SOLUTION | o.s.",
+        "1 drop OS. BID x 7 days, avoid the left eye  | OPHTHALMIC SOLUTION | OS",
+        "Instill 1 drop both eyes BID. OU.            | OPHTHALMIC SOLUTION | OU",
+        "1 Os BID x 7 days                            | ''                  | Os",
+        "1 Ou BID x 7 days                            | ''                  | Ou"
+    })
+    void shouldSaveTheRouteAsBefore_whenAnEyeSiteEndsOrRepeatsTheDirections(String sig, String form, String route) {
+        assertThat(parser.parse(sig, ProductContext.ofForm(form)).route()).isEqualTo(route);
+    }
+
+    // The same site written twice with a full stop stands twice, so the base parser saved no route
+    // and, with OD written, asked which OD is meant; both answers are kept.
+    @Test
+    void shouldSaveNoRoute_whenTheSameSiteIsWrittenTwiceWithAFullStop() {
+        ProductContext eye = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+
+        assertThat(parser.parse("1 drop OS. BID OS.", eye).route()).isEmpty();
+        ParsedSig repeated = parser.parse("1 drop OD x 7 days OS. OS.", eye);
+        assertThat(repeated.route()).isEmpty();
+        assertThat(repeated.saveBlocker()).isEqualTo(SigClarification.OD);
+        assertThat(repeated.suggestedQuantity()).isNull();
+    }
 }

@@ -51,13 +51,25 @@ public final class RouteResolver {
             List.of(ROUTE_CODE_ALTERNATIVES.replace("\\.", ".").split("\\|"));
 
     /**
+     * The eye sites in the order the base parser tried them, after every other route code: a site
+     * that ends the text or stands between spaces is a route code only in one of these spellings.
+     */
+    private static final List<String> EYE_SITE_PRIORITY = List.of("o.s.", "o.u.", "os", "ou");
+
+    /**
      * Returns the route written in route-normalized text, excluding the ambiguous {@code OD} (right
-     * eye or once daily), which {@link ScheduleParser} resolves. A code that ends the text is taken
-     * first; otherwise, of the codes followed by whitespace, the one first in the base parser's
-     * priority order ({@code PO, SL, IM, SC, PATCH, TOP., INH, SUPP}), not the one written first.
-     * Then the eye sites the lexer read in the text: the first as written, or no route when two
-     * different sites are written ({@code OU} and {@code OS}). Written eye wording
-     * ({@code right eye}) is the last fallback.
+     * eye or once daily), which {@link ScheduleParser} resolves, in the base parser's order:
+     * <ol>
+     *   <li>A code that ends the text: a route code, or an eye site the lexer read there.</li>
+     *   <li>Of the codes and eye sites with whitespace on both sides, the one first in the base
+     *       parser's priority order ({@code PO, SL, IM, SC, PATCH, TOP., INH, SUPP}, then
+     *       {@code O.S., O.U., OS, OU}), not the one written first.</li>
+     *   <li>Written eye wording ({@code right eye}).</li>
+     *   <li>The one eye site the lexer read in the text that stands alone, as written; no route
+     *       when two or more stand there.</li>
+     * </ol>
+     * An eye site counts only where the lexer read one ({@link SigToken.Kind#EYE_SITE}); a word
+     * spelled {@code os} is not a route.
      *
      * @param routeText String route-normalized dosing text
      * @param eyeSites  List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of {@code routeText},
@@ -69,31 +81,95 @@ public final class RouteResolver {
         if (endCandidate.find() && !OD_ABBREVIATION.matcher(endCandidate.group(1)).matches()) {
             return endCandidate.group(1);
         }
+        for (SigToken site : eyeSites) {
+            if (site.end() == routeText.length() && isSiteCode(site, routeText)) {
+                return site.text();
+            }
+        }
         String prioritized = firstByPriority(routeText);
         if (!prioritized.isEmpty()) {
             return prioritized;
         }
-        if (!eyeSites.isEmpty()) {
-            SigToken first = eyeSites.get(0);
-            for (SigToken site : eyeSites) {
-                if (!site.normalized().equals(first.normalized())) {
-                    return "";
-                }
-            }
-            return writtenWithFullStop(first, routeText);
+        String spaced = firstSiteByPriority(routeText, eyeSites);
+        if (!spaced.isEmpty()) {
+            return spaced;
         }
-        return writtenEyeSite(routeText);
+        String written = writtenEyeSite(routeText);
+        if (!written.isEmpty()) {
+            return written;
+        }
+        return standingSite(routeText, eyeSites);
     }
 
     /**
-     * The eye site as written, with a full stop written against it and closing it ({@code OU.} at
-     * the end of a sentence), as the base parser saved it.
+     * Whether {@code site} follows whitespace and is written in one of the spellings of
+     * {@link #EYE_SITE_PRIORITY}, as a route code is.
      */
-    private static String writtenWithFullStop(SigToken site, String routeText) {
+    private static boolean isSiteCode(SigToken site, String routeText) {
+        return site.start() > 0 && isPatternSpace(routeText.charAt(site.start() - 1))
+                && EYE_SITE_PRIORITY.contains(site.lower());
+    }
+
+    /** Whether {@code c} is whitespace as the route patterns' {@code \\s} reads it. */
+    private static boolean isPatternSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000b' || c == '\f' || c == '\r';
+    }
+
+    /**
+     * Returns the eye site with whitespace on both sides that comes first in
+     * {@link #EYE_SITE_PRIORITY}, the first written of that spelling, or {@code ""}.
+     */
+    private static String firstSiteByPriority(String routeText, List<SigToken> eyeSites) {
+        SigToken best = null;
+        int bestRank = EYE_SITE_PRIORITY.size();
+        for (SigToken site : eyeSites) {
+            boolean spaced = site.end() < routeText.length() && isPatternSpace(routeText.charAt(site.end()));
+            int rank = EYE_SITE_PRIORITY.indexOf(site.lower());
+            if (spaced && isSiteCode(site, routeText) && rank < bestRank) {
+                best = site;
+                bestRank = rank;
+            }
+        }
+        return best == null ? "" : best.text();
+    }
+
+    /**
+     * The eye site that stands alone in {@code routeText}, as the base parser read it: when exactly
+     * one site stands there (no letter, digit or dot against it), that site as written, with a full
+     * stop written against it and closing it ({@code OU.} at the end of a sentence); otherwise no
+     * route, even when the same site is written twice.
+     */
+    private static String standingSite(String routeText, List<SigToken> eyeSites) {
+        String route = "";
+        for (SigToken token : eyeSites) {
+            String written = standingSpelling(token, routeText);
+            if (written == null) {
+                continue;
+            }
+            if (!route.isEmpty()) {
+                return "";
+            }
+            route = written;
+        }
+        return route;
+    }
+
+    /**
+     * {@code site} as it stands in {@code routeText}, with a closing full stop, or {@code null} when
+     * a letter, digit or dot is written against it.
+     */
+    private static String standingSpelling(SigToken site, String routeText) {
+        if (site.start() > 0 && isWordCharOrDot(routeText.charAt(site.start() - 1))) {
+            return null;
+        }
         int end = site.end();
-        boolean fullStop = end < routeText.length() && routeText.charAt(end) == '.'
+        boolean closed = end >= routeText.length() || !isWordCharOrDot(routeText.charAt(end));
+        if (closed) {
+            return site.text();
+        }
+        boolean fullStop = site.text().charAt(site.text().length() - 1) != '.' && routeText.charAt(end) == '.'
                 && (end + 1 == routeText.length() || !isWordCharOrDot(routeText.charAt(end + 1)));
-        return fullStop && site.text().indexOf('.') < 0 ? site.text() + "." : site.text();
+        return fullStop ? site.text() + "." : null;
     }
 
     private static boolean isWordCharOrDot(char c) {

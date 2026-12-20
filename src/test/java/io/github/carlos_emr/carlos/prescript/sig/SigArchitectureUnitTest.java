@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import io.github.carlos_emr.carlos.prescript.util.SigOutputFormat;
+import io.github.carlos_emr.carlos.prescript.util.SigPinnedInputs;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("prescription")
 @DisplayName("prescript.sig architecture rules")
 class SigArchitectureUnitTest {
+
+    private static final Pattern EYE_SPELLING =
+            Pattern.compile("o\\.?[su]\\.?", Pattern.CASE_INSENSITIVE);
 
     private static final Path PROJECT_ROOT = Path.of(System.getProperty("basedir", "."));
     private static final Path SIG_PACKAGE = PROJECT_ROOT.resolve(
@@ -380,6 +385,34 @@ class SigArchitectureUnitTest {
 
         assertThat(found).as("second answers to what ou and os are").isEmpty();
         assertThat(routeCodes).as("route codes the route patterns match").doesNotContain("OS", "OU");
+    }
+
+    /**
+     * In an eye context every {@code ou}, {@code os}, {@code o.u.} and {@code o.s.} is an eye site or
+     * the French "or": the eye patterns and the lexer then give one answer. A plain word with one of
+     * these spellings exists only where no eye rule runs (#7327).
+     */
+    @Test
+    void shouldReadEveryEyeAbbreviation_asASiteOrOrInAnEyeContext() {
+        List<SigOutputFormat.Case> cases = new ArrayList<>(SigPinnedInputs.all());
+        cases.add(new SigOutputFormat.Case("1 OS BID x 7 days ou as directed", "", "", "", "", "", "", false));
+        cases.add(new SigOutputFormat.Case("1 1/2 ou BID, OS only", "", "", "", "", "", "", false));
+        List<String> found = new ArrayList<>();
+        for (SigOutputFormat.Case c : cases) {
+            ProductContext product = new ProductContext(c.form(), c.dosage(), c.unit(), c.unitName(), c.quantity(),
+                    c.route(), c.customNote());
+            SigDocument doc = SigParser.DEFAULT.documentOf(c.sig(), product);
+            if (!doc.eyeContext()) {
+                continue;
+            }
+            for (SigToken token : doc.tokens()) {
+                if (token.kind() == SigToken.Kind.WORD && EYE_SPELLING.matcher(token.text()).matches()) {
+                    found.add(c.sig() + " (" + c.form() + "): " + token.text());
+                }
+            }
+        }
+
+        assertThat(found).as("plain words spelled as an eye site in an eye context").isEmpty();
     }
 
     @Test

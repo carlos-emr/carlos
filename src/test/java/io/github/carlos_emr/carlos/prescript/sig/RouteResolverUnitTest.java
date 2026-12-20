@@ -88,16 +88,20 @@ class RouteResolverUnitTest {
         // A route code outranks an eye site; an eye site outranks written eye wording.
         "Use 1 OU SUPP daily               | SUPP",
         "Instill 1 drop OU in right eye    | OU",
-        // The first site as written; the same site twice is still that site.
         "Instill 1 drop OS BID             | OS",
         "Instill 1 drop o.u. BID           | o.u.",
-        "Instill 1 drop OS, BID            | OS",
+        // A site that ends the text is the end code; between spaces the base parser's order ranks
+        // O.S., O.U., OS, OU, whichever is written first.
         "Instill 1 drop OU BID, OU         | OU",
-        // Two different sites written: no route.
-        "Instill 1 drop OU OS daily        | ''",
-        "Instill 1 drop OS O.U. daily      | ''",
-        "Instill 1 drop O.U. O.S. daily    | ''",
-        "Instill 1 drop OS, OU, BID        | ''"
+        "Instill 1 drop OU OS daily        | OS",
+        "Instill 1 drop OS O.U. daily      | O.U.",
+        "Instill 1 drop O.U. O.S. daily    | O.S.",
+        // Otherwise the one site that stands alone; two standing sites, even the same one, give none.
+        "Instill 1 drop OS, BID            | OS",
+        "Instill 1 drop OS. BID            | OS.",
+        "Instill 1 drop OS, OU, BID        | ''",
+        "Instill 1 drop OS, OS, BID        | ''",
+        "Instill 1 drop OS.. BID           | ''"
     })
     void shouldResolveEyeSite_fromTheLexersTokens(String text, String route) {
         assertThat(RouteResolver.DEFAULT.resolve(text, eyeSites(text))).isEqualTo(route);

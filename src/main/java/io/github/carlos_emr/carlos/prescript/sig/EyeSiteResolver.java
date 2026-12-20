@@ -188,7 +188,7 @@ public final class EyeSiteResolver {
             return false;
         }
         boolean siteDecides = drugForm == null || drugForm.isBlank();
-        if (!hasEyeWording(instructions) && !(siteDecides && hasCapitalSite(whole.eyeSites()))) {
+        if (!hasEyeWording(instructions) && !(siteDecides && hasCapitalSite(whole.eyeSitesIn(instructions)))) {
             return false;
         }
         for (SigStep step : steps) {

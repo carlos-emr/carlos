@@ -180,6 +180,21 @@ public final class SigClauseSplitter {
      * @return List&lt;SigClause&gt; immutable list of classified clauses
      */
     public List<SigClause> splitClauses(String written) {
+        return splitClauses(written, LexContext.NONE);
+    }
+
+    /**
+     * {@link #splitClauses(String)}, reading the words of each clause in {@code context}: the lexing
+     * context of the document the clauses belong to, so a clause reads each {@code ou}, {@code os},
+     * {@code o.u.} and {@code o.s.} as the document does.
+     *
+     * @param written String raw prescription directions, possibly {@code null}
+     * @param context LexContext the lexing context of the document being split
+     * @return List&lt;SigClause&gt; immutable list of classified clauses
+     * @throws NullPointerException when {@code context} is {@code null}
+     */
+    public List<SigClause> splitClauses(String written, LexContext context) {
+        Objects.requireNonNull(context, "context");
         if (written == null || written.isBlank()) {
             return List.of();
         }
@@ -190,17 +205,17 @@ public final class SigClauseSplitter {
         while (i < length) {
             char ch = written.charAt(i);
             if (ch == '(') {
-                addSubClauses(written, segStart, i, false, clauses);
+                addSubClauses(written, segStart, i, false, clauses, context);
                 int close = findBalancedClose(written, i);
                 if (close < 0) {
                     segStart = i;
                     break;
                 }
-                addSubClauses(written, i + 1, close, true, clauses);
+                addSubClauses(written, i + 1, close, true, clauses, context);
                 i = close + 1;
                 segStart = i;
             } else if (isSentenceBreakAt(written, i)) {
-                addSubClauses(written, segStart, i, false, clauses);
+                addSubClauses(written, segStart, i, false, clauses, context);
                 i++;
                 segStart = i;
             } else {
@@ -208,12 +223,13 @@ public final class SigClauseSplitter {
             }
         }
         if (segStart < length) {
-            addSubClauses(written, segStart, length, false, clauses);
+            addSubClauses(written, segStart, length, false, clauses, context);
         }
         return List.copyOf(clauses);
     }
 
-    private void addSubClauses(String source, int start, int end, boolean parenthesized, List<SigClause> out) {
+    private void addSubClauses(String source, int start, int end, boolean parenthesized, List<SigClause> out,
+            LexContext context) {
         if (start >= end) {
             return;
         }
@@ -221,15 +237,15 @@ public final class SigClauseSplitter {
         int cursor = start;
         boolean afterStepJoin = false;
         while (stepJoin.find()) {
-            emitClause(source, cursor, stepJoin.start(), parenthesized, afterStepJoin, out);
+            emitClause(source, cursor, stepJoin.start(), parenthesized, afterStepJoin, out, context);
             cursor = stepJoin.end();
             afterStepJoin = true;
         }
-        emitClause(source, cursor, end, parenthesized, afterStepJoin, out);
+        emitClause(source, cursor, end, parenthesized, afterStepJoin, out, context);
     }
 
     private void emitClause(String source, int rawStart, int rawEnd, boolean parenthesized, boolean afterStepJoin,
-            List<SigClause> out) {
+            List<SigClause> out, LexContext context) {
         int start = rawStart;
         int end = rawEnd;
         while (start < end && (source.charAt(start) <= ' ' || source.charAt(start) == ',')) {
@@ -242,7 +258,7 @@ public final class SigClauseSplitter {
             return;
         }
         String slice = source.substring(start, end);
-        List<SigToken> tokens = lexer.tokenize(slice);
+        List<SigToken> tokens = lexer.tokenize(slice, context);
         if (tokens.isEmpty()) {
             return;
         }
@@ -539,11 +555,25 @@ public final class SigClauseSplitter {
      * @return boolean {@code true} when a later sentence adds a dose
      */
     public boolean hasLaterSentenceDose(String dosing) {
+        return hasLaterSentenceDose(dosing, LexContext.NONE);
+    }
+
+    /**
+     * {@link #hasLaterSentenceDose(String)}, reading the words of each later sentence in
+     * {@code context}, the lexing context of the document {@code dosing} belongs to.
+     *
+     * @param dosing  String dosing clause text
+     * @param context LexContext the lexing context of the document
+     * @return boolean {@code true} when a later sentence adds a dose
+     * @throws NullPointerException when {@code context} is {@code null}
+     */
+    public boolean hasLaterSentenceDose(String dosing, LexContext context) {
+        Objects.requireNonNull(context, "context");
         int sentenceBreak = firstSentenceBreak(dosing, 0, dosing.length());
         if (sentenceBreak < 0 || !hasSchedule(dosing.substring(0, sentenceBreak))) {
             return false;
         }
-        return hasDoseSentence(dosing, sentenceBreak + 1);
+        return hasDoseSentence(dosing, sentenceBreak + 1, context);
     }
 
     /**
@@ -551,7 +581,7 @@ public final class SigClauseSplitter {
      * or a dose change ({@link DoseConditionParser#findAdditionalDose}) in a sentence that is itself a dose, a hold or
      * a dose change. A dose-like number in a note sentence ({@code Max. 8 tablets/day}) is not one.
      */
-    private boolean hasDoseSentence(String text, int from) {
+    private boolean hasDoseSentence(String text, int from, LexContext context) {
         int length = text.length();
         int searchFrom = from;
         int sentenceStart = from;
@@ -564,7 +594,7 @@ public final class SigClauseSplitter {
                 sentenceStart = sentenceEnd + 1;
                 sentenceEnd = sentenceEnd(text, sentenceStart);
             }
-            if (isDoseSentence(text, sentenceStart, sentenceEnd)) {
+            if (isDoseSentence(text, sentenceStart, sentenceEnd, context)) {
                 return true;
             }
             if (sentenceEnd >= length) {
@@ -582,7 +612,7 @@ public final class SigClauseSplitter {
         return next < 0 ? text.length() : next;
     }
 
-    private boolean isDoseSentence(String text, int start, int end) {
+    private boolean isDoseSentence(String text, int start, int end, LexContext context) {
         String sentence = text.substring(start, end).strip();
         Matcher label = LABELLED_NOTE.matcher(sentence);
         if (label.lookingAt()) {
@@ -606,7 +636,7 @@ public final class SigClauseSplitter {
             }
             sentence = sentence.substring(doseStart);
         }
-        List<SigToken> tokens = lexer.tokenize(sentence);
+        List<SigToken> tokens = lexer.tokenize(sentence, context);
         return !tokens.isEmpty() && DOSE_KINDS.contains(classifyClause(sentence, tokens, false));
     }
 

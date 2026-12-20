@@ -429,13 +429,14 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
     }
 
     // A units taper with "OU" on a tablet: the course is both steps' and no step question is asked;
-    // the quantity stays withheld, as units and tablets do not add up to one count (#7327).
+    // the quantity stays withheld, as units and tablets do not add up to one count (#7327). That the
+    // taper question is not asked either is the defect N12 records, so it is not pinned here.
     @Test
     void shouldReadTheWholeTaperCourse_whenOuIsAWordInAUnitsTaperOnATablet() {
         Prescription rx = prescription("10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days. Refill x 2",
                 "TABLET", "500.0mg");
         RxUtil.instrucParser(rx);
-        assertThat(rx.getPolicyViolations()).isEmpty();
+        assertThat(rx.getPolicyViolations()).doesNotContain(STEP_QUESTION);
         assertThat(rx.getRoute()).isEmpty();
         assertThat(rx.getDuration()).isEqualTo("14");
         assertThat(rx.getDurationUnit()).isEqualTo("D");

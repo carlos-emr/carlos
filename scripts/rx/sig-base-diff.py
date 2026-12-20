@@ -340,22 +340,51 @@ def base_route_is_eye_code(row):
 
 
 def eye_code_is_a_word(row):
-    """Since Task 11 the lexer reads the saved `ou` or `os` as a word, not a route: the base route is such
-    a spelling on a named product that is not an eye product, or a lower-case one on a blank drug form.
-    Shared by B35 and by the rules (R2, R3) that must not take its rows."""
-    if not base_route_is_eye_code(row):
+    """Since Task 11 the lexer reads the saved `ou` or `os` as a word, not a route, where it has no eye
+    evidence: the base route is such a spelling on a named product that is not an eye product, in
+    directions with no eye wording; or, on a blank drug form, a lower-case undotted one in directions
+    with no eye wording, no capital eye code and no dotted eye code (any of those makes every spelling
+    an eye site there). Eye wording is the lexer's (``EYE_PRODUCT`` over the directions), not
+    ``has_eye_wording``, which also counts a capital code: on a named product a capital `OU` is a word
+    too. Shared by B35 and by the rules (R2, R3) that must not take its rows."""
+    if not base_route_is_eye_code(row) or EYE_PRODUCT.search(row.sig):
         return False
     if row.form != '':
         return not is_eye_product(row)
-    return row.base['route'] == row.base['route'].lower()
+    route = row.base['route']
+    return route == route.lower() and '.' not in route and not has_eye_wording(row) \
+        and not DOTTED_EYE_CODE.search(row.sig)
+
+
+# The route codes the route resolver ranks, in its priority order (SigVocabulary.ROUTE_CODE_ALTERNATIVES);
+# an `OD` is never saved from them.
+PRIORITY_ROUTE_CODES = r'PO|SL|IM|SC|PATCH|TOP\.|INH|SUPP|O\.D\.|OD'
+PRIORITY_ROUTES = PRIORITY_ROUTE_CODES.replace('\\.', '.').split('|')
+ROUTE_AT_END = words(r'\s(' + PRIORITY_ROUTE_CODES + r')$')
+ROUTE_BETWEEN_SPACES = words(r'\s(' + PRIORITY_ROUTE_CODES + r')(?=\s)')
+OD_SPELLING = words(r'(?<![\w.])o\.?d\.?(?![\w.])')
+
+
+def priority_route(row):
+    """The route the resolver saves when no `ou` or `os` is an eye site: a code ending the directions,
+    else the first written code of the highest rank (never an `OD`), else `PO` for a written "p.o." or
+    "per os" (B02), else none."""
+    text = row.sig
+    end = ROUTE_AT_END.search(text)
+    if end and not OD_SPELLING.fullmatch(end.group(1)):
+        return end.group(1)
+    first = {}
+    for found in ROUTE_BETWEEN_SPACES.finditer(text):
+        first.setdefault(PRIORITY_ROUTES.index(found.group(1).upper()), found.group(1))
+    for rank in sorted(first):
+        if not OD_SPELLING.fullmatch(first[rank]):
+            return first[rank]
+    return 'PO' if DOTTED_PO.search(text) or PER_OS.search(text) else ''
 
 
 def eye_code_route_replaced(row):
-    """The route is now none, or another route code written in the directions."""
-    now = row.now['route']
-    if now == '':
-        return True
-    return not EYE_CODE_SPELLING.fullmatch(now) and route_position(row, now) is not None
+    """The route is now the one the priority order gives without the eye code (``priority_route``)."""
+    return row.now['route'] == priority_route(row)
 
 
 def eye_code_read_as_a_word(row):
@@ -403,7 +432,7 @@ def uncounted_unit_dose(row):
 
 
 def ordinary_unit_dose(name):
-    """B36's dose: the base parser saved the amount written in units, IU or mEq as a per-eye dose; read by
+    """N14's dose: the base parser saved the amount written in units, IU or mEq as a per-eye dose; read by
     the ordinary rules it is no dose for a liquid product, and otherwise 1, or 1 to 2 for a range, as N10
     records for a mass amount (``mass_range_dose``)."""
     index = 0 if name in ('min', 'exmin') else 1
@@ -940,6 +969,41 @@ def messages(adds=(), removes=()):
             'clar': either(clarification_added(adds), clarification_removed(removes))}
 
 
+TAPER_QUESTION = TAPER_MESSAGE + ' before calculating the quantity.'
+MESSAGE_SEPARATOR = re.compile(r'(?<=\.), ')
+
+
+def message_list(value):
+    """The messages of a ``viol`` answer, in order: ``[a., b.]`` gives ``['a.', 'b.']``. A message may
+    hold a comma ("Write the dose, frequency and ..."), never a full stop followed by one."""
+    inner = value[1:-1] if value.startswith('[') and value.endswith(']') else value
+    return [message for message in MESSAGE_SEPARATOR.split(inner) if message]
+
+
+def without_questions(row, *questions):
+    """The base messages without those starting with one of ``questions``, as a sorted list."""
+    return sorted(message for message in message_list(row.base['viol']) if not message.startswith(questions))
+
+
+def step_question_dropped(row):
+    """B36's messages, exactly: the base ones without the step question, plus B21's taper question where
+    a taper is written ("then", "followed by"); the base parser asked the step question."""
+    if STEP_MESSAGE not in message_list(row.base['viol']):
+        return False
+    expected = without_questions(row, STEP_MESSAGE)
+    now = sorted(message_list(row.now['viol']))
+    return now == expected or (bool(TAPER_JOIN.search(row.sig)) and TAPER_QUESTION not in expected
+                               and now == sorted(expected + [TAPER_QUESTION]))
+
+
+def step_clarification_dropped(row):
+    """The base clarification was the step question; the current one is none (the taper and dispensing
+    questions carry none), or one of the remaining base messages."""
+    if row.base['clar'] != STEP_MESSAGE or not step_question_dropped(row):
+        return False
+    return row.now['clar'] == '<null>' or row.now['clar'] in without_questions(row, STEP_MESSAGE)
+
+
 def now_equals(name, expected):
     """The current answer equals the number ``expected(row)`` gives."""
     def effect(row):
@@ -1365,20 +1429,57 @@ def eye_code_on_other_product(row):
         and bool(BARE_OU_OS.search(row.sig) or DOTTED_EYE_CODE.search(row.sig))
 
 
-rule('N12', 'Defect: a taper whose first step is an amount in units with an `OU` or `OS`, on a named product '
-     'that is not an eye product ("10 unit OU every 8 hrs x 7d then 1 tab daily x 7 days" on a tablet): no '
-     'frequency is saved and nothing is asked, though each step writes its own frequency',
-     'Not intended; to be scheduled. Until Task 11 the save also asked for one supported frequency per step '
-     'and read only the first step\'s course, because the saved route was read as an eye site; Task 11 '
-     'reads the abbreviation as a word (B35, B36), so the course is both steps\' and nothing is asked. What '
-     'is left: the steps differ in unit and frequency (units every 8 hours, then 1 tablet daily), so no one '
-     'frequency is saved, but B21\'s taper question, which says why, is not asked. The same directions '
-     'without the abbreviation read the same way.',
-     '#7327 (partly fixed in Task 11; to be scheduled)',
-     lambda row: eye_code_on_other_product(row) and bool(TAPER_JOIN.search(row.sig))
-     and bool(TYPED_UNITS.search(row.sig)),
-     lambda row: frequency_dropped(row) and blank(row.now['clar']) and row.now['viol'] == '[]',
-     {'freq': gone('freq')})
+def written_course_total(row):
+    """The total of the course lengths written, in days; 0 with none ("until finished" writes none)."""
+    total = 0.0
+    for found in WRITTEN_COURSE.finditer(row.sig):
+        if found.group(3):
+            total += int(found.group(3)) * {'52': 7.0, '7': 1.0, '12': 30.0}[found.group(4)]
+        else:
+            unit = found.group(2).lower()
+            total += float(found.group(1)) * (7 if unit.startswith('w') else 30 if unit.startswith('m') else 1)
+    return total
+
+
+def course_is_written_total(row):
+    """The saved course is the total of the written step lengths (none when none is written)."""
+    return abs((duration_days(row.now['dur']) or 0.0) - written_course_total(row)) < 1e-9
+
+
+def taper_questions_dropped(row):
+    """The messages are exactly the base ones without the step and taper questions."""
+    return sorted(message_list(row.now['viol'])) == without_questions(row, STEP_MESSAGE, TAPER_MESSAGE)
+
+
+def unit_taper_not_read(row):
+    """N12's change: a taper ("then", "followed by") with a step amount in units or IU and no dose read
+    now saves no frequency, asks nothing the base parser did not ask besides dropping its step or taper
+    question, and saves the total of the written step lengths; the base parser saved a frequency or asked
+    one of the two questions."""
+    base = message_list(row.base['viol'])
+    asked = STEP_MESSAGE in base or TAPER_QUESTION in base
+    return not row.dose_read(row.now) and blank(row.now['freq']) and (frequency_dropped(row) or asked) \
+        and taper_questions_dropped(row) and course_is_written_total(row)
+
+
+rule('N12', 'Defect: a taper step that writes its amount in units or IU, not read as a dose, leaves the '
+     'directions unread as a taper: no frequency is saved and B21\'s taper question is not asked, while the '
+     'saved course is the total of the written step lengths ("10 unit OU every 8 hrs x 7d then 1 tab daily x '
+     '7 days" on a tablet; "take 0.25 international units O.S. QHS until finished followed by 1 tab daily '
+     'for 7 days" on a solution in units)',
+     'Not intended; to be scheduled. The steps differ in dose and frequency, so no one frequency can be '
+     'saved, but B21\'s taper question, which says why, is not asked; an "until finished" step adds no '
+     'length to the course. Until Task 11 the eye code hid this: the base parser read it as an eye site, '
+     'asked for one supported frequency per step or the taper question, and read only the first step\'s '
+     'course. Task 11 reads the abbreviation as a word (B35, B36); the same directions without it read the '
+     'same way on the base parser and on Task 11.',
+     '#7327 (exposed by Task 11; to be scheduled)',
+     lambda row: bool(TAPER_JOIN.search(row.sig)) and bool(TYPED_UNITS.search(row.sig)),
+     unit_taper_not_read,
+     merge({'freq': gone('freq'), 'meth': read('meth'), 'findDur': read('findDur'),
+            'dur': course_is_written_total, 'durSpec': read('durSpec')},
+           {'viol': taper_questions_dropped,
+            'clar': lambda row: taper_questions_dropped(row) and blank(row.now['clar'])}))
 
 rule('N13', 'Defect: on an eye product, a supply line with a count after directions with no schedule '
      '("Take as directed", then "Qty:30-60 tablets" on the next line) is read as a second dosing step: '
@@ -1395,6 +1496,23 @@ rule('N13', 'Defect: on an eye product, a supply line with a count after directi
      and row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE,
      merge({'sites': lambda row: row.now['sites'] == '0' and row.base['sites'] != '0'},
            messages(adds=(STEP_MESSAGE,))))
+
+rule('N14', 'Defect: an amount in units, IU or mEq beside an `ou` or `os` read as a word, on a product that is '
+     'not an eye product, saves a dose of 1, or 1 to 2 for a range, and the count from it; none on a liquid '
+     'product ("Take ½ international units O.S. once a week for 2/52" on a tablet saves 1, was 0.5)',
+     'Not intended; to be scheduled. An amount in units is not a count of the product: without a strength '
+     'in that unit it cannot be counted (B26), as N10 records for a mass amount. The base parser kept the '
+     'written amount as a dose for each eye only because it read the abbreviation as an eye site; Task 11 '
+     'reads it as a word (B35, B36), and the ordinary reading N10 calls a defect takes over. The same '
+     'directions without the abbreviation read the same way on the base parser.',
+     '#7327 (exposed by Task 11; to be scheduled)',
+     lambda row: eye_code_written_as_a_word(row) and bool(UNCOUNTED_UNIT_AMOUNT.search(row.sig)),
+     lambda row: any(ordinary_unit_dose(name)(row) for name in DOSE if name in row.changed),
+     merge({name: ordinary_unit_dose(name) for name in DOSE},
+           # The count follows the dose: none with no dose, the row's own count with a dose of 1 or 1 to 2.
+           {name: lambda row, name=name: any(ordinary_unit_dose(dose)(row) for dose in DOSE)
+            and (gone(name)(row) if LIQUID_PRODUCT.search(row.form) else read(name)(row))
+            for name in ('qty', 'whole', 'findDur')}))
 
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',
      'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye. '
@@ -1786,29 +1904,19 @@ rule('B35', '`ou` or `os` as a word is not a route: on a named product that is n
      {'route': eye_code_route_replaced})
 
 rule('B36', 'On a product that is not an eye product, directions with `ou` or `os` are read by the ordinary '
-     'rules, not the eye rules: no per-eye step question, the schedule is read, and an amount in units, IU or '
-     'mEq is not a per-eye dose',
+     'rules, not the eye rules: no per-eye step question, and the schedule it withheld is read',
      'Intended (Task 11): a word cannot be "not an eye site" for the route (B35) and still an eye site for '
-     'the step question or the dose. The same directions without the abbreviation already read this way on '
-     'the base parser. The base parser asked for one frequency per step, and kept the written amount in '
-     'units as a dose for each eye, only because it read the abbreviation as an eye site. Read by the '
-     'ordinary rules, that amount is no dose for a liquid product and 1, or 1 to 2 for a range, otherwise '
-     '(the base parser\'s reading that N10 records for a mass amount). Declared last, so it takes no row '
-     'from an earlier rule.',
+     'the step question. The same directions without the abbreviation already read this way on the base '
+     'parser, which asked for one frequency per step only because it read the abbreviation as an eye site. '
+     'The questions are exactly the base parser\'s without the step question, with B21\'s taper question '
+     'where a taper is written. An amount in units, IU or mEq read by the ordinary rules is N14\'s defect, '
+     'not this rule\'s. Declared last, so it takes no row from an earlier rule.',
      '#7327',
      eye_code_written_as_a_word,
-     lambda row: message_removed((STEP_MESSAGE,))(row)
-     or any(ordinary_unit_dose(name)(row) for name in DOSE if name in row.changed),
-     merge(messages(removes=(STEP_MESSAGE,)),
-           {'viol': lambda row: beside_the_step_question(row) and bool(TAPER_JOIN.search(row.sig))
-                                and message_added((TAPER_MESSAGE,))(row)},
+     step_question_dropped,
+     merge({'viol': step_question_dropped, 'clar': step_clarification_dropped},
            {name: read_beside_the_step_question(name)
-            for name in ('freq', 'sites', 'dur', 'durSpec', 'findDur', 'qty', 'whole', 'meth')},
-           {name: ordinary_unit_dose(name) for name in DOSE},
-           # The count follows the dose: none with no dose, the row's own count with a dose of 1 or 1 to 2.
-           {name: lambda row, name=name: any(ordinary_unit_dose(dose)(row) for dose in DOSE)
-            and (gone(name)(row) if LIQUID_PRODUCT.search(row.form) else read(name)(row))
-            for name in ('qty', 'whole', 'findDur')}))
+            for name in ('freq', 'sites', 'dur', 'durSpec', 'findDur', 'qty', 'whole', 'meth')}))
 
 
 

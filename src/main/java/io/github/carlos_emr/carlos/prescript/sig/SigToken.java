@@ -124,6 +124,10 @@ public record SigToken(Kind kind, String text, String normalized, int start, int
      * Returns the tokens of {@code tokens} that lie in {@code clause}, a clause of the text they were
      * read from that starts where it starts (a dosing clause, a first sentence, or one of them with a
      * region set aside as spaces): each token that ends inside the clause and still stands there.
+     * A dotted token whose closing full stop the clause leaves out ({@code O.U.} in a clause that
+     * ends at that full stop) stands there without it ({@code O.U}). A token with a letter, digit,
+     * underscore or dot written against it ({@code xOS}, {@code OS..}, {@code O.S.5}) does not
+     * stand; one closing full stop after it ({@code OS.}) is allowed.
      *
      * @param tokens List&lt;SigToken&gt; tokens whose spans index the text {@code clause} starts
      * @param clause String the clause
@@ -132,10 +136,35 @@ public record SigToken(Kind kind, String text, String normalized, int start, int
     public static List<SigToken> standingIn(List<SigToken> tokens, String clause) {
         List<SigToken> standing = new ArrayList<>(tokens.size());
         for (SigToken token : tokens) {
+            SigToken within = null;
             if (token.end <= clause.length() && clause.startsWith(token.text, token.start)) {
-                standing.add(token);
+                within = token;
+            } else if (token.end - 1 == clause.length() && token.length() > 1 && token.text.endsWith(".")
+                    && clause.startsWith(token.text.substring(0, token.length() - 1), token.start)) {
+                within = new SigToken(token.kind, token.text.substring(0, token.length() - 1), token.normalized,
+                        token.start, token.end - 1);
+            }
+            if (within != null && stands(within, clause)) {
+                standing.add(within);
             }
         }
         return List.copyOf(standing);
+    }
+
+    /** Whether no letter, digit, underscore or dot is written against {@code token} in {@code clause}. */
+    private static boolean stands(SigToken token, String clause) {
+        if (token.start > 0 && isWordCharOrDot(clause.charAt(token.start - 1))) {
+            return false;
+        }
+        int end = token.end;
+        if (end >= clause.length() || !isWordCharOrDot(clause.charAt(end))) {
+            return true;
+        }
+        return !token.text.endsWith(".") && clause.charAt(end) == '.'
+                && (end + 1 == clause.length() || !isWordCharOrDot(clause.charAt(end + 1)));
+    }
+
+    private static boolean isWordCharOrDot(char c) {
+        return c == '.' || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 }

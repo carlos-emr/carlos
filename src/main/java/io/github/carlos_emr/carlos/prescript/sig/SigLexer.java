@@ -108,14 +108,23 @@ public final class SigLexer {
      *
      * <p>{@code ou}, {@code os}, {@code o.u.} and {@code o.s.}, in any case, are read by one rule:
      * <ol>
-     *   <li>Between two amounts, where the second is not an administration count
-     *       ({@code 1 OU 2 times daily} keeps its site): {@link SigToken.Kind#CONNECTOR}, normalised
-     *       {@code or}, when the spelling is lower case or when {@code context} has no eye evidence
-     *       ({@link LexContext#eyeEvidence()}).</li>
+     *   <li>The undotted letters {@code ou} between two amounts are {@link SigToken.Kind#CONNECTOR},
+     *       normalised {@code or} (the French alternative {@code 1 ou 2 comprimes}): always when they
+     *       are lower case; in any other case only when {@code context} has no eye evidence
+     *       ({@link LexContext#eyeEvidence()}) and the second amount does not count administrations
+     *       ({@code 1 OU 2 times daily} keeps its site). {@code os}, {@code o.s.} and {@code o.u.}
+     *       are never a connector.</li>
      *   <li>Otherwise {@link SigToken.Kind#EYE_SITE} when {@code context} has eye evidence, or when
-     *       the drug form is blank and the spelling is capital or dotted.</li>
+     *       the drug form is blank and the spelling is dotted or not all lower case.</li>
      *   <li>Otherwise {@link SigToken.Kind#WORD}.</li>
      * </ol>
+     * On a blank form, an eye site that rule 2 read ({@code OS}, {@code Ou}, {@code o.u.}), or an
+     * {@code ou} that is not all lower case read as {@code or}, says the abbreviations of the text
+     * are not plain words: every spelling that rule 3 read as a word is then an eye site, so on a
+     * blank form only a text whose every spelling is lower-case {@code ou} or {@code os} reads them
+     * as words.
+     * So wherever an eye rule runs, each of these spellings is an eye site or the French
+     * {@code or}, never a word.
      *
      * @param input   String raw prescription directions, possibly {@code null}
      * @param context LexContext what is known of the direction and its product
@@ -156,7 +165,52 @@ public final class SigLexer {
                 i++;
             }
         }
+        if (context.blankForm() && !context.eyeEvidence()) {
+            readWordsAsSitesBesideASite(tokens);
+        }
         return List.copyOf(tokens);
+    }
+
+    /**
+     * On a blank form an eye site ({@code OS}, {@code Ou}, {@code o.s.}) or a capital French or
+     * ({@code 1 OU 2 sprays}) says the abbreviations of the text are not plain words, so one the
+     * lexer read as a word before or after it is an eye site ({@code 1 OS BID x 7 days ou as directed}).
+     */
+    private static void readWordsAsSitesBesideASite(List<SigToken> tokens) {
+        boolean site = false;
+        for (SigToken token : tokens) {
+            if (token.kind() == SigToken.Kind.EYE_SITE || isCapitalOr(token)) {
+                site = true;
+                break;
+            }
+        }
+        if (!site) {
+            return;
+        }
+        for (int i = 0; i < tokens.size(); i++) {
+            SigToken token = tokens.get(i);
+            if (token.kind() == SigToken.Kind.WORD && isEyeAbbreviationSpelling(token.lower())) {
+                tokens.set(i, new SigToken(SigToken.Kind.EYE_SITE, token.text(),
+                        eyeSiteOf(token.lower()), token.start(), token.end()));
+            }
+        }
+    }
+
+    /** Whether {@code token} is a French "or" written {@code OU}, {@code Ou} or {@code oU}. */
+    private static boolean isCapitalOr(SigToken token) {
+        return token.kind() == SigToken.Kind.CONNECTOR && "or".equals(token.normalized())
+                && token.length() == 2 && token.text().equalsIgnoreCase("ou") && !"ou".equals(token.text());
+    }
+
+    /** Whether {@code lower} is {@code ou}, {@code os}, or one of their dotted spellings. */
+    private static boolean isEyeAbbreviationSpelling(String lower) {
+        return EYE_SITE_CODES.contains(lower)
+                || (DOTTED_ABBREVS.containsKey(lower) && DOTTED_ABBREVS.get(lower).kind() == SigToken.Kind.EYE_SITE);
+    }
+
+    /** The normalised site, {@code OU} or {@code OS}, of an eye abbreviation spelling. */
+    private static String eyeSiteOf(String lower) {
+        return lower.indexOf('u') >= 0 ? "OU" : "OS";
     }
 
     private int scanComparison(String input, int start, List<SigToken> tokens) {
@@ -594,11 +648,12 @@ public final class SigLexer {
     private static SigToken eyeAbbreviation(String input, int start, int end, String raw, String site,
             LexContext context) {
         boolean lowerCase = raw.equals(raw.toLowerCase(Locale.ROOT));
-        if ((lowerCase || !context.eyeEvidence()) && isBetweenAmounts(input, start, end, lowerCase)) {
+        boolean undottedOu = raw.length() == 2 && raw.equalsIgnoreCase("ou");
+        if (undottedOu && isBetweenAmounts(input, start, end, lowerCase)
+                && (lowerCase || (!context.eyeEvidence() && !isAdministrationCountAt(input, end)))) {
             return new SigToken(SigToken.Kind.CONNECTOR, raw, "or", start, end);
         }
-        boolean capitalOrDotted = raw.equals(raw.toUpperCase(Locale.ROOT)) || raw.indexOf('.') >= 0;
-        if (context.eyeEvidence() || (context.blankForm() && capitalOrDotted)) {
+        if (context.eyeEvidence() || (context.blankForm() && (!lowerCase || raw.indexOf('.') >= 0))) {
             return new SigToken(SigToken.Kind.EYE_SITE, raw, site, start, end);
         }
         return new SigToken(SigToken.Kind.WORD, raw, raw.toLowerCase(Locale.ROOT), start, end);
@@ -606,15 +661,14 @@ public final class SigLexer {
 
     /**
      * Returns {@code true} when the word at {@code [start, end)} stands between two amounts, with
-     * spaces on both sides, and the second amount does not count administrations. A number that ends
-     * a word such as {@code B12} is a name, not an amount, unless {@code anyDigit} is set: before a
-     * lower-case {@code ou} any digit has always been the first amount.
+     * spaces on both sides. A number that ends a word such as {@code B12} is a name, not an amount,
+     * unless {@code anyDigit} is set: before a lower-case {@code ou} any digit has always been the
+     * first amount.
      */
     private static boolean isBetweenAmounts(String input, int start, int end, boolean anyDigit) {
         return start > 0 && isSpace(input.charAt(start - 1))
                 && endsWithAmount(input, start, anyDigit)
-                && startsWithAmount(input, end)
-                && !isAdministrationCountAt(input, end);
+                && startsWithAmount(input, end);
     }
 
     /**
