@@ -293,10 +293,13 @@ public final class SigParser {
      * week, then increase by 2 units every 3 days". The prescriber wrote every step, so the
      * sequence is not refused for a missing dose. As in OSCAR 19, it is saved as written with no
      * dose and no quantity, and the prescriber enters the quantity (see {@code DoseParser} on typed
-     * units). The course is the sum of the steps when every step states one. Call it only for a
-     * direction with two or more dosing steps ({@code hasMultipleDosingSteps}).
+     * units). The course is the sum of the steps when every step states one. A frequency is saved
+     * only when every step reads that frequency; a sequence whose steps read different frequencies,
+     * or none, is refused like any other taper. Call it only for a direction with two or more dosing
+     * steps ({@code hasMultipleDosingSteps}).
      *
-     * @return ParsedSig the reading without a dose, or {@code null} when no step is such a step
+     * @return ParsedSig the reading without a dose, or {@code null} when no step is such a step or
+     *         the steps do not share the frequency the whole directions read
      */
     private ParsedSig parseUnitDoseSequence(String written, String instructions, ProductContext ctx,
             boolean eyeContext) {
@@ -310,6 +313,7 @@ public final class SigParser {
         String firstMethod = "";
         String firstRoute = "";
         boolean unitDoseStep = false;
+        List<String> stepFrequencies = new ArrayList<>(segmentCount);
         BigDecimal totalDays = BigDecimal.ZERO;
         for (int i = 0; i < segmentCount; i++) {
             String segment = stripTrailingCommas(segments.get(i));
@@ -321,6 +325,7 @@ public final class SigParser {
             }
             ParsedSig step = parseInternal(stepText, stepCtx, eyeContext);
             unitDoseStep |= step.maxDose().isZero() && UNIT_AMOUNT.matcher(stepText).find();
+            stepFrequencies.add(step.frequencyCode());
             if (i == 0) {
                 firstMethod = step.method();
                 firstRoute = step.route();
@@ -332,7 +337,20 @@ public final class SigParser {
         }
         ParsedSig whole = parseSingleStep(written, instructions, ctx, eyeContext);
         if (whole.eligibility() == QuantityEligibility.CLARIFY_REQUIRED) {
-            return whole;
+            // The question the whole reading asks stays, but a step's amount in units is not a dose,
+            // so no dose is kept from that reading either.
+            return new ParsedSig(
+                    whole.rawText(), List.of(), ExactAmount.ZERO, ExactAmount.ZERO, whole.method(), whole.route(),
+                    whole.frequencyCode(), whole.duration(), whole.durationUnit(), whole.durationSpecifiedByUser(),
+                    whole.prn(), whole.dispensingSites(), null, null, QuantityEligibility.CLARIFY_REQUIRED,
+                    whole.clarifications(), whole.residualNumericTokens(), false, whole.customNote(), false);
+        }
+        // One frequency is saved for the whole sequence only when every step reads it: a frequency
+        // written in one step alone ("at bedtime, then 2 tabs OD") is not the course's.
+        for (String stepFrequency : stepFrequencies) {
+            if (!whole.frequencyCode().isEmpty() && !whole.frequencyCode().equalsIgnoreCase(stepFrequency)) {
+                return null;
+            }
         }
         boolean summed = totalDays != null;
         return new ParsedSig(
@@ -391,8 +409,11 @@ public final class SigParser {
         int frequencyEnd = freqMatch == null ? -1 : freqMatch.end();
 
         String dosing = splitter.dosingClause(instructions, Math.max(0, frequencyEnd));
-        DoseResult dose = doseParser.parse(instructions, dosing, schedule.route(),
-                frequencyStart, frequencyEnd, separateDose, ctx);
+        // A withheld schedule saves no frequency, but the dose is still read where it is written.
+        MatchResult doseFrequency = separateDose ? null : schedule.doseFrequency();
+        DoseResult dose = doseParser.parse(instructions, dosing, schedule.doseRoute(),
+                doseFrequency == null ? -1 : doseFrequency.start(), doseFrequency == null ? -1 : doseFrequency.end(),
+                separateDose, ctx);
 
         if (dose.reversedBounds()) {
             clarifications.add(CLARIFY_REVERSED_BOUNDS);

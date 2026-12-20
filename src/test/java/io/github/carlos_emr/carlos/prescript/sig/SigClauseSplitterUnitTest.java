@@ -158,6 +158,36 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
+    @DisplayName("should keep as needed in the same sentence after a dotted schedule abbreviation, in any case")
+    void shouldContinueSentence_whenAsNeededFollowsDottedAbbreviation() {
+        for (String sig : List.of("Take 1 tab b.i.d. PRN x 3 days", "Take 1 tab b.i.d. P.R.N. x 3 days",
+                "Take 1 tab b.i.d. prn x 3 days")) {
+            assertThat(splitter.firstSentenceBreak(sig, 0, sig.length())).as(sig).isEqualTo(-1);
+        }
+        String newInstruction = "Take 1 tab b.i.d. Check BP weekly";
+        assertThat(splitter.firstSentenceBreak(newInstruction, 0, newInstruction.length()))
+                .isEqualTo(newInstruction.indexOf(". C"));
+    }
+
+    @Test
+    @DisplayName("should read a supply range after a label as a supply, and one amount after a colon as a dose")
+    void shouldFindNoAdditionalDose_whenALabelOpensASupplyRange() {
+        String range = "Take as directed\nQty:30-60 tablets Repeats:0";
+        assertThat(splitter.findAdditionalDose(range, 16, range.length())).isNull();
+        String single = "Take daily and record Qty:30 tabs";
+        assertThat(splitter.findAdditionalDose(single, 16, single.length())).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should end a labelled note at its first comma, so a dose after it is a later dose")
+    void shouldFindLaterSentenceDose_whenADoseFollowsALabelledNoteAfterAComma() {
+        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4 tabs/day, take 2 tabs at bedtime"))
+                .isTrue();
+        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4 tabs/day, with food")).isFalse();
+        assertThat(splitter.hasLaterSentenceDose("Take 1 tab PO BID x 7 days. Max. 4 tabs/day; with food")).isFalse();
+    }
+
+    @Test
     @DisplayName("should recognize the end of a course when stop is followed by an exclamation mark or semicolon")
     void shouldRecognizeTaperEnd_whenStopEndsWithOtherPunctuation() {
         for (String sig : List.of(

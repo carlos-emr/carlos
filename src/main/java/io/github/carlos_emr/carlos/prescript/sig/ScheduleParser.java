@@ -57,6 +57,10 @@ public final class ScheduleParser {
      * @param frequencyCode String canonical frequency code (e.g. {@code "BID"}, {@code "OD"}, {@code "Q6H"}), or {@code ""}
      * @param clarification String clarification message when schedule is ambiguous/conflicting, or {@code null}
      * @param intermittent  IntermittentCourse exact intermittent cycle if matched, or {@code null}
+     * @param doseRoute     String the route as written, which the dose is read against; equal to
+     *                      {@code route} unless the schedule is withheld
+     * @param doseFrequency MatchResult the frequency span as written, which the dose is read against,
+     *                      or {@code null}; equal to {@code frequency} unless the schedule is withheld
      * @since 2026-12-15
      */
     public record ScheduleResult(
@@ -64,10 +68,26 @@ public final class ScheduleParser {
             MatchResult frequency,
             String frequencyCode,
             String clarification,
-            IntermittentCourse intermittent) {
+            IntermittentCourse intermittent,
+            String doseRoute,
+            MatchResult doseFrequency) {
 
         ScheduleResult(String route, MatchResult frequency, String frequencyCode, String clarification) {
             this(route, frequency, frequencyCode, clarification, null);
+        }
+
+        ScheduleResult(String route, MatchResult frequency, String frequencyCode, String clarification,
+                IntermittentCourse intermittent) {
+            this(route, frequency, frequencyCode, clarification, intermittent, route, frequency);
+        }
+
+        /**
+         * A schedule withheld by a hold or a dose change: no route, frequency or course is saved, but
+         * the dose is still read where the directions write it, against the route and frequency of
+         * {@code written}, as the base parser read it.
+         */
+        static ScheduleResult withheld(String clarification, ScheduleResult written) {
+            return new ScheduleResult("", null, "", clarification, null, written.route(), written.frequency());
         }
     }
 
@@ -193,7 +213,8 @@ public final class ScheduleParser {
         String dosing = eyeContext ? eyeResolver.eyeDoseClause(instructions).text() : splitter.dosingClause(instructions);
         if (splitter.hasDoseHold(instructions, 0, instructions.length())
                 || splitter.hasDoseModification(instructions, 0, instructions.length())) {
-            return new ScheduleResult("", null, "", eyeContext ? CLARIFY_FREQUENCY : null);
+            return ScheduleResult.withheld(eyeContext ? CLARIFY_FREQUENCY : null,
+                    readWrittenSchedule(instructions, dosing, eyeContext));
         }
         TextSpan condition = splitter.findMeasurementCondition(dosing);
         int afterDose = condition != null && hasSchedule(dosing.substring(0, condition.start()))
@@ -210,6 +231,11 @@ public final class ScheduleParser {
             String route = readAdministration(instructions, firstSentence, eyeContext).route();
             return new ScheduleResult(route, null, "", eyeContext ? CLARIFY_FREQUENCY : null);
         }
+        return readWrittenSchedule(instructions, dosing, eyeContext);
+    }
+
+    /** Reads the written route and frequency of {@code dosing}, intermittent cycles included. */
+    private ScheduleResult readWrittenSchedule(String instructions, String dosing, boolean eyeContext) {
         ScheduleResult intermittent = readIntermittentSchedule(instructions, dosing, eyeContext);
         return intermittent != null ? intermittent : readAdministration(instructions, dosing, eyeContext);
     }

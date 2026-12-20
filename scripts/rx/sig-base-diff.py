@@ -1140,9 +1140,11 @@ rule('N02', 'Defect: a mixed number written with "and" and its unit (tab, cap, p
 
 rule('N03', 'Defect: on an eye product, "Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days" '
      'saves the first step\'s 1000 IU as the dose and course; every other product reads no dose for it',
-     'Not intended; to be fixed. The same taper should give the same dose whatever the product; the '
-     'unit step without a method makes the taper dose-less elsewhere (B03).',
-     '#7327 (to be scheduled)',
+     'Not intended. The same taper should give the same dose whatever the product; the unit step '
+     'without a method makes the taper dose-less elsewhere (B03). Fixed in Task 6c: a sequence dosed in '
+     'units keeps the question its whole reading asks but no dose from that reading, so an eye product '
+     'reads no dose and asks for one frequency per step (B15).',
+     '#7327 (fixed in Task 6c)',
      lambda row: is_eye_product(row) and bool(TAPER_JOIN.search(row.sig)) and units_without_method(row),
      lambda row: dose_gained(row) and row.base['ex'] == 'null/null',
      merge(DOSE_READ, each(('meth', 'dur', 'durSpec', 'findDur'), read),
@@ -1150,10 +1152,14 @@ rule('N03', 'Defect: on an eye product, "Take 1000 IU po daily x 7 days then 20 
 
 rule('N04', 'Defect: in an eye direction with a hold or dose change, the dose is dropped as well as the '
      'route and frequency',
-     'Not intended; to be fixed. The hold withholds the schedule (B07) but the written dose stays the '
-     'dose, as it does for "Instill 1 drop in each eye BID. Hold drops ..."; the cause of the dropped '
-     'dose was not isolated from the hold.',
-     '#7327 (to be scheduled)',
+     'Not intended. The hold withholds the schedule (B07) but the written dose stays the dose, as it '
+     'does for "Instill 1 drop in each eye BID. Hold drops ...". Fixed in Task 6c for one dosing step: '
+     'the dose is read against the written route and frequency, as the base parser read it. Left for a '
+     'taper with a held step (the rows below): an eye taper is refused at the step clarification before '
+     'any step is read (SigParser.parseInternal), and without eye wording the same taper is refused with '
+     'the taper question and no dose; whether a taper with a withheld step keeps its first step\'s dose is '
+     'a question for the step documents (Tasks 9 and 12).',
+     '#7327 (taper rows to be scheduled)',
      lambda row: bool(HOLD_OR_CHANGE.search(row.sig)) and has_eye_wording(row)
      and not units_without_method(row) and not STRENGTH_AMOUNT.search(row.sig),
      dose_dropped,
@@ -1161,9 +1167,10 @@ rule('N04', 'Defect: in an eye direction with a hold or dose change, the dose is
 
 rule('N05', 'Defect: "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed" on '
      'a tablet product saves a dose of 1, a number the directions do not give',
-     'Not intended; to be fixed. With the schedule withheld for the dose change (B07), the dose should '
-     'be the written amount or none.',
-     '#7327 (to be scheduled)',
+     'Not intended. With the schedule withheld for the dose change (B07), the dose should be the written '
+     'amount or none. Fixed in Task 6c with N04, its cause: the withheld schedule dropped the eye route '
+     'the 2 mEq is read against, so the mass was counted as one unit.',
+     '#7327 (fixed in Task 6c)',
      lambda row: bool(HOLD_OR_CHANGE.search(row.sig)) and has_eye_wording(row),
      lambda row: row.dose_read(row.now) and row.dose_read(row.base)
      and row.now['min'] != row.base['min'] and row.now['min'] not in written_numbers(row),
@@ -1172,10 +1179,11 @@ rule('N05', 'Defect: "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase
 rule('N06', 'Defect: a taper whose first step names two routes and ends "b.i.d. PRN" ("Inject ½ supp po '
      'b.i.d. PRN x 3 days, then 2 tabs OD x 5 days") is read as two sentences with two doses: the `OD` '
      'question of the second step is not asked',
-     'Not intended; to be fixed. "PRN" after "b.i.d." goes on with the same step, and the base parser '
-     'asked whether `OD` meant the right eye or once daily. Since Task 4 the first step\'s route is kept, '
-     'and since Task 5 it is the base parser\'s po (R3).',
-     '#7327 (to be scheduled)',
+     'Not intended. "PRN" after "b.i.d." goes on with the same step, and the base parser asked whether '
+     '`OD` meant the right eye or once daily. Since Task 4 the first step\'s route is kept, and since '
+     'Task 5 it is the base parser\'s po (R3). Fixed in Task 6c: "as needed" in any case after a dotted '
+     'schedule abbreviation does not end the sentence.',
+     '#7327 (fixed in Task 6c)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and route_position(row, 'PO') is not None
      and route_position(row, 'SUPP') is not None,
      lambda row: OD_MESSAGE in row.base['viol'] and OD_MESSAGE not in row.now['viol'],
@@ -1212,9 +1220,11 @@ rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read 
 
 rule('N09', 'Defect: a taper with a step in units and a later `OD` step ("Use 0.25 IU at bedtime, then 2 '
      'tabs OD x 5 days") reads `OD` as once daily without asking',
-     'Not intended; to be fixed. B22 asks whether OD means the right eye or once daily in a taper '
-     'step; here the later step\'s OD is saved as the frequency for the whole taper.',
-     '#7327 (to be scheduled)',
+     'Not intended. B22 asks whether OD means the right eye or once daily in a taper step; here the '
+     'later step\'s OD is saved as the frequency for the whole taper. Fixed in Task 6c: a sequence dosed '
+     'in units saves a frequency only when every step reads it, so this taper asks for every step\'s '
+     'dose, frequency and duration, as the base parser did.',
+     '#7327 (fixed in Task 6c)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and units_without_method(row)
      # Only the directions: some literal fixture inputs carry " | "-separated expected columns.
      and bool(OD_CODE.search(row.sig.split(' | ')[0][TAPER_JOIN.search(row.sig).end():])),
@@ -1283,11 +1293,13 @@ rule('N12', 'Defect: a taper whose first step is an amount in units with an `OU`
 rule('N13', 'Defect: on an eye product, a supply line with a count after directions with no schedule '
      '("Take as directed", then "Qty:30-60 tablets" on the next line) is read as a second dosing step: '
      'the save asks for one supported frequency per step and no eye site is counted',
-     'Not intended; to be fixed. The count is a supply, not a dose; the base parser asked nothing and '
-     'counted one site. Task 4 made the later-sentence ceilings, totals and strengths notes (R2); '
-     'reading every supply line as a note instead moves about 260 other rows away from the base '
-     'parser\'s answers, so this needs its own change.',
-     '#7327 (to be scheduled)',
+     'Not intended. The count is a supply, not a dose; the base parser asked nothing and counted one '
+     'site. Task 4 made the later-sentence ceilings, totals and strengths notes (R2); reading every '
+     'supply line as a note instead moves about 260 other rows away from the base parser\'s answers. '
+     'Fixed in Task 6c at the cause: after punctuation an extra dose is one amount, as in the base '
+     'parser, so the range "30-60 tablets" is not one; a single count ("Qty:30 tabs") still reads as a '
+     'dose in both parsers.',
+     '#7327 (fixed in Task 6c)',
      lambda row: is_eye_product(row) and bool(LATER_SUPPLY_COUNT.search(row.sig)),
      lambda row: blank(row.base['freq']) and blank(row.now['freq'])
      and row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE,

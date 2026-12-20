@@ -76,7 +76,10 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet PO BID x 7 days. Strength: 500 mg                 | PO | BID | 14",
             "Take 1 tablet PO Q6H prn x 5 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
-            "Take 1 tab PO BID x 7 days. Take 2 tabs QHS x 7 days            | PO | '' | 0"
+            "Take 1 tab PO BID x 7 days. Take 2 tabs QHS x 7 days            | PO | '' | 0",
+            // A labelled note runs to its first comma: a dose after it is a second dose.
+            "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, with food          | PO | BID | 14",
+            "Take 1 tab PO BID x 7 days. Max. 4 tabs/day, take 2 tabs at bedtime | PO | '' | 0"
     })
     void shouldKeepTheSchedule_whenALaterSentenceIsANote(String sig, String route, String frequency, String quantity) {
         Prescription rx = prescriptionOfProduct(sig, "TABLET", "500.0mg");
@@ -84,6 +87,45 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getRoute()).isEqualTo(route);
         assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    private static final String OD_QUESTION =
+            "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
+    private static final String TAPER_QUESTION =
+            "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
+
+    // "PRN" after "b.i.d." goes on with the same step: the directions are one taper, and the later
+    // step's OD is asked about as the base parser asked, whatever the case of "PRN".
+    @ParameterizedTest
+    @ValueSource(strings = {"PRN", "prn", "P.R.N."})
+    void shouldAskAboutOd_whenAsNeededFollowsBidInTheFirstTaperStep(String asNeeded) {
+        Prescription rx = prescriptionOfProduct(
+                "Inject \u00bd supp po b.i.d. " + asNeeded + " x 3 days, then 2 tabs OD x 5 days", "TABLET", "");
+        rx.setUnitName("g");
+        rx.setQuantity("2.5");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getPolicyViolations()).containsExactly(OD_QUESTION);
+    }
+
+    // A frequency written in one step of a taper dosed in units is not the course's frequency: the
+    // taper asks for every step's dose, frequency and duration, as the base parser did. Steps that
+    // all write the same frequency keep it (no dose: the amounts are in units).
+    @ParameterizedTest(name = "{0} reads frequency [{1}]")
+    @CsvSource(delimiter = '|', value = {
+            "Use 0.25 IU at bedtime, then 2 tabs OD x 5 days           | ''  | 0  | true",
+            "Give 0.5 unit PO for 1 week, then 2 tabs OD x 5 days      | ''  | 0  | true",
+            "10 units SC QHS x 7 days then 12 units SC QHS x 7 days    | QHS | 14 | false"
+    })
+    void shouldKeepOneFrequency_onlyWhenEveryStepOfAUnitTaperWritesIt(
+            String sig, String frequency, String duration, boolean asked) {
+        Prescription rx = prescriptionOfProduct(sig, "", "");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(rx.getDuration()).isEqualTo(duration);
+        assertThat(rx.getPolicyViolations().contains(TAPER_QUESTION)).isEqualTo(asked);
     }
 
     // "1 and 1/2" is one amount even with its unit written against the fraction ("1/2mL"): it is

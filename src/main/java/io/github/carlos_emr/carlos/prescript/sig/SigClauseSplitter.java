@@ -82,6 +82,8 @@ public final class SigClauseSplitter {
      */
     private static final Pattern SCHEDULE_ABBREVIATION = Pattern.compile(
             "(?<![\\w.])(?:[btq]\\.i\\.d|o\\.[dsu]|p\\.r\\.n|[ap]\\.m)\\z", Pattern.CASE_INSENSITIVE);
+    /** "As needed" after a schedule abbreviation, in any case ({@code b.i.d. PRN}): it goes on with the same instruction. */
+    private static final Pattern AS_NEEDED_WORD = Pattern.compile("p\\.?+r\\.?+n\\.?+(?!\\w)", Pattern.CASE_INSENSITIVE);
     /** Longest spelling either abbreviation pattern can match before a dot, with room for the boundary before it. */
     private static final int ABBREVIATION_WINDOW = 10;
 
@@ -237,10 +239,15 @@ public final class SigClauseSplitter {
                     + "|\\b" + ADMINISTRATION_VERB + "\\h++" + EXTRA_DOSE,
             Pattern.CASE_INSENSITIVE);
 
+    /**
+     * An extra dose, or the next amount of a dose sequence. After punctuation or a joining word only
+     * one amount counts ({@code , 2 tabs}), as in the base parser: a range there
+     * ({@code Qty:30-60 tablets}) is a supply, not a second dose.
+     */
     private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
             "\\b" + ADMINISTRATION_VERB + "\\h++(?:" + DOSE_AMOUNT + "|" + EXTRA_DOSE + ")"
                     + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
-                    + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
+                    + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + SINGLE_DOSE_AMOUNT
                     + "\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
                     + "|" + EXPLICIT_FREQUENCY.pattern() + "\\h++(?:instead|otherwise)\\b",
             Pattern.CASE_INSENSITIVE);
@@ -282,6 +289,9 @@ public final class SigClauseSplitter {
      */
     private static final Pattern LABELLED_NOTE = Pattern.compile(
             "(?:(?<limit>max(?:imum)?+)|(?<total>total)|strength)\\h*+[.:]", Pattern.CASE_INSENSITIVE);
+
+    /** The comma or semicolon that ends a labelled note inside its sentence. */
+    private static final Pattern NOTE_END = Pattern.compile("[,;]");
 
     /** The clause kinds a later sentence must have to count as a second dose. */
     private static final Set<ClauseKind> DOSE_KINDS =
@@ -516,7 +526,8 @@ public final class SigClauseSplitter {
     /**
      * Returns {@code true} when the text after an abbreviation's dot carries on the same
      * instruction: it starts in lowercase or with a number, and does not open another dose
-     * ({@code take 2 tabs}, {@code 2 tabs at bedtime}).
+     * ({@code take 2 tabs}, {@code 2 tabs at bedtime}), or it is "as needed" in any case
+     * ({@code b.i.d. PRN x 3 days}).
      */
     private static boolean continuesInstruction(String text, int start, int limit) {
         int next = start;
@@ -527,8 +538,9 @@ public final class SigClauseSplitter {
             return false;
         }
         char first = text.charAt(next);
-        return (Character.isLowerCase(first) || isDigit(first))
-                && !DOSE_AFTER_NOTE.matcher(text).region(next, limit).lookingAt();
+        return ((Character.isLowerCase(first) || isDigit(first))
+                && !DOSE_AFTER_NOTE.matcher(text).region(next, limit).lookingAt())
+                || AS_NEEDED_WORD.matcher(text).region(next, limit).lookingAt();
     }
 
     /**
@@ -810,6 +822,16 @@ public final class SigClauseSplitter {
 
     private boolean isDoseSentence(String text, int start, int end) {
         String sentence = text.substring(start, end).strip();
+        Matcher label = LABELLED_NOTE.matcher(sentence);
+        if (label.lookingAt()) {
+            // A labelled note runs to its first comma or semicolon; what follows it is read on its own
+            // ("Max. 4 tabs/day, take 2 tabs at bedtime").
+            Matcher noteEnd = NOTE_END.matcher(sentence).region(label.end(), sentence.length());
+            if (!noteEnd.find()) {
+                return false;
+            }
+            sentence = sentence.substring(noteEnd.end()).strip();
+        }
         List<SigToken> tokens = lexer.tokenize(sentence);
         return !tokens.isEmpty() && DOSE_KINDS.contains(classifyClause(sentence, tokens, false));
     }

@@ -592,6 +592,43 @@ class SigParserUnitTest {
         assertThat(strength.unitsPerDoseByStrength("5", "10", "mg")).containsExactly("1", "2");
     }
 
+    @Test
+    @DisplayName("should read the dose against the written route and frequency when a hold withholds the schedule")
+    void shouldKeepTheWrittenDose_whenAHoldWithholdsTheSchedule() {
+        String sig = "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60";
+        ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(sig, true);
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(schedule.route()).isEmpty();
+        assertThat(schedule.frequency()).isNull();
+        assertThat(schedule.doseRoute()).isEqualTo("OU");
+        assertThat(schedule.doseFrequency()).isNotNull();
+        assertThat(parsed.maxDose()).isEqualTo(ExactAmount.parse("0.25"));
+        assertThat(parsed.route()).isEmpty();
+        assertThat(parsed.frequencyCode()).isEmpty();
+        assertThat(parsed.suggestedQuantity()).isNull();
+    }
+
+    @Test
+    @DisplayName("should keep no dose from a taper dosed in units, whatever the question the whole reading asks")
+    void shouldReadNoDose_whenAUnitTaperNeedsClarification() {
+        ParsedSig parsed = parser.parse("Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(parsed.maxDose().isZero()).isTrue();
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+        assertThat(parsed.clarifications()).containsExactly(SigVocabulary.CLARIFY_FREQUENCY);
+    }
+
+    @Test
+    @DisplayName("should refuse a unit taper whose frequency only a later step writes")
+    void shouldRefuseUnitTaper_whenOnlyOneStepWritesTheFrequency() {
+        ParsedSig parsed = parser.parse("Use 0.25 IU at bedtime, then 2 tabs OD x 5 days", ProductContext.EMPTY);
+
+        assertThat(parsed.frequencyCode()).isEmpty();
+        assertThat(parsed.clarifications()).containsExactly(SigVocabulary.CLARIFY_TAPER);
+    }
+
     /**
      * Long runs of on-phrases and counselling sentences return within the budget. Above {@code SigText.MAX_LENGTH} these directions are no longer parsed, so this test now exercises only the length bound; the scan tests are the families repeated up to the bound in {@code RxUtilComprehensiveParserUnitTest.WhitespaceRunsAndLengthBound}.
      */

@@ -329,6 +329,67 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(sites);
     }
 
+    private static final String STEP_QUESTION = "Write one supported administration frequency for each dosing step.";
+    private static final String TAPER_QUESTION =
+            "Write the dose, frequency and duration for every dosing step before calculating the quantity.";
+
+    // A taper whose steps are written in units, with no Take, Apply or Rub well in before the later
+    // step, reads no dose on any product: the eye product asks for one frequency per step instead.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days",
+            "Take 1000 IU po daily x 7 days then 20 IU intravenously daily x 7 days",
+            "Take 1000 IU po daily x 7 days then 20 IU subcut daily x 7 days"})
+    void shouldReadNoDose_whenAnEyeProductTaperIsDosedInUnits(String sig) {
+        Prescription eye = prescription(sig, FORM, "");
+        RxUtil.instrucParser(eye);
+        Prescription tablet = prescription(sig, "TABLET", "500.0mg");
+        RxUtil.instrucParser(tablet);
+
+        assertThat(eye.getTakeMax()).isZero();
+        assertThat(eye.getTakeMin()).isZero();
+        assertThat(tablet.getTakeMax()).isZero();
+        assertThat(eye.getQuantity()).isEqualTo("0");
+        assertThat(eye.getPolicyViolations()).containsExactly(STEP_QUESTION);
+        assertThat(RxUtil.eyeDirectionClarification(sig, FORM)).isEqualTo(TAPER_QUESTION);
+    }
+
+    // A hold or a dose change withholds the route, frequency and quantity, but the dose written
+    // before it stays the dose, read where it is written as the base parser read it.
+    @ParameterizedTest(name = "{0} [{1}] keeps the dose {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Inhale 1 every 6 hours in the left eye. Increase to 2 tabs if needed                   | SOLUTION            | 100.0unit/ml | 1.0",
+            "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60     | OPHTHALMIC SOLUTION | ''           | 0.25",
+            "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed        | TABLET              | 1000.0iu     | 2.0"
+    })
+    void shouldKeepTheWrittenDose_whenAHoldOrDoseChangeWithholdsAnEyeSchedule(
+            String sig, String form, String dosage, float dose) {
+        Prescription rx = prescription(sig, form, dosage);
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getTakeMin()).isEqualTo(dose);
+        assertThat(rx.getTakeMax()).isEqualTo(dose);
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getPolicyViolations()).containsExactly(STEP_QUESTION);
+    }
+
+    // A supply range on its own line ("Qty:30-60 tablets") is not a second dose, so directions with
+    // no schedule ask nothing and count one site, as the base parser did. One supply count after a
+    // colon ("Qty:30 tabs") still reads as a dose, as it did in the base parser.
+    @Test
+    void shouldAskNothing_whenASupplyRangeFollowsDirectionsWithNoSchedule() {
+        String sig = "Take as directed\nQty:30-60 tablets Repeats:0";
+        Prescription rx = prescription(sig, FORM, "");
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getPolicyViolations()).isEmpty();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(1);
+        assertThat(RxUtil.eyeDirectionClarification(sig, FORM)).isNull();
+        assertThat(RxUtil.eyeDirectionClarification("Take daily and record Qty:30 tabs", FORM)).isEqualTo(STEP_QUESTION);
+    }
+
     @Test
     void shouldAskNothing_whenOuJoinsTwoFrequenciesOnATablet() {
         assertThat(RxUtil.eyeDirectionClarification("Take 1 tab PO BID ou TID for 10 days", "TABLET")).isNull();
