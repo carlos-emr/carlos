@@ -88,7 +88,7 @@
     },
     "track1-roleb-r23-pubkey.pem": {
       "sha256": "72c3c03decf65a22919cf6bc0506512981a43c121ab3d0d0cf8829d06d11dd28",
-      "status": "active",
+      "status": "retired",
       "enrolledAt": "2026-12-19T23:59:20Z",
       "allowedPackageDirs": [
         "track1-pr1",
@@ -101,7 +101,8 @@
         "pr2-r23",
         "pr3-r23",
         "pr4-r23"
-      ]
+      ],
+      "retiredAt": "2026-12-20T01:18:29Z"
     }
   }
 }
