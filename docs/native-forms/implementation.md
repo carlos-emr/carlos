@@ -87,6 +87,31 @@ Use format 2 for new site catalogues. Require an `active` digest per route from 
 
 The [OSCAR 19 history trial](import-validation.md) covers format 8 with carlos-ctl 1.5.5 for Rourke 2017, BC-AR 2020 and Personal Invoice on both provincial profiles. A full automated import still needs evidence-driven provenance binding, exact historical inventory, site-specific conflict recovery and a clinic-scale rehearsal. The module does not override the existing importer when it refuses an unsafe source. The [v2 proposal](v2/README.md) remains a separate design for future records. Existing stores stay authoritative.
 
+### Verify earlier Questionnaire releases
+
+Some saved records refer to Questionnaires that predate the version algorithm extension and the local answer coding systems. For these records, start with the **recorded manifest digest**. Restore the corresponding package bytes from the approved repository. The following revisions supplied the historical bytes for the compatibility checks.
+
+| Package | Release | Source revision | SHA-256 of manifest.json |
+| --- | --- | --- | --- |
+| rourke-2017 | 2.1.0 | [578c98dd11](https://github.com/carlos-emr/carlos-forms-rourke/tree/578c98dd110613eedf19889565e9bbffc3d5c118/rourke-2017) | `d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137` |
+| bc-ar-2020 | 0.4.1 | [6ec8062a41](https://github.com/carlos-emr/carlos-forms/tree/6ec8062a4126a315576095e9843d246b0a726fb2/bc-ar-2020) | `851c9371c6f6f51149405425a1114aaba9aa4762cee5c8e9b470a1496245c283` |
+| bc-ar-2020 | 0.4.0 | [9b72705caf](https://github.com/carlos-emr/carlos-forms/tree/9b72705caf654ce7159c7a1bcec86db0338ee550/bc-ar-2020) | `4e11935f64538c7ea985beba7239370e221248d3b6f2e2a14e4f90b5e92a833d` |
+
+Keep the original files byte for byte. Adding metadata to an archived Questionnaire would invalidate its digest. The compatibility path requires a historical digest approved for that route and distinct from the format 2 active pin. It verifies the manifest and every listed asset before interpreting the inline layout. The historical reader checks the rendering requirement, form identity, bindings, answers and agreement with the original form definition. Discovery and new chart opens continue to use the standard reader.
+
+For each ledger entry, open the chart and print its saved revision. Verify the release, patient, source ID, controls, report and notes. On a disposable copy, repeat with a missing archive, different digest and changed asset. Each must produce an explicit failure. Check that a new draft still opens with the configured active release. Retain the original reader and database until the complete site inventory passes.
+
+### Clinical checks before rollout
+
+| Workflow | Exercise | Required result |
+| --- | --- | --- |
+| BC antenatal, 2007 and 2012 | Create a draft from a partial date or an impossible leap day. Edit another field and try to save. | The date stays visible. The draft explains how to correct it. Saving requires a valid date or explicitly clearing the optional field. Editing the form leaves the chart unchanged. Reopening imported rows retains their original values. |
+| WCB | Type in a counted text area and click or tap Save once. Try keyboard navigation and releasing a press off the button. | The original action receives the first activation. Leaving the button cancels it. Field limits and validation still apply. Use a local test fixture with external claims disabled. |
+| Vascular Tracker | Test an empty billing history, an undated match and an unavailable lookup with active prescriptions. Cancel a submission, invalidate a control and retry after a submission error. | A failed lookup shows a warning and preserves medications. Empty history remains distinct from a failed lookup. An unsuccessful submit leaves changes editable and protected. Retry sends one copy of the latest patch. |
+| CHF | At each visit choose a conflicting dose option, review the warning and enter a verified dose manually. Print before and after the correction. | The menu applies neither disputed strength. The unresolved choice prompts review. Only recorded doses appear as clinical answers, and resolving a different visit leaves the first warning in place. |
+
+Use the [separate 2009 trial](../../scripts/native-forms-pilot/README.md) for its four historical links, growth chart shortcut and wrapped notes. Keep provincial source-only values and unresolved labels available to the reviewer. The detached trial does not grant clinical release approval.
+
 ## Reproduce the qualification stage
 
 Run from the CARLOS worktree using Java 25, after packaging. Set FORMS and ROURKE to the separate reviewed repositories. The qualification catalogue is for isolated synthetic data. Never copy it unchanged to a clinic.
