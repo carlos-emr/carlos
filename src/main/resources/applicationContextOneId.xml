@@ -39,6 +39,7 @@
     <bean id="oneIdClock"
           class="java.time.Clock"
           factory-method="systemUTC"
+          primary="true"
           lazy-init="true"/>
 
     <bean id="oneIdDeploymentTrustRoots"
