@@ -1,0 +1,319 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExtKey;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsult2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
+import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
+import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.OtnEconsultConverter;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+/**
+ * Clean-room unit tests for the superseded OTN eConsult classes
+ * ({@link ConsultationRequestExtKey}, {@link OtnEconsult}, {@link OtnEconsultConverter},
+ * {@link EConsult2Action}, and {@link EctDisplayEconsult2Action}) using synthetic {@code FAKE-*}
+ * fixtures only.
+ *
+ * @since 2026-12-21
+ */
+@Tag("unit")
+@DisplayName("Track 2 Batch 11b — Clean-Room OTN eConsult & Encounter Display Actions")
+class OtnEconsultAndOceanCleanRoomUnitTest {
+
+    @AfterEach
+    void tearDown() {
+        ActionContext.clear();
+        io.github.carlos_emr.carlos.utility.SpringUtils.setBeanFactory(null);
+    }
+
+    @Test
+    void shouldPreserveConsultationRequestExtKeysAndLookupSafely() {
+        assertThat(ConsultationRequestExtKey.EREFERRAL_REF.getKey()).isEqualTo("ereferral_ref");
+        assertThat(ConsultationRequestExtKey.EREFERRAL_SERVICE.getKey()).isEqualTo("ereferral_service");
+        assertThat(ConsultationRequestExtKey.EREFERRAL_DOCTOR.getKey()).isEqualTo("ereferral_doctor");
+        assertThat(ConsultationRequestExtKey.fromKey("EREFERRAL_REF"))
+                .contains(ConsultationRequestExtKey.EREFERRAL_REF);
+        assertThat(ConsultationRequestExtKey.fromKey("unknown")).isEmpty();
+    }
+
+    @Test
+    void shouldConvertOtnEconsultWithDeterministicSha256DedupDigestAndSanitizedFilename() {
+        OtnEconsult dto = new OtnEconsult();
+        assertThat(dto.getDocDescription()).isEqualTo(OtnEconsult.DEFAULT_DOC_DESCRIPTION);
+        assertThat(OtnEconsult.getDoctype()).isEqualTo(DocumentDao.DocumentType.ECONSULT);
+        assertThat(OtnEconsult.getDoctypecode()).isEqualTo('A');
+
+        byte[] pdfBytes = "%PDF-1.4\nFAKE-OTN-ECONSULT-PAYLOAD".getBytes(StandardCharsets.UTF_8);
+        dto.setDemographicNo(1001);
+        dto.setConsultId(55);
+        dto.setFileName("../../evil/FAKE_consult.pdf");
+        dto.setContentType("application/pdf");
+        dto.setContents(pdfBytes);
+        dto.setImportDate(Date.from(Instant.parse("2026-12-21T07:00:00Z")));
+
+        LoggedInInfo info = fakeLoggedInInfo("999998");
+        OtnEconsultConverter converter = new OtnEconsultConverter();
+        Document doc1 = converter.getAsDomainObject(info, dto);
+        Document doc2 = converter.getAsDomainObject(info, dto);
+
+        assertThat(doc1.getDoctype()).isEqualTo("econsult");
+        assertThat(doc1.getDocfilename()).isEqualTo("FAKE_consult.pdf");
+        assertThat(doc1.getDocxml()).startsWith("<otn-import sha256=\"").endsWith("\"/>");
+        assertThat(doc1.getDocxml()).isEqualTo(doc2.getDocxml());
+
+        // Changed bytes must produce a distinct SHA-256 digest
+        dto.setContents("%PDF-1.4\nFAKE-CHANGED".getBytes(StandardCharsets.UTF_8));
+        Document doc3 = converter.getAsDomainObject(info, dto);
+        assertThat(doc3.getDocxml()).isNotEqualTo(doc1.getDocxml());
+
+        OtnEconsult roundTripped = converter.getAsTransferObject(info, doc1);
+        assertThat(roundTripped.getFileName()).isEqualTo("FAKE_consult.pdf");
+        assertThat(roundTripped.getContents()).isEqualTo(pdfBytes);
+
+        // Item 5: document.docdesc (VARCHAR(255) utf8mb4) contract:
+        // 1. null and blank default to "OTN eConsult Consultation"
+        dto.setDocDescription(null);
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("OTN eConsult Consultation");
+        dto.setDocDescription("   ");
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("OTN eConsult Consultation");
+
+        // 2. Normal text with HTML metacharacters is encoded via SafeEncode.forHtmlContent
+        dto.setDocDescription("Cardiology reply & plan");
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("Cardiology reply &amp; plan");
+
+        // 3. Entity-heavy text never splits an HTML entity and stays <= 255 code points
+        dto.setDocDescription("x&".repeat(100));
+        String entityBounded = converter.getAsDomainObject(info, dto).getDocdesc();
+        assertThat(entityBounded).isEqualTo("x&amp;".repeat(42) + "x");
+        assertThat(Document.descriptionFits(entityBounded)).isTrue();
+
+        // 4. 4-byte emoji (surrogate pairs) truncated by Unicode code points without splitting surrogates
+        dto.setDocDescription("\uD83D\uDE00".repeat(300));
+        String emojiBounded = converter.getAsDomainObject(info, dto).getDocdesc();
+        assertThat(emojiBounded).isEqualTo("\uD83D\uDE00".repeat(255));
+        assertThat(emojiBounded.codePointCount(0, emojiBounded.length())).isEqualTo(Document.DESCRIPTION_MAX_LENGTH);
+        assertThat(Document.descriptionFits(emojiBounded)).isTrue();
+
+        // 5. Repeated '<' never splits &lt;
+        dto.setDocDescription("<".repeat(100));
+        String ltBounded = converter.getAsDomainObject(info, dto).getDocdesc();
+        assertThat(ltBounded).isEqualTo("&lt;".repeat(63));
+        assertThat(Document.descriptionFits(ltBounded)).isTrue();
+    }
+
+    @Test
+    void shouldEnforcePrivilegesAndRedirectThroughContextualLaunchAndOneIdStepUp() throws Exception {
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        ContextualLaunchService launch = mock(ContextualLaunchService.class);
+        EConsult2Action action = new EConsult2Action(sec, launch);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
+        req.setContextPath("/carlos");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        LoggedInInfo info = fakeLoggedInInfo("999998");
+        req.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, info.getLoggedInSecurity());
+        req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
+        req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
+
+        ActionContext.of().bind();
+        ServletActionContext.setRequest(req);
+        ServletActionContext.setResponse(resp);
+
+        // Missing _con r privilege throws SecurityException
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(false);
+        action.setDemographicNo("1001");
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+
+        // Granted _con r + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP (POST /oneId/connect)
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(launch.prepareLaunch(any(), any(), any())).thenReturn(
+                ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
+        String stepUpResult = action.execute();
+        assertThat(stepUpResult).isEqualTo("stepUp");
+        assertThat(resp.getRedirectedUrl()).isNull();
+        assertThat(req.getAttribute("econsultResumeStatus")).isEqualTo("STEP_UP_REQUIRED");
+        assertThat(req.getAttribute("econsultStepUpDestination")).isEqualTo("ECONSULT_RESUME");
+        assertThat(req.getAttribute("econsultResumeLocale")).isNotNull();
+
+        // READY -> redirects directly to validated HTTPS OTNhub launch URL
+        MockHttpServletResponse readyResp = new MockHttpServletResponse();
+        ServletActionContext.setResponse(readyResp);
+        when(launch.prepareLaunch(any(), any(), any())).thenReturn(
+                ContextualLaunchResult.ready(
+                        "https://otnhub.example.test/econsult?launch=opaque", "opaque",
+                        Instant.parse("2026-12-21T07:10:00Z"), "topic-1", "uao-1"));
+        action.execute();
+        assertThat(readyResp.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/econsult?launch=opaque");
+    }
+
+    @Test
+    void shouldIncludeCsrfGuardEliminateInlineScriptsHardenOceanJsAndDefineI18nKeys() throws Exception {
+        // Phase C M1: all POST JSPs include /csrfguard and smart/denied.jsp has zero inline <script>
+        for (String jsp : List.of(
+                "src/main/webapp/WEB-INF/jsp/integration/smart/adminClients.jsp",
+                "src/main/webapp/WEB-INF/jsp/integration/ereferral/adminSettings.jsp",
+                "src/main/webapp/WEB-INF/jsp/integration/ereferral/detail.jsp",
+                "src/main/webapp/WEB-INF/jsp/launch/econsultResume.jsp")) {
+            String text = java.nio.file.Files.readString(java.nio.file.Path.of(jsp), StandardCharsets.UTF_8);
+            assertThat(text).as("%s must include /csrfguard", jsp).contains("/csrfguard");
+        }
+        String resumeJsp = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/launch/econsultResume.jsp"), StandardCharsets.UTF_8);
+        assertThat(resumeJsp).contains("/oneId/connect").contains("returnDestination");
+
+        String deniedJsp = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/smart/denied.jsp"), StandardCharsets.UTF_8);
+        assertThat(deniedJsp)
+                .doesNotContain("<script>")
+                .contains("data-redirect-url")
+                .contains("/js/integration/ereferral-ui.js");
+
+        // Phase C Minor 17: Ocean JS rejects IPv4 & local/internal TLDs and has zero vendor brand names
+        for (String js : List.of(
+                "src/main/webapp/js/custom/ocean/global.js",
+                "src/main/webapp/js/custom/ocean/cme.js",
+                "src/main/webapp/js/custom/ocean/conreq.js")) {
+            String src = java.nio.file.Files.readString(java.nio.file.Path.of(js), StandardCharsets.UTF_8);
+            assertThat(src).doesNotContainIgnoringCase("cognisantmd")
+                    .contains("IPV4_PATTERN")
+                    .contains(".localhost")
+                    .contains(".local")
+                    .contains(".internal");
+        }
+
+        // Phase C Minor 18: localized confirm attribute and all 5 i18n bundles define encounter.LeftNavBar.eConsult
+        String uiJs = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/js/integration/ereferral-ui.js"), StandardCharsets.UTF_8);
+        assertThat(uiJs).contains("data-confirm-message").doesNotContain("Revoke this referral");
+        for (String locale : List.of("en", "es", "fr", "pl", "pt_BR")) {
+            String props = java.nio.file.Files.readString(
+                    java.nio.file.Path.of("src/main/resources/oscarResources_" + locale + ".properties"),
+                    StandardCharsets.UTF_8);
+            assertThat(props)
+                    .contains("encounter.LeftNavBar.eConsult=")
+                    .contains("ereferral.confirm.revoke=")
+                    .contains("smart.launch.stepup.notice=")
+                    .contains("smart.launch.stepup.btn=");
+        }
+    }
+
+    @Test
+    void shouldRenderEncounterEconsultSidebarWithSafeHtmlEncoding_andReturnFalseWhenDenied() {
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        ConsultationManager consultMgr = mock(ConsultationManager.class);
+        org.springframework.beans.factory.support.StaticListableBeanFactory bf =
+                new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        bf.addBean("securityInfoManager", sec);
+        bf.addBean("consultationManager", consultMgr);
+        io.github.carlos_emr.carlos.utility.SpringUtils.setBeanFactory(bf);
+
+        LoggedInInfo info = fakeLoggedInInfo("999998");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/encounter/displayEconsultation");
+        req.setContextPath("/carlos");
+        req.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, info.getLoggedInSecurity());
+        req.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, info.getLoggedInProvider());
+        req.getSession().setAttribute(info.LOGGED_IN_INFO_KEY, info);
+        ActionContext.of().bind();
+        ServletActionContext.setRequest(req);
+        ServletActionContext.setResponse(new MockHttpServletResponse());
+
+        EctDisplayEconsult2Action action = new EctDisplayEconsult2Action(sec, consultMgr);
+        EctSessionBean bean = new EctSessionBean();
+        bean.demographicNo = "1001";
+
+        // Item 4: denied when _con r for demographicNo fails -> returns false with 0 calls to consultationManager
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
+
+        // Item 4: denied when #3903 isAllowedAccessToPatientRecord fails -> returns false with 0 calls to consultationManager
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
+        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
+
+        // Authorized via BOTH _con r (demoNo) and isAllowedAccessToPatientRecord -> renders encoded title
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        Document doc = new Document();
+        doc.setDocumentNo(77);
+        doc.setDocdesc("FAKE <script>alert(1)</script> eConsult");
+        doc.setObservationdate(Date.from(Instant.parse("2026-12-20T12:00:00Z")));
+        when(consultMgr.getEconsultDocuments(any(), eq(1001))).thenReturn(List.of(doc));
+
+        NavBarDisplayDAO dao = new NavBarDisplayDAO();
+        boolean ok = action.getInfo(bean, req, dao);
+        assertThat(ok).isTrue();
+        assertThat(action.getCmd()).isEqualTo("eConsult");
+        assertThat(dao.getItem(0).getTitle())
+                .doesNotContain("<script>")
+                .contains("&lt;script&gt;");
+    }
+
+    private static LoggedInInfo fakeLoggedInInfo(String providerNo) {
+        LoggedInInfo info = new LoggedInInfo();
+        Provider p = new Provider();
+        p.setProviderNo(providerNo);
+        p.setFirstName("FAKE");
+        p.setLastName("Clinician");
+        Security s = new Security();
+        s.setSecurityNo(42);
+        s.setProviderNo(providerNo);
+        info.setLoggedInProvider(p);
+        info.setLoggedInSecurity(s);
+        return info;
+    }
+}

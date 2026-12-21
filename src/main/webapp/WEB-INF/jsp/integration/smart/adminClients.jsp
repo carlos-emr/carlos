@@ -1,0 +1,105 @@
+<%--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GNU Affero General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Affero General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+--%>
+<%@ page contentType="text/html; charset=UTF-8" session="false" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="carlos" uri="carlos" %>
+<fmt:setLocale value="${smartAdminLocale}"/>
+<fmt:setBundle basename="oscarResources"/>
+<!doctype html>
+<html lang="${carlos:forHtmlAttribute(smartAdminLocale.language)}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><fmt:message key="smart.admin.clients.title"/></title>
+    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <script src="<c:url value='/csrfguard'/>"></script>
+</head>
+<body class="bg-light">
+<main class="container py-4">
+    <h1 class="h3 mb-3"><fmt:message key="smart.admin.clients.title"/></h1>
+
+    <table class="table table-sm table-striped mb-4">
+        <thead>
+        <tr>
+            <th scope="col"><fmt:message key="smart.admin.col.clientId"/></th>
+            <th scope="col"><fmt:message key="smart.admin.col.displayName"/></th>
+            <th scope="col"><fmt:message key="smart.admin.col.authMethod"/></th>
+            <th scope="col"><fmt:message key="smart.admin.col.scopes"/></th>
+        </tr>
+        </thead>
+        <tbody>
+        <c:forEach items="${smartClients}" var="client">
+            <tr>
+                <td><carlos:encode value="${client.clientId}"/></td>
+                <td><carlos:encode value="${client.displayName}"/></td>
+                <td><carlos:encode value="${client.authMethod}"/></td>
+                <td><carlos:encode value="${client.allowedScopes}"/></td>
+            </tr>
+        </c:forEach>
+        </tbody>
+    </table>
+
+    <c:if test="${canWriteSmart}">
+        <form method="post" action="<c:url value='/admin/smart/saveClient'/>" class="card card-body mb-4">
+            <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
+            <div class="mb-2">
+                <label for="clientId" class="form-label"><fmt:message key="smart.admin.col.clientId"/></label>
+                <input type="text" class="form-control" id="clientId" name="clientId" required>
+            </div>
+            <div class="mb-2">
+                <label for="displayName" class="form-label"><fmt:message key="smart.admin.col.displayName"/></label>
+                <input type="text" class="form-control" id="displayName" name="displayName" required>
+            </div>
+            <div class="mb-2">
+                <label for="authMethod" class="form-label"><fmt:message key="smart.admin.col.authMethod"/></label>
+                <select class="form-select" id="authMethod" name="authMethod">
+                    <option value="private_key_jwt">private_key_jwt</option>
+                    <option value="client_secret_basic">client_secret_basic</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label for="redirectUris" class="form-label"><fmt:message key="smart.admin.label.redirectUris"/></label>
+                <textarea class="form-control" id="redirectUris" name="redirectUris" rows="2" required></textarea>
+            </div>
+            <div class="mb-3">
+                <label for="allowedScopes" class="form-label"><fmt:message key="smart.admin.col.scopes"/></label>
+                <input type="text" class="form-control" id="allowedScopes" name="allowedScopes" required>
+            </div>
+            <button type="submit" class="btn btn-primary"><fmt:message key="smart.admin.btn.saveClient"/></button>
+        </form>
+
+        <div class="d-flex gap-3">
+            <form method="post" action="<c:url value='/admin/smart/rotateKey'/>">
+                <input type="hidden" name="algorithm" value="ES384">
+                <button type="submit" class="btn btn-outline-secondary"><fmt:message key="smart.admin.btn.rotateKey"/></button>
+            </form>
+            <form method="post" action="<c:url value='/admin/smart/revokeGrants'/>">
+                <button type="submit" class="btn btn-outline-danger"><fmt:message key="smart.admin.btn.revokeGrants"/></button>
+            </form>
+        </div>
+    </c:if>
+</main>
+<script src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
+</body>
+</html>

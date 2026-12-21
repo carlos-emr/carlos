@@ -105,7 +105,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     void shouldEncodeConsultDescriptions_andRequireConsultReadBeforeLoading() {
         var consultations = mock(io.github.carlos_emr.carlos.managers.ConsultationManager.class);
         var action = new EctDisplayEconsult2Action(security, consultations);
-        org.springframework.test.util.ReflectionTestUtils.setField(action, "backendEconsultUrl", "https://example.invalid");
         when(bean.getDemographicNo()).thenReturn("101");
         var panel = new NavBarDisplayDAO();
         assertThat(action.getInfo(bean, request, panel)).isFalse();

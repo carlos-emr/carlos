@@ -192,6 +192,16 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettings2Action", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPoll2Action", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclature2Action", "_admin.olis", "w"),
+                // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 clinician & admin POST-only mutators (Track 2 Batch 11c).
+                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action", "_con", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action", "_con", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action", "_con", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action", "_con", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action", "_admin.ereferral", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action", "_admin.ereferral", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action", "_admin.smart", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action", "_admin.smart", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
@@ -1322,7 +1332,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // OLIS consent override report: reads only; accepts POST so last name never enters URLs.
                     "io.github.carlos_emr.carlos.integration.olis.web.ViewOlisConsentReport2Action",
                     // OLIS report PDF stream: reads only; accepts GET (by labNo) or POST (payload).
-                    "io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReport2Action");
+                    "io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReport2Action",
+                    // Ontario eReferral/eConsult consolidated PDF packet streams: read-only GET downloads.
+                    "io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action",
+                    "io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -1352,6 +1365,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // OntarioMD OLIS v4.4: 9 POST-only mutators registered above, 2 GET/POST read
                     // gates in NON_MUTATOR_GATES, and 4 GET-only views.
                     "io.github.carlos_emr.carlos.integration.olis.web.",
+                    // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 (Track 2 Batch 11c): 9 POST-only
+                    // mutators registered above, 2 read-only PDF downloads, and GET View*/Resume* pages.
+                    "io.github.carlos_emr.carlos.integration.ereferral.web.",
+                    "io.github.carlos_emr.carlos.integration.smart.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",
                     "io.github.carlos_emr.carlos.appointment.",
@@ -2304,7 +2321,16 @@ class MutatorActionGetRejectionContractUnitTest {
                         CHARTSPACE_PHOTO,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                        "io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action",
+                        "io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action",
+                        "io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action",
+                        "io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action",
+                        "io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action",
+                        "io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action")
                 .contains(actionClass.getName())) {
             // Constructor-injected ChartSpace and Ontario billing actions:
             // every collaborator but the privilege gate is a tracked mock, so the transaction

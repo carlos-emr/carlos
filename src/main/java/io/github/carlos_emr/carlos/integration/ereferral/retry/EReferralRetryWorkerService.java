@@ -1,0 +1,239 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral.retry;
+
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Bounded exponential-backoff retry worker, dead-letter promoter, and non-PHI clinical admin
+ * alerting service for outbound Ontario eReferral–eConsult {@code $process-message} deliveries.
+ *
+ * <p>Guarantees:</p>
+ * <ul>
+ *   <li><strong>Zero SQL outside Ontario:</strong> immediately returns when {@code billregion != ON}
+ *       without touching any DAO.</li>
+ *   <li><strong>CDS maintenance aware:</strong> defers retries while clinical import maintenance is active.</li>
+ *   <li><strong>Lease-guarded concurrency:</strong> prevents overlapping worker sweeps in the same JVM.</li>
+ *   <li><strong>Bounded exponential backoff:</strong> {@code 60s * 2^(attempt-1)}, promoting to
+ *       {@code dead_lettered = true} upon non-retryable 4xx or exceeding {@code max_retry_attempts}
+ *       (default 5) and emitting a strictly non-PHI admin alert in {@code ereferral_audit_log}.</li>
+ * </ul>
+ *
+ * @since 2026-12-21
+ */
+public class EReferralRetryWorkerService {
+
+    private static final Logger LOG = LogManager.getLogger(EReferralRetryWorkerService.class);
+    private static final long INITIAL_BACKOFF_SECONDS = 60L;
+    private static final int BATCH_LIMIT = 25;
+
+    /** Pluggable redelivery callback invoked for each due {@link EReferralMessageLog} row. */
+    @FunctionalInterface
+    public interface RetryDeliveryHandler {
+        RetryAttemptOutcome attemptRedelivery(EReferralMessageLog entry);
+    }
+
+    /** Result of a single retry attempt (strictly zero PHI). */
+    public record RetryAttemptOutcome(boolean delivered, int httpStatus, String errorCategory) {
+    }
+
+    /** Sweep summary returned to schedulers and tests. */
+    public record RetrySweepSummary(int processed, int delivered, int rescheduled, int deadLettered) {
+    }
+
+    private final SmartFeatureAvailability availability;
+    private final SmartPlatformConfigDao configDao;
+    private final EReferralMessageLogDao messageLogDao;
+    private final SmartAuditService auditService;
+    private final Clock clock;
+    private final AtomicBoolean lease = new AtomicBoolean(false);
+    private BooleanSupplier maintenanceActiveSupplier = () -> false;
+    private RetryDeliveryHandler retryDeliveryHandler = entry ->
+            new RetryAttemptOutcome(false, 503, "RETRY_HANDLER_UNCONFIGURED");
+
+    public EReferralRetryWorkerService(
+            SmartFeatureAvailability availability,
+            SmartPlatformConfigDao configDao,
+            EReferralMessageLogDao messageLogDao,
+            SmartAuditService auditService,
+            Clock clock) {
+        this.availability = Objects.requireNonNull(availability, "availability");
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
+        this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
+        this.auditService = auditService;
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    public void setMaintenanceActiveSupplier(BooleanSupplier maintenanceActiveSupplier) {
+        if (maintenanceActiveSupplier != null) {
+            this.maintenanceActiveSupplier = maintenanceActiveSupplier;
+        }
+    }
+
+    public void setRetryDeliveryHandler(RetryDeliveryHandler retryDeliveryHandler) {
+        if (retryDeliveryHandler != null) {
+            this.retryDeliveryHandler = retryDeliveryHandler;
+        }
+    }
+
+    /**
+     * Sweeps due {@code RETRY_PENDING} outbound messages with bounded exponential backoff.
+     */
+    @Transactional
+    public RetrySweepSummary processDueRetries() {
+        if (!availability.isOntarioBillingRegion() || maintenanceActiveSupplier.getAsBoolean()) {
+            return new RetrySweepSummary(0, 0, 0, 0);
+        }
+        if (!lease.compareAndSet(false, true)) {
+            return new RetrySweepSummary(0, 0, 0, 0);
+        }
+        try {
+            Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+            if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
+                return new RetrySweepSummary(0, 0, 0, 0);
+            }
+            int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
+            LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+            List<EReferralMessageLog> due = messageLogDao.findDueRetries(now, BATCH_LIMIT);
+            int delivered = 0;
+            int rescheduled = 0;
+            int deadLettered = 0;
+
+            for (EReferralMessageLog entry : due) {
+                RetryAttemptOutcome outcome = retryDeliveryHandler.attemptRedelivery(entry);
+                entry.setHttpStatus(outcome.httpStatus());
+                entry.setLastUpdateUser("retry-worker");
+                entry.setLastUpdateDate(now);
+
+                if (outcome.delivered()) {
+                    entry.setOutcome(EReferralMessageLog.OUTCOME_SENT);
+                    entry.setDeadLettered(false);
+                    entry.setNextRetryAt(null);
+                    entry.setErrorCategory(null);
+                    delivered++;
+                } else {
+                    int nextAttempt = entry.getRetryCount() + 1;
+                    entry.setRetryCount(nextAttempt);
+                    entry.setErrorCategory(outcome.errorCategory());
+                    boolean nonRetryable4xx = outcome.httpStatus() >= 400
+                            && outcome.httpStatus() < 500
+                            && outcome.httpStatus() != 408
+                            && outcome.httpStatus() != 429;
+                    if (nonRetryable4xx || nextAttempt >= maxRetries) {
+                        entry.setDeadLettered(true);
+                        entry.setOutcome(EReferralMessageLog.OUTCOME_DEAD_LETTER);
+                        entry.setNextRetryAt(null);
+                        deadLettered++;
+                        emitDeadLetterAlert(entry);
+                    } else {
+                        long backoffSeconds = computeBackoffSeconds(nextAttempt);
+                        entry.setDeadLettered(false);
+                        entry.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+                        entry.setNextRetryAt(now.plusSeconds(backoffSeconds));
+                        rescheduled++;
+                    }
+                }
+                messageLogDao.merge(entry);
+            }
+            return new RetrySweepSummary(due.size(), delivered, rescheduled, deadLettered);
+        } finally {
+            lease.set(false);
+        }
+    }
+
+    /**
+     * Safely re-queues a dead-lettered message for manual redelivery by an authorized administrator.
+     */
+    @Transactional
+    public boolean requeueDeadLetterMessage(long messageLogId, String adminProviderNo, String correlationId) {
+        if (!availability.isOntarioBillingRegion()) {
+            return false;
+        }
+        EReferralMessageLog entry = messageLogDao.find(messageLogId);
+        if (entry == null || !entry.isDeadLettered()) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+        entry.setDeadLettered(false);
+        entry.setRetryCount(0);
+        entry.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        entry.setNextRetryAt(now);
+        entry.setErrorCategory(null);
+        entry.setLastUpdateUser(adminProviderNo);
+        entry.setLastUpdateDate(now);
+        messageLogDao.merge(entry);
+
+        if (auditService != null) {
+            auditService.record(
+                    adminProviderNo,
+                    null,
+                    "EREFERRAL_ADMIN_REQUEUE",
+                    EReferralActorRole.RMS_SOURCE.getWireCode(),
+                    null,
+                    "REQUEUED",
+                    correlationId != null ? correlationId : UUID.randomUUID().toString(),
+                    null);
+        }
+        return true;
+    }
+
+    /** Computes deterministic bounded exponential backoff delay in seconds. */
+    public static long computeBackoffSeconds(int attemptNumber) {
+        int clamped = Math.max(1, Math.min(attemptNumber, 6));
+        return INITIAL_BACKOFF_SECONDS * (1L << (clamped - 1));
+    }
+
+    private void emitDeadLetterAlert(EReferralMessageLog entry) {
+        LOG.warn("eReferral message dead-lettered [messageHeaderId={}, event={}, correlationId={}, category={}]",
+                entry.getMessageHeaderId(), entry.getEventCode(), entry.getCorrelationId(), entry.getErrorCategory());
+        if (auditService != null) {
+            auditService.record(
+                    "retry-worker",
+                    null,
+                    "EREFERRAL_DEAD_LETTER_ALERT",
+                    EReferralActorRole.RMS_SOURCE.getWireCode(),
+                    null,
+                    "DEAD_LETTER",
+                    entry.getCorrelationId(),
+                    entry.getErrorCategory());
+        }
+    }
+}
