@@ -297,10 +297,14 @@ public class OlisPollingOrchestrator {
         }
     }
 
+    private static final String CONTINUATION_ENVELOPE_PREFIX = "CONT_V1:";
+    private static final int MAX_CONTINUATION_COLUMN_LEN = 255;
+
     private TargetPollOutcome pollSingleTarget(OlisProviderPollState target, String actor) {
         Instant windowStart = target.getLastPollTimestamp();
-        Instant windowEnd = clock.instant();
-        String continuation = target.getContinuationPointer();
+        DecodedContinuation initialContinuation = decodeContinuation(target.getContinuationPointer(), clock.instant());
+        Instant windowEnd = initialContinuation.windowEnd();
+        String continuation = initialContinuation.rawPointer();
         int totalReceived = 0;
         int totalIngested = 0;
         int totalDuplicate = 0;
@@ -334,12 +338,12 @@ public class OlisPollingOrchestrator {
             }
 
             // Watermark and continuation pointer persist strictly AFTER ingestion transaction committed.
-            final String nextPointer = continuation;
-            final boolean finishedTarget = (nextPointer == null);
+            final String persistedPointer = encodeContinuation(continuation, windowEnd);
+            final boolean finishedTarget = (continuation == null);
             requiresNewTx.executeWithoutResult(status -> {
                 OlisProviderPollState fresh = pollStateDao.find(target.getId());
                 if (fresh != null) {
-                    fresh.setContinuationPointer(nextPointer);
+                    fresh.setContinuationPointer(persistedPointer);
                     if (finishedTarget) {
                         fresh.setLastPollTimestamp(windowEnd);
                         fresh.setLastRunStatus("SUCCESS");
@@ -358,6 +362,43 @@ public class OlisPollingOrchestrator {
             }
         }
         return new TargetPollOutcome(totalReceived, totalIngested, totalDuplicate);
+    }
+
+    private record DecodedContinuation(Instant windowEnd, String rawPointer) {
+    }
+
+    private static DecodedContinuation decodeContinuation(String stored, Instant fallbackWindowEnd) {
+        if (stored == null || stored.isBlank()) {
+            return new DecodedContinuation(fallbackWindowEnd, null);
+        }
+        String trimmed = stored.trim();
+        if (trimmed.startsWith(CONTINUATION_ENVELOPE_PREFIX)) {
+            int sep = trimmed.indexOf('|', CONTINUATION_ENVELOPE_PREFIX.length());
+            if (sep > CONTINUATION_ENVELOPE_PREFIX.length() && sep + 1 < trimmed.length()) {
+                try {
+                    long epochMs = Long.parseLong(
+                            trimmed.substring(CONTINUATION_ENVELOPE_PREFIX.length(), sep));
+                    String raw = trimmed.substring(sep + 1).trim();
+                    if (!raw.isEmpty()) {
+                        return new DecodedContinuation(Instant.ofEpochMilli(epochMs), raw);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Fall through to treat stored value as raw continuation pointer
+                }
+            }
+        }
+        return new DecodedContinuation(fallbackWindowEnd, trimmed);
+    }
+
+    private static String encodeContinuation(String rawPointer, Instant windowEnd) {
+        if (rawPointer == null || rawPointer.isBlank()) {
+            return null;
+        }
+        String encoded = CONTINUATION_ENVELOPE_PREFIX + windowEnd.toEpochMilli() + "|" + rawPointer.trim();
+        if (encoded.length() <= MAX_CONTINUATION_COLUMN_LEN) {
+            return encoded;
+        }
+        return rawPointer.trim();
     }
 
     private OlisHl7QueryRequest buildTargetQuery(
