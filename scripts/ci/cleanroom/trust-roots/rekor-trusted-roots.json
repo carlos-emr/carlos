@@ -133,6 +133,20 @@
         "batch-10c",
         "batch-10d"
       ]
+    },
+    "track2-ereferral-roleb-pubkey.pem": {
+      "sha256": "e3d455d329bb5f55d4cf1aefa3ab7b809815fe2ae50849faeabd0259d4fbdc17",
+      "status": "active",
+      "enrolledAt": "2026-12-21T06:05:20Z",
+      "allowedPackageDirs": [
+        "track2-ereferral"
+      ],
+      "allowedStems": [
+        "batch-11a",
+        "batch-11b",
+        "batch-11c",
+        "batch-11d"
+      ]
     }
   }
 }
