@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemPreferences.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
+    "executableLines": 55,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "68954d00b6b0a426eab144fbfa5d76ae4dbaef53"
+    "sourceBlob": "659f44d1400c88e23d0d2c5469c16255a48c2d7b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
 }

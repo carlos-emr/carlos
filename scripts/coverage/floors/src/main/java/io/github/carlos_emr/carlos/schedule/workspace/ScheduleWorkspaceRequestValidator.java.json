@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceRequestValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 94,
+    "lines": 95.74,
+    "instructions": 98.25,
+    "branches": 95.35,
+    "sourceBlob": "2ad3170b8856ab1f617eec495400b3c0c16e2cd0"
+  },
+  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
+}
