@@ -586,6 +586,11 @@ class PackageLifecycleTest(unittest.TestCase):
             query.return_value = query.return_value.replace('1.5.3', '1.3.7')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
+        # The mock answers any query, so pin what is asked: real dpkg-query
+        # would omit a package left out of the arguments and fail the check.
+        for call in query.call_args_list:
+            self.assertEqual(call.args[0][:2], ['dpkg-query', '-W'])
+            self.assertEqual(sorted(call.args[0][3:]), ['carlos-ctl', 'carlos-emr', 'carlos-emr-drugref'])
 
     def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
         vendor = {'severity': 'blocker', 'id': 'B2-unknown-columns', 'accept': 'unknown-as-archive',
