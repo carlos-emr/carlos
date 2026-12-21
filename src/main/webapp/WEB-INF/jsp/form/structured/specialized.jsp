@@ -30,19 +30,19 @@
     <title><carlos:encode value="${frame.title()}"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(ctx)}/images/favicon.ico">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css" integrity="sha384-RkASv+6KfBMW9eknReJIJ6b3UnjKOKC5bOUaNgIY778NFbQ8MtWq9Lr/khUgqtTt">
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css?v=2" integrity="sha384-BsTRzV1+N+ZzEfdQXjeZEQUNpyxqNCHf21W8JNrsoc76UfjxycuiMU7atd8eMzil">
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js?v=2" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
     <c:if test="${frame.language().split('-')[0] eq 'es'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/es.js" integrity="sha384-j/aEP2b+3OKmGqank2qCSosSrlrF9jpIpdgApXq2ryJYBpLSbEi63/PDdL+rKmcQ"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/es.js?v=2" integrity="sha384-X8jiY4hkvr++s6V9ffdLyq6AzUjZTuxoi4a13od1eXCoxh40z3Ud7skAWyCbdAx9"></script>
     </c:if>
     <c:if test="${frame.language().split('-')[0] eq 'fr'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/fr.js" integrity="sha384-G+W4MJlWkqyxrTEDGqlYx0mcjIOCc60/SvgTHEM8GSs85gMIzcJ2FERdERxhEJ88"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/fr.js?v=2" integrity="sha384-f0/T54Pmc8t5I/N+9oJFQbXBAOAyEvPHfb5I5ZZLWR9JqPXDUKXCgvMG4Ta2wNwA"></script>
     </c:if>
     <c:if test="${frame.language().split('-')[0] eq 'pl'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pl.js" integrity="sha384-W0DNcxEk6/n5JfjgytuutdTkGD5dFcAQOqDuhxNIi3obt6P07XYspdjhAFJAA5f9"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pl.js?v=2" integrity="sha384-UvlbEwqoCbeeUZepHVWaswz69it+7/vc8UVLvyIqxndFlH2n1gFXEW1kq2zhFbDL"></script>
     </c:if>
     <c:if test="${frame.language().split('-')[0] eq 'pt'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pt.js" integrity="sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/l10n/pt.js?v=2" integrity="sha384-ZLWG4v4C8y8fgKaaWyBv9mx2aT/7MDqO1+c2ObJuZtzxJPB3PTdwUXS5bIoDLe4T"></script>
     </c:if>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/screen.css" integrity="sha384-iVD5JVOIT1pdIF0LX6shuoHyjtHEDxvW1656JbnnTImZeohKPJo+vFWpL0s2dueA">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/geometry.css" integrity="sha384-VsiMpfOu3HysczH9sl/nzyQlnftH7gP2xD1oviSiMsiS9NkgcwQK5qUXMujz0jxo">

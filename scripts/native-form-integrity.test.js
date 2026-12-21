@@ -53,12 +53,12 @@ function verifyHost(name, expected) {
 
 const commonAssets = [
     'images/favicon.ico',
-    'library/flatpickr/flatpickr.min.css',
-    'library/flatpickr/flatpickr.min.js',
-    'library/flatpickr/l10n/es.js',
-    'library/flatpickr/l10n/fr.js',
-    'library/flatpickr/l10n/pl.js',
-    'library/flatpickr/l10n/pt.js',
+    'library/flatpickr/flatpickr.min.css?v=2',
+    'library/flatpickr/flatpickr.min.js?v=2',
+    'library/flatpickr/l10n/es.js?v=2',
+    'library/flatpickr/l10n/fr.js?v=2',
+    'library/flatpickr/l10n/pl.js?v=2',
+    'library/flatpickr/l10n/pt.js?v=2',
     'css/native-forms/screen.css', 'css/native-forms/geometry.css',
     'css/native-forms/navigation.css', 'css/native-forms/rehab.css'
 ];
