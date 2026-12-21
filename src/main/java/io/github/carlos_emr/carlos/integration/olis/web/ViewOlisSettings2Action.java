@@ -1,0 +1,144 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.web;
+
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Objects;
+import java.util.Set;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/**
+ * {@code GET admin/olis/settings}: renders the OntarioMD OLIS administration dashboard
+ * ({@code /WEB-INF/jsp/admin/olis/settings.jsp}) displaying endpoints, non-secret
+ * {@link OlisVaultStatus} credential badges (never raw secrets or passphrases), provider/clinic
+ * polling targets, active outage alerts, recent poll runs, and nomenclature table counts.
+ *
+ * <p>Requires {@code _admin.olis r} and Ontario region ({@code 404} outside Ontario); answers even
+ * while OLIS is disabled so administrators can configure and enable the integration.</p>
+ *
+ * @since 2026-12-20
+ */
+public class ViewOlisSettings2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+    private static final int MAX_RECENT_RUNS = 20;
+    private static final int MAX_ACTIVE_ALERTS = 25;
+    private static final Set<String> VALID_OUTCOMES = Set.of(
+            "SAVED", "POLLED", "NOMENCLATURE_UPLOADED", "INVALID", "ERROR");
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient OlisFeatureAvailability featureAvailability;
+    private final transient OlisCredentialVaultService vaultService;
+    private final transient OlisProviderPollStateDao pollStateDao;
+    private final transient OlisPollRunDao pollRunDao;
+    private final transient OlisAlertEventDao alertEventDao;
+    private final transient OlisRequestNomenclatureDao requestNomenclatureDao;
+    private final transient OlisResultNomenclatureDao resultNomenclatureDao;
+
+    /**
+     * Constructs the OLIS admin settings view action.
+     *
+     * @param securityInfoManager    SecurityInfoManager RBAC privilege evaluator
+     * @param featureAvailability    OlisFeatureAvailability Ontario-region guard
+     * @param vaultService           OlisCredentialVaultService non-secret vault status service
+     * @param pollStateDao           OlisProviderPollStateDao polling target DAO
+     * @param pollRunDao             OlisPollRunDao poll run history DAO
+     * @param alertEventDao          OlisAlertEventDao alert event DAO
+     * @param requestNomenclatureDao OlisRequestNomenclatureDao request nomenclature DAO
+     * @param resultNomenclatureDao  OlisResultNomenclatureDao result nomenclature DAO
+     */
+    public ViewOlisSettings2Action(
+            SecurityInfoManager securityInfoManager,
+            OlisFeatureAvailability featureAvailability,
+            OlisCredentialVaultService vaultService,
+            OlisProviderPollStateDao pollStateDao,
+            OlisPollRunDao pollRunDao,
+            OlisAlertEventDao alertEventDao,
+            OlisRequestNomenclatureDao requestNomenclatureDao,
+            OlisResultNomenclatureDao resultNomenclatureDao) {
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
+        this.vaultService = Objects.requireNonNull(vaultService, "vaultService");
+        this.pollStateDao = Objects.requireNonNull(pollStateDao, "pollStateDao");
+        this.pollRunDao = Objects.requireNonNull(pollRunDao, "pollRunDao");
+        this.alertEventDao = Objects.requireNonNull(alertEventDao, "alertEventDao");
+        this.requestNomenclatureDao = Objects.requireNonNull(requestNomenclatureDao, "requestNomenclatureDao");
+        this.resultNomenclatureDao = Objects.requireNonNull(resultNomenclatureDao, "resultNomenclatureDao");
+    }
+
+    /**
+     * Loads non-secret OLIS operational status and forwards to the admin settings JSP.
+     *
+     * @return String Struts result
+     * @throws IOException if writing an HTTP error fails
+     */
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "r", null)) {
+            throw new SecurityException("missing required sec object (" + OlisPrivileges.ADMIN_OLIS + ")");
+        }
+        if (!"GET".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET");
+            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        if (!featureAvailability.isAvailable()) {
+            OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        boolean canWrite = securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "w", null);
+        OlisVaultStatus status = vaultService.getStatus(loggedInInfo);
+        String rawOutcome = request.getParameter("outcome");
+        String outcome = (rawOutcome != null && VALID_OUTCOMES.contains(rawOutcome.trim())) ? rawOutcome.trim() : null;
+
+        OlisWebReplies.applySensitiveHeaders(response);
+        request.setAttribute("olisStatus", status);
+        request.setAttribute("olisCanWrite", canWrite);
+        request.setAttribute("olisOutcome", outcome);
+        request.setAttribute("olisPollTargets", pollStateDao.findAllTargets());
+        request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
+        request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
+        request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
+        request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
+        return SUCCESS;
+    }
+}
