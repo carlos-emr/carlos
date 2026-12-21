@@ -1,0 +1,390 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.consent;
+
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsUserContext;
+import io.github.carlos_emr.carlos.integration.cms.service.ContextManagementService;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletMessage;
+import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletLaunchResolver;
+import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletMessageParser;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Coordinates OLIS consent-block override workflows across both provincial transports:
+ * <ul>
+ *   <li><strong>FHIR R4 ({@code 320}/{@code 920}):</strong> integrates with
+ *       {@link ContextManagementService} ({@code establishUserContext}, {@code ensureHubTopic},
+ *       {@code patientOpen}, {@code consentTargetChange}, {@code patientClose}) and the shared
+ *       PCOI seam ({@link PcoiFramePolicyResolver}, {@link PcoiViewletLaunchResolver},
+ *       {@link PcoiViewletMessageParser}).</li>
+ *   <li><strong>HL7 v2.5.1 SOAP ({@code Z01}/{@code Z02}):</strong> validates and audits inline
+ *       consent overrides in {@code olis_consent_override_log}.</li>
+ * </ul>
+ *
+ * @since 2026-12-20
+ */
+public class OlisConsentOverrideCoordinator {
+
+    private static final int MAX_REASON_LENGTH = 500;
+
+    private final ContextManagementService contextManagementService;
+    private final PcoiFramePolicyResolver framePolicyResolver;
+    private final PcoiViewletLaunchResolver viewletLaunchResolver;
+    private final PcoiViewletMessageParser viewletMessageParser;
+    private final OlisAuditLogService auditLogService;
+
+    /**
+     * Constructs the OLIS consent override coordinator.
+     *
+     * @param contextManagementService ContextManagementService CMS event client
+     * @param framePolicyResolver      PcoiFramePolicyResolver shared CSP frame-src resolver
+     * @param viewletLaunchResolver    PcoiViewletLaunchResolver shared PCOI launch URL builder
+     * @param viewletMessageParser     PcoiViewletMessageParser shared PCOI postMessage classifier
+     * @param auditLogService          OlisAuditLogService REQUIRES_NEW PHIPA audit persister
+     */
+    public OlisConsentOverrideCoordinator(
+            ContextManagementService contextManagementService,
+            PcoiFramePolicyResolver framePolicyResolver,
+            PcoiViewletLaunchResolver viewletLaunchResolver,
+            PcoiViewletMessageParser viewletMessageParser,
+            OlisAuditLogService auditLogService) {
+        this.contextManagementService = Objects.requireNonNull(contextManagementService, "contextManagementService");
+        this.framePolicyResolver = Objects.requireNonNull(framePolicyResolver, "framePolicyResolver");
+        this.viewletLaunchResolver = Objects.requireNonNull(viewletLaunchResolver, "viewletLaunchResolver");
+        this.viewletMessageParser = Objects.requireNonNull(viewletMessageParser, "viewletMessageParser");
+        this.auditLogService = Objects.requireNonNull(auditLogService, "auditLogService");
+    }
+
+    /**
+     * Result of initiating a FHIR R4 CMS + PCOI consent-override session.
+     *
+     * @param ready           boolean {@code true} if CMS context succeeded and a PCOI launch URL was built
+     * @param hubTopic        String CMS hub topic (never logged verbatim)
+     * @param hubTopicHash    String SHA-256 hex digest of {@code hubTopic} for audit storage
+     * @param viewletLaunch   PcoiViewletLaunch resolved viewlet launch or refusal problem
+     * @param frameOrigins    List&lt;String&gt; sorted CSP {@code frame-src} allowlist origins
+     * @param cmsResult       CmsEventResult last CMS event outcome
+     * @param auditRow        OlisConsentOverrideLog persisted audit row (nullable if not recorded)
+     */
+    public record PcoiSessionLaunchResult(
+            boolean ready,
+            String hubTopic,
+            String hubTopicHash,
+            PcoiViewletLaunch viewletLaunch,
+            List<String> frameOrigins,
+            CmsEventResult cmsResult,
+            OlisConsentOverrideLog auditRow) {
+    }
+
+    /**
+     * Returns the sorted CSP {@code frame-src} origins allowed to host the PCOI consent viewlet.
+     *
+     * @return List&lt;String&gt; sorted canonical HTTPS origins
+     */
+    public List<String> allowedFrameOrigins() {
+        return framePolicyResolver.frameOrigins();
+    }
+
+    /**
+     * Establishes CMS user context, opens the patient context, sets the OLIS consent target, and
+     * builds the PCOI viewlet launch URL for a FHIR R4 {@code 320}/{@code 920} consent override.
+     *
+     * @param scope            CmsCallScope grant-bound CMS call scope
+     * @param userContext      CmsUserContext clinician context
+     * @param patientContext   CmsPatientContext patient context
+     * @param demographicNo    int chart demographic ID
+     * @param blockType        PcoiConsentCodes.BlockType {@code TEST_REQUEST_320} or {@code PATIENT_920}
+     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA basis
+     * @param reasonText       String clinician justification (required, 1..500 chars)
+     * @param config           OlisConfig active OLIS config providing toolbar keys
+     * @param launchParameters OneIdLaunchParameters ONE ID grant toolbar and authzid
+     * @param transactionLogId Long optional blocked search transaction log ID
+     * @return PcoiSessionLaunchResult launch readiness, viewlet URL, and persisted audit row
+     */
+    public PcoiSessionLaunchResult initiateFhirPcoiOverride(
+            CmsCallScope scope,
+            CmsUserContext userContext,
+            CmsPatientContext patientContext,
+            int demographicNo,
+            PcoiConsentCodes.BlockType blockType,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String reasonText,
+            OlisConfig config,
+            OneIdLaunchParameters launchParameters,
+            Long transactionLogId) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(userContext, "userContext");
+        Objects.requireNonNull(patientContext, "patientContext");
+        Objects.requireNonNull(blockType, "blockType");
+        Objects.requireNonNull(consentBasis, "consentBasis");
+        String validatedReason = validateReason(PcoiConsentCodes.Decision.CONTINUE, reasonText);
+
+        List<String> origins = framePolicyResolver.frameOrigins();
+        PcoiViewletSettings viewletSettings = PcoiViewletSettings.of(
+                config != null ? config.getPcoiToolbarKey() : OlisConfig.DEFAULT_PCOI_TOOLBAR_KEY,
+                config != null ? config.getFhirIssuerToolbarKey() : OlisConfig.DEFAULT_FHIR_ISSUER_TOOLBAR_KEY);
+
+        CmsEventResult userResult = contextManagementService.establishUserContext(scope, userContext);
+        if (!userResult.isAcknowledged() || userResult.hubTopic() == null) {
+            return new PcoiSessionLaunchResult(false, null, null, null, origins, userResult, null);
+        }
+        String hubTopic = userResult.hubTopic();
+        String topicHash = sha256Hex(hubTopic);
+
+        CmsEventResult openResult = contextManagementService.patientOpen(
+                scope, hubTopic, patientContext, demographicNo, CmsAttempts.STANDARD);
+        if (!openResult.isAcknowledged()) {
+            return new PcoiSessionLaunchResult(false, hubTopic, topicHash, null, origins, openResult, null);
+        }
+
+        CmsEventResult targetResult = contextManagementService.consentTargetChange(
+                scope, hubTopic, PcoiConsentCodes.OLIS_CONSENT_TARGET, demographicNo);
+        if (!targetResult.isAcknowledged()) {
+            return new PcoiSessionLaunchResult(false, hubTopic, topicHash, null, origins, targetResult, null);
+        }
+
+        PcoiViewletLaunch launch = viewletLaunchResolver.resolve(viewletSettings, launchParameters, hubTopic);
+        OlisConsentOverrideLog auditRow = persistOverrideAudit(
+                scope.providerNo(),
+                demographicNo,
+                OlisTransactionLog.Transport.FHIR_R4,
+                blockType,
+                PcoiConsentCodes.Decision.CONTINUE,
+                consentBasis,
+                validatedReason,
+                launch.isUsable() ? "VIEWLET_LAUNCHED" : launch.problem().name(),
+                topicHash,
+                transactionLogId);
+
+        return new PcoiSessionLaunchResult(
+                launch.isUsable(),
+                hubTopic,
+                topicHash,
+                launch,
+                origins,
+                targetResult,
+                auditRow);
+    }
+
+    /**
+     * Classifies a PCOI viewlet postMessage outcome via the shared {@link PcoiViewletMessageParser}
+     * and closes the CMS patient context cleanly.
+     *
+     * @param scope          CmsCallScope grant-bound CMS call scope
+     * @param hubTopic       String CMS hub topic to close
+     * @param patientContext CmsPatientContext patient context matching the open event
+     * @param demographicNo  int chart demographic ID
+     * @param ending         DhdrConsentCodes.Ending how the viewlet session ended
+     * @param successes      String[] success return codes posted by the viewlet
+     * @param errors         String[] error return codes posted by the viewlet
+     * @param utility        String[] utility return codes posted by the viewlet
+     * @param droppedOnPage  int codes dropped client-side
+     * @return DhdrConsentCodes.FinalOutcome classified viewlet outcome
+     */
+    public DhdrConsentCodes.FinalOutcome completeFhirPcoiSession(
+            CmsCallScope scope,
+            String hubTopic,
+            CmsPatientContext patientContext,
+            int demographicNo,
+            DhdrConsentCodes.Ending ending,
+            String[] successes,
+            String[] errors,
+            String[] utility,
+            int droppedOnPage) {
+        PcoiViewletMessage parsed = viewletMessageParser.read(successes, errors, utility, droppedOnPage);
+        DhdrConsentCodes.FinalOutcome outcome = viewletMessageParser.classify(ending, parsed);
+        if (scope != null && hubTopic != null && !hubTopic.isBlank() && patientContext != null) {
+            contextManagementService.patientClose(
+                    scope, hubTopic, patientContext, demographicNo, CmsAttempts.BEFORE_SEARCH);
+        }
+        return outcome;
+    }
+
+    /**
+     * Records a clinician's non-override decision ({@code REFUSE} or {@code CANCEL}) at a consent
+     * prompt in {@code olis_consent_override_log}.
+     *
+     * @param providerNo       String acting clinician provider number
+     * @param demographicNo    int chart demographic ID
+     * @param transport        OlisTransactionLog.Transport transport encountering the block
+     * @param blockType        PcoiConsentCodes.BlockType block type
+     * @param decision         PcoiConsentCodes.Decision {@code REFUSE} or {@code CANCEL}
+     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA basis (defaults to {@code PATIENT_EXPRESS} if null)
+     * @param reasonText       String optional note (max 500 chars)
+     * @param transactionLogId Long optional originating transaction log ID
+     * @return OlisConsentOverrideLog persisted audit row
+     */
+    public OlisConsentOverrideLog recordConsentDecision(
+            String providerNo,
+            int demographicNo,
+            OlisTransactionLog.Transport transport,
+            PcoiConsentCodes.BlockType blockType,
+            PcoiConsentCodes.Decision decision,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String reasonText,
+            Long transactionLogId) {
+        Objects.requireNonNull(transport, "transport");
+        Objects.requireNonNull(blockType, "blockType");
+        Objects.requireNonNull(decision, "decision");
+        String validatedReason = validateReason(decision, reasonText);
+        PcoiConsentCodes.ConsentBasis basis = consentBasis != null
+                ? consentBasis : PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS;
+        return persistOverrideAudit(
+                providerNo,
+                demographicNo,
+                transport,
+                blockType,
+                decision,
+                basis,
+                validatedReason,
+                decision.name(),
+                null,
+                transactionLogId);
+    }
+
+    /**
+     * Records an HL7 v2.5.1 ({@code Z01}/{@code Z02}) inline consent override in
+     * {@code olis_consent_override_log}.
+     *
+     * @param providerNo       String overriding clinician provider number
+     * @param demographicNo    int chart demographic ID
+     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA legal basis
+     * @param reasonText       String validated clinician justification (1..500 chars)
+     * @param transactionLogId Long associated OLIS transaction log ID (nullable)
+     * @return OlisConsentOverrideLog persisted audit row
+     */
+    public OlisConsentOverrideLog recordHl7InlineOverride(
+            String providerNo,
+            int demographicNo,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String reasonText,
+            Long transactionLogId) {
+        Objects.requireNonNull(consentBasis, "consentBasis");
+        String validatedReason = validateReason(PcoiConsentCodes.Decision.CONTINUE, reasonText);
+        return persistOverrideAudit(
+                providerNo,
+                demographicNo,
+                OlisTransactionLog.Transport.HL7_SOAP,
+                PcoiConsentCodes.BlockType.HL7_BLOCKED,
+                PcoiConsentCodes.Decision.CONTINUE,
+                consentBasis,
+                validatedReason,
+                "HL7_INLINE_OVERRIDE",
+                null,
+                transactionLogId);
+    }
+
+    /**
+     * Computes the lowercase SHA-256 hex digest of a CMS hub topic so raw topic tokens are never
+     * stored in {@code olis_consent_override_log}.
+     *
+     * @param hubTopic String raw CMS hub topic
+     * @return String 64-character lowercase SHA-256 hex digest
+     */
+    public static String sha256Hex(String hubTopic) {
+        Objects.requireNonNull(hubTopic, "hubTopic");
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(hubTopic.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private OlisConsentOverrideLog persistOverrideAudit(
+            String providerNo,
+            int demographicNo,
+            OlisTransactionLog.Transport transport,
+            PcoiConsentCodes.BlockType blockType,
+            PcoiConsentCodes.Decision decision,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String reasonText,
+            String outcomeCode,
+            String hubTopicHash,
+            Long transactionLogId) {
+        if (demographicNo <= 0) {
+            throw new OlisValidationException("demographicNo must be positive for consent override audit");
+        }
+        String actor = (providerNo == null || providerNo.isBlank()) ? "SYSTEM" : providerNo.trim();
+        OlisConsentOverrideLog row = new OlisConsentOverrideLog();
+        row.setProviderNo(actor);
+        row.setDemographicNo(demographicNo);
+        row.setTransport(transport.name());
+        row.setBlockType(blockType.name());
+        row.setDecision(decision.name());
+        row.setConsentBasis(consentBasis.name());
+        row.setReasonText(reasonText);
+        row.setPcoiOutcomeCode(outcomeCode);
+        row.setCmsHubTopicHash(hubTopicHash);
+        row.setTransactionLogId(transactionLogId);
+        row.setLastUpdateUser(actor);
+        return auditLogService.recordConsentOverride(row);
+    }
+
+    private static String validateReason(PcoiConsentCodes.Decision decision, String rawReason) {
+        String cleaned = stripControls(rawReason);
+        if (decision == PcoiConsentCodes.Decision.CONTINUE && cleaned.isEmpty()) {
+            throw new OlisValidationException(
+                    "Clinician justification reason is required when overriding a consent block");
+        }
+        if (cleaned.length() > MAX_REASON_LENGTH) {
+            throw new OlisValidationException(
+                    "Consent override justification must not exceed " + MAX_REASON_LENGTH + " characters");
+        }
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
+    private static String stripControls(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (ch >= 0x20 && ch != 0x7F) {
+                sb.append(ch);
+            }
+        }
+        return sb.toString().trim();
+    }
+}

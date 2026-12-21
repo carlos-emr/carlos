@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GNU Affero General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Affero General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/beans/spring-beans.xsd"
+       default-lazy-init="true">
+
+    <!--
+      OntarioMD OLIS v4.4 dual-transport gateway, encrypted credential vault, consent override
+      coordinator, nomenclature loader, and distributed-lease polling scheduler.
+
+      Every bean is lazy-init so BC/generic deployments and pre-Flyway Ontario installs boot
+      cleanly without touching olis_* tables or requiring encryption.util.secret.key at startup.
+    -->
+
+    <bean id="olisClock"
+          class="java.time.Clock"
+          factory-method="systemUTC"
+          lazy-init="true"/>
+
+    <bean id="olisFeatureAvailability"
+          class="io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability"
+          lazy-init="true"/>
+
+    <bean id="olisConfigDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao"
+          lazy-init="true"/>
+
+    <bean id="olisProviderPollStateDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao"
+          lazy-init="true"/>
+
+    <bean id="olisPollLockDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao"
+          lazy-init="true"/>
+
+    <bean id="olisPollRunDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao"
+          lazy-init="true"/>
+
+    <bean id="olisTransactionLogDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao"
+          lazy-init="true"/>
+
+    <bean id="olisConsentOverrideLogDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisConsentOverrideLogDao"
+          lazy-init="true"/>
+
+    <bean id="olisAlertEventDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao"
+          lazy-init="true"/>
+
+    <bean id="olisRequestNomenclatureDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisRequestNomenclatureDao"
+          lazy-init="true"/>
+
+    <bean id="olisResultNomenclatureDao"
+          class="io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao"
+          lazy-init="true"/>
+
+    <bean id="pcoiFramePolicyResolver"
+          class="io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver"
+          lazy-init="true">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+    </bean>
+
+    <bean id="olisAuditLogService"
+          class="io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService"
+          lazy-init="true">
+        <constructor-arg ref="olisTransactionLogDao"/>
+        <constructor-arg ref="olisConsentOverrideLogDao"/>
+        <constructor-arg ref="olisAlertEventDao"/>
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisCredentialVaultService"
+          class="io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService"
+          lazy-init="true">
+        <constructor-arg ref="olisConfigDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisFhirConsentDetector"
+          class="io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector"
+          lazy-init="true"/>
+
+    <bean id="olisFhirQueryClient"
+          class="io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryClient"
+          lazy-init="true">
+        <constructor-arg ref="oneAccessGatewayClient"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="olisFhirConsentDetector"/>
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisHl7QueryBuilder"
+          class="io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryBuilder"
+          lazy-init="true">
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisSoapTransport"
+          class="io.github.carlos_emr.carlos.integration.olis.soap.CxfOlisSoapClient"
+          lazy-init="true">
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisConsentOverrideCoordinator"
+          class="io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator"
+          lazy-init="true">
+        <constructor-arg ref="contextManagementService"/>
+        <constructor-arg ref="pcoiFramePolicyResolver"/>
+        <constructor-arg ref="pcoiViewletLaunchResolver"/>
+        <constructor-arg ref="pcoiViewletMessageParser"/>
+        <constructor-arg ref="olisAuditLogService"/>
+    </bean>
+
+    <bean id="olisNomenclatureLoaderService"
+          class="io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService"
+          lazy-init="true">
+        <constructor-arg ref="olisRequestNomenclatureDao"/>
+        <constructor-arg ref="olisResultNomenclatureDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisQueryGateway"
+          class="io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway"
+          lazy-init="true">
+        <constructor-arg ref="olisFeatureAvailability"/>
+        <constructor-arg ref="olisConfigDao"/>
+        <constructor-arg ref="olisCredentialVaultService"/>
+        <constructor-arg ref="olisFhirQueryClient"/>
+        <constructor-arg ref="olisHl7QueryBuilder"/>
+        <constructor-arg ref="olisSoapTransport"/>
+        <constructor-arg ref="olisAuditLogService"/>
+        <constructor-arg ref="olisConsentOverrideCoordinator"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+    </bean>
+
+    <bean id="olisPollingOrchestrator"
+          class="io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestrator"
+          lazy-init="true">
+        <constructor-arg ref="olisFeatureAvailability"/>
+        <constructor-arg ref="olisConfigDao"/>
+        <constructor-arg ref="olisProviderPollStateDao"/>
+        <constructor-arg ref="olisPollLockDao"/>
+        <constructor-arg ref="olisPollRunDao"/>
+        <constructor-arg ref="olisQueryGateway"/>
+        <constructor-arg ref="olisAuditLogService"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="transactionManager"/>
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
+    <bean id="olisPollingScheduler"
+          class="io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingScheduler"
+          lazy-init="true"
+          init-method="start"
+          destroy-method="stop">
+        <constructor-arg ref="olisFeatureAvailability"/>
+        <constructor-arg ref="olisPollingOrchestrator"/>
+    </bean>
+
+    <!--
+      Eager SmartLifecycle bootstrapper: starts olisPollingScheduler automatically on Ontario
+      (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op outside ON.
+    -->
+    <bean id="olisPollingBootstrap"
+          class="io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingBootstrap"
+          lazy-init="false">
+        <constructor-arg ref="olisFeatureAvailability"/>
+    </bean>
+
+</beans>
