@@ -1231,6 +1231,8 @@ The rule is in Task 2 step 6. Each input is a whole document; the result is the 
 | `<i>a<![CDATA[]]>b<![CDATA[]]>c</i>` | `XmlCdata("a")`, `XmlCdata("b")`, `XmlText("c")` |
 | `<i>a\r\nb<![CDATA[c\r\nd]]></i>` | `XmlText("a\nb")`, `XmlCdata("c\nd")` |
 | `<e>]]&gt;<![CDATA[]]></e>` | `IllegalArgumentException` (row C9); `<e>]]&gt;<![CDATA[x]]></e>` and `<e>]]&gt;</e>` are accepted |
+| `<i>x<!---->y</i>` | `XmlText("x")`, `XmlText("y")`: an empty comment ends the text before it and is dropped, inside and outside the root |
+| `<i>x<!----><![CDATA[]]>y</i>` | `XmlText("x")`, `XmlCdata("")`, `XmlText("y")`; likewise `<e>]]&gt;<!----><![CDATA[]]></e>` is accepted |
 
 ## Self-review record
 

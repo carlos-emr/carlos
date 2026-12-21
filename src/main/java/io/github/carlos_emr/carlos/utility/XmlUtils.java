@@ -52,6 +52,7 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.sax.SAXSource;
 
 import java.util.Base64;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 import org.jdom2.input.SAXBuilder;
@@ -122,6 +123,23 @@ public final class XmlUtils {
             throw new IllegalStateException("Failed to configure secure JDOM XML parsing", ex);
         }
         return parser;
+    }
+
+    /**
+     * Creates an {@link XmlTreeParser}: the JDK's own SAX parser with XXE (XML External Entity)
+     * protections, building the CARLOS XML tree.
+     *
+     * <p>Every {@code DOCTYPE} is refused, external entities and DTDs are never loaded, XInclude is
+     * off and the JDK's secure-processing limits apply. The protections are applied, and a parser
+     * created, before this method returns; see {@link XmlTreeParser} for the full configuration.
+     * The parser is not thread-safe: create one where it is used, never in a static or shared field.
+     *
+     * @return a new parser with every protection applied
+     * @throws IllegalStateException if a protection cannot be applied
+     * @since 2026-12-21
+     */
+    public static XmlTreeParser createSecureXmlTreeParser() {
+        return new XmlTreeParser();
     }
 
     /**
