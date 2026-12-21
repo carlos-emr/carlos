@@ -283,6 +283,25 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(run);
     }
 
+    @Test
+    void shouldValidateStoredSqlColumn_whenTemplateXmlIsNullOrBlank() {
+        when(dao.findActive()).thenReturn(List.of(template(11, null, "SELECT 1"),
+                template(12, "   ", "SELECT 1"),
+                template(13, null, "SELECT 1 FROM unclassified_report_fixture"),
+                template(14, "  \n ", "SELECT 1 FROM unclassified_report_fixture")));
+
+        assertThat(manager.findRefusedTemplates()).satisfiesExactly(
+                nullXml -> {
+                    assertThat(nullXml.templateId()).isEqualTo("13");
+                    assertThat(nullXml.refusal()).contains("tables the reporting account is granted");
+                },
+                blankXml -> {
+                    assertThat(blankXml.templateId()).isEqualTo("14");
+                    assertThat(blankXml.refusal()).contains("tables the reporting account is granted");
+                });
+        verifyNoInteractions(run);
+    }
+
     private static ReportTemplates template(int id, String xml, String sql) {
         ReportTemplates template = new ReportTemplates();
         template.setId(id);
