@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminCategoriesViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.66666666666667,
+    "instructions": 90.56603773584905,
+    "branches": 50.0,
+    "missedLines": [
+      60
+    ],
+    "missedBranchLines": [
+      55,
+      56,
+      57,
+      58,
+      59
+    ],
+    "executableLines": 12,
+    "sourceBlob": "e25c88d6bf53b704a4353fb9c9e1bd8fdf704d1f"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

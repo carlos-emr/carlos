@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/util/EmailNoteUtil.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "ffde0a01881cfec6701c0373ec2e0340a4fe6e35"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

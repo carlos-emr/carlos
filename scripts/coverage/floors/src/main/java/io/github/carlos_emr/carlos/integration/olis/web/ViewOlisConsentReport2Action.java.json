@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisConsentReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.25,
+    "instructions": 83.9622641509434,
+    "branches": 66.66666666666667,
+    "missedLines": [
+      97,
+      101,
+      102,
+      103,
+      106,
+      107,
+      118,
+      126,
+      147
+    ],
+    "missedBranchLines": [
+      96,
+      100,
+      105,
+      111,
+      117,
+      121,
+      125,
+      129,
+      146,
+      150
+    ],
+    "executableLines": 48,
+    "sourceBlob": "cbd9c0148e4559795ba88992e59f0d4e0da88a26"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

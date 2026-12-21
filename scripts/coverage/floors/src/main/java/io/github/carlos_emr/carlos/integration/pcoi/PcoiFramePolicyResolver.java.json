@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/PcoiFramePolicyResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      84
+    ],
+    "executableLines": 15,
+    "sourceBlob": "9aa2942451fc43619d6a2bbf70326b34a6bfd12d"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

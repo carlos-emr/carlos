@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisAuditLogService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.20689655172414,
+    "instructions": 84.59715639810426,
+    "branches": 51.724137931034484,
+    "missedLines": [
+      149,
+      215,
+      216,
+      219,
+      221,
+      223,
+      226,
+      228,
+      229,
+      232,
+      234,
+      271
+    ],
+    "missedBranchLines": [
+      145,
+      173,
+      198,
+      201,
+      202,
+      207,
+      215,
+      228,
+      234,
+      238,
+      242,
+      249,
+      253,
+      260,
+      268
+    ],
+    "executableLines": 87,
+    "sourceBlob": "e5d82ebce40c654414e87d27053bf731002bad90"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

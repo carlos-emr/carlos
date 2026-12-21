@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisAlertEvent.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 80.8695652173913,
+    "branches": 100.0,
+    "missedLines": [
+      97,
+      101,
+      102,
+      105,
+      113,
+      121,
+      129,
+      169
+    ],
+    "missedBranchLines": [],
+    "executableLines": 40,
+    "sourceBlob": "57e1f373fd41464bf7d53888e023f74c676047c2"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

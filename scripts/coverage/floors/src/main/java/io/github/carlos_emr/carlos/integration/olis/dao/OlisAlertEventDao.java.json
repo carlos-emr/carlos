@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisAlertEventDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 72.72727272727273,
+    "instructions": 68.91891891891892,
+    "branches": 50.0,
+    "missedLines": [
+      63,
+      64,
+      68,
+      69,
+      82,
+      86
+    ],
+    "missedBranchLines": [
+      81,
+      85
+    ],
+    "executableLines": 22,
+    "sourceBlob": "c3646686fe5fa7d0305fe4a6b462990dbd40dc7c"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

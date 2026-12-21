@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/schedule/HrmSftpPollingScheduler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 55.0,
+    "instructions": 62.77372262773723,
+    "branches": 21.428571428571427,
+    "missedLines": [
+      82,
+      85,
+      124,
+      125,
+      128,
+      129,
+      130,
+      132,
+      133,
+      134,
+      135,
+      137,
+      138,
+      139,
+      140,
+      141,
+      142,
+      143
+    ],
+    "missedBranchLines": [
+      81,
+      84,
+      104,
+      124,
+      129,
+      134
+    ],
+    "executableLines": 40,
+    "sourceBlob": "b88fd3ae79d1e1ea48abf0274555d5134904398f"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

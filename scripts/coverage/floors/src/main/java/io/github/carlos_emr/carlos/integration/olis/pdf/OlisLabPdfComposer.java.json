@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/pdf/OlisLabPdfComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.29657794676807,
+    "instructions": 95.10831586303284,
+    "branches": 79.03225806451613,
+    "missedLines": [
+      138,
+      165,
+      166,
+      169,
+      445,
+      452,
+      453,
+      454,
+      455,
+      456,
+      457,
+      459,
+      461,
+      462,
+      471
+    ],
+    "missedBranchLines": [
+      109,
+      137,
+      168,
+      239,
+      282,
+      283,
+      305,
+      348,
+      349,
+      355,
+      356,
+      416,
+      423,
+      430,
+      442,
+      443,
+      449,
+      453,
+      455,
+      456,
+      470
+    ],
+    "executableLines": 263,
+    "sourceBlob": "03243708daed81cdccb2f32b6865de8e5bbc9de3"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

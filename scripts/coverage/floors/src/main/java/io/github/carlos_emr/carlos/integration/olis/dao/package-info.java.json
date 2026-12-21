@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package documentation only. No executable statements or bytecode.",
+    "tests": [
+      "OlisConformanceHarnessUnitTest",
+      "PcoiViewletLaunchResolverUnitTest"
+    ]
+  },
+  "sourceBlob": "05e7e4e11d7fda85bd19a5b7856d41e563911382",
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

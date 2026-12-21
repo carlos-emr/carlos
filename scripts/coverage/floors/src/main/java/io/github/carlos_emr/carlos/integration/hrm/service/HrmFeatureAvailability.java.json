@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmFeatureAvailability.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 71.42857142857143,
+    "instructions": 75.0,
+    "branches": 75.0,
+    "missedLines": [
+      48,
+      49
+    ],
+    "missedBranchLines": [
+      67
+    ],
+    "executableLines": 7,
+    "sourceBlob": "fbca9514799ac3809e79810b58867f4335c384ae"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

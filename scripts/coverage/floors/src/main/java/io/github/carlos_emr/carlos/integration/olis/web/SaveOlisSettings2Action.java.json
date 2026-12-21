@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/SaveOlisSettings2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.01123595505618,
+    "instructions": 91.42857142857143,
+    "branches": 60.526315789473685,
+    "missedLines": [
+      102,
+      110,
+      111,
+      169,
+      172,
+      173,
+      202,
+      203
+    ],
+    "missedBranchLines": [
+      101,
+      109,
+      168,
+      171,
+      172,
+      183,
+      193,
+      197,
+      208,
+      216
+    ],
+    "executableLines": 89,
+    "sourceBlob": "23bf5fceec70c9cc457724afb3c4d36eb95728ac"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

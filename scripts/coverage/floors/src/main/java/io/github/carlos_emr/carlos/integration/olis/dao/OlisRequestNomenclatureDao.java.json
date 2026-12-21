@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisRequestNomenclatureDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 19.35483870967742,
+    "instructions": 13.605442176870747,
+    "branches": 8.333333333333334,
+    "missedLines": [
+      52,
+      53,
+      55,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      88,
+      89,
+      90,
+      94,
+      95,
+      97,
+      98,
+      103,
+      104,
+      105,
+      114,
+      116,
+      117,
+      121
+    ],
+    "missedBranchLines": [
+      52,
+      66,
+      89,
+      117
+    ],
+    "executableLines": 31,
+    "sourceBlob": "b57c71a1770c96a7d99ffb22b0f713a7fd24a7a7"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

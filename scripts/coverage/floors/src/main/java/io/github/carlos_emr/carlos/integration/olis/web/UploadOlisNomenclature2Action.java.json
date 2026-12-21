@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/UploadOlisNomenclature2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 68.75,
+    "instructions": 67.84313725490196,
+    "branches": 45.0,
+    "missedLines": [
+      95,
+      103,
+      105,
+      127,
+      135,
+      136,
+      145,
+      149,
+      153,
+      154,
+      155,
+      166,
+      169,
+      174,
+      175,
+      176,
+      178,
+      179,
+      180,
+      182
+    ],
+    "missedBranchLines": [
+      94,
+      98,
+      99,
+      104,
+      107,
+      126,
+      134,
+      140,
+      144,
+      146,
+      161,
+      165,
+      168,
+      175,
+      179
+    ],
+    "executableLines": 64,
+    "sourceBlob": "f8e0d4ea995a6c73803fb14a59ab10959928c9ff"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

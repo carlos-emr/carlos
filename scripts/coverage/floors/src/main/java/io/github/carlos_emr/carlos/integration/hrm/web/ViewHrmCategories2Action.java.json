@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmCategories2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.35593220338983,
+    "instructions": 86.34361233480176,
+    "branches": 56.25,
+    "missedLines": [
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      96,
+      101,
+      102,
+      122,
+      139
+    ],
+    "missedBranchLines": [
+      85,
+      95,
+      100,
+      108,
+      117,
+      119,
+      121,
+      134,
+      136,
+      138,
+      149,
+      150
+    ],
+    "executableLines": 59,
+    "sourceBlob": "48de8d7198af0d67555731b3c764078acb3b42fe"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

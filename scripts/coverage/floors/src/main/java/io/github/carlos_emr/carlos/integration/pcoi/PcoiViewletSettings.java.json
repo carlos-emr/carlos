@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/PcoiViewletSettings.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.0,
+    "instructions": 94.5945945945946,
+    "branches": 50.0,
+    "missedLines": [
+      70
+    ],
+    "missedBranchLines": [
+      69
+    ],
+    "executableLines": 10,
+    "sourceBlob": "49f54d1d637cc275fd201974fdfa613381085e7c"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

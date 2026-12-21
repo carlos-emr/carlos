@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ResumeOlisSearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 60.714285714285715,
+    "instructions": 62.03703703703704,
+    "branches": 60.0,
+    "missedLines": [
+      85,
+      88,
+      89,
+      90,
+      102,
+      103,
+      104,
+      106,
+      107,
+      108,
+      109
+    ],
+    "missedBranchLines": [
+      84,
+      87,
+      97
+    ],
+    "executableLines": 28,
+    "sourceBlob": "416c60de25575ca56ab68f0846bc83644d3db00f"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

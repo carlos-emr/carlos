@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/ingest/HrmDocumentStorageHelper.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.51020408163265,
+    "instructions": 78.88888888888889,
+    "branches": 50.0,
+    "missedLines": [
+      91,
+      110,
+      111,
+      118,
+      119,
+      120,
+      121,
+      134,
+      140,
+      141,
+      148,
+      156
+    ],
+    "missedBranchLines": [
+      90,
+      116,
+      133,
+      147,
+      155
+    ],
+    "executableLines": 49,
+    "sourceBlob": "68d804af94d3ce3b8476c09f1383e9c3e372418f"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

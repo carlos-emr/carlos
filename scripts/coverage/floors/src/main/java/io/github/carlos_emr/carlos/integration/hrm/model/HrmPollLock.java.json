@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmPollLock.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 77.27272727272727,
+    "instructions": 70.58823529411765,
+    "branches": 100.0,
+    "missedLines": [
+      74,
+      78,
+      94,
+      110,
+      118
+    ],
+    "missedBranchLines": [],
+    "executableLines": 22,
+    "sourceBlob": "923cc06f2679ebcdbc94b3ca1a5b429ad2c59f24"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

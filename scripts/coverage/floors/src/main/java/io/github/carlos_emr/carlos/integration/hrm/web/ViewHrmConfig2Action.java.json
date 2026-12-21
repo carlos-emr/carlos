@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmConfig2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 82.27848101265823,
+    "instructions": 87.22044728434504,
+    "branches": 73.33333333333333,
+    "missedLines": [
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      115,
+      155,
+      177,
+      188,
+      189,
+      190,
+      191
+    ],
+    "missedBranchLines": [
+      103,
+      114,
+      152,
+      154,
+      158,
+      174,
+      176,
+      180
+    ],
+    "executableLines": 79,
+    "sourceBlob": "3c0bb1df100f39ac57c13b589d4e08dd85b1f878"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

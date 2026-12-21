@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/pcoi/PcoiConsentCodes.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 79.3103448275862,
+    "instructions": 87.02290076335878,
+    "branches": 50.0,
+    "missedLines": [
+      109,
+      115,
+      116,
+      118,
+      124,
+      132
+    ],
+    "missedBranchLines": [
+      108,
+      112,
+      115,
+      123,
+      127
+    ],
+    "executableLines": 29,
+    "sourceBlob": "f4b6cc5fed1fe857703f2e953a605b1ee115c857"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

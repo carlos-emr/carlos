@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminSupport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 77.96610169491525,
+    "instructions": 82.68398268398268,
+    "branches": 65.38461538461539,
+    "missedLines": [
+      68,
+      69,
+      70,
+      78,
+      109,
+      128,
+      129,
+      135,
+      140,
+      141,
+      163,
+      164,
+      165
+    ],
+    "missedBranchLines": [
+      57,
+      67,
+      77,
+      104,
+      105,
+      106,
+      107,
+      108,
+      113,
+      123,
+      134,
+      139,
+      154
+    ],
+    "executableLines": 59,
+    "sourceBlob": "366b03d1b1be2d68003b49ed814a47d0462a3e90"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

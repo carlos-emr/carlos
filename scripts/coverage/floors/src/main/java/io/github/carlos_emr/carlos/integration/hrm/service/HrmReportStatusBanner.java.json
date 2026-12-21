@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/service/HrmReportStatusBanner.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 84.8,
+    "branches": 66.66666666666667,
+    "missedLines": [
+      76,
+      87
+    ],
+    "missedBranchLines": [
+      74,
+      75,
+      78
+    ],
+    "executableLines": 16,
+    "sourceBlob": "e6b808423a62e122c6247e1126a8bcfa7e364f85"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

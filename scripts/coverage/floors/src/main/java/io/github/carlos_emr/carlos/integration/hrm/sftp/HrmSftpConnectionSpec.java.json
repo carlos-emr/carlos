@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmSftpConnectionSpec.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 76.92307692307692,
+    "instructions": 65.17857142857143,
+    "branches": 50.0,
+    "missedLines": [
+      92,
+      113,
+      122,
+      126,
+      130,
+      147
+    ],
+    "missedBranchLines": [
+      81,
+      83,
+      84,
+      113,
+      122,
+      137
+    ],
+    "executableLines": 26,
+    "sourceBlob": "0e917b916d7157ca7bdbbe94909401812a7d19a9"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

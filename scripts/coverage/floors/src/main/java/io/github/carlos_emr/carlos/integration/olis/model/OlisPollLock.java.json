@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisPollLock.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 77.27272727272727,
+    "instructions": 70.58823529411765,
+    "branches": 100.0,
+    "missedLines": [
+      72,
+      76,
+      92,
+      108,
+      116
+    ],
+    "missedBranchLines": [],
+    "executableLines": 22,
+    "sourceBlob": "fe98daf425c3a0e997764ed7804c5b2400b35dcd"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

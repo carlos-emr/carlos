@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisProviderPollStateDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 42.10526315789474,
+    "instructions": 46.25,
+    "branches": 25.0,
+    "missedLines": [
+      50,
+      53,
+      62,
+      65,
+      97,
+      98,
+      99,
+      100,
+      102,
+      103,
+      104
+    ],
+    "missedBranchLines": [
+      87,
+      97
+    ],
+    "executableLines": 19,
+    "sourceBlob": "19e529f0aa121e2905e397d2b35d495fe8fa6a85"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

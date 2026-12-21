@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/RecordOlisViewletAttempt2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 76.08695652173913,
+    "instructions": 81.62162162162163,
+    "branches": 55.0,
+    "missedLines": [
+      94,
+      102,
+      103,
+      107,
+      108,
+      113,
+      114,
+      115,
+      141,
+      145,
+      146
+    ],
+    "missedBranchLines": [
+      92,
+      93,
+      101,
+      106,
+      112,
+      118,
+      140
+    ],
+    "executableLines": 46,
+    "sourceBlob": "0fabf0c9aea3a3e7c172963d3670901a1278c7af"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

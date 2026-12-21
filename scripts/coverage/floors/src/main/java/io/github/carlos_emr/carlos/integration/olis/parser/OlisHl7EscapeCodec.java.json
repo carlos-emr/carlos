@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHl7EscapeCodec.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 72.85714285714286,
+    "instructions": 71.3375796178344,
+    "branches": 61.40350877192982,
+    "missedLines": [
+      103,
+      105,
+      106,
+      107,
+      108,
+      110,
+      112,
+      113,
+      115,
+      167,
+      169,
+      182,
+      183,
+      184,
+      185,
+      186,
+      187,
+      188,
+      189
+    ],
+    "missedBranchLines": [
+      74,
+      89,
+      96,
+      105,
+      107,
+      112,
+      147,
+      164,
+      171,
+      172
+    ],
+    "executableLines": 70,
+    "sourceBlob": "d5089bbd83b4830236dada8fdf95b47b9e8ba353"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

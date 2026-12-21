@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmSftpException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.25,
+    "instructions": 88.40579710144928,
+    "branches": 100.0,
+    "missedLines": [
+      68,
+      69,
+      70
+    ],
+    "missedBranchLines": [],
+    "executableLines": 16,
+    "sourceBlob": "80f2dce03270db6b13cb712611e27145f7ed3570"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

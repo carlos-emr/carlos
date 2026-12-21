@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmPollRun.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.29629629629629,
+    "instructions": 96.12903225806451,
+    "branches": 100.0,
+    "missedLines": [
+      209,
+      217
+    ],
+    "missedBranchLines": [],
+    "executableLines": 54,
+    "sourceBlob": "597e02e0f7ce1a1358560e66c81134f841abbdd3"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

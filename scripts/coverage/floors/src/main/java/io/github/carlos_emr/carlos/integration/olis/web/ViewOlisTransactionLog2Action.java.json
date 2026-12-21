@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisTransactionLog2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 74.33628318584071,
+    "branches": 50.0,
+    "missedLines": [
+      84,
+      87,
+      88,
+      89,
+      92,
+      93,
+      101
+    ],
+    "missedBranchLines": [
+      83,
+      86,
+      91,
+      97,
+      100
+    ],
+    "executableLines": 28,
+    "sourceBlob": "31b37e6b74fe0353e82f5750f12049c818dd39d7"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

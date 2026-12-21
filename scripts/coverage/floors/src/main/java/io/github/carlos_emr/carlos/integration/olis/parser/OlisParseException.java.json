@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisParseException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 57.142857142857146,
+    "instructions": 46.15384615384615,
+    "branches": 25.0,
+    "missedLines": [
+      59,
+      60,
+      61
+    ],
+    "missedBranchLines": [
+      48,
+      60
+    ],
+    "executableLines": 7,
+    "sourceBlob": "b393dbac41fa2848b659321eef86f6f074a58891"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

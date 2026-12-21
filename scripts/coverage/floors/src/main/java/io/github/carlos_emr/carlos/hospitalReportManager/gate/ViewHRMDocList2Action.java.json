@@ -3,11 +3,15 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/gate/ViewHRMDocList2Action.java",
   "kind": "floor",
   "floor": {
+    "lines": 100.0,
+    "instructions": 97.94871794871794,
+    "branches": 96.42857142857143,
+    "missedLines": [],
+    "missedBranchLines": [
+      122
+    ],
     "executableLines": 40,
-    "lines": 97.5,
-    "instructions": 96.37,
-    "branches": 80.0,
-    "sourceBlob": "afa79750ebc8ddea1d56870ee995a361dd67e481"
+    "sourceBlob": "f635f5a842d10dc28f68a84bd0faea669190ba22"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
 }

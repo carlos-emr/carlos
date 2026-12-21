@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/crypto/HrmConfigUpdateRequest.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.33333333333333,
+    "instructions": 87.73006134969326,
+    "branches": 100.0,
+    "missedLines": [
+      193
+    ],
+    "missedBranchLines": [],
+    "executableLines": 60,
+    "sourceBlob": "b23ee9b5f61b0b03c3894db8d3faf2864a3f00c8"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}

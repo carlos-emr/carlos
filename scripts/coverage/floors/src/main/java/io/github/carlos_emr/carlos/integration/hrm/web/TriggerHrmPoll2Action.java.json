@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/TriggerHrmPoll2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 64.0,
+    "instructions": 69.76744186046511,
+    "branches": 58.333333333333336,
+    "missedLines": [
+      55,
+      56,
+      57,
+      58,
+      59,
+      84,
+      85,
+      88,
+      89
+    ],
+    "missedBranchLines": [
+      69,
+      83,
+      87,
+      93
+    ],
+    "executableLines": 25,
+    "sourceBlob": "2c2436486b9b63246a08ca3332bcd7a918aa0827"
+  },
+  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+}
