@@ -1429,9 +1429,10 @@ lowered, no waiver is added, and the 54 unreviewed zero floors are unchanged.
 This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/d452763364da92cee57912ff87d01fac6289e14fc93f9f5461159c6fbff968fb.json)
 
-Merging `release/2026.08` into PR #7327 moved the licence headers of every
-`prescript.sig` source and of `RxUtil` and `RxInstructionPolicy`, after the
-review follow-up had changed `SigClauseSplitter`, `SigLexer`, `SigParser` and
+Merging `release/2026.08` into PR #7327 moved the licence headers of `RxUtil`
+and `RxInstructionPolicy`, and a separate commit then moved every
+`prescript.sig` source to the AGPL-3.0-or-later header, after the review
+follow-up had changed `SigClauseSplitter`, `SigLexer`, `SigParser` and
 `package-info.java`. The 23 executable `prescript.sig` sources, `RxUtil` and
 `RxInstructionPolicy` were re-measured at `51f10de08a` in the same focused lane, on OpenJDK 25 in an Ubuntu 24.04 container: 123 Surefire
 reports recording 6,331 test cases (6,336 in Maven's console summary) with
@@ -1442,8 +1443,11 @@ and 89.86% branches, `RouteResolver` to 79.72% branches, `SigClauseSplitter`
 to 100% lines and 100% instructions, `SigLexer` to 100% lines, 99.68%
 instructions and 87.88% branches, `SigToken` to 100% lines, and
 `SigVocabulary` to 100% lines, 99.69% instructions and 92.31% branches.
-`RxInstructionPolicy` has no changed executable line against the comparison
-base and keeps its floor of 100% on all three metrics. Three sources measure
+`RxInstructionPolicy` keeps its floor of 100% on all three metrics under the
+checker's changed-line measure: it has no changed executable line against the
+comparison base (0 executable lines). Measured over the whole file, as the
+release records it, it is 98.46% lines, 99.27% instructions and 92.86%
+branches. Three sources measure
 below a metric of their existing floor in this run and retain the higher
 floor, which the release-lane union must still meet: `SigClauseSplitter`
 (91.44% branches), `SigToken` (99.07% instructions, 81.03% branches) and
@@ -1451,3 +1455,19 @@ floor, which the release-lane union must still meet: `SigClauseSplitter`
 lowered, no waiver is added, and the 469 unreviewed zero floors are unchanged.
 This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/5e4ccb6ec06ebe92a67214d13c7e5a1189d39ad15b5e3a2ead016a90b0e28a1b.json)
+
+A later fix in PR #7327 changed `ScheduleParser` (a dose written in a
+later sentence is no longer read as the first sentence's dose), removed unused
+code from `SigParser`, and corrected `package-info.java`. The 23 executable
+`prescript.sig` sources, `RxUtil` and `RxInstructionPolicy` were re-measured at
+`27bae9517d` in the same focused lane, on OpenJDK 25 in an Ubuntu 24.04
+container: 123 Surefire reports recording 6,346 test cases (6,351 in Maven's
+console summary) with zero failures, errors or skips. The importer binds the
+two changed sources and the `package-info.java` exclusion to their new blobs:
+`ScheduleParser` measures 99.42% lines, 99.65% instructions and 96.42%
+branches, and `SigParser` 100% lines, 99.19% instructions and 95.92%
+branches, each at or above its existing floor. No other source changed, so no
+other record is rebound. No floor is lowered, no waiver is added, and the 469
+unreviewed zero floors are unchanged. This focused measurement does not
+qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/8602d20c1f4dacf90e5740f78251db1e0dadfaa0fbe505cbf8cc79498e90c20d.json)
