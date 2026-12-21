@@ -21,7 +21,7 @@ Where my run differs from the issue:
 - `waf-clinical-text-corpus` failed 4 rows. The extra one is a 409 on the Ontario bill correction.
 - History correction: `el-jstl-pages` was introduced by **07fca47e14a (#7174)**, not 6ad0f0b0. The shallow clone made 6ad0f0b0 look like the file's origin.
 
-## Application defects (6)
+## Application defects (5)
 
 | Check | Cause | Introduced | Fix |
 |---|---|---|---|
@@ -30,7 +30,6 @@ Where my run differs from the issue:
 | classic-note-editor-billing-link | The "add billing" button (`CaseManagementEntry.jsp:541-553`) sits inside `caisirole:SecurityAccess`. With programs forced off, `getAccessRight` returns `List.of()` (`CaseManagementManagerImpl.java:1021`), so **nobody sees the button**. | 18acd0d6528 #7199 (2026-12-12) | Gate the button on a normal `_billing` privilege, or retire the button and its check |
 | billing-on-reports-inr-eoy | `js/billing-moh-report.js:19` builds the ES/OU MOH report with `new XSLTProcessor()`. In the packaged Chromium 161.0.8214.0, `typeof XSLTProcessor === 'undefined'` (I checked this in the container), so the page always shows the error. It probably breaks current Chrome and Edge too; that is an inference. | Surfaced when the Chromium pin moved 154 to 161 (df757244fc4 #7194). The code is older (4d5e97c55ec #4221). | Transform on the server with JAXP (secure processing, no DTD) and send HTML |
 | boundary-messaging-text | Typed `&amp;` displays as `&`. `ViewMessage.jsp:724-729` passes the stored markdown to the Toast UI viewer, which decodes the entity. Known as finding 359. **The manifest has no `expectedFailure` pin**, so strict mode counts it as a plain failure. | 2d9fdddfdb #354 | Escape entity-like `&` as `\&` when saving or before display; pin it meanwhile |
-| prevention-partial-date | A year-only date (`"2019"`) is rendered into a `required` `<input type="date">` (`AddPreventionData.jsp:846-849`). The browser drops the value and then refuses to save. Known (#4814); the owners accepted this on 2026-11-13. | old | Use a text input that accepts YYYY, YYYY-MM or YYYY-MM-DD, validated on the server |
 
 Minor issues found along the way, not causes of these failures:
 - `calendar/oscarCalendarPopup` answers 500 when `year`, `month` or `type` is missing.
@@ -39,10 +38,15 @@ Minor issues found along the way, not causes of these failures:
 - `DisplayHistory.jsp:289` borrows the Female Annual key `btnPrintPage`.
 - On the audit purge page, the flatpickr calendar covers the Purge button.
 
+Open policy question, not a cause of these failures: the prevention save action still stores a
+`YYYY` or `YYYY-MM` `prevDate` posted directly (`PreventionData.setPreventionDate`), and
+`echart-prevention-row-links` asserts that it keeps `YYYY-MM`. Only the browser's date box enforces
+the full-date rule.
+
 ## Harness, fixture or environment (1)
 - **billing-on-7154-claims (A14):** the check requires `onBillingSingleClick=yes` in `carlos.properties`. Nothing sets it: not `stage_fixtures`, not the package default, not a profile. The manifest says "the installation enables" it. Introduced by e4ffd7c628b #7175. Fix: set it in `stage_fixtures`, or make the check follow whichever setting is configured.
 
-## Stale checks (57): the app changed on purpose and the check did not follow
+## Stale checks (58): the app changed on purpose and the check did not follow
 
 | Check(s) | App change | Commit | Check fix |
 |---|---|---|---|
@@ -86,6 +90,7 @@ Minor issues found along the way, not causes of these failures:
 | consultation-signature-submit | Update requires `consultationVersion`, or answers 409 (nginx log confirms the 409). | 18acd0d6528 #7199 | Post the version |
 | admin-audit-log | The flatpickr calendar overlays Purge; this code path was not reachable before. | c50477da993 #6133 | Close the calendar first |
 | demographic-health-care-team-edit | The check's own `route.abort()` trips the strict gate. It is unrelated to the el-jstl defect. | 1fb17605ea8 (via #7228) | Remove its own failure entries, or use `route.fulfill` |
+| prevention-partial-date | CARLOS does not take year-only prevention dates from the web form. The edit form's required `<input type="date">` (`AddPreventionData.jsp:846-849`) opens empty for a year-only record and refuses the save until a full date is typed; the check expected the year-only date to survive the save. First listed here as an application defect (finding 356, #4814); reclassified after the owners confirmed the policy. | old | Assert the refusal, then that a full date saves without a `partial_date` row |
 
 ## Common threads
 - **#7199 / #7238 (programs off, CAISI removed): 10 checks.** add-login-account, group-note-selection, authz-read-chart-note-history, echart-issues-filter-heading, authz-read-role-matrix, consultation-signature-submit, csrf-negative-matrix, the measurement-comment corpus row, rx-print-profile (partly), and the classic-note-editor billing regression.
