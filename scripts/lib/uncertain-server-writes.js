@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const owners=new WeakSet(),pending=new WeakMap();
 function owner(context){return typeof context?.browser==='function'?(context.browser()||context):context;}

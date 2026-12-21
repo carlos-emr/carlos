@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Master Record contacts: the professional search's Add/Edit Professional Contact form, a personal contact's own details
  * edited from the Master Record, and finding the new professional contact again. contact-lifecycle covers the patient's

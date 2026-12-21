@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Issue #3901: printing an eForm that dirty detection reports as unedited used to skip the save
 // silently. These tests pin the print/save decision in eform_floating_toolbar.js.

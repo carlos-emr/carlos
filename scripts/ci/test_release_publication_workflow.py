@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Run the release workflow's final Bash and server digest check against a local draft."""
 import hashlib
 import json

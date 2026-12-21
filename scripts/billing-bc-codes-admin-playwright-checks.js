@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC billing code administration: the service/diagnostic code associations and the MSP billing code list, the code
  * part of #4439 task 9 (billing-bc-codes-admin). Manage Private Bill is billing-bc-private-codes, the procedure/fee

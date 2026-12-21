@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors.
- * Licensed under the GNU General Public License, version 3 or later.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Licensed under the GNU Affero General Public License, version 3 or later.
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 

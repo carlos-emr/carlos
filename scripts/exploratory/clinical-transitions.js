@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // #7277. Run only on the disposable Ontario demo specified in the report.
 // The referral test enrolls one synthetic patient after explicit confirmation.
 'use strict';

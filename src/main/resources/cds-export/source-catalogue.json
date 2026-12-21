@@ -2,7 +2,7 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "e709331e2d176bd43f2158f61462ec1659db0d73331253c0249da8ff4f5a9080"
+      "physicalContractSha256": "54a3e40ec68055fc8e778420d5b08520999255c918d198f5548fb39fe472e3ac"
     },
     "bc": {
       "physicalContractSha256": "ee773028af6f50a31e2049742553e00806f256ca930b5138c35a398e20a30b5f"

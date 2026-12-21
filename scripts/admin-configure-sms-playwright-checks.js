@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Administration ▸ SMS (admin/ConfigureSms, configureSms.jsp): the clinic's SMS provider, sender
  * number and secrets. No browser check opened the page.

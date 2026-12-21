@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // #5733: sixty independently enumerated results and long per-result comments.
 // SQL creates the synthetic received reports; the real Inbox and Print path
 // produces the PDF. Every result is checked by text, position AND rendered ink.

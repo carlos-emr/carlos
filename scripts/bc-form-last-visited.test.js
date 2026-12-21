@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // The BC multi-page forms reopen a saved record on the page it was last saved from: the record's c_lastVisited
 // ("pg1", "pg2", ...) is appended to the form's name and that page is included. The value is request data (each page
 // posts it back as a hidden field), so the wrapper accepts only the form's own page names. Before, an empty value (a

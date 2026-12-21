@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * GET-rejection sweep, chart notes written through CaseManagementEntry. User paths:
  *   (a) Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Social History "+" (Add Item) ▸

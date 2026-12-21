@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.util.ArrayList;
@@ -6,58 +11,77 @@ import jakarta.xml.bind.annotation.XmlAccessType;
 import jakarta.xml.bind.annotation.XmlAccessorType;
 import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlRootElement;
+import jakarta.xml.bind.annotation.XmlSchemaType;
 import jakarta.xml.bind.annotation.XmlType;
 import jakarta.xml.bind.annotation.adapters.CollapsedStringAdapter;
 import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.DateFullOrPartial;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonNameSimple;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportClass;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportContent;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportFormat;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ReportMedia;
 
-/*
- * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+
+/**
+ * One report delivered by HRM: its format and content, class and subclass, the event, received and
+ * reviewed dates, the author, the sending facility and its report number, details of accompanying
+ * observations ({@link OBRContent}) and the result status.
  */
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="", propOrder={"media", "format", "fileExtensionAndVersion", "content", "clazz", "subClass", "eventDateTime", "receivedDateTime", "reviewedDateTime", "authorPhysician", "reviewingOHIPPhysicianId", "sendingFacility", "sendingFacilityReportNumber", "obrContent", "resultStatus"})
-@XmlRootElement(name="ReportsReceived", namespace="cds")
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "", propOrder = {
+    "media",
+    "format",
+    "fileExtensionAndVersion",
+    "content",
+    "clazz",
+    "subClass",
+    "eventDateTime",
+    "receivedDateTime",
+    "reviewedDateTime",
+    "authorPhysician",
+    "reviewingOHIPPhysicianId",
+    "sendingFacility",
+    "sendingFacilityReportNumber",
+    "obrContent",
+    "resultStatus"
+})
+@XmlRootElement(name = "ReportsReceived", namespace = "cds")
 public class ReportsReceived {
-    @XmlElement(name="Media", namespace="cds")
+
+    @XmlElement(name = "Media", namespace = "cds")
+    @XmlSchemaType(name = "token")
     protected ReportMedia media;
-    @XmlElement(name="Format", namespace="cds")
+    @XmlElement(name = "Format", namespace = "cds")
+    @XmlSchemaType(name = "token")
     protected ReportFormat format;
-    @XmlElement(name="FileExtensionAndVersion", namespace="cds", required=true)
+    @XmlElement(name = "FileExtensionAndVersion", namespace = "cds", required = true)
     protected String fileExtensionAndVersion;
-    @XmlElement(name="Content", namespace="cds")
+    @XmlElement(name = "Content", namespace = "cds")
     protected ReportContent content;
-    @XmlElement(name="Class", namespace="cds")
+    @XmlElement(name = "Class", namespace = "cds")
+    @XmlSchemaType(name = "token")
     protected ReportClass clazz;
-    @XmlElement(name="SubClass", namespace="cds")
+    @XmlElement(name = "SubClass", namespace = "cds")
     protected String subClass;
-    @XmlElement(name="EventDateTime", namespace="cds")
+    @XmlElement(name = "EventDateTime", namespace = "cds")
     protected DateFullOrPartial eventDateTime;
-    @XmlElement(name="ReceivedDateTime", namespace="cds")
+    @XmlElement(name = "ReceivedDateTime", namespace = "cds")
     protected DateFullOrPartial receivedDateTime;
-    @XmlElement(name="ReviewedDateTime", namespace="cds")
+    @XmlElement(name = "ReviewedDateTime", namespace = "cds")
     protected DateFullOrPartial reviewedDateTime;
-    @XmlElement(name="AuthorPhysician", namespace="cds")
+    @XmlElement(name = "AuthorPhysician", namespace = "cds")
     protected PersonNameSimple authorPhysician;
-    @XmlElement(name="ReviewingOHIPPhysicianId", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "ReviewingOHIPPhysicianId", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String reviewingOHIPPhysicianId;
-    @XmlElement(name="SendingFacility", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "SendingFacility", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
     protected String sendingFacility;
-    @XmlElement(name="SendingFacilityReportNumber", namespace="cds")
+    @XmlElement(name = "SendingFacilityReportNumber", namespace = "cds")
     protected String sendingFacilityReportNumber;
-    @XmlElement(name="OBRContent", namespace="cds")
-    protected List<OBRContent> obrContent;
-    @XmlElement(name="ResultStatus", namespace="cds")
+    @XmlElement(name = "OBRContent", namespace = "cds")
+    protected List<ReportsReceived.OBRContent> obrContent;
+    @XmlElement(name = "ResultStatus", namespace = "cds")
     protected String resultStatus;
 
     public ReportMedia getMedia() {
-        return this.media;
+        return media;
     }
 
     public void setMedia(ReportMedia value) {
@@ -65,7 +89,7 @@ public class ReportsReceived {
     }
 
     public ReportFormat getFormat() {
-        return this.format;
+        return format;
     }
 
     public void setFormat(ReportFormat value) {
@@ -73,7 +97,7 @@ public class ReportsReceived {
     }
 
     public String getFileExtensionAndVersion() {
-        return this.fileExtensionAndVersion;
+        return fileExtensionAndVersion;
     }
 
     public void setFileExtensionAndVersion(String value) {
@@ -81,7 +105,7 @@ public class ReportsReceived {
     }
 
     public ReportContent getContent() {
-        return this.content;
+        return content;
     }
 
     public void setContent(ReportContent value) {
@@ -89,7 +113,7 @@ public class ReportsReceived {
     }
 
     public ReportClass getClazz() {
-        return this.clazz;
+        return clazz;
     }
 
     public void setClazz(ReportClass value) {
@@ -97,7 +121,7 @@ public class ReportsReceived {
     }
 
     public String getSubClass() {
-        return this.subClass;
+        return subClass;
     }
 
     public void setSubClass(String value) {
@@ -105,7 +129,7 @@ public class ReportsReceived {
     }
 
     public DateFullOrPartial getEventDateTime() {
-        return this.eventDateTime;
+        return eventDateTime;
     }
 
     public void setEventDateTime(DateFullOrPartial value) {
@@ -113,7 +137,7 @@ public class ReportsReceived {
     }
 
     public DateFullOrPartial getReceivedDateTime() {
-        return this.receivedDateTime;
+        return receivedDateTime;
     }
 
     public void setReceivedDateTime(DateFullOrPartial value) {
@@ -121,7 +145,7 @@ public class ReportsReceived {
     }
 
     public DateFullOrPartial getReviewedDateTime() {
-        return this.reviewedDateTime;
+        return reviewedDateTime;
     }
 
     public void setReviewedDateTime(DateFullOrPartial value) {
@@ -129,7 +153,7 @@ public class ReportsReceived {
     }
 
     public PersonNameSimple getAuthorPhysician() {
-        return this.authorPhysician;
+        return authorPhysician;
     }
 
     public void setAuthorPhysician(PersonNameSimple value) {
@@ -137,7 +161,7 @@ public class ReportsReceived {
     }
 
     public String getReviewingOHIPPhysicianId() {
-        return this.reviewingOHIPPhysicianId;
+        return reviewingOHIPPhysicianId;
     }
 
     public void setReviewingOHIPPhysicianId(String value) {
@@ -145,7 +169,7 @@ public class ReportsReceived {
     }
 
     public String getSendingFacility() {
-        return this.sendingFacility;
+        return sendingFacility;
     }
 
     public void setSendingFacility(String value) {
@@ -153,42 +177,57 @@ public class ReportsReceived {
     }
 
     public String getSendingFacilityReportNumber() {
-        return this.sendingFacilityReportNumber;
+        return sendingFacilityReportNumber;
     }
 
     public void setSendingFacilityReportNumber(String value) {
         this.sendingFacilityReportNumber = value;
     }
 
-    public List<OBRContent> getOBRContent() {
-        if (this.obrContent == null) {
-            this.obrContent = new ArrayList<OBRContent>();
+    /**
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
+     */
+    public List<ReportsReceived.OBRContent> getOBRContent() {
+        if (obrContent == null) {
+            obrContent = new ArrayList<>();
         }
         return this.obrContent;
     }
 
     public String getResultStatus() {
-        return this.resultStatus;
+        return resultStatus;
     }
 
     public void setResultStatus(String value) {
         this.resultStatus = value;
     }
 
-    @XmlAccessorType(value=XmlAccessType.FIELD)
-    @XmlType(name="", propOrder={"accompanyingSubClass", "accompanyingMnemonic", "accompanyingDescription", "observationDateTime"})
+
+    /**
+     * One observation that accompanies a report: its subclass, mnemonic, description and
+     * observation date. The name comes from the HL7 OBR (observation request) segment.
+     */
+    @XmlAccessorType(XmlAccessType.FIELD)
+    @XmlType(name = "", propOrder = {
+        "accompanyingSubClass",
+        "accompanyingMnemonic",
+        "accompanyingDescription",
+        "observationDateTime"
+    })
     public static class OBRContent {
-        @XmlElement(name="AccompanyingSubClass", namespace="cds")
+
+        @XmlElement(name = "AccompanyingSubClass", namespace = "cds")
         protected String accompanyingSubClass;
-        @XmlElement(name="AccompanyingMnemonic", namespace="cds")
+        @XmlElement(name = "AccompanyingMnemonic", namespace = "cds")
         protected String accompanyingMnemonic;
-        @XmlElement(name="AccompanyingDescription", namespace="cds")
+        @XmlElement(name = "AccompanyingDescription", namespace = "cds")
         protected String accompanyingDescription;
-        @XmlElement(name="ObservationDateTime", namespace="cds")
+        @XmlElement(name = "ObservationDateTime", namespace = "cds")
         protected DateFullOrPartial observationDateTime;
 
         public String getAccompanyingSubClass() {
-            return this.accompanyingSubClass;
+            return accompanyingSubClass;
         }
 
         public void setAccompanyingSubClass(String value) {
@@ -196,7 +235,7 @@ public class ReportsReceived {
         }
 
         public String getAccompanyingMnemonic() {
-            return this.accompanyingMnemonic;
+            return accompanyingMnemonic;
         }
 
         public void setAccompanyingMnemonic(String value) {
@@ -204,7 +243,7 @@ public class ReportsReceived {
         }
 
         public String getAccompanyingDescription() {
-            return this.accompanyingDescription;
+            return accompanyingDescription;
         }
 
         public void setAccompanyingDescription(String value) {
@@ -212,11 +251,13 @@ public class ReportsReceived {
         }
 
         public DateFullOrPartial getObservationDateTime() {
-            return this.observationDateTime;
+            return observationDateTime;
         }
 
         public void setObservationDateTime(DateFullOrPartial value) {
             this.observationDateTime = value;
         }
+
     }
+
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Teleplan Send uploads a batch to MSP at most once, against a fake Teleplan broker on this runner
  * (issue #7011). No check pressed Send before: it would have uploaded claims to MSP.

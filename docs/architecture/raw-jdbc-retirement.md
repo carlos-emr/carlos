@@ -51,8 +51,8 @@ and is no longer a retained helper.
 
 There are **no remaining exceptions to the retired accessor**. The retained
 legacy-helper work is explicitly linked above rather than described as finished
-JPA work. Historical generated Javadoc under `docs/static/javadoc` is an upstream
-snapshot, not executable source or the current caller inventory.
+JPA work. Generated Javadoc is not kept in the repository; the developer `make`
+script builds it into the git-ignored `docs/static/javadoc` when it is wanted.
 
 ## Transaction and cleanup verification
 

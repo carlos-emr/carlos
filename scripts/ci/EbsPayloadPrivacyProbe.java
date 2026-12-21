@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.DownloadInInterceptor;
 import jakarta.activation.DataHandler;
 import java.io.ByteArrayInputStream;

@@ -1,0 +1,457 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ead52e5ed769761f50b5c7af20adea146ee1b15c",
+  "comparisonSha256": "3dc1a4128b7bb78592af5d44eea5ceeaf2ce79395c658740b3df6d51fa4583ea",
+  "baselineCommit": "d055f015042a6990abd8aaa66e73397f631aa737",
+  "baselineSourceTree": "ead52e5ed769761f50b5c7af20adea146ee1b15c",
+  "baselineReportSha256": "cc26b66738e94485c213f3170595968227e6bfa14786aaae8b6f96a0d55c2818",
+  "baselineLane": "Full Maven unit and integration suite, OpenJDK 25 on the host, JaCoCo XML on the PR revision; six existing failures in untouched files (JSP raw-scriptlet baseline, Struts method allowlist, two eForm asset copies)",
+  "files": {
+    "src/main/java/ca/ontario/health/ebs/EbsFault.java": {
+      "executableLines": 7,
+      "lines": 85.71,
+      "instructions": 82.35,
+      "branches": 100.0,
+      "sourceBlob": "1d8863a9aa26bcfc1e391e45f4642f90a04d3502"
+    },
+    "src/main/java/ca/ontario/health/ebs/EbsHeader.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "aa4d747aeeb8ed8d934bf7b2de5b12dde996d613"
+    },
+    "src/main/java/ca/ontario/health/ebs/ObjectFactory.java": {
+      "executableLines": 8,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "5abe30c278309227a477f930ccea30fbdc5bb4cf"
+    },
+    "src/main/java/ca/ontario/health/ebs/idp/IdpHeader.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "aa5730d0ca39df86c9354579429247423c1286cd"
+    },
+    "src/main/java/ca/ontario/health/ebs/idp/ObjectFactory.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "f16649e3018f5e3b831213922056e6ddd8ff5623"
+    },
+    "src/main/java/ca/ontario/health/ebs/idp/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a27756c787ccdab93edbbba35539fd13a0d4ba47"
+    },
+    "src/main/java/ca/ontario/health/ebs/msa/MsaHeader.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "b23cf6c595c51c929984fe6c40f4c99e9c15d179"
+    },
+    "src/main/java/ca/ontario/health/ebs/msa/ObjectFactory.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "4ca57000ce254b3a03240dd883c743e32fc886aa"
+    },
+    "src/main/java/ca/ontario/health/ebs/msa/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2f9251c000a6caf7b857475ec5e63cf8b8b8e150"
+    },
+    "src/main/java/ca/ontario/health/ebs/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e6697a3881d803b42dbc523555aa512d2b80586e"
+    },
+    "src/main/java/ca/ontario/health/edt/CommonResult.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cba7778bce9509a0ea67f44d39f9bd6f3a6cc807"
+    },
+    "src/main/java/ca/ontario/health/edt/CsnData.java": {
+      "executableLines": 7,
+      "lines": 14.29,
+      "instructions": 17.65,
+      "branches": 100.0,
+      "sourceBlob": "0368748031c3de6716c89ea07db3172af2bd0a91"
+    },
+    "src/main/java/ca/ontario/health/edt/Delete.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.43,
+      "branches": 0.0,
+      "sourceBlob": "91de54c074c20b7a4b5b29e538930c415b75a14c"
+    },
+    "src/main/java/ca/ontario/health/edt/DeleteResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "4a146835832bfb64294e0f3d175baae951e8aa01"
+    },
+    "src/main/java/ca/ontario/health/edt/Detail.java": {
+      "executableLines": 10,
+      "lines": 70.0,
+      "instructions": 75.0,
+      "branches": 100.0,
+      "sourceBlob": "03b1492c17d45d7308c592b62aa1ca67791ce999"
+    },
+    "src/main/java/ca/ontario/health/edt/DetailData.java": {
+      "executableLines": 22,
+      "lines": 90.91,
+      "instructions": 92.31,
+      "branches": 100.0,
+      "sourceBlob": "2d7e359e04f43240ad5b335922f3db03a3bbfb5f"
+    },
+    "src/main/java/ca/ontario/health/edt/Download.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "010fe5e775398e9ca211d1f7c4434fd02bff3fc1"
+    },
+    "src/main/java/ca/ontario/health/edt/DownloadData.java": {
+      "executableLines": 16,
+      "lines": 81.25,
+      "instructions": 81.58,
+      "branches": 100.0,
+      "sourceBlob": "82e940fb2dabb7d5e251185eb6039a233903ff2a"
+    },
+    "src/main/java/ca/ontario/health/edt/DownloadResponse.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6768dd691695116110e278d64195be308b7c0797"
+    },
+    "src/main/java/ca/ontario/health/edt/DownloadResult.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aa25c89e0d8cb47503a006a3da51968672c71159"
+    },
+    "src/main/java/ca/ontario/health/edt/EDTDelegate.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "49a8638dabc50837c9644783225bffde5bda79f0"
+    },
+    "src/main/java/ca/ontario/health/edt/EDTService.java": {
+      "executableLines": 17,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "50d5d320ada2819051e94728ba8dd2e4135c72ba"
+    },
+    "src/main/java/ca/ontario/health/edt/Faultexception.java": {
+      "executableLines": 13,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "baa2dbc6053745e1428b7e24969656f3d13f498f"
+    },
+    "src/main/java/ca/ontario/health/edt/GetTypeList.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4ec3fd10db7dad9f97f6edce291ea36d6463f421"
+    },
+    "src/main/java/ca/ontario/health/edt/GetTypeListResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "8a6202b0f8d36f77321a2f3c606c61aed3013601"
+    },
+    "src/main/java/ca/ontario/health/edt/Info.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.43,
+      "branches": 0.0,
+      "sourceBlob": "528d6bb07dd87c6fc1c8c974bfa485164910f8aa"
+    },
+    "src/main/java/ca/ontario/health/edt/InfoResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "0a2dc18332fb00e8f49ed34bb9355eea2e61d1c6"
+    },
+    "src/main/java/ca/ontario/health/edt/List.java": {
+      "executableLines": 10,
+      "lines": 10.0,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "cba44cadaf0cb8b9f83fb82af9bebd368e782703"
+    },
+    "src/main/java/ca/ontario/health/edt/ListResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "e825a6c6d81b16cf69d153afdc4f37d46e918f01"
+    },
+    "src/main/java/ca/ontario/health/edt/ObjectFactory.java": {
+      "executableLines": 62,
+      "lines": 32.26,
+      "instructions": 33.15,
+      "branches": 100.0,
+      "sourceBlob": "56122ef753eceaa4f6ea3c60e35a1be9ea42e74c"
+    },
+    "src/main/java/ca/ontario/health/edt/ResourceAccess.java": {
+      "executableLines": 6,
+      "lines": 66.67,
+      "instructions": 77.78,
+      "branches": 100.0,
+      "sourceBlob": "b1e0121eaf74ba54977b3559c693ead727e35c64"
+    },
+    "src/main/java/ca/ontario/health/edt/ResourceResult.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9e8c783a71a30fbc00100ed935217ea5ed226125"
+    },
+    "src/main/java/ca/ontario/health/edt/ResourceStatus.java": {
+      "executableLines": 10,
+      "lines": 80.0,
+      "instructions": 88.24,
+      "branches": 100.0,
+      "sourceBlob": "d1830c7c364a0db49ba101dce800ec912b11e29b"
+    },
+    "src/main/java/ca/ontario/health/edt/ResponseResult.java": {
+      "executableLines": 13,
+      "lines": 76.92,
+      "instructions": 77.42,
+      "branches": 100.0,
+      "sourceBlob": "4ce1db4066e4561153edb79218abb3d14eb1d8e8"
+    },
+    "src/main/java/ca/ontario/health/edt/Submit.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.43,
+      "branches": 0.0,
+      "sourceBlob": "2a0dfda22b1c42686bdd3655992800537a297b0e"
+    },
+    "src/main/java/ca/ontario/health/edt/SubmitResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "e9fa1fc8840ae36cd800f5160ca605af1340cd5e"
+    },
+    "src/main/java/ca/ontario/health/edt/TypeListData.java": {
+      "executableLines": 22,
+      "lines": 4.55,
+      "instructions": 5.36,
+      "branches": 0.0,
+      "sourceBlob": "2903dbfdfc56460396f4d6a8658fcc3f373bb319"
+    },
+    "src/main/java/ca/ontario/health/edt/TypeListResult.java": {
+      "executableLines": 7,
+      "lines": 57.14,
+      "instructions": 66.67,
+      "branches": 100.0,
+      "sourceBlob": "42540779fa54bb72eef9d051e08554e9203c2f52"
+    },
+    "src/main/java/ca/ontario/health/edt/Update.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 21.43,
+      "branches": 0.0,
+      "sourceBlob": "163049c166a8e89f408061cd2b9fa8b771a0c9ba"
+    },
+    "src/main/java/ca/ontario/health/edt/UpdateRequest.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0c432630825d0d233a3f9ce4ca2a7d0670acc8de"
+    },
+    "src/main/java/ca/ontario/health/edt/UpdateResponse.java": {
+      "executableLines": 4,
+      "lines": 25.0,
+      "instructions": 30.0,
+      "branches": 100.0,
+      "sourceBlob": "b43b655d0cacca3fb62b7582d0c306c52b214ff8"
+    },
+    "src/main/java/ca/ontario/health/edt/Upload.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "76d3215d5bba4c204bf206cdda324f85f863b60f"
+    },
+    "src/main/java/ca/ontario/health/edt/UploadData.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c4c9598cd755e6b3b353281ef21c9831443cf22e"
+    },
+    "src/main/java/ca/ontario/health/edt/UploadResponse.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f18f837a9e3b0890d04c2344384e23fdc8239579"
+    },
+    "src/main/java/ca/ontario/health/edt/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2a0556fac466cea93dbdef4084dde1baa42c9370"
+    },
+    "src/main/java/ca/ontario/health/hcv/Faultexception.java": {
+      "executableLines": 13,
+      "lines": 30.77,
+      "instructions": 33.33,
+      "branches": 100.0,
+      "sourceBlob": "169f1421621773ead8ce79ed8c4f3444180f9800"
+    },
+    "src/main/java/ca/ontario/health/hcv/FeeServiceDetails.java": {
+      "executableLines": 13,
+      "lines": 7.69,
+      "instructions": 9.68,
+      "branches": 100.0,
+      "sourceBlob": "a15eb8b051e846bf3e3349ca531c8e98b6339bc9"
+    },
+    "src/main/java/ca/ontario/health/hcv/HCValidation.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "94ccb3fa49215dece3e272ec169c13fd5e35e263"
+    },
+    "src/main/java/ca/ontario/health/hcv/HCValidationImpl.java": {
+      "executableLines": 11,
+      "lines": 27.27,
+      "instructions": 25.0,
+      "branches": 100.0,
+      "sourceBlob": "f176c01c2f66c0007edb23b473cda0e6e9f96668"
+    },
+    "src/main/java/ca/ontario/health/hcv/HCValidationService.java": {
+      "executableLines": 20,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "300b946efc961f76efbbb303dd5eb6860d7d4130"
+    },
+    "src/main/java/ca/ontario/health/hcv/HcvRequest.java": {
+      "executableLines": 10,
+      "lines": 50.0,
+      "instructions": 39.29,
+      "branches": 0.0,
+      "sourceBlob": "d351bc12a9ee4044b51d59f61da32cd34398bb9a"
+    },
+    "src/main/java/ca/ontario/health/hcv/HcvResults.java": {
+      "executableLines": 7,
+      "lines": 57.14,
+      "instructions": 47.62,
+      "branches": 0.0,
+      "sourceBlob": "b8036684afcaa6c253dc5f613918a2f20eded0a2"
+    },
+    "src/main/java/ca/ontario/health/hcv/ObjectFactory.java": {
+      "executableLines": 13,
+      "lines": 38.46,
+      "instructions": 40.32,
+      "branches": 100.0,
+      "sourceBlob": "1d223049e05456c6fc83c6007fcbcced36deb9f5"
+    },
+    "src/main/java/ca/ontario/health/hcv/Person.java": {
+      "executableLines": 40,
+      "lines": 2.5,
+      "instructions": 3.06,
+      "branches": 0.0,
+      "sourceBlob": "a50000b46887798d9abf6a66a4debcdbebc20f28"
+    },
+    "src/main/java/ca/ontario/health/hcv/Requests.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "5c5f2c80acdfc7a9b4bb4c3279668254e1f8f9da"
+    },
+    "src/main/java/ca/ontario/health/hcv/ResponseID.java": {
+      "executableLines": 42,
+      "lines": 88.1,
+      "instructions": 88.64,
+      "branches": 0.0,
+      "sourceBlob": "5f05bebf001568cd740fe4d9f8b63119a47d861c"
+    },
+    "src/main/java/ca/ontario/health/hcv/Validate.java": {
+      "executableLines": 7,
+      "lines": 71.43,
+      "instructions": 64.71,
+      "branches": 100.0,
+      "sourceBlob": "bcae801216dcf59edb9dc14dbdbaa2bfa9308076"
+    },
+    "src/main/java/ca/ontario/health/hcv/ValidateResponse.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a2b17424056e33533fe8aeb9811f893aea7e89c3"
+    },
+    "src/main/java/ca/ontario/health/hcv/package-info.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "138a6157955a84aef06080c0989c553a0e7cc515"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/ServletContextConfig.java": {
+      "executableLines": 4,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "afe27cb249088333d3e93f1025b9c810b5c225e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OAuthData.java": {
+      "executableLines": 20,
+      "lines": 80.0,
+      "instructions": 82.35,
+      "branches": 100.0,
+      "sourceBlob": "69f2c381598d1cacd4616b2a9ee2ea883b818464"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/OOBAuthorizationResponse.java": {
+      "executableLines": 5,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "b151f6caea43e1afef5a7db2e61f9371eefcaf7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuth1SignatureVerifier.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f555052c0aeeface3a6bfb1e239e93f3ab1c576e"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "refusalLineMappings": {},
+  "note": "release/2026.08 GPL-3.0-or-later relicensing: each source changed only in its licence comment line"
+}

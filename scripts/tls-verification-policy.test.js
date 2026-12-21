@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #3598: certificate verification may only be waived for a local target, or
 // by the dedicated ALLOW_UNVERIFIED_TLS variable -- never as a side effect of
 // ALLOW_NON_LOCAL_BASE_URL, and never as a literal `true` in a check.

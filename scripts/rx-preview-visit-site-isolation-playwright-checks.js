@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * On a multisite install the prescription print window preselects the clinic address of the
  * patient's own visit, after the day sheet opened another patient's visit (issue #4673).

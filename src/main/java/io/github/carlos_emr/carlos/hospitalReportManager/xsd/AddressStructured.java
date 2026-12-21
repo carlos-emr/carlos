@@ -1,32 +1,51 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlAccessType;
 import jakarta.xml.bind.annotation.XmlAccessorType;
 import jakarta.xml.bind.annotation.XmlElement;
+import jakarta.xml.bind.annotation.XmlSchemaType;
 import jakarta.xml.bind.annotation.XmlType;
 import jakarta.xml.bind.annotation.adapters.CollapsedStringAdapter;
 import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PostalZipCode;
 
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="address.structured", propOrder={"line1", "line2", "line3", "city", "countrySubdivisionCode", "postalZipCode"})
+
+/**
+ * An address split into up to three street lines, a city, a province or state (an ISO 3166-2
+ * subdivision code) and a postal or ZIP code.
+ */
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "address.structured", propOrder = {
+    "line1",
+    "line2",
+    "line3",
+    "city",
+    "countrySubdivisionCode",
+    "postalZipCode"
+})
 public class AddressStructured {
-    @XmlElement(name="Line1", required=true)
+
+    @XmlElement(name = "Line1", required = true)
     protected String line1;
-    @XmlElement(name="Line2")
+    @XmlElement(name = "Line2")
     protected String line2;
-    @XmlElement(name="Line3")
+    @XmlElement(name = "Line3")
     protected String line3;
-    @XmlElement(name="City")
+    @XmlElement(name = "City")
     protected String city;
-    @XmlElement(name="CountrySubdivisionCode")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "CountrySubdivisionCode")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String countrySubdivisionCode;
-    @XmlElement(name="PostalZipCode")
+    @XmlElement(name = "PostalZipCode")
     protected PostalZipCode postalZipCode;
 
     public String getLine1() {
-        return this.line1;
+        return line1;
     }
 
     public void setLine1(String value) {
@@ -34,7 +53,7 @@ public class AddressStructured {
     }
 
     public String getLine2() {
-        return this.line2;
+        return line2;
     }
 
     public void setLine2(String value) {
@@ -42,7 +61,7 @@ public class AddressStructured {
     }
 
     public String getLine3() {
-        return this.line3;
+        return line3;
     }
 
     public void setLine3(String value) {
@@ -50,7 +69,7 @@ public class AddressStructured {
     }
 
     public String getCity() {
-        return this.city;
+        return city;
     }
 
     public void setCity(String value) {
@@ -58,7 +77,7 @@ public class AddressStructured {
     }
 
     public String getCountrySubdivisionCode() {
-        return this.countrySubdivisionCode;
+        return countrySubdivisionCode;
     }
 
     public void setCountrySubdivisionCode(String value) {
@@ -66,10 +85,11 @@ public class AddressStructured {
     }
 
     public PostalZipCode getPostalZipCode() {
-        return this.postalZipCode;
+        return postalZipCode;
     }
 
     public void setPostalZipCode(PostalZipCode value) {
         this.postalZipCode = value;
     }
+
 }

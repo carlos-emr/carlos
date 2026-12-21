@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
@@ -179,6 +180,17 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             return IngestionPageSummary.EMPTY;
         }
         OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = hl7Parser.parse(hl7ResponsePayload);
+        String ackCode = parsed.acknowledgementCode().trim().toUpperCase(Locale.ROOT);
+        String qakCode = parsed.queryResponseStatus().trim().toUpperCase(Locale.ROOT);
+        if ("AE".equals(ackCode) || "AR".equals(ackCode)
+                || "AE".equals(qakCode) || "AR".equals(qakCode)) {
+            String errorCategory = ("AR".equals(ackCode) || "AR".equals(qakCode))
+                    ? "HL7_APP_REJECT" : "HL7_APP_ERROR";
+            throw new OlisTransportException(
+                    errorCategory,
+                    !ackCode.isEmpty() ? ackCode : qakCode,
+                    "OLIS HL7 polling response reported an application-level error");
+        }
         String targetProviderNo = (target != null
                 && OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(target.getScopeType())
                 && target.getProviderNo() != null && !target.getProviderNo().isBlank())
@@ -260,8 +272,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         String accessionNum = firstNonBlank(report.accessionNumber(), report.placerGroupNumber(), handler.getAccessionNum());
         String fillerOrderNum = firstNonBlank(report.fillerOrderNumber(), handler.getFillerOrderNumber(), accessionNum);
 
+        // Resolve patient first so version-chain lookups stay strictly scoped to the same patient and OLIS_HL7 source
+        MatchedPatient matchedPatient = resolvePatient(report.patient(), explicitDemographicNo);
+
         // Locate existing version chain (never overwriting or deleting prior versions)
-        List<Hl7TextInfo> existingVersions = findExistingVersionChain(accessionNum, fillerOrderNum);
+        List<Hl7TextInfo> existingVersions = findExistingVersionChain(
+                accessionNum, fillerOrderNum, matchedPatient.demographicNo(), handler.getHealthNum());
         List<Integer> priorLabNos = extractSortedLabNumbers(existingVersions);
 
         // Idempotent deduplication across the version chain
@@ -318,8 +334,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         info.setLabel(mergedLabel);
         hl7TextInfoDao.persist(info);
 
-        // 3. Match patient and persist PatientLabRouting with mandatory lab_type = "HL7" (#857)
-        MatchedPatient matchedPatient = resolvePatient(report.patient(), explicitDemographicNo);
+        // 3. Persist PatientLabRouting with mandatory lab_type = "HL7" (#857)
         int routedDemoNo = matchedPatient.demographicNo() != null
                 ? matchedPatient.demographicNo() : PatientLabRoutingDao.UNMATCHED;
         Date now = Date.from(clock.instant());
@@ -368,14 +383,15 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
     }
 
-    private List<Hl7TextInfo> findExistingVersionChain(String accessionNum, String fillerOrderNum) {
-        Map<Integer, Hl7TextInfo> byLabNo = new LinkedHashMap<>();
+    private List<Hl7TextInfo> findExistingVersionChain(
+            String accessionNum, String fillerOrderNum, Integer incomingDemographicNo, String incomingHin) {
+        Map<Integer, Hl7TextInfo> candidates = new LinkedHashMap<>();
         if (accessionNum != null && !accessionNum.isBlank()) {
             List<Hl7TextInfo> byAcc = hl7TextInfoDao.searchByAccessionNumber(accessionNum);
             if (byAcc != null) {
                 for (Hl7TextInfo item : byAcc) {
                     if (item != null && item.getLabNumber() > 0) {
-                        byLabNo.put(item.getLabNumber(), item);
+                        candidates.put(item.getLabNumber(), item);
                     }
                 }
             }
@@ -385,12 +401,56 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             if (byFiller != null) {
                 for (Hl7TextInfo item : byFiller) {
                     if (item != null && item.getLabNumber() > 0) {
-                        byLabNo.putIfAbsent(item.getLabNumber(), item);
+                        candidates.putIfAbsent(item.getLabNumber(), item);
                     }
                 }
             }
         }
-        return new ArrayList<>(byLabNo.values());
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        String normalizedIncomingHin = normalizeHin(incomingHin);
+        List<Hl7TextInfo> scoped = new ArrayList<>(candidates.size());
+        for (Hl7TextInfo candidate : candidates.values()) {
+            Hl7TextMessage stored = hl7TextMessageDao.find(candidate.getLabNumber());
+            if (stored == null || !LabType.OLIS_HL7.name().equals(stored.getType())) {
+                continue;
+            }
+            Integer existingDemo = resolveExistingPatient(candidate.getLabNumber());
+            if (!isSamePatientCandidate(incomingDemographicNo, normalizedIncomingHin, existingDemo, candidate.getHealthNumber())) {
+                continue;
+            }
+            scoped.add(candidate);
+        }
+        return scoped;
+    }
+
+    private static boolean isSamePatientCandidate(
+            Integer incomingDemo, String normalizedIncomingHin, Integer existingDemo, String existingHin) {
+        boolean hasIncomingDemo = incomingDemo != null && incomingDemo > 0;
+        boolean hasExistingDemo = existingDemo != null && existingDemo > 0;
+        if (hasIncomingDemo && hasExistingDemo) {
+            return incomingDemo.equals(existingDemo);
+        }
+        String normalizedExistingHin = normalizeHin(existingHin);
+        if (!normalizedIncomingHin.isEmpty() && !normalizedExistingHin.isEmpty()) {
+            return normalizedIncomingHin.equals(normalizedExistingHin);
+        }
+        return !hasIncomingDemo && !hasExistingDemo;
+    }
+
+    private static String normalizeHin(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        StringBuilder digits = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isDigit(c)) {
+                digits.append(c);
+            }
+        }
+        return digits.length() >= 10 ? digits.substring(0, 10) : digits.toString();
     }
 
     private static List<Integer> extractSortedLabNumbers(List<Hl7TextInfo> infos) {

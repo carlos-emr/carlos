@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * HL7 lab upload for merged patients (issue #3880), driven the way an operator does it: Inbox hub
  * ▸ HL7 Lab Upload (popup) ▸ choose a file and the CML lab type ▸ Upload.

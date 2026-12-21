@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const h=require('./playwright-harness'),{newOwnedMarker}=require('./owned-patient'),{throwawayLoginFixture}=require('./throwaway-login-fixture');
 const START='2031-03-03',END='2031-03-28';

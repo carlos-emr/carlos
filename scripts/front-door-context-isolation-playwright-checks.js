@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 // Issue #6679: verify the packaged nginx front door scopes proxying strictly to
 // /carlos while redirecting / and /favicon.ico and answering 404 on unknown

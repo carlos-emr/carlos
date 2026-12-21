@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Real nginx/ModSecurity/CRS regression checks for issues #4571--4575, the
 add-prevention free text of PR #4742, and the eForm signature data-URI

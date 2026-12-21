@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Inbox ▸ lab ▸ Print: the lab PDF's content against the HL7 result that was received.
  * User path: Schedule ▸ Inbox ▸ the lab's row (Inboxhub) ▸ the lab display popup ▸ Print (lab/CA/ALL/PrintPDF).

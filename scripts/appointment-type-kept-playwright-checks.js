@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * appointment-type-kept — issue #6921: the appointment Type menu dropped a type it did not list,
  * wrote "undefined" for its blank entry, and forgot the type chosen before a patient search.

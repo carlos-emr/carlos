@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Unit tests for the pure parts of scripts/phi-in-error-pages-playwright-checks.js: the leak detector,
 // the "did the application write this" classifier and the shape of the probe table. The live behaviour
 // (the answers a running install gives) is the check itself.

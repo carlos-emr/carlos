@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Run with "month", "center" or "simulation", then the two JSONL files in CARLOS, OSCAR order.
 'use strict';

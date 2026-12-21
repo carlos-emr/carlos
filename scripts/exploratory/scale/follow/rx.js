@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // A single draft changes from an integral daily course to a fractional
 // interval course. Follow the parser response into the card and saved row.

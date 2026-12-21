@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/schemaorg_apache_xmlbeans/system/sB2AF798ADE52EA1BCFFBCA28E4F3F101/TypeSystemHolder.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 42.86,
+    "instructions": 60.0,
+    "branches": 100.0,
+    "sourceBlob": "ea8e97df67c9ced417a0e9a2a71c999792fc721a"
+  },
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+}

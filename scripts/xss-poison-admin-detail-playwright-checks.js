@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Stored-markup walk of the Administration pages that list a stored value only after a further click.
 // User path: Schedule > Administration > Search/Edit/Delete Groups (own group);
 // Search/Edit Provider Records > search by provider number > the record; Report by Template > a template;

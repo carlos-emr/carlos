@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Focused regression for #4260; the full seven-form suite remains independently available.
 // Reuse every Palliative Care persistence/redisplay/revision assertion and force the saved
 // entry beyond the navbar's initial list using owned aliases of the same form table.

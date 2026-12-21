@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
  * Unit tests for src/main/webapp/share/javascript/provider_form_validations.js, the whole-number check on the
  * preference pages (consultation cut-off date, quick chart size, patient name length, Rx default quantity). The script

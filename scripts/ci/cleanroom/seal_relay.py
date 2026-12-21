@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Clean-Room v2 offline signing + unprivileged Rekor/TSA host timestamping relay (F2/F8).
 
 Top-level imports are 100% Python stdlib so this script can be mounted standalone inside a

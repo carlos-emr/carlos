@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * E-Chart print: what the Allergies, Preventions and Rx sections of the PDF say, against the chart's rows.
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ printer icon ▸ Allergies, Preventions and Rx icons ▸

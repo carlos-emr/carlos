@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Patient search results: does every sortable column header put the owned rows in order? (wave 7, search-sort)
  * User path: Schedule > Search > name search for the run tag > Search > each column header of the results table

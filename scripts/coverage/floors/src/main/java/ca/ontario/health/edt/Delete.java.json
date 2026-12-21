@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/edt/Delete.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 25.0,
+    "instructions": 21.43,
+    "branches": 0.0,
+    "sourceBlob": "91de54c074c20b7a4b5b29e538930c415b75a14c"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}
