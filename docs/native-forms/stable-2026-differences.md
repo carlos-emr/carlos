@@ -31,6 +31,10 @@ The standalone Guide III PDF in Stable is damaged. A separate pilot check uses t
 
 The [2009 pilot](../../scripts/native-forms-pilot/README.md) is separate from the shipping fallback and the 60-workflow catalogue. The Stable source directly demonstrates the binding errors in R01–R04. A source inspection and a live reproduction are different evidence. The first two BC visits only had zeros in the BC-specific fields. R08 uses a separate mixed-value visit on the Stable 2026 application and schema. The earlier 19.5036 experiment is historical only.
 
+In a separate Ontario trial, a birth-note edit in Stable 2026 also cleared family history and the last guide. A subsequent vaccine No selection left both OK and No selected. The original rows remained intact. The isolated CARLOS 2.0.0 pilot kept all 3,681 original cells through both appends, preserved unposted text and kept cereal and milk independent. Only the selected vaccine answer changed on the second save. Compare the ten screen views and four reports separately from this data check.
+
+For the same pilot, restoring to an empty MariaDB instance under the original database name preserved all 6,228 Ontario and 5,400 BC physical cells and all 6,135 projected cells per province. A renamed database changed the qualifiers in the view definition and failed the digest check. Use the original database name on a separate instance and verify the view and read-only triggers. These observations apply to the 2.0.0 pilot. The v1 profile release needs its own replay.
+
 ### BC Newborn
 
 | ID and scope | Stable observation | CARLOS correction and reason | Verification |

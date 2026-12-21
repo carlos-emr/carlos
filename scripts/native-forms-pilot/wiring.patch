@@ -26,7 +26,7 @@
 +            adapter.authorizeLegacyReport(actor, installed.get(), chart, source);
              return _ -> { throw new RehabSubmission.Stale(); };
          }
-         // A pre-installation visit-grid writer cannot persist the two supplemental notes.
+         // An editor opened before installation has no mounted release pin for this visit grid.
 --- a/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
 +++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
 @@ -242,6 +242,5 @@

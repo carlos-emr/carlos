@@ -1,6 +1,6 @@
 # Native form migration matrix
 
-**60 workflows have a candidate adapter. The [Rourke 2009 Ontario pilot](../../scripts/native-forms-pilot/README.md) runs separately. All 61 still require clinical review.** See the [implementation plan](implementation.md), [individual capability checks](capabilities.md) and [test results](verification.md). The chart names below are unchanged. Layout bindings include mirrors and repeated displays, and can differ from database column counts.
+**60 workflows have a candidate adapter. The [Rourke 2009 Ontario and BC pilot](../../scripts/native-forms-pilot/README.md) runs separately. All 61 still require clinical review.** See the [implementation plan](implementation.md), [individual capability checks](capabilities.md) and [test results](verification.md). The chart names below are unchanged. Layout bindings include mirrors and repeated displays, and can differ from database column counts.
 
 See the [release trials](release-trials.md) for actual writes, imports and source-specific limitations.
 
