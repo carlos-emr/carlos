@@ -233,7 +233,7 @@
                                     </tr>
                                     <tr>
                                         <th>2.</th>
-                                        <th colspan="4" class="question" id="walk-measured">Measured Walk (May use
+                                        <th colspan="4" class="question" id="walk-measured" lang="en">Measured Walk (May use
                                             walking aids)
                                         </th>
                                     </tr>
@@ -275,15 +275,16 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
                                         <td colspan="4">
+                                            <span hidden id="walk-measured-section"><fmt:message key="form.2MinWalk.section.measuredWalk"/></span>
                                             <label id="walk-comments-2-label" for="walk-comments-2"><fmt:message key="form.2MinWalk.stable.comments"/></label>
                                             <input type="text" size="80" id="walk-comments-2"
-                                                   name="Q2Cmt" aria-labelledby="walk-measured walk-comments-2-label"
+                                                   name="Q2Cmt" aria-labelledby="walk-measured-section walk-comments-2-label"
                                                    value="<%= FormPropertyEncoder.propAttr(props, "Q2Cmt") %>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <th>3.</th>
-                                        <th colspan="4" class="question" id="walk-stands">Chair Stands</th>
+                                        <th colspan="4" class="question" id="walk-stands" lang="en">Chair Stands</th>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
@@ -334,9 +335,10 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
                                         <td colspan="4">
+                                            <span hidden id="walk-stands-section"><fmt:message key="form.2MinWalk.section.chairStands"/></span>
                                             <label id="walk-comments-3-label" for="walk-comments-3"><fmt:message key="form.2MinWalk.stable.comments"/></label>
                                             <input type="text" size="80" id="walk-comments-3"
-                                                   name="Q3Cmt" aria-labelledby="walk-stands walk-comments-3-label"
+                                                   name="Q3Cmt" aria-labelledby="walk-stands-section walk-comments-3-label"
                                                    value="<%= FormPropertyEncoder.propAttr(props, "Q3Cmt") %>"/>
                                         </td>
                                     </tr>
