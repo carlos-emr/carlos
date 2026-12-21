@@ -74,19 +74,21 @@ class SigDocumentUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "Take 1 tab PO BID x 7 days",
-        "Take 1 tab PO BID x 7 days then stop",
-        "Take 1 tab PO BID x 7 days, then d/c.",
-        "Take 2 tabs PO BID x 7 days then 1 tab PO BID x 7 days",
-        "Take 2 tabs x 3 days then 1 tab x 3 days then stop",
-        "Take 2 tabs x 3 days followed by 1 tab x 3 days then 1/2 tab x 3 days",
-        "then stop",
-        "Rinse mouth then spit",
+        "Take 1 tab PO BID x 7 days | 1",
+        "Take 1 tab PO BID x 7 days then stop | 2",
+        "Take 1 tab PO BID x 7 days, then d/c. | 2",
+        "Take 2 tabs PO BID x 7 days then 1 tab PO BID x 7 days | 2",
+        "Take 2 tabs x 3 days then 1 tab x 3 days then stop | 3",
+        "Take 2 tabs x 3 days followed by 1 tab x 3 days then 1/2 tab x 3 days | 3",
+        "then stop | 2",
+        "Rinse mouth then spit | 1",
     })
-    void shouldAnswerTheSplittersTaperQuestions_forTheSameText(String administration) {
+    void shouldAnswerTheSplittersTaperQuestions_forTheSameText(String administration, int segments) {
         SigDocument doc = document(administration);
 
-        assertThat(doc.hasTaperJoin()).isEqualTo(splitter.hasTaperSeparator(administration));
+        assertThat(doc.steps()).hasSize(segments)
+                .extracting(SigStep::text).containsExactlyElementsOf(splitter.splitTaperSteps(administration));
+        assertThat(doc.hasTaperJoin()).isEqualTo(segments > 1);
         assertThat(doc.hasMultipleDosingSteps()).isEqualTo(splitter.hasMultipleDosingSteps(administration));
     }
 

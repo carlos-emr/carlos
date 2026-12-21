@@ -666,10 +666,10 @@ public final class SigLexer {
 
     /**
      * The tokens the lexer reads for {@code token}'s spelling without its closing full stop, where a
-     * clause or sentence ends at that full stop ({@code Apply 1 TOP.} before a new sentence). A
+     * sentence ends at that full stop ({@code Apply 1 TOP.} before a new sentence). A
      * dotted abbreviation the lexer also knows without the stop ({@code O.U}, {@code b.i.d}) keeps
      * what this pass read it as; any other spelling ({@code TOP}, {@code a.m}) is read again alone,
-     * as the words of a clause that ends there are, with no context: every dotted eye abbreviation,
+     * as the words of a sentence that ends there are, with no context: every dotted eye abbreviation,
      * the only spelling the context decides, is known without its stop, so none is read again.
      *
      * @param token SigToken a token whose text ends with a full stop, and has a character before it

@@ -252,29 +252,6 @@ public final class DoseConditionParser {
         return condition != null && hasSchedule(text.substring(condition.end(), end).replace(')', ' '));
     }
 
-    /**
-     * Returns {@code true} when {@code slice} holds a hold or a dose change that a negation governs
-     * ({@code do not skip doses}, {@code never take an extra tablet}): counselling, not a dose.
-     *
-     * @param slice String one clause
-     * @return boolean {@code true} when a negated hold or dose change is written
-     */
-    boolean hasNegatedHoldOrModification(String slice) {
-        Matcher hold = HOLD_VERB.matcher(slice);
-        while (hold.find()) {
-            if (isNegatedClausePrefix(slice, hold.start(), false)) {
-                return true;
-            }
-        }
-        Matcher mod = DOSE_MODIFICATION.matcher(slice);
-        while (mod.find()) {
-            if (isNegatedClausePrefix(slice, mod.start(), true)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private TextSpan findDoseHold(String text, int start, int end) {
         Matcher verb = HOLD_VERB.matcher(text).region(start, end);
         Matcher terminal = HOLD_TERMINAL.matcher(text);

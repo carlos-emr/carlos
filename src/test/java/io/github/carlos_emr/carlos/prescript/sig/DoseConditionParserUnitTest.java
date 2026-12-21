@@ -164,14 +164,4 @@ class DoseConditionParserUnitTest {
         assertThat(conditions.hasConditionalRate(conditional, 0, conditional.length())).isTrue();
         assertThat(conditions.hasConditionalRate(advice, 0, advice.length())).isFalse();
     }
-
-    @Test
-    void shouldReportNegatedHoldOrModification_onlyWhenANegationGovernsIt() {
-        for (String counselling : List.of("Do not skip doses.", "Never take an extra tablet.", "Do not chew or split the dose in half")) {
-            assertThat(conditions.hasNegatedHoldOrModification(counselling)).as(counselling).isTrue();
-        }
-        for (String active : List.of("Skip the next dose.", "Double the dose if symptoms worsen.", "Take 1 tab daily")) {
-            assertThat(conditions.hasNegatedHoldOrModification(active)).as(active).isFalse();
-        }
-    }
 }

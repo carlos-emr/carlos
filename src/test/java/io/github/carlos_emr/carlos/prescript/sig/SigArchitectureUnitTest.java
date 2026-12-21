@@ -81,7 +81,7 @@ class SigArchitectureUnitTest {
     private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
     /** The segmentation questions a document answers once: a call of any of them, by name. */
     private static final Pattern SEGMENTATION_CALL = Pattern.compile("\\b(administrationText|splitTaperSteps"
-            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak)\\s*+\\(");
+            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|firstSentenceBreak)\\s*+\\(");
     /** A call that lexes a text: the lexer itself, or a method that lexes for its caller, by name. */
     private static final Pattern LEXING_CALL =
             Pattern.compile("\\b(tokenize|lexed|withoutClosingStop)\\s*+\\(");
@@ -274,9 +274,9 @@ class SigArchitectureUnitTest {
             Map.entry("SigLexer.java#tokenize calls tokenize x1", "the one-argument overload, which hands its"
                     + " input to the two-argument one with no context"),
             Map.entry("SigLexer.java#withoutClosingStop calls tokenize x1", "a dotted spelling without the full"
-                    + " stop that ends its clause (TOP. before a new sentence), as the clause alone reads it"),
+                    + " stop that ends its sentence (TOP. before a new sentence), as the sentence alone reads it"),
             Map.entry("SigClauseSplitter.java#tokensIn calls withoutClosingStop x1", "a token of the document"
-                    + " whose closing full stop ends the clause or sentence that holds it"));
+                    + " whose closing full stop ends the sentence that holds it"));
 
     /**
      * Lexing happens only at the pinned places, each with the number of calls listed. Comments,
