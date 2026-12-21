@@ -535,7 +535,7 @@
 
                     <table width="100%" border="1" cellspacing="0" cellpadding="0">
                         <tr>
-                            <td width="15%" nowrap><fmt:message key='form.bcnewborn.dateDone'/><br>
+                            <td style="width: 15%; white-space: nowrap"><fmt:message key='form.bcnewborn.dateDone'/><br>
                                 &nbsp;&nbsp;&nbsp;dd/mm/yyyy
                             </td>
                             <td rowspan="2" valign="bottom"><input type="checkbox"
@@ -943,7 +943,7 @@
                             </td>
                         </tr>
                         <tr>
-                            <td width="20%"><fmt:message key='form.bcnewborn.generalAppearance'/></td>
+                            <td style="width: 20%"><fmt:message key='form.bcnewborn.generalAppearance'/></td>
                             <td width="8%"><fmt:message key='form.bcnewborn.normal'/><br>
                                 <input type="checkbox" name="ar2_13Normal1"
                                         <%= props.getProperty("ar2_13Normal1", "") %> @oscar.formDB

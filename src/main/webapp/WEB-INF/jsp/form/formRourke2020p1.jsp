@@ -188,8 +188,8 @@
                            value="<carlos:encode value='<%= props.getProperty("c_fsa", "") %>' context="htmlAttribute"/>">
                 </p>
                 <p>
-                    <fmt:message key="encounter.formRourke1.msgStartOfPregnancy"/>:
-                    <input type="text" id="c_startOfGestation" name="c_startOfGestation" size="6" maxlength="10"
+                    <span id="c_startOfGestationLabel"><fmt:message key="encounter.formRourke1.msgStartOfPregnancy"/></span>:
+                    <input type="text" id="c_startOfGestation" name="c_startOfGestation" size="6" maxlength="10" aria-labelledby="c_startOfGestationLabel"
                            value="<carlos:encode value='<%= props.getProperty("c_startOfGestation", "") %>' context="htmlAttribute"/>">
                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="c_startOfGestation_cal">
                     &nbsp;&nbsp; <fmt:message key="encounter.formRourke1.msgLenght"/>:
