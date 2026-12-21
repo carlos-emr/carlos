@@ -415,25 +415,29 @@
                 <label for="issue-check-${status.index}"><c:out value="${cbb.issueDisplay.description}"/></label>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.acute" ${disabled ? 'disabled' : ''}>
+                <label for="issue-acute-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Acute"/></label>
+                <select id="issue-acute-${status.index}" name="issueCheckList[${status.index}].issueDisplay.acute" ${disabled ? 'disabled' : ''}>
                     <option value="acute" ${cbb.issueDisplay.acute eq 'acute' ? 'selected' : ''}>acute</option>
                     <option value="chronic" ${cbb.issueDisplay.acute eq 'chronic' ? 'selected' : ''}>chronic</option>
                 </select>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.certain" ${disabled ? 'disabled' : ''}>
+                <label for="issue-certain-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Certain"/></label>
+                <select id="issue-certain-${status.index}" name="issueCheckList[${status.index}].issueDisplay.certain" ${disabled ? 'disabled' : ''}>
                     <option value="certain" ${cbb.issueDisplay.certain eq 'certain' ? 'selected' : ''}>certain</option>
                     <option value="uncertain" ${cbb.issueDisplay.certain eq 'uncertain' ? 'selected' : ''}>uncertain</option>
                 </select>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.major" ${disabled ? 'disabled' : ''}>
+                <label for="issue-major-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Major"/></label>
+                <select id="issue-major-${status.index}" name="issueCheckList[${status.index}].issueDisplay.major" ${disabled ? 'disabled' : ''}>
                     <option value="major" ${cbb.issueDisplay.major eq 'major' ? 'selected' : ''}>major</option>
                     <option value="not major" ${cbb.issueDisplay.major eq 'not major' ? 'selected' : ''}>not major</option>
                 </select>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.resolved" ${disabled ? 'disabled' : ''}>
+                <label for="issue-resolved-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Resolved"/></label>
+                <select id="issue-resolved-${status.index}" name="issueCheckList[${status.index}].issueDisplay.resolved" ${disabled ? 'disabled' : ''}>
                     <option value="resolved" ${cbb.issueDisplay.resolved eq 'resolved' ? 'selected' : ''}>resolved</option>
                     <option value="unresolved" ${cbb.issueDisplay.resolved eq 'unresolved' ? 'selected' : ''}>unresolved</option>
                 </select>
@@ -526,13 +530,13 @@
             </tr>
 
             <tr>
-                <td class="fieldTitle"><fmt:message key="casemanagementEntry.Sign"/></td>
-                <td class="fieldValue"><input type="checkbox" name="sign" onchange="setChangeFlag(true);"/></td>
+                <td class="fieldTitle"><label for="caseNote-sign"><fmt:message key="casemanagementEntry.Sign"/></label></td>
+                <td class="fieldValue"><input type="checkbox" id="caseNote-sign" name="sign" onchange="setChangeFlag(true);"/></td>
             </tr>
 
             <tr>
-                <td class="fieldTitle"><fmt:message key="casemanagementEntry.includecheckedissuesinnote"/></td>
-                <td class="fieldValue"><input type="checkbox" name="includeIssue" onchange="setChangeFlag(true);"/></td>
+                <td class="fieldTitle"><label for="caseNote-includeIssue"><fmt:message key="casemanagementEntry.includecheckedissuesinnote"/></label></td>
+                <td class="fieldValue"><input type="checkbox" id="caseNote-includeIssue" name="includeIssue" onchange="setChangeFlag(true);"/></td>
             </tr>
 
 
