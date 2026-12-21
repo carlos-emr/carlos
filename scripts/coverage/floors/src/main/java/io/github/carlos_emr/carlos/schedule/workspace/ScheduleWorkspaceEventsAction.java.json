@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceEventsAction.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "84c307c421f828890ed5df242766b38b3dd1e326"
+    "sourceBlob": "5bbaaf924ab09d7cadf87447dbf13e5c1f0a67b0"
   },
-  "evidenceSha256": "9b6eb190c1970bdb53ccf5b83aca466d66d3ac95ac3ed740c17b89bcc25faa7a"
+  "evidenceSha256": "a9a3166185d8da6a0173006ca298ade5c2835a8c51cd8b51ec7f7074ec3e3bd2"
 }
