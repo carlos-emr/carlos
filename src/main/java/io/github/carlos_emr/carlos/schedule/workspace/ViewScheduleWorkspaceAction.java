@@ -91,7 +91,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         if (site != null && multisites) {
             List<Site> offered = SiteChoice.offeredSites(siteDao, page.providerNo(),
                     SiteChoice.hasAccessPrivacy(securityInfoManager, page.loggedInInfo()));
-            session.setAttribute(SITE_SELECTED, SiteChoice.offeredOrNull(site, offered)); // nosemgrep: tainted-session-from-http-request -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            session.setAttribute(SITE_SELECTED, SiteChoice.offeredOrNull(site, offered)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
         }
         String contextPath = request.getContextPath();
         ScheduleWorkspaceViewModel model = assembler.assemble(page, ScheduleWorkspaceEventsAction.viewContext(request),

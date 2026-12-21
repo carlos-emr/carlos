@@ -82,7 +82,8 @@ function excuse(recorder, response, status, mark) {
   }
   for (let i = recorder.consoleIssues.length - 1; i >= mark.console; i--) {
     const entry = recorder.consoleIssues[i];
-    if (new RegExp(`status of ${status}\\b`).test(entry.text)) recorder.consoleIssues.splice(i, 1);
+    const statuses = Array.from(entry.text.matchAll(/status of (\d{3})\b/g), match => Number(match[1]));
+    if (statuses.includes(status)) recorder.consoleIssues.splice(i, 1);
   }
 }
 

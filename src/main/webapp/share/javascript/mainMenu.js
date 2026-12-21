@@ -304,6 +304,36 @@ function runMainMenuAction(entry) {
     }
 }
 
+/**
+ * The page this menu was drawn on, read once: every entry is resolved against it.
+ */
+var mainMenuPage = (function() {
+    try {
+        return new window.URL(window.location.href);
+    } catch (unreadablePage) {
+        return null;
+    }
+})();
+
+/**
+ * A menu entry's address as a path on this site, or null. mainMenu.jsp builds every
+ * data-menu-url from the context path, so an address that leaves this origin or uses a scheme
+ * other than http(s), such as javascript:, can only be a tampered entry: it is refused, never
+ * followed or opened.
+ */
+function mainMenuOwnPage(text) {
+    if (!text || !mainMenuPage) {
+        return null;
+    }
+    try {
+        var address = new window.URL(text, mainMenuPage.href);
+        if ((address.protocol === 'https:' || address.protocol === 'http:') && address.origin === mainMenuPage.origin) {
+            return address.pathname + address.search + address.hash;
+        }
+    } catch (unreadableEntry) { /* An entry whose address cannot be read is not opened. */ }
+    return null;
+}
+
 function handleMainMenuClick(event) {
     var target = event.target;
     if (!target || typeof target.closest !== 'function') {
@@ -319,7 +349,10 @@ function handleMainMenuClick(event) {
         runMainMenuAction(entry);
         return;
     }
-    var url = entry.getAttribute('data-menu-url');
+    var url = mainMenuOwnPage(entry.getAttribute('data-menu-url'));
+    if (!url) {
+        return;
+    }
     if (entry.hasAttribute('data-menu-section')) {
         openScheduleMenuSection(url, function(u) { openMainMenuEntry(entry, u); }, event);
     } else {

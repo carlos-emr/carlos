@@ -108,7 +108,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
                 return NONE;
             }
             selectedSite = chosen;
-            session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
         }
 
         String currentGroup = settings.myGroupNo();
@@ -123,11 +123,11 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             if (securityInfoManager.hasPrivilege(loggedInInfo, "_pref", SecurityInfoManager.WRITE, null)) {
                 ProviderPreference preference = contextPersister.saveGroup(providerNo, stored);
                 // The legacy pages read the session copy: keep it in step, as the legacy selector does.
-                session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference); // nosemgrep: tainted-session-from-http-request -- the DAO-stored preference row, holding only a value the selector offered
+                session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the DAO-stored preference row, holding only a value the selector offered
                 session.removeAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP);
                 persisted = true;
             } else {
-                session.setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, stored); // nosemgrep: tainted-session-from-http-request -- only a value the caller's selector offered (offeredGroup)
+                session.setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, stored); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a value the caller's selector offered (offeredGroup)
                 persisted = false;
             }
             currentGroup = stored;

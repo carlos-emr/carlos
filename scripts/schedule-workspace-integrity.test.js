@@ -55,7 +55,10 @@ test('a view may not link a file outside the workspace and FullCalendar assets',
 test('refresh adds and corrects SRI values and leaves a pinned view unchanged', () => {
   const link = '<script src="' + CONTEXT + '/' + CORE + '"></script>';
   const pinned = refresh('view', link);
-  assert.equal(pinned, '<script src="' + CONTEXT + '/' + CORE + '" integrity="' + integrity(CORE) + '"></script>');
+  // The pin is the file's digest, added right after the address; nothing else in the tag changes.
+  assert.equal(pinned.replace(/ integrity="[^"]*"/, ''), link);
+  assert.equal(/ integrity="([^"]*)"/.exec(pinned)[1], integrity(CORE));
+  assert.equal(pinned.indexOf(' integrity='), link.indexOf('></script>'));
   assert.match(pinned, /integrity="sha384-[A-Za-z0-9+/]{64}"/);
   assert.equal(refresh('view', pinned), pinned);
   const stale = pinned.replace(/sha384-[^"]+/, 'sha384-stale');

@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -157,10 +159,9 @@ public class ScheduleAppointmentComposer {
             }
             String roster = demographic.getRosterStatus() == null ? "" : demographic.getRosterStatus();
             String rosterTitle = messages.get("provider.appointmentProviderAdminDay.rosterMsg", "Roster Status:") + " " + roster;
-            if ("FS".equalsIgnoreCase(roster)) {
-                badges.add(new BadgeDto("feeForService", "$", rosterTitle));
-            } else if ("NR".equalsIgnoreCase(roster) || "PL".equalsIgnoreCase(roster)) {
-                badges.add(new BadgeDto("notRostered", "#", rosterTitle));
+            BadgeDto rosterBadge = rosterBadge(roster, rosterTitle);
+            if (rosterBadge != null) {
+                badges.add(rosterBadge);
             }
         }
         if (!prevention.isEmpty()) {
@@ -367,6 +368,25 @@ public class ScheduleAppointmentComposer {
             return "";
         }
         return PREVENTION_ENTRY.matcher(raw).replaceAll("$1\n").strip();
+    }
+
+    /**
+     * The legacy day sheet's roster marker: {@code $} for fee for service ({@code FS}), {@code #}
+     * for not rostered ({@code NR}) or palliative ({@code PL}), compared without case as there.
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value
+    // (roster status code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of an internal/domain value "
+                    + "(roster status code); not a security or authorization decision")
+    private static BadgeDto rosterBadge(String roster, String title) {
+        if ("FS".equalsIgnoreCase(roster)) {
+            return new BadgeDto("feeForService", "$", title);
+        }
+        if ("NR".equalsIgnoreCase(roster) || "PL".equalsIgnoreCase(roster)) {
+            return new BadgeDto("notRostered", "#", title);
+        }
+        return null;
     }
 
     private static boolean birthday(Demographic demographic, LocalDate date) {

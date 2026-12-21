@@ -53,8 +53,14 @@ function assetOf(view, url) {
   return path;
 }
 
+/** The address attribute each pinned tag carries; a fixed pattern per attribute. */
+const ADDRESS = {src: /\ssrc="([^"]+)"/, href: /\shref="([^"]+)"/};
+
 function pin(view, tag, attribute) {
-  const url = tag.match(new RegExp('\\s' + attribute + '="([^"]+)"'))?.[1];
+  if (!Object.hasOwn(ADDRESS, attribute)) {
+    throw new Error('unknown address attribute ' + attribute);
+  }
+  const url = tag.match(ADDRESS[attribute])?.[1];
   if (!url) {
     throw new Error(view + ' contains an inline script or a link without ' + attribute);
   }
@@ -73,14 +79,15 @@ function refresh(view, source) {
   if (/<%(?![@-])/.test(source)) {
     throw new Error(view + ' contains a scriptlet');
   }
-  let result = source.replace(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi, (tag, body) => {
+  // An end tag may carry anything up to its '>' (</script foo>): the HTML parser still ends there.
+  let result = source.replace(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi, (tag, body) => {
     if (body.trim() !== '') {
       throw new Error(view + ' contains an inline script');
     }
     const open = tag.slice(0, tag.indexOf('>') + 1);
     return pin(view, open, 'src') + tag.slice(open.length);
   });
-  if (/<script\b(?![^>]*>[\s\S]*?<\/script\s*>)/i.test(result)) {
+  if (/<script\b(?![^>]*>[\s\S]*?<\/script\b[^>]*>)/i.test(result)) {
     throw new Error(view + ' contains an unclosed script tag');
   }
   result = result.replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi, tag => pin(view, tag, 'href'));

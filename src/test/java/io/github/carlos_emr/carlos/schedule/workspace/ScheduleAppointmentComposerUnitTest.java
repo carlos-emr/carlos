@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
@@ -325,6 +326,40 @@ class ScheduleAppointmentComposerUnitTest {
 
             assertThat(event.badges()).extracting(BadgeDto::kind, BadgeDto::text)
                     .containsExactly(org.assertj.core.groups.Tuple.tuple("notRostered", "#"));
+        }
+
+        @ParameterizedTest(name = "{0} gives {1}")
+        @CsvSource({"fs, feeForService, $", "Fs, feeForService, $", "PL, notRostered, #", "pl, notRostered, #",
+                "nr, notRostered, #"})
+        @DisplayName("reads the roster status without case, as the legacy day sheet does")
+        void shouldMarkRosterStatus_withoutCase(String roster, String kind, String text) {
+            Demographic demographic = patient();
+            demographic.setRosterStatus(roster);
+            demographic.setVer("FAKE");
+            ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, demographic), Map.of(), Map.of(), Map.of(),
+                    Map.of(), Map.of(), List.of());
+
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
+                    dayContext(settings().build(), ALL_RIGHTS, data));
+
+            assertThat(event.badges()).extracting(BadgeDto::kind, BadgeDto::text)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(kind, text));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"RO", "TE", "", "FSX"})
+        @DisplayName("gives no roster marker for any other roster status")
+        void shouldOmitRosterMarker_forOtherRosterStatus(String roster) {
+            Demographic demographic = patient();
+            demographic.setRosterStatus(roster);
+            demographic.setVer("FAKE");
+            ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, demographic), Map.of(), Map.of(), Map.of(),
+                    Map.of(), Map.of(), List.of());
+
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
+                    dayContext(settings().build(), ALL_RIGHTS, data));
+
+            assertThat(event.badges()).isEmpty();
         }
 
         @Test

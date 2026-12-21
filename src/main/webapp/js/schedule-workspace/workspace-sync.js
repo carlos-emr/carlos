@@ -88,8 +88,11 @@
       }
       if (tag === 'img') {
         var src = child.getAttribute('src') || '';
+        // Only the clinic's own /images/<name> files: a relative ../images/ address, or the same
+        // path under this context. A prefix check, not a pattern built from the context path.
+        var ownImages = (contextPath || '') + '/images/';
         var image = /^\.\.\/images\/[\w.-]+$/.test(src) ? (contextPath || '') + src.substring(2)
-          : (new RegExp('^' + (contextPath || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/images/[\\w.-]+$').test(src) ? src : '');
+          : (src.indexOf(ownImages) === 0 && /^[\w.-]+$/.test(src.substring(ownImages.length)) ? src : '');
         if (image) {
           var img = doc.createElement('img');
           img.src = image;

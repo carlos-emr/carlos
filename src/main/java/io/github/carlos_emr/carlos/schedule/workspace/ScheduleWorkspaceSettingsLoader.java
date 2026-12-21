@@ -15,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
@@ -78,6 +80,11 @@ public class ScheduleWorkspaceSettingsLoader {
      * @return the provider's settings, never {@code null}
      */
     @Transactional(readOnly = true)
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value
+    // (clinic configuration flag); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of an internal/domain value "
+                    + "(clinic configuration flag); not a security or authorization decision")
     public ScheduleWorkspaceSettings load(String providerNo) {
         ProviderPreference stored = providerPreferenceDao.find(providerNo);
         ProviderPreference preference = stored != null ? stored : new ProviderPreference();
@@ -185,6 +192,11 @@ public class ScheduleWorkspaceSettingsLoader {
     }
 
     /** {@code CarlosProperties.isPropertyActive}: true, yes or on. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value
+    // (clinic configuration flag); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of an internal/domain value "
+                    + "(clinic configuration flag); not a security or authorization decision")
     private boolean active(String key) {
         String value = property(key, "").toLowerCase(Locale.ROOT);
         return "true".equals(value) || "yes".equals(value) || "on".equals(value);

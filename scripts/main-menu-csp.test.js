@@ -48,7 +48,9 @@ const LEGACY = {
 
 /** Every anchor in the menu that names a destination, with its data-menu-* attributes. */
 function menuEntries() {
-  const anchors = markup.match(/<a\b(?:<%[\s\S]*?%>|<fmt:[^>]*\/>|\$\{[^}]*\}|[^>])*>/gi) || [];
+  // Each alternative starts differently ('<%', '<fmt:', '${', a lone '<' or '$', anything else),
+  // so a long tag is read one way only and the match cannot backtrack exponentially.
+  const anchors = markup.match(/<a\b(?:<%[\s\S]*?%>|<fmt:[^>]*\/>|\$\{[^}]*\}|\$(?!\{)|<(?!%|fmt:)|[^>$<])*>/gi) || [];
   return anchors.filter(tag => /\sdata-menu-url=/.test(tag)).map(tag => {
     const attributes = {};
     for (const [, name, value] of tag.matchAll(/\s(data-menu-[\w-]+)(?:="([^"]*)")?/g)) {
@@ -63,7 +65,7 @@ function menuEntries() {
 test('the menu has no inline event handler, javascript: address or inline script', () => {
   assert.doesNotMatch(markup, /\son[a-z]+\s*=/i, 'inline event handlers are refused by script-src-attr');
   assert.doesNotMatch(markup, /javascript:/i, 'javascript: addresses are refused by script-src');
-  const scripts = withoutComments.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || [];
+  const scripts = withoutComments.match(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi) || [];
   assert.equal(scripts.length, 1, 'the menu links exactly one script');
   assert.match(scripts[0], /^<script src="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/share\/javascript\/mainMenu\.js" integrity="sha384-[A-Za-z0-9+/=]+"/);
   assert.match(scripts[0], />\s*<\/script>$/, 'the menu script has no inline body');
@@ -221,6 +223,22 @@ test('clicks that are not on a menu entry are left alone', () => {
   assert.equal(menu.click({'data-menu-url': '/carlos/x', 'data-menu-popup': 'page2'}, {inMenu: false})
     .defaultPrevented, false);
   assert.deepEqual(menu.calls, []);
+});
+
+test('an entry whose address leaves this site is neither followed nor opened', () => {
+  for (const scheduleNav of [true, false]) {
+    const menu = loadMainMenu({scheduleNav});
+    const before = menu.sandbox.location.href;
+    for (const url of ['javascript:alert(1)', 'https://elsewhere.invalid/carlos/tickler/ViewTicklerMain',
+      '//elsewhere.invalid/carlos/x', 'data:text/html,<p>x</p>', '']) {
+      const event = menu.click({'data-menu-url': url, 'data-menu-section': '', 'data-menu-popup': 'page2',
+        'data-menu-window': 'ticklerPage'});
+      assert.equal(event.defaultPrevented, true, 'the placeholder href is still not followed: ' + url);
+    }
+    assert.equal(menu.sandbox.location.href, before);
+    assert.deepEqual(menu.calls, []);
+    assert.deepEqual(menu.opened, []);
+  }
 });
 
 test('the menu binds its click handler once', () => {
