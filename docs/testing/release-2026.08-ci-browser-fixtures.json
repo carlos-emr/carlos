@@ -137,7 +137,7 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "28fcd4c733a3ae9495f235ef66ccee2b3986a54ae83803c2e88318d7c6eac18c",
+      "sourceSha256": "ff6593e3709fd27506d9a665a87ebfc37d47273314b752ec23cdc28d25177743",
       "minimumAssertions": 86
     },
     {

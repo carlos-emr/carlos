@@ -58,7 +58,7 @@ const vm = require('node:vm');
 const webInf = path.join(__dirname, '../src/main/webapp/WEB-INF');
 const read = name => fs.readFileSync(path.join(webInf, name), 'utf8');
 const tag = read('tags/legacyRourkeAge.tag');
-const cycle = tag.match(/<script\b[^>]*>([\s\S]*?)<\/script>/)[1];
+const cycle = tag.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i)[1];
 const unitNames = ['day', 'week', 'month', 'year'];
 
 function agePages(edition) {

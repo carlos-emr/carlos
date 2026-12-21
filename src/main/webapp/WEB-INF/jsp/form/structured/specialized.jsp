@@ -21,6 +21,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="frame" value="${requestScope.nativePage}"/>
 <!doctype html>
@@ -96,9 +97,7 @@
     </form>
     <c:if test="${frame.formClass() eq 'VTForm'}">
         <div id="encounterFormRecovery" class="alert alert-warning" role="alert" hidden>
-            <fmt:bundle basename="oscarResources">
-                <label for="encounterFormReference"><fmt:message key="encounter.formSaved.copyReference"/></label>
-            </fmt:bundle>
+            <label for="encounterFormReference"><fmt:message key="encounter.formSaved.copyReference"/></label>
             <textarea id="encounterFormReference" readonly></textarea>
         </div>
     </c:if>
