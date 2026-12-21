@@ -183,6 +183,15 @@ async function workflow(s) {
     return page;
   }
   let viewBodyProblem = null;
+  // The message view prints #print_helper and hides the on-screen viewer; read it as print media lays it out.
+  async function printedBody(page) {
+    await page.emulateMedia({ media: 'print' });
+    try {
+      return (await page.locator('#print_helper').innerText()).replace(/\s+/g, ' ').trim();
+    } finally {
+      await page.emulateMedia({ media: null });
+    }
+  }
   async function send(inbox, subjectText, bodyText) {
     await inbox.locator('#subject').fill(subjectText);
     const editor = inbox.locator('.toastui-editor-ww-container .ProseMirror').first();
@@ -222,6 +231,9 @@ async function workflow(s) {
     if (!shownBody.includes(body.replace(/\s+/g, ' '))) {
       viewBodyProblem = `body: the message view shows the typed text "${T.entity}" differently (typed: ${body}; shown: ${shownBody.slice(0, body.length + 20)}); the stored markdown body is rendered, so a literal entity is decoded`;
     }
+    // The printed copy must say what the screen says: not the stored Markdown, with its escapes (#7455 review).
+    const printed = await printedBody(box);
+    h.assert(printed.includes(body.replace(/\s+/g, ' ')), `The printed message does not show the body as typed (printed: ${printed.slice(0, body.length + 40)})`);
     await leave(box);
   });
 
@@ -245,6 +257,8 @@ async function workflow(s) {
     await ui.clickAndAwaitReload(box, link, { required: false });
     const view = (await box.locator('#viewer').innerText()).replace(/\s+/g, ' ').trim();
     h.assert(view.includes(shownText), `The message view does not decode an eForm's HTML-encoded body (shown: ${view.slice(0, 120)})`);
+    const printed = await printedBody(box);
+    h.assert(printed.includes(shownText), `The printed message does not decode an eForm's HTML-encoded body (printed: ${printed.slice(0, 120)})`);
     await leave(box);
   });
 

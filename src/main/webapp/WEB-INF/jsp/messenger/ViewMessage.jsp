@@ -732,6 +732,13 @@ function fmtOscarMsg() {
                 return DOMPurify.sanitize(html);
             }
         });
+        // Print the text the viewer shows, not the stored Markdown: the compose page escapes
+        // characters such as "&" with a backslash and the viewer removes
+        // that escape again. The server-rendered body stays as the fallback if this fails.
+        var rendered = document.querySelector('#viewer .toastui-editor-contents');
+        if (rendered) {
+            document.getElementById('print_helper').textContent = rendered.innerText;
+        }
     } catch (e) {
         console.error('Toast UI viewer failed to initialize:', e);
         document.getElementById('msgBody').style.display = '';
