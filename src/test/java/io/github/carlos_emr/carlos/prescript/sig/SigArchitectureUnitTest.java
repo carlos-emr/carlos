@@ -81,8 +81,7 @@ class SigArchitectureUnitTest {
     private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
     /** The segmentation questions a document answers once: a call of any of them, by name. */
     private static final Pattern SEGMENTATION_CALL = Pattern.compile("\\b(administrationText|splitTaperSteps"
-            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak"
-            + "|dispensedCourseStart)\\s*+\\(");
+            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak)\\s*+\\(");
     /** A call that lexes a text: the lexer itself, or a method that lexes for its caller, by name. */
     private static final Pattern LEXING_CALL =
             Pattern.compile("\\b(tokenize|lexed|clauseTokens|withoutClosingStop)\\s*+\\(");
@@ -218,11 +217,8 @@ class SigArchitectureUnitTest {
      * are the questions a parse still asks of a text no document holds: a taper step with its
      * blanks set aside or with an inherited route ({@code inheritTaperContext}, {@code readTaper},
      * {@code eyeSitesOf}), and the dosing clause after the frequency a parse read
-     * ({@code parseSingleStep}), and the sentences of that clause after the first, which the residual
-     * number check walks once to set aside a note sentence no parser read from ({@code unreadNumbers}),
-     * and, once a number is left over, where the administration text set a dispensing schedule aside,
-     * whose course belongs to the supply note ({@code dispensedCourse}).
-     * A new caller, in any class or any method, fails here until it is reviewed and listed.
+     * ({@code parseSingleStep}). A new caller, in any class or any method, fails here until it is
+     * reviewed and listed.
      */
     private static final Map<String, Set<String>> SIG_PARSER_SEGMENTATION = Map.of(
             "document", Set.of("administrationText", "splitTaperSteps", "dosingClause", "splitClauses"),
@@ -232,8 +228,6 @@ class SigArchitectureUnitTest {
             "inheritTaperContext", Set.of("dosingClause"),
             "readTaper", Set.of("dosingClause"),
             "parseSingleStep", Set.of("dosingClause"),
-            "unreadNumbers", Set.of("firstSentenceBreak"),
-            "dispensedCourse", Set.of("dispensedCourseStart"),
             "clauseTokens", Set.of("clauseSpans"));
 
     /**
@@ -371,8 +365,7 @@ class SigArchitectureUnitTest {
             Map.entry("SigClauseSplitter", Set.of("DoseConditionParser", "DailyLimitParser")));
     private static final Set<String> COMPONENTS = Set.of(
             "SigParser", "SigLexer", "SigClauseSplitter", "ScheduleParser", "DoseParser", "RouteResolver",
-            "EyeSiteResolver", "DoseConditionParser", "DailyLimitParser", "DispenseCountParser", "DispenseCalculator",
-            "ResidualNumberValidator");
+            "EyeSiteResolver", "DoseConditionParser", "DailyLimitParser", "DispenseCountParser", "DispenseCalculator");
     /** Words that only a word list holds: a route code, a frequency code, a dose unit and a number word. */
     private static final Set<String> LISTED_WORDS = Set.of("po", "bid", "tab", "one");
 

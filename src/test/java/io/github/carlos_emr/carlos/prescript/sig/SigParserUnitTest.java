@@ -743,15 +743,13 @@ class SigParserUnitTest {
 
     // Fix round 2 of #7327: the base parser blanked the round brackets of the dosing text before it
     // read a lower-case "ou" between two amounts as "or" for the route, and only there; every other
-    // reading (the sites counted, the save blocker) kept the eye site. Two rows leave a number no
-    // parser read (the "1/2" of "1/2 ou (28)"; the "(1)" and the dose of "(1) ou 2 drops"), so no
-    // site is offered for a suggestion (rule R8): their steps still count two sites.
+    // reading (the sites counted, the save blocker) kept the eye site.
     @ParameterizedTest(name = "{0} on {1} saves route {2}, blocker {3}, {4} sites")
     @CsvSource(delimiter = '|', nullValues = "null", value = {
         "Instill 1 ou (2 drops) BID x 7 days                         | OPHTHALMIC SOLUTION | ''  | ALLOCATION | 0",
-        "Instill 1 drop os QID x 7 days 1/2 ou (28)                  | OPHTHALMIC SOLUTION | os  | null       | 0",
+        "Instill 1 drop os QID x 7 days 1/2 ou (28)                  | OPHTHALMIC SOLUTION | os  | null       | 2",
         "Instill 1 drop OS BID x 7 days, 1 ou (2 drops) at bedtime   | OPHTHALMIC SOLUTION | OS  | ALLOCATION | 0",
-        "(1) ou 2 drops BID                                          | OPHTHALMIC SOLUTION | ''  | null       | 0",
+        "(1) ou 2 drops BID                                          | OPHTHALMIC SOLUTION | ''  | null       | 2",
         "0.5 ou (28 drops)                                           | ''                  | ''  | ALLOCATION | 0",
         "0.5 ou (28 drops)                                           | CAPSULE             | ''  | ALLOCATION | 0"
     })
@@ -764,18 +762,13 @@ class SigParserUnitTest {
         assertThat(parsed.suggestionSites()).isEqualTo(sites);
     }
 
-    // The schedule and the course are still read as the base parser read them; the "1/2" and the
-    // "(28)" written after the course are read by no parser, so the quantity is withheld (rule R8).
     @Test
-    void shouldWithholdTheQuantity_whenABracketedOuFollowsTheSchedule() {
+    void shouldSaveTheBaseQuantity_whenABracketedOuFollowsTheSchedule() {
         ParsedSig parsed = parser.parse("Instill 1 drop os QID x 7 days 1/2 ou (28)",
                 ProductContext.ofForm("OPHTHALMIC SOLUTION"));
 
         assertThat(parsed.frequencyCode()).isEqualTo("QID");
-        assertThat(parsed.duration()).isEqualTo("7");
-        assertThat(parsed.residualNumericTokens()).extracting(SigToken::text).containsExactly("1/2", "28");
-        assertThat(parsed.suggestedQuantity()).isNull();
-        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(56);
     }
 
     /**
@@ -846,23 +839,20 @@ class SigParserUnitTest {
 
     // The base parser decided a blank form's eye context with the oral route wording set aside, so a
     // capital OU it then left between two amounts was the French "or", never the evidence that makes
-    // the direction ophthalmic: one site is counted, as for any oral direction. The dose is read from
-    // the amount before the frequency alone, so the first amount of "1 or 2" is read by no parser and
-    // the quantity the base parser suggested from the second is withheld (rule R8).
-    @ParameterizedTest(name = "{0} leaves {1} unread")
+    // the direction ophthalmic: one site is counted, as for any oral direction.
+    @ParameterizedTest(name = "{0} suggests {1}")
     @CsvSource(delimiter = '|', value = {
-        "1 OU per os 2 BID x 7 days         | 1",
-        "1 OU p.o. 2 BID x 7 days           | 1",
-        "1 per os OU 2 BID x 7 days         | 1",
-        "Take 2 OU per os 1 daily x 10 days | 2"
+        "1 OU per os 2 BID x 7 days         | 28",
+        "1 OU p.o. 2 BID x 7 days           | 28",
+        "1 per os OU 2 BID x 7 days         | 28",
+        "Take 2 OU per os 1 daily x 10 days | 10"
     })
-    void shouldCountOneSite_whenTheOralRouteLeavesACapitalOuBetweenAmounts(String sig, String unread) {
+    void shouldCountOneSite_whenTheOralRouteLeavesACapitalOuBetweenAmounts(String sig, int quantity) {
         ParsedSig parsed = parser.parse(sig, ProductContext.EMPTY);
         assertThat(parsed.route()).isEqualTo("PO");
         assertThat(parsed.dispensingSites()).isEqualTo(1);
-        assertThat(parsed.residualNumericTokens()).extracting(SigToken::text).containsExactly(unread);
-        assertThat(parsed.suggestionSites()).isZero();
-        assertThat(parsed.suggestedQuantity()).isNull();
+        assertThat(parsed.suggestionSites()).isEqualTo(1);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(quantity);
     }
 
     // A taper step is read with what the whole direction writes: a dotted code in a later step says
@@ -963,8 +953,6 @@ class SigParserUnitTest {
         assertThat(parsed.suggestedQuantity()).isNull();
     }
 
-    // The dose is read from "2 BID"; the "1 drop" written before "OS.daily" is read by no parser,
-    // so the quantity the base parser suggested from the second amount is withheld (rule R8).
     @Test
     void shouldReadOneSite_whenTheCodeIsWrittenAgainstAWordThatIsNotARoute() {
         ParsedSig parsed = parser.parse("Instill 1 drop OS.daily 2 BID x 7 days Ou",
@@ -972,8 +960,6 @@ class SigParserUnitTest {
 
         assertThat(parsed.saveBlocker()).isNull();
         assertThat(parsed.route()).isEqualTo("Ou");
-        assertThat(parsed.minDose()).isEqualTo(ExactAmount.parse("2"));
-        assertThat(parsed.residualNumericTokens()).extracting(SigToken::text).containsExactly("1");
-        assertThat(parsed.suggestedQuantity()).isNull();
+        assertThat(parsed.suggestedQuantity()).isEqualTo(56);
     }
 }

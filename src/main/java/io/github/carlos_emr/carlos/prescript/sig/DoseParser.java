@@ -54,24 +54,20 @@ public final class DoseParser {
      * @param maxDose        ExactAmount maximum dose per administration
      * @param method         String administration method verb (e.g. {@code "Take"}, {@code "Apply"}, {@code "Instill"})
      * @param reversedBounds boolean {@code true} when {@code maxDose < minDose}
-     * @param spans          List&lt;TextSpan&gt; where the amounts the dose was read from are written, as
-     *                       offsets in the instructions the parser read: the dose or its range; the
-     *                       strength or concentration a dose was converted by or written beside; a time
-     *                       read before the dose ({@code 30 min before breakfast}); a combination
-     *                       strength written after the count ({@code 1 875/125 tab})
-     * @param setAside       List&lt;TextSpan&gt; where every other amount of the dosing clause is written that
-     *                       the parser read and set aside as not a dose: one written with a strength unit,
-     *                       a vehicle, ceiling or dispensing count, a date, a compared threshold, and a
-     *                       fraction no dose is read from ({@code 5/7}, {@code 3/12}); same offsets
+     * @param spans          List&lt;TextSpan&gt; where the amounts that decided the reading are written, as
+     *                       offsets in the instructions the parser read, each taken from the match that
+     *                       decided it: the strength or concentration the reading took as describing the
+     *                       product (the amount and the unit it matched), a time read before the dose
+     *                       ({@code 30 min} of {@code 30 min before breakfast}), and the amount or range
+     *                       the dose was taken from
      * @since 2026-12-15
      */
     public record DoseResult(ExactAmount minDose, ExactAmount maxDose, String method, boolean reversedBounds,
-            List<TextSpan> spans, List<TextSpan> setAside) {
+            List<TextSpan> spans) {
 
-        /** Copies {@code spans} and {@code setAside}. */
+        /** Copies {@code spans}. */
         public DoseResult {
             spans = List.copyOf(spans);
-            setAside = List.copyOf(setAside);
         }
     }
 
@@ -93,8 +89,6 @@ public final class DoseParser {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern DOSE_UNIT = Pattern.compile("(?:ml|units?|grams?|gms?|g|iu)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern AMOUNT_TOKEN = Pattern.compile("(?<![\\w.#/-])(\\d++(?:\\.\\d++)?(?:/\\d++)?)");
-    /** An amount as {@link #AMOUNT_TOKEN} reads one, and also one written after {@code #} ({@code #30}). */
-    private static final Pattern SET_ASIDE_AMOUNT = Pattern.compile("(?<![\\w.,/-])(\\d++(?:\\.\\d++)?(?:/\\d++)?)");
     private static final Pattern BODY_SIZE_BASIS = Pattern.compile("(?:kg|m2|m\u00b2|m\\^2)(?!\\w)", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONCENTRATION_SEPARATOR = Pattern.compile("(?:/|per\\b)\\s*+", Pattern.CASE_INSENSITIVE);
     private static final Pattern PER_DOSE = Pattern.compile("(?:/|per\\b)\\s*+dose\\b", Pattern.CASE_INSENSITIVE);
@@ -125,8 +119,6 @@ public final class DoseParser {
         TextSpan productSpan;
         /** Where a time read before the dose is written ({@code 30 min} of {@code 30 min before breakfast}). */
         TextSpan timeSpan;
-        /** Where a combination strength written after the count is ({@code 875/125} of {@code 1 875/125 tab}). */
-        TextSpan combinationSpan;
         int frequencyStart = -1;
         int frequencyEnd = -1;
         boolean solidProductInInternationalUnits;
@@ -255,9 +247,6 @@ public final class DoseParser {
             if (segment.timeSpan != null) {
                 spans.add(segment.timeSpan);
             }
-            if (segment.combinationSpan != null) {
-                spans.add(segment.combinationSpan);
-            }
             if (segment.method != null) {
                 method = segment.method;
             }
@@ -321,8 +310,6 @@ public final class DoseParser {
         if (doseSpan != null) {
             spans.add(doseSpan);
         }
-        List<TextSpan> setAside = new ArrayList<>();
-        addSetAsideAmounts(instructions, dosingClause.length(), setAside);
 
         if (separateDose || NUMERIC_COMMA.matcher(dosingClause).find()) {
             takeMin = "0";
@@ -331,7 +318,7 @@ public final class DoseParser {
         ExactAmount minimumDose = ExactAmount.parse(takeMin);
         ExactAmount maximumDose = ExactAmount.parse(takeMax);
         boolean reversed = maximumDose.compareValueTo(minimumDose) < 0;
-        return new DoseResult(minimumDose, maximumDose, method, reversed, spans, setAside);
+        return new DoseResult(minimumDose, maximumDose, method, reversed, spans);
     }
 
     /**
@@ -473,7 +460,6 @@ public final class DoseParser {
             // read. Its whole part alone is not the dose they entered, so no amount is taken from it.
             return true;
         }
-        segment.combinationSpan = combinationStrengthAfter(instructions, methodAmount);
         if (!hasTokenBoundaryAt(instructions, methodAmount.end()) && !hasAmountUnitAfter(instructions, methodAmount.end())) {
             return false;
         }
@@ -510,7 +496,8 @@ public final class DoseParser {
                 .region(skipWhitespaceForward(instructions, amountEnd), instructions.length());
         segment.productUnit = unit.lookingAt() ? unit.group() : null;
         segment.productEnd = amountEnd;
-        segment.productSpan = new TextSpan(amountStart, productEnd(instructions, amountEnd));
+        // The span is the amount and the unit this reading matched, nothing read again after it.
+        segment.productSpan = new TextSpan(amountStart, segment.productUnit == null ? amountEnd : unit.end());
         return true;
     }
 
@@ -951,72 +938,6 @@ public final class DoseParser {
     }
 
     /**
-     * Where the combination strength written after a count is ({@code 875/125} of
-     * {@code Take 1 875/125 tab}), or {@code null}: a well-formed fraction after the count that is
-     * not the fraction of a mixed number, which {@link #hasUnreadFractionAfter} keeps as a strength.
-     */
-    private static TextSpan combinationStrengthAfter(String instructions, NumberToken whole) {
-        int fractionStart = mixedFractionStart(instructions, whole);
-        String fraction = fractionStart < 0 ? null : findFractionAt(instructions, fractionStart);
-        if (fraction == null || findMixedNumberAt(instructions, whole) != null) {
-            return null;
-        }
-        return new TextSpan(fractionStart, fractionStart + fraction.length());
-    }
-
-    /**
-     * Adds the span of every amount in {@code instructions[0, limit)} that this parser sets aside as
-     * not a dose: one written with a strength unit, which states a strength or concentration
-     * ({@code 250 mg/5 mL}, {@code 2 x 500 mg tabs}); one labelled a vehicle, ceiling or dispensing
-     * count ({@link #isLabelledNotADose}: {@code in 125 mL water}, {@code dispense 30}); and one that is
-     * a date or a compared threshold ({@link SigVocabulary#isDatedOrCompared}: {@code starting 3-15},
-     * {@code if SBP > 140}); and a fraction no dose is read from, over seven or over more than
-     * {@link #LARGEST_DOSE_FRACTION_DENOMINATOR} ({@code x 3/7}, {@code 1/7 weekly}, {@code 3/12}),
-     * a period shorthand or a combination strength. The dose is never read from such an amount, so
-     * it is read, not left over. One pass over the clause.
-     */
-    private static void addSetAsideAmounts(String instructions, int limit, List<TextSpan> spans) {
-        Matcher amount = SET_ASIDE_AMOUNT.matcher(instructions).region(0, limit);
-        Matcher unit = STRENGTH_UNIT.matcher(instructions);
-        while (amount.find()) {
-            int start = amount.start();
-            int end = amount.end();
-            if (unit.region(skipWhitespaceForward(instructions, end), instructions.length()).lookingAt()) {
-                spans.add(new TextSpan(start, productEnd(instructions, end)));
-            } else if (isLabelledNotADose(instructions, start) || isDatedOrCompared(instructions, start)
-                    || isNeverADoseFraction(amount.group(1))) {
-                spans.add(new TextSpan(start, joinedNumbersEnd(instructions, end, limit)));
-            }
-        }
-    }
-
-    /** A fraction no dose is read from: over seven, or over more than the largest dose denominator. */
-    private static boolean isNeverADoseFraction(String amount) {
-        int slash = amount.indexOf('/');
-        if (slash < 0) {
-            return false;
-        }
-        BigDecimal denominator = new BigDecimal(amount.substring(slash + 1));
-        return isDaysPerWeekFraction(amount) || denominator.compareTo(LARGEST_DOSE_FRACTION_DENOMINATOR) > 0;
-    }
-
-    /**
-     * Where the numbers joined to an amount by a hyphen, slash or full stop end ({@code 3-15} of
-     * {@code starting 3-15}, {@code 8-10} of {@code max 8-10 tabs}), so the whole date or range is
-     * one span.
-     */
-    private static int joinedNumbersEnd(String instructions, int end, int limit) {
-        int at = end;
-        while (at + 1 < limit && "-/.".indexOf(instructions.charAt(at)) >= 0 && isDigit(instructions.charAt(at + 1))) {
-            at++;
-            while (at < limit && isDigit(instructions.charAt(at))) {
-                at++;
-            }
-        }
-        return at;
-    }
-
-    /**
      * A fraction with a zero numerator or denominator is never an amount. An improper one is
      * malformed only when its denominator is one a dose is divided by: the {@code 875/125} of a
      * combination product written after a count ({@code Take 1 875/125 tab}) is a strength, and the
@@ -1105,40 +1026,6 @@ public final class DoseParser {
         return new TextSpan(amount.start(), amount.end());
     }
 
-    /**
-     * Where a product amount ending at {@code amountEnd} ends with its unit and, for a
-     * concentration, the denominator written after it ({@code 250 mg/5 mL}).
-     */
-    private static int productEnd(String instructions, int amountEnd) {
-        int unitStart = skipWhitespaceForward(instructions, amountEnd);
-        Matcher unit = STRENGTH_UNIT.matcher(instructions).region(unitStart, instructions.length());
-        if (!unit.lookingAt()) {
-            unit = DOSE_UNIT.matcher(instructions).region(unitStart, instructions.length());
-            if (!unit.lookingAt()) {
-                return amountEnd;
-            }
-        }
-        int end = unit.end();
-        Matcher separator = CONCENTRATION_SEPARATOR.matcher(instructions)
-                .region(skipWhitespaceForward(instructions, end), instructions.length());
-        if (!separator.lookingAt()) {
-            return end;
-        }
-        int denominatorStart = separator.end();
-        Matcher bodySize = BODY_SIZE_BASIS.matcher(instructions).region(denominatorStart, instructions.length());
-        if (bodySize.lookingAt()) {
-            // A dose per body size (100 mg/m2): the 2 of m2 is part of the basis, not a number.
-            return bodySize.end();
-        }
-        NumberToken denominator = findDecimalAt(instructions, denominatorStart);
-        if (denominator == null) {
-            return end;
-        }
-        // The denominator's own unit belongs to the concentration (250 mg/5 mL).
-        Matcher denominatorUnit = DOSE_UNIT.matcher(instructions)
-                .region(skipWhitespaceForward(instructions, denominator.end()), instructions.length());
-        return denominatorUnit.lookingAt() ? denominatorUnit.end() : denominator.end();
-    }
 
     private static int numberStartBefore(String instructions, int end) {
         int start = end;

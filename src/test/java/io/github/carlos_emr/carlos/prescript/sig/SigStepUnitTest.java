@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 @DisplayName("SigStep schedule views")
 class SigStepUnitTest {
 
-    private static final EyeDoseClause EYE_DOSE = new EyeDoseClause("Instill 1 drop OD BID x 7 days", "14", List.of());
+    private static final EyeDoseClause EYE_DOSE = new EyeDoseClause("Instill 1 drop OD BID x 7 days", "14", null);
 
     private static SigStep step(int doseSentenceBreak, int eyeDoseSentenceBreak) {
         return new SigStep(1, "Instill 1 drop OD BID x 7 days (14 drops). FAKE note",

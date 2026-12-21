@@ -1919,44 +1919,6 @@ rule('B36', 'On a product that is not an eye product, directions with `ou` or `o
             for name in ('freq', 'sites', 'dur', 'durSpec', 'findDur', 'qty', 'whole', 'meth')}))
 
 
-def quantity_withheld(row):
-    """No quantity, where one was suggested, although the dose and the frequency are still read: the
-    quantity was withheld, not lost with the reading it is computed from."""
-    return (blank(row.now['qty']) and not blank(row.base['qty'])
-            and row.dose_read(row.now) and not blank(row.now['freq']))
-
-
-def multiplier_withheld(row):
-    """A suggestion multiplier of 0 where there was one."""
-    return row.now['sites'] == '0' and row.base['sites'] != '0'
-
-
-def suggestion_withheld(row):
-    """The current parser offers no suggestion: the quantity or the multiplier is withheld."""
-    return quantity_withheld(row) or multiplier_withheld(row)
-
-
-def follows_the_multiplier(name):
-    """No duration or whole-unit count, which the page derives from the multiplier, once it is 0."""
-    return lambda row: gone(name)(row) and row.now['sites'] == '0'
-
-
-rule('B37', 'No quantity suggestion while a number in the directions is unread: no quantity, a suggestion '
-     'multiplier of 0, and no duration or whole-unit count derived from it',
-     'Intended (Task 13, rule R8, owner decision D2): a number written in the dosing clause that no parser '
-     'read (not a dose, rate, course, cycle, ceiling, condition, strength, concentration, vehicle, date or '
-     'dispensing count, and not prose) means the reading set aside something the prescriber wrote, so no '
-     'quantity is computed from it ("Take 1 tab 2 BID x 7 days", "Rub well in 1-2 OD every 4 to 6 hours"). '
-     'Every other answer is unchanged. The dump does not carry the unread numbers, so the wording test is '
-     'only that a number is written; the effects are exact. Declared last, so it takes no row from an '
-     'earlier rule.',
-     '#7327',
-     lambda row: bool(written_counts(row)),
-     suggestion_withheld,
-     merge({'qty': quantity_withheld, 'sites': multiplier_withheld},
-           each(('whole', 'findDur'), follows_the_multiplier)))
-
-
 
 def cell(text):
     return text.replace('\\', '\\\\').replace('|', '\\|').replace('\n', ' ')

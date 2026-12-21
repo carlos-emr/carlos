@@ -62,7 +62,6 @@ class ParsedSigBuilderUnitTest {
         assertThat(built.suggestedQuantity()).isNull();
         assertThat(built.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
         assertThat(built.clarifications()).isEmpty();
-        assertThat(built.residualNumericTokens()).isEmpty();
         assertThat(built.reversedBounds()).isFalse();
         assertThat(built.tapered()).isFalse();
         assertThat(built.saveBlocker()).isNull();

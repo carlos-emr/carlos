@@ -458,7 +458,7 @@ public final class ScheduleParser {
             String weeks = weekly.group(2);
             BigDecimal treatmentDays = new BigDecimal(weeks).multiply(BigDecimal.valueOf(daysPerWeek));
             return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                    new IntermittentCourse(weeks, "W", treatmentDays, new TextSpan(rate.end(), dosing.length())));
+                    new IntermittentCourse(weeks, "W", treatmentDays, new TextSpan(weekly.start(), weekly.end())));
         }
         return clarifyIntermittent(dosing, schedule.route(), eyeContext);
     }
@@ -486,7 +486,7 @@ public final class ScheduleParser {
                     BigDecimal treatmentDays = new BigDecimal(cycles[0].multiply(BigInteger.valueOf(onDays)));
                     return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
                             new IntermittentCourse(courseAmount, courseUnit, treatmentDays,
-                                    new TextSpan(rate.end(), dosing.length())));
+                                    new TextSpan(onOff.start(), onOff.end())));
                 }
             }
         }
@@ -515,7 +515,7 @@ public final class ScheduleParser {
                     BigDecimal treatmentDays = new BigDecimal(cycles[0].multiply(BigInteger.valueOf(7)));
                     return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
                             new IntermittentCourse(courseAmount, courseUnit, treatmentDays,
-                                    new TextSpan(rate.end(), dosing.length())));
+                                    new TextSpan(alternate.start(), alternate.end())));
                 }
             }
         }

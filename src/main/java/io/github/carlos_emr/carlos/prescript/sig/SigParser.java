@@ -32,12 +32,10 @@ import io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.FractionText;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
@@ -68,11 +66,7 @@ public final class SigParser {
             DoseParser.DEFAULT,
             DoseConditionParser.DEFAULT,
             DailyLimitParser.DEFAULT,
-            DispenseCountParser.DEFAULT,
-            ResidualNumberValidator.DEFAULT);
-
-    /** The course left where a dispensing schedule was set aside: {@code  for 5 days}. */
-    private static final Pattern DISPENSED_COURSE = Pattern.compile("\\h++for\\h++\\d++(?:\\.\\d++)?+");
+            DispenseCountParser.DEFAULT);
 
     private static final Pattern AS_NEEDED = Pattern.compile(
             "\\b(?:p\\.?r\\.?n|as\\s++(?:needed|required)|when\\s++needed)\\b", Pattern.CASE_INSENSITIVE);
@@ -85,7 +79,6 @@ public final class SigParser {
     private final DoseConditionParser doseConditions;
     private final DailyLimitParser dailyLimits;
     private final DispenseCountParser dispenseCounts;
-    private final ResidualNumberValidator residualNumbers;
 
     /**
      * Constructs a parser from its collaborating components.
@@ -98,12 +91,11 @@ public final class SigParser {
      * @param doseConditions DoseConditionParser holds, dose changes and thresholds
      * @param dailyLimits    DailyLimitParser written daily ceilings
      * @param dispenseCounts DispenseCountParser written dispensing counts
-     * @param residualNumbers ResidualNumberValidator the numbers of the dosing clause no parser read
      * @throws NullPointerException when any component is {@code null}
      */
     public SigParser(SigLexer lexer, SigClauseSplitter splitter, EyeSiteResolver eyeResolver,
             ScheduleParser scheduleParser, DoseParser doseParser, DoseConditionParser doseConditions,
-            DailyLimitParser dailyLimits, DispenseCountParser dispenseCounts, ResidualNumberValidator residualNumbers) {
+            DailyLimitParser dailyLimits, DispenseCountParser dispenseCounts) {
         this.lexer = Objects.requireNonNull(lexer, "lexer");
         this.splitter = Objects.requireNonNull(splitter, "splitter");
         this.eyeResolver = Objects.requireNonNull(eyeResolver, "eyeResolver");
@@ -112,7 +104,6 @@ public final class SigParser {
         this.doseConditions = Objects.requireNonNull(doseConditions, "doseConditions");
         this.dailyLimits = Objects.requireNonNull(dailyLimits, "dailyLimits");
         this.dispenseCounts = Objects.requireNonNull(dispenseCounts, "dispenseCounts");
-        this.residualNumbers = Objects.requireNonNull(residualNumbers, "residualNumbers");
     }
 
     /**
@@ -443,19 +434,7 @@ public final class SigParser {
                         .clarifications(updated);
             }
         }
-        ParsedSig result = answered.build();
-        // R8: while a number in the dosing clause is unread, no quantity is suggested and the page
-        // gets no multiplier to compute one. Nothing else changes, and a question already asked
-        // (CLARIFY_REQUIRED) stays the stronger answer.
-        if (!result.residualNumericTokens().isEmpty()) {
-            return result.toBuilder()
-                    .suggestedQuantity(null)
-                    .eligibility(result.eligibility() == QuantityEligibility.CLARIFY_REQUIRED
-                            ? QuantityEligibility.CLARIFY_REQUIRED : QuantityEligibility.MANUAL_ONLY)
-                    .suggestionSites(0)
-                    .build();
-        }
-        return result;
+        return answered.build();
     }
 
     /**
@@ -778,162 +757,8 @@ public final class SigParser {
                 .suggestedQuantity(suggestedQuantity)
                 .eligibility(eligibility)
                 .clarifications(clarifications)
-                .residualNumericTokens(unreadNumbers(doc, dosing, readSpans(schedule, dur, dose, reading),
-                        setAsideSpans(doc, dosing, dose)))
                 .suggestionSites(suggestionSites)
                 .build();
-    }
-
-    /**
-     * The numbers of {@code dosing} no parser read ({@link ResidualNumberValidator}). A later
-     * sentence of the clause that opens with a word and from which no dose, schedule or course was
-     * read ({@code Hold breath for 10 seconds.}, {@code Max. 4 tabs/day, 1 tab at a time},
-     * {@code Total: 1,000 tablets}) is a note about the course, not a part of the dose, and is set
-     * aside as spaces of the same length first; an amount set aside in it as a ceiling or a count
-     * does not make it a dose. The first sentence, and a later one that opens with a number, are
-     * always read. The sentences are walked once and the read spans swept once with them.
-     *
-     * @param read     the spans a dose, a schedule or a course was read from
-     * @param setAside the spans the parsers read and set aside: amounts that are not a dose, the
-     *                 daily ceilings and the measurement condition
-     */
-    private List<SigToken> unreadNumbers(SigDocument doc, String dosing, List<TextSpan> read, List<TextSpan> setAside) {
-        List<TextSpan> consumed = new ArrayList<>(read.size() + setAside.size());
-        consumed.addAll(read);
-        consumed.addAll(setAside);
-        List<TextSpan> readSorted = new ArrayList<>(read.size());
-        for (TextSpan span : read) {
-            if (span != null) {
-                readSorted.add(span);
-            }
-        }
-        readSorted.sort(Comparator.comparingInt(TextSpan::start));
-        StringBuilder examined = null;
-        int length = dosing.length();
-        int sentenceBreak = splitter.firstSentenceBreak(dosing, 0, length);
-        int next = 0;
-        while (sentenceBreak >= 0 && sentenceBreak < length) {
-            int start = sentenceBreak + 1;
-            int found = splitter.firstSentenceBreak(dosing, start, length);
-            int end = found < 0 ? length : found;
-            while (next < readSorted.size() && readSorted.get(next).end() <= start) {
-                next++;
-            }
-            boolean readHere = next < readSorted.size() && readSorted.get(next).start() < end;
-            int opening = start;
-            while (opening < end && Character.isWhitespace(dosing.charAt(opening))) {
-                opening++;
-            }
-            if (!readHere && opening < end && Character.isLetter(dosing.charAt(opening))) {
-                if (examined == null) {
-                    examined = new StringBuilder(dosing);
-                }
-                for (int i = start; i < end; i++) {
-                    examined.setCharAt(i, ' ');
-                }
-            }
-            sentenceBreak = found;
-        }
-        String examinedText = examined == null ? dosing : examined.toString();
-        List<SigToken> unread = residualNumbers.unexplainedNumbers(doc, examinedText, consumed);
-        if (!unread.isEmpty()) {
-            TextSpan dispensed = dispensedCourse(doc, dosing);
-            if (dispensed != null) {
-                consumed.add(dispensed);
-                unread = residualNumbers.unexplainedNumbers(doc, examinedText, consumed);
-            }
-        }
-        return unread;
-    }
-
-    /**
-     * {@code residual}, the unread numbers of a taper step, without those in the course a dispensing
-     * schedule set aside in the direction was written for ({@link #dispensedCourse}), found in
-     * {@code stepText} by its text: the step's administration text is the step as composed, so the
-     * course is where that text holds it.
-     */
-    private static List<SigToken> outsideDispensedCourse(List<SigToken> residual, String stepText, String dispensedText) {
-        if (dispensedText == null || residual.isEmpty()) {
-            return residual;
-        }
-        int start = stepText.indexOf(dispensedText);
-        if (start < 0) {
-            return residual;
-        }
-        int end = start + dispensedText.length();
-        List<SigToken> outside = new ArrayList<>(residual.size());
-        for (SigToken token : residual) {
-            if (token.start() < start || token.end() > end) {
-                outside.add(token);
-            }
-        }
-        return outside;
-    }
-
-    /**
-     * The course a dispensing schedule was written for, when the administration text set the
-     * schedule aside and kept the course ({@code (dispense 8 tablets for 5 days)} is read as
-     * {@code (  for 5 days)}, {@link SigClauseSplitter#dispensedCourseStart}): part of the supply
-     * note, not of the dose. Its offset is moved from the administration text as written to the
-     * document's administration text, whose fractions are written as numbers. Asked only once a
-     * number is otherwise left over.
-     *
-     * @return TextSpan the course in {@code dosing}, or {@code null} when there is none
-     */
-    private TextSpan dispensedCourse(SigDocument doc, String dosing) {
-        String written = doc.source().text();
-        int at = splitter.dispensedCourseStart(written);
-        if (at < 0) {
-            return null;
-        }
-        // The written step reads the administration text as written (a French "ou" is written "or",
-        // the same length), so its fractions give the offsets of the document's administration text.
-        FractionText fractions = normalizeFractions(doc.written().text());
-        int start = -1;
-        for (int i = 0; i <= fractions.text().length() && start < 0; i++) {
-            if (fractions.writtenOffset(i) == at) {
-                start = i;
-            }
-        }
-        if (start < 0 || start >= dosing.length()) {
-            return null;
-        }
-        Matcher course = DISPENSED_COURSE.matcher(dosing).region(start, dosing.length());
-        return course.lookingAt() ? new TextSpan(start, course.end()) : null;
-    }
-
-    /**
-     * The spans of the administration text a dose, a schedule or a course was read from in the
-     * single-step reading: the frequency (saved, or the one the dose was read against), a frequency
-     * range the schedule read and withheld, the course or intermittent cycle, the dose with the
-     * strength or concentration it was read by, and the drop counts of the eye reading. Every span
-     * indexes the document's administration text: the schedule spans index the step's schedule
-     * clause, the course span {@code dosing}, the dose spans the administration text itself, and the
-     * eye spans the eye-dose clause, all of which are prefixes of it. {@code null} spans are kept.
-     */
-    private static List<TextSpan> readSpans(ScheduleResult schedule, DurationResult duration, DoseResult dose,
-            SigStep reading) {
-        List<TextSpan> read = new ArrayList<>(dose.spans());
-        read.add(schedule.frequencySpan());
-        read.add(schedule.doseFrequencySpan());
-        read.add(schedule.frequencyRangeSpan());
-        read.add(duration.span());
-        read.addAll(reading.eyeDose().spans());
-        return read;
-    }
-
-    /**
-     * The spans of the administration text the parsers read and set aside: every amount the dose
-     * parser read as not a dose, every daily ceiling, and the measurement condition of
-     * {@code dosing} with the threshold written after it. Same offsets as {@link #readSpans}.
-     */
-    private List<TextSpan> setAsideSpans(SigDocument doc, String dosing, DoseResult dose) {
-        List<TextSpan> setAside = new ArrayList<>(dose.setAside());
-        for (DailyLimitParser.DailyLimit limit : dailyLimits.limits(doc.administration())) {
-            setAside.add(limit.span());
-        }
-        setAside.add(doseConditions.findMeasurementConditionWithThreshold(dosing));
-        return setAside;
     }
 
     /**
@@ -958,13 +783,7 @@ public final class SigParser {
         String firstRoute = "";
         String inheritedRoute = "";
         boolean coursePrn = false;
-        List<SigToken> residual = new ArrayList<>();
         ProductContext stepCtx = stepContext(ctx);
-        // A dispensing schedule the direction's administration text set aside leaves its course in
-        // the step that held it ("(dispense 8 tablets for 5 days)" is read as "(  for 5 days)"); the
-        // step's own document never saw the schedule, so the course is found here, by its text.
-        TextSpan dispensed = dispensedCourse(doc, doc.administration());
-        String dispensedText = dispensed == null ? null : doc.administration().substring(dispensed.start(), dispensed.end());
 
         for (int i = 0; i < segmentCount; i++) {
             SigStep docStep = segments.get(i);
@@ -987,8 +806,6 @@ public final class SigParser {
                     .multiply(BigDecimal.valueOf(DispenseCalculator.findNDays(stepParsed.durationUnit())));
             totalDays = totalDays.add(stepDays).min(BigDecimal.valueOf(Integer.MAX_VALUE));
             coursePrn |= stepParsed.prn();
-            // Each step's unread numbers, as offsets in that step's own document.
-            residual.addAll(outsideDispensedCourse(stepParsed.residualNumericTokens(), stepText, dispensedText));
             if (i == 0) {
                 firstMethod = stepParsed.method();
                 firstRoute = stepParsed.route();
@@ -1025,7 +842,6 @@ public final class SigParser {
                 .courseTotal(courseTotal)
                 .suggestedQuantity(suggestedQty)
                 .eligibility(QuantityEligibility.CALCULABLE)
-                .residualNumericTokens(residual)
                 .tapered(true)
                 .build();
     }

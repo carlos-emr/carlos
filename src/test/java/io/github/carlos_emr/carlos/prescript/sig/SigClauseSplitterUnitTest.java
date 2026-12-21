@@ -204,15 +204,6 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    void shouldReportWhereTheDispensingScheduleStood_whenTheAdministrationTextSetsItAside() {
-        String sig = "Take 1 tablet BID x 3 days (dispense 8 tablets for 5 days)";
-        assertThat(splitter.administrationText(sig)).isEqualTo("Take 1 tablet BID x 3 days (  for 5 days)");
-        assertThat(splitter.dispensedCourseStart(sig)).isEqualTo(28);
-        assertThat(splitter.dispensedCourseStart("Take 1 tablet BID x 3 days")).isEqualTo(-1);
-        assertThat(splitter.dispensedCourseStart("")).isEqualTo(-1);
-    }
-
-    @Test
     @DisplayName("should keep a course in the dosing clause when a dotted schedule abbreviation precedes it")
     void shouldKeepCourseInDosingClause_whenDottedScheduleAbbreviationPrecedesIt() {
         for (String sig : List.of(

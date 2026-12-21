@@ -54,12 +54,6 @@ import java.util.List;
  *                                {@code CALCULABLE}
  * @param clarifications          List&lt;SigClarification&gt; questions to surface on the Rx card; each
  *                                {@link SigClarification#message()} is the prompt shown
- * @param residualNumericTokens   List&lt;SigToken&gt; the numbers of the dosing clause no parser read
- *                                ({@link ResidualNumberValidator}); while one is left the parse
- *                                suggests no quantity ({@code suggestedQuantity} {@code null},
- *                                {@code MANUAL_ONLY}, no suggestion sites). Each token's span indexes
- *                                the administration text of the document it was read in: the whole
- *                                direction's, or a taper step's own
  * @param reversedBounds          boolean {@code true} when a written dose range has max below min
  * @param customNote              boolean {@code true} when product context marks a custom note
  * @param tapered                 boolean {@code true} when parsed as a multi-step tapering course
@@ -95,7 +89,6 @@ public record ParsedSig(
         Integer suggestedQuantity,
         QuantityEligibility eligibility,
         List<SigClarification> clarifications,
-        List<SigToken> residualNumericTokens,
         boolean reversedBounds,
         boolean customNote,
         boolean tapered,
@@ -118,7 +111,6 @@ public record ParsedSig(
         durationUnit = durationUnit == null ? "" : durationUnit;
         eligibility = eligibility == null ? QuantityEligibility.MANUAL_ONLY : eligibility;
         clarifications = clarifications == null ? List.of() : List.copyOf(clarifications);
-        residualNumericTokens = residualNumericTokens == null ? List.of() : List.copyOf(residualNumericTokens);
         if (saveBlocker != null) {
             suggestionSites = 0;
         }
@@ -256,7 +248,7 @@ public record ParsedSig(
                 .duration(duration).durationUnit(durationUnit).durationSpecifiedByUser(durationSpecifiedByUser)
                 .prn(prn).dispensingSites(dispensingSites).courseTotal(courseTotal)
                 .suggestedQuantity(suggestedQuantity).eligibility(eligibility)
-                .clarifications(clarifications).residualNumericTokens(residualNumericTokens)
+                .clarifications(clarifications)
                 .reversedBounds(reversedBounds).customNote(customNote).tapered(tapered)
                 .saveBlocker(saveBlocker).suggestionSites(suggestionSites);
     }
@@ -319,7 +311,6 @@ public record ParsedSig(
         private Integer suggestedQuantity;
         private QuantityEligibility eligibility;
         private List<SigClarification> clarifications;
-        private List<SigToken> residualNumericTokens;
         private boolean reversedBounds;
         private boolean customNote;
         private boolean tapered;
@@ -474,15 +465,6 @@ public record ParsedSig(
         }
 
         /**
-         * @param value List&lt;SigToken&gt; residual numeric tokens
-         * @return Builder this builder
-         */
-        public Builder residualNumericTokens(List<SigToken> value) {
-            residualNumericTokens = value;
-            return this;
-        }
-
-        /**
          * @param value boolean {@code true} when a written dose range is reversed
          * @return Builder this builder
          */
@@ -536,7 +518,7 @@ public record ParsedSig(
             return new ParsedSig(
                     rawText, steps, minDose, maxDose, method, route, frequencyCode,
                     duration, durationUnit, durationSpecifiedByUser, prn, dispensingSites, courseTotal,
-                    suggestedQuantity, eligibility, clarifications, residualNumericTokens,
+                    suggestedQuantity, eligibility, clarifications,
                     reversedBounds, customNote, tapered, saveBlocker, suggestionSites);
         }
     }
