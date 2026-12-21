@@ -83,8 +83,9 @@ public class EConsultResume2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.EREFERRAL + ")");
+                || (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
+                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null))) {
+            throw new SecurityException("missing required sec object (" + SmartPrivileges.EREFERRAL + " or _con)");
         }
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");

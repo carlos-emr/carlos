@@ -28,6 +28,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -38,6 +39,9 @@ import java.util.Set;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII URI scheme and DNS host normalization using Locale.ROOT")
 public class SmartOriginValidator {
 
     private static final int MAX_URL_LENGTH = 512;
@@ -139,27 +143,185 @@ public class SmartOriginValidator {
         throw new SmartProtocolException(403, "access_denied", label + " origin is not allowlisted");
     }
 
+    /**
+     * Resolves DNS for an already-validated HTTPS URI and verifies that every returned IP address
+     * is globally routable (blocking private, loopback, link-local, CGNAT, 6to4, NAT64, and
+     * IPv4-mapped private addresses).
+     *
+     * @param uri   URI previously validated by {@link #validateHttpsUri(String, String)}
+     * @param label String fixed non-PHI field label
+     * @return InetAddress[] validated resolved IP addresses
+     */
+    public InetAddress[] resolveAndValidatePublicAddresses(URI uri, String label) {
+        Objects.requireNonNull(uri, "uri");
+        String host = stripTrailingDots(stripBrackets(uri.getHost().toLowerCase(Locale.ROOT)));
+        if (allowLoopbackForTests && ("127.0.0.1".equals(host) || "localhost".equals(host) || "::1".equals(host))) {
+            try {
+                return InetAddress.getAllByName(host);
+            } catch (UnknownHostException e) {
+                throw new SmartProtocolException(400, "invalid_request", label + " host could not be resolved");
+            }
+        }
+        try {
+            InetAddress[] resolved = InetAddress.getAllByName(host);
+            if (resolved == null || resolved.length == 0) {
+                throw new SmartProtocolException(400, "invalid_request", label + " host resolved to no addresses");
+            }
+            for (InetAddress addr : resolved) {
+                if (isForbiddenAddress(addr)) {
+                    throw new SmartProtocolException(
+                            400, "invalid_request", label + " resolved to private or non-global IP");
+                }
+            }
+            return resolved;
+        } catch (SmartProtocolException e) {
+            throw e;
+        } catch (UnknownHostException e) {
+            throw new SmartProtocolException(400, "invalid_request", label + " host could not be resolved");
+        }
+    }
+
     private void validateHostNotPrivateOrLoopback(String host, String label) {
-        String lower = host.toLowerCase(Locale.ROOT);
-        if (allowLoopbackForTests && ("127.0.0.1".equals(lower) || "localhost".equals(lower) || "::1".equals(lower))) {
+        String lower = stripTrailingDots(host.toLowerCase(Locale.ROOT));
+        String bare = stripBrackets(lower);
+        if (bare.isEmpty()) {
+            throw new SmartProtocolException(400, "invalid_request", label + " host is empty");
+        }
+        if (allowLoopbackForTests && ("127.0.0.1".equals(bare) || "localhost".equals(bare) || "::1".equals(bare))) {
             return;
         }
-        if ("localhost".equals(lower) || lower.endsWith(".localhost") || lower.endsWith(".local")
-                || lower.endsWith(".internal") || "0.0.0.0".equals(lower)) {
+        if ("localhost".equals(bare) || bare.endsWith(".localhost") || bare.endsWith(".local")
+                || bare.endsWith(".internal") || "0.0.0.0".equals(bare)) {
             throw new SmartProtocolException(400, "invalid_request", label + " targets forbidden local host");
         }
-        if (looksLikeIpLiteral(lower)) {
+        if (looksLikeObscuredIpv4(bare)) {
+            throw new SmartProtocolException(400, "invalid_request", label + " uses disallowed numeric IP encoding");
+        }
+        if (looksLikeIpLiteral(bare)) {
             try {
-                InetAddress addr = InetAddress.getByName(stripBrackets(lower));
-                if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
-                        || addr.isSiteLocalAddress() || addr.isMulticastAddress() || isUniqueLocalIpv6(addr)) {
+                InetAddress addr = InetAddress.getByName(bare);
+                if (isForbiddenAddress(addr)) {
                     throw new SmartProtocolException(
-                            400, "invalid_request", label + " targets private or loopback IP");
+                            400, "invalid_request", label + " targets private or non-global IP");
                 }
             } catch (UnknownHostException e) {
                 throw new SmartProtocolException(400, "invalid_request", label + " contains invalid IP literal");
             }
         }
+    }
+
+    /**
+     * Returns {@code true} if the address falls in any non-global IPv4 or IPv6 range.
+     *
+     * @param addr InetAddress candidate address
+     * @return boolean {@code true} when address must be blocked
+     */
+    public static boolean isForbiddenAddress(InetAddress addr) {
+        if (addr == null || addr.isAnyLocalAddress() || addr.isLoopbackAddress()
+                || addr.isLinkLocalAddress() || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = addr.getAddress();
+        if (raw.length == 4) {
+            int b0 = raw[0] & 0xFF;
+            int b1 = raw[1] & 0xFF;
+            int b2 = raw[2] & 0xFF;
+            if (b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 224) {
+                return true;
+            }
+            if (b0 == 100 && b1 >= 64 && b1 <= 127) {
+                return true;
+            }
+            if (b0 == 169 && b1 == 254) {
+                return true;
+            }
+            if (b0 == 172 && b1 >= 16 && b1 <= 31) {
+                return true;
+            }
+            if (b0 == 192 && b1 == 0 && (b2 == 0 || b2 == 2)) {
+                return true;
+            }
+            if (b0 == 192 && b1 == 168) {
+                return true;
+            }
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) {
+                return true;
+            }
+            if ((b0 == 198 && b1 == 51 && b2 == 100) || (b0 == 203 && b1 == 0 && b2 == 113)) {
+                return true;
+            }
+            return false;
+        }
+        if (raw.length == 16) {
+            int b0 = raw[0] & 0xFF;
+            int b1 = raw[1] & 0xFF;
+            if ((b0 & 0xFE) == 0xFC || (b0 == 0xFE && (b1 & 0xC0) == 0x80) || (b0 == 0x20 && b1 == 0x02)) {
+                return true;
+            }
+            if (b0 == 0x00 && b1 == 0x64
+                    && (raw[2] & 0xFF) == 0xFF && (raw[3] & 0xFF) == 0x9B
+                    && isAllZero(raw, 4, 12)) {
+                return true;
+            }
+            if (isAllZero(raw, 0, 12)) {
+                return true;
+            }
+            if (isAllZero(raw, 0, 10) && (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF) {
+                try {
+                    return isForbiddenAddress(InetAddress.getByAddress(java.util.Arrays.copyOfRange(raw, 12, 16)));
+                } catch (UnknownHostException ignored) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAllZero(byte[] raw, int fromInclusive, int toExclusive) {
+        for (int i = fromInclusive; i < toExclusive; i++) {
+            if (raw[i] != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String stripTrailingDots(String host) {
+        String s = host;
+        while (s.endsWith(".")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s;
+    }
+
+    private static boolean looksLikeObscuredIpv4(String bare) {
+        if (bare.contains(":")) {
+            return false;
+        }
+        // Single-integer IPv4 (e.g. 2130706433) or hex IP (0x7f000001)
+        if (bare.startsWith("0x") || bare.matches("^[0-9]+$")) {
+            return true;
+        }
+        // Dotted segments with hex (0x...) or octal leading zeros (0177.0.0.1) or <4 numeric labels
+        String[] parts = bare.split("\\.", -1);
+        boolean allNumericOrHex = parts.length >= 2;
+        boolean hasObscuredSegment = false;
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                return false;
+            }
+            if (part.startsWith("0x") && part.length() > 2 && part.substring(2).matches("^[0-9a-f]+$")) {
+                hasObscuredSegment = true;
+            } else if (part.matches("^[0-9]+$")) {
+                if (part.length() > 1 && part.startsWith("0")) {
+                    hasObscuredSegment = true;
+                }
+            } else {
+                allNumericOrHex = false;
+                break;
+            }
+        }
+        return allNumericOrHex && (hasObscuredSegment || parts.length != 4);
     }
 
     private static boolean containsControlOrWhitespace(String s) {
@@ -191,10 +353,5 @@ public class SmartOriginValidator {
             return host.substring(1, host.length() - 1);
         }
         return host;
-    }
-
-    private static boolean isUniqueLocalIpv6(InetAddress addr) {
-        byte[] bytes = addr.getAddress();
-        return bytes.length == 16 && (bytes[0] & 0xFE) == 0xFC;
     }
 }

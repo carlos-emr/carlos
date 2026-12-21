@@ -208,8 +208,11 @@ class ApplicationContextEReferralWiringUnitTest {
         // 2. Parse all applicationContext*.xml files in src/main/resources
         try (Stream<Path> files = Files.list(RESOURCES_DIR)) {
             List<Path> xmls = files
-                    .filter(p -> p.getFileName().toString().startsWith("applicationContext")
-                            && p.getFileName().toString().endsWith(".xml"))
+                    .filter(p -> {
+                        String name = p.getFileName().toString();
+                        return (name.startsWith("applicationContext") || "spring_jpa.xml".equals(name))
+                                && name.endsWith(".xml");
+                    })
                     .toList();
             for (Path xml : xmls) {
                 Document doc = db.parse(xml.toFile());

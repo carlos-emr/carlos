@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMess
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.math.BigDecimal;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -67,6 +66,9 @@ import org.hl7.fhir.r4.model.Type;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII BCP-47 language tag and FHIR linkId normalization using Locale.ROOT")
 public class SdcQuestionnaireService {
 
     /** Standard HL7 FHIR translation extension URI for bilingual EN/FR Questionnaire labels. */
@@ -75,9 +77,13 @@ public class SdcQuestionnaireService {
 
     private static final FhirContext FHIR_R4 = EReferralMessageBundleBuilder.FHIR_R4;
     private static final int MAX_NESTING_DEPTH = 16;
+    private static final Pattern ISO_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final Pattern UNSAFE_CONTENT_PATTERN = Pattern.compile(
             "(?i)<\\s*/?\\s*(?:script|iframe|object|embed|svg|math|form|style)\\b"
-                    + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html|on[a-z]{2,24}\\s*=");
+                    + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html"
+                    + "|<[^>]*\\bon[a-z]{2,24}\\s*="
+                    + "|\\bon(?:error|load|click|mouseover|mouseout|mouseenter|mouseleave|focus|blur"
+                    + "|input|change|submit|keydown|keyup|keypress|animationstart|toggle|pointerenter)\\s*=");
 
     /**
      * Structured extracted answer row suitable for referral summaries and PDF rendering.
@@ -160,7 +166,7 @@ public class SdcQuestionnaireService {
         response.setId("qr-" + UUID.randomUUID());
         response.setQuestionnaire(questionnaire.getUrl());
         response.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.INPROGRESS);
-        response.setSubject(new Reference("Patient/carlos-" + context.demographicNo()));
+        response.setSubject(new Reference("Patient/" + context.demographicNo()));
         response.setAuthored(new Date());
 
         for (Questionnaire.QuestionnaireItemComponent qItem : questionnaire.getItem()) {
@@ -285,9 +291,10 @@ public class SdcQuestionnaireService {
         for (String val : populatedValues) {
             if (val != null && !val.isBlank()) {
                 assertSafeRespondentText(val);
-                if (qItem.getType() == Questionnaire.QuestionnaireItemType.DATE && ctx.birthDate() != null) {
-                    rItem.addAnswer().setValue(new DateType(
-                            Date.from(ctx.birthDate().atStartOfDay().toInstant(ZoneOffset.UTC))));
+                if (qItem.getType() == Questionnaire.QuestionnaireItemType.DATE
+                        && ISO_DATE_PATTERN.matcher(val.trim()).matches()) {
+                    // Use ISO date string directly to avoid JVM timezone shifting calendar dates by -1 day.
+                    rItem.addAnswer().setValue(new DateType(val.trim()));
                 } else {
                     rItem.addAnswer().setValue(new StringType(val));
                 }
@@ -348,6 +355,7 @@ public class SdcQuestionnaireService {
         }
         for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
             List<String> values = new ArrayList<>();
+            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
             for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
                 String formatted = formatAnswerValue(ans.getValue());
                 if (formatted != null && !formatted.isBlank()) {
@@ -355,12 +363,15 @@ public class SdcQuestionnaireService {
                     values.add(formatted);
                 }
                 if (!ans.getItem().isEmpty()) {
-                    collectExtracted(ans.getItem(), out, depth + 1);
+                    nestedAnswerItems.addAll(ans.getItem());
                 }
             }
             if (!values.isEmpty()) {
                 String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
                 out.add(new ExtractedAnswer(item.getLinkId(), label, values));
+            }
+            if (!nestedAnswerItems.isEmpty()) {
+                collectExtracted(nestedAnswerItems, out, depth + 1);
             }
             if (!item.getItem().isEmpty()) {
                 collectExtracted(item.getItem(), out, depth + 1);
@@ -384,6 +395,7 @@ public class SdcQuestionnaireService {
             assertSafeRespondentText(label);
 
             List<String> formattedAnswers = new ArrayList<>();
+            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> nestedAnswerItems = new ArrayList<>();
             for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
                 String val = formatAnswerValue(ans.getValue());
                 if (val != null && !val.isBlank()) {
@@ -391,13 +403,16 @@ public class SdcQuestionnaireService {
                     formattedAnswers.add(val);
                 }
                 if (!ans.getItem().isEmpty()) {
-                    appendNarrativeItems(ans.getItem(), translatedLabels, html, depth + 1);
+                    nestedAnswerItems.addAll(ans.getItem());
                 }
             }
             if (!formattedAnswers.isEmpty()) {
                 html.append("<dt>").append(SafeEncode.forHtmlContent(label)).append("</dt><dd>")
                         .append(SafeEncode.forHtmlContent(String.join(", ", formattedAnswers)))
                         .append("</dd>");
+            }
+            if (!nestedAnswerItems.isEmpty()) {
+                appendNarrativeItems(nestedAnswerItems, translatedLabels, html, depth + 1);
             }
             if (!item.getItem().isEmpty()) {
                 appendNarrativeItems(item.getItem(), translatedLabels, html, depth + 1);

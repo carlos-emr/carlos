@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code GET /ereferral/viewWorkqueue}: read-only clinician eReferral and eConsult workqueue
@@ -74,6 +76,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         return demographicNo;
     }
 
+    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
@@ -100,7 +103,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         List<EReferralRequest> rows;
         int demoId = parsePositiveInt(demographicNo);
         if (demoId > 0) {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", String.valueOf(demoId))) {
+            if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demoId)) {
                 throw new SecurityException("missing required sec object (_demographic)");
             }
             rows = requestDao.findByDemographicNo(demoId, DEFAULT_LIMIT);
@@ -109,8 +112,8 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
                     .filter(row -> row != null
                             && row.getDemographicNo() != null
                             && row.getDemographicNo() > 0
-                            && securityInfoManager.hasPrivilege(
-                                    loggedInInfo, "_demographic", "r", String.valueOf(row.getDemographicNo())))
+                            && SmartPrivileges.hasPatientChartAccess(
+                                    securityInfoManager, loggedInInfo, row.getDemographicNo()))
                     .toList();
         }
 

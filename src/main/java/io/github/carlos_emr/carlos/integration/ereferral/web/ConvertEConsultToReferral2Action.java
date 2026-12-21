@@ -22,15 +22,26 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -39,6 +50,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
@@ -56,6 +68,8 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
     private final transient EReferralRequestDao requestDao;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
+    private transient SmartPlatformConfigDao configDao;
+    private transient EReferralMessageLogDao messageLogDao;
 
     private String serviceRequestId;
 
@@ -70,8 +84,19 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.configDao = resolveOptionalBean(SmartPlatformConfigDao.class);
+        this.messageLogDao = resolveOptionalBean(EReferralMessageLogDao.class);
     }
 
+    public void setConfigDao(SmartPlatformConfigDao configDao) {
+        this.configDao = configDao;
+    }
+
+    public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
+        this.messageLogDao = messageLogDao;
+    }
+
+    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
@@ -106,16 +131,20 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         }
         EReferralRequest entity = foundOpt.get();
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !securityInfoManager.hasPrivilege(
-                        loggedInInfo, "_demographic", "r", String.valueOf(entity.getDemographicNo()))) {
+                && !SmartPrivileges.hasPatientChartAccess(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-        entity.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
-        entity.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
-        entity.setLastUpdateDate(now);
-        requestDao.merge(entity);
+        int updated = requestDao.convertToReferralIfActive(
+                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), now);
+        if (updated == 0) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+
+        stageOutboundConversionNotification(entity, loggedInInfo.getLoggedInProviderNo(), now);
 
         if (auditService != null) {
             auditService.record(
@@ -124,9 +153,62 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
                     "SUCCESS", UUID.randomUUID().toString(), null);
         }
 
-        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", ctx + "/ereferral/viewDetail?serviceRequestId=" + serviceRequestId);
+        redirectToDetail(request, response, serviceRequestId);
         return NONE;
+    }
+
+    private void stageOutboundConversionNotification(
+            EReferralRequest entity, String providerNo, LocalDateTime now) {
+        if (configDao == null || messageLogDao == null) {
+            return;
+        }
+        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        if (configOpt.isEmpty() || !isDirectPartnerConfigured(configOpt.get())) {
+            return;
+        }
+        EReferralMessageLog staged = new EReferralMessageLog();
+        staged.setMessageHeaderId("mh-conv-" + UUID.randomUUID());
+        staged.setEventCode(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST.getCode());
+        staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        staged.setServiceRequestRef(entity.getFhirServiceRequestId());
+        staged.setCorrelationId(UUID.randomUUID().toString());
+        staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        staged.setRetryCount(0);
+        staged.setNextRetryAt(now);
+        staged.setDeadLettered(false);
+        staged.setCreatedAt(now);
+        staged.setLastUpdateUser(providerNo);
+        staged.setLastUpdateDate(now);
+        messageLogDao.persist(staged);
+    }
+
+    private static boolean isDirectPartnerConfigured(SmartPlatformConfig config) {
+        return config.isEnabled()
+                && config.isDirectMessagingEnabled()
+                && config.getPccgEndpointUrl() != null
+                && !config.getPccgEndpointUrl().isBlank();
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Same-application context-relative redirect validated by RedirectValidationUtils with URL-encoded regex-validated serviceRequestId")
+    private static void redirectToDetail(
+            HttpServletRequest request, HttpServletResponse response, String srId) throws IOException {
+        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
+        String encoded = URLEncoder.encode(srId, StandardCharsets.UTF_8);
+        String target = ctx + "/ereferral/viewDetail?serviceRequestId=" + encoded;
+        if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

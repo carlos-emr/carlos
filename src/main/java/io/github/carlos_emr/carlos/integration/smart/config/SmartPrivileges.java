@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.config;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 /**
  * RBAC security object names for SMART-on-FHIR v2.0, OntarioMD Contextual Launch, and
  * Ontario eReferral-eConsult.
@@ -46,5 +49,26 @@ public final class SmartPrivileges {
     public static final String DEMOGRAPHIC = "_demographic";
 
     private SmartPrivileges() {
+    }
+
+    /**
+     * Checks both {@code _demographic} read privilege and #3903 per-patient chart lockout
+     * ({@link SecurityInfoManager#isAllowedAccessToPatientRecord}) for a clinician and patient.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege evaluator
+     * @param loggedInInfo        LoggedInInfo clinician session context
+     * @param demographicNo       Integer target patient demographic number
+     * @return boolean {@code true} only when both chart privilege and patient lockout permit access
+     */
+    public static boolean hasPatientChartAccess(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            Integer demographicNo) {
+        if (securityInfoManager == null || loggedInInfo == null
+                || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", String.valueOf(demographicNo))
+                && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
     }
 }

@@ -347,7 +347,9 @@ class ResponseDefaultsFilterUnitTest {
     void shouldKeepStaffFormPolicy_whenNotRenderingMobileConsent() {
         String baseline = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY;
         assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "GET", baseline))
-                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+                .isEqualTo(ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/smart/consent", "GET", baseline))
+                .isEqualTo(ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
         assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "POST", baseline))
                 .isEqualTo(baseline);
         assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "HEAD", baseline))

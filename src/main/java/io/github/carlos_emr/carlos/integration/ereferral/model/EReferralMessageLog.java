@@ -52,8 +52,10 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     public static final String OUTCOME_PROCESSED = "PROCESSED";
     public static final String OUTCOME_SENT = "SENT";
     public static final String OUTCOME_RETRY_PENDING = "RETRY_PENDING";
+    public static final String OUTCOME_IN_FLIGHT = "IN_FLIGHT";
     public static final String OUTCOME_DEAD_LETTER = "DEAD_LETTER";
     public static final String OUTCOME_REJECTED = "REJECTED";
+    public static final String OUTCOME_CANCELLED = "CANCELLED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

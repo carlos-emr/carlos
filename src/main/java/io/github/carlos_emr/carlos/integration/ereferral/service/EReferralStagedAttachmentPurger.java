@@ -101,10 +101,26 @@ public class EReferralStagedAttachmentPurger implements Consumer<Long> {
             return;
         }
         Integer demographicNo = request.getDemographicNo();
-        Date epochCutoff = new Date(0L);
-        for (int i = 0; i < MAX_BATCHES_PER_PURGE; i++) {
-            EReferAttachment staged = attachmentDao.getRecentByDemographic(demographicNo, epochCutoff);
+        long otherActiveReferrals = requestDao.countActive(demographicNo, null, null, null, null);
+        Date cutoff = new Date(0L);
+        Date windowEnd = null;
+        if (otherActiveReferrals > 0 && request.getCreatedAt() != null) {
+            cutoff = Date.from(request.getCreatedAt().minusMinutes(30).toInstant(java.time.ZoneOffset.UTC));
+            windowEnd = Date.from(request.getCreatedAt().plusMinutes(5).toInstant(java.time.ZoneOffset.UTC));
+        } else if (otherActiveReferrals > 0) {
+            // Other active referrals exist for this patient and this referral has no staging timestamp:
+            // fail safe rather than wiping staged attachments belonging to other active referrals.
+            return;
+        }
+
+        int maxIterations = otherActiveReferrals > 0 ? 1 : MAX_BATCHES_PER_PURGE;
+        for (int i = 0; i < maxIterations; i++) {
+            EReferAttachment staged = attachmentDao.getRecentByDemographic(demographicNo, cutoff);
             if (staged == null || staged.isArchived()) {
+                break;
+            }
+            if (windowEnd != null && staged.getCreated() != null && staged.getCreated().after(windowEnd)) {
+                // Belongs to a newer active referral for the same patient; do not purge.
                 break;
             }
             List<EReferAttachmentData> children = staged.getAttachments() != null

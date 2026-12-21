@@ -32,6 +32,9 @@ import java.util.Optional;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII FHIR MessageHeader.eventCoding.code normalization using Locale.ROOT")
 public enum EReferralEventCode {
 
     // MessageDefinition 1: ServiceRequest Bundle

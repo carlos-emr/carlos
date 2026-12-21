@@ -120,8 +120,7 @@ public class SmartEhrLaunchService {
         if (demographicNo <= 0) {
             throw new SmartProtocolException(400, "invalid_request", "Valid patient context is required");
         }
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(demographicNo))) {
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)) {
             recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
                     "DENIED", correlationId, "CHART_ACCESS_DENIED");
             throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");

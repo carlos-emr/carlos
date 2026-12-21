@@ -77,6 +77,46 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
+     * Atomically transitions a claimed authorization code row from {@code CODE_ISSUED} to
+     * {@code ACTIVE} with its newly minted access/refresh token hashes, failing closed (returning 0)
+     * if a concurrent revocation flipped {@code status} to {@code REVOKED}.
+     *
+     * @param id               Long row primary key
+     * @param accessTokenHash  String SHA-256 hex digest of minted access token
+     * @param accessExpiresAt  Instant access token expiration
+     * @param refreshTokenHash String optional SHA-256 hex digest of minted refresh token
+     * @param refreshFamilyId  String optional refresh family id
+     * @param grantExpiresAt   Instant overall grant expiration
+     * @param now              Instant current UTC instant
+     * @return int 1 if activated, 0 if concurrently revoked or already activated
+     */
+    public int activateConsumedCodeAtomically(
+            Long id,
+            String accessTokenHash,
+            Instant accessExpiresAt,
+            String refreshTokenHash,
+            String refreshFamilyId,
+            Instant grantExpiresAt,
+            Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartAuthorization a SET a.accessTokenHash = :accessHash, "
+                        + "a.accessExpiresAt = :accessExp, a.refreshTokenHash = :refreshHash, "
+                        + "a.refreshFamilyId = :familyId, a.status = :active, "
+                        + "a.expiresAt = :grantExp, a.lastUpdateDate = :now "
+                        + "WHERE a.id = :id AND a.status = :issued AND a.codeConsumedAt IS NOT NULL")
+                .setParameter("id", id)
+                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
+                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
+                .setParameter("accessHash", accessTokenHash)
+                .setParameter("accessExp", accessExpiresAt)
+                .setParameter("refreshHash", refreshTokenHash)
+                .setParameter("familyId", refreshFamilyId)
+                .setParameter("grantExp", grantExpiresAt)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
      * Atomically consumes an active refresh token during rotation via compare-and-set.
      *
      * @param id  Long row primary key

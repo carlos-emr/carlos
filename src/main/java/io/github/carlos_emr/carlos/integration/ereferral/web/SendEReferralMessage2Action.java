@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
@@ -31,13 +32,18 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -46,7 +52,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /ereferral/sendMessage}: POST-only clinician mutator recording and staging an
@@ -65,6 +74,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralMessageLogDao messageLogDao;
     private final transient Clock clock;
+    private transient TransactionTemplate transactionTemplate;
 
     private String serviceRequestId;
     private String messageText;
@@ -84,12 +94,20 @@ public class SendEReferralMessage2Action extends ActionSupport {
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
         this.clock = clock != null ? clock : Clock.systemUTC();
+        PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
+        this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
     }
 
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
+    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
 
+    @StrutsParameter
     public void setMessageText(String messageText) {
         this.messageText = messageText;
     }
@@ -125,11 +143,37 @@ public class SendEReferralMessage2Action extends ActionSupport {
         }
         EReferralRequest entity = foundOpt.get();
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !securityInfoManager.hasPrivilege(
-                        loggedInInfo, "_demographic", "r", String.valueOf(entity.getDemographicNo()))) {
+                && !SmartPrivileges.hasPatientChartAccess(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        Boolean persisted = persistMessageAtomically(loggedInInfo.getLoggedInProviderNo());
+        if (!Boolean.TRUE.equals(persisted)) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+
+        redirectToDetail(request, response, serviceRequestId);
+        return NONE;
+    }
+
+    private Boolean persistMessageAtomically(String providerNo) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> persistLockedMessage(providerNo));
+        }
+        return persistLockedMessage(providerNo);
+    }
+
+    private Boolean persistLockedMessage(String providerNo) {
+        Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId);
+        if (lockedOpt.isEmpty()) {
+            lockedOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        }
+        if (lockedOpt.isEmpty() || lockedOpt.get().isRevoked()) {
+            return Boolean.FALSE;
+        }
+        EReferralRequest entity = lockedOpt.get();
         boolean isRmsTarget = EReferralActorRole.RMS_TARGET.getWireCode().equals(entity.getActorRole());
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         String fhirCommId = "comm-" + UUID.randomUUID();
@@ -141,7 +185,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         comm.setSentAt(now);
         comm.setPayloadRedacted(false);
         comm.setMessageText(messageText.trim());
-        comm.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
+        comm.setLastUpdateUser(providerNo);
         comm.setLastUpdateDate(now);
         communicationDao.persist(comm);
 
@@ -161,24 +205,40 @@ public class SendEReferralMessage2Action extends ActionSupport {
             staged.setNextRetryAt(now);
             staged.setDeadLettered(false);
             staged.setCreatedAt(now);
-            staged.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
+            staged.setLastUpdateUser(providerNo);
             staged.setLastUpdateDate(now);
             messageLogDao.persist(staged);
         }
-
-        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", ctx + "/ereferral/viewDetail?serviceRequestId=" + serviceRequestId);
-        return NONE;
+        return Boolean.TRUE;
     }
 
     private static boolean isOutboundDeliveryConfigured(SmartPlatformConfig config) {
-        if (!config.isEnabled() || !config.isDirectMessagingEnabled()) {
-            return false;
+        return config.isEnabled()
+                && config.isDirectMessagingEnabled()
+                && config.getPccgEndpointUrl() != null
+                && !config.getPccgEndpointUrl().isBlank();
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Same-application context-relative redirect validated by RedirectValidationUtils with URL-encoded regex-validated serviceRequestId")
+    private static void redirectToDetail(
+            HttpServletRequest request, HttpServletResponse response, String srId) throws IOException {
+        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
+        String encoded = URLEncoder.encode(srId, StandardCharsets.UTF_8);
+        String target = ctx + "/ereferral/viewDetail?serviceRequestId=" + encoded;
+        if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
         }
-        boolean hasPccg = config.getPccgEndpointUrl() != null && !config.getPccgEndpointUrl().isBlank();
-        boolean hasPartner = config.getAllowedPartnerOrigins() != null
-                && !config.getAllowedPartnerOrigins().isBlank();
-        return hasPccg || hasPartner;
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
@@ -47,6 +48,9 @@ import org.hl7.fhir.r4.model.OperationOutcome;
  *
  * @since 2026-12-21
  */
+@SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII HTTP Content-Type media-type normalization using Locale.ROOT")
 public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
 
     /** Sub-path under {@code /fhir/r4} handled by this dispatcher. */
@@ -66,6 +70,8 @@ public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
     }
 
     @Override
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "Strictly validates Content-Type media type against application/fhir+json and application/json; never trusted for security bypass or echoed")
     public void handle(
             HttpServletRequest request,
             HttpServletResponse response,

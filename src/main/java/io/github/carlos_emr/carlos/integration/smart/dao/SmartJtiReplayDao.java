@@ -51,6 +51,8 @@ public class SmartJtiReplayDao extends AbstractDaoImpl<SmartJtiReplay> {
      * @param now       Instant current UTC instant
      * @return boolean {@code true} if newly recorded, {@code false} on replay
      */
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public boolean recordIfFresh(String clientId, String jtiHash, Instant expiresAt, Instant now) {
         Long existing = entityManager.createQuery(
                 "SELECT COUNT(j) FROM SmartJtiReplay j WHERE j.clientId = :clientId AND j.jtiHash = :jtiHash",
