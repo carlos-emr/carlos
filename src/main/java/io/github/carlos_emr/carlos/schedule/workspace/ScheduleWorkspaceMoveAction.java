@@ -15,8 +15,6 @@ import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
-import io.github.carlos_emr.carlos.managers.ScheduleManager;
-import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,13 +24,16 @@ import jakarta.servlet.http.HttpServletResponse;
  * Stores a drag or resize from the Schedule Workspace ({@code POST /schedule/workspace/move}, #7452):
  * a new date, start, end and provider column for one appointment.
  *
- * <p>{@link ScheduleMoveValidator} checks the request first. The change itself goes through
- * {@link ScheduleManager#updateAppointment}, the locked, versioned, archived and audited edit the Edit
- * Appointment form uses: a version that no longer matches is refused (409), the old row is archived,
- * and the caller's write access to the patient is checked under the lock.</p>
+ * <p>{@link ScheduleMoveValidator} checks the request first. {@link ScheduleMovePersister} then takes
+ * the provider lock every booking path takes, checks the overlap again, and stores the change through
+ * {@link io.github.carlos_emr.carlos.managers.ScheduleManager#updateAppointment}, the locked,
+ * versioned, archived and audited edit the Edit Appointment form uses: a version that no longer
+ * matches is refused (409), the old row is archived, and the caller's write access to the patient is
+ * checked under the lock.</p>
  *
  * <p>POST only (405 otherwise), {@code _appointment w}. Answers 200 with the new version, or the
- * validator's refusal; 403 without access to the patient; 404 for a missing appointment; 409 for a
+ * validator's refusal; 428 with the confirmation list when an overlap appeared since the page asked;
+ * 403 without access to the patient or the target column; 404 for a missing appointment; 409 for a
  * stale version.</p>
  *
  * @since 2026-12-21
@@ -45,16 +46,28 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ScheduleMoveValidator moveValidator;
-    private final transient ScheduleManager scheduleManager;
+    private final transient ScheduleMovePersister movePersister;
 
+    /**
+     * @param securityInfoManager the {@code _appointment} write check
+     * @param moveValidator       the request and template checks
+     * @param movePersister       the locked overlap check and versioned edit
+     */
     @Autowired
     public ScheduleWorkspaceMoveAction(SecurityInfoManager securityInfoManager, ScheduleMoveValidator moveValidator,
-                                       ScheduleManager scheduleManager) {
+                                       ScheduleMovePersister movePersister) {
         this.securityInfoManager = securityInfoManager;
         this.moveValidator = moveValidator;
-        this.scheduleManager = scheduleManager;
+        this.movePersister = movePersister;
     }
 
+    /**
+     * Checks and stores one move, writing the JSON answer itself.
+     *
+     * @return {@link #NONE}: the response is complete
+     * @throws IOException when the response cannot be written
+     * @throws SecurityException without a session or {@code _appointment} write
+     */
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -79,16 +92,9 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
             ScheduleJson.write(response, result.status(), new ScheduleJson.ErrorDto(result.error(), result.confirm()));
             return NONE;
         }
-        ScheduleMoveValidator.Move move = result.move();
-        Appointment moved;
+        ScheduleMovePersister.Outcome outcome;
         try {
-            moved = scheduleManager.updateAppointment(loggedInInfo, move.appointmentNo(), move.editVersion(),
-                    AppointmentUpdateAction.UPDATE, appointment -> {
-                        appointment.setAppointmentDate(ScheduleWallClock.date(move.stored().date()));
-                        appointment.setStartTime(ScheduleWallClock.time(move.stored().start()));
-                        appointment.setEndTime(ScheduleWallClock.time(move.stored().end()));
-                        appointment.setProviderNo(move.providerNo());
-                    });
+            outcome = movePersister.store(loggedInInfo, result.move());
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
@@ -100,6 +106,16 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
             }
             return NONE;
         }
+        if (outcome.forbidden()) {
+            ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return NONE;
+        }
+        if (outcome.moved() == null) {
+            ScheduleJson.write(response, ScheduleMoveValidator.PRECONDITION_REQUIRED,
+                    new ScheduleJson.ErrorDto("confirm", outcome.confirm()));
+            return NONE;
+        }
+        Appointment moved = outcome.moved();
         ScheduleJson.write(response, HttpServletResponse.SC_OK, new MovedDto(moved.getId(), moved.getEditVersion()));
         return NONE;
     }

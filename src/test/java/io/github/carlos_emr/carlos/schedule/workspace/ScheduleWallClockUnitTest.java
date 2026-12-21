@@ -181,6 +181,41 @@ class ScheduleWallClockUnitTest {
     }
 
     @Test
+    @DisplayName("an ordinary visit occupies its own date as it is drawn, and no other date")
+    void shouldOccupyOwnDate_forOrdinaryVisit() {
+        LocalTime start = LocalTime.of(9, 0);
+        LocalTime end = LocalTime.of(9, 14);
+
+        assertThat(ScheduleWallClock.occupied(DAY, DAY, start, end))
+                .contains(new ScheduleWallClock.Interval(DAY.atTime(9, 0), DAY.atTime(9, 15), true));
+        assertThat(ScheduleWallClock.occupied(DAY.plusDays(1), DAY, start, end)).isEmpty();
+        assertThat(ScheduleWallClock.occupied(DAY.minusDays(1), DAY, start, end)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a visit stored ending before it starts runs to midnight and through the next morning")
+    void shouldOccupyBothDates_forOvernightVisit() {
+        LocalTime start = LocalTime.of(22, 0);
+        LocalTime end = LocalTime.of(0, 29);
+
+        assertThat(ScheduleWallClock.occupied(DAY, DAY, start, end))
+                .contains(new ScheduleWallClock.Interval(DAY.atTime(22, 0), DAY.plusDays(1).atStartOfDay(), true));
+        assertThat(ScheduleWallClock.occupied(DAY.plusDays(1), DAY, start, end)).contains(
+                new ScheduleWallClock.Interval(DAY.plusDays(1).atStartOfDay(), DAY.plusDays(1).atTime(0, 30), true));
+        assertThat(ScheduleWallClock.occupied(DAY.plusDays(2), DAY, start, end)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a row with a missing time or date occupies only the marker it is drawn as")
+    void shouldOccupyMarker_whenTimesMissing() {
+        assertThat(ScheduleWallClock.occupied(DAY, DAY, null, LocalTime.of(9, 0)))
+                .contains(new ScheduleWallClock.Interval(DAY.atStartOfDay(), DAY.atTime(0, 1), false));
+        assertThat(ScheduleWallClock.occupied(DAY.plusDays(1), DAY, LocalTime.of(9, 0), null)).isEmpty();
+        assertThat(ScheduleWallClock.occupied(DAY, null, LocalTime.of(9, 0), LocalTime.of(9, 14))).isEmpty();
+        assertThat(ScheduleWallClock.occupied(null, DAY, LocalTime.of(9, 0), LocalTime.of(9, 14))).isEmpty();
+    }
+
+    @Test
     @DisplayName("a stored time column reads back as the minute that was written")
     void shouldRoundTripTimeColumn_toSameMinute() {
         Date stored = ScheduleWallClock.time(LocalTime.of(23, 59, 40));

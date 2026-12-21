@@ -530,18 +530,26 @@
         end: render.isoMinute(moveEnd(event, appointment))
       };
       interacting = true;
-      send(false);
+      send([]);
 
+      // The server names what needs confirming (a Yes or on-call template code, an overlap) and
+      // accepts the move only when every one of those codes comes back. Ask only about codes not
+      // yet confirmed: an overlap that appears between the first answer and the second is asked
+      // about on its own, never covered by the earlier confirmation. Each round adds at least one
+      // code, so this ends.
       function send(acknowledged) {
-        fields.acknowledged = acknowledged ? '1' : '0';
+        fields.acknowledged = acknowledged.length ? acknowledged.join(',') : null;
         api.postForm(ctx + '/schedule/workspace/move', fields).then(function () {
           interacting = false;
           notice('moved', {level: 'success'});
           load();
         }).catch(function (failure) {
-          if (failure && failure.kind === 'confirm' && !acknowledged) {
-            if (root.confirm(confirmText(failure.confirm))) {
-              send(true);
+          var asked = failure && failure.kind === 'confirm' ? failure.confirm.filter(function (code) {
+            return acknowledged.indexOf(code) < 0;
+          }) : [];
+          if (asked.length) {
+            if (root.confirm(confirmText(asked))) {
+              send(acknowledged.concat(asked));
               return;
             }
             interacting = false;

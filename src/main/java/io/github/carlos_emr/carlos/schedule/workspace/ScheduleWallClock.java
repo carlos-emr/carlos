@@ -122,6 +122,38 @@ public final class ScheduleWallClock {
     }
 
     /**
+     * The part of a stored appointment that occupies a day, as booking reads it
+     * ({@code ScheduleManagerImpl.occupiedMinutes}).
+     *
+     * <p>Booking, REST and the SOAP reservation all treat a stored end before the start as a visit
+     * that runs past midnight: it occupies its own date from the start to midnight, and the next
+     * date from midnight through the stored end. A move must meet the same rows a booking would, so
+     * an overlap check reads them this way, although {@link #read} draws such a row as a marker.</p>
+     *
+     * @param day     the day being checked
+     * @param rowDate the stored appointment date
+     * @param start   the stored first minute
+     * @param end     the stored last minute (inclusive)
+     * @return the occupied interval on {@code day}; empty when the row does not occupy that day
+     */
+    public static java.util.Optional<Interval> occupied(LocalDate day, LocalDate rowDate, LocalTime start,
+                                                       LocalTime end) {
+        if (day == null || rowDate == null) {
+            return java.util.Optional.empty();
+        }
+        boolean overnight = start != null && end != null && end.isBefore(start);
+        if (rowDate.equals(day)) {
+            return java.util.Optional.of(overnight
+                    ? new Interval(day.atTime(start), day.plusDays(1).atStartOfDay(), true)
+                    : read(day, start, end));
+        }
+        if (overnight && rowDate.plusDays(1).equals(day)) {
+            return java.util.Optional.of(new Interval(day.atStartOfDay(), day.atTime(end).plusMinutes(1), true));
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
      * The stored columns for an interval the calendar sends back.
      *
      * @param start the first minute

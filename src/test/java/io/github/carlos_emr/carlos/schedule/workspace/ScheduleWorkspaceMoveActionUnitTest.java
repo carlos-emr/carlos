@@ -12,9 +12,6 @@ import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -25,7 +22,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.Set;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -37,22 +34,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
-import io.github.carlos_emr.carlos.managers.ScheduleManager;
-import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * {@code POST /schedule/workspace/move} (#7452) refuses every other method before any work, needs a
  * session and {@code _appointment w}, answers the move validator's refusal as it stands, stores an
- * accepted move only through the versioned appointment edit, and maps its refusals to fixed tokens.
+ * accepted move only through the locked persister, and maps its refusals to fixed tokens.
  */
 @Tag("unit")
 @Tag("schedule")
@@ -60,11 +54,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class ScheduleWorkspaceMoveActionUnitTest {
 
     private static final ScheduleMoveValidator.Move MOVE = new ScheduleMoveValidator.Move(42, "1766300000000", OTHER,
-            new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)));
+            new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
+            List.of(), Set.of());
 
     private SecurityInfoManager security;
     private ScheduleMoveValidator validator;
-    private ScheduleManager scheduleManager;
+    private ScheduleMovePersister persister;
     private ScheduleWorkspaceMoveAction action;
     private LoggedInInfo info;
     private MockHttpServletRequest request;
@@ -75,8 +70,8 @@ class ScheduleWorkspaceMoveActionUnitTest {
     void setUp() {
         security = mock(SecurityInfoManager.class);
         validator = mock(ScheduleMoveValidator.class);
-        scheduleManager = mock(ScheduleManager.class);
-        action = new ScheduleWorkspaceMoveAction(security, validator, scheduleManager);
+        persister = mock(ScheduleMovePersister.class);
+        action = new ScheduleWorkspaceMoveAction(security, validator, persister);
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();
         use(ScheduleWorkspaceFixtures.request("POST", info));
@@ -103,11 +98,9 @@ class ScheduleWorkspaceMoveActionUnitTest {
                 null));
     }
 
-    @SuppressWarnings("unchecked")
     private void failWith(RuntimeException failure) {
         accept();
-        when(scheduleManager.updateAppointment(any(), anyInt(), anyString(), any(AppointmentUpdateAction.class),
-                any(Consumer.class))).thenThrow(failure);
+        when(persister.store(any(), any())).thenThrow(failure);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -119,7 +112,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(security, validator, scheduleManager);
+        verifyNoInteractions(security, validator, persister);
     }
 
     @Test
@@ -128,7 +121,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
         use(ScheduleWorkspaceFixtures.request("POST", null));
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessage("missing session");
-        verifyNoInteractions(security, validator, scheduleManager);
+        verifyNoInteractions(security, validator, persister);
     }
 
     @Test
@@ -136,7 +129,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
     void shouldThrow_whenAppointmentWriteMissing() {
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
-        verifyNoInteractions(validator, scheduleManager);
+        verifyNoInteractions(validator, persister);
     }
 
     @Test
@@ -153,7 +146,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
                 "confirm", List.of("confirmBooking", "overlap")));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        verifyNoInteractions(scheduleManager);
+        verifyNoInteractions(persister);
     }
 
     @Test
@@ -167,7 +160,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(json(response)).isEqualTo(Map.of("error", "badRequest"));
-        verifyNoInteractions(scheduleManager);
+        verifyNoInteractions(persister);
     }
 
     @Test
@@ -178,8 +171,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
         request.getSession().setAttribute("mobileOptimized", "true");
         request.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Group");
         Appointment saved = stored("v2");
-        when(scheduleManager.updateAppointment(any(), anyInt(), anyString(), any(AppointmentUpdateAction.class),
-                any())).thenReturn(saved);
+        when(persister.store(any(), any())).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false));
 
         action.execute();
 
@@ -188,27 +180,44 @@ class ScheduleWorkspaceMoveActionUnitTest {
     }
 
     @Test
-    @DisplayName("an accepted move is stored through the versioned edit and answered with the new version")
-    @SuppressWarnings("unchecked")
-    void shouldStoreMove_throughVersionedEdit() throws Exception {
+    @DisplayName("an accepted move is stored through the locked persister and answered with the new version")
+    void shouldStoreMove_throughPersister() throws Exception {
         accept();
-        ArgumentCaptor<Consumer<Appointment>> edit = ArgumentCaptor.forClass(Consumer.class);
         Appointment saved = stored("1766300099000");
-        when(scheduleManager.updateAppointment(eq(info), eq(42), eq("1766300000000"),
-                eq(AppointmentUpdateAction.UPDATE), edit.capture())).thenReturn(saved);
+        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        Appointment appointment = new Appointment();
-        appointment.setProviderNo(SELF);
-        edit.getValue().accept(appointment);
-        assertThat(appointment.getProviderNo()).isEqualTo(OTHER);
-        assertThat(ScheduleWallClock.localDate(appointment.getAppointmentDate())).isEqualTo(LocalDate.of(2026, 12, 22));
-        assertThat(ScheduleWallClock.localTime(appointment.getStartTime())).isEqualTo(LocalTime.of(10, 30));
-        assertThat(ScheduleWallClock.localTime(appointment.getEndTime())).isEqualTo(LocalTime.of(10, 59));
+        verify(persister).store(info, MOVE);
+    }
+
+    @Test
+    @DisplayName("an overlap that appeared under the lock is answered 428 with the list to confirm")
+    void shouldAnswerConfirmList_whenPersisterAsksAgain() throws Exception {
+        accept();
+        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null,
+                List.of("confirmBooking", "overlap"), false));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(428);
+        assertThat(json(response)).isEqualTo(Map.of("error", "confirm",
+                "confirm", List.of("confirmBooking", "overlap")));
+    }
+
+    @Test
+    @DisplayName("a target column no longer on file is answered 403 forbidden")
+    void shouldAnswerForbidden_whenPersisterRefusesTarget() throws Exception {
+        accept();
+        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, true));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
     }
 
     @Test

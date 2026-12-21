@@ -15,7 +15,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,6 +25,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +44,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * A drag or resize is checked in a fixed order before it is stored (#7452): well-formed fields
  * (400), a target column the caller is offered (403), one date (422), the target slot's template
  * rule (422 or a confirmation), then overlaps (a confirmation). What needs confirming is refused
- * with 428 until the page sends it back acknowledged.
+ * with 428 until the page sends back every code it asked about; one confirmation never covers
+ * another. The day is read as booking reads it, overnight visits included.
  */
 @Tag("unit")
 @Tag("schedule")
@@ -75,7 +76,7 @@ class ScheduleMoveValidatorUnitTest {
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
         when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.empty());
-        when(appointmentDao.findByProvidersAndDateRange(any(), any(), any(), any(), any())).thenReturn(sameDay);
+        when(appointmentDao.findDayForAvailability(anyString(), any())).thenReturn(sameDay);
     }
 
     private static MockHttpServletRequest move(String... overrides) {
@@ -105,11 +106,15 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     private void existing(int id, String status, LocalTime start, LocalTime storedEnd) {
+        existing(id, status, TODAY, start, storedEnd);
+    }
+
+    private void existing(int id, String status, LocalDate date, LocalTime start, LocalTime storedEnd) {
         Appointment appointment = new Appointment();
         appointment.setId(id);
         appointment.setStatus(status);
         appointment.setProviderNo(OTHER);
-        appointment.setAppointmentDate(ScheduleWallClock.date(TODAY));
+        appointment.setAppointmentDate(ScheduleWallClock.date(date));
         appointment.setStartTime(ScheduleWallClock.time(start));
         appointment.setEndTime(ScheduleWallClock.time(storedEnd));
         sameDay.add(appointment);
@@ -123,7 +128,10 @@ class ScheduleMoveValidatorUnitTest {
             "providerNo,null", "providerNo,'999997<'", "providerNo,'../x'",
             "start,null", "start,2026-12-21 09:00", "start,2026-12-21T09:00Z", "start,1899-12-31T09:00",
             "end,null", "end,FAKE", "end,3000-01-01T09:15",
-            "acknowledged,2", "acknowledged,yes"})
+            "acknowledged,1", "acknowledged,2", "acknowledged,yes", "acknowledged,OVERLAP",
+            "acknowledged,'overlap,'", "acknowledged,',overlap'", "acknowledged,'overlap,FAKE'",
+            "acknowledged,'overlap confirmBooking'",
+            "acknowledged,'overlap,overlap,overlap,overlap,overlap,overlap,overlap,overlap,overlap,overlap'"})
     @DisplayName("a malformed field is 400 before anything else is read")
     void shouldRefuseBadRequest_forMalformedField(String name, String value) {
         ScheduleMoveValidator.Result result = validator.validate(move(name, value), info, VIEW);
@@ -188,7 +196,8 @@ class ScheduleMoveValidatorUnitTest {
         templateRule("Day");
 
         ScheduleMoveValidator.Result tomorrow = validator.validate(move("start", day(TODAY.plusDays(1), "09:00"),
-                "end", day(TODAY.plusDays(1), "09:15"), "acknowledged", "1"), info, VIEW);
+                "end", day(TODAY.plusDays(1), "09:15"), "acknowledged", "confirmBooking,confirmOnCall,overlap"),
+                info, VIEW);
         ScheduleMoveValidator.Result today = validator.validate(move(), info, VIEW);
 
         assertThat(tomorrow.status()).isEqualTo(422);
@@ -220,20 +229,46 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     @Test
-    @DisplayName("a Yes code needs the booking confirmed: 428 until acknowledged")
+    @DisplayName("a Yes code needs the booking confirmed: 428 until confirmBooking comes back")
     void shouldRequireConfirmBooking_forYesCode() {
         templateRule("Yes");
 
         ScheduleMoveValidator.Result first = validator.validate(move(), info, VIEW);
         ScheduleMoveValidator.Result notAcknowledged = validator.validate(move("acknowledged", "0"), info, VIEW);
-        ScheduleMoveValidator.Result acknowledged = validator.validate(move("acknowledged", "1"), info, VIEW);
+        ScheduleMoveValidator.Result empty = validator.validate(move("acknowledged", ""), info, VIEW);
+        ScheduleMoveValidator.Result otherCode = validator.validate(move("acknowledged", "overlap"), info, VIEW);
+        ScheduleMoveValidator.Result acknowledged = validator.validate(move("acknowledged", "confirmBooking"), info,
+                VIEW);
 
         assertThat(first.status()).isEqualTo(428);
         assertThat(first.error()).isEqualTo("confirm");
         assertThat(first.confirm()).containsExactly("confirmBooking");
         assertThat(first.accepted()).isFalse();
         assertThat(notAcknowledged.status()).isEqualTo(428);
+        assertThat(empty.status()).isEqualTo(428);
+        assertThat(otherCode.status()).isEqualTo(428);
+        assertThat(otherCode.confirm()).containsExactly("confirmBooking");
         assertThat(acknowledged.accepted()).isTrue();
+        assertThat(acknowledged.move().template()).containsExactly("confirmBooking");
+        assertThat(acknowledged.move().acknowledged()).containsExactly("confirmBooking");
+    }
+
+    @Test
+    @DisplayName("confirming one prompt does not cover another: every code asked about must come back")
+    void shouldRequireEveryCode_whenSeveralNeedConfirming() {
+        templateRule("Yes");
+        existing(7, "t", LocalTime.of(9, 0), LocalTime.of(9, 14));
+
+        ScheduleMoveValidator.Result templateOnly = validator.validate(move("acknowledged", "confirmBooking"), info,
+                VIEW);
+        ScheduleMoveValidator.Result both = validator.validate(move("acknowledged", "overlap,confirmBooking"), info,
+                VIEW);
+
+        assertThat(templateOnly.status()).isEqualTo(428);
+        assertThat(templateOnly.confirm()).containsExactly("confirmBooking", "overlap");
+        assertThat(both.accepted()).isTrue();
+        assertThat(both.move().template()).containsExactly("confirmBooking");
+        assertThat(both.move().acknowledged()).containsExactlyInAnyOrder("overlap", "confirmBooking");
     }
 
     @Test
@@ -259,8 +294,45 @@ class ScheduleMoveValidatorUnitTest {
 
         assertThat(result.status()).isEqualTo(428);
         assertThat(result.confirm()).containsExactly("overlap");
-        verify(appointmentDao).findByProvidersAndDateRange(eq(List.of(OTHER)), eq(ScheduleWallClock.date(TODAY)),
-                eq(ScheduleWallClock.date(TODAY)), eq(0), isNull());
+        verify(appointmentDao).findDayForAvailability(OTHER, ScheduleWallClock.date(TODAY));
+    }
+
+    @Test
+    @DisplayName("the previous night's visit that runs past midnight occupies the morning, as booking reads it")
+    void shouldRequireConfirmOverlap_forPreviousNightsOvernightVisit() {
+        existing(7, "t", TODAY.minusDays(1), LocalTime.of(22, 0), LocalTime.of(0, 29));
+
+        ScheduleMoveValidator.Result meets = validator.validate(move("start", "2026-12-21T00:15",
+                "end", "2026-12-21T00:45"), info, VIEW);
+        ScheduleMoveValidator.Result after = validator.validate(move("start", "2026-12-21T00:30",
+                "end", "2026-12-21T00:45"), info, VIEW);
+
+        assertThat(meets.status()).isEqualTo(428);
+        assertThat(meets.confirm()).containsExactly("overlap");
+        assertThat(after.accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a visit that starts late today and runs past midnight occupies the rest of today")
+    void shouldRequireConfirmOverlap_forTodaysOvernightVisit() {
+        existing(7, "t", LocalTime.of(23, 0), LocalTime.of(1, 0));
+
+        ScheduleMoveValidator.Result late = validator.validate(move("start", "2026-12-21T23:30",
+                "end", "2026-12-22T00:00"), info, VIEW);
+        ScheduleMoveValidator.Result before = validator.validate(move("start", "2026-12-21T22:00",
+                "end", "2026-12-21T23:00"), info, VIEW);
+
+        assertThat(late.status()).isEqualTo(428);
+        assertThat(late.confirm()).containsExactly("overlap");
+        assertThat(before.accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the previous day's ordinary visit does not occupy today")
+    void shouldIgnorePreviousDay_whenVisitEndsSameDay() {
+        existing(7, "t", TODAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(9, 14));
+
+        assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
     }
 
     @Test
@@ -314,13 +386,14 @@ class ScheduleMoveValidatorUnitTest {
     @DisplayName("an accepted move carries the appointment, version, target provider and stored columns")
     void shouldCarryStoredColumns_whenAccepted() {
         ScheduleMoveValidator.Result result = validator.validate(move("start", "2026-12-22T10:30:00",
-                "end", "2026-12-22T11:00:00", "acknowledged", "1"), info, VIEW);
+                "end", "2026-12-22T11:00:00", "acknowledged", "overlap"), info, VIEW);
 
         assertThat(result.accepted()).isTrue();
         assertThat(result.status()).isEqualTo(200);
         assertThat(result.error()).isNull();
         assertThat(result.confirm()).isNull();
         assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", OTHER,
-                new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59))));
+                new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
+                List.of(), Set.of("overlap")));
     }
 }

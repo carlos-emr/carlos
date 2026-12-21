@@ -19,7 +19,8 @@
  *   - the status icon stores the next status (the row in MariaDB matches the answer), and the
  *     appointment is repainted in the new status's colour;
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
- *     row where it was; dragging to a free slot stores the new time;
+ *     row where it was; confirming sends back exactly the code the server asked about
+ *     (acknowledged=overlap) and stores the move; dragging to a free slot stores the new time;
  *   - the provider header's * button and the * key hide and show the reasons;
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
  *   - the main menu, under the page's policy, still opens the Tickler popup;
@@ -50,6 +51,7 @@ const STEP = {
   day: 'the day view draws both owned appointments with a status button and their reasons',
   status: 'the status icon stores the next status',
   conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
+  confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
   move: 'a drag to a free slot stores the new time',
   reason: 'the * button and the * key hide and show the reasons',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
@@ -200,9 +202,12 @@ async function workflow(s) {
       await settled(page);
       for (const id of Object.values(seeded)) await cell(id).waitFor({ state: 'visible' });
       for (const [label, id] of Object.entries(seeded)) {
-        const name = (await cell(id).locator('.sw-appt-name').first().textContent()) || '';
-        // The patient's name, title-cased as the legacy day sheet shows it (UtilMisc.toUpperLowerCase).
-        h.assert(name.toLowerCase().startsWith(marker.toLowerCase()), `The ${label} appointment shows "${name}" as its name`);
+        const name = ((await cell(id).locator('.sw-appt-name').first().textContent()) || '').trim();
+        // The patient's name, title-cased as the legacy day sheet shows it (UtilMisc.toUpperLowerCase)
+        // and cut at the clinic's name length (11 characters, or 25 with APPT_SHOW_FULL_NAME).
+        const shared = Math.min(name.length, marker.length);
+        h.assert(name.length > 0 && name.slice(0, shared).toLowerCase() === marker.slice(0, shared).toLowerCase(),
+          `The ${label} appointment shows "${name}" as its name`);
         h.assert(await cell(id).locator('.sw-status').count() === 1, `The ${label} appointment has no status button`);
         const reason = (await cell(id).locator('.sw-appt-reason').textContent()) || '';
         h.assert(reason.includes(label), `The ${label} appointment's reason is "${reason}"`);
@@ -213,6 +218,8 @@ async function workflow(s) {
     });
 
     await s.step(STEP.status, async () => {
+      // Listen for the reload before the click: it can follow the answer before a later wait starts.
+      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
       const [response] = await Promise.all([
         page.waitForResponse(r => isApi(r, '/schedule/workspace/status', 'POST')),
         cell(seeded.first).locator('.sw-status').click(),
@@ -221,7 +228,7 @@ async function workflow(s) {
       const answer = await response.json();
       h.assert(answer.status && answer.status !== 't', `The status change answered "${answer.status}"`);
       h.assert(row(seeded.first)[3] === answer.status, 'The stored status is not the one the page was told');
-      await page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await reload;
       await settled(page);
       await cell(seeded.first).waitFor({ state: 'visible' });
       const colour = await painted(seeded.first);
@@ -245,7 +252,40 @@ async function workflow(s) {
       h.assert(row(seeded.second)[1] === '09:30', 'Declining the overlap still moved the appointment');
     });
 
+    await s.step(STEP.confirmed, async () => {
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      const moves = [];
+      const collect = r => { if (isApi(r, '/schedule/workspace/move', 'POST')) moves.push(r); };
+      page.on('response', collect);
+      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      let dialogs;
+      try {
+        dialogs = await h.withExpectedDialogs(page, async () => {
+          await Promise.all([
+            page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST') && r.status() === 200),
+            dragTo(page, event(seeded.second), '09:00am'),
+          ]);
+        }, { accept: true });
+      } finally {
+        page.off('response', collect);
+      }
+      h.assert(moves.length === 2 && moves[0].status() === 428 && moves[1].status() === 200,
+        `Confirming the overlap was answered ${moves.map(r => r.status()).join(', ')}, not 428 then 200`);
+      excuse(recorder, moves[0], 428, mark);
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `Expected one confirm, saw ${dialogs.length} dialog(s)`);
+      const sent = moves.map(r => new URLSearchParams(r.request().postData() || '').get('acknowledged'));
+      h.assert(sent[0] === null && sent[1] === 'overlap',
+        `The move sent acknowledged=${sent[0]} then acknowledged=${sent[1]}, not nothing then "overlap"`);
+      const stored = row(seeded.second);
+      h.assert(stored[0] === today && stored[1] === '09:00' && stored[2] === '09:14',
+        `The confirmed move is stored at ${stored.slice(0, 3).join(' ')}, not ${today} 09:00 to 09:14`);
+      await reload;
+      await settled(page);
+      await cell(seeded.second).waitFor({ state: 'visible' });
+    });
+
     await s.step(STEP.move, async () => {
+      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
       const [response] = await Promise.all([
         page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')),
         dragTo(page, event(seeded.second), '10:00am'),
@@ -254,7 +294,7 @@ async function workflow(s) {
       const stored = row(seeded.second);
       h.assert(stored[0] === today && stored[1] === '10:00' && stored[2] === '10:14',
         `The moved appointment is stored at ${stored.slice(0, 3).join(' ')}, not ${today} 10:00 to 10:14`);
-      await page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await reload;
       await settled(page);
       await cell(seeded.second).waitFor({ state: 'visible' });
     });

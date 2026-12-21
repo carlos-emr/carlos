@@ -1,0 +1,234 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.OTHER;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.SELF;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.transaction.annotation.Transactional;
+
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
+import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * A validated move is stored under the provider lock every booking path takes (#7452): both columns
+ * are locked in one order, the target day is read again with the booking path's locking read, an
+ * overlap that appeared since the page asked is refused with the confirmation list, and only then is
+ * the move stored through the versioned appointment edit.
+ */
+@Tag("unit")
+@Tag("schedule")
+@DisplayName("ScheduleMovePersister")
+class ScheduleMovePersisterUnitTest {
+
+    private static final LocalDate DAY = LocalDate.of(2026, 12, 22);
+    private static final ScheduleWallClock.Stored STORED =
+            new ScheduleWallClock.Stored(DAY, LocalTime.of(10, 30), LocalTime.of(10, 59));
+
+    private ScheduleDateDao scheduleDateDao;
+    private OscarAppointmentDao appointmentDao;
+    private ScheduleManager scheduleManager;
+    private ScheduleMovePersister persister;
+    private LoggedInInfo info;
+    private final List<Appointment> day = new ArrayList<>();
+    private Appointment current;
+    private Appointment saved;
+
+    @BeforeEach
+    void setUp() {
+        scheduleDateDao = mock(ScheduleDateDao.class);
+        appointmentDao = mock(OscarAppointmentDao.class);
+        scheduleManager = mock(ScheduleManager.class);
+        persister = new ScheduleMovePersister(scheduleDateDao, appointmentDao, scheduleManager);
+        info = loggedIn(SELF);
+        current = appointment(42, SELF, DAY, LocalTime.of(9, 0), LocalTime.of(9, 14), "t");
+        saved = mock(Appointment.class);
+        when(appointmentDao.find(42)).thenReturn(current);
+        when(scheduleDateDao.lockProviderForScheduleChange(anyString())).thenReturn(true);
+        when(appointmentDao.findDayForBooking(anyString(), any())).thenReturn(day);
+        when(scheduleManager.updateAppointment(any(), any(), anyString(), any(AppointmentUpdateAction.class), any()))
+                .thenReturn(saved);
+    }
+
+    private static ScheduleMoveValidator.Move move(List<String> template, Set<String> acknowledged) {
+        return new ScheduleMoveValidator.Move(42, "1766300000000", OTHER, STORED, template, acknowledged);
+    }
+
+    private static Appointment appointment(int id, String providerNo, LocalDate date, LocalTime start,
+                                           LocalTime end, String status) {
+        Appointment appointment = new Appointment();
+        appointment.setId(id);
+        appointment.setProviderNo(providerNo);
+        appointment.setAppointmentDate(ScheduleWallClock.date(date));
+        appointment.setStartTime(ScheduleWallClock.time(start));
+        appointment.setEndTime(ScheduleWallClock.time(end));
+        appointment.setStatus(status);
+        return appointment;
+    }
+
+    @Test
+    @DisplayName("both columns are locked in provider-number order before the day is read and the move stored")
+    @SuppressWarnings("unchecked")
+    void shouldLockBothProviders_inOrderBeforeReadingAndStoring() {
+        ScheduleMovePersister.Outcome outcome = persister.store(info, move(List.of(), Set.of()));
+
+        InOrder order = inOrder(appointmentDao, scheduleDateDao, scheduleManager);
+        order.verify(appointmentDao).find(42);
+        // OTHER (999997) sorts before SELF (999998), whichever is the target.
+        order.verify(scheduleDateDao).lockProviderForScheduleChange(OTHER);
+        order.verify(scheduleDateDao).lockProviderForScheduleChange(SELF);
+        order.verify(appointmentDao).findDayForBooking(OTHER, ScheduleWallClock.date(DAY));
+        ArgumentCaptor<Consumer<Appointment>> edit = ArgumentCaptor.forClass(Consumer.class);
+        order.verify(scheduleManager).updateAppointment(eq(info), eq(42), eq("1766300000000"),
+                eq(AppointmentUpdateAction.UPDATE), edit.capture());
+        assertThat(outcome).isEqualTo(new ScheduleMovePersister.Outcome(saved, null, false));
+
+        Appointment edited = appointment(42, SELF, DAY.minusDays(3), LocalTime.of(8, 0), LocalTime.of(8, 14), "t");
+        edit.getValue().accept(edited);
+        assertThat(edited.getProviderNo()).isEqualTo(OTHER);
+        assertThat(ScheduleWallClock.localDate(edited.getAppointmentDate())).isEqualTo(DAY);
+        assertThat(ScheduleWallClock.localTime(edited.getStartTime())).isEqualTo(LocalTime.of(10, 30));
+        assertThat(ScheduleWallClock.localTime(edited.getEndTime())).isEqualTo(LocalTime.of(10, 59));
+    }
+
+    @Test
+    @DisplayName("a move within one column locks that provider once")
+    void shouldLockOnce_whenTargetIsSameColumn() {
+        current.setProviderNo(OTHER);
+
+        persister.store(info, move(List.of(), Set.of()));
+
+        verify(scheduleDateDao).lockProviderForScheduleChange(OTHER);
+        verify(scheduleDateDao, never()).lockProviderForScheduleChange(SELF);
+    }
+
+    @Test
+    @DisplayName("a missing appointment is NOT_FOUND before any lock is taken")
+    void shouldThrowNotFound_whenAppointmentMissing() {
+        when(appointmentDao.find(42)).thenReturn(null);
+
+        assertThatThrownBy(() -> persister.store(info, move(List.of(), Set.of())))
+                .isInstanceOf(AppointmentUpdateException.class)
+                .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
+                .isEqualTo(AppointmentUpdateException.Reason.NOT_FOUND);
+        verifyNoInteractions(scheduleDateDao, scheduleManager);
+    }
+
+    @Test
+    @DisplayName("a target column that is no longer a provider on file is forbidden and nothing is stored")
+    void shouldRefuseForbidden_whenTargetProviderMissing() {
+        when(scheduleDateDao.lockProviderForScheduleChange(OTHER)).thenReturn(false);
+
+        ScheduleMovePersister.Outcome outcome = persister.store(info, move(List.of(), Set.of()));
+
+        assertThat(outcome.forbidden()).isTrue();
+        assertThat(outcome.moved()).isNull();
+        verify(appointmentDao, never()).findDayForBooking(anyString(), any());
+        verifyNoInteractions(scheduleManager);
+    }
+
+    @Test
+    @DisplayName("a historical row whose own provider is no longer on file can still be moved")
+    void shouldStore_whenSourceProviderMissing() {
+        when(scheduleDateDao.lockProviderForScheduleChange(SELF)).thenReturn(false);
+
+        assertThat(persister.store(info, move(List.of(), Set.of())).moved()).isSameAs(saved);
+    }
+
+    @Test
+    @DisplayName("an overlap that appeared since the page asked is refused with the full list, nothing stored")
+    void shouldAskAgain_whenOverlapAppearedUnderLock() {
+        day.add(appointment(7, OTHER, DAY, LocalTime.of(10, 45), LocalTime.of(11, 14), "t"));
+
+        ScheduleMovePersister.Outcome outcome = persister.store(info,
+                move(List.of("confirmBooking"), Set.of("confirmBooking")));
+
+        assertThat(outcome).isEqualTo(new ScheduleMovePersister.Outcome(null, List.of("confirmBooking", "overlap"),
+                false));
+        verifyNoInteractions(scheduleManager);
+    }
+
+    @Test
+    @DisplayName("an overlap the user confirmed is stored")
+    void shouldStore_whenOverlapConfirmed() {
+        day.add(appointment(7, OTHER, DAY, LocalTime.of(10, 45), LocalTime.of(11, 14), "t"));
+
+        assertThat(persister.store(info, move(List.of(), Set.of("overlap"))).moved()).isSameAs(saved);
+    }
+
+    @Test
+    @DisplayName("the previous night's overnight visit found under the lock counts as an overlap")
+    void shouldAskAgain_forPreviousNightsOvernightVisit() {
+        ScheduleWallClock.Stored early = new ScheduleWallClock.Stored(DAY, LocalTime.of(0, 0), LocalTime.of(0, 14));
+        day.add(appointment(7, OTHER, DAY.minusDays(1), LocalTime.of(23, 0), LocalTime.of(0, 29), "t"));
+
+        ScheduleMovePersister.Outcome outcome = persister.store(info,
+                new ScheduleMoveValidator.Move(42, "1766300000000", OTHER, early, List.of(), Set.of()));
+
+        assertThat(outcome.confirm()).containsExactly("overlap");
+        verifyNoInteractions(scheduleManager);
+    }
+
+    @Test
+    @DisplayName("cancelled bookings and the moved appointment itself found under the lock are no overlap")
+    void shouldStore_whenOnlyInactiveOrSelfMeet() {
+        day.add(appointment(7, OTHER, DAY, LocalTime.of(10, 30), LocalTime.of(10, 59), "C"));
+        day.add(appointment(8, OTHER, DAY, LocalTime.of(10, 30), LocalTime.of(10, 59), "NS"));
+        day.add(appointment(42, OTHER, DAY, LocalTime.of(10, 30), LocalTime.of(10, 59), "t"));
+
+        assertThat(persister.store(info, move(List.of(), Set.of())).moved()).isSameAs(saved);
+    }
+
+    @Test
+    @DisplayName("the versioned edit's refusal comes back unchanged")
+    void shouldPropagate_whenVersionedEditRefuses() {
+        when(scheduleManager.updateAppointment(any(), any(), anyString(), any(AppointmentUpdateAction.class), any()))
+                .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
+
+        assertThatThrownBy(() -> persister.store(info, move(List.of(), Set.of())))
+                .isInstanceOf(AppointmentUpdateException.class);
+    }
+
+    @Test
+    @DisplayName("the lock, the second read and the edit run in one transaction")
+    void shouldRunInOneTransaction_forStore() throws NoSuchMethodException {
+        Transactional transactional = ScheduleMovePersister.class
+                .getMethod("store", LoggedInInfo.class, ScheduleMoveValidator.Move.class)
+                .getAnnotation(Transactional.class);
+
+        assertThat(transactional).isNotNull();
+        assertThat(transactional.readOnly()).isFalse();
+    }
+}

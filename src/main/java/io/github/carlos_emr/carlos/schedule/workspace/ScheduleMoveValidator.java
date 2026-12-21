@@ -7,10 +7,11 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,10 +37,14 @@ import jakarta.servlet.http.HttpServletRequest;
  *       or {@code templateSameWeek}); a {@code Yes} code, or an on-call ({@code Onc}) code on another
  *       day, needs the user's confirmation;</li>
  *   <li>an overlap with another active appointment of the target provider needs the user's
- *       confirmation.</li>
+ *       confirmation. The day is read as booking reads it: a visit stored ending before it starts
+ *       runs past midnight and occupies the next morning too.</li>
  * </ol>
- * <p>A move that needs confirming is refused with 428 and the list of what to confirm; the page asks
- * once and sends the move again with {@code acknowledged=1}.</p>
+ * <p>A move that needs confirming is refused with 428 and the list of what to confirm. The page asks
+ * once and sends the move again with {@code acknowledged} set to the codes the user confirmed, comma
+ * separated. A move is accepted only when every code it needs is among them: confirming one prompt
+ * never covers a different one that has appeared since. {@link ScheduleMovePersister} checks the
+ * overlap again under the provider lock before storing.</p>
  *
  * @since 2026-12-21
  */
@@ -50,8 +55,16 @@ public class ScheduleMoveValidator {
     private static final Pattern PROVIDER_NO = Pattern.compile("[A-Za-z0-9._-]{1,32}");
     private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9:._+-]{1,64}");
     private static final Pattern LOCAL_DATE_TIME = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
-    private static final int PRECONDITION_REQUIRED = 428;
+    static final int PRECONDITION_REQUIRED = 428;
     private static final int UNPROCESSABLE = 422;
+
+    /** A {@code Yes} template code: the legacy booking prompt asks before booking into it. */
+    static final String CONFIRM_BOOKING = "confirmBooking";
+    /** An on-call ({@code Onc}) template code on a day other than today. */
+    static final String CONFIRM_ON_CALL = "confirmOnCall";
+    /** Another active appointment of the target provider meets the new interval. */
+    static final String OVERLAP = "overlap";
+    private static final Set<String> CONFIRM_CODES = Set.of(CONFIRM_BOOKING, CONFIRM_ON_CALL, OVERLAP);
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
     private final ScheduleResourceResolver resourceResolver;
@@ -88,7 +101,7 @@ public class ScheduleMoveValidator {
         String providerNo = request.getParameter("providerNo");
         LocalDateTime start = dateTime(request.getParameter("start"));
         LocalDateTime end = dateTime(request.getParameter("end"));
-        String acknowledged = request.getParameter("acknowledged");
+        Set<String> acknowledged = acknowledged(request.getParameter("acknowledged"));
         // Ten digits fit the pattern but not always an int: past Integer.MAX_VALUE is malformed
         // (400), never a NumberFormatException from the parse below.
         if (appointmentNo == null || !APPOINTMENT_NO.matcher(appointmentNo).matches()
@@ -96,7 +109,7 @@ public class ScheduleMoveValidator {
                 || version == null || !VERSION.matcher(version).matches()
                 || providerNo == null || !PROVIDER_NO.matcher(providerNo).matches()
                 || start == null || end == null
-                || (acknowledged != null && !"0".equals(acknowledged) && !"1".equals(acknowledged))) {
+                || acknowledged == null) {
             return Result.refused(400, "badRequest");
         }
 
@@ -125,37 +138,82 @@ public class ScheduleMoveValidator {
                 return Result.refused(UNPROCESSABLE, "templateSameWeek");
             }
             if ("Yes".equals(rule)) {
-                confirm.add("confirmBooking");
+                confirm.add(CONFIRM_BOOKING);
             } else if ("Onc".equals(rule) && !date.equals(today)) {
-                confirm.add("confirmOnCall");
+                confirm.add(CONFIRM_ON_CALL);
             }
         }
-        if (overlaps(id, providerNo, date, start.toLocalTime(), end)) {
-            confirm.add("overlap");
+        List<String> template = List.copyOf(confirm);
+        // A first look without locks, so one prompt lists everything; the persister reads the day
+        // again under the provider lock and asks again if an overlap has appeared since.
+        if (overlaps(appointmentDao.findDayForAvailability(providerNo, ScheduleWallClock.date(date)), id,
+                stored.get())) {
+            confirm.add(OVERLAP);
         }
-        if (!confirm.isEmpty() && !"1".equals(acknowledged)) {
-            return new Result(null, PRECONDITION_REQUIRED, "confirm", List.copyOf(confirm));
+        if (!acknowledged.containsAll(confirm)) {
+            return confirmation(confirm);
         }
-        return new Result(new Move(id, version, providerNo, stored.get()), 200, null, null);
+        return new Result(new Move(id, version, providerNo, stored.get(), template, Set.copyOf(acknowledged)),
+                200, null, null);
     }
 
-    /** Whether the new interval meets another active appointment of the target provider that day. */
-    private boolean overlaps(int id, String providerNo, LocalDate date, LocalTime start, LocalDateTime end) {
-        LocalDateTime from = date.atTime(start);
-        for (Appointment other : appointmentDao.findByProvidersAndDateRange(List.of(providerNo),
-                ScheduleWallClock.date(date), ScheduleWallClock.date(date), 0, null)) {
+    /**
+     * @param confirm what the user must confirm
+     * @return the 428 refusal that asks for it
+     */
+    static Result confirmation(List<String> confirm) {
+        return new Result(null, PRECONDITION_REQUIRED, "confirm", List.copyOf(confirm));
+    }
+
+    /**
+     * Whether a stored interval meets another active appointment of the day.
+     *
+     * @param day   the target provider's appointments that may occupy the day: that date's rows and
+     *              the previous date's overnight rows ({@code findDayForAvailability} or
+     *              {@code findDayForBooking})
+     * @param id    the appointment being moved, which never meets itself
+     * @param moved the interval it would occupy
+     * @return whether any other active appointment occupies a minute of it
+     */
+    static boolean overlaps(List<Appointment> day, int id, ScheduleWallClock.Stored moved) {
+        LocalDateTime from = moved.date().atTime(moved.start());
+        LocalDateTime to = moved.date().atTime(moved.end()).plusMinutes(1);
+        for (Appointment other : day) {
             String status = other.getStatus() == null ? "" : other.getStatus().trim();
             if (other.getId() == null || other.getId() == id
                     || ScheduleAppointmentComposer.CANCELLED_STATUSES.contains(status)) {
                 continue;
             }
-            ScheduleWallClock.Interval interval = ScheduleWallClock.read(date,
+            Optional<ScheduleWallClock.Interval> interval = ScheduleWallClock.occupied(moved.date(),
+                    ScheduleWallClock.localDate(other.getAppointmentDate()),
                     ScheduleWallClock.localTime(other.getStartTime()), ScheduleWallClock.localTime(other.getEndTime()));
-            if (interval.start().isBefore(end) && from.isBefore(interval.end())) {
+            if (interval.isPresent() && interval.get().start().isBefore(to) && from.isBefore(interval.get().end())) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @param value the {@code acknowledged} parameter: absent, empty or {@code 0} for none, else the
+     *              confirmed codes, comma separated
+     * @return the confirmed codes, or {@code null} when the value is malformed
+     */
+    private static Set<String> acknowledged(String value) {
+        if (value == null || value.isEmpty() || "0".equals(value)) {
+            return Set.of();
+        }
+        if (value.length() > 64) {
+            return null;
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        for (String code : value.split(",", -1)) {
+            if (!CONFIRM_CODES.contains(code)) {
+                return null;
+            }
+            codes.add(code);
+        }
+        return codes;
     }
 
     private static LocalDateTime dateTime(String value) {
@@ -173,8 +231,12 @@ public class ScheduleMoveValidator {
      * @param editVersion   the version the page drew
      * @param providerNo    the target provider
      * @param stored        the date and times to store
+     * @param template      what the target slot's template rule needs confirmed, for the persister's
+     *                      second check
+     * @param acknowledged  the codes the user confirmed
      */
-    public record Move(int appointmentNo, String editVersion, String providerNo, ScheduleWallClock.Stored stored) {
+    public record Move(int appointmentNo, String editVersion, String providerNo, ScheduleWallClock.Stored stored,
+                       List<String> template, Set<String> acknowledged) {
     }
 
     /**
