@@ -56,8 +56,10 @@ test('refresh adds and corrects SRI values and leaves a pinned view unchanged', 
   const link = '<script src="' + CONTEXT + '/' + CORE + '"></script>';
   const pinned = refresh('view', link);
   // The pin is the file's digest, added right after the address; nothing else in the tag changes.
+  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- 'pinned' is the SRI tool's output for the fixed tag built above; the test compares strings and never renders or serves them.
   assert.equal(pinned.replace(/ integrity="[^"]*"/, ''), link);
   assert.equal(/ integrity="([^"]*)"/.exec(pinned)[1], integrity(CORE));
+  // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- 'pinned' is the SRI tool's output for the fixed tag built above; the test compares strings and never renders or serves them.
   assert.equal(pinned.indexOf(' integrity='), link.indexOf('></script>'));
   assert.match(pinned, /integrity="sha384-[A-Za-z0-9+/]{64}"/);
   assert.equal(refresh('view', pinned), pinned);
