@@ -88,7 +88,10 @@ public final class BillingMohReportHtmlComposer {
             return refuse("the report or its stylesheet is empty");
         }
         try {
-            Document report = parseReport(reportXml);
+            // A file saved with a UTF-8 byte order mark reaches here starting with U+FEFF, which the
+            // parser refuses as content before the prolog. The browser transform this replaced read such
+            // files, so drop the mark.
+            Document report = parseReport(reportXml.charAt(0) == '\uFEFF' ? reportXml.substring(1) : reportXml);
             if (!ROOT_ELEMENT.equals(report.getDocumentElement().getNodeName())) {
                 return refuse("the report's root element is not REPORT");
             }

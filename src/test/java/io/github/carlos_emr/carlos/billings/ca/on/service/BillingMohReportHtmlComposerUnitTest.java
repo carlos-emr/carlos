@@ -90,6 +90,18 @@ class BillingMohReportHtmlComposerUnitTest {
     }
 
     @Test
+    @DisplayName("should render a report when its file starts with a byte order mark")
+    void shouldRenderReport_whenFileStartsWithByteOrderMark() throws IOException {
+        // A file saved with a UTF-8 byte order mark is read as text starting with U+FEFF, which the
+        // XML parser refuses as content before the prolog; the browser transform this replaced
+        // accepted it (#7425 review).
+        Optional<String> html = compose("\uFEFF" + esReport("FAKE BOM SUMMARY"), "ES");
+
+        assertThat(html).isPresent();
+        assertThat(html.get()).contains("FAKE BOM SUMMARY");
+    }
+
+    @Test
     @DisplayName("should escape markup-like text when a report field contains tags")
     void shouldEscapeMarkupLikeText_whenReportFieldContainsTags() throws IOException {
         Optional<String> html = compose(esReport("&lt;script&gt;alert(1)&lt;/script&gt; &amp;lt;b&amp;gt;"), "ES");
