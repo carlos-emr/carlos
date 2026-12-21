@@ -4,7 +4,8 @@
  *
  * Schedule Workspace (#7452): the quick search's rules, ported from the legacy day sheet. The
  * pending booking another schedule page leaves in sessionStorage holds scheduling coordinates
- * only; anything else in it is refused. All values below are FAKE.
+ * only; anything else in it is refused. The Appt badge books the patient's provider's next free
+ * slot, or says why it cannot. All values below are FAKE.
  */
 'use strict';
 const test = require('node:test');
@@ -271,4 +272,135 @@ test('Enter and the arrows confirming an input method composition never pick a r
   key('ArrowDown');
   key('Enter');
   assert.equal(clicked, 1, 'outside a composition the keys pick the row');
+});
+
+// A page that can build result rows, for the Appt badge: it finds the patient's provider's next
+// free slot, moves the schedule to that day and opens the booking form there.
+function searchPage(t, slotAnswer) {
+  function node(tag) {
+    const listeners = {};
+    const element = {
+      tagName: tag.toUpperCase(), nodeType: 1, childNodes: [], className: '', hidden: false, value: '',
+      disabled: false, attributes: {},
+      get firstChild() { return element.childNodes[0] || null; },
+      appendChild(child) { element.childNodes.push(child); return child; },
+      removeChild(child) { element.childNodes = element.childNodes.filter((c) => c !== child); return child; },
+      setAttribute(name, value) { element.attributes[name] = String(value); },
+      addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
+      fire(type, event) {
+        (listeners[type] || []).forEach((listener) => listener(Object.assign({preventDefault() {}, stopPropagation() {}},
+          event)));
+      },
+      focus() {},
+      contains: () => true,
+      querySelectorAll: () => [],
+      get textContent() { return element.childNodes.map((child) => child.textContent).join(''); },
+      set textContent(value) { element.childNodes = [{nodeType: 3, textContent: String(value)}]; }
+    };
+    return element;
+  }
+  const elements = {quickSearch: node('input'), quickSearchClear: node('button'), quickSearchDropdown: node('div'),
+    quickSearchWrapper: node('div')};
+  const timers = [];
+  const fetched = [];
+  const opened = [];
+  const alerts = [];
+  const shownDates = [];
+  const saved = {};
+  for (const name of ['document', 'setTimeout', 'clearTimeout', 'fetch', 'popupPage', 'popupPage2', 'alert']) {
+    saved[name] = globalThis[name];
+  }
+  t.after(() => Object.assign(globalThis, saved));
+  const json = (body, status = 200) => Promise.resolve({ok: status === 200, status,
+    headers: {get: () => 'application/json'}, json: () => Promise.resolve(body)});
+  Object.assign(globalThis, {
+    document: Object.assign(node('document'), {getElementById: (id) => elements[id] || null, createElement: node,
+      createTextNode: (value) => ({nodeType: 3, textContent: String(value)})}),
+    setTimeout: (callback) => timers.push(callback),
+    clearTimeout() {},
+    fetch: (url) => {
+      fetched.push(url);
+      if (url.includes('/demographic/SearchDemographic')) {
+        return json([
+          {demographicNo: 42, formattedName: 'FAKE, PATIENT', providerNo: '101', status: 'AC'},
+          {demographicNo: 43, formattedName: 'FAKE, NOMRP', providerNo: '', status: 'AC'},
+          {demographicNo: 44, formattedName: 'FAKE, INACTIVE', providerNo: '101', status: 'IN'}
+        ]);
+      }
+      return slotAnswer();
+    },
+    popupPage: (height, width, url) => opened.push(url),
+    popupPage2: (url) => opened.push(url),
+    alert: (message) => alerts.push(message)
+  });
+  quickSearch.install({
+    config: {contextPath: '/carlos', providerNo: '999998'},
+    api: {csrfToken: () => Promise.resolve('FAKE-token')},
+    label: (key, fallback) => fallback,
+    today: () => '2026-12-21',
+    gotoDate: (date) => shownDates.push(date)
+  });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  return {
+    elements, fetched, opened, alerts, shownDates, settle, json,
+    /** Types a search and lets its debounce and answer run; returns the rows' Appt badges by patient. */
+    async search() {
+      elements.quickSearch.value = 'FAKE';
+      elements.quickSearch.fire('input');
+      timers.pop()();
+      await settle();
+      const found = [];
+      const walk = (parent) => parent.childNodes.forEach((child) => {
+        if (child.nodeType === 1) {
+          if (/\bqs-badge-appt\b/.test(child.className)) found.push(child);
+          walk(child);
+        }
+      });
+      walk(elements.quickSearchDropdown);
+      return found;
+    }
+  };
+}
+
+test('Appt finds the provider\'s next free slot, moves the schedule to its day and opens the booking there', async (t) => {
+  const page = searchPage(t, () => page.json({found: true, providerNo: '101', startTime: '09:30', duration: 15,
+    year: 2027, month: 1, day: 5}));
+  const badges = await page.search();
+  assert.equal(badges.length, 1, 'only the active patient with a provider is offered a booking');
+  badges[0].fire('click');
+  assert.equal(badges[0].disabled, true, 'a second press cannot start another search meanwhile');
+  assert.equal(page.elements.quickSearchDropdown.hidden, true);
+  await page.settle();
+
+  assert.equal(page.fetched[1], '/carlos/demographic/FindNextAvailableSlot?providerNos=101');
+  assert.deepEqual(page.shownDates, ['2027-01-05']);
+  const url = new URL(page.opened[0], 'https://clinic.invalid');
+  assert.equal(url.pathname, '/carlos/appointment/addappointment');
+  assert.deepEqual(Object.fromEntries(['demographic_no', 'provider_no', 'year', 'month', 'day', 'start_time', 'end_time',
+    'duration'].map((name) => [name, url.searchParams.get(name)])), {demographic_no: '42', provider_no: '101',
+    year: '2027', month: '01', day: '05', start_time: '09:30', end_time: '09:44', duration: '15'});
+  assert.equal(badges[0].textContent, 'Appt');
+  assert.equal(badges[0].disabled, false);
+  assert.deepEqual(page.alerts, []);
+});
+
+test('Appt says so when no slot is free or the search fails, and books nothing', async (t) => {
+  for (const [answer, message] of [
+    [(page) => page.json({found: false, lookaheadDays: 30}), 'No available slots found in the next 30 days.'],
+    [(page) => page.json({found: false}), 'No available slots found in the next 90 days.'],
+    [(page) => page.json({}, 500), 'Unable to find an available slot. Please try again.'],
+    [() => Promise.reject(new TypeError('FAKE network failure')), 'Unable to find an available slot. Please try again.']
+  ]) {
+    const page = searchPage(t, () => answer(page));
+    const [badge] = await page.search();
+    badge.fire('click');
+    await page.settle();
+    assert.deepEqual(page.alerts, [message]);
+    assert.deepEqual(page.opened, [], message);
+    assert.deepEqual(page.shownDates, [], message);
+    assert.equal(badge.textContent, 'Appt', 'the badge is ready to try again');
+    assert.equal(badge.disabled, false);
+  }
 });

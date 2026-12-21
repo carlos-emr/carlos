@@ -21,8 +21,15 @@
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
  *     row where it was; confirming sends back exactly the code the server asked about
  *     (acknowledged=overlap) and stores the move; dragging to a free slot stores the new time;
+ *   - dragging over free time opens the booking form for the minutes selected (11:00 to 11:44,
+ *     45 minutes), and nothing is booked until that form is saved;
  *   - the provider header's * button and the * key hide and show the reasons;
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
+ *   - the month is the legacy sheet (ivory days, the date red on yellow) with last month and next
+ *     month below it; a week of the strip opens the week view, and the strip leaves with the month;
+ *   - printing, in the browser's order (beforeprint while the page still has its screen layout,
+ *     then print media), leaves the toolbar off the paper and prints the whole day at its natural
+ *     height, on white; afterprint gives the window its height back;
  *   - the main menu, under the page's policy, still opens the Tickler popup;
  *   - Open legacy schedule opens the legacy day sheet, which shows the moved appointment and stays
  *     legacy (scheduleView=legacy);
@@ -53,8 +60,11 @@ const STEP = {
   conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
   confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
   move: 'a drag to a free slot stores the new time',
+  select: 'dragging over free time opens the booking form for the minutes selected',
   reason: 'the * button and the * key hide and show the reasons',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
+  month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
+  print: 'printing leaves the toolbar off and prints the whole day',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there',
   origin: 'nothing left the CARLOS origin and no policy was violated',
@@ -304,6 +314,38 @@ async function workflow(s) {
       await cell(seeded.second).waitFor({ state: 'visible' });
     });
 
+    await s.step(STEP.select, async () => {
+      // The pointer goes down in the 11:00 row of the provider's column and up in the 11:30 row:
+      // three 15-minute slots. A click stays a click (selectMinDistance), so the drag moves well past it.
+      const column = await event(seeded.first).boundingBox();
+      const from = await page.locator('[title^="11:00am - "]').first().boundingBox();
+      const to = await page.locator('[title^="11:30am - "]').first().boundingBox();
+      h.assert(column && from && to, 'The provider column or the 11:00 and 11:30 rows have no box to drag over');
+      const x = column.x + column.width / 2;
+      const before = sql.value(`SELECT COUNT(*) FROM appointment WHERE provider_no=${owner}`);
+      const opened = context.waitForEvent('page', { timeout: 20000 });
+      await page.mouse.move(x, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x, from.y + from.height / 2 + 12, { steps: 3 });
+      await page.mouse.move(x, to.y + to.height / 2, { steps: 12 });
+      await page.mouse.up();
+      const form = await opened;
+      try {
+        await form.waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'), { timeout: 20000 });
+        const query = new URL(form.url()).searchParams;
+        const asked = ['provider_no', 'start_time', 'end_time', 'duration'].map(name => query.get(name));
+        h.assert(asked.join(' ') === `${fixture.providerNo} 11:00 11:44 45`,
+          `The selection opened the booking form for ${asked.join(' ')}, not ${fixture.providerNo} 11:00 11:44 45`);
+        await form.waitForLoadState('domcontentloaded');
+        const duration = await form.locator('[name="duration"]').first().inputValue();
+        h.assert(duration === '45', `The booking form offers ${duration} minutes, not the 45 selected`);
+      } finally {
+        await form.close().catch(() => {});
+      }
+      h.assert(sql.value(`SELECT COUNT(*) FROM appointment WHERE provider_no=${owner}`) === before,
+        'Selecting time booked an appointment before the form was saved');
+    });
+
     await s.step(STEP.reason, async () => {
       const toggle = page.locator('.sw-reason-toggle').first();
       const reason = cell(seeded.first).locator('.sw-appt-reason');
@@ -358,6 +400,83 @@ async function workflow(s) {
       await page.locator('[data-sw-view="day"]').click();
       h.assert((await dayLoad).status() === 200, 'The day view did not load again');
       await settled(page);
+    });
+
+    await s.step(STEP.month, async () => {
+      const [year, month] = today.split('-').map(Number);
+      const monthLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'month');
+      await page.locator('[data-sw-view="month"]').click();
+      h.assert((await monthLoad).status() === 200, 'The month view did not load');
+      await settled(page);
+      const sheet = await page.evaluate(() => {
+        const day = document.querySelector('.sw-month-day');
+        const date = day && day.querySelector('.sw-month-date');
+        return day && date && [getComputedStyle(day).backgroundColor, getComputedStyle(date).color,
+          getComputedStyle(date).backgroundColor].join(' / ');
+      });
+      h.assert(sheet === 'rgb(255, 255, 240) / rgb(255, 0, 0) / rgb(255, 255, 0)',
+        `The month's days are ${sheet}, not the legacy ivory with the date red on yellow`);
+      const strip = page.locator('#sw-mini-months');
+      h.assert(await strip.isVisible(), 'The month view has no last-month and next-month strip');
+      const captions = (await strip.locator('.sw-mini-caption').allTextContents()).map(text => text.trim());
+      const prev = new Date(year, month - 2, 1);
+      const next = new Date(year, month, 1);
+      const expected = [prev, next].map(date => `${date.getFullYear()}-${date.getMonth() + 1} `);
+      h.assert(captions.length === 2 && captions.every((caption, i) => caption.startsWith(expected[i])),
+        `The strip shows ${captions.join(' and ')}, not ${expected.join('... and ')}...`);
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-month-strip');
+
+      const weekLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'week');
+      await strip.locator('.sw-mini-next .sw-mini-week .sw-mini-link').first().click();
+      h.assert((await weekLoad).status() === 200, 'A week of the strip did not open the week view');
+      await settled(page);
+      // The week has no toolbar button; the address the page keeps (history.replaceState) says the view.
+      await page.waitForFunction(() => new URLSearchParams(location.search).get('mode') === 'week');
+      h.assert(await strip.isHidden(), 'The strip stayed after the month view left');
+
+      // Back to today's day sheet, where the appointments are, for the steps that follow.
+      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await page.locator('#sw-today').click();
+      await back;
+      await settled(page);
+      const dayLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'day');
+      await page.locator('[data-sw-view="day"]').click();
+      h.assert((await dayLoad).status() === 200, 'The day view did not load again');
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.print, async () => {
+      const height = () => page.evaluate(() => Math.round(document.getElementById('sw-calendar').getBoundingClientRect().height));
+      const onScreen = await height();
+      try {
+        // A browser fires beforeprint and only then lays the page out for paper (the HTML
+        // printing steps); FullCalendar's adaptive plugin measures the calendar during that event.
+        await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+        await page.emulateMedia({ media: 'print' });
+        await page.waitForFunction(() => document.getElementById('sw-calendar').getBoundingClientRect().height > 300);
+        const paper = await page.evaluate(() => ({
+          header: getComputedStyle(document.getElementById('sw-header')).display,
+          body: getComputedStyle(document.body).backgroundColor,
+          calendar: Math.round(document.getElementById('sw-calendar').getBoundingClientRect().height),
+          grid: Math.round(document.getElementById('sw-calendar').scrollHeight),
+        }));
+        h.assert(paper.header === 'none', `The toolbar prints (display ${paper.header})`);
+        h.assert(paper.body === 'rgb(255, 255, 255)', `The page prints on ${paper.body}, not white`);
+        h.assert(paper.calendar >= paper.grid - 2,
+          `The calendar prints ${paper.calendar}px tall around a ${paper.grid}px day: the rest would only overflow`);
+        h.assert(await cell(seeded.first).isVisible() && await cell(seeded.second).isVisible(),
+          'An appointment is missing from the printed day');
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-print-day');
+      } finally {
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+        await page.emulateMedia({ media: 'screen' });
+      }
+      await page.waitForFunction(expected => Math.abs(document.getElementById('sw-calendar')
+        .getBoundingClientRect().height - expected) <= 2, onScreen);
     });
 
     await s.step(STEP.menu, async () => {
