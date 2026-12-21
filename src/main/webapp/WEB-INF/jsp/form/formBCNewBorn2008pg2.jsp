@@ -475,9 +475,9 @@
 
                 <td align="right"></td>
                 <td align="right"><b><fmt:message key="form.bcnewborn.edit"/>:</b>
-                    <a href="form/formBCNewBorn2008pg1?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">Part
+                    <a href="form/formBCNewBorn2008pg1?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>">
                         <fmt:message key="form.bcnewborn.part1"/><font size=-2></font></a> |
-                    <fmt:message key="form.bcnewborn.part2"/> | <a
+                    <fmt:message key="form.bcnewborn.part2"/> <span class="small8">(pg.1)</span> | <a
                             href="form/formBCNewBorn2008pg3?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>"><fmt:message key="form.bcnewborn.part2"/>
                         <font size=-2>(pg.2)</font></a></td>
                 <%
@@ -1009,7 +1009,7 @@
                             <input type="text" name="Section15NeurologicalComment"
                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section15NeurologicalComment", "")) %>"
                                    @oscar.formDB/><br>
-                            <fmt:message key="form.bcnewborn.other"/>
+                            <fmt:message key="form.bcnewborn.examOther"/>
                             <input type="checkbox"
                                    name="Section15OtherNormal" <%= props.getProperty("Section15OtherNormal", "") %>
                                    @oscar.formDB dbType="tinyint(1)"/>

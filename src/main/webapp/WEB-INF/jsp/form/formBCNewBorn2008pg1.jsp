@@ -675,9 +675,9 @@
                 <td width="40%" align="left" valign="top">
 
                     <table cellpadding="0" cellspacing="0" border="1" width="100%" style="font-size: 10px;"
-                           summary="2. <fmt:message key='form.bcnewborn.apgarScore'/>">
+                           summary="<fmt:message key='form.bcnewborn.apgarScore'/>">
                         <tr>
-                            <td colspan="7" style="font-size: 14; "><b>2. <fmt:message key='form.bcnewborn.apgarScore'/></b></td>
+                            <td colspan="7" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.apgarScore'/></b></td>
                         </tr>
                         <tr>
                             <td>&nbsp;</td>
@@ -780,7 +780,7 @@
                     <table cellpadding="0" cellspacing="0" border="1" width="60%" style="font-size: 10px;"
                            summary="3. Transistion to One Hour of Age">
                         <tr>
-                            <td colspan="3" style="font-size: 14;"><b>3. <fmt:message key='form.bcnewborn.resuscitationSummary'/></b></td>
+                            <td colspan="3" style="font-size: 14;"><b><fmt:message key='form.bcnewborn.resuscitationSummary'/></b></td>
                         </tr>
                         <tr>
                             <td colspan="3">
@@ -995,7 +995,7 @@
                            style="font-size: 10; " summary="Physical Examination at Birth">
 
                         <tr>
-                            <td colspan="5" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.physicalExaminationAtBirth'/></b> (<fmt:message key='form.bcnewborn.stillbirths'/>)
+                            <td colspan="5" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.physicalExaminationAtBirth'/></b> <fmt:message key='form.bcnewborn.stillbirthsSuffix'/>
                             </td>
                         </tr>
                         <tr>
@@ -1259,7 +1259,7 @@
                         </tr>
 
                         <tr>
-                            <td width="10"><fmt:message key='form.bcnewborn.other'/></td>
+                            <td width="10"><fmt:message key='form.bcnewborn.examOther'/></td>
                             <td colspan="4"><input type="text" name="Section12Other"
                                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Section12Other", "")) %>"
                                                    @oscar.formDB/></td>

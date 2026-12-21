@@ -121,6 +121,10 @@ A workflow can declare an alternate under `sourceSpecificHistory`. Give each lay
 
 The unconfigured patient JSP has no package ledger of its own. It distinguishes new visits from saved forms and warns about uncertain wording on reopen. Caregiver SF-36 has a separate table and keeps its own question 5. For the risk assessment, the reference applications use different recall periods. Preserve CARLOS wording pending clinical review.
 
+### Keep both BC Newborn releases
+
+When installing [1.2.1](https://github.com/carlos-emr/carlos-forms/tree/be43212e16174d39886c6dc24d1c2e43bfbd05f4), preserve each complete [1.2.0 directory](https://github.com/carlos-emr/carlos-forms/tree/f2973b5a5c52a0d88a008787bf1929f4453bb5ca) under its own manifest digest in the archive. Follow the [BC Newborn checks](release-2026.08.md#bc-newborn-121) for both editions. Confirm that the earlier visit still uses the old caption and that a new visit uses the corrected caption.
+
 ### Check changes during a save
 
 With synthetic records, hold a successful response, change a measurement and then release the response. Try Save, Save and Exit and a timed save. Confirm the revision in SQL and the chart, reload the saved URL and check the appointment context. A confirmed revision covers only the submitted values. When a later edit cannot follow that save, the editor must keep the newer value visible, warn before leaving and avoid closing or navigating away. Verify the warning for script-driven changes with and without an input event. A retry after a lost response must never append the same revision twice.
@@ -173,7 +177,7 @@ for release in json.loads(policy.read_text())["releases"]:
 PY
 lib=$(echo target/carlos-*/WEB-INF/lib)
 java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java --catalog "$stage" "$policy"
-node --test scripts/native-form-integrity.test.cjs scripts/native-form-rules.test.cjs
+node --test scripts/native-form-integrity.test.js scripts/native-form-rules.test.js
 node scripts/native-form-screen-checks.cjs "$stage"/* "$ROURKE/rourke-2009"
 node scripts/native-form-packages-playwright-checks.cjs "$FORMS" "$ROURKE"
 python3 scripts/native-form-questionnaire.py --forms "$FORMS" --rourke "$ROURKE"

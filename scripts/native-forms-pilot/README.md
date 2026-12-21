@@ -175,7 +175,7 @@ For the visual baseline, capture the blank stock form from the unmodified CARLOS
 * Root metadata files `rourke-2009--p2.json`, `--p3.json` and `--p4.json` with HTTP status and actual scroll coordinates. For the original reference these held `{"status":200,"scroll":[1101,2]}`, `[1943,2]` and `[2512,2]` respectively.
 
 ```sh
-node --test "$KIT/single-chart.test.cjs"
+node --test "$CARLOS/scripts/native-forms-pilot-single-chart.test.js"
 node "$KIT/acceptance.cjs" "$RUN" "$LOCAL_READ_OPTIONS" "$STOCK_REFERENCE"
 ```
 

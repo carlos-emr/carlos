@@ -86,6 +86,30 @@ The application at `96474dbbca` uses versioned URLs for both `form-completion.js
 
 To repeat the check, open the earlier page before deploying the update. Keep the same browser profile, deploy both scripts and the JSP together, then repeat with a clean profile. Verify one refresh each for Forms and Measurements and automatic popup closure. Repeat with the packaged no-store response headers. The six synthetic JSP submissions verified the popup and refresh calls on Tomcat 11.0.24. The test simulated the headers and performed no clinical writes. For actual saves from the chart's Forms list, check the list reload and the new link using the delayed-response procedure above.
 
+### Checks on the original CARLOS editors
+
+With the Rourke 2017 and 2020 packages absent, the synthetic trials at `96474dbbca` appended 36 visits across the two editions. These include 16 timed saves. Ten conflicting submissions returned HTTP 409 and created no revision. The chart comparisons matched 61 demographic fields at 261 checkpoints. In two separate authenticated browser sessions for the same provider, a shared start produced one append and one conflict per edition. The browser controlled the start, so these tests cannot establish the order of database operations.
+
+The browser held four real responses, one per edition and action. For Save and Save and Exit the form submitted 52 cm. The test then set 53 cm programmatically while the editor blocked typing. When the response arrived, the original editor retained 53 cm and showed a warning. Cancelling reload kept the draft. Accepting reload opened the saved 52 cm. The chart opened the correct revision and the saved growth graphs were available. These trials used a synthetic appointment parameter without creating a clinical appointment.
+
+The original Rourke 2009 editor reopened all eight test revisions on the Ontario fixture, including one seeded revision. Across repeated comparisons of 85 earlier rows, all 104,295 cells matched. A note change preserved 1,078 physical choice fields and the two unrendered text fields. Seven stale or ambiguous requests returned HTTP 409. Ordinary Save and Exit closed the form and refreshed the source list. A separate test that supplied a manual-request header confirmed the row and the same success response. Its browser harness held the response, so it verified closure only in a local replay. This trial used the legacy table. The detached 2009 storage pilot has separate recovery requirements.
+
+### Handling chart refresh failure
+
+An accepted form and an up-to-date chart are separate outcomes. At `18ac1b1870`, a matched chart can report a failed panel request after the save response. CARLOS keeps the confirmed revision and subsequent changes visible and asks the clinician to reload the chart. The helper checks all available patient identities. A closed, inaccessible or switched opener receives no changes. Never repeat a save to correct a chart refresh.
+
+The modern chart loader returns false even when it starts the request. Its completion callback reports the actual result. Test a thrown loader, delayed failures on both panels, success and a change of patient before confirmation. Verify that a single failure notice appears and that an earlier callback cannot replace advice from a later save. The older two-argument chart loader displays HTTP failures in the affected panel.
+
+The packaged build at `18ac1b1870` has SHA-256 `68f93406aa9fb73531a375434a727fc7ed57beb416c4e63231b5724e60f69892`. Of 13,316 archive entries, 13,308 matched `96474dbbca` exactly. Changes were limited to three scripts, four hosting pages and the build identifier. Jasper compiled all four pages with source settings 11 and 1.8. Six separate popup trials with synthetic owners covered ordinary Tomcat caching and simulated no-store headers. The warm upgrade fetched the changed callback script and reused only the unchanged popup script. Both panels refreshed once in each trial.
+
+### BC Newborn 1.2.1
+
+Keep the original and 2008 forms at version 1.2.0 in the archive when installing 1.2.1. A revision with a recorded manifest must use that exact package. An import without a manifest uses the current layout. The original edition retains 456 fields and the 2008 edition retains 516. These releases change captions only.
+
+In the physical examination, item 12 is “Other”. The screening, risk and discharge choices called “Other” or “Other hospital” have no examination number. The original edition shows each of the three hyphenated examination terms once. The 2008 heading mentions stillbirths once. The original JSPs also use distinct translation keys for the numbered and unnumbered items. Check the links to the two sheets of Part 2 in the 2008 editor.
+
+Check both appearances of the shared screening and transfer answers after saving the second and third pages of the original form. The 2008 edition has independent answers on those pages. Do not use a caption change to reinterpret a saved selection or to change the APGAR threshold.
+
 ### Scope of the Java and browser checks
 
 The packaged application at `96474dbbca` has SHA-256 `149fa6965db633ecb2c04aa880ec53aacea99451b0303b1fa5a8235e0ba67f4d`. The later release merge through `142e45d685` added one CI settings file. The application, migration and package inputs remained unchanged.

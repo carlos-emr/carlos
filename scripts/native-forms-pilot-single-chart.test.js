@@ -21,7 +21,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {singleChart, source, verifySaveReceipt} = require('./single-chart.cjs');
+const {singleChart, source, verifySaveReceipt} = require('./native-forms-pilot/single-chart.cjs');
 
 test('manual receipt identifies the exact saved chart, revision and combined guide', () => {
   const receipt = {

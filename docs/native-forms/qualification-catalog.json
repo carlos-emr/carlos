@@ -590,10 +590,11 @@
       "table": "formBCNewBorn",
       "family": "native-paged-row",
       "manifests": [
+        "bb23d081391387f9816b71a8ef6b1d9b4a1bc8fecaaebd418cc08b052fd508bd",
         "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5"
       ],
       "required": true,
-      "active": "8f0fdd9e778052d128e2852d77fa5eb602933ce73e05cac384e28a529ae521c5"
+      "active": "bb23d081391387f9816b71a8ef6b1d9b4a1bc8fecaaebd418cc08b052fd508bd"
     },
     {
       "id": "bc-newborn-2008",
@@ -607,10 +608,11 @@
       "table": "formBCNewBorn2008",
       "family": "native-paged-row",
       "manifests": [
+        "cf444843d12d52dccff87950b054f4224c44d1c1383ad4a9c0cc190916f394c6",
         "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
       ],
       "required": true,
-      "active": "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
+      "active": "cf444843d12d52dccff87950b054f4224c44d1c1383ad4a9c0cc190916f394c6"
     },
     {
       "id": "pall-care",

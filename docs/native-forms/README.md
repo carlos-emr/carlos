@@ -15,7 +15,7 @@ For native-form comparisons, **OSCAR 19** means **OSCAR 19 Stable 2026**, build 
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms f2973b5](https://github.com/carlos-emr/carlos-forms/tree/f2973b5a5c52a0d88a008787bf1929f4453bb5ca) | 56 non-Rourke package directories |
+| [carlos-forms be43212](https://github.com/carlos-emr/carlos-forms/tree/be43212e16174d39886c6dc24d1c2e43bfbd05f4) | 56 non-Rourke package directories |
 | [carlos-forms-rourke 29d9db1](https://github.com/carlos-emr/carlos-forms-rourke/tree/29d9db1f065d4521e1e1a799f37873a1b73aba03) | Five separately licensed Rourke packages |
 | OSCAR 19 Stable 2026 | Reference source, native JSPs, report resources and Ontario and BC database profiles |
 | OSCAR EMR 19.5036 | Earlier browser captures and imported records retained for regression testing |
@@ -88,7 +88,7 @@ ids=$(sed -nE 's@^\| \[.*\]\(https://github.com/carlos-emr/[^/]+/tree/[a-f0-9]+/
 test "$(printf '%s\n' "$ids" | wc -l)" -eq 61
 lib=$(echo target/carlos-*/WEB-INF/lib)
 java -cp "target/classes:$lib/*" scripts/VerifyNativeForms.java "$STAGE" $ids
-node --test scripts/native-form-integrity.test.cjs scripts/native-form-rules.test.cjs
+node --test scripts/native-form-integrity.test.js scripts/native-form-rules.test.js
 npm run test:structured-forms-playwright
 node scripts/native-form-packages-playwright-checks.cjs "$FORMS" "$ROURKE"
 bash scripts/native-rourke-roundtrip.sh "$ROURKE"

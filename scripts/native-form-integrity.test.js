@@ -122,3 +122,46 @@ test('both form hosts resolve the packaged icon under the application context', 
     const icon = fs.readFileSync(path.join(base, 'images/favicon.ico'));
     assert.deepEqual([...icon.subarray(0, 4)], [0, 0, 1, 0]);
 });
+
+function checkGraphPage(file, year) {
+    const source = fs.readFileSync(file, 'utf8');
+    const tags = source.match(/<guides:legacyGrowthGraphs\b[^>]*>/g) ?? [];
+    assert.equal(tags.length, 2, file);
+    const bindings = {
+        patient: 'graphPatient', provider: 'graphProvider', revision: 'graphRevision',
+        lengthConfig: 'growthCharts[0]', headConfig: 'growthCharts[1]'
+    };
+    for (const tag of tags) {
+        assert.ok(tag.includes('formClass="Rourke' + year + '"'), file);
+        for (const [field, value] of Object.entries(bindings)) {
+            assert.ok(tag.includes(field + '="${pageScope.' + value + '}"'), file + ' / ' + field);
+        }
+    }
+}
+
+test('both Rourke guides bind length and head graphs to the active chart and saved revision', () => {
+    const web = path.resolve(__dirname, '../src/main/webapp/WEB-INF');
+    const tag = fs.readFileSync(path.join(web, 'tags/legacyGrowthGraphs.tag'), 'utf8');
+    assert.ok(tag.includes('value="${pageContext.request.contextPath}/form/formname?submit=graph&form_class=${formClass}"'));
+    assert.ok(tag.includes('value="demographic_no=${patient}&formId=${revision}&provNo=${provider}"'));
+    assert.ok(tag.includes("data-saved-graph ${revision le 0 ? 'hidden' : ''}"));
+    const links = tag.match(/<a\b[^>]*>/g) ?? [];
+    assert.equal(links.length, 2);
+    for (const [index, kind] of ['length', 'head'].entries()) {
+        const config = '__cfgfile=${' + kind + 'Config}&${identity}';
+        const declaration = tag.split('\n').find(line => line.includes('var="' + kind + 'Url"'));
+        assert.ok(declaration?.includes('value="${base}&') && declaration.includes(config), kind);
+        assert.ok(links[index].includes('data-graph-name="growth' + (index + 1) + '${patient}"'));
+        assert.ok(links[index].includes('data-graph-url="${carlos:forHtmlAttribute(' + kind + 'Url)}"'));
+        assert.ok(links[index].includes('onGraph(this.dataset.graphUrl, this.dataset.graphName)'));
+    }
+    const forms = path.join(web, 'jsp/form');
+    for (const year of [2017, 2020]) {
+        const complete = fs.readFileSync(path.join(forms, 'formrourke' + year + 'complete.jsp'), 'utf8');
+        assert.ok(complete.includes("graph.searchParams.set('formId', document.forms.frmP1.elements.namedItem('formId').value)"));
+        const name = year === 2017 ? 'formrourke2017' : 'formRourke2020';
+        for (let page = 1; page <= 4; page++) {
+            checkGraphPage(path.join(forms, name + 'p' + page + '.jsp'), year);
+        }
+    }
+});

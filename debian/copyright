@@ -35,34 +35,36 @@ Files: database/mysql/migration/common/V1.0.59.89__native_form_ledger.sql
        scripts/VerifyNativeFormProfiles.java
        scripts/VerifyNativeForms.java
        scripts/ci/NativeRourkeRoundTrip.java
+       scripts/form-bc-newborn-labels.test.js
        scripts/form-choice-history.test.js
        scripts/lib/native-clinical-browser-checks.cjs
        scripts/lib/native-form-browser-checks.cjs
        scripts/lib/native-manual-save-browser-checks.cjs
        scripts/lib/native-specialized-browser-checks.cjs
        scripts/native-chf-egfr.test.js
-       scripts/native-form-age.test.cjs
-       scripts/native-form-chart-refresh.test.cjs
+       scripts/native-form-age.test.js
+       scripts/native-form-chart-refresh.test.js
        scripts/native-form-dependencies.py
        scripts/native-form-fhir-example.py
        scripts/native-form-fhir-schema.cjs
-       scripts/native-form-fhir-schema.test.cjs
-       scripts/native-form-integrity.test.cjs
+       scripts/native-form-fhir-schema.test.js
+       scripts/native-form-integrity.test.js
        scripts/native-form-manual.test.js
        scripts/native-form-packages-playwright-checks.cjs
        scripts/native-form-pixel-check.py
        scripts/native-form-questionnaire.py
-       scripts/native-form-rules.test.cjs
+       scripts/native-form-rules.test.js
        scripts/native-form-screen-checks.cjs
        scripts/native-form-specifications.py
        scripts/native-forms-acceptance/*.py
+       scripts/native-forms-pilot-single-chart.test.js
        scripts/native-forms-pilot/*.cjs
        scripts/native-forms-pilot/*.java
        scripts/native-forms-pilot/*.md
        scripts/native-forms-pilot/*.patch
        scripts/native-forms-pilot/*.py
        scripts/native-forms-recovery/*
-       scripts/native-reference-links.test.cjs
+       scripts/native-reference-links.test.js
        scripts/native-rourke-roundtrip.sh
        scripts/native-vascular-submission.test.js
        scripts/structured-forms-playwright-checks.js
