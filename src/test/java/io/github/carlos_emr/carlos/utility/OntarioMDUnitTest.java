@@ -103,7 +103,7 @@ class OntarioMDUnitTest {
     }
 
     @Test
-    void shouldReturnNull_whenUsernameHoldsAControlCharacter() throws Exception {
+    void shouldReturnNull_whenUsernameHoldsAControlCharacter() {
         var client = mock(HttpClient.class);
 
         assertThat(OntarioMD.authenticate(client, "u\u0001", "example", "clinic")).isNull();

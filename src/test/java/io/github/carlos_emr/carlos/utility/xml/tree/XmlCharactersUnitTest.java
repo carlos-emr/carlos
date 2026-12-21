@@ -114,7 +114,7 @@ class XmlCharactersUnitTest {
         try {
             dom.createElement(name);
             return true;
-        } catch (DOMException e) {
+        } catch (DOMException _) {
             return false;
         }
     }

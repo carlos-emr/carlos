@@ -122,8 +122,8 @@ class Flowsheet2ActionRuleSaveXmlIntegrationTest extends CarlosWebTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig config = constructor.newInstance();
-        try (MockedConstruction<ImportMeasurementTypes> imports = mockConstruction(ImportMeasurementTypes.class);
-                MockedConstruction<EctMeasurementTypeBeanHandler> lookups =
+        try (MockedConstruction<ImportMeasurementTypes> _ = mockConstruction(ImportMeasurementTypes.class);
+                MockedConstruction<EctMeasurementTypeBeanHandler> _ =
                         mockConstruction(EctMeasurementTypeBeanHandler.class)) {
             // Still namespaced: isNamedFlowsheet refuses a root in a namespace.
             assertThat(config.validateFlowsheet(saved)).isNull();

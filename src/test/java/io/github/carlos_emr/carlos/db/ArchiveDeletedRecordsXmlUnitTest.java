@@ -40,12 +40,12 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
         dao = createAndRegisterMock(TableModificationDao.class);
     }
 
-    private ProviderLabRoutingModel record(String comment) {
+    private ProviderLabRoutingModel routingRow(String comment) {
         return new ProviderLabRoutingModel("999998", 4242, "N", comment, null, "HL7");
     }
 
-    private String archive(ProviderLabRoutingModel record) {
-        assertThat(new ArchiveDeletedRecords().recordRowsToBeDeleted(List.of(record), "999998", "providerLabRouting"))
+    private String archive(ProviderLabRoutingModel row) {
+        assertThat(new ArchiveDeletedRecords().recordRowsToBeDeleted(List.of(row), "999998", "providerLabRouting"))
                 .isEqualTo(1);
         ArgumentCaptor<TableModification> captor = ArgumentCaptor.forClass(TableModification.class);
         verify(dao).persist(captor.capture());
@@ -54,7 +54,7 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWriteOneEntryPerProperty_inPropertyNameOrder() {
-        String xml = archive(record("FAKE routed comment"));
+        String xml = archive(routingRow("FAKE routed comment"));
 
         assertThat(xml).startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<result><entry>")
                 .endsWith("</entry></result>\r\n");
@@ -63,7 +63,7 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWriteEmptyElement_whenPropertyIsNullOrEmpty() {
-        String xml = archive(record(""));
+        String xml = archive(routingRow(""));
 
         assertThat(xml).contains("<comment />");
         assertThat(xml).contains("<mrpDemographicNo />");
@@ -89,7 +89,7 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldEscapeMarkup_whenPropertyHoldsXmlCharacters() {
-        String xml = archive(record("a<b>&\"c"));
+        String xml = archive(routingRow("a<b>&\"c"));
 
         assertThat(xml).contains(">a&lt;b&gt;&amp;\"c<");
     }
@@ -99,6 +99,6 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("FAKE persistence failure")).when(dao).persist(Mockito.any(TableModification.class));
 
         assertThat(new ArchiveDeletedRecords().recordRowsToBeDeleted(
-                List.of(record("FAKE")), "999998", "providerLabRouting")).isEqualTo(-1);
+                List.of(routingRow("FAKE")), "999998", "providerLabRouting")).isEqualTo(-1);
     }
 }

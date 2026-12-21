@@ -653,7 +653,7 @@ class XmlElementUnitTest {
                 try {
                     XmlNamespace.of("p", (char) c + "x");
                     accepted = true;
-                } catch (IllegalArgumentException e) {
+                } catch (IllegalArgumentException _) {
                     accepted = false;
                 }
                 refused += accepted ? 0 : 1;
