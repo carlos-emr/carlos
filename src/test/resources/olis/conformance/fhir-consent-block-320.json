@@ -1,0 +1,45 @@
+{
+  "resourceType": "Bundle",
+  "id": "FAKE-BUNDLE-320",
+  "type": "searchset",
+  "total": 1,
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:fake-sr-blocked",
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "fake-sr-blocked",
+        "status": "active",
+        "intent": "order",
+        "extension": [
+          {
+            "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-test-request-level-block",
+            "valueBoolean": true
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:fake-oo-320",
+      "resource": {
+        "resourceType": "OperationOutcome",
+        "id": "fake-oo-320",
+        "issue": [
+          {
+            "severity": "warning",
+            "code": "suppressed",
+            "details": {
+              "coding": [
+                {
+                  "system": "http://ehealthontario.ca/fhir/CodeSystem/olis-error-code",
+                  "code": "320"
+                }
+              ],
+              "text": "One or more test requests are blocked by a patient consent directive."
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

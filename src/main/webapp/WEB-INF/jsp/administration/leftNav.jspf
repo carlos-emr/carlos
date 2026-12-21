@@ -938,6 +938,29 @@ Properties oscarVariables = CarlosProperties.getInstance();
 </oscar:oscarPropertiesCheck>
 <!-- #Ontario DHDR END -->
 
+<!-- #Ontario OLIS v4.4 Administration (expression form preserves pinned scriptlet baseline) -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.olis" rights="r" reverse="${false}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOlis" aria-expanded="false" aria-controls="collapseOlis">
+			<fmt:message key="olis.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseOlis" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/olis/settings"><fmt:message key="olis.admin.nav.settings"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/olis/transactionLog"><fmt:message key="olis.admin.nav.transactionLog"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/olis/consentReport"><fmt:message key="olis.admin.nav.consentReport"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario OLIS END -->
+
 <!-- #Ontario HRM v4.3 Administration (expression form preserves pinned scriptlet baseline) -->
 <oscar:oscarPropertiesCheck property="billregion" value="ON">
 	<c:set var="canSeeHrmAdmin" value="${false}" />

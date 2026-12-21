@@ -181,6 +181,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
                 // The DHDR consent override reason (#3983).
                 Arguments.of("1187", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
+                // OntarioMD OLIS v4.4 consent override reason.
+                Arguments.of("1188", "/carlos/olis/consentDecision", "POST", List.of("reason")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
@@ -575,7 +577,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 "SecRuleUpdateTargetById 930110 \"TX:carlos_clinical_decoded_path\"");
     }
 
-    /** The DHDR reply rules (#3983): id, route, method and the reply's MIME type. */
+    /** The DHDR (#3983) and OntarioMD OLIS v4.4 reply rules: id, route, method and the reply's MIME type. */
     static Stream<Arguments> dhdrReplyRules() {
         return Stream.of(
                 Arguments.of("1300", "/carlos/dhdr/search", "POST", "application/json"),
@@ -584,7 +586,14 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1303", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
                 Arguments.of("1081", "/carlos/admin/dhdr/transactionLog", "GET", "text/html"),
                 Arguments.of("1082", "/carlos/admin/dhdr/consentReport", "GET", "text/html"),
-                Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"));
+                Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"),
+                Arguments.of("1304", "/carlos/olis/query", "POST", "application/json"),
+                Arguments.of("1305", "/carlos/olis/consentDecision", "POST", "application/json"),
+                Arguments.of("1306", "/carlos/olis/consentContext", "POST", "application/json"),
+                Arguments.of("1307", "/carlos/olis/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1308", "/carlos/admin/olis/transactionLog", "GET", "text/html"),
+                Arguments.of("1309", "/carlos/admin/olis/consentReport", "GET", "text/html"),
+                Arguments.of("1310", "/carlos/admin/olis/consentReport", "POST", "text/html"));
     }
 
     /** The Java, SQL and web-server error-text detectors, and nothing else. */

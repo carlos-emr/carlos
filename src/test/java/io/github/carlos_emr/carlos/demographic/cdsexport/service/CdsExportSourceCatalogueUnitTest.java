@@ -55,15 +55,20 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(551);
+        assertThat(catalogue.tables()).hasSize(560);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(501, 508);
+                .containsExactly(510, 508);
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
                 "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
                 "dhdr_config", "dhdr_transaction_log", "cms_context_session",
-                "hrm_sftp_config", "hrm_poll_lock", "hrm_poll_run", "hrm_poll_item", "hrm_alert_event")) {
+                "hrm_sftp_config", "hrm_poll_lock", "hrm_poll_run", "hrm_poll_item", "hrm_alert_event",
+                "olis_config", "olis_provider_poll_state", "olis_poll_lock", "olis_poll_run",
+                "olis_transaction_log", "olis_consent_override_log", "olis_alert_event")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        }
+        for (String table : List.of("olis_request_nomenclature", "olis_result_nomenclature")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
         }
         assertThat(catalogue.tables())
                 .containsEntry("formInvoice", CdsExportSourceCatalogue.Disposition.DOCUMENT)

@@ -7,7 +7,7 @@ umask 077
 : "${JAVA_HOME:?Select JDK 25}"
 web_inf=$(realpath -e "${1:?Expected a built, exploded CARLOS WEB-INF directory}")
 here=$(cd "$(dirname "$0")" && pwd)
-ddl=$(realpath -e "$here/../../database/mysql/migration/common/V1.0.59.89__native_form_ledger.sql")
+ddl=$(realpath -e "$here/../../database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql")
 test -d "$web_inf/classes" && test -d "$web_inf/lib"
 docker run --rm --network none --hostname localhost --read-only --user mysql --pids-limit 96 \
   --tmpfs /var/lib/mysql:rw,noexec,nosuid,nodev,mode=1777,size=280m \
