@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.dto;
 
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -67,7 +68,7 @@ public record DhdrSettings(
         String disclaimerInfoUrl,
         String odbFormularyUrl,
         String eapUrl,
-        long version) {
+        long version) implements PcoiViewletSettings {
 
     /** Copies the list so the value stays immutable. */
     public DhdrSettings {

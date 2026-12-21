@@ -86,6 +86,14 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
             Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues?demographic_no=" + bean.demographicNo);
             Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem2"));
 
+            if (new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()) {
+                String olisWinName = "OlisSearch" + SafeEncode.forUriComponent(bean.demographicNo);
+                Dao.addPopUpMenu(800, 1100, olisWinName,
+                        request.getContextPath() + "/olis/search?demographicNo="
+                                + SafeEncode.forUriComponent(bean.demographicNo));
+                Dao.addPopUpText(getText("olis.encounter.menuSearch"));
+            }
+
             // now we add individual module items
             LabResultData result;
             String labDisplayName, label;

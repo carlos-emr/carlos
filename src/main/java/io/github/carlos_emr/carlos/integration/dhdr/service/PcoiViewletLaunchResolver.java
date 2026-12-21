@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSettings;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -87,6 +88,17 @@ public class PcoiViewletLaunchResolver {
      * @return Optional&lt;PcoiViewletLaunch.Problem&gt; the problem, or empty when it can be launched
      */
     public Optional<PcoiViewletLaunch.Problem> problem(DhdrSettings settings, OneIdLaunchParameters parameters) {
+        return problem((PcoiViewletSettings) settings, parameters);
+    }
+
+    /**
+     * Says, before anything is sent, why the viewlet could not be launched under this grant.
+     *
+     * @param settings   PcoiViewletSettings the toolbar keys
+     * @param parameters OneIdLaunchParameters the grant's toolbar and authorisation identifier
+     * @return Optional&lt;PcoiViewletLaunch.Problem&gt; the problem, or empty when it can be launched
+     */
+    public Optional<PcoiViewletLaunch.Problem> problem(PcoiViewletSettings settings, OneIdLaunchParameters parameters) {
         PcoiViewletLaunch launch = resolve(settings, parameters, "check");
         return Optional.ofNullable(launch.problem());
     }
@@ -98,6 +110,16 @@ public class PcoiViewletLaunchResolver {
      * @return PcoiViewletLaunch the launch, or why there is none
      */
     public PcoiViewletLaunch resolve(DhdrSettings settings, OneIdLaunchParameters parameters, String hubTopic) {
+        return resolve((PcoiViewletSettings) settings, parameters, hubTopic);
+    }
+
+    /**
+     * @param settings   PcoiViewletSettings the toolbar keys
+     * @param parameters OneIdLaunchParameters the grant's toolbar and authorisation identifier
+     * @param hubTopic   String the CMS topic the context was sent on
+     * @return PcoiViewletLaunch the launch, or why there is none
+     */
+    public PcoiViewletLaunch resolve(PcoiViewletSettings settings, OneIdLaunchParameters parameters, String hubTopic) {
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(hubTopic, "hubTopic");
         OneIdLaunchParameters values = parameters == null ? OneIdLaunchParameters.EMPTY : parameters;
