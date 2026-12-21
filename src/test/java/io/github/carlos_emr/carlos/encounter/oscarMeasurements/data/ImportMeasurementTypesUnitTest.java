@@ -17,10 +17,13 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,17 +57,54 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * Drops this test's DAO from the helper's static field if this test is what initialised the
-     * class, so a later test in the same JVM never sees a stale mock. A field that holds anything
-     * else (the real DAO from an earlier initialisation) is left alone.
+     * Replaces this test's DAO in the helper's static field, if this test is what put it there,
+     * with a proxy that looks the DAO up through {@code SpringUtils} on every call. The helper
+     * reads its field only once and never reloads it, so a {@code null} would break every later
+     * real lookup in the JVM and a bare mock would answer for this test. The proxy makes a later
+     * test behave as if the helper had been initialised under whatever {@code SpringUtils}
+     * context is active when it runs. A field holding anything else (the real DAO from an
+     * earlier initialisation) is left alone.
      */
     @AfterEach
     void releaseMeasurementTypeDao() throws ReflectiveOperationException {
         Field dao = EctFindMeasurementTypeUtil.class.getDeclaredField("dao");
         dao.setAccessible(true);
         if (dao.get(null) == measurementTypeDao) {
-            dao.set(null, null);
+            dao.set(
+                    null,
+                    Proxy.newProxyInstance(
+                            MeasurementTypeDao.class.getClassLoader(),
+                            new Class<?>[] {MeasurementTypeDao.class},
+                            (proxy, method, args) -> {
+                                try {
+                                    return method.invoke(
+                                            SpringUtils.getBean(MeasurementTypeDao.class), args);
+                                } catch (InvocationTargetException e) {
+                                    throw e.getCause();
+                                }
+                            }));
         }
+    }
+
+    @Test
+    void shouldLookUpThroughCurrentDao_afterCleanupReleasedTheHelper() throws Exception {
+        Field dao = EctFindMeasurementTypeUtil.class.getDeclaredField("dao");
+        dao.setAccessible(true);
+        // Make this test the one that "initialised" the helper, whatever ran before it.
+        try (MockedStatic<EctFindMeasurementTypeUtil> util =
+                mockStatic(EctFindMeasurementTypeUtil.class)) {
+            dao.set(null, measurementTypeDao);
+        }
+        releaseMeasurementTypeDao();
+
+        MeasurementTypeDao later = mock(MeasurementTypeDao.class);
+        registerMock(MeasurementTypeDao.class, later);
+        EctMeasurementTypesBean bean = new EctMeasurementTypesBean();
+        bean.setType("FAKELATER");
+
+        assertThat(EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(bean)).isFalse();
+        org.mockito.Mockito.verify(later).findByType("FAKELATER");
+        org.mockito.Mockito.verifyNoInteractions(measurementTypeDao);
     }
 
     private static final String EXPORT =
