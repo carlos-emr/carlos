@@ -284,7 +284,7 @@ public class HrmCredentialVaultService {
         }
         if (request.getMaxFileSizeBytes() < HrmPayloadDecryptor.MIN_MAX_PAYLOAD_BYTES
                 || request.getMaxFileSizeBytes() > HrmPayloadDecryptor.MAX_MAX_PAYLOAD_BYTES) {
-            throw new HrmCredentialVaultException("Max file size must be between 1 MiB and 50 MiB");
+            throw new HrmCredentialVaultException("Max file size must be between 1 MiB and 25 MiB");
         }
         if (request.getOutageAlertThreshold() < MIN_OUTAGE_THRESHOLD
                 || request.getOutageAlertThreshold() > MAX_OUTAGE_THRESHOLD) {

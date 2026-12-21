@@ -58,4 +58,31 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
         query.setParameter("pollRunId", pollRunId);
         return query.getResultList();
     }
+
+    /**
+     * Returns SHA-256 hashes of remote filenames that were successfully committed
+     * ({@code INGESTED}, {@code DUPLICATE_EXACT}, or {@code ROUTED_EXISTING}) and intentionally
+     * remained on the remote server ({@code remoteDeleted = false}), bounded by {@code maxCount}.
+     * Failed ingestion attempts ({@code STORAGE_FAILED}, {@code PERSIST_FAILED}, etc.) and
+     * {@code COMMITTED_ACK_FAILED} items are explicitly excluded so retries remain intact.
+     *
+     * @param maxCount int maximum number of distinct filename hashes to return
+     * @return List of lowercase hex SHA-256 filename hashes
+     */
+    public List<String> findRetainedProcessedFilenameHashes(int maxCount) {
+        int limit = maxCount > 0 ? maxCount : 5000;
+        TypedQuery<String> query = entityManager.createQuery(
+                "SELECT DISTINCT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        + "WHERE i.remoteDeleted = false "
+                        + "AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "AND i.outcome IN (:committedOutcomes) "
+                        + "ORDER BY i.remoteFilenameSha256 ASC",
+                String.class);
+        query.setParameter("committedOutcomes", List.of(
+                HrmPollItem.Outcome.INGESTED.name(),
+                HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
+                HrmPollItem.Outcome.ROUTED_EXISTING.name()));
+        query.setMaxResults(limit);
+        return query.getResultList();
+    }
 }
