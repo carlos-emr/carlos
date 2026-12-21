@@ -119,6 +119,7 @@ Files: database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPersistenceUnitTest.java
        src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features-questionnaire.json
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only

@@ -54,7 +54,9 @@ import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
@@ -71,6 +73,7 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionSer
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
@@ -922,5 +925,57 @@ class OlisWebActionsUnitTest {
                 Path.of("src/main/resources/applicationContextOlis.xml"), StandardCharsets.UTF_8);
         assertThat(olisXml).doesNotContain("id=\"pcoiFramePolicyResolver\"");
         assertThat(olisXml).contains("ref=\"pcoiFramePolicyResolver\"");
+    }
+
+    @Test
+    void shouldSaveTheExactPollTarget_andUseTheConfiguredClock() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.olis", "w", null)).thenReturn(true);
+        var vault = mock(OlisCredentialVaultService.class);
+        var targets = mock(OlisProviderPollStateDao.class);
+        String scope = OlisProviderPollState.SCOPE_PROVIDER_Z04;
+        var existing = new OlisProviderPollState();
+        when(targets.findByTargetKey(scope, "MDL", "FAKE-1")).thenReturn(Optional.of(existing));
+        request.setMethod("POST");
+        request.setParameter("enabled", "on");
+        request.setParameter("fhirEnabled", "true");
+        request.setParameter("pollIntervalMinutes", "20");
+        request.setParameter("pollTargetScopeType", scope);
+        request.setParameter("pollTargetLicenseType", " MDL ");
+        request.setParameter("pollTargetLicenseNumber", " FAKE-1 ");
+        request.setParameter("pollTargetProviderNo", " 999998 ");
+        request.setParameter("pollTargetEnabled", "1");
+
+        new SaveOlisSettings2Action(securityInfoManager, featureAvailability, vault, targets, FIXED_CLOCK).execute();
+
+        var saved = ArgumentCaptor.forClass(OlisConfigUpdateRequest.class);
+        verify(vault).saveConfig(eq(loggedInInfo), saved.capture());
+        assertThat(saved.getValue().isEnabled()).isTrue();
+        assertThat(saved.getValue().isFhirEnabled()).isTrue();
+        assertThat(saved.getValue().isHl7SoapEnabled()).isFalse();
+        assertThat(saved.getValue().getPollIntervalMinutes()).isEqualTo(20);
+        verify(targets).saveOrUpdate(existing);
+        assertThat(existing.getProviderNo()).isEqualTo("999998");
+        assertThat(existing.isEnabled()).isTrue();
+        assertThat(existing.getLastUpdateDate()).isEqualTo(FIXED_CLOCK.instant());
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=SAVED");
+    }
+
+    @Test
+    void shouldLeavePollTargetsUntouched_whenVaultValidationFails() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.olis", "w", null)).thenReturn(true);
+        var vault = mock(OlisCredentialVaultService.class);
+        var targets = mock(OlisProviderPollStateDao.class);
+        when(vault.saveConfig(eq(loggedInInfo), any())).thenThrow(new OlisValidationException("Invalid setting"));
+        request.setMethod("POST");
+        request.setParameter("pollTargetScopeType", OlisProviderPollState.SCOPE_PROVIDER_Z04);
+        request.setParameter("pollTargetLicenseType", "MDL");
+        request.setParameter("pollTargetLicenseNumber", "FAKE-2");
+
+        new SaveOlisSettings2Action(securityInfoManager, featureAvailability, vault, targets, FIXED_CLOCK).execute();
+
+        verifyNoInteractions(targets);
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=INVALID");
     }
 }

@@ -10,6 +10,9 @@ import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -24,6 +27,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTempla
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -451,5 +457,62 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.UTF_8);
 
         assertThat(source).doesNotContain("item.setTitle(dispname);").contains("item.setTitle(SafeEncode.forHtmlContent(dispname));");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepBothLabLinksAndEncodedResultTitle_whenOlisAvailabilityChanges(boolean available) {
+        registerLabDependencies();
+        request.setContextPath("/carlos");
+        var result = mock(LabResultData.class);
+        result.segmentID = "7";
+        result.labType = "MDS";
+        when(result.getSegmentID()).thenReturn("7");
+        when(result.getLabel()).thenReturn("<b>A</b>");
+        when(result.isMDS()).thenReturn(true);
+        var action = spy(new EctDisplayLabAction22Action());
+        doReturn("Labs").when(action).getText(anyString());
+        doReturn("Search OLIS").when(action).getText("olis.encounter.menuSearch");
+        doReturn(null).when(action).getServiceDate(user, result);
+        var panel = new NavBarDisplayDAO();
+        try (var guard = mockConstruction(OlisFeatureAvailability.class,
+                     (check, context) -> when(check.isAvailable()).thenReturn(available));
+             var data = mockConstruction(CommonLabResultData.class, (source, context) ->
+                     when(source.populateLabResultsData(user, "", "101", "", "", "", "U"))
+                             .thenReturn(new ArrayList<>(List.of(result))))) {
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(data.constructed()).hasSize(1);
+            assertThat(guard.constructed()).hasSize(1);
+        }
+        assertThat(panel.numPopUpMenuItems()).isEqualTo(available ? 3 : 2);
+        assertThat(panel.getPopUpConfig(0).url()).isEqualTo("/carlos/lab/ViewCumulativeLabValues3?demographic_no=101");
+        assertThat(panel.getPopUpConfig(1).url()).isEqualTo("/carlos/lab/ViewCumulativeLabValues?demographic_no=101");
+        if (available) {
+            assertThat(panel.getPopUpConfig(2)).isEqualTo(new NavBarDisplayDAO.PopupConfig(
+                    800, 1100, "OlisSearch101", "/carlos/olis/search?demographicNo=101"));
+            assertThat(panel.getPopUpText(2)).isEqualTo("Search OLIS");
+        }
+        assertThat(panel.numItems()).isOne();
+        assertRendersAsText(panel.getItem(0).getTitle(), "*<b>A</b>*");
+    }
+
+    @Test
+    void shouldSkipLabQueriesAndMenus_whenReadPrivilegeIsMissing() {
+        registerLabDependencies();
+        when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(false);
+        var panel = new NavBarDisplayDAO();
+        try (var data = mockConstruction(CommonLabResultData.class)) {
+            assertThat(new EctDisplayLabAction22Action().getInfo(bean, request, panel)).isTrue();
+            assertThat(data.constructed()).isEmpty();
+        }
+        assertThat(panel.numPopUpMenuItems()).isZero();
+        assertThat(panel.numItems()).isZero();
+    }
+
+    private void registerLabDependencies() {
+        createAndRegisterMock(OscarLogDao.class);
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
     }
 }
