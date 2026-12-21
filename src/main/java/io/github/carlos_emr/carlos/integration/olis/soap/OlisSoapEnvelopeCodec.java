@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -119,6 +120,9 @@ public final class OlisSoapEnvelopeCodec {
      * @return OlisSoapResponse parsed response or SOAP fault
      * @throws OlisTransportException if payload exceeds cap, contains DOCTYPE/XXE, or is malformed XML
      */
+    @SuppressFBWarnings(
+            value = "XXE_DOCUMENT",
+            justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
     public static OlisSoapResponse parseSoap11Response(
             byte[] rawBytes, int maxResponseBytes, Integer httpStatus, long durationMs) {
         int effectiveCap = maxResponseBytes <= 0
@@ -231,6 +235,8 @@ public final class OlisSoapEnvelopeCodec {
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             return factory.newDocumentBuilder();
@@ -269,7 +275,7 @@ public final class OlisSoapEnvelopeCodec {
         return value == null ? "" : value;
     }
 
-    private static String sanitizeNonPhiToken(String raw, String fallback) {
+    static String sanitizeNonPhiToken(String raw, String fallback) {
         if (raw == null || raw.isBlank()) {
             return fallback;
         }

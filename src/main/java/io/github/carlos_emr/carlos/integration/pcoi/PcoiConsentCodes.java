@@ -99,13 +99,23 @@ public final class PcoiConsentCodes {
         HL7_BLOCKED;
 
         /**
-         * Parses an exact block type code.
+         * Parses an exact block type code or canonical numeric OLIS code ({@code 320}, {@code 920}).
          *
          * @param code String candidate code
          * @return Optional&lt;BlockType&gt; matching block type or empty
          */
         public static Optional<BlockType> fromCode(String code) {
-            return parseEnum(BlockType.class, code);
+            if (code == null) {
+                return Optional.empty();
+            }
+            String trimmed = code.trim();
+            if (OLIS_PATIENT_BLOCK_CODE.equals(trimmed)) {
+                return Optional.of(PATIENT_920);
+            }
+            if (OLIS_TEST_REQUEST_BLOCK_CODE.equals(trimmed)) {
+                return Optional.of(TEST_REQUEST_320);
+            }
+            return parseEnum(BlockType.class, trimmed);
         }
     }
 

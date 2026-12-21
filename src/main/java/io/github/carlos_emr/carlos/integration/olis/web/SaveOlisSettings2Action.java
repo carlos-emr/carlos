@@ -189,8 +189,8 @@ public class SaveOlisSettings2Action extends ActionSupport {
         if (raw == null) {
             return false;
         }
-        String v = raw.trim();
-        return "true".equalsIgnoreCase(v) || "on".equalsIgnoreCase(v) || "1".equals(v);
+        String v = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return "true".equals(v) || "on".equals(v) || "1".equals(v);
     }
 
     private static int parseIntOrDefault(String raw, int defaultVal) {

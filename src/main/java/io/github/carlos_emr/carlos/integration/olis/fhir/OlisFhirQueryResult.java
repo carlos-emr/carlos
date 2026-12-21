@@ -50,6 +50,7 @@ import org.hl7.fhir.r4.model.DiagnosticReport;
  * @param pagesFetched        int number of FHIR bundle pages fetched
  * @param windowBisections    int number of 4 MiB date-window bisections performed
  * @param durationMs          long total wall-clock elapsed milliseconds
+ * @param transactionLogId    Long persisted {@code olis_transaction_log.id} (nullable)
  * @since 2026-12-20
  */
 public record OlisFhirQueryResult(
@@ -68,7 +69,50 @@ public record OlisFhirQueryResult(
         String diagnosticCode,
         int pagesFetched,
         int windowBisections,
-        long durationMs) {
+        long durationMs,
+        Long transactionLogId) {
+
+    /**
+     * Backwards-compatible constructor omitting {@code transactionLogId}.
+     *
+     * @param outcome           OlisTransactionLog.Outcome normalized transaction outcome
+     * @param httpStatus        Integer last HTTP status code
+     * @param diagnosticReports List&lt;DiagnosticReport&gt; deduplicated DiagnosticReport resources
+     * @param bundles           List&lt;Bundle&gt; parsed FHIR R4 bundles
+     * @param consentDetection  OlisFhirConsentDetector.ConsentDetectionResult consent flags
+     * @param xRequestId        String {@code X-Request-Id}
+     * @param xCorrelationId    String {@code X-Correlation-Id}
+     * @param xGtwyTxId         String {@code X-GtwyTxId}
+     * @param xLobTxId          String {@code X-LobTxId}
+     * @param supportRef        String support reference
+     * @param reauthRequired    boolean whether re-authentication is required
+     * @param errorCategory     String fixed error category
+     * @param diagnosticCode    String fixed diagnostic code
+     * @param pagesFetched      int pages fetched
+     * @param windowBisections  int window bisections
+     * @param durationMs        long elapsed milliseconds
+     */
+    public OlisFhirQueryResult(
+            OlisTransactionLog.Outcome outcome,
+            Integer httpStatus,
+            List<DiagnosticReport> diagnosticReports,
+            List<Bundle> bundles,
+            OlisFhirConsentDetector.ConsentDetectionResult consentDetection,
+            String xRequestId,
+            String xCorrelationId,
+            String xGtwyTxId,
+            String xLobTxId,
+            String supportRef,
+            boolean reauthRequired,
+            String errorCategory,
+            String diagnosticCode,
+            int pagesFetched,
+            int windowBisections,
+            long durationMs) {
+        this(outcome, httpStatus, diagnosticReports, bundles, consentDetection, xRequestId,
+                xCorrelationId, xGtwyTxId, xLobTxId, supportRef, reauthRequired, errorCategory,
+                diagnosticCode, pagesFetched, windowBisections, durationMs, null);
+    }
 
     /** Defensive copies. */
     public OlisFhirQueryResult {
@@ -77,6 +121,19 @@ public record OlisFhirQueryResult(
         consentDetection = consentDetection == null
                 ? OlisFhirConsentDetector.ConsentDetectionResult.NONE
                 : consentDetection;
+    }
+
+    /**
+     * Returns a copy of this result tagged with the persisted {@code olis_transaction_log.id}.
+     *
+     * @param txLogId Long transaction audit log ID (nullable)
+     * @return OlisFhirQueryResult tagged copy
+     */
+    public OlisFhirQueryResult withTransactionLogId(Long txLogId) {
+        return new OlisFhirQueryResult(
+                outcome, httpStatus, diagnosticReports, bundles, consentDetection, xRequestId,
+                xCorrelationId, xGtwyTxId, xLobTxId, supportRef, reauthRequired, errorCategory,
+                diagnosticCode, pagesFetched, windowBisections, durationMs, txLogId);
     }
 
     /**
@@ -103,6 +160,7 @@ public record OlisFhirQueryResult(
                 + ", windowBisections=" + windowBisections
                 + ", reauthRequired=" + reauthRequired
                 + ", supportRef='" + supportRef + '\''
+                + ", transactionLogId=" + transactionLogId
                 + '}';
     }
 }

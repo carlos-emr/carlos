@@ -208,12 +208,12 @@
                     </div>
                     <div class="col-md-2">
                         <label for="connectTimeoutSeconds" class="form-label small mb-1"><fmt:message key="olis.settings.label.connectTimeoutSeconds"/></label>
-                        <input id="connectTimeoutSeconds" name="connectTimeoutSeconds" type="number" min="1" max="300" class="form-control form-control-sm"
+                        <input id="connectTimeoutSeconds" name="connectTimeoutSeconds" type="number" min="1" max="60" class="form-control form-control-sm"
                                value="${carlos:forHtmlAttribute(olisStatus.connectTimeoutSeconds())}"/>
                     </div>
                     <div class="col-md-2">
                         <label for="readTimeoutSeconds" class="form-label small mb-1"><fmt:message key="olis.settings.label.readTimeoutSeconds"/></label>
-                        <input id="readTimeoutSeconds" name="readTimeoutSeconds" type="number" min="1" max="300" class="form-control form-control-sm"
+                        <input id="readTimeoutSeconds" name="readTimeoutSeconds" type="number" min="1" max="120" class="form-control form-control-sm"
                                value="${carlos:forHtmlAttribute(olisStatus.readTimeoutSeconds())}"/>
                     </div>
                     <div class="col-md-3">

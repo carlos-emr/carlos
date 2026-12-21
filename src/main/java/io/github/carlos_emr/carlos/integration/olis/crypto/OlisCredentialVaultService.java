@@ -180,8 +180,7 @@ public class OlisCredentialVaultService {
      * @return OlisVaultStatus updated non-secret status view
      * @throws OlisCredentialVaultException if any validation or encryption requirement fails
      */
-    @Transactional
-    public OlisVaultStatus saveConfigInternal(OlisConfigUpdateRequest request, String actor) {
+    OlisVaultStatus saveConfigInternal(OlisConfigUpdateRequest request, String actor) {
         if (request == null) {
             throw new OlisCredentialVaultException("OLIS configuration update request must not be null");
         }

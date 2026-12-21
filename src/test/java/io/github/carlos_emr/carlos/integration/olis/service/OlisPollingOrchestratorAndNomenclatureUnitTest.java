@@ -320,6 +320,57 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         verify(cms, never()).patientClose(any(), any(), any(), anyInt(), any());
     }
 
+    @Test
+    void shouldSilenceDisabledScheduledPoll_whileRecordingDisabledManualPoll() {
+        OlisFeatureAvailability onGuard = new OlisFeatureAvailability(() -> "ON");
+        OlisConfigDao configDao = mock(OlisConfigDao.class);
+        OlisProviderPollStateDao stateDao = mock(OlisProviderPollStateDao.class);
+        OlisPollLockDao lockDao = mock(OlisPollLockDao.class);
+        OlisPollRunDao runDao = mock(OlisPollRunDao.class);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        OlisAuditLogService audit = mock(OlisAuditLogService.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+
+        OlisConfig disabledCfg = new OlisConfig();
+        disabledCfg.setEnabled(false);
+        disabledCfg.setHl7SoapEnabled(false);
+        when(configDao.findSingleton()).thenReturn(Optional.of(disabledCfg));
+        when(runDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        OlisPollingOrchestrator orchestrator = new OlisPollingOrchestrator(
+                onGuard, configDao, stateDao, lockDao, runDao, gateway, audit, sec,
+                noOpTransactionManager(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+        assertThat(orchestrator.runScheduledPoll()).isNull();
+        verify(runDao, never()).saveOrUpdate(any());
+
+        LoggedInInfo admin = mock(LoggedInInfo.class);
+        when(admin.getLoggedInProviderNo()).thenReturn("999998");
+        when(sec.hasPrivilege(admin, "_admin.olis", "w", null)).thenReturn(true);
+
+        OlisPollRun manualRun = orchestrator.runManualPoll(admin);
+        assertThat(manualRun).isNotNull();
+        assertThat(manualRun.getStatus()).isEqualTo(OlisPollRun.RunStatus.DISABLED.name());
+        assertThat(manualRun.getTriggerType()).isEqualTo(OlisPollRun.TriggerType.MANUAL.name());
+        verify(runDao, times(1)).saveOrUpdate(any(OlisPollRun.class));
+    }
+
+    @Test
+    void shouldHonorConfiguredPollInterval_whenResolvingDynamicSchedulerDelay() {
+        OlisFeatureAvailability onGuard = new OlisFeatureAvailability(() -> "ON");
+        OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
+        OlisConfigDao configDao = mock(OlisConfigDao.class);
+
+        OlisConfig cfg = new OlisConfig();
+        cfg.setPollIntervalMinutes(45);
+        when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
+
+        io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingScheduler scheduler =
+                new io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingScheduler(
+                        onGuard, orchestrator, configDao);
+        assertThat(scheduler.resolvePollIntervalMillis()).isEqualTo(45L * 60_000L);
+    }
+
     private static OlisProviderPollState target(Long id, String scopeType, String licenseType, String licenseNum) {
         OlisProviderPollState s = new OlisProviderPollState();
         s.setId(id);

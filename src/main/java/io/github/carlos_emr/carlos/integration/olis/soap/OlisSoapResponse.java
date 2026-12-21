@@ -33,7 +33,8 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
  * @param hl7ResponsePayload String extracted HL7 v2.5.1 ER7 response payload (nullable on fault)
  * @param faultCode          String SOAP Fault code if a SOAP Fault was returned (nullable)
  * @param faultCategory      String fixed non-PHI fault/error category (nullable)
- * @param durationMs         long elapsed round-trip milliseconds
+ * @param durationMs          long elapsed round-trip milliseconds
+ * @param transactionLogId    Long persisted {@code olis_transaction_log.id} (nullable)
  * @since 2026-12-20
  */
 public record OlisSoapResponse(
@@ -43,7 +44,43 @@ public record OlisSoapResponse(
         String hl7ResponsePayload,
         String faultCode,
         String faultCategory,
-        long durationMs) {
+        long durationMs,
+        Long transactionLogId) {
+
+    /**
+     * Backwards-compatible constructor omitting {@code transactionLogId}.
+     *
+     * @param success             boolean {@code true} if a non-fault HIAL response was received
+     * @param httpStatus          Integer HTTP status code
+     * @param serverTransactionId String HIAL response correlation transaction ID
+     * @param hl7ResponsePayload  String extracted HL7 v2.5.1 ER7 response payload
+     * @param faultCode           String SOAP Fault code
+     * @param faultCategory       String fixed non-PHI fault/error category
+     * @param durationMs          long elapsed round-trip milliseconds
+     */
+    public OlisSoapResponse(
+            boolean success,
+            Integer httpStatus,
+            String serverTransactionId,
+            String hl7ResponsePayload,
+            String faultCode,
+            String faultCategory,
+            long durationMs) {
+        this(success, httpStatus, serverTransactionId, hl7ResponsePayload,
+                faultCode, faultCategory, durationMs, null);
+    }
+
+    /**
+     * Returns a copy of this response tagged with the persisted {@code olis_transaction_log.id}.
+     *
+     * @param txLogId Long transaction audit log ID (nullable)
+     * @return OlisSoapResponse tagged copy
+     */
+    public OlisSoapResponse withTransactionLogId(Long txLogId) {
+        return new OlisSoapResponse(
+                success, httpStatus, serverTransactionId, hl7ResponsePayload,
+                faultCode, faultCategory, durationMs, txLogId);
+    }
 
     @Override
     public String toString() {
@@ -54,6 +91,7 @@ public record OlisSoapResponse(
                 + ", faultCode='" + faultCode + '\''
                 + ", faultCategory='" + faultCategory + '\''
                 + ", durationMs=" + durationMs
+                + ", transactionLogId=" + transactionLogId
                 + ", hl7ResponsePayload=<REDACTED>"
                 + '}';
     }

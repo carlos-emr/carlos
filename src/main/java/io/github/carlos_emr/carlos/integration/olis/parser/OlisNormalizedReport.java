@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.parser;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -59,7 +60,7 @@ import java.util.Objects;
  * @param consentWarnings       List&lt;ConsentWarning&gt; OLIS consent / diagnostic warnings ({@code 320}/{@code 920})
  * @param containsBlockedData   boolean {@code true} if patient, test-request, or observation data is blocked
  * @param overrideApplied       boolean {@code true} if an audited consent override authorized access
- * @param rawHl7Message         String optional canonical HL7 v2.5.1 ER7 message text (nullable)
+ * @param rawHl7Message         String optional canonical HL7 v2.5.1 ER7 message text (nullable, never JSON-serialized)
  * @since 2026-12-20
  */
 public record OlisNormalizedReport(
@@ -85,7 +86,7 @@ public record OlisNormalizedReport(
         List<ConsentWarning> consentWarnings,
         boolean containsBlockedData,
         boolean overrideApplied,
-        String rawHl7Message) {
+        @JsonIgnore String rawHl7Message) {
 
     /** Standard placeholder displayed for observations blocked by patient consent without override. */
     public static final String BLOCKED_RESULT_PLACEHOLDER = "[BLOCKED - Patient Consent Required]";
@@ -259,6 +260,17 @@ public record OlisNormalizedReport(
                 sb.append(lastName);
             }
             return sb.toString();
+        }
+
+        /**
+         * Returns a PHI-redacted summary safe for accidental logging or debugging.
+         *
+         * @return String non-PHI diagnostic representation
+         */
+        @Override
+        public String toString() {
+            return "PatientSnapshot[hin=REDACTED, name=REDACTED, dob=REDACTED, patientLevelBlocked="
+                    + patientLevelBlocked + "]";
         }
     }
 
@@ -472,6 +484,21 @@ public record OlisNormalizedReport(
             }
             return value;
         }
+
+        /**
+         * Returns a PHI-redacted summary safe for accidental logging or debugging.
+         *
+         * @return String non-PHI diagnostic representation
+         */
+        @Override
+        public String toString() {
+            return "ObservationRecord[code=" + observationCode
+                    + ", subId=" + subId
+                    + ", status=" + resultStatus
+                    + ", blocked=" + blocked
+                    + ", sensitiveOverride=" + sensitiveOverride
+                    + ", value=REDACTED, children=" + childObservations.size() + "]";
+        }
     }
 
     /**
@@ -556,11 +583,12 @@ public record OlisNormalizedReport(
      * @return OlisNormalizedReport updated report copy
      */
     public OlisNormalizedReport withOverrideApplied(boolean applied) {
-        if (this.overrideApplied == applied) {
+        if (this.overrideApplied == applied && (applied || !containsBlockedData)) {
             return this;
         }
         List<TestRequestRecord> updatedRequests = new ArrayList<>(testRequests.size());
         for (TestRequestRecord req : testRequests) {
+            boolean reqOrPatientBlocked = req.testRequestBlocked() || patient.patientLevelBlocked();
             updatedRequests.add(new TestRequestRecord(
                     req.requestCode(), req.requestName(), req.codingSystem(),
                     req.fillerOrderNumber(), req.placerOrderNumber(),
@@ -568,16 +596,17 @@ public record OlisNormalizedReport(
                     req.specimenType(), req.specimenSourceSite(),
                     req.resultStatus(), req.priority(), req.testRequestBlocked(),
                     req.performingLabName(), req.collectingLabName(),
-                    markObservationsOverride(req.observations(), applied),
+                    markObservationsOverride(req.observations(), reqOrPatientBlocked, applied),
                     req.requestNotes()));
         }
+        String safeRawHl7 = (!applied && containsBlockedData) ? "" : rawHl7Message;
         return new OlisNormalizedReport(
                 placerGroupNumber, fillerOrderNumber, accessionNumber, reportStatus,
                 issuedTimestamp, lastUpdatedTimestamp, sourceTransport, discipline,
                 patient, orderingProvider, attendingProvider, admittingProvider,
                 copiedToProviders, reportingLab, performingLab, collectingLab,
                 destinationLab, orderingFacility, updatedRequests, consentWarnings,
-                containsBlockedData, applied, rawHl7Message);
+                containsBlockedData, applied, safeRawHl7);
     }
 
     /**
@@ -733,17 +762,42 @@ public record OlisNormalizedReport(
         return false;
     }
 
-    private static List<ObservationRecord> markObservationsOverride(List<ObservationRecord> obsList, boolean applied) {
+    /**
+     * Returns a PHI-redacted summary safe for accidental logging or debugging.
+     *
+     * @return String non-PHI diagnostic representation
+     */
+    @Override
+    public String toString() {
+        return "OlisNormalizedReport[placerGroupNumber=" + placerGroupNumber
+                + ", fillerOrderNumber=" + fillerOrderNumber
+                + ", accessionNumber=" + accessionNumber
+                + ", reportStatus=" + reportStatus
+                + ", sourceTransport=" + sourceTransport
+                + ", requests=" + testRequests.size()
+                + ", containsBlockedData=" + containsBlockedData
+                + ", overrideApplied=" + overrideApplied + "]";
+    }
+
+    private static List<ObservationRecord> markObservationsOverride(
+            List<ObservationRecord> obsList, boolean inheritedBlocked, boolean applied) {
         List<ObservationRecord> updated = new ArrayList<>(obsList.size());
         for (ObservationRecord obs : obsList) {
+            boolean effBlocked = inheritedBlocked || obs.blocked();
+            boolean effOverride = applied;
+            boolean redacted = effBlocked && !effOverride;
             updated.add(new ObservationRecord(
                     obs.observationCode(), obs.observationName(), obs.codingSystem(),
-                    obs.subId(), obs.valueType(), obs.value(), obs.units(),
-                    obs.referenceRange(), obs.abnormalFlag(), obs.resultStatus(),
+                    obs.subId(), obs.valueType(),
+                    redacted ? BLOCKED_RESULT_PLACEHOLDER : obs.value(),
+                    redacted ? "" : obs.units(),
+                    redacted ? "" : obs.referenceRange(),
+                    redacted ? "" : obs.abnormalFlag(),
+                    obs.resultStatus(),
                     obs.observationTimestamp(), obs.performingLabName(),
-                    obs.blocked(), obs.sensitiveOverride() || applied,
-                    markObservationsOverride(obs.childObservations(), applied),
-                    obs.observationNotes()));
+                    effBlocked, effOverride,
+                    markObservationsOverride(obs.childObservations(), effBlocked, applied),
+                    redacted ? List.of() : obs.observationNotes()));
         }
         return updated;
     }

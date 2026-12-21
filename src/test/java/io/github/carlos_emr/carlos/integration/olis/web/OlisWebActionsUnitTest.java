@@ -31,15 +31,28 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsRealIdentity;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsUserContext;
+import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
+import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
@@ -66,10 +79,23 @@ import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestrator;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
+import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextResolver;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Parameter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -80,11 +106,15 @@ import java.util.Optional;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Primary;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -181,6 +211,9 @@ class OlisWebActionsUnitTest {
         demo.setLastName("FAKE-DOE");
         demo.setFirstName("FAKE-JANE");
         demo.setHin("9999999901");
+        demo.setYearOfBirth("1984");
+        demo.setMonthOfBirth("05");
+        demo.setDateOfBirth("14");
         when(demographicDao.getDemographicById(1001)).thenReturn(demo);
 
         OlisNomenclatureLoaderService nomenclature = mock(OlisNomenclatureLoaderService.class);
@@ -201,6 +234,10 @@ class OlisWebActionsUnitTest {
                 .contains("object-src 'none'");
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
         assertThat(request.getAttribute("olisPatient")).isSameAs(demo);
+        assertThat(request.getAttribute("olisPatientBirthDate")).isEqualTo("1984-05-14");
+        assertThat(request.getAttribute("olisFhirEnabled")).isEqualTo(true);
+        assertThat(request.getAttribute("olisHl7SoapEnabled")).isEqualTo(true);
+        assertThat(request.getAttribute("olisConfig")).isNull();
     }
 
     @Test
@@ -253,7 +290,7 @@ class OlisWebActionsUnitTest {
         OlisFhirQueryResult queryResult = new OlisFhirQueryResult(
                 OlisTransactionLog.Outcome.BLOCKED_320, 200, List.of(), List.of(), consent,
                 "FAKE-REQ-001", "FAKE-CORR-001", "FAKE-GTWY-001", "FAKE-LOB-001", "FAKE-SUP-001",
-                false, null, "320", 1, 0, 12L);
+                false, null, "320", 1, 0, 12L, 88L);
         when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(queryResult);
 
         OlisConsentOverrideCoordinator consentCoordinator = mock(OlisConsentOverrideCoordinator.class);
@@ -272,12 +309,14 @@ class OlisWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString())
                 .contains("\"blocked320\":true")
+                .contains("\"transactionLogId\":88")
                 .contains("\"supportRef\":\"FAKE-SUP-001\"");
     }
 
     @Test
     void shouldStreamPdfWithSecurityHeaders_whenPrintingStoredOlisLab() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
         String hl7 = "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|FAKE-CLINIC|20261220100000-0500||ORU^R01|FAKE-PRT-1|P|2.5.1\r"
                 + "PID|1||9999999901^ON^^JHN^ON||FAKE-PRINT^FAKE-USER||19840514|F\r"
                 + "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-PRT||CM\r"
@@ -290,13 +329,18 @@ class OlisWebActionsUnitTest {
         Hl7TextMessageDao msgDao = mock(Hl7TextMessageDao.class);
         when(msgDao.find(Integer.valueOf(501))).thenReturn(stored);
 
+        PatientLabRouting routing = new PatientLabRouting();
+        routing.setDemographicNo(1001);
+        PatientLabRoutingDao routingDao = mock(PatientLabRoutingDao.class);
+        when(routingDao.findByLabNoAndLabType(501, PatientLabRoutingDao.HL7)).thenReturn(List.of(routing));
+
         request.setMethod("GET");
         request.setParameter("labNo", "501");
 
         PrintOlisReport2Action action = new PrintOlisReport2Action(
-                securityInfoManager, featureAvailability, configDao, msgDao,
+                securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
-                new OlisLabPdfComposer(), FIXED_CLOCK);
+                new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -409,7 +453,8 @@ class OlisWebActionsUnitTest {
         request.setParameter("format", "HL7");
         request.setParameter("payload", hl7);
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
-                securityInfoManager, featureAvailability, configDao, ingestion, new OlisHl7v251ResponseParser());
+                securityInfoManager, featureAvailability, configDao, ingestion,
+                new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class));
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("777");
@@ -437,7 +482,7 @@ class OlisWebActionsUnitTest {
         ServletActionContext.setRequest(request);
         ServletActionContext.setResponse(response);
         RecordOlisViewletOutcome2Action outcomeAction = new RecordOlisViewletOutcome2Action(
-                securityInfoManager, featureAvailability, configDao, coordinator, auditLogService);
+                securityInfoManager, featureAvailability, configDao, coordinator, auditLogService, FIXED_CLOCK);
         assertThat(outcomeAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"overrideGranted\":true");
 
@@ -467,5 +512,415 @@ class OlisWebActionsUnitTest {
         ViewOlisTransactionLog2Action txAction = new ViewOlisTransactionLog2Action(
                 securityInfoManager, featureAvailability, txDao);
         assertThat(txAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldRejectForgedOverrideFlagsOnImportAndPdf_whenNoServerOverrideExists() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
+
+        OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
+        OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
+        when(coordinator.hasVerifiedActiveOverride(eq("999998"), eq(1001), any())).thenReturn(false);
+
+        // Forged HL7 containing ZPD/ZBX override flags ('Y|Y') without server-recorded override
+        String forgedHl7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|FAKE-CLINIC|20261220100000-0500||ORU^R01|FAKE-FORGE|P|2.5.1",
+                "PID|1||9999999901^ON^^JHN^ON||FAKE-FORGE^FAKE-PT||19840514|F",
+                "ZPD|1|Y|Y",
+                "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-FRG||CM",
+                "OBR|1|FAKE-P1|FAKE-F1|TR10001-1^Glucose^HL79901|||20261220080000-0500||||||||||||||||||F",
+                "OBX|1|NM|14749-6^Glucose^LN|1|5.4|mmol/L|3.6 - 6.0|N|||F",
+                "ZBX|1|1|Y|Y");
+
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("format", "HL7");
+        request.setParameter("payload", forgedHl7);
+        ImportOlisResult2Action importAction = new ImportOlisResult2Action(
+                securityInfoManager, featureAvailability, configDao, ingestion,
+                new OlisHl7v251ResponseParser(), coordinator);
+
+        assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("CONSENT_OVERRIDE_NOT_VERIFIED");
+        verifyNoInteractions(ingestion);
+
+        // PrintOlisReport2Action must also reject forged override flags with 403
+        response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
+        request.setParameter("overrideApplied", "true");
+        PrintOlisReport2Action printAction = new PrintOlisReport2Action(
+                securityInfoManager, featureAvailability, configDao,
+                mock(Hl7TextMessageDao.class), mock(PatientLabRoutingDao.class),
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisLabPdfComposer(), coordinator, FIXED_CLOCK);
+
+        assertThat(printAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+
+        // Once server records verified override, PrintOlisReport2Action succeeds
+        when(coordinator.hasVerifiedActiveOverride(
+                eq("999998"), eq(1001), eq(OlisTransactionLog.Transport.HL7_SOAP))).thenReturn(true);
+        response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
+        assertThat(printAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+    }
+
+    @Test
+    void shouldOmitRawHl7MessageAndReturnSessionHandle_whenExecutingHl7Query() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(1001);
+        demo.setLastName("FAKE-HANDLE");
+        demo.setFirstName("FAKE-PT");
+        demo.setHin("9999999901");
+        demo.setSex("F");
+        demo.setYearOfBirth("1984");
+        demo.setMonthOfBirth("05");
+        demo.setDateOfBirth("14");
+        when(demographicDao.getDemographicById(1001)).thenReturn(demo);
+
+        String rspK11 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-HIAL-LAB|CARLOS|CARLOS|20261220120000||RSP^K11|FAKE-HDL-1|P|2.5.1",
+                "MSA|AA|FAKE-Q1",
+                "QAK|FAKE-Q1|OK|Z01",
+                "PID|1||9999999901^^^ON^JHN^AB||FAKE-HANDLE^FAKE-PT||19840514|F",
+                "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-HDL",
+                "OBR|1|FAKE-P1|FAKE-F1|TR10101-1^CBC^LN|||202612200900||||||||||||||||||F",
+                "ZBR|1|FAKE-COLL|FAKE-PERF|FAKE-REPORT-LAB|FAKE-DEST",
+                "OBX|1|NM|718-7^Hemoglobin^LN|1|62|g/L|120-160|CR|||F",
+                "OBX|2|ST|99999-9^Confidential^LN|2|FAKE-SECRET-HL7-VALUE|g/L|0-1|HH|||F",
+                "ZBX|2|2|Y|N");
+
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeHl7ClinicianQuery(any(), any())).thenReturn(
+                new OlisSoapResponse(true, 200, "FAKE-TX-1", rspK11, null, null, 25L, 404L));
+
+        OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
+        when(coordinator.allowedFrameOrigins()).thenReturn(List.of("https://pcoi.example.invalid"));
+
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("transport", "HL7_SOAP");
+        request.setParameter("profile", "Z01");
+        request.setParameter("startDate", "2026-12-01");
+
+        ExecuteOlisQuery2Action queryAction = new ExecuteOlisQuery2Action(
+                securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), coordinator);
+
+        assertThat(queryAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        String json = response.getContentAsString();
+        assertThat(json)
+                .doesNotContain("rawHl7Message")
+                .doesNotContain("MSH|^~\\&")
+                .doesNotContain("FAKE-SECRET-HL7-VALUE")
+                .contains("\"transactionLogId\":404")
+                .contains("\"reportingLab\"")
+                .contains("FAKE-REPORT-LAB")
+                .contains("\"severity\":\"CRITICAL\"");
+
+        JsonNode tree = new ObjectMapper().readTree(json);
+        String resultHandle = tree.get("resultHandle").asText();
+        assertThat(resultHandle).isNotBlank();
+
+        // Import using the session-issued resultHandle must succeed without raw HL7 round-tripping
+        OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
+        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998")))
+                .thenReturn(new OlisIngestionResult(
+                        OlisIngestionResult.Status.INGESTED, 909, "FAKE-FP-HDL", 1001,
+                        List.of("999998"), List.of(), false, 1,
+                        LabAttachmentReference.stored("HL7", 909)));
+
+        MockHttpServletRequest importReq = new MockHttpServletRequest("POST", "/carlos/olis/import");
+        importReq.setSession(request.getSession(false));
+        importReq.setParameter("demographicNo", "1001");
+        importReq.setParameter("resultHandle", resultHandle);
+        MockHttpServletResponse importResp = new MockHttpServletResponse();
+        ServletActionContext.setRequest(importReq);
+        ServletActionContext.setResponse(importResp);
+
+        ImportOlisResult2Action importAction = new ImportOlisResult2Action(
+                securityInfoManager, featureAvailability, configDao, ingestion,
+                new OlisHl7v251ResponseParser(), coordinator);
+        assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(importResp.getStatus()).isEqualTo(200);
+        assertThat(importResp.getContentAsString()).contains("\"labNumber\":909");
+    }
+
+    @Test
+    void shouldRejectCrossPatientLabNoIdorAndEnforceOwnerPrivilege_whenPrintingStoredLab() throws Exception {
+        PatientLabRouting ownerRoute = new PatientLabRouting();
+        ownerRoute.setDemographicNo(1002);
+        PatientLabRoutingDao routingDao = mock(PatientLabRoutingDao.class);
+        when(routingDao.findByLabNoAndLabType(701, PatientLabRoutingDao.HL7)).thenReturn(List.of(ownerRoute));
+
+        Hl7TextMessageDao msgDao = mock(Hl7TextMessageDao.class);
+
+        // Case 1: Caller passes mismatched demographicNo=1001 for lab owned by 1002 -> 403 Forbidden
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        request.setMethod("GET");
+        request.setParameter("labNo", "701");
+        request.setParameter("demographicNo", "1001");
+
+        PrintOlisReport2Action action = new PrintOlisReport2Action(
+                securityInfoManager, featureAvailability, configDao, msgDao, routingDao,
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                new OlisLabPdfComposer(), mock(OlisConsentOverrideCoordinator.class), FIXED_CLOCK);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(msgDao);
+
+        // Case 2: Caller omits demographicNo, has general _lab r, but lacks _lab r on owner 1002 -> SecurityException
+        request = new MockHttpServletRequest("GET", "/carlos/olis/pdf");
+        request.getSession(true).setAttribute(loggedInInfo.LOGGED_IN_INFO_KEY, loggedInInfo);
+        request.setParameter("labNo", "701");
+        response = new MockHttpServletResponse();
+        ServletActionContext.setRequest(request);
+        ServletActionContext.setResponse(response);
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1002"))).thenReturn(false);
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_lab)");
+    }
+
+    @Test
+    void shouldRejectCrossPatientHinSubstitution_whenExecutingPatientQuery() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(1001);
+        demo.setHin("9999999901");
+        demo.setYearOfBirth("1984");
+        demo.setMonthOfBirth("05");
+        demo.setDateOfBirth("14");
+        when(demographicDao.getDemographicById(1001)).thenReturn(demo);
+
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("hin", "8888888888");
+        request.setParameter("transport", "FHIR_R4");
+
+        ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
+                securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                mock(OlisConsentOverrideCoordinator.class));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("VALIDATION_ERROR");
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void shouldAcceptMultipartUploadedFile_whenUploadingNomenclatureViaUploadedFilesAware() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+
+        Path tempUpload = Files.createTempFile("fake-olis-nom-", ".tsv");
+        try {
+            byte[] tsvBytes = "Code\tName\tCategory\nTR10101-1\tFAKE CBC\tHematology\n"
+                    .getBytes(StandardCharsets.UTF_8);
+            Files.write(tempUpload, tsvBytes);
+
+            UploadedFile uploaded = mock(UploadedFile.class);
+            when(uploaded.getInputName()).thenReturn("nomenclatureFile");
+            when(uploaded.getContent()).thenReturn(tempUpload.toFile());
+
+            OlisNomenclatureLoaderService nomenclatureService = mock(OlisNomenclatureLoaderService.class);
+            UploadOlisNomenclature2Action action = new UploadOlisNomenclature2Action(
+                    securityInfoManager, featureAvailability, nomenclatureService);
+            action.withUploadedFiles(List.of(uploaded));
+
+            request.setMethod("POST");
+            request.setParameter("tableType", "REQUEST");
+            request.setParameter("nomenclatureVersion", "FAKE-v2026");
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(303);
+            assertThat(response.getHeader("Location"))
+                    .isEqualTo("/carlos/admin/olis/settings?outcome=NOMENCLATURE_UPLOADED");
+            verify(nomenclatureService).importRequestNomenclature(loggedInInfo, tsvBytes, "FAKE-v2026");
+        } finally {
+            Files.deleteIfExists(tempUpload);
+        }
+    }
+
+    @Test
+    void shouldCompleteCmsPcoiContextAndCallPatientClose_acrossConsentContextAndViewletOutcome() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(1001);
+        demo.setLastName("FAKE-CONSENT");
+        demo.setFirstName("FAKE-PT");
+        demo.setHin("9999999901");
+        demo.setSex("F");
+        demo.setYearOfBirth("1984");
+        demo.setMonthOfBirth("05");
+        demo.setDateOfBirth("14");
+        when(demographicDao.getDemographicById(1001)).thenReturn(demo);
+
+        OneIdRegistrationProfile profile = new OneIdRegistrationProfile();
+        profile.setGatewayClientId("FAKE-GW-CLIENT");
+        OneIdGrantEnforcementService.VerifiedGatewayGrant verified =
+                new OneIdGrantEnforcementService.VerifiedGatewayGrant(
+                        new OneIdProfileConfig(), profile, new OneIdBrowserGrant());
+        OneIdGrantEnforcementService grantService = mock(OneIdGrantEnforcementService.class);
+        when(grantService.resolveGatewayGrant(any())).thenReturn(
+                new OneIdGrantEnforcementService.GatewayGrantDecision(verified, null));
+
+        OneIdLaunchContext launchContext = new OneIdLaunchContext(
+                10L, "FAKE-UPI-1", "FAKE CLINIC", OneIdLaunchParameters.EMPTY,
+                FIXED_CLOCK.instant().plusSeconds(600), FIXED_CLOCK.instant().plusSeconds(600));
+        OneIdLaunchContextResolver launchResolver = mock(OneIdLaunchContextResolver.class);
+        when(launchResolver.resolve(verified)).thenReturn(Optional.of(launchContext));
+
+        CmsEndpoint endpoint = CmsEndpoint.of("https://cms.example.invalid", "/cms");
+        CmsEndpointResolver endpointResolver = mock(CmsEndpointResolver.class);
+        when(endpointResolver.resolve(eq("hub.url"), any())).thenReturn(endpoint);
+
+        CmsUserContext userContext = new CmsUserContext(
+                "999998", "FAKE-UPI-1", "FAKE CLINIC", List.of("FAKE-DR"), "FAKE-DOC",
+                CmsRealIdentity.without(CmsRealIdentity.Kind.NOT_REGULATED), null, CmsUserContext.ENGLISH);
+        CmsUserContextLoader userContextLoader = mock(CmsUserContextLoader.class);
+        when(userContextLoader.load(eq("999998"), eq(launchContext), any())).thenReturn(userContext);
+
+        PcoiViewletLaunch viewletLaunch = PcoiViewletLaunch.of(
+                "https://pcoi.example.invalid",
+                "/viewlet",
+                "https://pcoi.example.invalid/viewlet?launch=FAKE-TOPIC-99");
+        OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
+        when(coordinator.initiateFhirPcoiOverride(
+                any(), any(), any(), eq(1001), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new OlisConsentOverrideCoordinator.PcoiSessionLaunchResult(
+                        true, "FAKE-TOPIC-99", "FAKE-TOPIC-HASH", viewletLaunch,
+                        List.of("https://pcoi.example.invalid"), null, null));
+
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("blockType", "920");
+        request.setParameter("consentBasis", "SDM_EXPRESS");
+        request.setParameter("reason", "FAKE clinical review");
+        request.setParameter("transactionLogId", "55");
+
+        SubmitOlisConsentContext2Action contextAction = new SubmitOlisConsentContext2Action(
+                securityInfoManager, featureAvailability, configDao, demographicDao,
+                grantService, launchResolver, endpointResolver, userContextLoader, coordinator, FIXED_CLOCK);
+
+        assertThat(contextAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString())
+                .contains("\"viewletUrl\":\"https://pcoi.example.invalid/viewlet?launch=FAKE-TOPIC-99\"")
+                .contains("\"viewletOrigin\":\"https://pcoi.example.invalid\"");
+
+        // Now complete the PCOI viewlet session on the same HttpSession -> must forward scope, topic, and patientContext
+        when(coordinator.completeFhirPcoiSession(
+                any(CmsCallScope.class), eq("FAKE-TOPIC-99"), any(CmsPatientContext.class),
+                eq(1001), eq(DhdrConsentCodes.Ending.MESSAGE), any(), any(), any(), eq(0)))
+                .thenReturn(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED);
+
+        MockHttpServletRequest outcomeReq = new MockHttpServletRequest("POST", "/carlos/olis/viewletOutcome");
+        outcomeReq.setSession(request.getSession(false));
+        outcomeReq.setParameter("demographicNo", "1001");
+        outcomeReq.setParameter("ending", "MESSAGE");
+        outcomeReq.setParameter("success", "OVERRIDE_APPLIED");
+        MockHttpServletResponse outcomeResp = new MockHttpServletResponse();
+        ServletActionContext.setRequest(outcomeReq);
+        ServletActionContext.setResponse(outcomeResp);
+
+        OlisAuditLogService auditLogService = mock(OlisAuditLogService.class);
+        RecordOlisViewletOutcome2Action outcomeAction = new RecordOlisViewletOutcome2Action(
+                securityInfoManager, featureAvailability, configDao, coordinator, auditLogService, FIXED_CLOCK);
+
+        assertThat(outcomeAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(outcomeResp.getStatus()).isEqualTo(200);
+        assertThat(outcomeResp.getContentAsString()).contains("\"overrideGranted\":true");
+
+        ArgumentCaptor<CmsCallScope> scopeCaptor = ArgumentCaptor.forClass(CmsCallScope.class);
+        ArgumentCaptor<CmsPatientContext> patientCaptor = ArgumentCaptor.forClass(CmsPatientContext.class);
+        verify(coordinator).completeFhirPcoiSession(
+                scopeCaptor.capture(), eq("FAKE-TOPIC-99"), patientCaptor.capture(),
+                eq(1001), eq(DhdrConsentCodes.Ending.MESSAGE), any(), any(), any(), eq(0));
+        assertThat(scopeCaptor.getValue()).isNotNull();
+        assertThat(scopeCaptor.getValue().endpoint()).isEqualTo(endpoint);
+        assertThat(patientCaptor.getValue()).isNotNull();
+        verify(coordinator).recordPcoiViewletOutcome(
+                eq("999998"),
+                eq(1001),
+                eq(PcoiConsentCodes.BlockType.PATIENT_920),
+                eq(PcoiConsentCodes.ConsentBasis.SDM_EXPRESS),
+                eq("FAKE clinical review"),
+                eq(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED),
+                eq("FAKE-TOPIC-HASH"),
+                eq(55L));
+    }
+
+    @Test
+    void shouldClassifyBlockCode920AsPatient920_whenRecordingConsentDecision() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+
+        OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
+        OlisConsentOverrideLog saved = new OlisConsentOverrideLog();
+        saved.setId(303L);
+        when(coordinator.recordConsentDecision(
+                eq("999998"),
+                eq(1001),
+                eq(OlisTransactionLog.Transport.FHIR_R4),
+                eq(PcoiConsentCodes.BlockType.PATIENT_920),
+                eq(PcoiConsentCodes.Decision.CONTINUE),
+                eq(PcoiConsentCodes.ConsentBasis.SDM_EXPRESS),
+                eq("FAKE SDM consent"),
+                eq(77L)))
+                .thenReturn(saved);
+
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("decision", "CONTINUE");
+        request.setParameter("blockType", "920");
+        request.setParameter("consentBasis", "SDM_EXPRESS");
+        request.setParameter("reason", "FAKE SDM consent");
+        request.setParameter("transactionLogId", "77");
+
+        RecordOlisConsentDecision2Action action = new RecordOlisConsentDecision2Action(
+                securityInfoManager, featureAvailability, configDao, coordinator);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString())
+                .contains("\"blockType\":\"PATIENT_920\"")
+                .contains("\"overrideId\":303");
+    }
+
+    @Test
+    void shouldDeclarePcoiFramePolicyResolverAsPrimarySingleBean_withoutDuplicateXmlRegistration() throws Exception {
+        assertThat(PcoiFramePolicyResolver.class.isAnnotationPresent(Primary.class)).isTrue();
+
+        Constructor<?>[] constructors = ViewOlisSearch2Action.class.getConstructors();
+        assertThat(constructors).hasSize(1);
+        boolean foundQualifiedFrameResolver = false;
+        for (Parameter param : constructors[0].getParameters()) {
+            if (PcoiFramePolicyResolver.class.equals(param.getType())) {
+                Qualifier qualifier = param.getAnnotation(Qualifier.class);
+                assertThat(qualifier).isNotNull();
+                assertThat(qualifier.value()).isEqualTo("pcoiFramePolicyResolver");
+                foundQualifiedFrameResolver = true;
+            }
+        }
+        assertThat(foundQualifiedFrameResolver).isTrue();
+
+        String olisXml = Files.readString(
+                Path.of("src/main/resources/applicationContextOlis.xml"), StandardCharsets.UTF_8);
+        assertThat(olisXml).doesNotContain("id=\"pcoiFramePolicyResolver\"");
+        assertThat(olisXml).contains("ref=\"pcoiFramePolicyResolver\"");
     }
 }

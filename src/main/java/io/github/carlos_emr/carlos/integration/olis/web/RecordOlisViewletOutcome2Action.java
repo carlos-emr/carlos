@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
+import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
@@ -35,17 +37,22 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
  * {@code POST olis/viewletOutcome}: classifies PCOI viewlet completion codes via
- * {@link OlisConsentOverrideCoordinator#completeFhirPcoiSession} ({@code PcoiViewletMessageParser})
- * and audits the final outcome ({@code _lab r}, POST-only).
+ * {@link OlisConsentOverrideCoordinator#completeFhirPcoiSession} ({@code PcoiViewletMessageParser}),
+ * closes the active CMS patient context ({@code Patient-close}) using the session-stored topic and
+ * patient context, and audits the final outcome ({@code _lab r}, POST-only).
  *
  * @since 2026-12-20
  */
@@ -58,6 +65,7 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
     private final transient OlisConfigDao configDao;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
     private final transient OlisAuditLogService auditLogService;
+    private final transient Clock clock;
 
     /**
      * Constructs the viewlet outcome recording action.
@@ -67,23 +75,27 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
      * @param configDao           OlisConfigDao singleton OLIS config DAO
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
      * @param auditLogService     OlisAuditLogService operational audit logger
+     * @param clock               Clock UTC clock
      */
     public RecordOlisViewletOutcome2Action(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
             OlisConfigDao configDao,
             OlisConsentOverrideCoordinator consentCoordinator,
-            OlisAuditLogService auditLogService) {
+            OlisAuditLogService auditLogService,
+            @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
         this.auditLogService = Objects.requireNonNull(auditLogService, "auditLogService");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
-     * Parses PCOI completion codes, clears any session hub topic, audits the final outcome, and
-     * replies with JSON telling the page whether to retry the OLIS search.
+     * Parses PCOI completion codes, sends CMS {@code Patient-close} for any active session topic,
+     * persists the verified outcome in {@code olis_consent_override_log}, and replies with JSON
+     * telling the page whether to retry the OLIS search.
      *
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
@@ -121,15 +133,41 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
         Integer droppedObj = OlisWebReplies.parsePositiveInt(request.getParameter("dropped"));
         int dropped = droppedObj == null ? 0 : droppedObj;
 
-        if (request.getSession(false) != null) {
-            request.getSession(false).removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        Instant now = clock.instant();
+        Optional<OlisSearchSessionStore.StoredPcoiSession> pcoiOpt = OlisSearchSessionStore.consumePcoiSession(
+                request.getSession(false), providerNo, demographicNo, now);
+
+        CmsCallScope scope = null;
+        String hubTopic = null;
+        CmsPatientContext patientContext = null;
+        int effectiveDemoNo = demographicNo == null ? 0 : demographicNo;
+
+        if (pcoiOpt.isPresent()) {
+            OlisSearchSessionStore.StoredPcoiSession state = pcoiOpt.get();
+            effectiveDemoNo = state.demographicNo();
+            hubTopic = state.hubTopic();
+            patientContext = state.patientContext();
+            if (state.cmsEndpoint() != null && state.cmsEndpoint().isUsable() && state.launchContext() != null) {
+                scope = new CmsCallScope(
+                        request,
+                        state.launchContext(),
+                        state.gatewayClientId(),
+                        state.wholeCall(),
+                        providerNo,
+                        OlisPrivileges.LAB,
+                        "r",
+                        state.cmsEndpoint(),
+                        now.plus(state.wholeCall().multipliedBy(2L)),
+                        0);
+            }
         }
 
         DhdrConsentCodes.FinalOutcome finalOutcome = consentCoordinator.completeFhirPcoiSession(
-                null,
-                null,
-                null,
-                demographicNo == null ? 0 : demographicNo,
+                scope,
+                hubTopic,
+                patientContext,
+                effectiveDemoNo,
                 ending,
                 successes,
                 errors,
@@ -137,9 +175,22 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
                 dropped);
 
         boolean overrideGranted = finalOutcome == DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED;
+        if (pcoiOpt.isPresent()) {
+            OlisSearchSessionStore.StoredPcoiSession state = pcoiOpt.get();
+            consentCoordinator.recordPcoiViewletOutcome(
+                    providerNo,
+                    state.demographicNo(),
+                    state.blockType(),
+                    state.consentBasis(),
+                    state.reasonText(),
+                    finalOutcome,
+                    state.hubTopicHash(),
+                    state.transactionLogId());
+        }
+
         auditLogService.recordTransaction(
-                loggedInInfo.getLoggedInProviderNo(),
-                demographicNo,
+                providerNo,
+                effectiveDemoNo > 0 ? Integer.valueOf(effectiveDemoNo) : demographicNo,
                 OlisTransactionLog.Transport.FHIR_R4,
                 "PCOI_VIEWLET_OUTCOME",
                 overrideGranted ? OlisTransactionLog.Outcome.SUCCESS : OlisTransactionLog.Outcome.CLIENT_ERROR,

@@ -36,10 +36,13 @@ import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayClient;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayConfig;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayRequest;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayResponse;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -50,6 +53,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
@@ -290,6 +294,85 @@ class OlisFhirQueryClientUnitTest {
     void shouldValidateOAuth2ScopeContract_forOlisObservationRead() {
         assertThat(OlisFhirQueryClient.hasRequiredScope(List.of("openid", "user/Observation.read"))).isTrue();
         assertThat(OlisFhirQueryClient.hasRequiredScope(List.of("openid", "user/Patient.read"))).isFalse();
+    }
+
+    @Test
+    void shouldRejectAbsoluteNextUrlFailClosed_whenExpectedOriginIsMissing() {
+        Bundle page1 = bundleWithReports("FAKE-DR-ORIGIN-1");
+        page1.addLink().setRelation("next")
+                .setUrl("https://provider.pst.ehealthontario.ca/DiagnosticReport?page=2");
+
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(successResponse(page1, "req-null-origin"));
+
+        OlisFhirQueryResult result = client.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport", null);
+
+        assertThat(result.outcome()).isEqualTo(OlisTransactionLog.Outcome.TRANSPORT_ERROR);
+        assertThat(result.errorCategory()).isEqualTo("PAGINATION_ORIGIN_REJECTED");
+        verify(gatewayClient, times(1)).execute(eq(httpRequest), any(OneAccessGatewayRequest.class));
+    }
+
+    @Test
+    void shouldRejectFhirQuery_whenProfileLacksObservationReadScope() {
+        OneIdRegistrationProfile profile = new OneIdRegistrationProfile();
+        profile.setApprovedGatewayScopes(List.of("openid", "user/Patient.read"));
+        profile.setGatewayBaseOrigin("https://provider.pst.ehealthontario.ca");
+        OneIdProfileRuntimeLoader profileLoader = mock(OneIdProfileRuntimeLoader.class);
+        when(profileLoader.loadActiveProfile()).thenReturn(
+                Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(new OneIdProfileConfig(), profile)));
+
+        OlisFhirQueryClient scopedClient = new OlisFhirQueryClient(
+                gatewayClient,
+                securityInfoManager,
+                new OlisFhirConsentDetector(),
+                profileLoader,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+        OlisFhirQueryResult result = scopedClient.executeQuery(
+                httpRequest, loggedInInfo, baseCriteriaBuilder().build(), "OLIS", "/DiagnosticReport", null);
+
+        assertThat(result.outcome()).isEqualTo(OlisTransactionLog.Outcome.UNAUTHORIZED);
+        assertThat(result.errorCategory()).isEqualTo("MISSING_REQUIRED_SCOPE");
+        assertThat(result.reauthRequired()).isTrue();
+        verifyNoInteractions(gatewayClient);
+    }
+
+    @Test
+    void shouldNotDuplicateEarlierPages_whenMultiPageWindowBisectsOnPageTwo() {
+        Bundle abortedPage1 = bundleWithReports("FAKE-DR-P1");
+        abortedPage1.addLink().setRelation("next")
+                .setUrl("https://provider.pst.ehealthontario.ca/DiagnosticReport?page=2");
+
+        OneAccessGatewayResponse tooLargePage2 = OneAccessGatewayResponse
+                .builder(OneAccessGatewayResponse.OutcomeCategory.TRANSPORT_ERROR)
+                .preflightReasonCode(OneAccessGatewayClient.REASON_RESPONSE_TOO_LARGE)
+                .xRequestIdGateway("req-page2-oversize")
+                .build();
+
+        Bundle leftHalf = bundleWithReports("FAKE-DR-P1");
+        Bundle rightHalf = bundleWithReports("FAKE-DR-P2");
+
+        when(gatewayClient.execute(eq(httpRequest), any(OneAccessGatewayRequest.class)))
+                .thenReturn(successResponse(abortedPage1, "req-p1"))
+                .thenReturn(tooLargePage2)
+                .thenReturn(successResponse(leftHalf, "req-left"))
+                .thenReturn(successResponse(rightHalf, "req-right"));
+
+        OlisFhirQueryCriteria criteria = baseCriteriaBuilder()
+                .startDate(Instant.parse("2026-12-01T00:00:00Z"))
+                .endDate(Instant.parse("2026-12-11T00:00:00Z"))
+                .build();
+
+        OlisFhirQueryResult result = client.executeQuery(
+                httpRequest, loggedInInfo, criteria, "OLIS", "/DiagnosticReport",
+                "https://provider.pst.ehealthontario.ca");
+
+        assertThat(result.outcome()).isEqualTo(OlisTransactionLog.Outcome.SUCCESS);
+        assertThat(result.windowBisections()).isEqualTo(1);
+        assertThat(result.bundles()).hasSize(2);
+        assertThat(result.diagnosticReports()).hasSize(2);
+        verify(gatewayClient, times(4)).execute(eq(httpRequest), any(OneAccessGatewayRequest.class));
     }
 
     private static OlisFhirQueryCriteria.Builder baseCriteriaBuilder() {

@@ -441,6 +441,60 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(second.reportsDuplicate()).isEqualTo(1);
     }
 
+    @Test
+    void shouldStoreRedactedEr7InsteadOfRawHl7_whenIngestingBlockedHl7WithoutOverride() {
+        String blockedHl7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|BLK-RAW-1|P|2.5.1",
+                "PID|1||9999999994^^^ON^JHN||FAKE-BLK^PATIENT||19820304|F",
+                "ZPD|1|Y|N",
+                "ORC|RE||FILL-BLK-RAW|PGN-BLK-RAW",
+                "OBR|1||FILL-BLK-RAW|TR10101-1^Sensitive^LN|||202612201100||||||||||||||||||F",
+                "OBX|1|NM|718-7^Hemoglobin^LN|1|FAKE-LEAK-999|g/L|120-160|HH|||F");
+
+        OlisHl7v251ResponseParser parser = new OlisHl7v251ResponseParser();
+        OlisNormalizedReport report = parser.parseSingleReport(blockedHl7);
+        assertThat(report.containsBlockedData()).isTrue();
+        assertThat(report.overrideApplied()).isFalse();
+
+        OlisIngestionResult res = service.ingestNormalizedReport(report, 701, "999998", "999998");
+        assertThat(res.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(res.measurementsFiled()).isZero();
+
+        String storedEr7 = new String(
+                java.util.Base64.getMimeDecoder().decode(storedMessages.get(0).getBase64EncodedeMessage()),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(storedEr7)
+                .contains(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER)
+                .doesNotContain("FAKE-LEAK-999")
+                .doesNotContain("|g/L|")
+                .doesNotContain("|120-160|")
+                .doesNotContain("|HH|");
+    }
+
+    @Test
+    void shouldResolveCopiedToProviderByOhipNo_whenOrderingProviderMatchedByPractitionerNo() {
+        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("55555"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999998"));
+        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("888888"), eq(true), any(), eq(false)))
+                .thenReturn(List.of());
+        when(labRoutingLookupDao.findProviders(eq("ohip_no"), eq("888888"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999999"));
+
+        String hl7WithCc = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|CC-OHIP-1|P|2.5.1",
+                "PID|1||9999999995^^^ON^JHN||FAKE-CC^PATIENT||19850606|M",
+                "ORC|RE||FILL-CC-1|PGN-CC-1||||||||55555^FAKE-ORDER^DOC",
+                "OBR|1||FILL-CC-1|TR10101-1^CBC^LN|||202612201100|||||||||55555^FAKE-ORDER^DOC||||||||CH|F|||888888^FAKE-CC^DOC",
+                "OBX|1|NM|718-7^Hemoglobin^LN|1|135|g/L|120-160|N|||F");
+
+        OlisHl7v251ResponseParser parser = new OlisHl7v251ResponseParser();
+        OlisIngestionResult res = service.ingestNormalizedReport(
+                parser.parseSingleReport(hl7WithCc), 702, null, "SYSTEM");
+
+        assertThat(res.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(res.routedProviderNos()).containsExactlyInAnyOrder("999998", "999999");
+    }
+
     private static void setField(Object target, String fieldName, Object value) {
         try {
             Field f = target.getClass().getDeclaredField(fieldName);

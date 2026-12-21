@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
  * {@code GET olis/search}: renders the clinician OLIS Patient Lab Search page
@@ -79,7 +80,7 @@ public class ViewOlisSearch2Action extends ActionSupport {
             OlisConfigDao configDao,
             DemographicDao demographicDao,
             OlisNomenclatureLoaderService nomenclatureService,
-            PcoiFramePolicyResolver framePolicyResolver) {
+            @Qualifier("pcoiFramePolicyResolver") PcoiFramePolicyResolver framePolicyResolver) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -135,13 +136,31 @@ public class ViewOlisSearch2Action extends ActionSupport {
         List<OlisRequestNomenclature> requestCodes = nomenclatureService.searchRequestCodes("", MAX_FILTER_OPTIONS);
         List<OlisResultNomenclature> resultCodes = nomenclatureService.searchResultCodes("", MAX_FILTER_OPTIONS);
 
-        request.setAttribute("olisConfig", config);
+        request.setAttribute("olisFhirEnabled", config.isFhirEnabled());
+        request.setAttribute("olisHl7SoapEnabled", config.isHl7SoapEnabled());
         request.setAttribute("olisPatient", patient);
+        request.setAttribute("olisPatientBirthDate", formatIsoBirthDate(patient));
         request.setAttribute("olisDemographicNo", demographicNo);
         request.setAttribute("olisCanImport", canImport);
         request.setAttribute("olisRequestCodes", requestCodes);
         request.setAttribute("olisResultCodes", resultCodes);
         request.setAttribute("olisFrameOrigins", frameOrigins);
         return SUCCESS;
+    }
+
+    private static String formatIsoBirthDate(Demographic patient) {
+        if (patient == null || patient.getYearOfBirth() == null
+                || patient.getMonthOfBirth() == null || patient.getDateOfBirth() == null) {
+            return "";
+        }
+        String year = patient.getYearOfBirth().trim();
+        String month = patient.getMonthOfBirth().trim();
+        String day = patient.getDateOfBirth().trim();
+        if (year.length() != 4 || month.isEmpty() || day.isEmpty()) {
+            return "";
+        }
+        String paddedMonth = month.length() == 1 ? "0" + month : month;
+        String paddedDay = day.length() == 1 ? "0" + day : day;
+        return year + "-" + paddedMonth + "-" + paddedDay;
     }
 }

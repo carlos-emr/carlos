@@ -258,11 +258,43 @@ public class OlisHl7AndSoapUnitTest {
                     .contains("BinarySecurityToken").contains("HIALRequest");
 
             TLSClientParameters tls = cxfClient.buildTlsClientParameters(creds);
-            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLSv1.2");
+            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLS");
             assertThat(tls.isDisableCNCheck()).isFalse();
             assertThat(tls.getKeyManagers()).isNotEmpty();
             assertThat(tls.getTrustManagers()).isNotEmpty();
         }
+    }
+
+    @Test
+    void shouldRejectTrailingDotHexOctalSingleIntegerAndReservedIps_whenValidatingSoapEndpoint() {
+        List<String> rejected = List.of(
+                "https://localhost./HIAL/OLIS",
+                "https://service.local./HIAL/OLIS",
+                "https://node.internal./HIAL/OLIS",
+                "https://2130706433/HIAL/OLIS",
+                "https://0x7f000001/HIAL/OLIS",
+                "https://0177.0.0.1/HIAL/OLIS",
+                "https://127.1/HIAL/OLIS",
+                "https://192.0.0.1/HIAL/OLIS",
+                "https://198.18.0.1/HIAL/OLIS",
+                "https://198.19.255.254/HIAL/OLIS",
+                "https://240.0.0.1/HIAL/OLIS",
+                "https://255.255.255.255/HIAL/OLIS");
+        for (String url : rejected) {
+            assertThatThrownBy(() -> OlisSoapEndpointValidator.validateEndpointUrl(url))
+                    .as("Expected SSRF validator to reject %s", url)
+                    .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException.class);
+        }
+    }
+
+    @Test
+    void shouldEnforceInboundResponseByteCapBeforeSaaj_whenStreamExceedsLimit() {
+        byte[] oversized = new byte[128];
+        CxfOlisSoapClient.BoundedResponseInputStream bounded =
+                new CxfOlisSoapClient.BoundedResponseInputStream(new java.io.ByteArrayInputStream(oversized), 64);
+        assertThatThrownBy(() -> bounded.readAllBytes())
+                .isInstanceOf(io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException.class)
+                .hasMessageContaining("size cap");
     }
 
     public record TestKeyMaterial(byte[] pkcs12Bytes, String password, String certPem) {

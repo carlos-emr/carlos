@@ -29,10 +29,12 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationExcepti
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayClient;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayConfig;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayRequest;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayResponse;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -46,8 +48,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
@@ -63,7 +67,9 @@ import org.hl7.fhir.r4.model.Resource;
  * {@code retainErrorBody(true)}, and {@link OneAccessGatewayConfig#HARD_MAX_RESPONSE_BYTES} (4 MiB).
  * Follows same-origin {@code Bundle.link[relation="next"]} pagination up to a bounded page/record
  * cap, automatically bisects multi-day date ranges when {@code REASON_RESPONSE_TOO_LARGE} is
- * returned, and surfaces {@code 320}/{@code 920} consent blocks via {@link OlisFhirConsentDetector}.</p>
+ * returned without retaining partial pre-bisection bundles, enforces the required
+ * {@code user/Observation.read} gateway scope when an active ONE ID profile is configured, and
+ * surfaces {@code 320}/{@code 920} consent blocks via {@link OlisFhirConsentDetector}.</p>
  *
  * @since 2026-12-20
  */
@@ -90,6 +96,7 @@ public class OlisFhirQueryClient {
     private final OneAccessGatewayClient gatewayClient;
     private final SecurityInfoManager securityInfoManager;
     private final OlisFhirConsentDetector consentDetector;
+    private final OneIdProfileRuntimeLoader profileLoader;
     private final Clock clock;
     private final int maxPages;
     private final int maxRecords;
@@ -107,7 +114,26 @@ public class OlisFhirQueryClient {
             SecurityInfoManager securityInfoManager,
             OlisFhirConsentDetector consentDetector,
             Clock clock) {
-        this(gatewayClient, securityInfoManager, consentDetector, clock, DEFAULT_MAX_PAGES, DEFAULT_MAX_RECORDS);
+        this(gatewayClient, securityInfoManager, consentDetector, null, clock, DEFAULT_MAX_PAGES, DEFAULT_MAX_RECORDS);
+    }
+
+    /**
+     * Constructs the OLIS FHIR R4 client wired to the active ONE ID runtime profile loader.
+     *
+     * @param gatewayClient       OneAccessGatewayClient ONE Access Gateway client
+     * @param securityInfoManager SecurityInfoManager RBAC privilege evaluator
+     * @param consentDetector     OlisFhirConsentDetector 320/920 detector
+     * @param profileLoader       OneIdProfileRuntimeLoader active ONE ID profile loader (nullable in isolated tests)
+     * @param clock               Clock UTC clock
+     */
+    public OlisFhirQueryClient(
+            OneAccessGatewayClient gatewayClient,
+            SecurityInfoManager securityInfoManager,
+            OlisFhirConsentDetector consentDetector,
+            OneIdProfileRuntimeLoader profileLoader,
+            Clock clock) {
+        this(gatewayClient, securityInfoManager, consentDetector, profileLoader, clock,
+                DEFAULT_MAX_PAGES, DEFAULT_MAX_RECORDS);
     }
 
     /**
@@ -127,9 +153,32 @@ public class OlisFhirQueryClient {
             Clock clock,
             int maxPages,
             int maxRecords) {
+        this(gatewayClient, securityInfoManager, consentDetector, null, clock, maxPages, maxRecords);
+    }
+
+    /**
+     * Constructs the OLIS FHIR R4 client with explicit profile loader, pagination, and record limits.
+     *
+     * @param gatewayClient       OneAccessGatewayClient ONE Access Gateway client
+     * @param securityInfoManager SecurityInfoManager RBAC privilege evaluator
+     * @param consentDetector     OlisFhirConsentDetector 320/920 detector
+     * @param profileLoader       OneIdProfileRuntimeLoader active ONE ID profile loader (nullable)
+     * @param clock               Clock UTC clock
+     * @param maxPages            int maximum pages followed via {@code Bundle.link[next]}
+     * @param maxRecords          int cumulative DiagnosticReport cap
+     */
+    public OlisFhirQueryClient(
+            OneAccessGatewayClient gatewayClient,
+            SecurityInfoManager securityInfoManager,
+            OlisFhirConsentDetector consentDetector,
+            OneIdProfileRuntimeLoader profileLoader,
+            Clock clock,
+            int maxPages,
+            int maxRecords) {
         this.gatewayClient = Objects.requireNonNull(gatewayClient, "gatewayClient");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.consentDetector = Objects.requireNonNull(consentDetector, "consentDetector");
+        this.profileLoader = profileLoader;
         this.clock = Objects.requireNonNull(clock, "clock");
         this.maxPages = Math.max(1, Math.min(maxPages, 100));
         this.maxRecords = Math.max(1, Math.min(maxRecords, 10_000));
@@ -190,6 +239,32 @@ public class OlisFhirQueryClient {
             throw new OlisValidationException("End date must not be earlier than start date");
         }
 
+        String effectiveOrigin = (targetOrigin != null && !targetOrigin.isBlank()) ? targetOrigin.trim() : null;
+        if (profileLoader != null) {
+            Optional<OneIdProfileRuntimeLoader.LoadedProfile> activeOpt = profileLoader.loadActiveProfile();
+            if (activeOpt.isPresent()) {
+                OneIdRegistrationProfile profile = activeOpt.get().profile();
+                if (!hasRequiredScope(profile.getApprovedGatewayScopes())) {
+                    long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
+                    return new OlisFhirQueryResult(
+                            OlisTransactionLog.Outcome.UNAUTHORIZED,
+                            403,
+                            List.of(),
+                            List.of(),
+                            OlisFhirConsentDetector.ConsentDetectionResult.NONE,
+                            null, null, null, null, null,
+                            true,
+                            "MISSING_REQUIRED_SCOPE",
+                            OlisPrivileges.FHIR_OBSERVATION_READ_SCOPE,
+                            0, 0, durationMs);
+                }
+                if (effectiveOrigin == null && profile.getGatewayBaseOrigin() != null
+                        && !profile.getGatewayBaseOrigin().isBlank()) {
+                    effectiveOrigin = profile.getGatewayBaseOrigin().trim();
+                }
+            }
+        }
+
         String effectiveServiceCode = (serviceCode == null || serviceCode.isBlank())
                 ? OlisConfig.DEFAULT_FHIR_SERVICE_CODE : serviceCode.trim();
         String effectiveEndpointPath = (endpointPath == null || endpointPath.isBlank())
@@ -202,7 +277,7 @@ public class OlisFhirQueryClient {
                 windowed,
                 effectiveServiceCode,
                 effectiveEndpointPath,
-                targetOrigin,
+                effectiveOrigin,
                 0,
                 acc);
 
@@ -241,6 +316,10 @@ public class OlisFhirQueryClient {
         String currentQuery = queryString;
         String currentOrigin = targetOrigin;
 
+        List<Bundle> windowBundles = new ArrayList<>();
+        OlisFhirConsentDetector.ConsentDetectionResult windowConsent =
+                OlisFhirConsentDetector.ConsentDetectionResult.NONE;
+
         for (int page = 0; page < maxPages; page++) {
             if (acc.reportsById.size() >= maxRecords) {
                 break;
@@ -264,6 +343,7 @@ public class OlisFhirQueryClient {
             acc.recordCorrelation(response);
 
             if (isResponseTooLarge(response) && canBisect(criteria, depth)) {
+                // Discard partial pre-bisection pages so sub-windows never duplicate bundles or reports.
                 Instant start = criteria.getStartDate();
                 Instant end = criteria.getEndDate();
                 Instant mid = start.plus(Duration.between(start, end).dividedBy(2));
@@ -280,6 +360,7 @@ public class OlisFhirQueryClient {
             }
 
             if (!response.isSuccess()) {
+                commitWindowResults(windowBundles, windowConsent, acc);
                 inspectErrorBodyForConsent(response, acc);
                 acc.fatalFailure = mapGatewayFailure(response);
                 acc.errorCategory = response.getPreflightReasonCode() != null
@@ -293,11 +374,11 @@ public class OlisFhirQueryClient {
             acc.pagesFetched++;
             Bundle bundle = parseBundle(response.getBodyUtf8(), acc);
             if (bundle == null) {
+                commitWindowResults(windowBundles, windowConsent, acc);
                 return;
             }
-            acc.bundles.add(bundle);
-            acc.consentDetection = acc.consentDetection.merge(consentDetector.inspectBundle(bundle));
-            collectDiagnosticReports(bundle, acc);
+            windowBundles.add(bundle);
+            windowConsent = windowConsent.merge(consentDetector.inspectBundle(bundle));
 
             String nextUrl = findNextLinkUrl(bundle);
             if (nextUrl == null) {
@@ -305,12 +386,25 @@ public class OlisFhirQueryClient {
             }
             ValidatedNextLink validatedNext = validateSameOriginNextLink(nextUrl, currentOrigin);
             if (validatedNext == null) {
+                commitWindowResults(windowBundles, windowConsent, acc);
                 acc.fatalFailure = OlisTransactionLog.Outcome.TRANSPORT_ERROR;
                 acc.errorCategory = "PAGINATION_ORIGIN_REJECTED";
                 return;
             }
             currentPath = validatedNext.path();
             currentQuery = validatedNext.query();
+        }
+        commitWindowResults(windowBundles, windowConsent, acc);
+    }
+
+    private void commitWindowResults(
+            List<Bundle> windowBundles,
+            OlisFhirConsentDetector.ConsentDetectionResult windowConsent,
+            QueryAccumulator acc) {
+        acc.consentDetection = acc.consentDetection.merge(windowConsent);
+        for (Bundle bundle : windowBundles) {
+            acc.bundles.add(bundle);
+            collectDiagnosticReports(bundle, acc);
         }
     }
 
@@ -395,7 +489,8 @@ public class OlisFhirQueryClient {
             return null;
         }
         for (Bundle.BundleLinkComponent link : bundle.getLink()) {
-            if (link != null && "next".equalsIgnoreCase(link.getRelation())
+            if (link != null && link.getRelation() != null
+                    && "next".equals(link.getRelation().trim().toLowerCase(Locale.ROOT))
                     && link.getUrl() != null && !link.getUrl().isBlank()) {
                 return link.getUrl().trim();
             }
@@ -405,10 +500,11 @@ public class OlisFhirQueryClient {
 
     /**
      * Validates a pagination {@code next} link against the expected gateway origin (same-origin
-     * enforcement) or clean relative path format.
+     * enforcement) or clean relative path format. Absolute URLs fail closed when
+     * {@code expectedOrigin} is null or blank.
      *
      * @param nextUrl        String candidate {@code Bundle.link[next].url}
-     * @param expectedOrigin String canonical HTTPS gateway origin (nullable when relative-only)
+     * @param expectedOrigin String canonical HTTPS gateway origin (required for absolute links)
      * @return ValidatedNextLink validated relative path + query, or {@code null} if rejected
      */
     static ValidatedNextLink validateSameOriginNextLink(String nextUrl, String expectedOrigin) {
@@ -418,20 +514,23 @@ public class OlisFhirQueryClient {
         if (nextUrl.startsWith("/") && !nextUrl.startsWith("//")) {
             return splitPathAndQuery(nextUrl);
         }
+        if (expectedOrigin == null || expectedOrigin.isBlank()) {
+            return null;
+        }
         try {
             URI uri = new URI(nextUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme())
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || !"https".equals(scheme.toLowerCase(Locale.ROOT))
                     || uri.getHost() == null
                     || uri.getRawUserInfo() != null
                     || uri.getRawFragment() != null) {
                 return null;
             }
-            if (expectedOrigin != null && !expectedOrigin.isBlank()) {
-                String linkOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(nextUrl);
-                String canonicalExpected = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(expectedOrigin);
-                if (!canonicalExpected.equals(linkOrigin)) {
-                    return null;
-                }
+            String linkOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(nextUrl);
+            String canonicalExpected = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(expectedOrigin);
+            if (!canonicalExpected.equals(linkOrigin)) {
+                return null;
             }
             String rawPath = uri.getRawPath();
             if (rawPath == null || !rawPath.startsWith("/") || rawPath.contains("..")) {

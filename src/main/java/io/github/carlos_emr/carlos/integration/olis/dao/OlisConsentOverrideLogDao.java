@@ -25,7 +25,9 @@ package io.github.carlos_emr.carlos.integration.olis.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import jakarta.persistence.TypedQuery;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Persistence DAO for OLIS consent override audit entries in {@code olis_consent_override_log}.
@@ -82,5 +84,56 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
         query.setParameter("demographicNo", demographicNo);
         query.setMaxResults(limit);
         return query.getResultList();
+    }
+
+    /**
+     * Returns the most recent server-recorded {@code CONTINUE} consent override entry for the given
+     * clinician, patient, transport, and required outcome code within the active freshness window.
+     *
+     * @param providerNo          String acting clinician provider number
+     * @param demographicNo       Integer chart demographic ID
+     * @param transport           String optional transport filter ({@code FHIR_R4} or {@code HL7_SOAP}, nullable)
+     * @param requiredOutcomeCode String optional outcome code filter (e.g. {@code OVERRIDE_REPORTED}, nullable)
+     * @param since               Instant earliest allowed {@code createdAt} timestamp
+     * @return Optional&lt;OlisConsentOverrideLog&gt; matching active override audit row
+     */
+    public Optional<OlisConsentOverrideLog> findLatestActiveOverride(
+            String providerNo,
+            Integer demographicNo,
+            String transport,
+            String requiredOutcomeCode,
+            Instant since) {
+        if (providerNo == null || providerNo.isBlank() || demographicNo == null || demographicNo <= 0
+                || since == null) {
+            return Optional.empty();
+        }
+        StringBuilder jpql = new StringBuilder(
+                "SELECT c FROM OlisConsentOverrideLog c "
+                        + "WHERE c.providerNo = :providerNo "
+                        + "AND c.demographicNo = :demographicNo "
+                        + "AND c.decision = 'CONTINUE' "
+                        + "AND c.createdAt >= :since ");
+        if (transport != null && !transport.isBlank()) {
+            jpql.append("AND c.transport = :transport ");
+        }
+        if (requiredOutcomeCode != null && !requiredOutcomeCode.isBlank()) {
+            jpql.append("AND c.pcoiOutcomeCode = :outcomeCode ");
+        }
+        jpql.append("ORDER BY c.createdAt DESC, c.id DESC");
+
+        TypedQuery<OlisConsentOverrideLog> query = entityManager.createQuery(
+                jpql.toString(), OlisConsentOverrideLog.class);
+        query.setParameter("providerNo", providerNo.trim());
+        query.setParameter("demographicNo", demographicNo);
+        query.setParameter("since", since);
+        if (transport != null && !transport.isBlank()) {
+            query.setParameter("transport", transport.trim());
+        }
+        if (requiredOutcomeCode != null && !requiredOutcomeCode.isBlank()) {
+            query.setParameter("outcomeCode", requiredOutcomeCode.trim());
+        }
+        query.setMaxResults(1);
+        List<OlisConsentOverrideLog> rows = query.getResultList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 }

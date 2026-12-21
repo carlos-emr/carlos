@@ -68,6 +68,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -246,7 +247,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             String actor) {
         Objects.requireNonNull(report, "report");
 
-        String canonicalEr7 = (report.rawHl7Message() != null && !report.rawHl7Message().isBlank())
+        boolean mustRedactStorage = report.containsBlockedData() && !report.overrideApplied();
+        String canonicalEr7 = (!mustRedactStorage && report.rawHl7Message() != null && !report.rawHl7Message().isBlank())
                 ? report.rawHl7Message()
                 : fhirToHl7Converter.toHl7v251OruR01(report);
         String encodedBase64 = Base64.getEncoder().encodeToString(canonicalEr7.getBytes(StandardCharsets.UTF_8));
@@ -512,7 +514,9 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 if (!ProviderLabRoutingDao.UNCLAIMED_PROVIDER.equals(pNo)) {
                     priorProviders.add(pNo);
                 }
-                if (amendmentOrCancellation && "A".equalsIgnoreCase(prior.getStatus())) {
+                if (amendmentOrCancellation
+                        && prior.getStatus() != null
+                        && "A".equals(prior.getStatus().trim().toUpperCase(Locale.ROOT))) {
                     reopened = true;
                 }
             }
@@ -558,15 +562,17 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             return;
         }
         String id = practitioner.identifier();
+        boolean matchedForPractitioner = false;
         List<String> byPractitionerNo = labRoutingLookupDao.findProviders("practitionerno", id, true, null, false);
         if (byPractitionerNo != null) {
             for (String p : byPractitionerNo) {
                 if (p != null && !p.isBlank() && !ProviderLabRoutingDao.UNCLAIMED_PROVIDER.equals(p.trim())) {
                     targetProviders.add(p.trim());
+                    matchedForPractitioner = true;
                 }
             }
         }
-        if (targetProviders.isEmpty()) {
+        if (!matchedForPractitioner) {
             List<String> byOhip = labRoutingLookupDao.findProviders("ohip_no", id, true, null, false);
             if (byOhip != null) {
                 for (String p : byOhip) {
@@ -607,9 +613,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 }
 
                 String rawValue = obs.value();
-                if (rawValue == null || rawValue.isBlank() || "DNR".equalsIgnoreCase(rawValue.trim())
-                        || "DNS".equalsIgnoreCase(obs.resultStatus().trim())
-                        || "ED".equalsIgnoreCase(obs.valueType())) {
+                String normalizedValue = rawValue == null ? "" : rawValue.trim().toUpperCase(Locale.ROOT);
+                String normalizedStatus = obs.resultStatus().trim().toUpperCase(Locale.ROOT);
+                String normalizedType = obs.valueType().trim().toUpperCase(Locale.ROOT);
+                if (normalizedValue.isEmpty() || "DNR".equals(normalizedValue)
+                        || "DNS".equals(normalizedStatus)
+                        || "ED".equals(normalizedType)) {
                     continue;
                 }
 

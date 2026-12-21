@@ -141,7 +141,7 @@ public class OlisQueryGateway {
                 config.getFhirEndpointPath(),
                 targetOrigin);
 
-        auditLogService.recordTransaction(
+        OlisTransactionLog txRow = auditLogService.recordTransaction(
                 loggedInInfo.getLoggedInProviderNo(),
                 criteria.getDemographicNo(),
                 OlisTransactionLog.Transport.FHIR_R4,
@@ -159,7 +159,7 @@ public class OlisQueryGateway {
                 result.errorCategory(),
                 result.diagnosticCode());
 
-        return result;
+        return result.withTransactionLogId(txRow != null ? txRow.getId() : null);
     }
 
     /**
@@ -241,15 +241,16 @@ public class OlisQueryGateway {
                     response.faultCategory(),
                     response.faultCode());
 
+            Long txId = txRow != null ? txRow.getId() : null;
             if (request.isConsentOverrideActive() && request.getDemographicNo() != null) {
                 consentOverrideCoordinator.recordHl7InlineOverride(
                         actor,
                         request.getDemographicNo(),
                         request.getConsentBasis(),
                         request.getConsentOverrideReason(),
-                        txRow != null ? txRow.getId() : null);
+                        txId);
             }
-            return response;
+            return response.withTransactionLogId(txId);
         } catch (OlisTransportException ex) {
             OlisTransactionLog.Outcome outcome = "TIMEOUT".equals(ex.getErrorCategory())
                     ? OlisTransactionLog.Outcome.TIMEOUT

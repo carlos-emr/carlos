@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.config;
 
 import io.github.carlos_emr.CarlosProperties;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -65,7 +66,7 @@ public class OlisFeatureAvailability {
      */
     public boolean isAvailable() {
         String region = billRegionSupplier.get();
-        return region != null && ONTARIO_BILL_REGION.equalsIgnoreCase(region.trim());
+        return region != null && ONTARIO_BILL_REGION.equals(region.trim().toUpperCase(Locale.ROOT));
     }
 
     /**

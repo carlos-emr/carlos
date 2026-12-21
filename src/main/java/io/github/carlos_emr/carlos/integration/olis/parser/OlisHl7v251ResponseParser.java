@@ -42,6 +42,8 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -306,10 +308,12 @@ public class OlisHl7v251ResponseParser {
             }
         }
 
+        boolean err920 = consentWarningCodes.contains(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE);
+        boolean err320 = consentWarningCodes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
         List<OlisNormalizedReport> reports = new ArrayList<>(patients.size());
         String rawForSingle = patients.size() == 1 ? normalizedEr7 : "";
         for (PatientBuilder pb : patients) {
-            reports.add(pb.build(envelopeWarnings, rawForSingle));
+            reports.add(pb.build(envelopeWarnings, rawForSingle, err920, err320));
         }
 
         return new OlisHl7ParseResult(
@@ -704,7 +708,7 @@ public class OlisHl7v251ResponseParser {
                 || "1".equals(blockFlag) || "BLOCKED".equals(blockFlag);
         boolean isOverride = "Y".equals(overrideFlag) || "TRUE".equals(overrideFlag) || "1".equals(overrideFlag);
 
-        if ("REQ_BLOCK".equalsIgnoreCase(tagOrSubId) || (currentObs == null && order != null)) {
+        if ("REQ_BLOCK".equals(tagOrSubId.toUpperCase(Locale.ROOT)) || (currentObs == null && order != null)) {
             if (isBlocked && order != null) {
                 order.testRequestBlocked = true;
                 if (consentWarningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
@@ -994,11 +998,16 @@ public class OlisHl7v251ResponseParser {
 
         List<OrderBuilder> orders = new ArrayList<>();
 
-        OlisNormalizedReport build(List<ConsentWarning> warnings, String rawHl7) {
+        OlisNormalizedReport build(
+                List<ConsentWarning> warnings,
+                String rawHl7,
+                boolean err920,
+                boolean err320) {
+            boolean effectivePatientBlocked = patientLevelBlocked || err920;
             List<TestRequestRecord> requests = new ArrayList<>(orders.size());
-            boolean anyBlocked = patientLevelBlocked;
+            boolean anyBlocked = effectivePatientBlocked || err320;
             for (OrderBuilder ob : orders) {
-                TestRequestRecord tr = ob.build(patientLevelBlocked, overrideApplied);
+                TestRequestRecord tr = ob.build(effectivePatientBlocked, overrideApplied);
                 requests.add(tr);
                 if (tr.testRequestBlocked() || hasAnyBlocked(tr.observations())) {
                     anyBlocked = true;
@@ -1014,7 +1023,7 @@ public class OlisHl7v251ResponseParser {
             ReportStatus status = deriveReportStatus(requests);
             PatientSnapshot snapshot = new PatientSnapshot(
                     hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                    patientLevelBlocked, patientNotes);
+                    effectivePatientBlocked, patientNotes);
 
             return new OlisNormalizedReport(
                     placerGroupNumber,
@@ -1113,6 +1122,8 @@ public class OlisHl7v251ResponseParser {
     }
 
     private static final class OrderBuilder {
+        private static final int MAX_HIERARCHY_DEPTH = 16;
+
         boolean obrPopulated;
         String requestCode = "";
         String requestName = "";
@@ -1156,11 +1167,13 @@ public class OlisHl7v251ResponseParser {
         /**
          * Reconstructs microbiology organism &rarr; antimicrobial susceptibility hierarchies
          * from dotted {@code OBX-4} sub-IDs (e.g. {@code 1} &rarr; {@code 1.1}, {@code 1.2})
-         * or explicit {@code ZBX} parent sub-IDs.
+         * or explicit {@code ZBX} parent sub-IDs, guarding against parent-child cycles and
+         * excessive recursion depth.
          */
         private static List<ObservationRecord> buildObservationHierarchy(
                 List<ObsBuilder> flat, boolean orderBlocked, boolean overrideApplied) {
             Map<String, ObsBuilder> bySubId = new LinkedHashMap<>();
+            Map<ObsBuilder, ObsBuilder> parentOf = new IdentityHashMap<>();
             List<ObsBuilder> roots = new ArrayList<>();
 
             for (ObsBuilder ob : flat) {
@@ -1176,18 +1189,39 @@ public class OlisHl7v251ResponseParser {
                 }
                 ObsBuilder parent = (!parentKey.isEmpty() && !parentKey.equals(ob.subId))
                         ? bySubId.get(parentKey) : null;
-                if (parent != null) {
+                if (parent != null && parent != ob && !isAncestor(ob, parent, parentOf, flat.size())) {
                     parent.children.add(ob);
+                    parentOf.put(ob, parent);
                 } else {
                     roots.add(ob);
                 }
             }
 
+            Set<ObsBuilder> visited = Collections.newSetFromMap(new IdentityHashMap<>());
             List<ObservationRecord> result = new ArrayList<>(roots.size());
             for (ObsBuilder root : roots) {
-                result.add(root.build(orderBlocked, overrideApplied));
+                if (!visited.contains(root)) {
+                    result.add(root.build(orderBlocked, overrideApplied, visited, 0, MAX_HIERARCHY_DEPTH));
+                }
             }
             return result;
+        }
+
+        private static boolean isAncestor(
+                ObsBuilder candidateAncestor,
+                ObsBuilder node,
+                Map<ObsBuilder, ObsBuilder> parentOf,
+                int maxSteps) {
+            ObsBuilder cursor = node;
+            int steps = 0;
+            while (cursor != null && steps <= maxSteps) {
+                if (cursor == candidateAncestor) {
+                    return true;
+                }
+                cursor = parentOf.get(cursor);
+                steps++;
+            }
+            return false;
         }
     }
 
@@ -1210,17 +1244,30 @@ public class OlisHl7v251ResponseParser {
         List<String> notes = new ArrayList<>();
         List<ObsBuilder> children = new ArrayList<>();
 
-        ObservationRecord build(boolean inheritedBlocked, boolean inheritedOverride) {
+        ObservationRecord build(
+                boolean inheritedBlocked,
+                boolean inheritedOverride,
+                Set<ObsBuilder> visited,
+                int depth,
+                int maxDepth) {
+            visited.add(this);
             boolean effBlocked = blocked || inheritedBlocked;
             boolean effOverride = sensitiveOverride || inheritedOverride;
             List<ObservationRecord> childRecords = new ArrayList<>(children.size());
-            for (ObsBuilder child : children) {
-                childRecords.add(child.build(effBlocked, effOverride));
+            if (depth < maxDepth) {
+                for (ObsBuilder child : children) {
+                    if (!visited.contains(child)) {
+                        childRecords.add(child.build(effBlocked, effOverride, visited, depth + 1, maxDepth));
+                    }
+                }
             }
-            String safeValue = (effBlocked && !effOverride)
-                    ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER
-                    : value;
-            List<String> safeNotes = (effBlocked && !effOverride) ? List.of() : notes;
+            visited.remove(this);
+            boolean redacted = effBlocked && !effOverride;
+            String safeValue = redacted ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER : value;
+            String safeUnits = redacted ? "" : units;
+            String safeReferenceRange = redacted ? "" : referenceRange;
+            String safeAbnormalFlag = redacted ? "" : abnormalFlag;
+            List<String> safeNotes = redacted ? List.of() : notes;
             return new ObservationRecord(
                     observationCode,
                     observationName,
@@ -1228,9 +1275,9 @@ public class OlisHl7v251ResponseParser {
                     subId,
                     valueType,
                     safeValue,
-                    units,
-                    referenceRange,
-                    abnormalFlag,
+                    safeUnits,
+                    safeReferenceRange,
+                    safeAbnormalFlag,
                     resultStatus,
                     observationTimestamp,
                     performingLabName,

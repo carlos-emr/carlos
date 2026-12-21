@@ -237,6 +237,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
      * @return boolean {@code true} if critical
      */
     public boolean isOBXCritical(int i, int j) {
+        if (isTestResultBlocked(i, j)) {
+            return false;
+        }
         ObservationRecord obs = observationAt(i, j);
         return obs != null && !obs.isCancelled() && obs.isCritical();
     }
@@ -307,6 +310,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public boolean isOBXAbnormal(int i, int j) {
+        if (isTestResultBlocked(i, j)) {
+            return false;
+        }
         ObservationRecord obs = observationAt(i, j);
         if (obs == null || obs.isCancelled()) {
             return false;
@@ -317,6 +323,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
+        if (isTestResultBlocked(i, j)) {
+            return "";
+        }
         ObservationRecord obs = observationAt(i, j);
         return obs == null ? "" : obs.abnormalFlag();
     }
@@ -327,14 +336,15 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             return false;
         }
         ObservationRecord obs = observationAt(i, j);
-        if (obs != null) {
-            return obs.blocked() && !obs.sensitiveOverride();
-        }
         TestRequestRecord req = orderAt(i);
-        if (req != null && req.testRequestBlocked() && !report.overrideApplied()) {
-            return true;
+        boolean reqBlocked = req != null && req.testRequestBlocked();
+        boolean patientBlocked = report.patient().patientLevelBlocked();
+        if (obs != null) {
+            boolean effBlocked = obs.blocked() || reqBlocked || patientBlocked;
+            boolean effOverride = obs.sensitiveOverride() || report.overrideApplied();
+            return effBlocked && !effOverride;
         }
-        return report.patient().patientLevelBlocked() && !report.overrideApplied();
+        return (reqBlocked || patientBlocked) && !report.overrideApplied();
     }
 
     @Override
@@ -368,6 +378,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public Segment getOBXSegment(int i, int j) {
+        if (isTestResultBlocked(i, j)) {
+            return null;
+        }
         if (i < 0 || i >= orderObxOffsets.size() || j < 0 || j >= getOBXCount(i)) {
             return null;
         }
@@ -397,6 +410,9 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         ObservationRecord obs = observationAt(i, j);
         if (obs == null) {
             return "";
+        }
+        if (isTestResultBlocked(i, j)) {
+            return OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
         }
         return obs.displayValue();
     }

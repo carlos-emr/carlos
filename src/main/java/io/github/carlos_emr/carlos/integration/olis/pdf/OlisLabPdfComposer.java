@@ -323,8 +323,10 @@ public class OlisLabPdfComposer {
             obsTable.addCell(hdr);
         }
 
+        boolean parentBlocked = req.testRequestBlocked() || report.patient().patientLevelBlocked();
         for (ObservationRecord obs : req.observations()) {
-            addObservationRows(obsTable, obs, 0, bodyFont, mutedFont, abnormalFont, criticalFont);
+            addObservationRows(obsTable, obs, 0, parentBlocked, report.overrideApplied(),
+                    bodyFont, mutedFont, abnormalFont, criticalFont);
         }
 
         doc.add(obsTable);
@@ -334,11 +336,15 @@ public class OlisLabPdfComposer {
             PdfPTable table,
             ObservationRecord obs,
             int depth,
+            boolean parentBlocked,
+            boolean reportOverrideApplied,
             Font bodyFont,
             Font mutedFont,
             Font abnormalFont,
             Font criticalFont) {
-        boolean blockedWithoutOverride = obs.blocked() && !obs.sensitiveOverride();
+        boolean effectiveBlocked = parentBlocked || obs.blocked();
+        boolean effectiveOverride = obs.sensitiveOverride() || reportOverrideApplied;
+        boolean blockedWithoutOverride = effectiveBlocked && !effectiveOverride;
         boolean critical = !blockedWithoutOverride && !obs.isCancelled() && obs.isCritical();
         boolean abnormal = !blockedWithoutOverride && !obs.isCancelled() && obs.isAbnormal();
 
@@ -379,7 +385,8 @@ public class OlisLabPdfComposer {
         }
 
         for (ObservationRecord child : obs.childObservations()) {
-            addObservationRows(table, child, depth + 1, bodyFont, mutedFont, abnormalFont, criticalFont);
+            addObservationRows(table, child, depth + 1, effectiveBlocked, effectiveOverride,
+                    bodyFont, mutedFont, abnormalFont, criticalFont);
         }
     }
 

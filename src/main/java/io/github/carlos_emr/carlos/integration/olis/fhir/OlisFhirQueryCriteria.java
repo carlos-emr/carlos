@@ -382,9 +382,10 @@ public final class OlisFhirQueryCriteria {
         try {
             URI uri = new URI(uriText);
             String scheme = uri.getScheme();
-            if (scheme == null
-                    || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)
-                            && !"urn".equalsIgnoreCase(scheme))) {
+            String lowerScheme = scheme == null ? null : scheme.toLowerCase(Locale.ROOT);
+            if (lowerScheme == null
+                    || (!"https".equals(lowerScheme) && !"http".equals(lowerScheme)
+                            && !"urn".equals(lowerScheme))) {
                 throw new OlisValidationException("patient.identifier system must be a valid URI");
             }
         } catch (URISyntaxException ex) {

@@ -261,9 +261,13 @@ public class OlisFhirToHl7Converter {
                 int obxSetId = obxIdx + 1;
                 boolean effectivelyBlocked = obs.blocked() || req.testRequestBlocked() || patient.patientLevelBlocked();
                 boolean overridden = obs.sensitiveOverride() || report.overrideApplied();
-                String visibleValue = (effectivelyBlocked && !overridden)
+                boolean redacted = effectivelyBlocked && !overridden;
+                String visibleValue = redacted
                         ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER
                         : obs.value();
+                String visibleUnits = redacted ? "" : obs.units();
+                String visibleRange = redacted ? "" : obs.referenceRange();
+                String visibleFlag = redacted ? "" : obs.abnormalFlag();
                 String obsTime = formatHl7Timestamp(firstNonBlank(obs.observationTimestamp(), collected));
                 String obsSystem = firstNonBlank(obs.codingSystem(), "LN");
                 String obsPerfLab = firstNonBlank(obs.performingLabName(), performingLabVal);
@@ -275,9 +279,9 @@ public class OlisFhirToHl7Converter {
                         .append(OlisHl7EscapeCodec.escapeComponent(obsSystem)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(flat.subId())).append('|')
                         .append(OlisHl7EscapeCodec.escapeText(visibleValue)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(obs.units())).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(obs.referenceRange())).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(obs.abnormalFlag())).append("|||")
+                        .append(OlisHl7EscapeCodec.escapeComponent(visibleUnits)).append('|')
+                        .append(OlisHl7EscapeCodec.escapeComponent(visibleRange)).append('|')
+                        .append(OlisHl7EscapeCodec.escapeComponent(visibleFlag)).append("|||")
                         .append(OlisHl7EscapeCodec.escapeComponent(firstNonBlank(obs.resultStatus(), "F"))).append("|||")
                         .append(obsTime).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(obsPerfLab))

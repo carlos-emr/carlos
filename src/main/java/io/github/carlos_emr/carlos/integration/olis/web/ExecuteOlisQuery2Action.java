@@ -35,9 +35,13 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
@@ -56,10 +60,12 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -67,8 +73,9 @@ import org.hl7.fhir.r4.model.Bundle;
 
 /**
  * {@code POST olis/query}: dispatches a clinician OLIS FHIR R4 or HL7 v2.5.1 query via
- * {@link OlisQueryGateway}, normalizes results, surfaces {@code 320}/{@code 920} consent warnings,
- * and returns a JSON payload without logging PHI.
+ * {@link OlisQueryGateway}, normalizes results into redacted response DTOs (never exposing
+ * {@code rawHl7Message}), binds an opaque server-side {@code resultHandle} in the session for
+ * import/PDF, surfaces {@code 320}/{@code 920} consent warnings, and enforces chart HIN binding.
  *
  * @since 2026-12-20
  */
@@ -118,7 +125,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     }
 
     /**
-     * Executes a POST-only OLIS FHIR R4 or HL7 v2.5.1 query and writes a JSON response.
+     * Executes a POST-only OLIS FHIR R4 or HL7 v2.5.1 query and writes a redacted JSON response.
      *
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
@@ -150,7 +157,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
 
         String transport = request.getParameter("transport");
-        boolean useHl7 = "HL7_SOAP".equalsIgnoreCase(transport == null ? "" : transport.trim());
+        boolean useHl7 = transport != null
+                && "HL7_SOAP".equals(transport.trim().toUpperCase(Locale.ROOT));
 
         try {
             if (useHl7) {
@@ -186,17 +194,29 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             throw new OlisValidationException("demographicNo is required for OLIS FHIR query");
         }
         Demographic patient = demographicDao.getDemographicById(demographicNo);
-        String hin = firstNonBlank(request.getParameter("hin"), patient != null ? patient.getHin() : null);
+        String hin = resolveVerifiedHin(patient, request.getParameter("hin"));
         LocalDate dob = parseDate(firstNonBlank(request.getParameter("birthDate"), formatDemoDob(patient)));
+        boolean requestedOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
+
+        if (requestedOverride && !consentCoordinator.hasVerifiedActiveOverride(
+                loggedInInfo.getLoggedInProviderNo(), demographicNo, OlisTransactionLog.Transport.FHIR_R4)) {
+            Map<String, Object> denied = new LinkedHashMap<>();
+            denied.put("ok", false);
+            denied.put("errorCode", "CONSENT_OVERRIDE_NOT_VERIFIED");
+            denied.put("message", "An audited PCOI consent override is required before querying with override enabled.");
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_FORBIDDEN, denied);
+            return;
+        }
 
         OlisFhirQueryCriteria.Builder builder = OlisFhirQueryCriteria.builder()
                 .demographicNo(demographicNo)
                 .ontarioHin(hin)
                 .patientBirthDate(dob)
-                .consentOverrideUsed(Boolean.parseBoolean(request.getParameter("consentOverride")));
+                .consentOverrideUsed(requestedOverride);
 
         String axisParam = request.getParameter("dateAxis");
-        OlisFhirQueryCriteria.DateAxis axis = "specimen.collected".equalsIgnoreCase(axisParam)
+        OlisFhirQueryCriteria.DateAxis axis = (axisParam != null
+                && "specimen.collected".equals(axisParam.trim().toLowerCase(Locale.ROOT)))
                 ? OlisFhirQueryCriteria.DateAxis.SPECIMEN_COLLECTED
                 : OlisFhirQueryCriteria.DateAxis.ISSUED;
         Instant start = parseInstantStart(request.getParameter("startDate"));
@@ -230,18 +250,38 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 request, loggedInInfo, builder.build(), null);
 
         List<OlisNormalizedReport> reports = new ArrayList<>();
+        Set<String> seenFingerprints = new LinkedHashSet<>();
         for (Bundle bundle : result.bundles()) {
-            reports.addAll(fhirBundleParser.normalizeBundle(bundle).reports());
+            for (OlisNormalizedReport parsed : fhirBundleParser.normalizeBundle(bundle).reports()) {
+                OlisNormalizedReport effective = requestedOverride
+                        ? parsed.withOverrideApplied(true)
+                        : parsed.withOverrideApplied(false);
+                if (seenFingerprints.add(effective.contentFingerprint())) {
+                    reports.add(effective);
+                }
+            }
         }
+
+        String resultHandle = OlisSearchSessionStore.storeResult(
+                request.getSession(false),
+                loggedInInfo.getLoggedInProviderNo(),
+                demographicNo,
+                OlisTransactionLog.Transport.FHIR_R4,
+                reports,
+                requestedOverride,
+                Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", result.isCompleted());
         body.put("transport", "FHIR_R4");
+        body.put("format", "FHIR");
         body.put("outcome", result.outcome().name());
+        body.put("transactionLogId", result.transactionLogId());
+        body.put("resultHandle", resultHandle);
         body.put("reauthRequired", result.reauthRequired());
         if (result.reauthRequired()) {
             body.put("reconnectPath", OneIdReturnDestination.OLIS_RESUME.resolvePath(request.getContextPath()));
-            body.put("oneIdConnectPath", request.getContextPath() + "/oneId/connect?returnTo=OLIS_RESUME");
+            body.put("oneIdConnectPath", request.getContextPath() + "/oneId/connect");
         }
         body.put("blocked320", result.consentDetection().blocked320());
         body.put("blocked920", result.consentDetection().blocked920());
@@ -249,7 +289,11 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         body.put("warningCodes", result.consentDetection().warningCodes());
         body.put("pcoiFrameOrigins", consentCoordinator.allowedFrameOrigins());
         body.put("supportRef", result.supportRef());
-        body.put("reports", reports);
+        if (!result.isCompleted()) {
+            body.put("errorCode", result.errorCategory() != null ? result.errorCategory() : result.outcome().name());
+            body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
+        }
+        body.put("reports", toReportDtos(reports));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
     }
@@ -261,7 +305,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             Integer demographicNo) throws IOException {
         OlisHl7QueryProfile profile = parseProfile(request.getParameter("profile"));
         Demographic patient = demographicNo != null ? demographicDao.getDemographicById(demographicNo) : null;
-        String hin = firstNonBlank(request.getParameter("hin"), patient != null ? patient.getHin() : null);
+        String hin = resolveVerifiedHin(patient, request.getParameter("hin"));
 
         OlisHl7QueryRequest.Builder builder = OlisHl7QueryRequest.builder(profile);
         if (demographicNo != null) {
@@ -290,7 +334,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         if (end != null) {
             builder.endTimestamp(end);
         }
-        if (Boolean.parseBoolean(request.getParameter("consentOverride"))) {
+        boolean inlineOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
+        if (inlineOverride) {
             PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis
                     .fromCode(request.getParameter("consentBasis"))
                     .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
@@ -304,22 +349,160 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
 
         OlisSoapResponse soapResp = queryGateway.executeHl7ClinicianQuery(loggedInInfo, builder.build());
         List<OlisNormalizedReport> reports = List.of();
-        List<OlisNormalizedReport.ConsentWarning> warnings = List.of();
+        List<ConsentWarning> warnings = List.of();
         if (soapResp.success() && soapResp.hl7ResponsePayload() != null && !soapResp.hl7ResponsePayload().isBlank()) {
             OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = hl7ResponseParser.parse(soapResp.hl7ResponsePayload());
-            reports = parsed.reports();
+            List<OlisNormalizedReport> sanitized = new ArrayList<>(parsed.reports().size());
+            for (OlisNormalizedReport r : parsed.reports()) {
+                sanitized.add(inlineOverride ? r.withOverrideApplied(true) : r.withOverrideApplied(false));
+            }
+            reports = sanitized;
             warnings = parsed.consentWarnings();
         }
+
+        boolean blocked920 = false;
+        boolean blocked320 = false;
+        List<String> notices = new ArrayList<>();
+        for (ConsentWarning w : warnings) {
+            if (PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code())) {
+                blocked920 = true;
+            } else if (PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE.equals(w.code())) {
+                blocked320 = true;
+            }
+            if (!w.canonicalNotice().isEmpty()) {
+                notices.add(w.canonicalNotice());
+            }
+        }
+        for (OlisNormalizedReport r : reports) {
+            if (r.patient().patientLevelBlocked()) {
+                blocked920 = true;
+            } else if (r.containsBlockedData()) {
+                blocked320 = true;
+            }
+        }
+
+        String resultHandle = OlisSearchSessionStore.storeResult(
+                request.getSession(false),
+                loggedInInfo.getLoggedInProviderNo(),
+                demographicNo,
+                OlisTransactionLog.Transport.HL7_SOAP,
+                reports,
+                inlineOverride,
+                Instant.now());
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", soapResp.success());
         body.put("transport", "HL7_SOAP");
+        body.put("format", "HL7");
         body.put("profile", profile.name());
+        body.put("transactionLogId", soapResp.transactionLogId());
+        body.put("resultHandle", resultHandle);
         body.put("faultCategory", soapResp.faultCategory());
+        body.put("blocked320", blocked320);
+        body.put("blocked920", blocked920);
+        body.put("consentNotices", notices);
         body.put("consentWarnings", warnings);
-        body.put("reports", reports);
+        if (!soapResp.success()) {
+            body.put("errorCode", soapResp.faultCategory() != null ? soapResp.faultCategory() : "SOAP_FAULT");
+            body.put("message", "OLIS HL7 query returned a transport or SOAP fault.");
+        }
+        body.put("reports", toReportDtos(reports));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
+    }
+
+    private static List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports) {
+        List<Map<String, Object>> out = new ArrayList<>(reports.size());
+        for (OlisNormalizedReport r : reports) {
+            Map<String, Object> dto = new LinkedHashMap<>();
+            dto.put("placerGroupNumber", r.placerGroupNumber());
+            dto.put("fillerOrderNumber", r.fillerOrderNumber());
+            dto.put("accessionNumber", r.accessionNumber());
+            dto.put("reportStatus", r.reportStatus().name());
+            dto.put("issuedTimestamp", r.issuedTimestamp());
+            dto.put("overrideApplied", r.overrideApplied());
+            dto.put("containsBlockedData", r.containsBlockedData());
+            if (r.reportingLab() != null) {
+                Map<String, Object> lab = new LinkedHashMap<>();
+                lab.put("identifier", r.reportingLab().identifier());
+                lab.put("name", r.reportingLab().displayLabel());
+                dto.put("reportingLab", lab);
+            } else {
+                dto.put("reportingLab", null);
+            }
+            List<Map<String, Object>> reqDtos = new ArrayList<>(r.testRequests().size());
+            for (TestRequestRecord req : r.testRequests()) {
+                boolean parentBlocked = req.testRequestBlocked() || r.patient().patientLevelBlocked();
+                Map<String, Object> reqDto = new LinkedHashMap<>();
+                reqDto.put("requestCode", req.requestCode());
+                reqDto.put("requestName", req.requestName());
+                reqDto.put("specimenCollectedAt", req.specimenCollectedAt());
+                reqDto.put("specimenReceivedAt", req.specimenReceivedAt());
+                reqDto.put("specimenType", req.specimenType());
+                reqDto.put("resultStatus", req.resultStatus());
+                reqDto.put("testRequestBlocked", req.testRequestBlocked());
+                reqDto.put("observations", toObservationDtos(req.observations(), parentBlocked, r.overrideApplied()));
+                reqDtos.add(reqDto);
+            }
+            dto.put("testRequests", reqDtos);
+            dto.put("consentWarnings", r.consentWarnings());
+            out.add(dto);
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> toObservationDtos(
+            List<ObservationRecord> observations,
+            boolean parentBlocked,
+            boolean reportOverride) {
+        List<Map<String, Object>> out = new ArrayList<>(observations.size());
+        for (ObservationRecord obs : observations) {
+            boolean effBlocked = parentBlocked || obs.blocked();
+            boolean effOverride = reportOverride || obs.sensitiveOverride();
+            boolean redacted = effBlocked && !effOverride;
+            String severity = "NORMAL";
+            if (!redacted && !obs.isCancelled()) {
+                if (obs.isCritical()) {
+                    severity = "CRITICAL";
+                } else if (obs.isAbnormal()) {
+                    severity = "ABNORMAL";
+                }
+            }
+            Map<String, Object> obsDto = new LinkedHashMap<>();
+            obsDto.put("observationCode", obs.observationCode());
+            obsDto.put("observationName", obs.observationName());
+            obsDto.put("subId", obs.subId());
+            obsDto.put("value", redacted ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER : obs.value());
+            obsDto.put("units", redacted ? "" : obs.units());
+            obsDto.put("referenceRange", redacted ? "" : obs.referenceRange());
+            obsDto.put("abnormalFlag", redacted ? "" : obs.abnormalFlag());
+            obsDto.put("severity", severity);
+            obsDto.put("resultStatus", obs.resultStatus());
+            obsDto.put("blocked", effBlocked);
+            obsDto.put("sensitiveOverride", effOverride);
+            obsDto.put("observationNotes", redacted ? List.of() : obs.observationNotes());
+            obsDto.put("childObservations", toObservationDtos(obs.childObservations(), effBlocked, effOverride));
+            out.add(obsDto);
+        }
+        return out;
+    }
+
+    private static String resolveVerifiedHin(Demographic patient, String submittedHin) {
+        if (patient != null && patient.getHin() != null && !patient.getHin().isBlank()) {
+            String chartHin = normalizeHin(patient.getHin());
+            if (submittedHin != null && !submittedHin.isBlank()) {
+                String reqHin = normalizeHin(submittedHin);
+                if (!chartHin.equals(reqHin)) {
+                    throw new OlisValidationException("Submitted health card number does not match the selected patient chart");
+                }
+            }
+            return chartHin;
+        }
+        return submittedHin == null ? "" : submittedHin.trim();
+    }
+
+    private static String normalizeHin(String raw) {
+        return raw.replaceAll("[\\s-]+", "").trim().toUpperCase(Locale.ROOT);
     }
 
     private static OlisHl7QueryProfile parseProfile(String raw) {
@@ -369,8 +552,13 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 || patient.getMonthOfBirth() == null || patient.getDateOfBirth() == null) {
             return null;
         }
-        return patient.getYearOfBirth().trim() + "-" + patient.getMonthOfBirth().trim()
-                + "-" + patient.getDateOfBirth().trim();
+        String y = patient.getYearOfBirth().trim();
+        String m = patient.getMonthOfBirth().trim();
+        String d = patient.getDateOfBirth().trim();
+        if (y.length() != 4 || m.isEmpty() || d.isEmpty()) {
+            return null;
+        }
+        return y + "-" + (m.length() == 1 ? "0" + m : m) + "-" + (d.length() == 1 ? "0" + d : d);
     }
 
     private static String firstNonBlank(String a, String b) {

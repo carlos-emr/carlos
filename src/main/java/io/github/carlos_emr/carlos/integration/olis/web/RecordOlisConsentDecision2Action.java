@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
@@ -111,7 +112,7 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
 
         if (demographicNo == null) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false, "errorCode", "MISSING_DEMOGRAPHIC"));
+                    Map.of("ok", false, "errorCode", "MISSING_DEMOGRAPHIC", "message", "demographicNo is required."));
             return NONE;
         }
 
@@ -119,18 +120,31 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
                 .fromCode(request.getParameter("decision")).orElse(null);
         if (decision == null) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false, "errorCode", "INVALID_DECISION"));
+                    Map.of("ok", false, "errorCode", "INVALID_DECISION", "message", "Invalid consent decision."));
             return NONE;
         }
         PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis
                 .fromCode(request.getParameter("consentBasis"))
                 .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
-        PcoiConsentCodes.BlockType blockType = PcoiConsentCodes.BlockType
-                .fromCode(request.getParameter("blockType"))
-                .orElse(PcoiConsentCodes.BlockType.TEST_REQUEST_320);
-        OlisTransactionLog.Transport transport = "HL7_SOAP".equalsIgnoreCase(request.getParameter("transport"))
+        String rawTransport = request.getParameter("transport");
+        OlisTransactionLog.Transport transport = (rawTransport != null
+                && "HL7_SOAP".equals(rawTransport.trim().toUpperCase(Locale.ROOT)))
                 ? OlisTransactionLog.Transport.HL7_SOAP
                 : OlisTransactionLog.Transport.FHIR_R4;
+        String rawBlockType = request.getParameter("blockType");
+        PcoiConsentCodes.BlockType blockType;
+        if (rawBlockType == null || rawBlockType.isBlank()) {
+            blockType = transport == OlisTransactionLog.Transport.HL7_SOAP
+                    ? PcoiConsentCodes.BlockType.HL7_BLOCKED
+                    : PcoiConsentCodes.BlockType.TEST_REQUEST_320;
+        } else {
+            blockType = PcoiConsentCodes.BlockType.fromCode(rawBlockType).orElse(null);
+            if (blockType == null) {
+                OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                        Map.of("ok", false, "errorCode", "INVALID_BLOCK_TYPE", "message", "Invalid consent block type."));
+                return NONE;
+            }
+        }
         String reason = request.getParameter("reason");
         Long txId = parseOptionalLong(request.getParameter("transactionLogId"));
 

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntime
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -46,6 +47,7 @@ import java.util.TreeSet;
  */
 @Service
 @Lazy
+@Primary
 public class PcoiFramePolicyResolver {
 
     private final Logger logger = LogManager.getLogger(getClass());

@@ -35,7 +35,7 @@
 
     var state = {
         lastFormat: '',
-        lastPayload: '',
+        lastResultHandle: '',
         overrideApplied: false,
         lastBlockType: '',
         lastTransport: 'FHIR_R4',
@@ -67,11 +67,23 @@
         return input ? input.value : '';
     }
 
+    function isSafeRelativePath(url) {
+        return typeof url === 'string' && url.length > 0
+                && url.charAt(0) === '/' && url.indexOf('//') !== 0;
+    }
+
     function postForm(url, params) {
         var body = new URLSearchParams();
         Object.keys(params).forEach(function (k) {
-            if (params[k] !== null && params[k] !== undefined && params[k] !== '') {
-                body.append(k, String(params[k]));
+            var val = params[k];
+            if (Array.isArray(val)) {
+                val.forEach(function (item) {
+                    if (item !== null && item !== undefined && item !== '') {
+                        body.append(k, String(item));
+                    }
+                });
+            } else if (val !== null && val !== undefined && val !== '') {
+                body.append(k, String(val));
             }
         });
         var headers = {
@@ -89,7 +101,7 @@
             body: body.toString()
         }).then(function (resp) {
             return resp.json().catch(function () {
-                return { ok: false, error: 'HTTP ' + resp.status };
+                return { ok: false, errorCode: 'HTTP_' + resp.status, message: 'HTTP ' + resp.status };
             });
         });
     }
@@ -141,6 +153,25 @@
         return '';
     }
 
+    function renderObservationRows(tbody, obs, depth) {
+        var redacted = !!obs.blocked && !obs.sensitiveOverride;
+        var tr = createTextNodeElement('tr', redacted ? '' : severityClass(obs.severity), null);
+        var indent = depth > 0 ? new Array(depth + 1).join('  ') + '\u2514 ' : '';
+        var obsLabel = obs.observationName || obs.observationCode || '';
+        tr.appendChild(createTextNodeElement('td', '', indent + obsLabel));
+        tr.appendChild(createTextNodeElement('td', 'fw-semibold',
+                redacted ? '[BLOCKED - Patient Consent Required]' : (obs.value || '')));
+        tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.units || '')));
+        tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.referenceRange || '')));
+        tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.abnormalFlag || '')));
+        tr.appendChild(createTextNodeElement('td', '', obs.resultStatus || ''));
+        tbody.appendChild(tr);
+
+        (obs.childObservations || []).forEach(function (child) {
+            renderObservationRows(tbody, child, depth + 1);
+        });
+    }
+
     function renderReports(reports) {
         var container = el('olisResultsContainer');
         if (!container) {
@@ -156,20 +187,23 @@
         reports.forEach(function (report) {
             var card = createTextNodeElement('article', 'card mb-3 olis-report-card', null);
             var header = createTextNodeElement('div', 'card-header d-flex justify-content-between align-items-center', null);
-            var title = createTextNodeElement('strong', '', (report.placerGroupNumber || 'OLIS Report') + ' (' + (report.overallStatus || 'F') + ')');
+            var title = createTextNodeElement('strong', '',
+                    (report.placerGroupNumber || 'OLIS Report') + ' (' + (report.reportStatus || 'FINAL') + ')');
             header.appendChild(title);
-            if (report.sensitiveConsentOverride) {
+            if (report.overrideApplied) {
                 header.appendChild(createTextNodeElement('span', 'badge text-bg-warning', 'Consent Override Applied'));
             }
             card.appendChild(header);
 
             var body = createTextNodeElement('div', 'card-body p-2', null);
-            if (report.reportingLabName) {
-                body.appendChild(createTextNodeElement('div', 'small text-body-secondary mb-2', 'Reporting Lab: ' + report.reportingLabName));
+            var labName = report.reportingLab && report.reportingLab.name ? report.reportingLab.name : '';
+            if (labName) {
+                body.appendChild(createTextNodeElement('div', 'small text-body-secondary mb-2', 'Reporting Lab: ' + labName));
             }
 
             (report.testRequests || []).forEach(function (req) {
-                var reqHeader = createTextNodeElement('h3', 'h6 mt-2 mb-1', (req.testRequestCode || '') + ' ' + (req.testRequestName || ''));
+                var reqLabel = ((req.requestCode || '') + ' ' + (req.requestName || '')).trim();
+                var reqHeader = createTextNodeElement('h3', 'h6 mt-2 mb-1', reqLabel || 'Test Request');
                 body.appendChild(reqHeader);
 
                 var table = createTextNodeElement('table', 'table table-sm table-bordered mb-2 small', null);
@@ -184,15 +218,7 @@
 
                 var tbody = document.createElement('tbody');
                 (req.observations || []).forEach(function (obs) {
-                    var tr = createTextNodeElement('tr', severityClass(obs.severity), null);
-                    var indent = obs.subId && obs.subId.indexOf('.') >= 0 ? '  \u2514 ' : '';
-                    tr.appendChild(createTextNodeElement('td', '', indent + (obs.testName || obs.testCode || '')));
-                    tr.appendChild(createTextNodeElement('td', 'fw-semibold', obs.blocked ? '[Consent Blocked]' : (obs.value || '')));
-                    tr.appendChild(createTextNodeElement('td', '', obs.units || ''));
-                    tr.appendChild(createTextNodeElement('td', '', obs.referenceRange || ''));
-                    tr.appendChild(createTextNodeElement('td', '', obs.abnormalFlag || ''));
-                    tr.appendChild(createTextNodeElement('td', '', obs.resultStatus || ''));
-                    tbody.appendChild(tr);
+                    renderObservationRows(tbody, obs, 0);
                 });
                 table.appendChild(tbody);
                 body.appendChild(table);
@@ -201,6 +227,62 @@
             card.appendChild(body);
             container.appendChild(card);
         });
+    }
+
+    function toStringList(value) {
+        if (!value) {
+            return [];
+        }
+        if (Array.isArray(value)) {
+            return value.filter(function (v) {
+                return v !== null && v !== undefined && String(v).trim() !== '';
+            }).map(function (v) {
+                return String(v).trim();
+            });
+        }
+        var s = String(value).trim();
+        return s ? [s] : [];
+    }
+
+    function extractViewletCodes(rawData) {
+        var obj = rawData;
+        if (typeof rawData === 'string') {
+            try {
+                obj = JSON.parse(rawData);
+            } catch (e) {
+                return { success: [], error: [], utility: [], dropped: 1 };
+            }
+        }
+        if (!obj || typeof obj !== 'object') {
+            return { success: [], error: [], utility: [], dropped: 0 };
+        }
+        var success = toStringList(obj.success || obj.successCode || obj.successCodes);
+        var error = toStringList(obj.error || obj.errorCode || obj.errorCodes);
+        var utility = toStringList(obj.utility || obj.utilityCode || obj.utilityCodes);
+        var dropped = typeof obj.dropped === 'number' && obj.dropped > 0 ? Math.floor(obj.dropped) : 0;
+        return { success: success, error: error, utility: utility, dropped: dropped };
+    }
+
+    function validateViewletUrl(urlStr, expectedOrigin, allowedOrigins) {
+        if (typeof urlStr !== 'string' || !urlStr || typeof expectedOrigin !== 'string' || !expectedOrigin) {
+            return null;
+        }
+        try {
+            var parsed = new window.URL(urlStr);
+            if (parsed.protocol !== 'https:') {
+                return null;
+            }
+            if (parsed.origin !== expectedOrigin) {
+                return null;
+            }
+            if (Array.isArray(allowedOrigins) && allowedOrigins.length > 0
+                    && allowedOrigins.indexOf(parsed.origin) === -1) {
+                return null;
+            }
+            return parsed;
+        } catch (e) {
+            return null;
+        }
     }
 
     function init() {
@@ -231,7 +313,7 @@
                 hin: el('olisHin') ? el('olisHin').value : '',
                 birthDate: el('olisBirthDate') ? el('olisBirthDate').value : '',
                 transport: state.lastTransport,
-                dateAxis: el('olisDateAxis') ? el('olisDateAxis').value : 'OBSERVATION_DATE',
+                dateAxis: el('olisDateAxis') ? el('olisDateAxis').value : 'specimen.collected',
                 startDate: el('olisStartDate') ? el('olisStartDate').value : '',
                 endDate: el('olisEndDate') ? el('olisEndDate').value : '',
                 status: el('olisStatus') ? el('olisStatus').value : '',
@@ -251,25 +333,31 @@
                     return;
                 }
                 if (!data.ok) {
-                    showStatus('danger', data.error || 'OLIS query failed.');
+                    showStatus('danger', data.message || data.errorCode || 'OLIS query failed.');
                     return;
                 }
 
-                state.lastFormat = data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR';
-                state.lastPayload = data.rawPayload || '';
+                state.lastFormat = data.format || (data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR');
+                state.lastResultHandle = data.resultHandle || '';
                 state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
                 renderReports(data.reports || []);
 
                 if (importBtn) {
-                    importBtn.disabled = !state.lastPayload;
+                    importBtn.disabled = !state.lastResultHandle;
                 }
                 if (pdfBtn) {
-                    pdfBtn.disabled = !state.lastPayload;
+                    pdfBtn.disabled = !state.lastResultHandle;
                 }
 
                 if (data.blocked320 || data.blocked920) {
                     if (consentPanel && consentNotice) {
-                        state.lastBlockType = data.blocked920 ? '920' : '320';
+                        if (data.blocked920) {
+                            state.lastBlockType = 'PATIENT_920';
+                        } else {
+                            state.lastBlockType = state.lastTransport === 'HL7_SOAP'
+                                    ? 'HL7_BLOCKED'
+                                    : 'TEST_REQUEST_320';
+                        }
                         consentNotice.textContent = (data.consentNotices && data.consentNotices.length > 0)
                                 ? data.consentNotices.join(' ')
                                 : 'Consent block detected.';
@@ -299,9 +387,9 @@
                         endDate: el('olisEndDate') ? el('olisEndDate').value : ''
                     });
                 }
-                var url = root.getAttribute('data-oneid-connect-url');
-                if (url && url.charAt(0) === '/') {
-                    window.location.assign(url);
+                var connectForm = el('olisConnectOneIdForm');
+                if (connectForm && isSafeRelativePath(connectForm.getAttribute('action'))) {
+                    connectForm.submit();
                 }
             });
         }
@@ -311,7 +399,7 @@
                 demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
                 decision: decision,
                 consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : 'PATIENT_EXPRESS',
-                blockType: state.lastBlockType || '320',
+                blockType: state.lastBlockType || (state.lastTransport === 'HL7_SOAP' ? 'HL7_BLOCKED' : 'TEST_REQUEST_320'),
                 transport: state.lastTransport,
                 reason: el('olisConsentReason') ? el('olisConsentReason').value : '',
                 transactionLogId: state.lastTransactionLogId
@@ -321,30 +409,44 @@
         var continueBtn = el('olisConsentContinueBtn');
         if (continueBtn) {
             continueBtn.addEventListener('click', function () {
-                recordDecision('CONTINUE').then(function (resp) {
-                    if (!resp.ok) {
-                        showStatus('danger', resp.error || 'Unable to record consent decision.');
-                        return;
-                    }
-                    if (state.lastTransport === 'HL7_SOAP') {
-                        executeQuery(true);
-                        return;
-                    }
-                    postForm(root.getAttribute('data-consent-context-url'), {
-                        demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : ''
-                    }).then(function (ctxResp) {
-                        if (ctxResp.ok && ctxResp.viewletUrl && pcoiContainer && pcoiFrame) {
-                            state.pcoiOrigin = ctxResp.viewletOrigin || '';
-                            pcoiContainer.classList.remove('d-none');
-                            pcoiFrame.src = ctxResp.viewletUrl;
-                            postForm(root.getAttribute('data-viewlet-attempt-url'), {
-                                demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
-                                status: 'LOADED'
-                            });
-                        } else {
-                            executeQuery(true);
+                if (state.lastTransport === 'HL7_SOAP') {
+                    recordDecision('CONTINUE').then(function (resp) {
+                        if (!resp.ok) {
+                            showStatus('danger', resp.message || resp.errorCode || 'Unable to record consent decision.');
+                            return;
                         }
+                        executeQuery(true);
                     });
+                    return;
+                }
+                postForm(root.getAttribute('data-consent-context-url'), {
+                    demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                    blockType: state.lastBlockType || 'TEST_REQUEST_320',
+                    consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : 'PATIENT_EXPRESS',
+                    reason: el('olisConsentReason') ? el('olisConsentReason').value : '',
+                    transactionLogId: state.lastTransactionLogId
+                }).then(function (ctxResp) {
+                    if (ctxResp.reauthRequired) {
+                        if (reauthBanner) {
+                            reauthBanner.classList.remove('d-none');
+                        }
+                        return;
+                    }
+                    var validatedUrl = ctxResp.ok
+                            ? validateViewletUrl(ctxResp.viewletUrl, ctxResp.viewletOrigin, ctxResp.frameOrigins)
+                            : null;
+                    if (validatedUrl && pcoiContainer && pcoiFrame) {
+                        state.pcoiOrigin = validatedUrl.origin;
+                        pcoiContainer.classList.remove('d-none');
+                        pcoiFrame.src = validatedUrl.href;
+                        postForm(root.getAttribute('data-viewlet-attempt-url'), {
+                            demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                            status: 'LOADED'
+                        });
+                    } else {
+                        showStatus('danger', ctxResp.message || ctxResp.errorCode
+                                || 'Unable to launch the Ontario Health PCOI consent viewlet.');
+                    }
                 });
             });
         }
@@ -376,17 +478,26 @@
             if (!state.pcoiOrigin || evt.origin !== state.pcoiOrigin) {
                 return;
             }
-            var payload = typeof evt.data === 'string' ? evt.data : JSON.stringify(evt.data || {});
+            var parsedCodes = extractViewletCodes(evt.data);
             postForm(root.getAttribute('data-viewlet-outcome-url'), {
                 demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
-                payload: payload,
-                ending: 'MESSAGE'
+                ending: 'MESSAGE',
+                success: parsedCodes.success,
+                error: parsedCodes.error,
+                utility: parsedCodes.utility,
+                dropped: parsedCodes.dropped > 0 ? String(parsedCodes.dropped) : ''
             }).then(function (resp) {
+                if (pcoiFrame) {
+                    pcoiFrame.src = 'about:blank';
+                }
                 if (pcoiContainer) {
                     pcoiContainer.classList.add('d-none');
                 }
+                state.pcoiOrigin = '';
                 if (resp.ok && resp.retrySearch) {
-                    executeQuery(true);
+                    executeQuery(!!resp.overrideGranted);
+                } else if (!resp.ok) {
+                    showStatus('danger', resp.message || resp.errorCode || 'Unable to record PCOI viewlet outcome.');
                 }
             });
         });
@@ -395,14 +506,14 @@
             importBtn.addEventListener('click', function () {
                 postForm(root.getAttribute('data-import-url'), {
                     demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
-                    format: state.lastFormat,
-                    payload: state.lastPayload,
-                    overrideApplied: state.overrideApplied ? 'true' : 'false'
+                    resultHandle: state.lastResultHandle
                 }).then(function (resp) {
                     if (resp.ok) {
-                        showStatus('success', 'Imported OLIS result into chart and inbox (Lab #' + (resp.labNo || '') + ').');
+                        var labNum = (resp.imported && resp.imported.length > 0 && resp.imported[0].labNumber)
+                                ? resp.imported[0].labNumber : '';
+                        showStatus('success', 'Imported OLIS result into chart and inbox (Lab #' + labNum + ').');
                     } else {
-                        showStatus('danger', resp.error || 'Import failed.');
+                        showStatus('danger', resp.message || resp.errorCode || 'Import failed.');
                     }
                 });
             });
@@ -411,13 +522,12 @@
         if (pdfBtn) {
             pdfBtn.addEventListener('click', function () {
                 var pdfForm = el('olisPdfPostForm');
-                if (!pdfForm) {
+                if (!pdfForm || !state.lastResultHandle) {
                     return;
                 }
                 el('olisPdfDemographicNo').value = el('olisDemographicNo') ? el('olisDemographicNo').value : '';
+                el('olisPdfResultHandle').value = state.lastResultHandle;
                 el('olisPdfFormat').value = state.lastFormat;
-                el('olisPdfPayload').value = state.lastPayload;
-                el('olisPdfOverrideApplied').value = state.overrideApplied ? 'true' : 'false';
                 pdfForm.submit();
             });
         }

@@ -80,13 +80,6 @@
           class="io.github.carlos_emr.carlos.integration.olis.dao.OlisResultNomenclatureDao"
           lazy-init="true"/>
 
-    <bean id="pcoiFramePolicyResolver"
-          class="io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver"
-          lazy-init="true">
-        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
-        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
-    </bean>
-
     <bean id="olisAuditLogService"
           class="io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService"
           lazy-init="true">
@@ -115,6 +108,7 @@
         <constructor-arg ref="oneAccessGatewayClient"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="olisFhirConsentDetector"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
         <constructor-arg ref="olisClock"/>
     </bean>
 
@@ -220,6 +214,7 @@
           destroy-method="stop">
         <constructor-arg ref="olisFeatureAvailability"/>
         <constructor-arg ref="olisPollingOrchestrator"/>
+        <constructor-arg ref="olisConfigDao"/>
     </bean>
 
     <bean id="olisLabPdfComposer"

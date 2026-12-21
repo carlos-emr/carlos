@@ -61,7 +61,6 @@
       data-consent-context-url="${carlos:forHtmlAttribute(ctx)}/olis/consentContext"
       data-viewlet-attempt-url="${carlos:forHtmlAttribute(ctx)}/olis/viewletAttempt"
       data-viewlet-outcome-url="${carlos:forHtmlAttribute(ctx)}/olis/viewletOutcome"
-      data-oneid-connect-url="${carlos:forHtmlAttribute(ctx)}/oneId/connect?returnTo=olis_resume"
       data-can-import="${olisCanImport ? 'true' : 'false'}"
       data-demographic-no="${carlos:forHtmlAttribute(olisDemographicNo)}">
 
@@ -110,15 +109,16 @@
                 </div>
                 <div class="col-md-2">
                     <label for="olisBirthDate" class="form-label small mb-1"><fmt:message key="olis.search.label.birthDate"/></label>
-                    <input id="olisBirthDate" name="birthDate" type="date" class="form-control form-control-sm"/>
+                    <input id="olisBirthDate" name="birthDate" type="date" class="form-control form-control-sm"
+                           value="${carlos:forHtmlAttribute(olisPatientBirthDate)}"/>
                 </div>
                 <div class="col-md-3">
                     <label for="olisTransport" class="form-label small mb-1"><fmt:message key="olis.search.label.transport"/></label>
                     <select id="olisTransport" name="transport" class="form-select form-select-sm">
-                        <c:if test="${olisConfig.fhirEnabled}">
+                        <c:if test="${olisFhirEnabled}">
                             <option value="FHIR_R4"><fmt:message key="olis.search.transport.fhir"/></option>
                         </c:if>
-                        <c:if test="${olisConfig.hl7SoapEnabled}">
+                        <c:if test="${olisHl7SoapEnabled}">
                             <option value="HL7_SOAP"><fmt:message key="olis.search.transport.hl7"/></option>
                         </c:if>
                     </select>
@@ -153,6 +153,7 @@
                     <select id="olisAbnormalFlag" name="abnormalFlag" class="form-select form-select-sm">
                         <option value=""><fmt:message key="olis.search.abnormal.any"/></option>
                         <option value="AB"><fmt:message key="olis.search.abnormal.abnormal"/></option>
+                        <option value="CR"><fmt:message key="olis.search.abnormal.critical"/></option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -202,6 +203,7 @@
                     <label for="olisConsentBasis" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.basis"/></label>
                     <select id="olisConsentBasis" class="form-select form-select-sm">
                         <option value="PATIENT_EXPRESS"><fmt:message key="olis.search.consent.basis.express"/></option>
+                        <option value="SDM_EXPRESS"><fmt:message key="olis.search.consent.basis.sdm"/></option>
                         <option value="EMERGENCY"><fmt:message key="olis.search.consent.basis.emergency"/></option>
                     </select>
                 </div>
@@ -251,11 +253,15 @@
         </div>
     </section>
 
+    <form id="olisConnectOneIdForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/oneId/connect" class="d-none">
+        <input type="hidden" name="returnDestination" value="OLIS_RESUME"/>
+        <input type="hidden" name="returnTo" value="OLIS_RESUME"/>
+    </form>
+
     <form id="olisPdfPostForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/olis/pdf" target="_blank" class="d-none">
         <input type="hidden" name="demographicNo" id="olisPdfDemographicNo" value="${carlos:forHtmlAttribute(olisDemographicNo)}"/>
+        <input type="hidden" name="resultHandle" id="olisPdfResultHandle" value=""/>
         <input type="hidden" name="format" id="olisPdfFormat" value=""/>
-        <input type="hidden" name="payload" id="olisPdfPayload" value=""/>
-        <input type="hidden" name="overrideApplied" id="olisPdfOverrideApplied" value="false"/>
     </form>
 </main>
 </body>

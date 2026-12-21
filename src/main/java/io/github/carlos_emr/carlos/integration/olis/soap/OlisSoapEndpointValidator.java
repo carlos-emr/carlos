@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -53,9 +52,6 @@ public final class OlisSoapEndpointValidator {
      * @return URI normalized validated HTTPS URI
      * @throws OlisValidationException if the URL is null, malformed, non-HTTPS, or targets a forbidden host
      */
-    @SuppressFBWarnings(
-            value = "IMPROPER_UNICODE",
-            justification = "java.net.URI scheme/host components are ASCII-validated and restricted to https")
     public static URI validateEndpointUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             throw new OlisValidationException("OLIS SOAP endpoint URL must not be blank");
@@ -76,7 +72,8 @@ public final class OlisSoapEndpointValidator {
         } catch (URISyntaxException ex) {
             throw new OlisValidationException("OLIS SOAP endpoint URL is syntactically invalid", ex);
         }
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+        String scheme = uri.getScheme();
+        if (scheme == null || !"https".equals(scheme.toLowerCase(Locale.ROOT))) {
             throw new OlisValidationException("OLIS SOAP endpoint URL must use https scheme");
         }
         if (uri.getRawUserInfo() != null || uri.getRawFragment() != null) {
@@ -114,7 +111,7 @@ public final class OlisSoapEndpointValidator {
 
     /**
      * Checks whether a given {@link InetAddress} is loopback, link-local, site-local, private,
-     * multicast, or unspecified.
+     * multicast, reserved, benchmark, broadcast, or unspecified.
      *
      * @param addr InetAddress candidate IP address
      * @return boolean {@code true} if the address is forbidden for production outbound SOAP calls
@@ -131,9 +128,12 @@ public final class OlisSoapEndpointValidator {
         if (raw.length == 4) {
             int b0 = raw[0] & 0xFF;
             int b1 = raw[1] & 0xFF;
-            // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8,
-            // 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16
-            if (b0 == 0 || b0 == 10 || b0 == 127) {
+            int b2 = raw[2] & 0xFF;
+            int b3 = raw[3] & 0xFF;
+            // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8, 169.254.0.0/16,
+            // 172.16.0.0/12, 192.0.0.0/24 (IETF protocol assignments), 192.168.0.0/16,
+            // 198.18.0.0/15 (benchmarking), 240.0.0.0/4 (reserved), 255.255.255.255 (broadcast)
+            if (b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 240) {
                 return true;
             }
             if (b0 == 100 && (b1 >= 64 && b1 <= 127)) {
@@ -145,7 +145,16 @@ public final class OlisSoapEndpointValidator {
             if (b0 == 172 && (b1 >= 16 && b1 <= 31)) {
                 return true;
             }
-            return b0 == 192 && b1 == 168;
+            if (b0 == 192 && b1 == 0 && b2 == 0) {
+                return true;
+            }
+            if (b0 == 192 && b1 == 168) {
+                return true;
+            }
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) {
+                return true;
+            }
+            return b0 == 255 && b1 == 255 && b2 == 255 && b3 == 255;
         }
         if (raw.length == 16) {
             int b0 = raw[0] & 0xFF;
@@ -166,35 +175,101 @@ public final class OlisSoapEndpointValidator {
         if (normalized.startsWith("[") && normalized.endsWith("]")) {
             normalized = normalized.substring(1, normalized.length() - 1);
         }
+        while (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (normalized.isEmpty()) {
+            throw new OlisValidationException("OLIS SOAP endpoint URL must specify a host");
+        }
         if ("localhost".equals(normalized)
                 || normalized.endsWith(".localhost")
                 || normalized.endsWith(".local")
                 || normalized.endsWith(".internal")) {
             throw new OlisValidationException("OLIS SOAP endpoint host must not be a local or internal name");
         }
-        if (isIpLiteral(normalized)) {
-            try {
-                InetAddress parsed = InetAddress.getByName(normalized);
-                if (isForbiddenAddress(parsed)) {
-                    throw new OlisValidationException(
-                            "OLIS SOAP endpoint host must not target loopback, link-local, or private IP space");
-                }
-            } catch (UnknownHostException ex) {
-                throw new OlisValidationException("OLIS SOAP endpoint IP literal is invalid", ex);
-            }
+        if (normalized.indexOf(':') >= 0) {
+            validateIpLiteralAddress(normalized);
+            return;
+        }
+        if (isNonStandardNumericOrHexIpLiteral(normalized)) {
+            throw new OlisValidationException(
+                    "OLIS SOAP endpoint host must not use hex, octal, or non-standard numeric IP literals");
+        }
+        if (isDottedDecimalIpv4(normalized)) {
+            validateIpLiteralAddress(normalized);
         }
     }
 
-    private static boolean isIpLiteral(String host) {
-        if (host.indexOf(':') >= 0) {
+    private static void validateIpLiteralAddress(String literal) {
+        try {
+            InetAddress parsed = InetAddress.getByName(literal);
+            if (isForbiddenAddress(parsed)) {
+                throw new OlisValidationException(
+                        "OLIS SOAP endpoint host must not target loopback, link-local, or private IP space");
+            }
+        } catch (UnknownHostException ex) {
+            throw new OlisValidationException("OLIS SOAP endpoint IP literal is invalid", ex);
+        }
+    }
+
+    private static boolean isNonStandardNumericOrHexIpLiteral(String host) {
+        String[] labels = host.split("\\.", -1);
+        if (labels.length == 0) {
             return true;
         }
-        for (int i = 0; i < host.length(); i++) {
-            char ch = host.charAt(i);
-            if (!((ch >= '0' && ch <= '9') || ch == '.')) {
+        boolean allNumericOrHex = true;
+        boolean anyHexOrOctal = false;
+        for (String label : labels) {
+            if (label.isEmpty()) {
+                return true;
+            }
+            boolean isHex = label.startsWith("0x") && label.length() > 2 && isAllHexDigits(label.substring(2));
+            boolean isDigits = isAllAsciiDigits(label);
+            if (!isHex && !isDigits) {
+                allNumericOrHex = false;
+                break;
+            }
+            if (isHex || (isDigits && label.length() > 1 && label.startsWith("0"))) {
+                anyHexOrOctal = true;
+            }
+        }
+        if (!allNumericOrHex) {
+            return false;
+        }
+        return labels.length != 4 || anyHexOrOctal;
+    }
+
+    private static boolean isDottedDecimalIpv4(String host) {
+        String[] labels = host.split("\\.", -1);
+        if (labels.length != 4) {
+            return false;
+        }
+        for (String label : labels) {
+            if (label.isEmpty() || !isAllAsciiDigits(label)) {
                 return false;
             }
         }
-        return !host.isEmpty();
+        return true;
+    }
+
+    private static boolean isAllAsciiDigits(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return !value.isEmpty();
+    }
+
+    private static boolean isAllHexDigits(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            boolean hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            if (!hex) {
+                return false;
+            }
+        }
+        return !value.isEmpty();
     }
 }

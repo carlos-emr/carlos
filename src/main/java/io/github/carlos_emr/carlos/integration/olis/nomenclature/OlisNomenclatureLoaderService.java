@@ -138,8 +138,7 @@ public class OlisNomenclatureLoaderService {
      * @param actor               String audit provider number
      * @return OlisNomenclatureImportResult import summary
      */
-    @Transactional
-    public OlisNomenclatureImportResult importRequestNomenclatureInternal(
+    OlisNomenclatureImportResult importRequestNomenclatureInternal(
             byte[] payloadBytes, String nomenclatureVersion, String actor) {
         String version = validateVersion(nomenclatureVersion);
         String content = validateAndDecodeUtf8(payloadBytes);
@@ -200,8 +199,7 @@ public class OlisNomenclatureLoaderService {
      * @param actor               String audit provider number
      * @return OlisNomenclatureImportResult import summary
      */
-    @Transactional
-    public OlisNomenclatureImportResult importResultNomenclatureInternal(
+    OlisNomenclatureImportResult importResultNomenclatureInternal(
             byte[] payloadBytes, String nomenclatureVersion, String actor) {
         String version = validateVersion(nomenclatureVersion);
         String content = validateAndDecodeUtf8(payloadBytes);

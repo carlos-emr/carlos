@@ -45,9 +45,11 @@ import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
  * Coordinates OLIS consent-block override workflows across both provincial transports:
@@ -64,6 +66,9 @@ import java.util.Objects;
  * @since 2026-12-20
  */
 public class OlisConsentOverrideCoordinator {
+
+    /** Maximum freshness window for a server-recorded consent override to authorize query/import/PDF. */
+    public static final Duration DEFAULT_OVERRIDE_FRESHNESS = Duration.ofMinutes(60);
 
     private static final int MAX_REASON_LENGTH = 500;
 
@@ -84,7 +89,7 @@ public class OlisConsentOverrideCoordinator {
      */
     public OlisConsentOverrideCoordinator(
             ContextManagementService contextManagementService,
-            PcoiFramePolicyResolver framePolicyResolver,
+            @Qualifier("pcoiFramePolicyResolver") PcoiFramePolicyResolver framePolicyResolver,
             PcoiViewletLaunchResolver viewletLaunchResolver,
             PcoiViewletMessageParser viewletMessageParser,
             OlisAuditLogService auditLogService) {
@@ -312,6 +317,72 @@ public class OlisConsentOverrideCoordinator {
                 "HL7_INLINE_OVERRIDE",
                 null,
                 transactionLogId);
+    }
+
+    /**
+     * Records the terminal outcome of a FHIR R4 PCOI consent viewlet session in
+     * {@code olis_consent_override_log}. Only {@link DhdrConsentCodes.FinalOutcome#OVERRIDE_REPORTED}
+     * persists {@code decision = CONTINUE} with {@code pcoiOutcomeCode = OVERRIDE_REPORTED};
+     * all other outcomes persist {@code decision = CANCEL}.
+     *
+     * @param providerNo       String acting clinician provider number
+     * @param demographicNo    int chart demographic ID
+     * @param blockType        PcoiConsentCodes.BlockType block type encountered
+     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA legal basis
+     * @param reasonText       String clinician justification recorded when opening the viewlet
+     * @param outcome          DhdrConsentCodes.FinalOutcome classified viewlet outcome
+     * @param hubTopicHash     String SHA-256 hex digest of the closed CMS hub topic (nullable)
+     * @param transactionLogId Long associated OLIS transaction log ID (nullable)
+     * @return OlisConsentOverrideLog persisted audit row
+     */
+    public OlisConsentOverrideLog recordPcoiViewletOutcome(
+            String providerNo,
+            int demographicNo,
+            PcoiConsentCodes.BlockType blockType,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String reasonText,
+            DhdrConsentCodes.FinalOutcome outcome,
+            String hubTopicHash,
+            Long transactionLogId) {
+        Objects.requireNonNull(outcome, "outcome");
+        PcoiConsentCodes.BlockType safeBlockType = blockType != null
+                ? blockType : PcoiConsentCodes.BlockType.TEST_REQUEST_320;
+        PcoiConsentCodes.ConsentBasis safeBasis = consentBasis != null
+                ? consentBasis : PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS;
+        boolean overrideGranted = outcome == DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED;
+        PcoiConsentCodes.Decision decision = overrideGranted
+                ? PcoiConsentCodes.Decision.CONTINUE
+                : PcoiConsentCodes.Decision.CANCEL;
+        String safeReason = validateReason(decision, reasonText);
+        return persistOverrideAudit(
+                providerNo,
+                demographicNo,
+                OlisTransactionLog.Transport.FHIR_R4,
+                safeBlockType,
+                decision,
+                safeBasis,
+                safeReason,
+                outcome.name(),
+                hubTopicHash,
+                transactionLogId);
+    }
+
+    /**
+     * Verifies server-side that the acting clinician has a fresh, persisted {@code CONTINUE}
+     * override entry in {@code olis_consent_override_log} for the given patient and transport
+     * (requiring {@code pcoiOutcomeCode = OVERRIDE_REPORTED} for FHIR R4).
+     *
+     * @param providerNo    String acting clinician provider number
+     * @param demographicNo Integer chart demographic ID
+     * @param transport     OlisTransactionLog.Transport transport to verify, or {@code null} for either
+     * @return boolean {@code true} only when a verified active server override exists
+     */
+    public boolean hasVerifiedActiveOverride(
+            String providerNo,
+            Integer demographicNo,
+            OlisTransactionLog.Transport transport) {
+        return auditLogService.hasActiveConsentOverride(
+                providerNo, demographicNo, transport, DEFAULT_OVERRIDE_FRESHNESS);
     }
 
     /**

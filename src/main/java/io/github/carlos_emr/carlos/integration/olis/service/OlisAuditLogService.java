@@ -177,6 +177,63 @@ public class OlisAuditLogService {
         return alertEventDao.save(alert);
     }
 
+    /**
+     * Checks whether the acting clinician has a recent, server-recorded {@code CONTINUE} consent
+     * override entry for the target patient in {@code olis_consent_override_log}. For FHIR R4
+     * overrides, strictly requires {@code pcoiOutcomeCode = OVERRIDE_REPORTED} (merely launching
+     * the viewlet does not satisfy verification).
+     *
+     * @param providerNo      String acting clinician provider number
+     * @param demographicNo   Integer chart demographic ID
+     * @param transport       OlisTransactionLog.Transport required transport, or {@code null} for either
+     * @param freshnessWindow java.time.Duration maximum age of the override record
+     * @return boolean {@code true} only when a verified active server override exists
+     */
+    @Transactional(readOnly = true)
+    public boolean hasActiveConsentOverride(
+            String providerNo,
+            Integer demographicNo,
+            OlisTransactionLog.Transport transport,
+            java.time.Duration freshnessWindow) {
+        if (providerNo == null || providerNo.isBlank() || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        java.time.Duration window = (freshnessWindow == null || freshnessWindow.isNegative()
+                || freshnessWindow.isZero())
+                ? java.time.Duration.ofMinutes(60)
+                : freshnessWindow;
+        Instant since = clock.instant().minus(window);
+        String trimmedProvider = providerNo.trim();
+        if (transport == OlisTransactionLog.Transport.FHIR_R4) {
+            return consentOverrideLogDao.findLatestActiveOverride(
+                    trimmedProvider,
+                    demographicNo,
+                    OlisTransactionLog.Transport.FHIR_R4.name(),
+                    "OVERRIDE_REPORTED",
+                    since).isPresent();
+        }
+        if (transport == OlisTransactionLog.Transport.HL7_SOAP) {
+            return consentOverrideLogDao.findLatestActiveOverride(
+                    trimmedProvider,
+                    demographicNo,
+                    OlisTransactionLog.Transport.HL7_SOAP.name(),
+                    null,
+                    since).isPresent();
+        }
+        return consentOverrideLogDao.findLatestActiveOverride(
+                        trimmedProvider,
+                        demographicNo,
+                        OlisTransactionLog.Transport.HL7_SOAP.name(),
+                        null,
+                        since).isPresent()
+                || consentOverrideLogDao.findLatestActiveOverride(
+                        trimmedProvider,
+                        demographicNo,
+                        OlisTransactionLog.Transport.FHIR_R4.name(),
+                        "OVERRIDE_REPORTED",
+                        since).isPresent();
+    }
+
     private static String defaultActor(String actor) {
         return (actor == null || actor.isBlank()) ? "SYSTEM" : stripControls(actor.trim());
     }

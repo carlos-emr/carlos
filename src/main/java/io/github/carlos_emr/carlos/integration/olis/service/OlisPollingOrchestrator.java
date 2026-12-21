@@ -44,6 +44,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import org.apache.logging.log4j.Logger;
@@ -224,8 +225,11 @@ public class OlisPollingOrchestrator {
 
         OlisConfig config = requiresNewTx.execute(status -> configDao.findSingleton().orElse(null));
         if (config == null || !config.isEnabled() || !config.isHl7SoapEnabled()) {
-            return recordTerminalRun(triggerType, safeActor, startedAt, OlisPollRun.RunStatus.DISABLED,
-                    0, 0, 0, 0, 0, null, "OLIS HL7 SOAP polling is disabled");
+            if (triggerType == OlisPollRun.TriggerType.MANUAL) {
+                return recordTerminalRun(triggerType, safeActor, startedAt, OlisPollRun.RunStatus.DISABLED,
+                        0, 0, 0, 0, 0, null, "OLIS HL7 SOAP polling is disabled");
+            }
+            return null;
         }
 
         String leaseOwner = nodeId + ":" + UUID.randomUUID();
@@ -361,7 +365,10 @@ public class OlisPollingOrchestrator {
             Instant windowStart,
             Instant windowEnd,
             String continuationPointer) {
-        if (OlisProviderPollState.SCOPE_FACILITY_Z06.equalsIgnoreCase(target.getScopeType())) {
+        String normalizedScope = target.getScopeType() == null
+                ? ""
+                : target.getScopeType().trim().toUpperCase(Locale.ROOT);
+        if (OlisProviderPollState.SCOPE_FACILITY_Z06.equals(normalizedScope)) {
             return OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z06)
                     .facilityId(target.getLicenseNumber())
                     .startTimestamp(windowStart)
@@ -378,11 +385,12 @@ public class OlisPollingOrchestrator {
     }
 
     private void markTargetFailed(Long targetId, String errorCategory, String actor) {
+        String safeCategory = sanitizeErrorCategory(errorCategory);
         requiresNewTx.executeWithoutResult(status -> {
             OlisProviderPollState fresh = pollStateDao.find(targetId);
             if (fresh != null) {
                 fresh.setLastRunStatus("FAILED");
-                fresh.setLastErrorCategory(errorCategory);
+                fresh.setLastErrorCategory(safeCategory);
                 fresh.setLastUpdateUser(actor);
                 fresh.setLastUpdateDate(clock.instant());
                 pollStateDao.saveOrUpdate(fresh);
@@ -393,6 +401,7 @@ public class OlisPollingOrchestrator {
     private void updateHealthAndEmitAlerts(
             OlisPollRun.RunStatus finalStatus, String errorCategory, String actor) {
         Instant now = clock.instant();
+        String safeCategory = sanitizeErrorCategory(errorCategory);
         AlertDecision decision = requiresNewTx.execute(status -> {
             OlisConfig cfg = configDao.findSingletonForUpdate().orElse(null);
             if (cfg == null) {
@@ -410,14 +419,14 @@ public class OlisPollingOrchestrator {
             int nextCount = cfg.getConsecutiveFailureCount() + 1;
             cfg.setConsecutiveFailureCount(nextCount);
             cfg.setLastFailureAt(now);
-            cfg.setLastFailureCategory(errorCategory);
+            cfg.setLastFailureCategory(safeCategory);
             cfg.setLastUpdateUser(actor);
             cfg.setLastUpdateDate(now);
             configDao.saveOrUpdate(cfg);
 
             int threshold = Math.max(1, cfg.getOutageAlertThreshold());
             if (nextCount >= threshold) {
-                OlisAlertEvent.AlertType alertType = mapAlertType(errorCategory);
+                OlisAlertEvent.AlertType alertType = mapAlertType(safeCategory);
                 OlisAlertEvent.Severity severity = (alertType == OlisAlertEvent.AlertType.TLS_OR_SIGNATURE_ERROR
                         || alertType == OlisAlertEvent.AlertType.AUTH_FAILURE
                         || nextCount >= threshold)
@@ -433,7 +442,7 @@ public class OlisPollingOrchestrator {
                     decision.type(),
                     decision.severity(),
                     "OLIS polling consecutive failures reached " + decision.consecutiveFailures()
-                            + " (category=" + (errorCategory != null ? errorCategory : "POLL_FAILURE") + ")",
+                            + " (category=" + (safeCategory != null ? safeCategory : "POLL_FAILURE") + ")",
                     actor);
         }
     }
@@ -463,6 +472,8 @@ public class OlisPollingOrchestrator {
             String errorSummary,
             String actor) {
         Instant completedAt = clock.instant();
+        String safeCategory = sanitizeErrorCategory(errorCategory);
+        String safeSummary = sanitizeErrorSummary(errorSummary);
         return requiresNewTx.execute(txStatus -> {
             run.setCompletedAt(completedAt);
             run.setStatus(status.name());
@@ -471,8 +482,8 @@ public class OlisPollingOrchestrator {
             run.setReportsIngested(reportsIngested);
             run.setReportsDuplicate(reportsDuplicate);
             run.setTargetsFailed(targetsFailed);
-            run.setErrorCategory(errorCategory);
-            run.setErrorSummary(errorSummary);
+            run.setErrorCategory(safeCategory);
+            run.setErrorSummary(safeSummary);
             run.setLastUpdateUser(actor);
             run.setLastUpdateDate(completedAt);
             return pollRunDao.saveOrUpdate(run);
@@ -492,6 +503,8 @@ public class OlisPollingOrchestrator {
             String errorCategory,
             String errorSummary) {
         Instant now = clock.instant();
+        String safeCategory = sanitizeErrorCategory(errorCategory);
+        String safeSummary = sanitizeErrorSummary(errorSummary);
         return requiresNewTx.execute(txStatus -> {
             OlisPollRun run = new OlisPollRun();
             run.setTriggerType(triggerType.name());
@@ -504,8 +517,8 @@ public class OlisPollingOrchestrator {
             run.setReportsIngested(reportsIngested);
             run.setReportsDuplicate(reportsDuplicate);
             run.setTargetsFailed(targetsFailed);
-            run.setErrorCategory(errorCategory);
-            run.setErrorSummary(errorSummary);
+            run.setErrorCategory(safeCategory);
+            run.setErrorSummary(safeSummary);
             run.setLastUpdateUser(actor);
             run.setLastUpdateDate(now);
             return pollRunDao.saveOrUpdate(run);
@@ -534,15 +547,50 @@ public class OlisPollingOrchestrator {
         if (status == OlisPollRun.RunStatus.SUCCESS) {
             return null;
         }
-        return "Polling completed with status " + status.name()
-                + (lastErrorCategory != null ? " (" + lastErrorCategory + ")" : "");
+        String safeCategory = sanitizeErrorCategory(lastErrorCategory);
+        return sanitizeErrorSummary("Polling completed with status " + status.name()
+                + (safeCategory != null ? " (" + safeCategory + ")" : ""));
     }
 
     private static String resolveErrorCategory(RuntimeException ex) {
         if (ex instanceof OlisTransportException tex && tex.getErrorCategory() != null) {
-            return tex.getErrorCategory();
+            String safe = sanitizeErrorCategory(tex.getErrorCategory());
+            if (safe != null) {
+                return safe;
+            }
         }
         return "POLL_TARGET_FAILURE";
+    }
+
+    private static String sanitizeErrorCategory(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        StringBuilder sb = new StringBuilder(Math.min(trimmed.length(), 64));
+        for (int i = 0; i < trimmed.length() && sb.length() < 64; i++) {
+            char ch = trimmed.charAt(i);
+            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                    || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.' || ch == ':') {
+                sb.append(ch);
+            }
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    private static String sanitizeErrorSummary(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), 255));
+        for (int i = 0; i < raw.length() && sb.length() < 255; i++) {
+            char ch = raw.charAt(i);
+            if (ch >= 0x20 && ch != 0x7F) {
+                sb.append(ch);
+            }
+        }
+        String cleaned = sb.toString().trim();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     private static OlisAlertEvent.AlertType mapAlertType(String errorCategory) {

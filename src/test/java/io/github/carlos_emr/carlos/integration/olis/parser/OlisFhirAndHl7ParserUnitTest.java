@@ -27,9 +27,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.SourceTransport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
@@ -141,6 +143,12 @@ class OlisFhirAndHl7ParserUnitTest {
                   "resource": {
                     "resourceType": "ServiceRequest",
                     "id": "sr-1",
+                    "extension": [
+                      {
+                        "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-test-request-level-block",
+                        "valueBoolean": false
+                      }
+                    ],
                     "requisition": {"value": "FAKE-PGN-2026-01"},
                     "identifier": [{"type": {"coding": [{"code": "FILL"}]}, "value": "FAKE-FILL-2026-01"}],
                     "code": {"coding": [{"system": "http://loinc.org", "code": "TR10400-1", "display": "Urine Culture"}]},
@@ -473,5 +481,224 @@ class OlisFhirAndHl7ParserUnitTest {
                 .isEqualTo("A|B^C&D~E\\F\\<br />Line2");
         assertThat(OlisHl7EscapeCodec.escapeText("A|B^C&D~E\\F\nLine2"))
                 .isEqualTo("A\\F\\B\\S\\C\\T\\D\\R\\E\\E\\F\\.br\\Line2");
+    }
+
+    @Test
+    void shouldClearBlockedMetadataAndPropagateErr920And320_whenParsingHl7WithoutOverride() {
+        String err920Message = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||RSP^K11|FAKE-ERR-920|P|2.5.1",
+                "MSA|AA|FAKE-QRY-920",
+                "ERR|||920^Patient consent directive blocks all lab results|W",
+                "QAK|FAKE-QRY-920|OK|Z01",
+                "PID|1||9999999910^^^ON^JHN^AB||FAKE-BLK920^FAKE-PT||19840101|F",
+                "ORC|RE|FAKE-P920|FAKE-F920|FAKE-PGN-920",
+                "OBR|1|FAKE-P920|FAKE-F920|TR10101-1^CBC^LN|||202612200900||||||||||||||||||F",
+                "OBX|1|NM|2823-3^Potassium^LN|1|6.8|mmol/L|3.5-5.1|HH|||F");
+
+        OlisHl7v251ResponseParser parser = new OlisHl7v251ResponseParser();
+        OlisHl7v251ResponseParser.OlisHl7ParseResult parsed920 = parser.parse(err920Message);
+
+        assertThat(parsed920.reports()).hasSize(1);
+        OlisNormalizedReport report920 = parsed920.reports().get(0);
+        assertThat(report920.patient().patientLevelBlocked()).isTrue();
+        assertThat(report920.containsBlockedData()).isTrue();
+        ObservationRecord obs920 = report920.testRequests().get(0).observations().get(0);
+        assertThat(obs920.blocked()).isTrue();
+        assertThat(obs920.value()).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+        assertThat(obs920.units()).isEmpty();
+        assertThat(obs920.referenceRange()).isEmpty();
+        assertThat(obs920.abnormalFlag()).isEmpty();
+
+        String err320Message = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||RSP^K11|FAKE-ERR-320|P|2.5.1",
+                "MSA|AA|FAKE-QRY-320",
+                "ERR|||320^Test request blocked by consent directive|W",
+                "QAK|FAKE-QRY-320|OK|Z01",
+                "PID|1||9999999911^^^ON^JHN^AB||FAKE-BLK320^FAKE-PT||19840101|F",
+                "ORC|RE|FAKE-P320|FAKE-F320|FAKE-PGN-320",
+                "OBR|1|FAKE-P320|FAKE-F320|TR10101-1^CBC^LN|||202612200900||||||||||||||||||F",
+                "OBX|1|NM|2823-3^Potassium^LN|1|5.9|mmol/L|3.5-5.1|H|||F",
+                "ZBX|1|1|Y|N");
+
+        OlisNormalizedReport report320 = parser.parse(err320Message).reports().get(0);
+        assertThat(report320.containsBlockedData()).isTrue();
+        ObservationRecord obs320 = report320.testRequests().get(0).observations().get(0);
+        assertThat(obs320.value()).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+        assertThat(obs320.units()).isEmpty();
+        assertThat(obs320.referenceRange()).isEmpty();
+        assertThat(obs320.abnormalFlag()).isEmpty();
+    }
+
+    @Test
+    void shouldPreventStackOverflow_whenHl7ContainsCyclicZbxParentReferences() {
+        String cyclicEr7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|FAKE-CYC-1|P|2.5.1",
+                "PID|1||9999999912^^^ON^JHN^AB||FAKE-CYC^FAKE-PT||19840101|F",
+                "ORC|RE|FAKE-PC|FAKE-FC|FAKE-PGN-CYC",
+                "OBR|1|FAKE-PC|FAKE-FC|TR20010-5^Culture^LN|||202612200900||||||||||||||||||F",
+                "OBX|1|ST|630-4^Organism A^LN|1|FAKE-ORG-A||||||F",
+                "ZBX|1|1|N|N||2",
+                "OBX|2|ST|18864-9^Susceptibility B^LN|2|Resistant||||||F",
+                "ZBX|2|2|N|N||1");
+
+        OlisNormalizedReport report = new OlisHl7v251ResponseParser().parseSingleReport(cyclicEr7);
+
+        assertThat(report.testRequests()).hasSize(1);
+        assertThat(report.testRequests().get(0).observations()).isNotEmpty();
+    }
+
+    @Test
+    void shouldMapMultiServiceRequestObservationsAndPropagateOperationOutcome320_whenGranularExtensionOmitted() {
+        String multiSrJson = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "fullUrl": "urn:uuid:oo-320-only",
+                      "resource": {
+                        "resourceType": "OperationOutcome",
+                        "issue": [
+                          {
+                            "severity": "warning",
+                            "code": "suppressed",
+                            "details": {
+                              "coding": [{"code": "320"}],
+                              "text": "Test request consent block 320"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:pt-multi",
+                      "resource": {
+                        "resourceType": "Patient",
+                        "id": "pt-multi",
+                        "identifier": [{"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn", "value": "9999999913"}],
+                        "name": [{"family": "FAKE-MULTI", "given": ["FAKE-PT"]}],
+                        "birthDate": "1982-02-02",
+                        "gender": "female"
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:sr-1",
+                      "resource": {
+                        "resourceType": "ServiceRequest",
+                        "id": "sr-1",
+                        "status": "completed",
+                        "intent": "order",
+                        "code": {"coding": [{"system": "https://fhir.infoway-inforoute.ca/CodeSystem/olistr", "code": "TR10001-1", "display": "Glucose Panel"}]},
+                        "subject": {"reference": "Patient/pt-multi"}
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:sr-2",
+                      "resource": {
+                        "resourceType": "ServiceRequest",
+                        "id": "sr-2",
+                        "status": "completed",
+                        "intent": "order",
+                        "code": {"coding": [{"system": "https://fhir.infoway-inforoute.ca/CodeSystem/olistr", "code": "TR10002-2", "display": "Electrolytes Panel"}]},
+                        "subject": {"reference": "Patient/pt-multi"}
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:obs-sr1",
+                      "resource": {
+                        "resourceType": "Observation",
+                        "id": "obs-sr1",
+                        "status": "final",
+                        "basedOn": [{"reference": "ServiceRequest/sr-1"}],
+                        "code": {"coding": [{"system": "http://loinc.org", "code": "14749-6", "display": "Glucose"}]},
+                        "valueQuantity": {"value": 8.2, "unit": "mmol/L"},
+                        "referenceRange": [{"text": "3.6 - 6.0"}],
+                        "interpretation": [{"coding": [{"code": "H"}]}]
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:obs-sr2",
+                      "resource": {
+                        "resourceType": "Observation",
+                        "id": "obs-sr2",
+                        "status": "final",
+                        "basedOn": [{"reference": "ServiceRequest/sr-2"}],
+                        "code": {"coding": [{"system": "http://loinc.org", "code": "2823-3", "display": "Potassium"}]},
+                        "valueQuantity": {"value": 6.5, "unit": "mmol/L"},
+                        "referenceRange": [{"text": "3.5 - 5.1"}],
+                        "interpretation": [{"coding": [{"code": "HH"}]}]
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:dr-multi",
+                      "resource": {
+                        "resourceType": "DiagnosticReport",
+                        "id": "dr-multi",
+                        "status": "final",
+                        "subject": {"reference": "Patient/pt-multi"},
+                        "basedOn": [{"reference": "ServiceRequest/sr-1"}, {"reference": "ServiceRequest/sr-2"}],
+                        "result": [{"reference": "Observation/obs-sr1"}, {"reference": "Observation/obs-sr2"}]
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        OlisFhirBundleParser.OlisFhirBundleParseResult parsed = new OlisFhirBundleParser().parseJson(multiSrJson);
+        assertThat(parsed.reports()).hasSize(1);
+
+        OlisNormalizedReport report = parsed.reports().get(0);
+        assertThat(report.containsBlockedData()).isTrue();
+        assertThat(report.testRequests()).hasSize(2);
+        assertThat(report.testRequests().get(0).requestCode()).isEqualTo("TR10001-1");
+        assertThat(report.testRequests().get(0).observations()).hasSize(1);
+        assertThat(report.testRequests().get(0).observations().get(0).observationCode()).isEqualTo("14749-6");
+        assertThat(report.testRequests().get(1).requestCode()).isEqualTo("TR10002-2");
+        assertThat(report.testRequests().get(1).observations()).hasSize(1);
+        assertThat(report.testRequests().get(1).observations().get(0).observationCode()).isEqualTo("2823-3");
+
+        for (TestRequestRecord req : report.testRequests()) {
+            assertThat(req.testRequestBlocked()).isTrue();
+            for (ObservationRecord obs : req.observations()) {
+                assertThat(obs.blocked()).isTrue();
+                assertThat(obs.value()).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+                assertThat(obs.units()).isEmpty();
+                assertThat(obs.referenceRange()).isEmpty();
+                assertThat(obs.abnormalFlag()).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void shouldOmitRawHl7MessageFromJsonAndRedactPhiInToString_forNormalizedReport() throws Exception {
+        String rawEr7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|FAKE-JSON-1|P|2.5.1",
+                "PID|1||9999999914^^^ON^JHN^AB||FAKE-SECRET-LAST^FAKE-SECRET-FIRST||19830303|F",
+                "ORC|RE|FAKE-PJ|FAKE-FJ|FAKE-PGN-JSON",
+                "OBR|1|FAKE-PJ|FAKE-FJ|TR10101-1^CBC^LN|||202612200900||||||||||||||||||F",
+                "OBX|1|NM|718-7^Hemoglobin^LN|1|FAKE-VAL-999|g/L|120-160|N|||F");
+
+        OlisNormalizedReport report = new OlisHl7v251ResponseParser().parseSingleReport(rawEr7);
+        assertThat(report.rawHl7Message()).contains("FAKE-SECRET-LAST");
+
+        String serializedJson = new ObjectMapper().writeValueAsString(report);
+        assertThat(serializedJson).doesNotContain("rawHl7Message");
+        assertThat(serializedJson).doesNotContain("MSH|^~\\&");
+
+        PatientSnapshot patient = report.patient();
+        ObservationRecord obs = report.testRequests().get(0).observations().get(0);
+        assertThat(report.toString())
+                .doesNotContain("9999999914")
+                .doesNotContain("FAKE-SECRET-LAST")
+                .doesNotContain("FAKE-VAL-999")
+                .doesNotContain("MSH|^~\\&");
+        assertThat(patient.toString())
+                .doesNotContain("9999999914")
+                .doesNotContain("FAKE-SECRET-LAST")
+                .doesNotContain("FAKE-SECRET-FIRST")
+                .doesNotContain("1983-03-03");
+        assertThat(obs.toString())
+                .contains("718-7")
+                .doesNotContain("FAKE-VAL-999");
     }
 }

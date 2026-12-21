@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.DataFormatException;
 import ca.uhn.fhir.parser.IParser;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
@@ -43,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 import org.hl7.fhir.r4.model.Annotation;
 import org.hl7.fhir.r4.model.BooleanType;
@@ -421,6 +424,7 @@ public class OlisFhirBundleParser {
 
         // Extract top-level observations referenced by DiagnosticReport.result
         List<ObservationRecord> allObservations = new ArrayList<>();
+        List<Observation> resolvedObservations = new ArrayList<>();
         int obsSeq = 0;
         for (Reference obsRef : report.getResult()) {
             Observation obs = resolve(obsRef, Observation.class, localIndex);
@@ -432,6 +436,7 @@ public class OlisFhirBundleParser {
             ObservationRecord rec = parseObservation(
                     obs, localIndex, String.valueOf(obsSeq), visited, 0, bundleConsent.blocked920());
             allObservations.add(rec);
+            resolvedObservations.add(obs);
             if (rec.blocked() || hasBlockedChild(rec.childObservations())) {
                 anyBlocked = true;
             }
@@ -451,6 +456,52 @@ public class OlisFhirBundleParser {
         }
 
         if (!serviceRequests.isEmpty()) {
+            Map<ServiceRequest, Integer> srIndexByIdentity = new IdentityHashMap<>();
+            Map<String, Integer> srIndexById = new HashMap<>();
+            List<List<ObservationRecord>> obsBuckets = new ArrayList<>(serviceRequests.size());
+            boolean anyGranularSrBlockExtension = false;
+            for (int idx = 0; idx < serviceRequests.size(); idx++) {
+                ServiceRequest sr = serviceRequests.get(idx);
+                srIndexByIdentity.put(sr, idx);
+                String srId = safeId(sr);
+                if (!srId.isEmpty()) {
+                    srIndexById.putIfAbsent(srId, idx);
+                }
+                obsBuckets.add(new ArrayList<>());
+                if (hasGranularBlockExtension(sr)) {
+                    anyGranularSrBlockExtension = true;
+                }
+            }
+            for (int i = 0; i < resolvedObservations.size(); i++) {
+                Observation rawObs = resolvedObservations.get(i);
+                ObservationRecord rec = allObservations.get(i);
+                Set<Integer> matchedBuckets = new LinkedHashSet<>();
+                if (rawObs.hasBasedOn()) {
+                    for (Reference basedOnRef : rawObs.getBasedOn()) {
+                        ServiceRequest targetSr = resolve(basedOnRef, ServiceRequest.class, localIndex);
+                        if (targetSr != null) {
+                            Integer idx = srIndexByIdentity.get(targetSr);
+                            if (idx == null) {
+                                String targetId = safeId(targetSr);
+                                if (!targetId.isEmpty()) {
+                                    idx = srIndexById.get(targetId);
+                                }
+                            }
+                            if (idx != null) {
+                                matchedBuckets.add(idx);
+                            }
+                        }
+                    }
+                }
+                if (matchedBuckets.isEmpty()) {
+                    obsBuckets.get(0).add(rec);
+                } else {
+                    for (Integer bucketIdx : matchedBuckets) {
+                        obsBuckets.get(bucketIdx).add(rec);
+                    }
+                }
+            }
+
             for (int idx = 0; idx < serviceRequests.size(); idx++) {
                 ServiceRequest sr = serviceRequests.get(idx);
                 if (placerGroupNumber.isEmpty() && sr.hasRequisition() && sr.getRequisition().hasValue()) {
@@ -478,7 +529,8 @@ public class OlisFhirBundleParser {
                         orderingProvider = toPractitionerInfo(reqPrac);
                     }
                 }
-                boolean srBlocked = hasTestRequestLevelBlock(sr);
+                boolean srBlocked = hasTestRequestLevelBlock(sr)
+                        || (bundleConsent.blocked320() && !anyGranularSrBlockExtension);
                 if (srBlocked) {
                     anyBlocked = true;
                     if (warningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
@@ -498,8 +550,8 @@ public class OlisFhirBundleParser {
                 String reqSystem = extractCodingSystem(sr.getCode());
                 String reqName = enrichRequestName(reqCode, extractConceptDisplay(sr.getCode()));
                 List<String> reqNotes = extractAnnotations(sr.getNote());
-                List<ObservationRecord> assignedObs = idx == 0 ? allObservations : List.of();
-                if (srBlocked && !assignedObs.isEmpty()) {
+                List<ObservationRecord> assignedObs = obsBuckets.get(idx);
+                if ((srBlocked || patientSnapshot.patientLevelBlocked()) && !assignedObs.isEmpty()) {
                     assignedObs = markBlockedRecursive(assignedObs);
                 }
                 testRequests.add(new TestRequestRecord(
@@ -525,7 +577,8 @@ public class OlisFhirBundleParser {
             String reqSystem = extractCodingSystem(report.getCode());
             String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
             boolean reqBlocked = bundleConsent.blocked320();
-            List<ObservationRecord> obsList = reqBlocked ? markBlockedRecursive(allObservations) : allObservations;
+            List<ObservationRecord> obsList = (reqBlocked || patientSnapshot.patientLevelBlocked())
+                    ? markBlockedRecursive(allObservations) : allObservations;
             testRequests.add(new TestRequestRecord(
                     reqCode,
                     reqName,
@@ -667,19 +720,19 @@ public class OlisFhirBundleParser {
         } else if (obs.hasDataAbsentReason()) {
             valueType = "ST";
             String darCode = extractCodingCode(obs.getDataAbsentReason());
-            if ("masked".equalsIgnoreCase(darCode)) {
+            if ("masked".equals(darCode.trim().toLowerCase(Locale.ROOT))) {
                 blocked = true;
             }
             value = blocked ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER
                     : extractConceptDisplay(obs.getDataAbsentReason());
         }
 
+        String refRange = blocked ? "" : extractReferenceRange(obs);
+        String abnormalFlag = blocked ? "" : extractInterpretationFlag(obs);
         if (blocked) {
             value = OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
+            units = "";
         }
-
-        String refRange = extractReferenceRange(obs);
-        String abnormalFlag = extractInterpretationFlag(obs);
         String obsTime = extractObservationTimestamp(obs);
         String perfLab = extractObservationPerformerName(obs, localIndex);
         List<String> notes = blocked ? List.of() : extractAnnotations(obs.getNote());
@@ -860,7 +913,7 @@ public class OlisFhirBundleParser {
             out.add(new ObservationRecord(
                     obs.observationCode(), obs.observationName(), obs.codingSystem(),
                     obs.subId(), obs.valueType(), OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER,
-                    obs.units(), obs.referenceRange(), obs.abnormalFlag(), obs.resultStatus(),
+                    "", "", "", obs.resultStatus(),
                     obs.observationTimestamp(), obs.performingLabName(), true, false,
                     markBlockedRecursive(obs.childObservations()), List.of()));
         }
@@ -871,6 +924,21 @@ public class OlisFhirBundleParser {
         for (ObservationRecord obs : list) {
             if (obs.blocked() || hasBlockedChild(obs.childObservations())) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasGranularBlockExtension(ServiceRequest sr) {
+        if (sr == null || !sr.hasExtension()) {
+            return false;
+        }
+        for (Extension ext : sr.getExtension()) {
+            if (ext != null && ext.hasUrl()) {
+                String url = ext.getUrl().toLowerCase(Locale.ROOT);
+                if (url.contains("block") && ext.getValue() instanceof BooleanType) {
+                    return true;
+                }
             }
         }
         return false;
@@ -907,7 +975,7 @@ public class OlisFhirBundleParser {
         }
         if (obs.hasDataAbsentReason()) {
             String code = extractCodingCode(obs.getDataAbsentReason());
-            return "masked".equalsIgnoreCase(code);
+            return "masked".equals(code.trim().toLowerCase(Locale.ROOT));
         }
         return false;
     }
@@ -1292,6 +1360,9 @@ public class OlisFhirBundleParser {
         }
     }
 
+    @SuppressFBWarnings(
+            value = "XXE_XMLREADER",
+            justification = "Hardened SAXParserFactory disables DOCTYPE, external entities, and external DTD/schema access")
     private static void enforceHardenedXml(String xmlPayload) {
         try {
             SAXParserFactory spf = SAXParserFactory.newInstance();
@@ -1302,7 +1373,10 @@ public class OlisFhirBundleParser {
             spf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             spf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             spf.setXIncludeAware(false);
-            XMLReader reader = spf.newSAXParser().getXMLReader();
+            SAXParser parser = spf.newSAXParser();
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            XMLReader reader = parser.getXMLReader();
             reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             reader.setFeature("http://xml.org/sax/features/external-general-entities", false);
             reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);

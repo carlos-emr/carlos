@@ -24,29 +24,40 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
+import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 /**
  * {@code POST olis/import}: imports selected OLIS FHIR R4 or HL7 v2.5.1 result(s) into the
  * patient chart and clinician inbox via {@link OlisInboxIngestionService} ({@code _lab w}).
+ *
+ * <p>Never trusts client-supplied {@code overrideApplied=true} or forged HL7 {@code ZPD}/{@code ZBX}
+ * override markers; every override must be backed by an active server-recorded
+ * {@code olis_consent_override_log} entry verified via {@link OlisConsentOverrideCoordinator}.</p>
  *
  * @since 2026-12-20
  */
@@ -59,6 +70,7 @@ public class ImportOlisResult2Action extends ActionSupport {
     private final transient OlisConfigDao configDao;
     private final transient OlisInboxIngestionService ingestionService;
     private final transient OlisHl7v251ResponseParser hl7Parser;
+    private final transient OlisConsentOverrideCoordinator consentCoordinator;
 
     /**
      * Constructs the OLIS result import action.
@@ -68,22 +80,26 @@ public class ImportOlisResult2Action extends ActionSupport {
      * @param configDao           OlisConfigDao singleton OLIS config DAO
      * @param ingestionService    OlisInboxIngestionService OSCAR 19 inbox ingestion service
      * @param hl7Parser           OlisHl7v251ResponseParser HL7 v2.5.1 parser
+     * @param consentCoordinator  OlisConsentOverrideCoordinator server-side consent override verifier
      */
     public ImportOlisResult2Action(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
             OlisConfigDao configDao,
             OlisInboxIngestionService ingestionService,
-            OlisHl7v251ResponseParser hl7Parser) {
+            OlisHl7v251ResponseParser hl7Parser,
+            OlisConsentOverrideCoordinator consentCoordinator) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.ingestionService = Objects.requireNonNull(ingestionService, "ingestionService");
         this.hl7Parser = Objects.requireNonNull(hl7Parser, "hl7Parser");
+        this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
     }
 
     /**
-     * Persists posted FHIR or HL7 OLIS lab result(s) into the patient chart and clinician inbox.
+     * Persists session-referenced or posted FHIR/HL7 OLIS lab result(s) into the patient chart and
+     * clinician inbox after verifying any consent override server-side.
      *
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
@@ -114,28 +130,79 @@ public class ImportOlisResult2Action extends ActionSupport {
             return NONE;
         }
 
+        String resultHandle = request.getParameter("resultHandle");
         String payload = request.getParameter("payload");
         String format = request.getParameter("format");
-        boolean overrideApplied = Boolean.parseBoolean(request.getParameter("overrideApplied"));
+        boolean clientRequestedOverride = Boolean.parseBoolean(request.getParameter("overrideApplied"));
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-
-        if (payload == null || payload.isBlank()) {
-            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false, "errorCode", "EMPTY_PAYLOAD"));
-            return NONE;
-        }
 
         try {
             List<OlisIngestionResult> results;
-            if ("HL7".equalsIgnoreCase(format)) {
-                OlisNormalizedReport parsed = hl7Parser.parseSingleReport(payload);
-                OlisNormalizedReport effective = overrideApplied ? parsed.withOverrideApplied(true) : parsed;
-                results = List.of(ingestionService.ingestNormalizedReport(
-                        effective, demographicNo, providerNo, providerNo));
+            if (resultHandle != null && !resultHandle.isBlank()) {
+                Optional<OlisSearchSessionStore.StoredSearchResult> storedOpt = OlisSearchSessionStore.lookupResult(
+                        request.getSession(false), resultHandle, providerNo, demographicNo, Instant.now());
+                if (storedOpt.isEmpty()) {
+                    OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                            Map.of("ok", false,
+                                    "errorCode", "INVALID_RESULT_HANDLE",
+                                    "message", "Search result session expired or invalid; please re-run the OLIS query."));
+                    return NONE;
+                }
+                OlisSearchSessionStore.StoredSearchResult stored = storedOpt.get();
+                boolean needsOverride = clientRequestedOverride || stored.overrideVerified();
+                boolean verifiedOverride = false;
+                if (needsOverride) {
+                    verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+                            providerNo, demographicNo, stored.transport());
+                    if (!verifiedOverride) {
+                        writeOverrideDenied(response);
+                        return NONE;
+                    }
+                }
+                results = new ArrayList<>(stored.reports().size());
+                for (OlisNormalizedReport report : stored.reports()) {
+                    OlisNormalizedReport safeReport = report.withOverrideApplied(verifiedOverride);
+                    results.add(ingestionService.ingestNormalizedReport(
+                            safeReport, demographicNo, providerNo, providerNo));
+                }
             } else {
-                boolean isXml = "FHIR_XML".equalsIgnoreCase(format) || payload.trim().startsWith("<");
-                results = ingestionService.ingestFhirBundle(
-                        payload, isXml, demographicNo, providerNo, overrideApplied, providerNo);
+                if (payload == null || payload.isBlank()) {
+                    OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                            Map.of("ok", false,
+                                    "errorCode", "EMPTY_PAYLOAD",
+                                    "message", "An OLIS result handle or payload is required."));
+                    return NONE;
+                }
+                String normalizedFormat = format == null ? "" : format.trim().toUpperCase(Locale.ROOT);
+                if ("HL7".equals(normalizedFormat)) {
+                    OlisNormalizedReport parsed = hl7Parser.parseSingleReport(payload);
+                    boolean payloadClaimsOverride = claimsOverride(parsed);
+                    boolean verifiedOverride = false;
+                    if (clientRequestedOverride || payloadClaimsOverride) {
+                        verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+                                providerNo, demographicNo, OlisTransactionLog.Transport.HL7_SOAP);
+                        if (!verifiedOverride) {
+                            writeOverrideDenied(response);
+                            return NONE;
+                        }
+                    }
+                    OlisNormalizedReport effective = parsed.withOverrideApplied(verifiedOverride);
+                    results = List.of(ingestionService.ingestNormalizedReport(
+                            effective, demographicNo, providerNo, providerNo));
+                } else {
+                    boolean verifiedOverride = false;
+                    if (clientRequestedOverride) {
+                        verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+                                providerNo, demographicNo, OlisTransactionLog.Transport.FHIR_R4);
+                        if (!verifiedOverride) {
+                            writeOverrideDenied(response);
+                            return NONE;
+                        }
+                    }
+                    boolean isXml = "FHIR_XML".equals(normalizedFormat) || payload.trim().startsWith("<");
+                    results = ingestionService.ingestFhirBundle(
+                            payload, isXml, demographicNo, providerNo, verifiedOverride, providerNo);
+                }
             }
 
             List<Map<String, Object>> items = new ArrayList<>(results.size());
@@ -153,8 +220,41 @@ public class ImportOlisResult2Action extends ActionSupport {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, Map.of("ok", true, "imported", items));
         } catch (OlisParseException invalid) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false, "errorCode", invalid.getErrorCode()));
+                    Map.of("ok", false,
+                            "errorCode", invalid.getErrorCode(),
+                            "message", "OLIS payload could not be parsed."));
         }
         return NONE;
+    }
+
+    private static void writeOverrideDenied(HttpServletResponse response) throws IOException {
+        OlisWebReplies.writeJson(response, HttpServletResponse.SC_FORBIDDEN,
+                Map.of("ok", false,
+                        "errorCode", "CONSENT_OVERRIDE_NOT_VERIFIED",
+                        "message", "An active audited server-side consent override is required."));
+    }
+
+    static boolean claimsOverride(OlisNormalizedReport report) {
+        if (report == null) {
+            return false;
+        }
+        if (report.overrideApplied()) {
+            return true;
+        }
+        for (TestRequestRecord req : report.testRequests()) {
+            if (hasObservationOverride(req.observations())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasObservationOverride(List<ObservationRecord> observations) {
+        for (ObservationRecord obs : observations) {
+            if (obs.sensitiveOverride() || hasObservationOverride(obs.childObservations())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -28,13 +28,18 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCred
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPConstants;
+import jakarta.xml.soap.SOAPFault;
 import jakarta.xml.soap.SOAPMessage;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.Dispatch;
 import jakarta.xml.ws.Service;
 import jakarta.xml.ws.soap.SOAPBinding;
+import jakarta.xml.ws.soap.SOAPFaultException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.security.KeyStore;
@@ -45,6 +50,8 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
@@ -52,7 +59,11 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.xml.namespace.QName;
 import org.apache.cxf.configuration.jsse.TLSClientParameters;
+import org.apache.cxf.interceptor.Fault;
 import org.apache.cxf.jaxws.DispatchImpl;
+import org.apache.cxf.message.Message;
+import org.apache.cxf.phase.AbstractPhaseInterceptor;
+import org.apache.cxf.phase.Phase;
 import org.apache.cxf.transport.http.HTTPConduit;
 import org.apache.cxf.transports.http.configuration.HTTPClientPolicy;
 import org.apache.logging.log4j.Logger;
@@ -71,8 +82,9 @@ import org.w3c.dom.Document;
  * <p>Implements document/literal SOAP 1.1 dispatch strictly through Apache CXF
  * ({@link DispatchImpl}, {@link HTTPConduit}, {@link TLSClientParameters}, {@link HTTPClientPolicy})
  * and WSS4J ({@link WSSecHeader}, {@link WSSecTimestamp}, {@link WSSecSignature}, in-memory
- * {@link Merlin}) with TLS 1.2+ mutual TLS authentication, pinned CA truststore verification
- * ({@code disableCNCheck = false}), and zero Axis2 or raw JDK {@code HttpClient} dependencies.</p>
+ * {@link Merlin}) with TLS 1.2/1.3 mutual TLS authentication, pinned CA truststore verification
+ * ({@code disableCNCheck = false}), pre-SAAJ inbound byte-cap enforcement, and zero Axis2 or raw
+ * JDK {@code HttpClient} dependencies.</p>
  *
  * @since 2026-12-20
  */
@@ -118,6 +130,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             validateDnsAddresses(endpointUri.getHost());
         }
 
+        int effectiveCap = effectiveResponseCap(credentials.getMaxResponseBytes());
         try {
             Document unsignedDoc = OlisSoapEnvelopeCodec.buildSoap11RequestDocument(request);
             Document signedDoc = signSoapDocument(unsignedDoc, credentials);
@@ -130,17 +143,26 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpointUri.toString());
             Dispatch<SOAPMessage> dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
 
-            configureBindingAndConduit(dispatch, endpointUri.toString(), credentials);
+            configureBindingAndConduit(dispatch, endpointUri.toString(), credentials, effectiveCap);
 
             SOAPMessage soapResponse = dispatch.invoke(soapRequest);
             ByteArrayOutputStream respOut = new ByteArrayOutputStream();
             soapResponse.writeTo(respOut);
             long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
             return OlisSoapEnvelopeCodec.parseSoap11Response(
-                    respOut.toByteArray(), credentials.getMaxResponseBytes(), 200, durationMs);
+                    respOut.toByteArray(), effectiveCap, 200, durationMs);
+        } catch (SOAPFaultException faultEx) {
+            long durationMs = Math.max(0L, Duration.between(startedAt, clock.instant()).toMillis());
+            String faultCode = extractSanitizedFaultCode(faultEx);
+            LOGGER.warn("OLIS CXF SOAP endpoint returned SOAP fault: code={}", faultCode);
+            return new OlisSoapResponse(false, 500, null, null, faultCode, "SOAP_FAULT", durationMs);
         } catch (OlisTransportException ex) {
             throw ex;
         } catch (Exception ex) {
+            OlisTransportException nested = findNestedOlisTransportException(ex);
+            if (nested != null) {
+                throw nested;
+            }
             LOGGER.warn("OLIS CXF SOAP transport invocation failed: {}", ex.getClass().getSimpleName());
             throw classifyTransportException(ex);
         }
@@ -202,9 +224,9 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
     }
 
     /**
-     * Builds hardened Apache CXF {@link TLSClientParameters} configured for TLS 1.2+, strict CN/SAN
-     * hostname verification ({@code disableCNCheck = false}), in-memory mTLS client key managers,
-     * and in-memory pinned CA trust managers.
+     * Builds hardened Apache CXF {@link TLSClientParameters} configured for TLS 1.2 and TLS 1.3
+     * ({@code TLS}), strict CN/SAN hostname verification ({@code disableCNCheck = false}),
+     * in-memory mTLS client key managers, and in-memory pinned CA trust managers.
      *
      * @param credentials OlisDecryptedSoapCredentials decrypted mTLS keystore and CA truststore PEM
      * @return TLSClientParameters configured CXF TLS client parameters
@@ -233,7 +255,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             TrustManager[] trustManagers = tmf.getTrustManagers();
 
             TLSClientParameters tlsParams = new TLSClientParameters();
-            tlsParams.setSecureSocketProtocol("TLSv1.2");
+            tlsParams.setSecureSocketProtocol("TLS");
             tlsParams.setDisableCNCheck(false);
             tlsParams.setKeyManagers(keyManagers);
             tlsParams.setTrustManagers(trustManagers);
@@ -252,10 +274,11 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
         }
     }
 
-    private void configureBindingAndConduit(
+    void configureBindingAndConduit(
             Dispatch<SOAPMessage> dispatch,
             String endpointUrl,
-            OlisDecryptedSoapCredentials credentials) {
+            OlisDecryptedSoapCredentials credentials,
+            int effectiveCap) {
         dispatch.getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpointUrl);
         dispatch.getRequestContext().put(BindingProvider.SOAPACTION_USE_PROPERTY, Boolean.TRUE);
         dispatch.getRequestContext().put(BindingProvider.SOAPACTION_URI_PROPERTY,
@@ -270,7 +293,39 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             policy.setAllowChunking(false);
             conduit.setClient(policy);
             conduit.setTlsClientParameters(buildTlsClientParameters(credentials));
+
+            BoundedInboundInterceptor capInterceptor = new BoundedInboundInterceptor(effectiveCap);
+            dispatchImpl.getClient().getInInterceptors().add(capInterceptor);
+            dispatchImpl.getClient().getInFaultInterceptors().add(capInterceptor);
+        } else {
+            throw new OlisTransportException(
+                    "TLS_OR_SIGNATURE_ERROR",
+                    "CXF_CONDUIT_UNAVAILABLE",
+                    "Apache CXF HTTPConduit is required to enforce OLIS mTLS and response size limits");
         }
+    }
+
+    static int effectiveResponseCap(int requestedMaxBytes) {
+        return requestedMaxBytes <= 0
+                ? OlisSoapEnvelopeCodec.DEFAULT_MAX_RESPONSE_BYTES
+                : Math.min(requestedMaxBytes, OlisSoapEnvelopeCodec.HARD_MAX_RESPONSE_BYTES);
+    }
+
+    static String extractSanitizedFaultCode(SOAPFaultException faultEx) {
+        if (faultEx == null) {
+            return "SOAP_FAULT";
+        }
+        SOAPFault fault = faultEx.getFault();
+        if (fault != null) {
+            if (fault.getFaultCodeAsQName() != null && fault.getFaultCodeAsQName().getLocalPart() != null) {
+                return OlisSoapEnvelopeCodec.sanitizeNonPhiToken(
+                        fault.getFaultCodeAsQName().getLocalPart(), "SOAP_FAULT");
+            }
+            if (fault.getFaultCode() != null) {
+                return OlisSoapEnvelopeCodec.sanitizeNonPhiToken(fault.getFaultCode(), "SOAP_FAULT");
+            }
+        }
+        return "SOAP_FAULT";
     }
 
     private void validateDnsAddresses(String host) {
@@ -286,6 +341,17 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
                     "OLIS SOAP endpoint host could not be resolved to an allowed public IP",
                     ex);
         }
+    }
+
+    private static OlisTransportException findNestedOlisTransportException(Throwable ex) {
+        Throwable cursor = ex;
+        while (cursor != null) {
+            if (cursor instanceof OlisTransportException tex) {
+                return tex;
+            }
+            cursor = cursor.getCause();
+        }
+        return null;
     }
 
     private static OlisTransportException classifyTransportException(Exception ex) {
@@ -313,5 +379,88 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
                 "SOAP_DISPATCH_FAILED",
                 "OLIS SOAP dispatch failed",
                 ex);
+    }
+
+    /**
+     * CXF {@link Phase#RECEIVE} inbound interceptor capping raw HTTP response bytes BEFORE SAAJ
+     * or StAX materializes the SOAP XML payload in memory.
+     */
+    static final class BoundedInboundInterceptor extends AbstractPhaseInterceptor<Message> {
+
+        private final int maxBytes;
+
+        BoundedInboundInterceptor(int maxBytes) {
+            super(Phase.RECEIVE);
+            this.maxBytes = maxBytes;
+        }
+
+        @Override
+        public void handleMessage(Message message) throws Fault {
+            Object headersObj = message.get(Message.PROTOCOL_HEADERS);
+            if (headersObj instanceof Map<?, ?> headers) {
+                for (Map.Entry<?, ?> entry : headers.entrySet()) {
+                    if (entry.getKey() != null
+                            && "content-length".equals(entry.getKey().toString().toLowerCase(Locale.ROOT))
+                            && entry.getValue() instanceof List<?> values
+                            && !values.isEmpty() && values.get(0) != null) {
+                        try {
+                            long declaredLen = Long.parseLong(values.get(0).toString().trim());
+                            if (declaredLen > maxBytes) {
+                                throw new Fault(new OlisTransportException(
+                                        "SOAP_RESPONSE_TOO_LARGE",
+                                        "RESPONSE_TOO_LARGE",
+                                        "OLIS SOAP response Content-Length exceeded configured size cap"));
+                            }
+                        } catch (NumberFormatException ignored) {
+                            // Unparseable header falls through to streaming byte cap below
+                        }
+                    }
+                }
+            }
+            InputStream raw = message.getContent(InputStream.class);
+            if (raw != null) {
+                message.setContent(InputStream.class, new BoundedResponseInputStream(raw, maxBytes));
+            }
+        }
+    }
+
+    /** Streaming byte-limit wrapper preventing oversized SOAP responses from entering SAAJ. */
+    static final class BoundedResponseInputStream extends FilterInputStream {
+
+        private final long maxBytes;
+        private long totalRead;
+
+        BoundedResponseInputStream(InputStream in, long maxBytes) {
+            super(in);
+            this.maxBytes = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b != -1) {
+                incrementAndCheck(1);
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, len);
+            if (n > 0) {
+                incrementAndCheck(n);
+            }
+            return n;
+        }
+
+        private void incrementAndCheck(int count) {
+            totalRead += count;
+            if (totalRead > maxBytes) {
+                throw new OlisTransportException(
+                        "SOAP_RESPONSE_TOO_LARGE",
+                        "RESPONSE_TOO_LARGE",
+                        "OLIS SOAP inbound stream exceeded configured size cap before SAAJ parsing");
+            }
+        }
     }
 }

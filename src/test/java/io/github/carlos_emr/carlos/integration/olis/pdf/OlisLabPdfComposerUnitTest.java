@@ -89,9 +89,21 @@ class OlisLabPdfComposerUnitTest {
                     .contains("TR10001-1")
                     .contains("6.9")
                     .contains("Escherichia coli")
-                    .contains("Ampicillin")
+                    .contains("Ampicillin");
+        }
+
+        byte[] unoverriddenPdf = composer.compose(buildRichSyntheticReport(false), printedAt);
+        try (PdfReader reader = new PdfReader(unoverriddenPdf)) {
+            StringBuilder extracted = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                extracted.append(extractor.getTextFromPage(page)).append('\n');
+            }
+            String text = extracted.toString().replaceAll("\\s+", " ");
+            assertThat(text)
                     .contains(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER)
-                    .doesNotContain("FAKE-SECRET-BLOCKED-VAL");
+                    .doesNotContain("FAKE-SECRET-BLOCKED-VAL")
+                    .doesNotContain("SENSITIVE CONSENT OVERRIDE");
         }
 
         LabAttachmentReference attachmentRef = LabAttachmentReference.stored("HL7", 4242);
@@ -118,6 +130,60 @@ class OlisLabPdfComposerUnitTest {
         assertThat(pdfBytes).startsWith("%PDF-".getBytes(StandardCharsets.US_ASCII));
         try (PdfReader reader = new PdfReader(pdfBytes)) {
             assertThat(reader.getNumberOfPages()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void shouldMaskChildObservationsUnderBlockedTestRequestOrPatient_whenNoOverrideApplied() throws Exception {
+        PatientSnapshot normalPatient = new PatientSnapshot(
+                "9999999902", "ON", "FAKE-MRN-2", "FAKE-HOSP",
+                "FAKE-PARENTBLK", "FAKE-PT", "", "1986-04-12", "F", false, List.of());
+        PatientSnapshot blockedPatient = new PatientSnapshot(
+                "9999999903", "ON", "FAKE-MRN-3", "FAKE-HOSP",
+                "FAKE-PTBLK", "FAKE-PT", "", "1986-04-12", "F", true, List.of());
+
+        ObservationRecord unflaggedChild = new ObservationRecord(
+                "2823-3", "Potassium", "LN", "1", "NM", "FAKE-LEAK-CHILD-VAL", "mmol/L",
+                "3.5 - 5.1", "HH", "F", "2026-12-20T09:00:00Z", "FAKE-LAB",
+                false, false, List.of(), List.of());
+
+        TestRequestRecord blockedReq = new TestRequestRecord(
+                "TR10001-1", "Blocked Panel", "HL79901", "FAKE-F-BLK", "FAKE-P-BLK",
+                "2026-12-20T08:00:00Z", "2026-12-20T09:00:00Z", "Serum", "", "F", "R",
+                true, "FAKE-LAB", "FAKE-LAB", List.of(unflaggedChild), List.of());
+        TestRequestRecord unblockedReq = new TestRequestRecord(
+                "TR10002-1", "Unblocked Panel Under Blocked Patient", "HL79901", "FAKE-F-PTBLK", "FAKE-P-PTBLK",
+                "2026-12-20T08:00:00Z", "2026-12-20T09:00:00Z", "Serum", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", List.of(unflaggedChild), List.of());
+
+        OlisNormalizedReport reqBlockedReport = new OlisNormalizedReport(
+                "FAKE-PGN-REQBLK", "FAKE-F-BLK", "FAKE-PGN-REQBLK", ReportStatus.FINAL,
+                "2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", SourceTransport.FHIR_R4, "CH",
+                normalPatient, null, null, null, List.of(), null, null, null, null, null,
+                List.of(blockedReq), List.of(new ConsentWarning("320", "Blocked test request")),
+                true, false, null);
+
+        OlisNormalizedReport patientBlockedReport = new OlisNormalizedReport(
+                "FAKE-PGN-PTBLK", "FAKE-F-PTBLK", "FAKE-PGN-PTBLK", ReportStatus.FINAL,
+                "2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", SourceTransport.FHIR_R4, "CH",
+                blockedPatient, null, null, null, List.of(), null, null, null, null, null,
+                List.of(unblockedReq), List.of(new ConsentWarning("920", "Patient-level block")),
+                true, false, null);
+
+        Instant now = Instant.parse("2026-12-20T17:00:00Z");
+        for (OlisNormalizedReport report : List.of(reqBlockedReport, patientBlockedReport)) {
+            byte[] pdfBytes = composer.compose(report, now);
+            try (PdfReader reader = new PdfReader(pdfBytes)) {
+                StringBuilder extracted = new StringBuilder();
+                PdfTextExtractor extractor = new PdfTextExtractor(reader);
+                for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                    extracted.append(extractor.getTextFromPage(page)).append('\n');
+                }
+                String text = extracted.toString().replaceAll("\\s+", " ");
+                assertThat(text)
+                        .contains(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER)
+                        .doesNotContain("FAKE-LEAK-CHILD-VAL");
+            }
         }
     }
 

@@ -163,4 +163,29 @@ class OlisHl7DisplayHandlerUnitTest {
         assertThat(handler.getNteForOBX(0, 0)).isNotNull();
         assertThat(handler.getHeaders()).isNotEmpty();
     }
+
+    @Test
+    void shouldSuppressAbnormalCriticalFlagAndRawSegment_whenObservationIsBlockedWithoutOverride()
+            throws Exception {
+        String blockedCriticalHl7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220120000||ORU^R01|FAKE-BLK-1|P|2.5.1",
+                "PID|1||9999999995^^^ON^JHN^AB||FAKE-BLK^FAKE-PT||19850101|F",
+                "ORC|RE|FAKE-P1|FAKE-F1|FAKE-PGN-BLK",
+                "OBR|1|FAKE-P1|FAKE-F1|TR10101-1^CBC^LN|||202612200900||||||||||||||||||F",
+                "OBX|1|NM|2823-3^Potassium^LN|1|7.1|mmol/L|3.5-5.1|HH|||F",
+                "ZBX|1|1|Y|N");
+
+        OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler();
+        handler.init(blockedCriticalHl7);
+
+        assertThat(handler.isTestResultBlocked(0, 0)).isTrue();
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+        assertThat(handler.getOBXResult(0, 0)).doesNotContain("7.1");
+        assertThat(handler.isOBXAbnormal(0, 0)).isFalse();
+        assertThat(handler.isOBXCritical(0, 0)).isFalse();
+        assertThat(handler.getOBXAbnormalFlag(0, 0)).isEmpty();
+        assertThat(handler.getOBXUnits(0, 0)).isEmpty();
+        assertThat(handler.getOBXReferenceRange(0, 0)).isEmpty();
+        assertThat(handler.getOBXSegment(0, 0)).isNull();
+    }
 }
