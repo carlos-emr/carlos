@@ -61,8 +61,13 @@
  *       {@link io.github.carlos_emr.carlos.prescript.sig.DoseConditionParser},
  *       {@link io.github.carlos_emr.carlos.prescript.sig.DailyLimitParser} and
  *       {@link io.github.carlos_emr.carlos.prescript.sig.DispenseCountParser} find holds and dose
- *       changes, daily ceilings and written dispense counts. Each reports where it read what it
- *       read as a {@link io.github.carlos_emr.carlos.prescript.sig.TextSpan}.</li>
+ *       changes, daily ceilings and written dispense counts. {@code ScheduleParser} (frequency,
+ *       range of frequencies, course and cycle), {@code DoseParser} (the amounts that decided the
+ *       dose), {@code DoseConditionParser} (measurement conditions and additional doses),
+ *       {@code DailyLimitParser} (each ceiling) and {@code EyeSiteResolver} (a course drop count)
+ *       report where they read it as a
+ *       {@link io.github.carlos_emr.carlos.prescript.sig.TextSpan}; {@code RouteResolver} and
+ *       {@code DispenseCountParser} report no span.</li>
  *   <li><b>Arithmetic.</b> {@link io.github.carlos_emr.carlos.prescript.sig.DispenseCalculator}
  *       turns dose, frequency, course and sites into a course total, exactly
  *       ({@link io.github.carlos_emr.carlos.prescript.sig.ExactAmount}).</li>
@@ -112,11 +117,30 @@
  *       administration text, then the text as written and the single-step reading where they
  *       differ, each once per context), and every place the package lexes is pinned, with its count,
  *       by {@code shouldLexOnlyAtThePinnedSites_forEveryPackageSource}.</li>
- *   <li><b>R5. Every answer a caller acts on is a field of {@code ParsedSig}.</b> The save
- *       question and the suggestion multiplier come from the one parse, so they cannot disagree with
- *       it: {@code shouldAnswerEveryFacadeQuestionFromParse_forSigParser} and
- *       {@code ParsedSigInvariantUnitTest} (no suggestion while saving is blocked; a quantity only
- *       with a dose, a frequency and a course).</li>
+ *   <li><b>R5. Every answer a caller acts on is a field of {@code ParsedSig}.</b> Within one
+ *       parse the save question and the suggestion multiplier are read from the same reading, so
+ *       they cannot disagree with it. The guarantee is held by
+ *       {@code ParsedSigInvariantUnitTest.shouldOfferNoSuggestion_whileSavingIsBlocked}, which parses
+ *       every pinned input and checks that no suggestion is offered while saving is blocked and that
+ *       the question {@code RxUtil} shows is that parse's save blocker;
+ *       {@code shouldSuggestAQuantity_onlyWithDoseFrequencyAndCourse} checks that a quantity comes
+ *       only with a dose, a frequency and a course.
+ *       {@code shouldAnswerEveryFacadeQuestionFromParse_forSigParser} only checks that
+ *       {@code SigParser} has no method named for either question outside {@code parse}.
+ *       <p>"One parse" holds per question, not per save: {@code RxUtil} parses once for each
+ *       question it answers, each with its own product context.
+ *       {@code instrucParser}, which sets the saved dose, method, route, frequency, course and
+ *       quantity, parses the directions as written against the full product context (form,
+ *       strength, units, dispense unit, quantity, route and custom-note flag).
+ *       {@code eyeDirectionClarification} (the save question) parses the directions against the
+ *       form alone, and {@code quantitySuggestionSites} parses the trimmed directions against the
+ *       form alone. The saved fields and the save question can therefore come from different
+ *       readings of the same directions; a mass dose, for one, is converted by the strength only in
+ *       the full reading. A reading's save question depends only on the directions, the form and the
+ *       strength ({@code ParsedSigInvariantUnitTest}), so the full reading's question and the one
+ *       shown differ only where the strength changes it: on 2 of the 40,388 pinned inputs, both tapers
+ *       with a step in {@code mcg}, the full reading asks for every step's dose (that question is
+ *       saved with the policy violations) while the form-only save question asks nothing.</li>
  *   <li><b>R6. No {@code Pattern}, {@code Matcher} or {@code MatchResult} crosses a class
  *       boundary, and results are built by the builder.</b> Parsers hand each other
  *       {@code TextSpan}s and typed records: {@code shouldKeepRegexTypesInsideEachClass_forEveryNonPrivateMember},
