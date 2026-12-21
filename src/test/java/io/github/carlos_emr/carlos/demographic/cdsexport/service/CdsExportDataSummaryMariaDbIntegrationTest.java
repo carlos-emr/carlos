@@ -228,8 +228,8 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 patient,
                 patient);
         sql.update(
-                "insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited)"
-                        + " values(?,?,'999998','2024-01-01',now())",
+                "insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited,c_pName)"
+                        + " values(?,?,'999998','2024-01-01',now(),'SAVED, BABY')",
                 patient,
                 patient);
         sql.update(
@@ -595,6 +595,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         assertThat(byKind.get(Kind.EFORM).getFirst().rows().getFirst().text("form_data"))
                 .isEqualTo(EFORM_HTML);
         assertThat(rourke.subClass()).isEqualTo("formRourke2020 revision 1 of 1");
+        assertThat(rourke.rows().getFirst().text("c_pName")).isEqualTo("SAVED, BABY");
         assertThat(rourke.rows()).extracting(Row::table)
                 .containsExactly("formRourke2020", "form_boolean_value", "form_boolean_value");
         // The checkbox naming the 2017 form with the same id belongs to no revision of this chart
@@ -661,7 +662,10 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         assertThat(chart.event().lexical()).isEqualTo("2024-01-01");
         assertThat(chart.subClass()).isEqualTo("Rourke Baby Record 2020");
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(chart.pdf())) {
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("FIXTURE, SYNTHETIC");
+            // A later change to the chart must not replace the identity saved with the visit.
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("SAVED, BABY")
+                    .doesNotContain("FIXTURE", "SYNTHETIC");
         }
 
         // The removed-feature record is listed for this chart and never refused; the unlinked one
