@@ -46,9 +46,9 @@ import java.util.Objects;
  * {@code ou} is written {@code or} in both, and each step's eye sites are the lexer's). When the text
  * holds no written fraction both views are the same step.
  *
- * <p>Where each sentence and clause ends is decided once too, by the clause splitter: each step's
- * later-sentence dose and first sentence break ({@link SigStep#doseSentenceBreak()}) and the
- * classified {@link #clauses()} of the directions are read here, never again by a later stage.
+ * <p>Where each sentence ends is decided once too, by the clause splitter: each step's
+ * later-sentence dose and first sentence break ({@link SigStep#doseSentenceBreak()}) are read here,
+ * never again by a later stage.
  *
  * @param source         SigText the directions the document was read from
  * @param administration String the administration text with written fractions as numbers, and each
@@ -60,18 +60,16 @@ import java.util.Objects;
  *                       numbered from {@code 1}; one step when the text holds no taper join
  * @param written        SigStep the administration text as written, read as one step
  * @param reading        SigStep {@code administration}, read as one step
- * @param clauseContext  LexContext the context the words of this document's clauses are read in, and
- *                       of the taper steps parsed as documents of their own, decided once per
- *                       document so no step rebuilds it
- * @param clauses        List&lt;SigClause&gt; the classified clauses of {@code source}'s normal form,
- *                       each holding the words the lexer read there in {@code clauseContext}
+ * @param clauseContext  LexContext the context the taper steps of this document, parsed as documents
+ *                       of their own, inherit for their words, decided once per document so no step
+ *                       rebuilds it
  * @since 2026-12-20
  */
 public record SigDocument(SigText source, String administration, List<SigToken> tokens, boolean eyeContext,
-        List<SigStep> steps, SigStep written, SigStep reading, LexContext clauseContext, List<SigClause> clauses) {
+        List<SigStep> steps, SigStep written, SigStep reading, LexContext clauseContext) {
 
     /**
-     * Copies {@code tokens}, {@code steps} and {@code clauses}, and checks that {@code reading} reads
+     * Copies {@code tokens} and {@code steps}, and checks that {@code reading} reads
      * {@code administration}.
      *
      * @throws NullPointerException     when any component is {@code null}
@@ -86,7 +84,6 @@ public record SigDocument(SigText source, String administration, List<SigToken> 
         Objects.requireNonNull(reading, "reading");
         tokens = List.copyOf(tokens);
         steps = List.copyOf(steps);
-        clauses = List.copyOf(clauses);
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("a document has at least one step");
         }

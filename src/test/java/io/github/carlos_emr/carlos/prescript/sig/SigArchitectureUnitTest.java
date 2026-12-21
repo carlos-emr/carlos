@@ -84,7 +84,7 @@ class SigArchitectureUnitTest {
             + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak)\\s*+\\(");
     /** A call that lexes a text: the lexer itself, or a method that lexes for its caller, by name. */
     private static final Pattern LEXING_CALL =
-            Pattern.compile("\\b(tokenize|lexed|clauseTokens|withoutClosingStop)\\s*+\\(");
+            Pattern.compile("\\b(tokenize|lexed|withoutClosingStop)\\s*+\\(");
     /** The one sentence-boundary rule's own names. */
     private static final Pattern SENTENCE_RULE_NAME = Pattern.compile("\\b(SENTENCE_PUNCTUATION|isAbbreviationDot)\\b");
     /** A method, constructor or nested record declared one level inside a top-level class, by name. */
@@ -210,10 +210,9 @@ class SigArchitectureUnitTest {
 
     /**
      * The segmentation questions {@code SigParser} asks, by the method that asks them. Where the
-     * administration text, the taper steps, a step's dosing clause, its end marker, its first
-     * sentence break and the clauses of the directions are derived is decided once per document,
-     * in {@code document} and the step readings it calls ({@code SigDocument}), and the clause spans
-     * the directions are lexed by in {@code clauseTokens}, which the document uses. The other entries
+     * administration text, the taper steps, a step's dosing clause, its end marker and its first
+     * sentence break are derived is decided once per document, in {@code document} and the step
+     * readings it calls ({@code SigDocument}). The other entries
      * are the questions a parse still asks of a text no document holds: a taper step with its
      * blanks set aside or with an inherited route ({@code inheritTaperContext}, {@code readTaper},
      * {@code eyeSitesOf}), and the dosing clause after the frequency a parse read
@@ -221,14 +220,13 @@ class SigArchitectureUnitTest {
      * reviewed and listed.
      */
     private static final Map<String, Set<String>> SIG_PARSER_SEGMENTATION = Map.of(
-            "document", Set.of("administrationText", "splitTaperSteps", "dosingClause", "splitClauses"),
+            "document", Set.of("administrationText", "splitTaperSteps", "dosingClause"),
             "step", Set.of("dosingClause", "isTaperEndMarker", "laterDoseSentenceBreak"),
             "firstSegmentDosing", Set.of("splitTaperSteps", "dosingClause"),
             "eyeSitesOf", Set.of("administrationText"),
             "inheritTaperContext", Set.of("dosingClause"),
             "readTaper", Set.of("dosingClause"),
-            "parseSingleStep", Set.of("dosingClause"),
-            "clauseTokens", Set.of("clauseSpans"));
+            "parseSingleStep", Set.of("dosingClause"));
 
     /**
      * Comments and string literals are blanked first, so a Javadoc link that names a method is not a call.
@@ -269,12 +267,8 @@ class SigArchitectureUnitTest {
             Map.entry("SigParser.java#document calls lexed x3", "the administration text with fractions as"
                     + " numbers (the document's tokens), then, in the clause context, the text as written and the"
                     + " single-step reading's text: other texts than the first, each lexed once per document"),
-            Map.entry("SigParser.java#document calls clauseTokens x1", "the directions with their notes, clause"
-                    + " by clause: the first pass never read the notes, and a clause is read alone"),
             Map.entry("SigParser.java#lexed calls tokenize x1", "a text a document asks for, once per text and"
                     + " context"),
-            Map.entry("SigParser.java#clauseTokens calls tokenize x1", "each clause span alone: the blank-form"
-                    + " site rule reads its whole input, so a pass over all clauses would let one decide another"),
             Map.entry("SigParser.java#eyeSitesOf calls tokenize x1", "a taper step text with an inherited route"
                     + " that this parse composed; no document holds it"),
             Map.entry("SigLexer.java#tokenize calls tokenize x1", "the one-argument overload, which hands its"

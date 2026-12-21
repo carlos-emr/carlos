@@ -56,11 +56,11 @@ class SigDocumentUnitTest {
                 -1, -1, List.of());
     }
 
-    /** A document with no tokens and no clauses, read as no eye direction. */
+    /** A document read in no lexing context. */
     private static SigDocument documentOf(SigText source, String administration, List<SigToken> tokens,
             boolean eyeContext, List<SigStep> steps, SigStep written, SigStep reading) {
         return new SigDocument(source, administration, tokens, eyeContext, steps, written, reading,
-                LexContext.NONE, List.of());
+                LexContext.NONE);
     }
 
     private SigDocument document(String administration) {

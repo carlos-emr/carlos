@@ -160,9 +160,7 @@ public final class SigParser {
      * number on the line before) reads the same: the blank-form eye rule runs in the clause context
      * only when the first pass found no eye site and no capital "or" in the same words, so it turns
      * on the direction's site spelling alone, the same for a sentence as for the whole text; and
-     * every French {@code ou} the first pass read is already written {@code or}. The clauses of the
-     * directions, whose notes the first pass never read, are lexed clause by clause instead
-     * ({@link #clauseTokens}).
+     * every French {@code ou} the first pass read is already written {@code or}.
      *
      * @param text      SigText the directions, or a taper step handed on as it was derived
      * @param product   ProductContext the product, whose form decides the eye context
@@ -217,34 +215,11 @@ public final class SigParser {
                 : step(0, administrationText, readingSites, lexed(lexings, administrationText, clauses));
         boolean eyeContext = (direction != null && direction.eyeContext())
                 || eyeResolver.isEyeDirection(writtenStep, steps, product.drugForm());
-        // The clauses of a document read as an eye direction are read with eye evidence; decided here,
-        // once, so a taper step never rebuilds the context from the whole text again.
+        // A document read as an eye direction hands its taper steps a context with eye evidence;
+        // decided here, once, so a taper step never rebuilds the context from the whole text again.
         LexContext documentClauses = eyeContext ? lex.withEyeEvidence() : clauses;
-        List<SigClause> sourceClauses = splitter.splitClauses(text.text(), clauseTokens(text.text(), documentClauses));
         return new SigDocument(text, administrationText, tokens, eyeContext, steps, writtenStep, reading,
-                documentClauses, sourceClauses);
-    }
-
-    /**
-     * The tokens of {@code text} read clause by clause: each span of
-     * {@link SigClauseSplitter#clauseSpans(String)} lexed alone in {@code context}, its tokens' spans
-     * counted from the start of {@code text}. The clauses of the directions are read this way, as
-     * the base parser read them, because the lexer reads some words by what else stands in its input
-     * (on a blank form an eye site anywhere makes every plain {@code ou} and {@code os} a site; a
-     * written number on the line before can make a lower-case {@code ou} "or"), so a pass over the
-     * whole directions would read a clause's words by what other clauses say. Each character is
-     * read once, so this is one pass over the text, not one per step.
-     */
-    private List<SigToken> clauseTokens(String text, LexContext context) {
-        List<SigToken> tokens = new ArrayList<>();
-        for (SigClauseSplitter.ClauseSpan span : splitter.clauseSpans(text)) {
-            int start = span.start();
-            for (SigToken token : lexer.tokenize(text.substring(start, span.end()), context)) {
-                tokens.add(new SigToken(token.kind(), token.text(), token.normalized(),
-                        start + token.start(), start + token.end()));
-            }
-        }
-        return tokens;
+                documentClauses);
     }
 
     /** One lexer pass a document asks for: a text it holds, read in a context. */
