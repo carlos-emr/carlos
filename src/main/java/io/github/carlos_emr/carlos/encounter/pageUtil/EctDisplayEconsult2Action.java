@@ -52,8 +52,9 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
     private transient ConsultationManager consultationManager;
 
     /**
-     * Struts-created constructor. Resolves both collaborators from {@link SpringUtils} when the
-     * action is built, as the issue #3043 constructor contract requires.
+     * Resolves both collaborators from {@link SpringUtils} when the action is built, as the issue
+     * #3043 constructor contract requires. Struts itself does not use this constructor: its Spring
+     * object factory autowires the two-argument one.
      */
     public EctDisplayEconsult2Action() {
         this(SpringUtils.getBean(SecurityInfoManager.class),
