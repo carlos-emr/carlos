@@ -492,6 +492,26 @@ class ScheduleResourceResolverUnitTest {
         }
 
         @Test
+        @DisplayName("under access privacy with no site of the caller's, no other group or provider is offered "
+                + "and the day shows the caller alone, as the month page decides")
+        void shouldOfferNothingElse_whenPrivacyCallerHasNoSites() {
+            // The legacy day page's selector reads an empty site list as no filter at all, which under
+            // _site_access_privacy would open every schedule to a login assigned to no site. The
+            // workspace keeps the month page's rule, which the same answer applies to reads and moves.
+            grant(security, "_site_access_privacy", "r");
+            when(myGroupDao.searchmygroupno()).thenReturn(List.of(member(GROUP, OTHER, "1")));
+            group(GROUP, member(GROUP, OTHER, "1"));
+
+            try (MockedStatic<IsPropertiesOn> properties = multisites()) {
+                ScheduleSiteScope none = site(null, List.of(), List.of());
+                assertThat(resolver.groupOptions(info, none)).isEmpty();
+                assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(), none, false)))
+                        .containsExactly(SELF);
+                assertThat(resolver.mayView(info, settings().build(), none, false, OTHER)).isFalse();
+            }
+        }
+
+        @Test
         @DisplayName("in a multisite clinic only the site filter's groups and providers are offered")
         void shouldFilterBySite_whenMultisite() {
             when(myGroupDao.searchmygroupno()).thenReturn(List.of(member(GROUP, SELF, "1"),

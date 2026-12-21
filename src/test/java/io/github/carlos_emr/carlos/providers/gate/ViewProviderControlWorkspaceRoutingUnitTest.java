@@ -29,11 +29,13 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * The legacy schedule sends a provider who chose the Schedule Workspace there, and only for a plain
@@ -248,6 +250,85 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         request.setParameter("displaymode", "month");
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("a HEAD of the bare landing opens the workspace as its GET does")
+    void shouldRedirectToWorkspace_forHead() throws Exception {
+        request.setMethod("HEAD");
+
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
+    }
+
+    @Test
+    @DisplayName("the clinic's default_schedule_viewall=false goes with the bare landing as viewall=0")
+    void shouldCarryClinicViewAllOff_onLanding() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String saved = properties.getProperty("default_schedule_viewall");
+        properties.setProperty("default_schedule_viewall", "false");
+        try {
+            execute();
+        } finally {
+            if (saved == null) {
+                properties.remove("default_schedule_viewall");
+            } else {
+                properties.setProperty("default_schedule_viewall", saved);
+            }
+        }
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=0");
+    }
+
+    @Test
+    @DisplayName("an empty displaymode is the landing, and an empty month providerview the caller's view")
+    void shouldRedirect_whenDisplayModeOrProviderViewEmpty() throws Exception {
+        request.setParameter("displaymode", "");
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).startsWith("/carlos/schedule/workspace?mode=day");
+
+        response = new MockHttpServletResponse();
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("displaymode", "month");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "1");
+        request.setParameter("providerview", "");
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/schedule/workspace?mode=month&year=2026&month=12&day=1");
+    }
+
+    @Test
+    @DisplayName("a login with no provider number stays on the legacy page")
+    void shouldRenderLegacy_withoutProviderNumber() throws Exception {
+        when(viewer.getLoggedInProviderNo()).thenReturn(null);
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(preferences, never()).resolve(any());
+    }
+
+    @Test
+    @DisplayName("a request with no session is refused as unauthenticated before any workspace choice is read")
+    void shouldRefuseUnauthenticated_withoutSession() throws Exception {
+        request.setSession(null);
+
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(String.valueOf(response.getRedirectedUrl())).doesNotContain("/schedule/workspace");
+        verify(preferences, never()).resolve(any());
+    }
+
+    @Test
+    @DisplayName("the action Struts creates takes its privileges and the workspace choice from Spring")
+    void shouldReadSpringBeans_whenCreatedByStruts() throws Exception {
+        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(ScheduleWorkspacePreferenceResolver.class)).thenReturn(preferences);
+
+            assertThat(new ViewProviderControl2Action().execute()).isEqualTo(ActionSupport.NONE);
+        }
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
     }
 
     @Test

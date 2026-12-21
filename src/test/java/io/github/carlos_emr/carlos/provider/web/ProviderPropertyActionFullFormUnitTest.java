@@ -21,7 +21,12 @@ import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -287,13 +292,38 @@ class ProviderPropertyActionFullFormUnitTest {
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"),
                 StandardCharsets.UTF_8);
         int form = page.indexOf("<form name=\"UPDATEPRE\"");
-        String body = page.substring(form, page.indexOf("</form>", form));
-        assertThat(body)
-                .contains("name=\"" + UserProperty.SCHEDULE_WORKSPACE_ENABLED + "\" value=\"true\"")
-                .contains("name=\"" + UserProperty.SCHEDULE_WORKSPACE_ENABLED + "\" value=\"false\"")
-                .contains("name=\"" + ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER + "\"")
-                .contains("name=\"" + UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + "\" value=\"true\"")
-                .contains("name=\"" + UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + "\" value=\"false\"");
+        List<Map<String, String>> inputs = inputs(page.substring(form, page.indexOf("</form>", form)));
+
+        for (String name : List.of(UserProperty.SCHEDULE_WORKSPACE_ENABLED, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG)) {
+            assertThat(inputs).filteredOn(input -> name.equals(input.get("name")))
+                    .extracting(input -> input.get("type") + "=" + input.get("value"))
+                    .containsExactlyInAnyOrder("radio=true", "radio=false");
+        }
+        // The shown value carries the choice the radios were drawn from, so an unchanged form never
+        // stores the clinic default as the provider's own choice.
+        assertThat(inputs).filteredOn(input ->
+                        ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER.equals(input.get("name")))
+                .singleElement()
+                .satisfies(shown -> {
+                    assertThat(shown.get("type")).isEqualTo("hidden");
+                    assertThat(shown.get("value")).isEqualTo("${scheduleWorkspaceOpen}");
+                });
+    }
+
+    /** The attributes of every {@code <input>} tag of a JSP fragment, whatever their order. */
+    private static List<Map<String, String>> inputs(String markup) {
+        Pattern attribute = Pattern.compile("([\\w-]+)\\s*=\\s*\"([^\"]*)\"");
+        List<Map<String, String>> found = new ArrayList<>();
+        Matcher tag = Pattern.compile("<input\\b([^>]*)>").matcher(markup);
+        while (tag.find()) {
+            Map<String, String> attributes = new LinkedHashMap<>();
+            Matcher pair = attribute.matcher(tag.group(1));
+            while (pair.find()) {
+                attributes.put(pair.group(1), pair.group(2));
+            }
+            found.add(attributes);
+        }
+        return found;
     }
 
     private void save() {
