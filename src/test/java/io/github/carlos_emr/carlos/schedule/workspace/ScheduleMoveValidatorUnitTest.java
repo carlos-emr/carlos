@@ -404,6 +404,18 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("a deleted booking, which no schedule draws, does not ask for an overlap confirmation")
+    void shouldIgnoreDeletedBooking_forOverlapCheck() {
+        existing(7, "D", LocalTime.of(9, 0), LocalTime.of(9, 14));
+        existing(8, " d ", LocalTime.of(9, 5), LocalTime.of(9, 10));
+
+        assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
+        // The move persister reads the same rule under the provider lock.
+        assertThat(ScheduleMoveValidator.overlaps(sameDay, 42,
+                new ScheduleWallClock.Stored(TODAY, LocalTime.of(9, 0), LocalTime.of(9, 14)))).isFalse();
+    }
+
+    @Test
     @DisplayName("every confirmation is listed together, the template's first")
     void shouldListAllConfirmations_inRuleOrder() {
         templateRule("Yes");

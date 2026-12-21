@@ -54,6 +54,21 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
         this.viewContextLoader = viewContextLoader;
     }
 
+    /**
+     * Writes the range asked for as JSON, or lets the validator answer instead.
+     *
+     * <p>{@link ScheduleWorkspaceRequestValidator#validateRange} checks the method and the
+     * parameters and writes the 405 or 400 itself; then nothing else is written. Otherwise the range
+     * is composed with the session's view (its site, mobile flag and group, read as one snapshot by
+     * {@link ScheduleViewContextLoader}) and written with {@code Cache-Control: no-store}; a
+     * {@code HEAD} gets the headers only.</p>
+     *
+     * @return {@link #NONE} always: the response is written here, never through a result
+     * @throws IOException       when the response cannot be written
+     * @throws SecurityException without a session or a schedule read privilege (the validator), or
+     *                           for a week or zoom of a provider the caller's view does not offer
+     *                           (the composer)
+     */
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();

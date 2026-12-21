@@ -139,6 +139,14 @@ out falls back to the caller's own column, as a restricted saved group does on t
 Members a rule leaves out are left out of the group's columns. On a phone the saved choice is not
 used (the legacy mobile day page shows the caller only).
 
+A group saved to the preference is stored by `ScheduleContextPersister`, in a read-committed
+transaction of its own. The provider number is the row's key, so two sessions of a provider who
+has no preference row yet can both insert one when they save a first choice at the same moment;
+the insert that commits second fails on the key, and that save is made again as an update of the
+row the other committed. Both saves succeed, the later one standing. Read committed keeps MariaDB
+11.8's snapshot isolation from reporting that insert as "Record has changed since last read"
+instead. `ScheduleContextPersisterIntegrationTest` runs the race on H2 and on MariaDB.
+
 A page, range or move reads the session's site, its mobile flag and the group in effect as one
 snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
 only, or else the saved preference. All three are read under the session lock that
@@ -167,7 +175,9 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
 7. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
    (422), and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
 8. an overlap with another active appointment of that provider, including the morning part of
-   an overnight appointment from the day before, needs confirmation (428).
+   an overnight appointment from the day before, needs confirmation (428). A deleted (`D`),
+   cancelled or no-show appointment is not active: no schedule draws the first, and the legacy
+   booking check skips the others.
 
 A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `confirmOnCall`,
 `overlap`). The page asks about the codes it has not confirmed yet and sends the move again with

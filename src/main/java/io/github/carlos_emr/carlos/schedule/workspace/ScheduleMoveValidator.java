@@ -86,6 +86,14 @@ public class ScheduleMoveValidator {
     private final SecurityInfoManager securityInfoManager;
     private final Clock clock;
 
+    /**
+     * @param settingsLoader      the caller's schedule settings (view, multisite and mobile rules)
+     * @param resourceResolver    which provider columns the caller may see and move into
+     * @param templateComposer    the template code at the target slot
+     * @param appointmentDao      the appointment as stored, and the target provider's day for the
+     *                            overlap check
+     * @param securityInfoManager the caller's write access to the appointment's patient
+     */
     @Autowired
     public ScheduleMoveValidator(ScheduleWorkspaceSettingsLoader settingsLoader,
                                  ScheduleResourceResolver resourceResolver,
@@ -252,7 +260,8 @@ public class ScheduleMoveValidator {
     }
 
     /**
-     * Whether a stored interval meets another active appointment of the day.
+     * Whether a stored interval meets another active appointment of the day: one that is not
+     * deleted, cancelled or a no-show.
      *
      * @param day   the target provider's appointments that may occupy the day: that date's rows and
      *              the previous date's overnight rows ({@code findDayForAvailability} or
@@ -266,7 +275,9 @@ public class ScheduleMoveValidator {
         LocalDateTime to = moved.date().atTime(moved.end()).plusMinutes(1);
         for (Appointment other : day) {
             String status = other.getStatus() == null ? "" : other.getStatus().trim();
-            if (other.getId() == null || other.getId() == id
+            // A deleted row is not drawn on any schedule, so it occupies nothing (the range query's
+            // status <> 'D'), as cancelled and no-show bookings do not.
+            if (other.getId() == null || other.getId() == id || isGone(other)
                     || ScheduleAppointmentComposer.CANCELLED_STATUSES.contains(status)) {
                 continue;
             }
