@@ -400,6 +400,14 @@ public class HrmRoutingService {
 
     private void addQueensResidentTaggingProviders(HRMReport report, Set<String> targets) {
         Demographic demo = matchDemographic(report);
+        if (demo == null
+                && (report.getDateOfBirthAsString() == null || report.getDateOfBirthAsString().isBlank())
+                && report.getHCN() != null && !report.getHCN().isBlank()) {
+            List<Demographic> candidates = demographicDao.searchDemographicByHIN(report.getHCN().trim());
+            if (candidates != null && candidates.size() == 1) {
+                demo = candidates.get(0);
+            }
+        }
         if (demo == null || demo.getDemographicNo() == null) {
             return;
         }

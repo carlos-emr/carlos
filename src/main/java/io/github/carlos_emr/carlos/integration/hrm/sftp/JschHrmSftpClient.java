@@ -105,8 +105,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
             HostKeyRepository baseRepo = null;
             if (hasKnownHosts) {
-                jsch.setKnownHosts(new ByteArrayInputStream(
-                        spec.getKnownHostsEntry().getBytes(StandardCharsets.UTF_8)));
+                try (ByteArrayInputStream khStream = new ByteArrayInputStream(
+                        spec.getKnownHostsEntry().getBytes(StandardCharsets.UTF_8))) {
+                    jsch.setKnownHosts(khStream);
+                } catch (IOException ignored) {
+                    // ByteArrayInputStream.close() never throws IOException.
+                }
                 baseRepo = jsch.getHostKeyRepository();
             }
             if (hasFingerprint) {
@@ -157,7 +161,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
         int cap = maxFiles > 0 ? maxFiles : DEFAULT_MAX_FILES_PER_POLL;
         try {
-            Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(safeDir);
+            Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(escapeJschGlob(safeDir));
             return collectListedFiles(entries, cap, skipFilenameSha256s);
         } catch (SftpException e) {
             throw new HrmSftpException(Category.DIRECTORY_ERROR, "Failed to list remote HRM directory", e);
@@ -228,10 +232,29 @@ public class JschHrmSftpClient implements HrmSftpClient {
         }
     }
 
+    /**
+     * Escapes JSch {@link ChannelSftp} glob metacharacters ({@code \}, {@code *}, {@code ?}) so
+     * {@code ls}, {@code lstat}, {@code get}, and {@code rm} operate strictly on literal paths.
+     */
+    static String escapeJschGlob(String path) {
+        if (path == null || path.isEmpty()) {
+            return path;
+        }
+        StringBuilder escaped = new StringBuilder(path.length() + 4);
+        for (int i = 0; i < path.length(); i++) {
+            char ch = path.charAt(i);
+            if (ch == '\\' || ch == '*' || ch == '?') {
+                escaped.append('\\');
+            }
+            escaped.append(ch);
+        }
+        return escaped.toString();
+    }
+
     @Override
     public byte[] downloadFile(String remoteDirectory, String filename, int maxFileSizeBytes) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
-        String remotePath = HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename);
+        String remotePath = escapeJschGlob(HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename));
         int limit = maxFileSizeBytes > 0 ? maxFileSizeBytes : 25 * 1024 * 1024;
 
         try {
@@ -270,7 +293,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
     @Override
     public void deleteFile(String remoteDirectory, String filename) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
-        String remotePath = HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename);
+        String remotePath = escapeJschGlob(HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename));
         try {
             activeChannel.rm(remotePath);
         } catch (SftpException e) {

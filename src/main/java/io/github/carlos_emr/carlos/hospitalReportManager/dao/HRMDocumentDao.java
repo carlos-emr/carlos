@@ -335,6 +335,33 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         return query.getResultList();
     }
 
+    /**
+     * Finds HRM documents matching a sending facility and facility report number regardless of
+     * {@code reportDate}, allowing callers to resolve amended versions whose report timestamp
+     * drifted while enforcing patient-level scoping in application code.
+     *
+     * @param sourceFacility         String sending facility identifier
+     * @param sourceFacilityReportNo String sending facility report number
+     * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findByFacilityAndReportNo(
+            String sourceFacility, String sourceFacilityReportNo) {
+        if (sourceFacility == null || sourceFacility.isBlank()
+                || sourceFacilityReportNo == null || sourceFacilityReportNo.isBlank()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d "
+                        + "WHERE d.sourceFacility = :facility "
+                        + "AND d.sourceFacilityReportNo = :reportNo "
+                        + "ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("facility", sourceFacility);
+        query.setParameter("reportNo", sourceFacilityReportNo);
+        query.setMaxResults(50);
+        return query.getResultList();
+    }
+
     private static void applyLiveRepairProbeHints(Query query) {
         query.setHint("jakarta.persistence.cache.retrieveMode", CacheRetrieveMode.BYPASS);
         query.setHint("jakarta.persistence.cache.storeMode", CacheStoreMode.BYPASS);

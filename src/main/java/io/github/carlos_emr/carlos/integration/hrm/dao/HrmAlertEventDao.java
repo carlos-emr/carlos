@@ -107,7 +107,6 @@ public class HrmAlertEventDao extends AbstractDaoImpl<HrmAlertEvent> {
             alert.setAcknowledgedAt(now);
             alert.setLastUpdateUser(providerNo.trim());
             alert.setLastUpdateDate(now);
-            entityManager.merge(alert);
         }
         return true;
     }

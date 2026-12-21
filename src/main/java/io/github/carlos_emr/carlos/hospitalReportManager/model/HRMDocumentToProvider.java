@@ -107,14 +107,8 @@ public class HRMDocumentToProvider extends AbstractModel<Integer> {
         return signedOff;
     }
 
-    /**
-     * Sets the sign-off flag, coercing {@code null} to {@code 0} so unsigned routing rows
-     * never violate strict {@code signedOff = 0} inbox queries.
-     *
-     * @param signedOff Integer {@code 0} (unsigned) or {@code 1} (signed off)
-     */
     public void setSignedOff(Integer signedOff) {
-        this.signedOff = signedOff == null ? Integer.valueOf(0) : signedOff;
+        this.signedOff = signedOff;
     }
 
     public Date getSignedOffTimestamp() {

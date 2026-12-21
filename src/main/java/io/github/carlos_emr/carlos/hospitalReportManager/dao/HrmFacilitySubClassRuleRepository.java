@@ -72,13 +72,16 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
      */
     public HrmFacilitySubClassRule findExact(
             String className, String subClassName, String sendingFacilityId, String subClassMnemonic) {
+        String normalizedMnemonic = normalizeMnemonic(subClassMnemonic);
         StringBuilder jpql = new StringBuilder(
                 "SELECT r FROM HrmFacilitySubClassRule r "
                         + "WHERE r.className = :className "
                         + "AND r.subClassName = :subClassName "
                         + "AND r.sendingFacilityId = :facility");
-        if (subClassMnemonic != null) {
+        if (normalizedMnemonic != null) {
             jpql.append(" AND r.subClassMnemonic = :mnemonic");
+        } else {
+            jpql.append(" AND (r.subClassMnemonic IS NULL OR TRIM(r.subClassMnemonic) = '')");
         }
         jpql.append(" ORDER BY r.id ASC");
 
@@ -87,8 +90,8 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
         query.setParameter("className", className);
         query.setParameter("subClassName", subClassName);
         query.setParameter("facility", sendingFacilityId);
-        if (subClassMnemonic != null) {
-            query.setParameter("mnemonic", subClassMnemonic);
+        if (normalizedMnemonic != null) {
+            query.setParameter("mnemonic", normalizedMnemonic);
         }
         query.setMaxResults(1);
         List<HrmFacilitySubClassRule> rows = query.getResultList();
@@ -98,38 +101,54 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
     /**
      * Finds the applicable classification rule by trying an exact facility match first,
      * then falling back to a wildcard ({@code "*"} / blank) or facility-agnostic rule matching
-     * {@code className}, {@code subClassName}, and optional {@code subClassMnemonic}, ordered
-     * deterministically by {@code id ASC}.
+     * {@code className}, {@code subClassName}, and {@code subClassMnemonic} (falling back from a
+     * non-blank mnemonic to a blank-mnemonic rule only when no exact-mnemonic rule matches),
+     * ordered deterministically by {@code id ASC}.
      *
      * @param className         String HRM report class name
      * @param subClassName      String HRM report subclass name
      * @param sendingFacilityId String incoming report sending facility identifier
-     * @param subClassMnemonic  String optional subclass mnemonic ({@code null} skips mnemonic predicate)
+     * @param subClassMnemonic  String optional subclass mnemonic
      * @return HrmFacilitySubClassRule best matching rule, or {@code null} if absent
      */
     public HrmFacilitySubClassRule findApplicable(
             String className, String subClassName, String sendingFacilityId, String subClassMnemonic) {
+        String normalizedMnemonic = normalizeMnemonic(subClassMnemonic);
+        HrmFacilitySubClassRule matched = findApplicableForMnemonic(
+                className, subClassName, sendingFacilityId, normalizedMnemonic);
+        if (matched != null || normalizedMnemonic == null) {
+            return matched;
+        }
+        // Fall back to blank-mnemonic default rule for this class/subclass when no specific mnemonic rule exists.
+        return findApplicableForMnemonic(className, subClassName, sendingFacilityId, null);
+    }
+
+    private HrmFacilitySubClassRule findApplicableForMnemonic(
+            String className, String subClassName, String sendingFacilityId, String normalizedMnemonic) {
         if (sendingFacilityId != null && !sendingFacilityId.isBlank()) {
             HrmFacilitySubClassRule exact =
-                    findExact(className, subClassName, sendingFacilityId, subClassMnemonic);
+                    findExact(className, subClassName, sendingFacilityId, normalizedMnemonic);
             if (exact != null) {
                 return exact;
             }
         }
 
         // First try explicit wildcard / blank facility rules.
-        HrmFacilitySubClassRule wildcard = findWildcardOrBlankFacility(className, subClassName, subClassMnemonic);
+        HrmFacilitySubClassRule wildcard =
+                findWildcardOrBlankFacility(className, subClassName, normalizedMnemonic);
         if (wildcard != null) {
             return wildcard;
         }
 
-        // Finally fall back to any facility-agnostic rule matching class/subclass/(optional mnemonic).
+        // Finally fall back to any facility-agnostic rule matching class/subclass and exact mnemonic tier.
         StringBuilder jpql = new StringBuilder(
                 "SELECT r FROM HrmFacilitySubClassRule r "
                         + "WHERE r.className = :className "
                         + "AND r.subClassName = :subClassName");
-        if (subClassMnemonic != null) {
+        if (normalizedMnemonic != null) {
             jpql.append(" AND r.subClassMnemonic = :mnemonic");
+        } else {
+            jpql.append(" AND (r.subClassMnemonic IS NULL OR TRIM(r.subClassMnemonic) = '')");
         }
         jpql.append(" ORDER BY r.id ASC");
 
@@ -137,8 +156,8 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
                 entityManager.createQuery(jpql.toString(), HrmFacilitySubClassRule.class);
         query.setParameter("className", className);
         query.setParameter("subClassName", subClassName);
-        if (subClassMnemonic != null) {
-            query.setParameter("mnemonic", subClassMnemonic);
+        if (normalizedMnemonic != null) {
+            query.setParameter("mnemonic", normalizedMnemonic);
         }
         query.setMaxResults(1);
         List<HrmFacilitySubClassRule> rows = query.getResultList();
@@ -146,14 +165,16 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
     }
 
     private HrmFacilitySubClassRule findWildcardOrBlankFacility(
-            String className, String subClassName, String subClassMnemonic) {
+            String className, String subClassName, String normalizedMnemonic) {
         StringBuilder jpql = new StringBuilder(
                 "SELECT r FROM HrmFacilitySubClassRule r "
                         + "WHERE r.className = :className "
                         + "AND r.subClassName = :subClassName "
                         + "AND (r.sendingFacilityId = :wildcard OR TRIM(r.sendingFacilityId) = '')");
-        if (subClassMnemonic != null) {
+        if (normalizedMnemonic != null) {
             jpql.append(" AND r.subClassMnemonic = :mnemonic");
+        } else {
+            jpql.append(" AND (r.subClassMnemonic IS NULL OR TRIM(r.subClassMnemonic) = '')");
         }
         jpql.append(" ORDER BY r.id ASC");
 
@@ -162,11 +183,18 @@ public class HrmFacilitySubClassRuleRepository extends AbstractDaoImpl<HrmFacili
         query.setParameter("className", className);
         query.setParameter("subClassName", subClassName);
         query.setParameter("wildcard", WILDCARD_FACILITY);
-        if (subClassMnemonic != null) {
-            query.setParameter("mnemonic", subClassMnemonic);
+        if (normalizedMnemonic != null) {
+            query.setParameter("mnemonic", normalizedMnemonic);
         }
         query.setMaxResults(1);
         List<HrmFacilitySubClassRule> rows = query.getResultList();
         return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private static String normalizeMnemonic(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 }
