@@ -39,13 +39,17 @@ body.sw-page {
 
 .sw-main {
     position: relative;
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
     background-color: #ffffff;
 }
 
+/* The calendar fills what the month strip below it leaves. */
 .sw-calendar {
-    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
     font-size: 12px;
     line-height: 1.25;
     background-color: #ffffff;
@@ -450,7 +454,8 @@ body.sw-page {
 }
 
 .sw-bg-holiday {
-    background-color: #ffe0e0;
+    background-color: pink;
+    opacity: 1;
 }
 
 .sw-holiday-name {
@@ -574,18 +579,156 @@ body.sw-page {
     color: #842029;
 }
 
-/* Month view shifts. */
+/* Month view, as the legacy month sheet: ivory days, grey outside the month, the date red on yellow. */
+.sw-month-day {
+    background-color: ivory;
+}
+
+.sw-month-other {
+    background-color: #c0c0c0;
+}
+
+.sw-month-top {
+    justify-content: flex-start;
+}
+
+.sw-month-top-first {
+    padding-left: 2.6em;
+}
+
+/* Scoped to the calendar: FullCalendar's theme colours the date link with a rule of its own. */
+.sw-calendar .sw-month-date {
+    padding: 0 3px;
+    color: red;
+    background-color: yellow;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.sw-calendar .sw-month-other .sw-month-date {
+    /* The legacy sheet leaves the grey days of the months either side blank. */
+    visibility: hidden;
+}
+
+.sw-dow-sun {
+    color: red;
+}
+
+.sw-dow-sat {
+    color: green;
+}
+
+/* Month view shifts: text, as the legacy cell lists them (the name, then the template in brown). */
 .sw-shift {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 3px;
     padding: 0 2px;
-    font-size: 11px;
+    color: #00283c;
+    font-size: 12px;
 }
 
 .sw-shift-name {
     font-weight: bold;
+}
+
+.sw-shift-template {
+    color: brown;
+}
+
+/* The last-month and next-month strip below the month view. */
+.sw-mini-months {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+    padding: 6px;
+    background-color: #cccccc;
+}
+
+.sw-mini-month {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.sw-mini-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 4px 2px;
+    font-weight: bold;
+}
+
+.sw-mini-next .sw-mini-heading {
+    justify-content: flex-end;
+    gap: 2em;
+}
+
+.sw-mini-prev .sw-mini-heading {
+    justify-content: flex-start;
+    gap: 2em;
+}
+
+.sw-mini-nav {
+    padding: 0;
+    border: 0;
+    color: #00283c;
+    background: none;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.sw-mini-nav .fa-solid {
+    margin: 0 3px;
+}
+
+.sw-mini-nav:hover,
+.sw-mini-nav:focus-visible {
+    color: #486ebd;
+    text-decoration: underline;
+}
+
+.sw-mini-grid {
+    width: 100%;
+    border: 1px solid #808080;
+    border-collapse: collapse;
+    background-color: #eee9bf;
+    text-align: center;
+}
+
+.sw-mini-grid th,
+.sw-mini-grid td {
+    padding: 2px;
+    font-size: 12px;
+    font-weight: normal;
+}
+
+.sw-mini-grid thead th,
+.sw-mini-week {
+    background-color: #f0f0f0;
+}
+
+.sw-mini-weekhead {
+    color: blue;
+}
+
+.sw-mini-link {
+    padding: 0 3px;
+    border: 0;
+    color: #00283c;
+    background: none;
+    cursor: pointer;
+}
+
+.sw-mini-link:hover,
+.sw-mini-link:focus-visible {
+    color: #ffffff;
+    background-color: #486ebd;
+}
+
+.sw-mini-current .sw-mini-link,
+.sw-mini-current .sw-mini-text {
+    color: red;
 }
 
 .sw-shift-site {
@@ -617,8 +760,10 @@ body.sw-page {
 /* ------------------------------------------------------------------ print */
 
 @media print {
+    /* Paper is white whether or not the browser prints backgrounds; the cells keep their colours. */
     body.sw-page {
         overflow: visible;
+        background: #fff;
     }
 
     .sw-frame {
@@ -637,10 +782,18 @@ body.sw-page {
     }
 
     .sw-main {
+        display: block;
         overflow: visible;
     }
 
+    /* FullCalendar's adaptive plugin lays the calendar out for print on beforeprint, measuring it
+       while the page still has its screen layout, and prints it at its natural height. */
     .sw-calendar {
         height: auto;
+    }
+
+    /* The legacy pages' print rule: buttons and bars marked noprint are left off the paper. */
+    .noprint {
+        display: none !important;
     }
 }

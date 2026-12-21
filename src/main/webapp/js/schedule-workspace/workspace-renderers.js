@@ -394,6 +394,78 @@
     return [holder];
   }
 
+  /** A number that does something when the login may (a button), else the plain number. */
+  function miniLink(doc, text, action, date, title) {
+    if (!action) {
+      return el(doc, 'span', 'sw-mini-text', text);
+    }
+    var button = el(doc, 'button', 'sw-mini-link', text);
+    button.type = 'button';
+    if (title) {
+      button.title = title;
+    }
+    button.addEventListener('click', function () {
+      action(date);
+    });
+    return button;
+  }
+
+  /**
+   * One month of the strip the legacy month page draws below its calendar: a Week column, then
+   * Sunday to Saturday. A week number opens the week that row starts and a day number its day,
+   * through onWeek and onDay when the login may see them; otherwise they are plain numbers. The
+   * day numbered highlightDay is marked, as the legacy strip marks the day shown.
+   *
+   * @param {Document} doc the page
+   * @param {number} year the year
+   * @param {number} month the month, 0 for January
+   * @param {Object} options weekdays (seven names from Sunday), weekLabel, weekTitle, dayTitle,
+   *     highlightDay, onWeek(date) and onDay(date)
+   * @returns {HTMLTableElement} the month
+   */
+  function miniMonthGrid(doc, year, month, options) {
+    var table = el(doc, 'table', 'sw-mini-grid');
+    var head = el(doc, 'thead');
+    var headRow = el(doc, 'tr');
+    var weekHead = el(doc, 'th', 'sw-mini-weekhead', options.weekLabel);
+    weekHead.scope = 'col';
+    headRow.appendChild(weekHead);
+    options.weekdays.forEach(function (name, dow) {
+      var cell = el(doc, 'th', dow === 0 ? 'sw-dow-sun' : dow === 6 ? 'sw-dow-sat' : '', name);
+      cell.scope = 'col';
+      headRow.appendChild(cell);
+    });
+    head.appendChild(headRow);
+    table.appendChild(head);
+    var body = el(doc, 'tbody');
+    var lead = new Date(year, month, 1).getDay();
+    var days = new Date(year, month + 1, 0).getDate();
+    var rows = Math.ceil((lead + days) / 7);
+    for (var row = 0; row < rows; row++) {
+      var line = el(doc, 'tr');
+      // Any day of the row opens its week; the first row starts on the 1st, as the legacy strip.
+      var rowStart = Math.max(1, row * 7 - lead + 1);
+      var week = el(doc, 'th', 'sw-mini-week');
+      week.scope = 'row';
+      week.appendChild(miniLink(doc, String(row + 1), options.onWeek, new Date(year, month, rowStart),
+        options.weekTitle));
+      line.appendChild(week);
+      for (var dow = 0; dow < 7; dow++) {
+        var day = row * 7 + dow - lead + 1;
+        if (day < 1 || day > days) {
+          line.appendChild(el(doc, 'td', 'sw-mini-blank'));
+          continue;
+        }
+        var cell = el(doc, 'td', day === options.highlightDay ? 'sw-mini-day sw-mini-current' : 'sw-mini-day');
+        cell.appendChild(miniLink(doc, String(day), options.onDay, new Date(year, month, day), options.dayTitle));
+        line.appendChild(cell);
+      }
+      body.appendChild(line);
+    }
+    table.appendChild(body);
+    return table;
+  }
+
   return {
     el: el,
     safeColour: safeColour,
@@ -408,6 +480,7 @@
     tooltipNodes: tooltipNodes,
     resourceHeaderNodes: resourceHeaderNodes,
     templateNodes: templateNodes,
-    shiftNodes: shiftNodes
+    shiftNodes: shiftNodes,
+    miniMonthGrid: miniMonthGrid
   };
 });

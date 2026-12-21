@@ -6,9 +6,10 @@
 
 // Runs src/main/webapp/js/schedule-workspace/workspace-calendar.js (#7452) in a Node VM with a
 // stand-in FullCalendar and page, so its state handling (loads during a drag or a move, status
-// clicks, the views a login may open, group and site changes, reason choices) can be driven
-// without a browser. The real renderers and toolbar helpers run; the requests are answered by
-// the test, one at a time. All names and values are FAKE.
+// clicks, the views a login may open, group and site changes, reason choices, drag-select
+// booking, the month strip) can be driven without a browser. The real renderers and
+// toolbar helpers run; the requests are answered by the test, one at a time. All names and
+// values are FAKE.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -113,6 +114,7 @@ class FakeCalendar {
     }
   }
   batchRendering(fn) { fn(); }
+  unselect() { this.unselects = (this.unselects || 0) + 1; }
   setOption(name, value) { this.options[name] = value; }
   removeAllEventSources() { this.sources = []; }
   addEventSource(source) { this.sources.push(source); this.sourceAdds++; }
@@ -121,7 +123,8 @@ class FakeCalendar {
 
 /**
  * Starts the calendar. Options: config (merged over a day-view default), storage (an object
- * with getItem/setItem), confirm (answers to window.confirm).
+ * with getItem/setItem), confirm (answers to window.confirm). The booking windows opened and the
+ * alerts shown are kept in popups and alerts.
  */
 function startCalendar(options = {}) {
   const config = Object.assign({
@@ -147,6 +150,8 @@ function startCalendar(options = {}) {
   };
   const requests = [];
   const posts = [];
+  const popups = [];
+  const alerts = [];
   const pending = (list, entry) => new Promise((resolve, reject) => list.push(Object.assign(entry, {resolve, reject})));
   const fakeApi = Object.assign({}, api, {
     getJson: (url, signal) => pending(requests, {url, signal}),
@@ -164,6 +169,9 @@ function startCalendar(options = {}) {
     innerWidth: 1400, innerHeight: 900,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
     confirm: () => (options.confirm ? options.confirm.shift() : true),
+    alert: (message) => alerts.push(message),
+    popupPage: (height, width, url) => popups.push({kind: 'own', url}),
+    popupPage2: (url, name) => popups.push({kind: name, url}),
     open: () => null,
     FullCalendar: {Calendar: FakeCalendar},
     CarlosScheduleWorkspace: {
@@ -180,7 +188,7 @@ function startCalendar(options = {}) {
   const calendar = FakeCalendar.last;
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   return {
-    config, doc, byId, sandbox, calendar, requests, posts, settle,
+    config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, settle,
     controller: sandbox.CarlosScheduleWorkspace.controller,
     /** Answers the oldest unanswered range request. */
     async answer(range) {

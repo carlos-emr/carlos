@@ -85,7 +85,7 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/skeleton.css" integrity="sha384-sAiytro9xLMfQf8aMNkYmXooOy48ExL6KyR6h0FdHU8RkDL3oPo5Mgrs3VV8hg5M">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/theme.css" integrity="sha384-7xdhOleh5U1l83HnXFluuwSBJXxV1u0WYlPtv3882h9qe0PfYsxkZrkzfDqPRL6N">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/palette.css" integrity="sha384-ZVMVedBHzTDHyYOB536g9vj90JK6iE3grgxYuRXO8bt7J+nvVgzqbkXn2tP4s+El">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-q6OpPsxYpK/oXAPz36LP+q7e8s7iQmO464ZDZMH2pWWOiyMtau1RK0mjEss85l2t">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-RIf00U5KecM/aQKUFYmI20SUtmMcH6u+et84PClpHktb0Phv+jwVFLYUaU7rAKOI">
 </head>
 <%-- The page's settings for the scripts: JSON from the view model, HTML-attribute encoded and read
      back through the DOM (never evaluated). It holds the caller's own settings and rights, no patient. --%>
@@ -229,6 +229,8 @@
 <main id="sw-main" class="sw-main" aria-label="<carlos:encode value="${swCalendarLabel}" context="htmlAttribute"/>" aria-busy="true">
     <div id="sw-loading" class="sw-loading" role="status"><carlos:encode value="${swLoading}"/></div>
     <div id="sw-calendar" class="sw-calendar"></div>
+    <%-- The month view's last-month and next-month strip, as the legacy month page draws it. --%>
+    <div id="sw-mini-months" class="sw-mini-months" hidden></div>
 </main>
 </div>
 
@@ -255,11 +257,11 @@
     </c:when>
 </c:choose>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-52er6IRjmDxm3qEf9ZdlOJm5lwW8aCBeuBtRho7Y0sVeeqINPFVtI8FfHOtIMfu1"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-y3skJ/sHsnG+Z27RJFA5XOhIHcODDDskQ0tgNc1S82419myb7nmrgdjU+KiXs3sa"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-eaC9nbOKnosJ+uj6zF58Vx1NY8OSR5m8aWAMO/nbAMvBSsDDc66Gs3TnLOQioxi5"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mcCez+JiN4Ukg1fNzcoEcfZpeC6l22MgHPkN4VC4Yb27+Nc6xohO3aCNZqlHqhPp"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-z+Wdj/LUwZHLPRZ0208DZaadJr21dLaj/OKm0EJtNPaaBUyEVhHxL46oYTb+VZVC"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-xSZIUMu5sfLhGtkJ3z9m1kFzIuJJAV/Ve3hbu/Pd44PW53bb+clcMaSnCRXiztz0"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-89o1vqJfXsQO35u6wcr54ZqPDvVrBY0rxI4IuoH8Eg4a5T/+Od93kwaPVdWQdolI"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-9kFzKrLZ6WQ0EUDaNIJXcFkb0tmA+qFXG0epLA3g0OdEStRFJj6cSHFdyMhUnDcV"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-4m60Ye1udpv6ksNyY7AFoSpN0Nob2cbklyxD7ZRWiY4Tt46bJbiNjnspPmW8bWTg"></script>
 </body>
 </html>

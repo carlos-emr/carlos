@@ -369,17 +369,41 @@
       return null;
     }
 
+    /** Every template interval of a column that a booking from a time for some minutes touches. */
+    function templatesIn(resourceId, date, minutes) {
+      if (!range) {
+        return [];
+      }
+      var from = render.isoMinute(date);
+      var to = render.isoMinute(new Date(date.getTime() + minutes * 60000));
+      return range.templates.filter(function (template) {
+        return template.resourceId === resourceId && template.start < to && from < template.end;
+      });
+    }
+
     /**
-     * Opens the booking form for a slot, under the template's booking rule: Day (today only),
-     * Wk (within the week), Yes (confirm first) and Onc (on call: confirm unless today).
+     * Opens the booking form for a slot, or for the time a drag selected, under the booking rule of
+     * every template interval it touches: Day (today only) and Wk (within the week) refuse, Yes
+     * (reserved) and Onc (on call, unless today) ask first. A click books one slot with the
+     * template's own length, as the legacy day sheet does; a selection books the minutes selected.
      */
-    function book(resourceId, date) {
+    function book(resourceId, date, selectedMinutes) {
       if (!config.canEdit || !resourceId) {
         return;
       }
-      var template = templateAt(resourceId, date);
       var slot = range ? range.slotMinutes : config.everyMin;
-      var end = new Date(date.getTime() + (Math.max(1, slot) - 1) * 60000);
+      var templates;
+      var duration;
+      if (selectedMinutes) {
+        templates = templatesIn(resourceId, date, selectedMinutes);
+        duration = String(selectedMinutes);
+      } else {
+        var template = templateAt(resourceId, date);
+        templates = template ? [template] : [];
+        duration = template && template.duration ? String(template.duration) : '';
+      }
+      var length = selectedMinutes || Math.max(1, slot);
+      var end = new Date(date.getTime() + (length - 1) * 60000);
       var query = new URLSearchParams();
       query.append('provider_no', resourceId);
       query.append('bFirstDisp', 'true');
@@ -388,33 +412,34 @@
       query.append('day', String(date.getDate()));
       query.append('start_time', render.hhmm(date));
       query.append('end_time', render.hhmm(end));
-      query.append('duration', template && template.duration ? String(template.duration) : '');
+      query.append('duration', duration);
       var url = ctx + '/appointment/addappointment?' + query.toString();
-      var rule = template ? template.confirm : '';
-      if (rule === 'Yes') {
-        if (root.confirm(label('confirmBooking', 'This time slot is reserved. Book it anyway?'))) {
-          root.popupPage(600, 860, url);
+      var refusal = null;
+      var question = null;
+      var ownWindow = false;
+      templates.forEach(function (template) {
+        var rule = template.confirm;
+        if (rule === 'Day' && !template.allowDay) {
+          refusal = refusal || label('sameDay', 'This slot can only be booked on the same day.');
+        } else if (rule === 'Wk' && !template.allowWeek) {
+          refusal = refusal || label('sameWeek', 'This slot can only be booked within the same week.');
+        } else if (rule === 'Yes') {
+          question = question || label('confirmBooking', 'This time slot is reserved. Book it anyway?');
+        } else if (rule === 'Onc' && !template.allowDay) {
+          question = question || label('confirmOnCall', 'This is an on-call slot. Book it anyway?');
         }
-      } else if (rule === 'Day') {
-        if (!template.allowDay) {
-          root.alert(label('sameDay', 'This slot can only be booked on the same day.'));
-        } else {
-          root.popupPage(600, 860, url);
-        }
-      } else if (rule === 'Wk') {
-        if (!template.allowWeek) {
-          root.alert(label('sameWeek', 'This slot can only be booked within the same week.'));
-        } else {
-          root.popupPage2(url, 'appointment', 600, 860);
-        }
-      } else if (rule === 'Onc') {
-        if (!template.allowDay) {
-          if (root.confirm(label('confirmOnCall', 'This is an on-call slot. Book it anyway?'))) {
-            root.popupPage(600, 860, url);
-          }
-        } else {
-          root.popupPage2(url, 'appointment', 600, 860);
-        }
+        // The legacy sheet opens a reserved, same-day or on-call booking in a window of its own.
+        ownWindow = ownWindow || rule === 'Yes' || rule === 'Day' || (rule === 'Onc' && !template.allowDay);
+      });
+      if (refusal) {
+        root.alert(refusal);
+        return;
+      }
+      if (question && !root.confirm(question)) {
+        return;
+      }
+      if (ownWindow) {
+        root.popupPage(600, 860, url);
       } else {
         root.popupPage2(url, 'appointment', 600, 860);
       }
@@ -707,13 +732,21 @@
           extendedProps: {kind: 'template', sw: template}
         });
       });
+      // A shift prints as text in its own month's cells; the grey days of the months either side
+      // stay empty, as on the legacy month sheet.
+      var shownMonth = state.date.substring(0, 7);
       range.shifts.forEach(function (shift, index) {
+        if (shift.date.substring(0, 7) !== shownMonth) {
+          return;
+        }
         list.push({
           id: 's' + index,
           start: shift.date,
           allDay: true,
           title: shift.title,
           editable: false,
+          color: 'transparent',
+          contrastColor: '#00283c',
           extendedProps: {kind: 'shift', sw: shift}
         });
       });
@@ -952,11 +985,84 @@
       if (dateLabel && holiday) {
         dateLabel.textContent = dateLabel.textContent + ' \u2014 ' + holiday.name;
       }
+      renderMiniMonths();
       try {
         root.history.replaceState(null, '', toolbarModule.workspaceUrl(ctx, state));
       } catch (refused) {
         // The address bar keeps the first view; reloading still works from the toolbar.
       }
+    }
+
+    // ----------------------------------------------------------- month strip
+
+    var miniMonths = doc.getElementById('sw-mini-months');
+
+    /** A date's name in the page's language, English when the browser does not know it. */
+    function dateName(date, format) {
+      try {
+        return new Intl.DateTimeFormat(config.locale || 'en', format).format(date);
+      } catch (unknownLocale) {
+        return new Intl.DateTimeFormat('en', format).format(date);
+      }
+    }
+
+    /**
+     * The legacy month page's strip below the calendar: last month and next month, each with its
+     * Last Month or Next Month link, its weeks opening the week view and its days the day view.
+     * Shown in the month view only.
+     */
+    function renderMiniMonths() {
+      if (!miniMonths) {
+        return;
+      }
+      while (miniMonths.firstChild) {
+        miniMonths.removeChild(miniMonths.firstChild);
+      }
+      if (state.mode !== 'month') {
+        miniMonths.hidden = true;
+        return;
+      }
+      var shown = toolbarModule.parseDate(state.date);
+      var weekdays = [];
+      for (var dow = 0; dow < 7; dow++) {
+        // 4 January 2026 was a Sunday.
+        weekdays.push(dateName(new Date(2026, 0, 4 + dow), {weekday: 'short'}));
+      }
+      [-1, 1].forEach(function (offset) {
+        var first = new Date(shown.getFullYear(), shown.getMonth() + offset, 1);
+        var section = render.el(doc, 'section', 'sw-mini-month ' + (offset < 0 ? 'sw-mini-prev' : 'sw-mini-next'));
+        var heading = render.el(doc, 'div', 'sw-mini-heading');
+        var nav = render.el(doc, 'button', 'sw-mini-nav');
+        nav.type = 'button';
+        var icon = render.el(doc, 'span', offset < 0 ? 'fa-solid fa-backward-step' : 'fa-solid fa-forward-step');
+        icon.setAttribute('aria-hidden', 'true');
+        var words = render.el(doc, 'span', '', offset < 0 ? label('lastMonth', 'Last Month') : label('nextMonthLink', 'Next Month'));
+        if (offset < 0) {
+          nav.appendChild(icon);
+          nav.appendChild(words);
+        } else {
+          nav.appendChild(words);
+          nav.appendChild(icon);
+        }
+        nav.addEventListener('click', function () {
+          step(offset);
+        });
+        var caption = render.el(doc, 'span', 'sw-mini-caption',
+          first.getFullYear() + '-' + (first.getMonth() + 1) + ' ' + dateName(first, {month: 'long'}));
+        heading.appendChild(offset < 0 ? nav : caption);
+        heading.appendChild(offset < 0 ? caption : nav);
+        section.appendChild(heading);
+        section.appendChild(render.miniMonthGrid(doc, first.getFullYear(), first.getMonth(), {
+          weekdays: weekdays,
+          weekLabel: label('miniWeek', 'Week'),
+          weekTitle: label('weekView', 'Week view'),
+          highlightDay: shown.getDate(),
+          onWeek: allowed('week') ? openWeek : null,
+          onDay: allowed('day') ? openDay : null
+        }));
+        miniMonths.appendChild(section);
+      });
+      miniMonths.hidden = false;
     }
 
     /**
@@ -989,6 +1095,7 @@
           calendar.setOption('weekends', mode === 'week' ? !!config.weekends : true);
           calendar.changeView(VIEWS[mode], date);
         });
+        renderMiniMonths();
         return true;
       }
       var shown = calendar.view;
@@ -1030,6 +1137,32 @@
         setWeekName(resourceById(config.providerNo));
       }
       navigateTo(state.date, mode);
+    }
+
+    /** Opens the week of a date from the month: the one provider shown, else the week's own. */
+    function openWeek(date) {
+      if (!allowed('week')) {
+        return;
+      }
+      var shown = range && range.resources.length === 1 ? range.resources[0] : null;
+      if (shown) {
+        state.weekProvider = shown.id;
+        setWeekName(shown);
+      }
+      state.date = render.isoDate(date);
+      changeMode('week');
+    }
+
+    function openDay(date) {
+      if (!allowed('day')) {
+        return;
+      }
+      state.date = render.isoDate(date);
+      changeMode('day');
+    }
+
+    function isMonthView(arg) {
+      return arg && arg.view ? arg.view.type === 'dayGridMonth' : state.mode === 'month';
     }
 
     function setWeekName(resource) {
@@ -1195,7 +1328,17 @@
       editable: false,
       eventResourceEditable: true,
       eventDurationEditable: true,
-      selectable: false,
+      // Dragging over empty time books it, for a login that may book. A click stays a dateClick
+      // (the drag must travel a few pixels first), and a selection keeps to one column of one day.
+      selectable: !!config.canEdit,
+      selectMinDistance: 5,
+      selectAllow: function (span) {
+        if (state.mode === 'month' || span.allDay) {
+          return false;
+        }
+        var last = new Date(span.end.getTime() - 1);
+        return render.isoDate(span.start) === render.isoDate(last);
+      },
       resourceOrder: 'order',
       resourceColumnsWidth: '18%',
       fixedWeekCount: false,
@@ -1205,25 +1348,8 @@
         dayGridMonth: {firstDay: 0, weekNumbers: true, navLinks: !!config.canDay}
       },
       weekNumberCalculation: monthRow,
-      navLinkWeekClick: function (date) {
-        if (!allowed('week')) {
-          return;
-        }
-        var shown = range && range.resources.length === 1 ? range.resources[0] : null;
-        if (shown) {
-          state.weekProvider = shown.id;
-          setWeekName(shown);
-        }
-        state.date = render.isoDate(date);
-        changeMode('week');
-      },
-      navLinkDayClick: function (date) {
-        if (!allowed('day')) {
-          return;
-        }
-        state.date = render.isoDate(date);
-        changeMode('day');
-      },
+      navLinkWeekClick: openWeek,
+      navLinkDayClick: openDay,
       dayMaxEvents: false,
       displayEventTime: false,
       resources: [],
@@ -1276,6 +1402,30 @@
           return {domNodes: [render.el(doc, 'span', 'sw-holiday-name', arg.event.extendedProps.sw.name)]};
         }
         return true;
+      },
+      // The legacy month sheet: ivory days, grey outside the month, the date red on yellow, Sunday
+      // red and Saturday green. Holidays (pink) arrive with the range, as background events.
+      dayCellClass: function (arg) {
+        if (!isMonthView(arg)) {
+          return '';
+        }
+        return arg.isOther ? 'sw-month-other' : 'sw-month-day';
+      },
+      dayCellTopClass: function (arg) {
+        if (!isMonthView(arg)) {
+          return '';
+        }
+        // The week number sits in the first (Sunday) cell of each row: the date goes after it.
+        return arg.dow === 0 ? 'sw-month-top sw-month-top-first' : 'sw-month-top';
+      },
+      dayCellTopInnerClass: function (arg) {
+        return isMonthView(arg) ? 'sw-month-date' : '';
+      },
+      dayHeaderClass: function (arg) {
+        if (!isMonthView(arg)) {
+          return '';
+        }
+        return arg.dow === 0 ? 'sw-dow-sun' : arg.dow === 6 ? 'sw-dow-sat' : '';
       },
       backgroundEventClass: function (arg) {
         return 'sw-bg-' + arg.event.extendedProps.kind;
@@ -1340,6 +1490,18 @@
             book(provider, new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(start / 60), start % 60));
           }
         });
+      },
+      select: function (info) {
+        calendar.unselect();
+        hideTooltip();
+        if (state.mode === 'month' || info.allDay) {
+          return;
+        }
+        var resourceId = info.resource ? info.resource.id : state.mode === 'week' ? state.weekProvider : null;
+        var minutes = Math.round((info.end.getTime() - info.start.getTime()) / 60000);
+        if (minutes > 0) {
+          book(resourceId, info.start, minutes);
+        }
       },
       dateClick: function (info) {
         hideTooltip();

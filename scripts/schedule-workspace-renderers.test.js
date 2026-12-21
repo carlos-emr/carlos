@@ -256,3 +256,38 @@ test('slotRangeTitle prints the legacy time column hover text', () => {
   assert.equal(render.slotRangeTitle(23 * 60 + 50, 15), '11:50pm - 00:04am');
   assert.equal(render.slotRangeTitle(9 * 60, 0), '09:00am - 09:00am');
 });
+
+test('the month strip lays a month out by week, with week and day links only when they may open', () => {
+  const doc = fakeDocument();
+  const weeks = [];
+  const days = [];
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  // December 2026 starts on a Tuesday and has 31 days: five rows.
+  const table = render.miniMonthGrid(doc, 2026, 11, {weekdays, weekLabel: 'Week', weekTitle: 'Week view',
+    highlightDay: 21, onWeek: (date) => weeks.push(date), onDay: (date) => days.push(date)});
+  const head = all([table], node => node.tagName === 'TH' && node.scope === 'col');
+  assert.deepEqual(head.map(node => node.textContent), ['Week'].concat(weekdays));
+  assert.equal(head[1].className, 'sw-dow-sun');
+  assert.equal(head[7].className, 'sw-dow-sat');
+
+  const rows = all([table], node => node.tagName === 'TR').slice(1);
+  assert.equal(rows.length, 5);
+  assert.equal(byClass(rows[0].childNodes, 'sw-mini-blank').length, 2, 'Sunday and Monday belong to November');
+  assert.equal(byClass(rows[4].childNodes, 'sw-mini-blank').length, 2, 'Friday and Saturday belong to January');
+
+  const weekLinks = byClass([table], 'sw-mini-week').map(cell => cell.childNodes[0]);
+  assert.deepEqual(weekLinks.map(link => link.textContent), ['1', '2', '3', '4', '5']);
+  assert.equal(weekLinks[0].title, 'Week view');
+  weekLinks.forEach(link => link.fire('click'));
+  assert.deepEqual(weeks.map(date => date.getDate()), [1, 6, 13, 20, 27], 'each row opens its own week');
+
+  const current = byClass([table], 'sw-mini-current');
+  assert.equal(current.length, 1);
+  assert.equal(current[0].textContent, '21');
+  byClass([table], 'sw-mini-day')[14].childNodes[0].fire('click');
+  assert.deepEqual([days[0].getFullYear(), days[0].getMonth(), days[0].getDate()], [2026, 11, 15]);
+
+  const plain = render.miniMonthGrid(doc, 2026, 11, {weekdays, weekLabel: 'Week', highlightDay: 21});
+  assert.equal(byClass([plain], 'sw-mini-link').length, 0, 'a login that may not open them sees plain numbers');
+  assert.equal(byClass([plain], 'sw-mini-text').length, 5 + 31);
+});

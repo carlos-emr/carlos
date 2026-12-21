@@ -6,7 +6,9 @@
  * drag or a move is under way, a status click is sent once, a login only opens the views it may
  * see, a group or site change leaves a week it may no longer show, a reason choice holds when the
  * browser will not store it, and the calendar follows the clinic's time line and slot settings.
- * All names and values below are FAKE.
+ * A drag over empty time books what it selected, with the template prompts a click has; the month
+ * view is the legacy sheet with its last-month and next-month strip. All names and values below
+ * are FAKE.
  */
 'use strict';
 const test = require('node:test');
@@ -322,4 +324,217 @@ test('a range that crosses a clock change runs from midnight to midnight', async
       process.env.TZ = zone;
     }
   }
+});
+
+/** A template interval of the FAKE provider's column. */
+function template(start, end, confirm, extra = {}) {
+  return Object.assign({resourceId: '999998', start, end, code: 'F', description: 'FAKE code', colour: '#cccccc',
+    confirm, duration: 15, allowDay: false, allowWeek: false, periodMinutes: 15}, extra);
+}
+
+/** A drag selection the way FullCalendar reports it. */
+function selection(start, end, resourceId = '999998') {
+  return {start: new Date(start), end: new Date(end), allDay: false, resource: resourceId ? {id: resourceId} : null};
+}
+
+async function shownWithTemplates(templates, extra = {}) {
+  const page = startCalendar(extra);
+  await page.answer(rangeAnswer({templates}));
+  return page;
+}
+
+test('dragging over empty time books the minutes selected in that column', async () => {
+  const page = await shownWithTemplates([]);
+  const options = page.calendar.options;
+  assert.equal(options.selectable, true, 'a login that may book can select');
+  assert.ok(options.selectMinDistance > 0, 'a click stays a click, never a one-slot selection');
+  options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:45:00'));
+  assert.equal(page.calendar.unselects, 1, 'the selection is cleared once the form opens');
+  assert.equal(page.popups.length, 1);
+  const url = new URL(page.popups[0].url, 'https://clinic.invalid');
+  assert.equal(url.pathname, '/carlos/appointment/addappointment');
+  assert.equal(url.searchParams.get('provider_no'), '999998');
+  assert.equal(url.searchParams.get('start_time'), '09:00');
+  assert.equal(url.searchParams.get('end_time'), '09:44', 'the inclusive last minute, as the legacy form keeps it');
+  assert.equal(url.searchParams.get('duration'), '45');
+  assert.equal(page.popups[0].kind, 'appointment', 'an open slot shares the booking window, as a click does');
+});
+
+test('a selection that reaches a reserved or on-call slot asks first, and a refused question books nothing', async () => {
+  const templates = [
+    template('2026-12-21T09:00', '2026-12-21T09:15', ''),
+    template('2026-12-21T09:15', '2026-12-21T09:30', 'Yes')
+  ];
+  const declined = await shownWithTemplates(templates, {confirm: [false]});
+  declined.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:30:00'));
+  assert.equal(declined.popups.length, 0, 'the reserved slot inside the selection was not booked');
+
+  const accepted = await shownWithTemplates(templates, {confirm: [true]});
+  accepted.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:30:00'));
+  assert.equal(accepted.popups.length, 1);
+  assert.equal(accepted.popups[0].kind, 'own', 'a reserved booking opens in a window of its own, as a click does');
+
+  const onCall = await shownWithTemplates([template('2026-12-21T10:00', '2026-12-21T11:00', 'Onc')], {confirm: [false]});
+  onCall.calendar.options.select(selection('2026-12-21T10:30:00', '2026-12-21T10:45:00'));
+  assert.equal(onCall.popups.length, 0, 'an on-call slot not for today asks, and no means no');
+
+  const clear = await shownWithTemplates(templates);
+  clear.calendar.options.select(selection('2026-12-21T08:30:00', '2026-12-21T09:00:00'));
+  assert.equal(clear.popups.length, 1, 'a selection that ends where the reserved slot begins does not touch it');
+  assert.equal(clear.popups[0].kind, 'appointment');
+});
+
+test('a selection that reaches a same-day or same-week slot it may not book is refused', async () => {
+  const sameDay = await shownWithTemplates([template('2026-12-21T09:30', '2026-12-21T10:00', 'Day')],
+    {confirm: [true]});
+  sameDay.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:45:00'));
+  assert.equal(sameDay.popups.length, 0);
+  assert.equal(sameDay.alerts.length, 1, 'the refusal is said, not silent');
+
+  const sameWeek = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Wk')]);
+  sameWeek.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
+  assert.equal(sameWeek.popups.length, 0);
+  assert.equal(sameWeek.alerts.length, 1);
+
+  const allowed = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Wk', {allowWeek: true})]);
+  allowed.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
+  assert.equal(allowed.popups.length, 1, 'within the week, the slot books');
+});
+
+test('a click still books one slot with its template\'s length', async () => {
+  const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', '', {duration: 30})]);
+  page.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 0), resource: {id: '999998'}});
+  const url = new URL(page.popups[0].url, 'https://clinic.invalid');
+  assert.equal(url.searchParams.get('duration'), '30');
+  assert.equal(url.searchParams.get('end_time'), '09:14', 'the end is the slot the click was in');
+});
+
+test('a selection keeps to one day, never in the month, and a login that may not book cannot select', async () => {
+  const page = await shownWithTemplates([]);
+  const allow = page.calendar.options.selectAllow;
+  assert.equal(allow({start: new Date(2026, 11, 21, 9), end: new Date(2026, 11, 21, 10), allDay: false}), true);
+  assert.equal(allow({start: new Date(2026, 11, 21, 23), end: new Date(2026, 11, 22, 0), allDay: false}), true,
+    'a selection that ends at midnight stays in its day');
+  assert.equal(allow({start: new Date(2026, 11, 21, 9), end: new Date(2026, 11, 22, 10), allDay: false}), false,
+    'two days of a week are not one booking');
+  assert.equal(allow({start: new Date(2026, 11, 21), end: new Date(2026, 11, 22), allDay: true}), false);
+
+  const week = startCalendar({config: {mode: 'week', weekProvider: '999998'}});
+  await week.answer(rangeAnswer({mode: 'week'}));
+  week.calendar.options.select(selection('2026-12-22T14:00:00', '2026-12-22T14:30:00', null));
+  const url = new URL(week.popups[0].url, 'https://clinic.invalid');
+  assert.equal(url.searchParams.get('provider_no'), '999998', 'the week books for the provider it shows');
+  assert.equal(url.searchParams.get('day'), '22');
+
+  const month = startCalendar({config: {mode: 'month'}});
+  await month.answer(rangeAnswer({mode: 'month'}));
+  assert.equal(month.calendar.options.selectAllow({start: new Date(2026, 11, 21, 9), end: new Date(2026, 11, 21, 10),
+    allDay: false}), false);
+  month.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T10:00:00'));
+  assert.equal(month.popups.length, 0);
+
+  const readOnly = startCalendar({config: {canEdit: false}});
+  await readOnly.answer(rangeAnswer());
+  assert.equal(readOnly.calendar.options.selectable, false);
+  readOnly.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:30:00'));
+  assert.equal(readOnly.popups.length, 0, 'the server would refuse it; the page never offers it');
+});
+
+/** The strip's sections, each with its caption and its links. */
+function strip(page) {
+  const holder = page.byId('sw-mini-months');
+  const sections = all(holder, (node) => /\bsw-mini-month\b/.test(node.className));
+  const one = (section, name) => all(section, (node) => node.className.split(/\s+/).includes(name));
+  return {
+    holder,
+    captions: sections.map((section) => one(section, 'sw-mini-caption')[0].textContent),
+    nav: sections.map((section) => one(section, 'sw-mini-nav')[0]),
+    weekLinks: sections.map((section) => one(section, 'sw-mini-week').map((cell) => cell.childNodes[0])),
+    dayLinks: sections.map((section) => one(section, 'sw-mini-day').map((cell) => cell.childNodes[0])),
+    links: all(holder, (node) => node.className === 'sw-mini-link').length
+  };
+}
+
+test('the month view draws last and next month below it; their weeks and days open those views', async () => {
+  const page = startCalendar({config: {mode: 'month'}});
+  await page.answer(rangeAnswer({mode: 'month'}));
+  const shown = strip(page);
+  assert.equal(shown.holder.hidden, false);
+  assert.deepEqual(shown.captions, ['2026-11 November', '2027-1 January']);
+  assert.equal(shown.nav[0].textContent, 'Last Month');
+  assert.equal(shown.nav[1].textContent, 'Next Month');
+  assert.equal(shown.weekLinks[0].length, 5, 'November 2026 spans five weeks');
+  assert.equal(shown.weekLinks[1].length, 6, 'January 2027 spans six');
+
+  shown.weekLinks[1][1].fire('click');
+  assert.equal(page.controller.state().mode, 'week');
+  assert.equal(page.controller.state().date, '2027-01-03', 'the second row of January starts on Sunday the 3rd');
+  assert.equal(page.calendar.view.type, 'timeGridWeek');
+  assert.equal(page.byId('sw-mini-months').hidden, true, 'the strip belongs to the month view');
+  assert.equal(page.byId('sw-mini-months').childNodes.length, 0);
+
+  const days = startCalendar({config: {mode: 'month'}});
+  await days.answer(rangeAnswer({mode: 'month'}));
+  strip(days).dayLinks[0][14].fire('click');
+  assert.equal(days.controller.state().mode, 'day');
+  assert.equal(days.controller.state().date, '2026-11-15');
+});
+
+test('Last Month and Next Month in the strip step the month, and the strip follows it', async () => {
+  const page = startCalendar({config: {mode: 'month'}});
+  await page.answer(rangeAnswer({mode: 'month'}));
+  strip(page).nav[0].fire('click');
+  assert.equal(page.controller.state().mode, 'month');
+  assert.equal(page.controller.state().date.substring(0, 7), '2026-11');
+  await page.answer(rangeAnswer({mode: 'month', start: '2026-11-01', end: '2026-12-01'}));
+  assert.deepEqual(strip(page).captions, ['2026-10 October', '2026-12 December']);
+
+  strip(page).nav[1].fire('click');
+  assert.equal(page.controller.state().date.substring(0, 7), '2026-12');
+});
+
+test('the strip is plain numbers for a login that may only see months, and absent from other views', async () => {
+  const months = startCalendar({config: {mode: 'month', canDay: false}});
+  await months.answer(rangeAnswer({mode: 'month', resources: []}));
+  const shown = strip(months);
+  assert.equal(shown.holder.hidden, false);
+  assert.equal(shown.links, 0, 'no week or day of the strip opens a view this login may not see');
+
+  const day = startCalendar();
+  await day.answer(rangeAnswer());
+  assert.equal(day.byId('sw-mini-months').hidden, true);
+  assert.equal(day.byId('sw-mini-months').childNodes.length, 0);
+});
+
+test('the month sheet is coloured as the legacy one, and the other views are left alone', async () => {
+  const page = startCalendar({config: {mode: 'month'}});
+  await page.answer(rangeAnswer({mode: 'month'}));
+  const options = page.calendar.options;
+  const month = {type: 'dayGridMonth'};
+  assert.equal(options.dayCellClass({view: month, isOther: false}), 'sw-month-day');
+  assert.equal(options.dayCellClass({view: month, isOther: true}), 'sw-month-other');
+  assert.equal(options.dayCellTopClass({view: month, dow: 0}), 'sw-month-top sw-month-top-first',
+    'the week number has room before Sunday\'s date');
+  assert.equal(options.dayCellTopClass({view: month, dow: 3}), 'sw-month-top');
+  assert.equal(options.dayCellTopInnerClass({view: month}), 'sw-month-date');
+  assert.deepEqual([0, 1, 6].map((dow) => options.dayHeaderClass({view: month, dow})), ['sw-dow-sun', '', 'sw-dow-sat']);
+
+  const week = {type: 'resourceTimeGridWeek'};
+  assert.equal(options.dayCellClass({view: week, isOther: false}), '');
+  assert.equal(options.dayCellTopClass({view: week, dow: 0}), '');
+  assert.equal(options.dayCellTopInnerClass({view: week}), '');
+  assert.equal(options.dayHeaderClass({view: week, dow: 0}), '');
+});
+
+test('a shift is text in its own month\'s cells and never in the grey days either side', async () => {
+  const page = startCalendar({config: {mode: 'month'}});
+  await page.answer(rangeAnswer({mode: 'month', start: '2026-11-29', end: '2027-01-03', shifts: [
+    {date: '2026-11-30', title: 'FAKE-SHIFT-NOV'},
+    {date: '2026-12-01', title: 'FAKE-SHIFT-DEC'},
+    {date: '2027-01-02', title: 'FAKE-SHIFT-JAN'}
+  ]}));
+  const shifts = page.calendar.events().filter((event) => event.extendedProps.kind === 'shift');
+  assert.deepEqual(shifts.map((event) => event.title), ['FAKE-SHIFT-DEC']);
+  assert.equal(shifts[0].color, 'transparent', 'FullCalendar 7 colours an event from color alone');
+  assert.equal(shifts[0].contrastColor, '#00283c');
 });
