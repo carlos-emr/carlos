@@ -62,7 +62,6 @@ import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 import org.jdom2.Element;
 import org.springframework.core.io.ClassPathResource;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -223,9 +222,6 @@ public final class Factory {
     }
 
     // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
-    @SuppressFBWarnings(
-            value = "PATH_TRAVERSAL_IN",
-            justification = "LAB_TYPES is admin-only config and validated before opening")
     private static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled, Integer selectedLab) {
         if (hl7Body == null || hl7Body.isBlank()) {
             logger.warn("HL7 message body is missing; cannot create a message handler");

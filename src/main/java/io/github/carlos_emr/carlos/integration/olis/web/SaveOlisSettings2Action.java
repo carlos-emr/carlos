@@ -113,8 +113,11 @@ public class SaveOlisSettings2Action extends ActionSupport {
 
         try {
             OlisConfigUpdateRequest update = bindUpdateRequest(request);
+            ValidatedPollTarget pollTarget = parseAndValidatePollTarget(request);
             vaultService.saveConfig(loggedInInfo, update);
-            maybeSavePollTarget(request, loggedInInfo.getLoggedInProviderNo());
+            if (pollTarget != null) {
+                persistPollTarget(pollTarget, loggedInInfo.getLoggedInProviderNo());
+            }
             OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=SAVED");
         } catch (OlisValidationException | OlisCredentialVaultException invalid) {
             LOGGER.warn("OLIS settings validation rejected: {}", invalid.getClass().getSimpleName());
@@ -161,25 +164,43 @@ public class SaveOlisSettings2Action extends ActionSupport {
         return req;
     }
 
-    private void maybeSavePollTarget(HttpServletRequest request, String actor) {
+    private record ValidatedPollTarget(
+            String scopeType, String licenseType, String licenseNumber, String providerNo, boolean enabled) {
+    }
+
+    private static ValidatedPollTarget parseAndValidatePollTarget(HttpServletRequest request) {
         String scopeType = trimToNull(request.getParameter("pollTargetScopeType"));
         String licenseType = trimToNull(request.getParameter("pollTargetLicenseType"));
         String licenseNumber = trimToNull(request.getParameter("pollTargetLicenseNumber"));
+        String providerNo = trimToNull(request.getParameter("pollTargetProviderNo"));
+        if (scopeType == null && licenseType == null && licenseNumber == null) {
+            return null;
+        }
         if (scopeType == null || licenseType == null || licenseNumber == null) {
-            return;
+            throw new OlisValidationException("Polling target requires scopeType, licenseType, and licenseNumber");
         }
         if (!OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(scopeType)
                 && !OlisProviderPollState.SCOPE_FACILITY_Z06.equals(scopeType)) {
             throw new OlisValidationException("Unsupported polling target scope type");
         }
+        if (licenseType.length() > 16 || licenseNumber.length() > 32
+                || (providerNo != null && providerNo.length() > 16)) {
+            throw new OlisValidationException("Polling target identifier exceeds maximum column length");
+        }
+        return new ValidatedPollTarget(
+                scopeType, licenseType, licenseNumber, providerNo,
+                parseCheckbox(request.getParameter("pollTargetEnabled")));
+    }
+
+    private void persistPollTarget(ValidatedPollTarget target, String actor) {
         OlisProviderPollState state = pollStateDao
-                .findByTargetKey(scopeType, licenseType, licenseNumber)
+                .findByTargetKey(target.scopeType(), target.licenseType(), target.licenseNumber())
                 .orElseGet(OlisProviderPollState::new);
-        state.setScopeType(scopeType);
-        state.setLicenseType(licenseType);
-        state.setLicenseNumber(licenseNumber);
-        state.setProviderNo(trimToNull(request.getParameter("pollTargetProviderNo")));
-        state.setEnabled(parseCheckbox(request.getParameter("pollTargetEnabled")));
+        state.setScopeType(target.scopeType());
+        state.setLicenseType(target.licenseType());
+        state.setLicenseNumber(target.licenseNumber());
+        state.setProviderNo(target.providerNo());
+        state.setEnabled(target.enabled());
         state.setLastUpdateUser(actor == null ? "SYSTEM" : actor);
         state.setLastUpdateDate(clock.instant());
         pollStateDao.saveOrUpdate(state);

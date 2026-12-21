@@ -393,6 +393,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         request.setAttribute("ackStatus", status);
         request.setAttribute("abnormalStatus", abnormalStatus);
         request.setAttribute("startDate", startDate);
+        request.setAttribute("olisSearchEnabled", isOlisConfiguredAndEnabled());
         request.setAttribute("endDate", endDate);
         request.setAttribute("categoryData", categoryData);
 
@@ -1193,5 +1194,23 @@ public class DmsInboxManage2Action extends ActionSupport {
 
     private static String coalesce(String value) {
         return value == null ? "" : value;
+    }
+
+    private static boolean isOlisConfiguredAndEnabled() {
+        try {
+            if (!new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()) {
+                return false;
+            }
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
+            if (configDao == null) {
+                return false;
+            }
+            return configDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
+                    .orElse(false);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 }

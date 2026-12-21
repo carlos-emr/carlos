@@ -114,24 +114,37 @@ public class ViewOlisConsentReport2Action extends ActionSupport {
         // Patient last name filter is read exclusively from POST bodies so PHI never travels in URLs
         String lastNameFilter = "POST".equals(method) ? trimToNull(request.getParameter("patientLastName")) : null;
 
-        List<OlisConsentOverrideLog> entries = demoFilter != null
-                ? consentOverrideLogDao.findByDemographicNo(demoFilter, limit)
-                : consentOverrideLogDao.findRecent(limit);
-
-        if (lastNameFilter != null && entries != null && !entries.isEmpty()) {
-            String needle = lastNameFilter.toLowerCase(Locale.ROOT);
-            List<OlisConsentOverrideLog> filtered = new ArrayList<>();
-            for (OlisConsentOverrideLog row : entries) {
-                if (row.getDemographicNo() == null) {
-                    continue;
-                }
-                Demographic demo = demographicDao.getDemographicById(row.getDemographicNo());
+        List<OlisConsentOverrideLog> entries;
+        if (demoFilter != null) {
+            if (lastNameFilter != null) {
+                Demographic demo = demographicDao.getDemographicById(demoFilter);
+                String needle = lastNameFilter.toLowerCase(Locale.ROOT);
                 if (demo != null && demo.getLastName() != null
                         && demo.getLastName().toLowerCase(Locale.ROOT).contains(needle)) {
-                    filtered.add(row);
+                    entries = consentOverrideLogDao.findByDemographicNo(demoFilter, limit);
+                } else {
+                    entries = List.of();
+                }
+            } else {
+                entries = consentOverrideLogDao.findByDemographicNo(demoFilter, limit);
+            }
+        } else if (lastNameFilter != null) {
+            String needle = lastNameFilter.toLowerCase(Locale.ROOT);
+            List<Demographic> matchedDemos = demographicDao.searchDemographic(lastNameFilter);
+            List<Integer> matchedIds = new ArrayList<>();
+            if (matchedDemos != null) {
+                for (Demographic demo : matchedDemos) {
+                    if (demo != null && demo.getDemographicNo() != null && demo.getLastName() != null
+                            && demo.getLastName().toLowerCase(Locale.ROOT).contains(needle)) {
+                        matchedIds.add(demo.getDemographicNo());
+                    }
                 }
             }
-            entries = filtered;
+            entries = matchedIds.isEmpty()
+                    ? List.of()
+                    : consentOverrideLogDao.findByDemographicNos(matchedIds, limit);
+        } else {
+            entries = consentOverrideLogDao.findRecent(limit);
         }
 
         OlisWebReplies.applySensitiveHeaders(response);

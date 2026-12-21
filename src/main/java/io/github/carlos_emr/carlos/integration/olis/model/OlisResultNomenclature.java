@@ -68,6 +68,7 @@ public class OlisResultNomenclature extends AbstractModel<String> {
 
     /** Default JPA constructor. */
     public OlisResultNomenclature() {
+        // Required by JPA
     }
 
     @Override

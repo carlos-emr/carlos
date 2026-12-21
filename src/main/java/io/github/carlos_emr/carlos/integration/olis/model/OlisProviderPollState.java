@@ -71,7 +71,7 @@ public class OlisProviderPollState extends AbstractModel<Long> {
     @Column(name = "last_poll_timestamp")
     private Instant lastPollTimestamp;
 
-    @Column(name = "continuation_pointer", length = 255)
+    @Column(name = "continuation_pointer", length = 1024)
     private String continuationPointer;
 
     @Column(name = "last_run_status", length = 24)
@@ -88,6 +88,7 @@ public class OlisProviderPollState extends AbstractModel<Long> {
 
     /** Default JPA constructor. */
     public OlisProviderPollState() {
+        // Required by JPA
     }
 
     @Override

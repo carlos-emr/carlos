@@ -32,11 +32,9 @@ import jakarta.servlet.http.HttpSession;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -44,10 +42,9 @@ import java.util.Optional;
  * Bounded per-session server-side store for short-lived OLIS query result handles and active
  * CMS/PCOI consent-override session state.
  *
- * <p>Keeps raw payloads and CMS hub topics strictly on the server, binding every handle to the
- * authenticated clinician ({@code providerNo}), patient ({@code demographicNo}), transport, and
- * strict expiration TTL so browser pages never receive or echo unredacted HL7 or forged override
- * flags.</p>
+ * <p>Keeps raw payloads and CMS hub topics strictly on the server inside bounded TTL caches,
+ * storing only {@code Serializable} opaque String handles in {@code HttpSession} so Tomcat session
+ * persistence/failover never encounters {@code NotSerializableException}.</p>
  *
  * @since 2026-12-20
  */
@@ -61,20 +58,22 @@ final class OlisSearchSessionStore {
     private static final int MAX_HANDLES_PER_SESSION = 10;
     private static final int HANDLE_BYTES = 18;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final com.github.benmanes.caffeine.cache.Cache<String, StoredSearchResult> RESULT_CACHE =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .maximumSize(2_000)
+                    .expireAfterWrite(RESULT_TTL)
+                    .build();
+    private static final com.github.benmanes.caffeine.cache.Cache<String, StoredPcoiSession> PCOI_CACHE =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .maximumSize(2_000)
+                    .expireAfterWrite(PCOI_TTL)
+                    .build();
 
     private OlisSearchSessionStore() {
     }
 
     /**
      * Server-held search result snapshot bound to an opaque session handle.
-     *
-     * @param handle           String opaque handle token
-     * @param providerNo       String owning clinician provider number
-     * @param demographicNo    Integer patient demographic ID (nullable for clinic queries)
-     * @param transport        OlisTransactionLog.Transport originating transport
-     * @param reports          List&lt;OlisNormalizedReport&gt; normalized reports from the search
-     * @param overrideVerified boolean {@code true} only when query ran under a server-verified override
-     * @param expiresAt        Instant handle expiration timestamp
      */
     record StoredSearchResult(
             String handle,
@@ -97,21 +96,6 @@ final class OlisSearchSessionStore {
     /**
      * Server-held active CMS + PCOI consent viewlet session needed to invoke
      * {@code Patient-close} and persist the terminal outcome.
-     *
-     * @param providerNo       String acting clinician provider number
-     * @param demographicNo    int target patient demographic ID
-     * @param hubTopic         String CMS hub topic (never sent to browser or logged)
-     * @param hubTopicHash     String SHA-256 hex digest of {@code hubTopic}
-     * @param patientContext   CmsPatientContext patient resource used in {@code Patient-open}
-     * @param cmsEndpoint      CmsEndpoint validated CMS hub endpoint
-     * @param launchContext    OneIdLaunchContext bound ONE ID grant context
-     * @param gatewayClientId  String ONE Access Gateway client ID
-     * @param wholeCall        Duration per-call timeout budget
-     * @param blockType        PcoiConsentCodes.BlockType consent block type
-     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA basis
-     * @param reasonText       String clinician justification recorded at prompt
-     * @param transactionLogId Long optional blocked search transaction log ID
-     * @param expiresAt        Instant session expiration timestamp
      */
     record StoredPcoiSession(
             String providerNo,
@@ -150,23 +134,23 @@ final class OlisSearchSessionStore {
             return null;
         }
         String handle = generateHandle();
-        Instant expiresAt = now.plus(RESULT_TTL);
+        Instant effectiveNow = now != null ? now : Instant.now();
+        Instant expiresAt = effectiveNow.plus(RESULT_TTL);
         StoredSearchResult entry = new StoredSearchResult(
                 handle, providerNo.trim(), demographicNo, transport, reports, overrideVerified, expiresAt);
+        RESULT_CACHE.put(sessionKey(session, handle), entry);
 
-        Map<String, StoredSearchResult> map = getOrCreateHandleMap(session);
-        synchronized (map) {
-            evictExpired(map, now);
-            while (map.size() >= MAX_HANDLES_PER_SESSION) {
-                Iterator<String> it = map.keySet().iterator();
-                if (it.hasNext()) {
-                    it.next();
-                    it.remove();
-                } else {
-                    break;
-                }
+        ArrayList<String> handles = getOrCreateHandleList(session);
+        synchronized (handles) {
+            handles.removeIf(h -> {
+                StoredSearchResult s = RESULT_CACHE.getIfPresent(sessionKey(session, h));
+                return s == null || effectiveNow.isAfter(s.expiresAt());
+            });
+            while (handles.size() >= MAX_HANDLES_PER_SESSION) {
+                String evicted = handles.remove(0);
+                RESULT_CACHE.invalidate(sessionKey(session, evicted));
             }
-            map.put(handle, entry);
+            handles.add(handle);
         }
         return handle;
     }
@@ -181,16 +165,24 @@ final class OlisSearchSessionStore {
                 || providerNo == null || providerNo.isBlank()) {
             return Optional.empty();
         }
-        Map<String, StoredSearchResult> map = findHandleMap(session);
-        if (map == null) {
+        String trimmedHandle = handle.trim();
+        ArrayList<String> handles = findHandleList(session);
+        if (handles == null) {
             return Optional.empty();
         }
-        StoredSearchResult found;
-        synchronized (map) {
-            evictExpired(map, now);
-            found = map.get(handle.trim());
+        boolean owned;
+        synchronized (handles) {
+            owned = handles.contains(trimmedHandle);
         }
+        if (!owned) {
+            return Optional.empty();
+        }
+        StoredSearchResult found = RESULT_CACHE.getIfPresent(sessionKey(session, trimmedHandle));
         if (found == null) {
+            return Optional.empty();
+        }
+        if (now != null && now.isAfter(found.expiresAt())) {
+            RESULT_CACHE.invalidate(sessionKey(session, trimmedHandle));
             return Optional.empty();
         }
         if (!found.providerNo().equals(providerNo.trim())) {
@@ -207,7 +199,9 @@ final class OlisSearchSessionStore {
         if (session == null || state == null) {
             return;
         }
-        session.setAttribute(SESSION_PCOI_STATE_ATTR, state);
+        String token = generateHandle();
+        PCOI_CACHE.put(sessionKey(session, token), state);
+        session.setAttribute(SESSION_PCOI_STATE_ATTR, token);
         session.setAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR, state.hubTopic());
     }
 
@@ -217,11 +211,23 @@ final class OlisSearchSessionStore {
             return Optional.empty();
         }
         Object raw = session.getAttribute(SESSION_PCOI_STATE_ATTR);
-        session.removeAttribute(SESSION_PCOI_STATE_ATTR);
-        session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
-        if (!(raw instanceof StoredPcoiSession state)) {
+        if (!(raw instanceof String token) || token.isBlank()) {
             return Optional.empty();
         }
+        String cacheKey = sessionKey(session, token);
+        StoredPcoiSession state = PCOI_CACHE.getIfPresent(cacheKey);
+        if (state == null) {
+            session.removeAttribute(SESSION_PCOI_STATE_ATTR);
+            session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+            return Optional.empty();
+        }
+        if (state.expiresAt() != null && now != null && now.isAfter(state.expiresAt())) {
+            PCOI_CACHE.invalidate(cacheKey);
+            session.removeAttribute(SESSION_PCOI_STATE_ATTR);
+            session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
+            return Optional.empty();
+        }
+        // Validate ownership BEFORE removing session state so mismatched requests never destroy an active session.
         if (providerNo == null || providerNo.isBlank()
                 || !state.providerNo().equals(providerNo.trim())) {
             return Optional.empty();
@@ -229,34 +235,34 @@ final class OlisSearchSessionStore {
         if (demographicNo != null && state.demographicNo() != demographicNo) {
             return Optional.empty();
         }
-        if (state.expiresAt() != null && now.isAfter(state.expiresAt())) {
-            return Optional.empty();
-        }
+        PCOI_CACHE.invalidate(cacheKey);
+        session.removeAttribute(SESSION_PCOI_STATE_ATTR);
+        session.removeAttribute(SubmitOlisConsentContext2Action.SESSION_HUB_TOPIC_ATTR);
         return Optional.of(state);
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, StoredSearchResult> getOrCreateHandleMap(HttpSession session) {
+    private static ArrayList<String> getOrCreateHandleList(HttpSession session) {
         Object existing = session.getAttribute(SESSION_RESULT_HANDLES_ATTR);
-        if (existing instanceof Map<?, ?> map) {
-            return (Map<String, StoredSearchResult>) map;
+        if (existing instanceof ArrayList<?> list) {
+            return (ArrayList<String>) list;
         }
-        Map<String, StoredSearchResult> created = new LinkedHashMap<>();
+        ArrayList<String> created = new ArrayList<>();
         session.setAttribute(SESSION_RESULT_HANDLES_ATTR, created);
         return created;
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, StoredSearchResult> findHandleMap(HttpSession session) {
+    private static ArrayList<String> findHandleList(HttpSession session) {
         Object existing = session.getAttribute(SESSION_RESULT_HANDLES_ATTR);
-        if (existing instanceof Map<?, ?> map) {
-            return (Map<String, StoredSearchResult>) map;
+        if (existing instanceof ArrayList<?> list) {
+            return (ArrayList<String>) list;
         }
         return null;
     }
 
-    private static void evictExpired(Map<String, StoredSearchResult> map, Instant now) {
-        map.entrySet().removeIf(e -> e.getValue() == null || now.isAfter(e.getValue().expiresAt()));
+    private static String sessionKey(HttpSession session, String token) {
+        return session.getId() + ":" + token;
     }
 
     private static String generateHandle() {

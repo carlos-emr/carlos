@@ -78,9 +78,6 @@ public final class OlisWebReplies {
      * @param body     Object JSON-serializable payload
      * @throws IOException if writing the response fails
      */
-    @SuppressFBWarnings(
-            value = "XSS_SERVLET",
-            justification = "JSON serialized via Jackson with <, >, & Unicode-escaped and Content-Type: application/json + nosniff")
     public static void writeJson(HttpServletResponse response, int status, Object body) throws IOException {
         String json = JSON.writeValueAsString(body)
                 .replace("<", "\\u003c")

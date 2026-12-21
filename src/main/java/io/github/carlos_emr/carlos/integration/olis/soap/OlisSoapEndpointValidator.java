@@ -129,7 +129,6 @@ public final class OlisSoapEndpointValidator {
             int b0 = raw[0] & 0xFF;
             int b1 = raw[1] & 0xFF;
             int b2 = raw[2] & 0xFF;
-            int b3 = raw[3] & 0xFF;
             // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8, 169.254.0.0/16,
             // 172.16.0.0/12, 192.0.0.0/24 (IETF protocol assignments), 192.168.0.0/16,
             // 198.18.0.0/15 (benchmarking), 240.0.0.0/4 (reserved), 255.255.255.255 (broadcast)
@@ -154,20 +153,50 @@ public final class OlisSoapEndpointValidator {
             if (b0 == 198 && (b1 == 18 || b1 == 19)) {
                 return true;
             }
-            return b0 == 255 && b1 == 255 && b2 == 255 && b3 == 255;
+            return false;
         }
         if (raw.length == 16) {
             int b0 = raw[0] & 0xFF;
             int b1 = raw[1] & 0xFF;
-            // IPv6 Unique Local (fc00::/7) or link-local (fe80::/10)
+            // IPv6 Unique Local (fc00::/7), link-local (fe80::/10), 6to4 (2002::/16),
+            // NAT64 well-known prefix (64:ff9b::/96), or IPv4-compatible (::/96)
             if ((b0 & 0xFE) == 0xFC) {
                 return true;
             }
             if (b0 == 0xFE && (b1 & 0xC0) == 0x80) {
                 return true;
             }
+            if (b0 == 0x20 && b1 == 0x02) {
+                return true;
+            }
+            if (b0 == 0x00 && b1 == 0x64
+                    && (raw[2] & 0xFF) == 0xFF && (raw[3] & 0xFF) == 0x9B
+                    && isAllZero(raw, 4, 12)) {
+                return true;
+            }
+            if (isAllZero(raw, 0, 12)) {
+                return true;
+            }
+            if (isAllZero(raw, 0, 10)
+                    && (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF) {
+                try {
+                    return isForbiddenAddress(InetAddress.getByAddress(
+                            java.util.Arrays.copyOfRange(raw, 12, 16)));
+                } catch (UnknownHostException ignored) {
+                    return true;
+                }
+            }
         }
         return false;
+    }
+
+    private static boolean isAllZero(byte[] raw, int fromInclusive, int toExclusive) {
+        for (int i = fromInclusive; i < toExclusive; i++) {
+            if (raw[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void validateHostLiteral(String host) {

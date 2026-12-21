@@ -169,6 +169,7 @@ public class OlisConfig extends AbstractModel<Integer> {
 
     /** Default JPA constructor. */
     public OlisConfig() {
+        // Required by JPA
     }
 
     @Override

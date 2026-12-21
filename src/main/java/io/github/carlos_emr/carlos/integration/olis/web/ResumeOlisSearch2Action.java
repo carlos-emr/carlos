@@ -81,9 +81,7 @@ public class ResumeOlisSearch2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.LAB, "r", null)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.LAB + ")");
-        }
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", null);
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");
             OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);

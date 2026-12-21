@@ -247,8 +247,26 @@ public final class OlisSoapEnvelopeCodec {
 
     private static void appendChildText(Document doc, Element parent, String qName, String text) {
         Element el = doc.createElementNS(HIAL_NS, qName);
-        el.appendChild(doc.createTextNode(text));
+        el.appendChild(doc.createTextNode(stripIllegalXml10Chars(text)));
         parent.appendChild(el);
+    }
+
+    private static String stripIllegalXml10Chars(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); ) {
+            int cp = raw.codePointAt(i);
+            i += Character.charCount(cp);
+            if (cp == 0x9 || cp == 0xA || cp == 0xD
+                    || (cp >= 0x20 && cp <= 0xD7FF)
+                    || (cp >= 0xE000 && cp <= 0xFFFD)
+                    || (cp >= 0x10000 && cp <= 0x10FFFF)) {
+                sb.appendCodePoint(cp);
+            }
+        }
+        return sb.toString();
     }
 
     private static Element findFirstElementByLocalName(Element parent, String localName) {

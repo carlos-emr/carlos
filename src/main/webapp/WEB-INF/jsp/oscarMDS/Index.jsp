@@ -126,10 +126,12 @@
             <fmt:message key="oscarMDS.index.btnSearch"/>
         </button>
         <oscar:oscarPropertiesCheck property="billregion" value="ON">
-            <button type="button" id="carlos-inbox-olis-search" class="btn btn-sm btn-light"
-                    onclick="popupStart(800, 1100, '${carlos:forJavaScriptAttribute(ctxPath)}/olis/search', 'olisSearch'); return false;">
-                <fmt:message key="olis.inbox.btnSearch"/>
-            </button>
+            <c:if test="${olisSearchEnabled == true}">
+                <button type="button" id="carlos-inbox-olis-search" class="btn btn-sm btn-light"
+                        onclick="popupStart(800, 1100, '${carlos:forJavaScriptAttribute(ctxPath)}/olis/search', 'olisSearch'); return false;">
+                    <fmt:message key="olis.inbox.btnSearch"/>
+                </button>
+            </c:if>
         </oscar:oscarPropertiesCheck>
         <c:choose>
             <c:when test="${vm != null && vm.legacyDocumentUploadEnabled()}">

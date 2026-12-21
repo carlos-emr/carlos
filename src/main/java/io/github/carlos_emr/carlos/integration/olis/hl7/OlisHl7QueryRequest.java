@@ -324,8 +324,8 @@ public final class OlisHl7QueryRequest {
         return switch (upper) {
             case "M", "MALE" -> "M";
             case "F", "FEMALE" -> "F";
-            case "O", "OTHER" -> "O";
-            case "U", "UNKNOWN" -> "U";
+            case "O", "OTHER", "T", "X", "TRANSGENDER", "NON_BINARY", "NON-BINARY" -> "O";
+            case "U", "UNKNOWN", "N", "UNDIFFERENTIATED" -> "U";
             default -> throw new OlisValidationException("Unsupported HL7 patient sex code");
         };
     }

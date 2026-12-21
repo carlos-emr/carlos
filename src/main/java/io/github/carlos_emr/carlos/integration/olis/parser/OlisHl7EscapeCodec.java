@@ -99,8 +99,7 @@ public final class OlisHl7EscapeCodec {
                 case "T" -> out.append('&');
                 case "R" -> out.append('~');
                 case "E" -> out.append('\\');
-                case ".BR" -> out.append(lineBreak);
-                case ".SP" -> out.append(lineBreak);
+                case ".BR", ".SP" -> out.append(lineBreak);
                 default -> {
                     if (upper.startsWith("X") && token.length() >= 3 && (token.length() - 1) % 2 == 0) {
                         String decodedHex = tryDecodeHex(token.substring(1));
