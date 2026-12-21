@@ -1,0 +1,325 @@
+#!/usr/bin/env node
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * The Schedule Workspace (#7452) in a real browser.
+ *
+ * User path: a provider who never chose keeps the legacy schedule; a throwaway login that chose the
+ * workspace (UserProperty schedule_open_workspace=true) lands on /schedule/workspace at login and
+ * works its own day sheet there.
+ *
+ * Asserted, on owned FAKE appointments for today:
+ *   - the shared test login still opens the legacy schedule (the default is unchanged);
+ *   - the throwaway lands on the workspace, whose answer carries its own Content-Security-Policy
+ *     (a nonce, connect-src 'self', no inline script) and no-store;
+ *   - the day view draws both appointments with a status button and their reasons;
+ *   - the status icon stores the next status (the row in MariaDB matches the answer);
+ *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
+ *     row where it was; dragging to a free slot stores the new time;
+ *   - the provider header's * button and the * key hide and show the reasons;
+ *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
+ *   - the main menu, under the page's policy, still opens the Tickler popup;
+ *   - Open legacy schedule opens the legacy day sheet, which shows the moved appointment and stays
+ *     legacy (scheduleView=legacy);
+ *   - nothing in the throwaway's browser context asked another origin for anything, and the page
+ *     reported no Content-Security-Policy violation, console error or failed request.
+ *
+ * Fixtures: the throwaway login (lib/gap-provider-fixture.js: a provider number owning no
+ * appointment rows; its property rows, the workspace choice among them, are removed with it), the
+ * owned FAKE- patient, and two appointments seeded by SQL. Cleanup deletes the appointment and
+ * archive rows by the throwaway's number, then the throwaway, and asserts they are gone.
+ *
+ * SCREENSHOT_DIR, when set, receives one full-page screenshot per view.
+ *
+ *   node scripts/schedule-workspace-playwright-checks.js
+ */
+'use strict';
+const h = require('./lib/playwright-harness');
+const ui = require('./lib/playwright-ui');
+const { runWorkflow } = require('./lib/workflow-session');
+const { createUnbookedThrowaway, registerAppointmentCleanup } = require('./lib/gap-provider-fixture');
+
+/** The step labels; one place, so the script and the manifest agree. */
+const STEP = {
+  legacy: 'a provider who never chose still opens the legacy schedule',
+  routed: 'a provider who chose the workspace lands on it at login, under its own policy',
+  day: 'the day view draws both owned appointments with a status button and their reasons',
+  status: 'the status icon stores the next status',
+  conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
+  move: 'a drag to a free slot stores the new time',
+  reason: 'the * button and the * key hide and show the reasons',
+  views: 'the week, month and timeline views load, and Alt+N opens the month',
+  menu: 'the main menu opens the Tickler popup under the page policy',
+  legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there',
+  origin: 'nothing left the CARLOS origin and no policy was violated',
+};
+
+const VIEWPORT = { width: 1440, height: 1100 };
+
+/**
+ * Collects every violation of an enforced Content-Security-Policy the document reports, before any
+ * page script runs. The report-only policy Struts' csp interceptor adds to every action (its own
+ * nonce, 'strict-dynamic'; staged in struts.xml) blocks nothing and is not the page's to satisfy,
+ * so, as in lib/master-record-scripts.js, only an enforced violation counts.
+ */
+function collectViolations() {
+  window.__swViolations = [];
+  document.addEventListener('securitypolicyviolation', (event) => {
+    if (event.disposition !== 'enforce') return;
+    window.__swViolations.push(`${event.effectiveDirective || event.violatedDirective} ${event.blockedURI || ''}`.trim());
+  });
+}
+
+/** Drops the recorder entries an expected refusal leaves behind (the response and its console line). */
+function excuse(recorder, response, status, mark) {
+  for (let i = recorder.badResponses.length - 1; i >= mark.responses; i--) {
+    const entry = recorder.badResponses[i];
+    if (entry.status === status && entry.url === response.url()) recorder.badResponses.splice(i, 1);
+  }
+  for (let i = recorder.consoleIssues.length - 1; i >= mark.console; i--) {
+    const entry = recorder.consoleIssues[i];
+    if (new RegExp(`status of ${status}\\b`).test(entry.text)) recorder.consoleIssues.splice(i, 1);
+  }
+}
+
+function isApi(response, route, method) {
+  return response.request().method() === method && new URL(response.url()).pathname.endsWith(route);
+}
+
+async function settled(page) {
+  await page.waitForFunction(() => {
+    const main = document.getElementById('sw-main');
+    return main && main.getAttribute('aria-busy') !== 'true';
+  }, null, { timeout: 20000 });
+}
+
+/**
+ * Drags an event so that its top lands on the slot whose time-axis cell has the given title prefix
+ * (slotRangeTitle, e.g. "09:00am"). The pointer starts near the event's right edge, clear of the
+ * status button and the links.
+ */
+async function dragTo(page, event, slotTitle) {
+  await event.scrollIntoViewIfNeeded();
+  const slot = page.locator(`[title^="${slotTitle} - "]`).first();
+  const from = await event.boundingBox();
+  const to = await slot.boundingBox();
+  h.assert(from && to, `The event or the ${slotTitle} slot has no box to drag between`);
+  const x = from.x + from.width - 8;
+  const y = from.y + Math.min(5, from.height / 2);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 6, { steps: 3 });
+  await page.mouse.move(x, y + (to.y - from.y), { steps: 12 });
+  await page.mouse.up();
+}
+
+/**
+ * Policy violations are read from every workspace document before it goes away: the listener in
+ * collectViolations keeps them per document, so they are read before the document is replaced.
+ */
+async function assertNoViolations(page, label) {
+  const violations = await page.evaluate(() => window.__swViolations || []).catch(() => []);
+  h.assert(violations.length === 0, `${label}: ${violations.length} Content-Security-Policy violation(s): ${violations.join(' | ')}`);
+}
+
+async function workflow(s) {
+  const { sql, config, recorder, marker, patient } = s;
+  const origin = new URL(config.baseUrl).origin;
+
+  await s.step(STEP.legacy, async () => {
+    const path = new URL(s.schedule.url()).pathname;
+    h.assert(!path.endsWith('/schedule/workspace'), `The shared test login opened ${path}, not the legacy schedule`);
+    h.assert(await s.schedule.locator('#sw-calendar').count() === 0, 'The shared test login was shown the workspace');
+  });
+
+  const fixture = createUnbookedThrowaway(s);
+  registerAppointmentCleanup(s, fixture);
+  const owner = h.sqlString(fixture.providerNo);
+  sql.execute(`INSERT INTO property (name,value,provider_no) VALUES ('schedule_open_workspace','true',${owner})`);
+  // The schedule opens on the server's today, which can differ from the runner's clock around midnight.
+  const today = sql.value("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d')");
+  const seeded = {};
+  for (const [label, start, end] of [['first', '09:00:00', '09:14:00'], ['second', '09:30:00', '09:44:00']]) {
+    seeded[label] = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+        demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+      VALUES (${owner},${h.sqlString(today)},${h.sqlString(start)},${h.sqlString(end)},${h.sqlString(`${marker},Workflow`)},
+        ${patient},${h.sqlString(`${marker} ${label}`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+    `${label} appointment`);
+  }
+  const row = id => sql.rows(`SELECT DATE_FORMAT(appointment_date,'%Y-%m-%d'),TIME_FORMAT(start_time,'%H:%i'),
+      TIME_FORMAT(end_time,'%H:%i'),status FROM appointment WHERE appointment_no=${h.sqlString(id)}`)[0];
+
+  const context = await h.newContext(s.context.browser(), config);
+  context.setDefaultTimeout(20000);
+  const requested = [];
+  context.on('request', request => requested.push(request.url()));
+  context.on('page', page => h.wireStrictPage(page, 'workspace', recorder));
+  await context.addInitScript(collectViolations);
+  const page = await h.login(context, { ...config, testUser: fixture.username }, recorder, { label: 'workspace-login' });
+  await page.setViewportSize(VIEWPORT);
+  const cell = id => page.locator(`[data-sw-appointment="${id}"]`);
+  const event = id => page.locator('.sw-event').filter({ has: cell(id) });
+
+  try {
+    await s.step(STEP.routed, async () => {
+      h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace'),
+        `The workspace login landed on ${h.pathOnly(page.url())}, not /schedule/workspace`);
+      await settled(page);
+      await assertNoViolations(page, 'the workspace after login');
+      const response = await page.reload({ waitUntil: 'domcontentloaded' });
+      const policy = response.headers()['content-security-policy'] || '';
+      h.assert(/script-src 'self' 'nonce-[A-Za-z0-9_-]{20,}'/.test(policy), 'The workspace policy has no script nonce');
+      for (const directive of ["script-src-attr 'none'", "connect-src 'self'", "style-src-elem 'self'"]) {
+        h.assert(policy.includes(directive), `The workspace policy lacks ${directive}`);
+      }
+      h.assert(/no-store/.test(response.headers()['cache-control'] || ''), 'The workspace page may be cached');
+      const inline = await page.evaluate(() => Array.from(document.scripts)
+        .filter(script => !script.src && !script.nonce).length);
+      h.assert(inline === 0, `${inline} inline script(s) without the page nonce`);
+    });
+
+    await s.step(STEP.day, async () => {
+      await settled(page);
+      for (const id of Object.values(seeded)) await cell(id).waitFor({ state: 'visible' });
+      for (const [label, id] of Object.entries(seeded)) {
+        const name = (await cell(id).locator('.sw-appt-name').first().textContent()) || '';
+        // The patient's name, title-cased as the legacy day sheet shows it (UtilMisc.toUpperLowerCase).
+        h.assert(name.toLowerCase().startsWith(marker.toLowerCase()), `The ${label} appointment shows "${name}" as its name`);
+        h.assert(await cell(id).locator('.sw-status').count() === 1, `The ${label} appointment has no status button`);
+        const reason = (await cell(id).locator('.sw-appt-reason').textContent()) || '';
+        h.assert(reason.includes(label), `The ${label} appointment's reason is "${reason}"`);
+      }
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-day');
+    });
+
+    await s.step(STEP.status, async () => {
+      const [response] = await Promise.all([
+        page.waitForResponse(r => isApi(r, '/schedule/workspace/status', 'POST')),
+        cell(seeded.first).locator('.sw-status').click(),
+      ]);
+      h.assert(response.status() === 200, `The status change was answered ${response.status()}`);
+      const answer = await response.json();
+      h.assert(answer.status && answer.status !== 't', `The status change answered "${answer.status}"`);
+      h.assert(row(seeded.first)[3] === answer.status, 'The stored status is not the one the page was told');
+      await page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.conflict, async () => {
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      let response;
+      const dialogs = await h.withExpectedDialogs(page, async () => {
+        [response] = await Promise.all([
+          page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')),
+          dragTo(page, event(seeded.second), '09:00am'),
+        ]);
+        await page.waitForTimeout(300);
+      }, { accept: false });
+      h.assert(response.status() === 428, `A move onto a booked slot was answered ${response.status()}, not 428`);
+      excuse(recorder, response, 428, mark);
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `Expected one confirm, saw ${dialogs.length} dialog(s)`);
+      h.assert(row(seeded.second)[1] === '09:30', 'Declining the overlap still moved the appointment');
+    });
+
+    await s.step(STEP.move, async () => {
+      const [response] = await Promise.all([
+        page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')),
+        dragTo(page, event(seeded.second), '10:00am'),
+      ]);
+      h.assert(response.status() === 200, `The move was answered ${response.status()}`);
+      const stored = row(seeded.second);
+      h.assert(stored[0] === today && stored[1] === '10:00' && stored[2] === '10:14',
+        `The moved appointment is stored at ${stored.slice(0, 3).join(' ')}, not ${today} 10:00 to 10:14`);
+      await page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await settled(page);
+      await cell(seeded.second).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.reason, async () => {
+      const toggle = page.locator('.sw-reason-toggle').first();
+      const reason = cell(seeded.first).locator('.sw-appt-reason');
+      const before = await reason.isVisible();
+      await toggle.click();
+      await page.waitForFunction(([id, shown]) => {
+        const node = document.querySelector(`[data-sw-appointment="${id}"] .sw-appt-reason`);
+        return node && (node.offsetParent !== null) !== shown;
+      }, [seeded.first, before]);
+      h.assert(await page.locator('.sw-reason-toggle').first().getAttribute('aria-pressed') === String(!before),
+        'The * button does not say the reasons changed');
+      await page.locator('#sw-calendar').click({ position: { x: 2, y: 2 } }).catch(() => {});
+      await page.keyboard.press('*');
+      await page.waitForFunction(([id, shown]) => {
+        const node = document.querySelector(`[data-sw-appointment="${id}"] .sw-appt-reason`);
+        return node && (node.offsetParent !== null) === shown;
+      }, [seeded.first, before]);
+    });
+
+    await s.step(STEP.views, async () => {
+      const weekLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'week');
+      await page.locator('.sw-resource-header .sw-header-button').first().click();
+      h.assert((await weekLoad).status() === 200, 'The week view did not load');
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-week');
+
+      const timelineLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'timeline');
+      await page.locator('[data-sw-view="timeline"]').click();
+      h.assert((await timelineLoad).status() === 200, 'The timeline view did not load');
+      await settled(page);
+      await cell(seeded.second).waitFor({ state: 'visible' });
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-timeline');
+
+      // The month lists the providers ProviderDaoImpl.getActiveProviders() returns, which is cached
+      // for five minutes, so a throwaway inserted moments ago may have no row yet (the legacy month
+      // shows none either). The month must still load: an empty month is answered, not refused.
+      const monthLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'month');
+      await page.locator('#sw-calendar').click({ position: { x: 2, y: 2 } }).catch(() => {});
+      await page.keyboard.press('Alt+KeyN');
+      h.assert((await monthLoad).status() === 200, 'Alt+N did not load the month view');
+      await settled(page);
+      h.assert(await page.locator('[data-sw-view="month"]').getAttribute('aria-pressed') === 'true',
+        'After Alt+N the month button is not pressed');
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-month');
+
+      const dayLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'day');
+      await page.locator('[data-sw-view="day"]').click();
+      h.assert((await dayLoad).status() === 200, 'The day view did not load again');
+      await settled(page);
+    });
+
+    await s.step(STEP.menu, async () => {
+      const popup = await ui.clickOpensPopup(page, page.locator('a:has(#oscar_new_tickler)'),
+        { context, recorder, label: 'workspace-tickler', timeout: 20000 });
+      await popup.waitForLoadState('domcontentloaded');
+      h.assert(new URL(popup.url()).pathname.includes('/tickler/'), `The Tickler menu opened ${h.pathOnly(popup.url())}`);
+      await popup.close();
+    });
+
+    await s.step(STEP.legacyLink, async () => {
+      await assertNoViolations(page, 'the workspace');
+      await Promise.all([
+        page.waitForURL(url => new URL(String(url)).pathname.endsWith('/provider/providercontrol'), { timeout: 30000 }),
+        page.locator('#sw-legacy').click(),
+      ]);
+      h.assert(new URL(page.url()).searchParams.get('scheduleView') === 'legacy', 'The legacy link lost scheduleView=legacy');
+      await page.locator(`a[onclick*="appointment_no=${seeded.second}&"]`).first().waitFor({ state: 'attached' });
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-legacy-link');
+    });
+
+    await s.step(STEP.origin, async () => {
+      const foreign = requested.filter(url => !/^(data|blob|about):/.test(url) && new URL(url).origin !== origin);
+      h.assert(foreign.length === 0, `${foreign.length} request(s) left the CARLOS origin: ${foreign.map(h.pathOnly).join(', ')}`);
+    });
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+if (require.main === module) runWorkflow('schedule-workspace', workflow, { openPatient: true, openMaster: false });
+module.exports = { workflow, STEP };

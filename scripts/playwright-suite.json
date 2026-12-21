@@ -5343,6 +5343,21 @@
       "notes": "One seeded appointment through the day, week, month, Flip View and zoom views, the W+ multiplier, Alt+T and the 2W, 4W, 3M and 6M buttons. A step on today's day view, before Flip View opens, reads the visually hidden label of the provider's Flip View radio (appointmentprovideradminday.jsp:1743): it must be the schedule.scheduleflipview.title message, \" \u2014 \" (U+2014) and the provider name the column's zoom link prints, with no mojibake and no literal &#8212; (#6305 writes the dash as that entity, which a page Jasper reads as ISO-8859-1 keeps). That step has not yet run against a package."
     },
     {
+      "name": "schedule-workspace",
+      "script": "scripts/schedule-workspace-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 300,
+      "env": [],
+      "notes": "The opt-in Schedule Workspace (#7452): the shared test login keeps the legacy schedule; a throwaway login that chose the workspace lands on /schedule/workspace at login under the page's own Content-Security-Policy, and on two owned appointments for today checks the day view, a status change (stored row matches the answer), a drag onto a booked slot (428, a confirm, declined: nothing moved), a drag to a free slot (stored), the * button and * key reason toggle, the week, timeline and month views (Alt+N), the main menu's Tickler popup, and Open legacy schedule (scheduleView=legacy). Fails on any policy violation, console error, failed request or request to another origin. SCREENSHOT_DIR receives one screenshot per view.",
+      "fixtures": "The throwaway login (lib/gap-provider-fixture.js, a number owning no appointment rows) with its schedule_open_workspace property, the owned FAKE- patient and its two appointments for today, seeded by SQL. Cleanup deletes the appointment and archive rows by the throwaway's number, then the throwaway with its property rows, and asserts they are gone."
+    },
+    {
       "name": "schedule-month-week-links",
       "script": "scripts/schedule-month-week-links-playwright-checks.js",
       "tiers": [
