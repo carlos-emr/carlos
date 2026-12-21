@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  * Keeps JDOM out of CARLOS (#5482) and keeps XML tree nodes out of shared state. The Maven enforcer
  * rule {@code ban-obsolete-jdom} stops the jar; this test stops a JDOM package reference in
  * {@code src/main/java}, {@code src/main/webapp} (JSPs included) and {@code src/test/java}, a
- * dependency declaration or a lock-file entry, and a modifier-declared field in
+ * dependency declaration or a lock-file entry, and a field declared {@code private}, {@code protected}, {@code public} or {@code static} in
  * {@code src/main/java} that holds a tree node or parser. It does not read {@code src/main/resources},
  * package-private fields or JSP {@code <%! %>} declarations; reviewers check those by hand.
  *
@@ -40,15 +40,19 @@ class JdomRemovalPolicyUnitTest {
     private static final String FORBIDDEN_ARTIFACT = "<artifactId>" + "jdom2" + "</artifactId>";
 
     /**
-     * A field declared on one line with at least one modifier, optionally after same-line
-     * annotations, where a tree type appears anywhere in the declared type before the field name,
-     * generics included ({@code Map<String, XmlDocument> CACHE}). A {@code (} before the name keeps
-     * methods and constructors out, and a line that starts with the type keeps locals and parameters
-     * out. Not caught, so a reviewer checks them: a package-private field (no modifier), a
-     * declaration split over several lines, and a JSP {@code <%! %>} declaration.
+     * A field declared on one line with at least one of {@code private}, {@code protected},
+     * {@code public} or {@code static}, optionally after same-line annotations, where a tree type
+     * appears anywhere in the declared type before the field name, generics included
+     * ({@code Map<String, XmlDocument> CACHE}). {@code final} may follow one of those modifiers, as
+     * in {@code private static final}, but does not start a match, so a {@code final} local such as
+     * {@code final XmlElement child = ...;} is not a field. A {@code (} before the name keeps methods
+     * and constructors out, and a line that starts with the type keeps locals and parameters out.
+     * Not caught, so a reviewer checks them: a package-private field (no access or static modifier,
+     * {@code final}-only fields included), a declaration split over several lines, and a JSP
+     * {@code <%! %>} declaration.
      */
     private static final Pattern TREE_NODE_FIELD = Pattern.compile(
-            "^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:private|protected|public|static|final)\\b"
+            "^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:private|protected|public|static)\\b"
                     + "[^(=;]*\\bXml(?:Element|Document|TreeParser)\\b[^(=;]*\\s\\w+\\s*[=;]");
 
     private static final String TREE_PACKAGE_DIRECTORY = "utility/xml/tree/";
@@ -129,6 +133,9 @@ class JdomRemovalPolicyUnitTest {
         assertThat(TREE_NODE_FIELD.matcher("        XmlElement child = root.getChild(\"x\");").find())
                 .isFalse();
         assertThat(TREE_NODE_FIELD.matcher("    void use(XmlElement element)").find()).isFalse();
+        assertThat(TREE_NODE_FIELD.matcher("        final XmlElement child = root.getChild(\"x\");").find())
+                .isFalse();
+        assertThat(TREE_NODE_FIELD.matcher("final XmlDocument doc = parser.parse(in);").find()).isFalse();
     }
 
     private static String read(Path file) throws IOException {

@@ -168,9 +168,9 @@ and its trees where they are used. **Never store an `XmlDocument`, an `XmlElemen
 or an `XmlTreeParser` in a static field or in a field of a shared (Spring
 singleton) object.** `JdomRemovalPolicyUnitTest.shouldHoldNoXmlTreeNode_inAField`
 fails the build on a single-line field in `src/main/java` (outside the tree package) that
-is declared with a modifier (`private`, `protected`, `public`, `static` or `final`, after any
-same-line annotations) and whose type is or contains one of those three types, generic holders such
-as `Map<String, XmlDocument>` included. It does not see a package-private field (no modifier), a
+is declared `private`, `protected`, `public` or `static` (after any same-line annotations;
+`final` may follow) and whose type is or contains one of those three types, generic holders such
+as `Map<String, XmlDocument>` included. It does not see a package-private field (including one declared only `final`), a
 declaration split over several lines or a JSP `<%! %>` declaration, so a reviewer checks those by
 hand. `XmlNamespace`, the leaf
 records, `XmlAttribute` and `XmlFormat` are immutable and may be shared.
